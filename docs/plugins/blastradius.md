@@ -33,7 +33,7 @@ The Blast Radius plugin groups plan changes by terraform module and calculates a
 
 ## Interactive (TUI)
 
-Press `B` to open the Blast Radius view. It requires a completed plan to analyze. The view shows:
+Press `B` to open the Blast Radius view. It assesses the plan you reviewed; with no plan run in the session, it asks the host to run `terraform plan` first. The view shows:
 
 1. **Summary line** -- the highest module impact, the number of modules affected and the total changes
 2. **Module rows** -- one per module, each with its change count, impact badge and add/change/destroy/replace counts
@@ -52,7 +52,7 @@ A hint from the host for that code, such as how to recover from `source_changed`
 | `Enter` / `i` | Expand/collapse module changes | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |
-| `Ctrl+r` | Request the assessment again for the same plan | Cancelled or unusable assessment |
+| `Ctrl+r` | Request the assessment again for the same plan, or plan again when none was retained | Cancelled, unusable or failed assessment |
 | `Esc` | Back to Home | Always |
 | `q` | Back to Home | Always |
 
