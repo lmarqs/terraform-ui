@@ -12,4 +12,5 @@ fi
 # mise refuses an untrusted config, and each worktree path is a new config to trust.
 mise trust --quiet
 mise install
+mise exec -- python -m venv .venv
 mise run setup
