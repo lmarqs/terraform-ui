@@ -1,5 +1,5 @@
 [tools]
-"github:lmarqs/the-cook" = "13.0.0"
+"github:lmarqs/the-cook" = "15.1.0"
 go = "1.25"
 "go:golang.org/x/tools/gopls" = "0.24"
 golangci-lint = "2.12"
