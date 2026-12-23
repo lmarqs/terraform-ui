@@ -1,22 +1,16 @@
 ---
-name: beads-ralph
-description: "Beads task tracking, Beads Viewer triage and ralph-tui runs in this repository: finding ready work, claiming, creating and closing beads, ranking an epic with bv, and launching or cleaning a ralph-tui run in its worktree. Use before running bd, bv or .ralph-tui/bin/*, or when splitting work into beads."
+name: beads
+description: "Beads task tracking and Beads Viewer triage in this repository: finding ready work, claiming, creating and closing beads, and ranking an epic with bv. Use before running bd or bv, or when splitting work into beads."
 ---
 
-# Beads and ralph-tui
+# Beads
 
-Beads holds the task graph; Beads Viewer (`bv`) ranks it; ralph-tui works through an epic's beads with unattended
-workers, one worktree per run.
-
-`bd`, `bv` and `ralph-tui` are installed globally by each person; mise.toml pins none of them.
-Start a run over an epic with `mise run ralph:run <epic>`, adding `--headless` to log instead of drawing the TUI and
-`--agent claude` for Claude workers. Codex workers are the default and run without a sandbox, with the person's
-credentials and network; the prompt keeps them from committing, pushing or running `bd`, and ralph-tui commits and
-closes each bead.
+Beads holds the task graph, and Beads Viewer (`bv`) ranks it. `bd` and `bv` are installed globally by each person;
+mise.toml pins neither.
 
 The sections below are written by the Cook recipes that set each tool up.
 <!-- cook:begin io.github.lmarqs.cookbook:beads#tracker/tracker -->
-<!-- io.github.lmarqs.cookbook:beads#tracker --share=team --instructions=.agents/skills/beads-ralph/SKILL.md -->
+<!-- io.github.lmarqs.cookbook:beads#tracker --share=team --instructions=.agents/skills/beads/SKILL.md -->
 - Tracker policy: cook, recook and change policy in the main checkout; one policy applies to all linked worktrees
   of this physical clone. In a normal Git checkout, return there before setup or a policy change:
 
@@ -40,7 +34,7 @@ The sections below are written by the Cook recipes that set each tool up.
   `BEADS_DIR`. Follow `cook help io.github.lmarqs.cookbook:beads#tracker` for setup warnings and mode changes.
 <!-- cook:end io.github.lmarqs.cookbook:beads#tracker/tracker -->
 <!-- cook:begin io.github.lmarqs.cookbook:beads#viewer/viewer -->
-<!-- io.github.lmarqs.cookbook:beads#viewer --instructions=.agents/skills/beads-ralph/SKILL.md -->
+<!-- io.github.lmarqs.cookbook:beads#viewer --instructions=.agents/skills/beads/SKILL.md -->
 Use Beads Viewer (`bv` 0.25.2) with `bd` 1.3.1 for graph inspection and recommendations. An initialized native
 Beads store is required. Install and bootstrap by the recipe's After cooking instructions before using Viewer.
 Exports are compatibility snapshots; the native tracker remains authoritative.
@@ -75,9 +69,3 @@ after a successful export. Selection never claims or reserves a task. Check curr
 `bd --db "$beads_dir" update <id> --claim` to claim; use `bd` for ordinary task creation, updates and closure.
 Worker restrictions in ralph prompts apply to that runner's workers.
 <!-- cook:end io.github.lmarqs.cookbook:beads#viewer/viewer -->
-<!-- cook:begin io.github.lmarqs.cookbook:ralph#ralph-tui/ralph-tui -->
-<!-- io.github.lmarqs.cookbook:ralph#ralph-tui --harness=claude --harness=codex --worker-role=claude:worker --worker-settings=codex:.agents/adapters/codex/worker.toml --worktree-setup=.worktrees/setup --worktree-teardown=.worktrees/teardown --worker-check=scripts/worker-check --tracker=beads-bv --tracker=json --instructions=.agents/skills/beads-ralph/SKILL.md -->
-- Loop runs: `.ralph-tui/bin/run <name> --agent <entry> --epic <id>`, or `--prd <file>`, runs ralph-tui in
-  `.worktrees/ralph/<name>` on branch `ralph/<name>`; `.ralph-tui/bin/clean <name>` removes both once the
-  branch is delivered.
-<!-- cook:end io.github.lmarqs.cookbook:ralph#ralph-tui/ralph-tui -->

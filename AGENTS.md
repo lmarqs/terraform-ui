@@ -34,8 +34,8 @@ Stack: Go 1.25 with BubbleTea, Lipgloss and Cobra (`go.mod`); golangci-lint 2.12
 - Keep this file under 800 words; past 1,200, move a section into a skill or memory file before adding. All
   `AGENTS.md` files together stay under 16 KiB.
 - Write the failing test first, via the `test-writer` agent, before implementation code.
-- Coordinating agents own delivery review and routine follow-up fixes. Before delegating, running Ralph, or accepting
-  a worker's result, follow [Agentic development](docs/development/agentic.md). Proceed within existing authorization.
+- Coordinating agents own delivery review and routine follow-up fixes. Before delegating or accepting a
+  worker's result, follow [Agentic development](docs/development/agentic.md). Proceed within existing authorization.
 
 **Never**
 

@@ -2,13 +2,10 @@
 version: 1
 recipes:
   - name: "io.github.lmarqs.cookbook:agents#connect"
-    source: "io.github.lmarqs.cookbook:agents:13.0.0#connect"
-    sha256: "1f32f8eb5a0f69cafd524e5503a11c2afc5eda10feabccd81b3b53ae62645032"
+    source: "io.github.lmarqs.cookbook:agents:16.0.0#connect"
+    sha256: "0308cf5abe1b8e290c288b288b7e3879a670a8f1b0cf932d03a57e33b9cd7ea6"
     arguments:
       "harness": ["claude","codex"]
-      "worktree-setup": [".worktrees/setup"]
-      "worktree-teardown": [".worktrees/teardown"]
-      "worktree-base": ["head"]
     owns:
       sections:
         - file: ".agents/adapters/codex/rules/cook.rules"
@@ -17,21 +14,9 @@ recipes:
           id: "io.github.lmarqs.cookbook:agents#connect/harnesses"
       keys:
         - file: ".agents/adapters/claude/settings.json"
-          path: ["hooks","SessionStart"]
+          path: ["permissions","allow"]
         - file: ".agents/adapters/claude/settings.json"
-          path: ["hooks","WorktreeCreate"]
-        - file: ".agents/adapters/claude/settings.json"
-          path: ["hooks","WorktreeRemove"]
-        - file: ".agents/adapters/claude/settings.json"
-          path: ["permissions"]
-        - file: ".agents/adapters/codex/config.toml"
-          path: ["approval_policy"]
-        - file: ".agents/adapters/codex/config.toml"
-          path: ["sandbox_mode"]
-        - file: ".agents/adapters/codex/config.toml"
-          path: ["sandbox_workspace_write","network_access"]
-        - file: ".agents/adapters/codex/hooks.json"
-          path: ["hooks","SessionStart"]
+          path: ["permissions","deny"]
       files:
         - ".agents/adapters/claude/agents/arch-checker.md"
         - ".agents/adapters/claude/agents/architect.md"
@@ -43,7 +28,6 @@ recipes:
         - ".agents/adapters/claude/agents/security-checker.md"
         - ".agents/adapters/claude/agents/test-writer.md"
         - ".agents/adapters/claude/agents/tui-checker.md"
-        - ".agents/adapters/claude/roles/worker.json"
         - ".agents/adapters/codex/agents/arch-checker.toml"
         - ".agents/adapters/codex/agents/architect.toml"
         - ".agents/adapters/codex/agents/cli-checker.toml"
@@ -54,8 +38,8 @@ recipes:
         - ".agents/adapters/codex/agents/security-checker.toml"
         - ".agents/adapters/codex/agents/test-writer.toml"
         - ".agents/adapters/codex/agents/tui-checker.toml"
-        - ".agents/hooks/session-start"
-        - ".agents/hooks/worktree"
+        - ".agents/bin/launch"
+        - ".agents/runs/README.md"
       links:
         - ".claude/agents"
         - ".claude/settings.json"
@@ -74,10 +58,10 @@ recipes:
     sha256: "7f225ec8337c8f67567bd20d12801a5993f8e70df030e8797cc7ba9f8481313c"
     arguments:
       "share": ["team"]
-      "instructions": [".agents/skills/beads-ralph/SKILL.md"]
+      "instructions": [".agents/skills/beads/SKILL.md"]
     owns:
       sections:
-        - file: ".agents/skills/beads-ralph/SKILL.md"
+        - file: ".agents/skills/beads/SKILL.md"
           id: "io.github.lmarqs.cookbook:beads#tracker/tracker"
         - file: ".gitignore"
           id: "io.github.lmarqs.cookbook:beads#tracker/tracker"
@@ -96,10 +80,10 @@ recipes:
     source: "io.github.lmarqs.cookbook:beads:13.0.0#viewer"
     sha256: "7f225ec8337c8f67567bd20d12801a5993f8e70df030e8797cc7ba9f8481313c"
     arguments:
-      "instructions": [".agents/skills/beads-ralph/SKILL.md"]
+      "instructions": [".agents/skills/beads/SKILL.md"]
     owns:
       sections:
-        - file: ".agents/skills/beads-ralph/SKILL.md"
+        - file: ".agents/skills/beads/SKILL.md"
           id: "io.github.lmarqs.cookbook:beads#viewer/viewer"
         - file: ".gitignore"
           id: "io.github.lmarqs.cookbook:beads#viewer/viewer"
@@ -114,25 +98,17 @@ recipes:
           id: "io.github.lmarqs.cookbook:git#worktrees/worktrees"
         - file: "AGENTS.md"
           id: "io.github.lmarqs.cookbook:git#worktrees/worktrees"
-  - name: "io.github.lmarqs.cookbook:ralph#ralph-tui"
-    source: "io.github.lmarqs.cookbook:ralph:12.2.0#ralph-tui"
-    sha256: "543426c28b13a1d14b950b158a99ac3668785ca8565ded643a091b71892d6da9"
+  - name: "io.github.lmarqs.cookbook:orca#worktrees"
+    source: "io.github.lmarqs.cookbook:orca:16.0.0#worktrees"
+    sha256: "1dbc2d7a29c13ccead993f7596b1fa984ad15331d0d470a0b48909205a61b283"
     arguments:
-      "harness": ["claude","codex"]
-      "worker-role": ["claude:worker"]
-      "worker-settings": ["codex:.agents/adapters/codex/worker.toml"]
       "worktree-setup": [".worktrees/setup"]
       "worktree-teardown": [".worktrees/teardown"]
-      "worker-check": ["scripts/worker-check"]
-      "tracker": ["beads-bv","json"]
-      "instructions": [".agents/skills/beads-ralph/SKILL.md"]
     owns:
-      sections:
-        - file: ".agents/skills/beads-ralph/SKILL.md"
-          id: "io.github.lmarqs.cookbook:ralph#ralph-tui/ralph-tui"
-        - file: ".gitignore"
-          id: "io.github.lmarqs.cookbook:ralph#ralph-tui/ralph-tui"
-      files:
-        - ".ralph-tui/bin/clean"
-        - ".ralph-tui/bin/run"
-        - ".ralph-tui/bin/worker"
+      keys:
+        - file: "orca.yaml"
+          path: ["scripts","archive"]
+        - file: "orca.yaml"
+          path: ["scripts","setup"]
+        - file: "orca.yaml"
+          path: ["setupAgentStartupPolicy"]

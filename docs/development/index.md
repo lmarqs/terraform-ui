@@ -15,7 +15,7 @@ The pages below explain how tfui is built and tested and how work is tracked. Th
 the docs site: its layout, the sidebar, icons, and how to build and preview it. What goes on which page is in
 [the docs map](https://github.com/lmarqs/terraform-ui/blob/main/docs/README.md).
 
-- [Agentic development](agentic.md) — Coordinator responsibilities, Ralph runs, and delivery review
+- [Agentic development](agentic.md) — Coordinator responsibilities, delegated tasks, and delivery review
 - [Architecture](architecture.md) — Plugin system, event bus, navigation model
 - [Risk policy architecture](risk-policy-design.md) — Why risk policies work as they do, their parts and flows, and the options weighed
 - [Risk runtime evidence](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-runtime-research.md) — Versioned evaluator behavior and unmeasured limits

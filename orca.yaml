@@ -1,4 +1,4 @@
 scripts:
-  setup: ./.worktrees/setup
-  archive: ./.worktrees/teardown
-setupAgentStartupPolicy: wait-for-setup
+  setup: "./.worktrees/setup"
+  archive: "./.worktrees/teardown"
+setupAgentStartupPolicy: "wait-for-setup"
