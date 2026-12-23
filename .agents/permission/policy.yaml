@@ -1,21 +1,19 @@
 # What coding agents may do in this repository, whoever runs them, with whichever harness or model. Cooking
 # io.github.lmarqs.cookbook:agents#connect renders this file into each harness's settings under .agents/adapters/;
-# edit it, then cook again. The agents-layout skill in .agents/skills/ documents every field.
+# edit it, then cook again. `cook help io.github.lmarqs.cookbook:agents:<version>#connect` leads to every field.
 #
 # An entry is the literal words a command starts with, with no shell syntax, wildcards or quotes: [git, push] covers
-# `git push origin main`. A nested list holds alternatives for one word: [git, [status, diff]]. {claude: "<pattern>"}
-# is a Claude-only pattern, where * matches anything; Codex cannot express it and does not enforce it.
-#
-# allow runs without asking, ask asks first and deny refuses. Precedence, in every harness and settings scope: deny,
-# then ask, then allow, so a personal allow never outranks an ask or a deny written here. When nobody can answer, in
-# an unattended run, ask refuses.
-version: 2
+# `git push origin main`. A nested list holds alternatives for one word: [git, [status, diff]]. {claude: "<rule>"} is
+# a whole Claude rule, where * matches anything; Codex cannot express it and does not enforce it.
+version: 3
 
-# Whether a Claude run may start in bypass mode, which runs every command that is not denied without asking.
-bypass: refuse
+# The run every session loads. It sets no choice, so each person's own approval mode decides what is not listed.
+# Claude's bypass mode is refused by permissions.disableBypassPermissionsMode in .agents/adapters/claude/settings.json,
+# and Codex's sandbox is set in .agents/adapters/codex/config.toml; both are the team's keys.
+base: attended
 
-commands:
-  allow:
+sets:
+  development:
     # Git is local or reaches a branch: every step is undone through the reflog or another push. A push to main runs
     # semantic-release, which only cuts a release for feat: and fix: commits; the irreversible act, rewriting main,
     # is denied below.
@@ -50,25 +48,21 @@ commands:
     - [mise, run, ["demo:generate", "demo:lock"]]
     - [./.worktrees/setup]
 
-  deny:
+  main-rewrite-and-chaining:
     # A force push to main rewrites the history releases were built from. The prefixes catch the flag-first forms for
     # both harnesses; the patterns catch the flag-last forms for Claude.
     - [git, push, [--force, --force-with-lease, -f], origin, [main, "HEAD:main"]]
     - [git, push, origin, ["+main", "+HEAD:main"]]
-    - claude: "git push origin main --force*"
-    - claude: "git push origin main -f*"
-    - claude: "git push origin HEAD:main --force*"
-    - claude: "git push origin HEAD:main -f*"
+    - claude: "Bash(git push origin main --force*)"
+    - claude: "Bash(git push origin main -f*)"
+    - claude: "Bash(git push origin HEAD:main --force*)"
+    - claude: "Bash(git push origin HEAD:main -f*)"
 
     # mise's `:::` runs a second task in the same command, so an allowed task could carry an unlisted one such as
     # release:run past every rule. Codex cannot match mid-command.
-    - claude: "mise * ::: *"
+    - claude: "Bash(mise * ::: *)"
 
-roles:
-  # ralph-tui commits each task in the run worktree and closes its bead; a worker only edits and runs checks, so
-  # nothing it does leaves the worktree before the run branch is reviewed.
-  worker:
-    deny:
-      - [git, [commit, push, merge, rebase, reset, stash, worktree]]
-      - [gh]
-      - [bd]
+runs:
+  attended:
+    allow: [development]
+    deny: [main-rewrite-and-chaining]

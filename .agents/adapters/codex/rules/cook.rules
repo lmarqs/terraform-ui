@@ -1,6 +1,5 @@
 # cook:begin io.github.lmarqs.cookbook:agents#connect/commands
-# io.github.lmarqs.cookbook:agents#connect --harness=claude --harness=codex --worktree-setup=.worktrees/setup --worktree-teardown=.worktrees/teardown --worktree-base=head
-# bypass: refuse reaches Claude only: --ignore-rules or an untrusted project skips these rules, --approve-for-me approves prompts
+# io.github.lmarqs.cookbook:agents#connect --harness=claude --harness=codex
 prefix_rule(pattern = ["git"], decision = "allow")
 prefix_rule(pattern = ["gh", "auth", "status"], decision = "allow")
 prefix_rule(pattern = ["gh", "issue", ["close", "comment", "create", "edit", "list", "reopen", "view"]], decision = "allow")
@@ -24,9 +23,9 @@ prefix_rule(pattern = ["mise", "run", ["demo:generate", "demo:lock"]], decision 
 prefix_rule(pattern = ["./.worktrees/setup"], decision = "allow")
 prefix_rule(pattern = ["git", "push", ["--force", "--force-with-lease", "-f"], "origin", ["main", "HEAD:main"]], decision = "forbidden")
 prefix_rule(pattern = ["git", "push", "origin", ["+main", "+HEAD:main"]], decision = "forbidden")
-# Not enforced by Codex, Claude-only: git push origin main --force*
-# Not enforced by Codex, Claude-only: git push origin main -f*
-# Not enforced by Codex, Claude-only: git push origin HEAD:main --force*
-# Not enforced by Codex, Claude-only: git push origin HEAD:main -f*
-# Not enforced by Codex, Claude-only: mise * ::: *
+# Not enforced by Codex: Bash(git push origin main --force*) (main-rewrite-and-chaining, deny)
+# Not enforced by Codex: Bash(git push origin main -f*) (main-rewrite-and-chaining, deny)
+# Not enforced by Codex: Bash(git push origin HEAD:main --force*) (main-rewrite-and-chaining, deny)
+# Not enforced by Codex: Bash(git push origin HEAD:main -f*) (main-rewrite-and-chaining, deny)
+# Not enforced by Codex: Bash(mise * ::: *) (main-rewrite-and-chaining, deny)
 # cook:end io.github.lmarqs.cookbook:agents#connect/commands

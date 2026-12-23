@@ -1,0 +1,122 @@
+#!/bin/sh
+# Starts a run declared in .agents/permission/policy.yaml.
+# Rendered by io.github.lmarqs.cookbook:agents#connect; cook it again to update it.
+set -eu
+
+# The connected harnesses, each asked for its version when a loop runner checks the launcher with --version alone.
+harnesses='claude codex'
+
+usage() { echo 'usage: .agents/bin/launch [--print] <run> <claude|codex|antigravity> [args...]' >&2; exit 2; }
+if [ "$*" = --version ]; then
+  for harness in $harnesses; do "$harness" --version || exit; done
+  exit 0
+fi
+print=; [ "${1:-}" = --print ] && { print=1; shift; }
+[ $# -ge 2 ] || usage
+run=$1 harness=$2; shift 2
+top=$(git rev-parse --show-toplevel) || exit 2
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+overlay=$top/.agents/runs/$run/$harness
+
+older_than() {
+  awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, ".")
+    for (i = 1; i <= 3; i++) { if (x[i] + 0 < y[i] + 0) exit 0; if (x[i] + 0 > y[i] + 0) exit 1 }
+    exit 1 }'
+}
+present() { command -v "$1" >/dev/null || { echo "launch: $1 is not on PATH" >&2; exit 3; }; }
+floor() {
+  present "$1"
+  have=$("$1" --version | grep -Eo '[0-9]+(\.[0-9]+)+' | head -n1)
+  ! older_than "$have" "$2" || { echo "launch: $1 $have is older than $2" >&2; exit 3; }
+}
+
+codex_home() {
+  [ -z "$print" ] || return 0
+  rules=$overlay/rules/run.rules
+  # Without it the run would start with the base's grants and none of the run's denies.
+  [ -f "$rules" ] || { echo "launch: $rules is missing; cook io.github.lmarqs.cookbook:agents#connect again" >&2
+    exit 2; }
+  base=${COOK_CODEX_BASE:-${CODEX_HOME:-$HOME/.codex}}
+  state=${XDG_STATE_HOME:-$HOME/.local/state}/cook/codex
+  mkdir -p "$state" "$base/sessions"
+  # A home keeps its age while Codex writes through its links, so only a home whose launcher has exited is removed.
+  find "$state" -mindepth 1 -maxdepth 1 -mtime +7 -exec sh -c 'for old; do
+    pid=$(cat "$old/launcher.pid" 2>/dev/null) && kill -0 "$pid" 2>/dev/null || rm -rf "$old"
+  done' sh {} + 2>/dev/null || true
+  home=$(mktemp -d "$state/$run.XXXXXX")
+  echo "$$" >"$home/launcher.pid"
+  if [ -e "$base/auth.json" ]; then
+    ln -s "$base/auth.json" "$home/auth.json"
+  else   # Codex may key a keyring login by CODEX_HOME, which is new for each launch
+    echo "launch: $base has no auth.json; a keyring login is untested for launched Codex runs," \
+      "so set cli_auth_credentials_store = \"file\" in $base/config.toml and log in again" >&2
+  fi
+  for name in sessions AGENTS.md skills prompts; do
+    if [ -e "$base/$name" ]; then ln -s "$base/$name" "$home/$name"; fi
+  done
+  # Replaces the project's table with a trusted one, overriding a person who declined to trust the project: Codex
+  # loads .codex/ and its rules, the base's denies included, only in a trusted project.
+  if [ -f "$base/config.toml" ]; then
+    table="[projects.\"$main\"]" awk '
+      /^[ \t]*\[/ { header = $0; sub(/^[ \t]+/, "", header); sub(/[ \t]+$/, "", header)
+        skip = header == ENVIRON["table"] }
+      skip { next }
+      /^[ \t]*$/ { blank++; next }
+      { for (; blank > 0; blank--) print ""; print }' "$base/config.toml" >"$home/config.toml"
+  fi
+  printf '\n[projects."%s"]\ntrust_level = "trusted"\n' "$main" >>"$home/config.toml"
+  mkdir "$home/rules"
+  cp "$rules" "$home/rules/cook-run.rules"
+  # Linked, not copied: the person's denies hold beside the run's, and a rule Codex saves lands in the person's file.
+  for rules in "$base/rules/"*.rules; do
+    if [ -f "$rules" ]; then ln -s "$rules" "$home/rules/"; fi
+  done
+  export COOK_CODEX_BASE="$base" CODEX_HOME="$home"
+}
+
+# $1 is contained for a run whose policy sets the sandbox, else open. Codex runs as a child, not through exec, so the
+# launcher can remove the home once Codex exits; the launcher exits with Codex's code.
+run_codex() {
+  mode=$1; shift
+  # ralph-tui 0.12 always passes --sandbox, which would override the sandbox_mode a contained run sets.
+  if [ "$mode" = contained ]; then
+    count=$#
+    while [ "$count" -gt 0 ]; do
+      arg=$1; shift; count=$((count - 1))
+      case $arg in
+        --sandbox|-s) if [ "$count" -gt 0 ]; then shift; count=$((count - 1)); fi ;;
+        --sandbox=*) ;;
+        *) set -- "$@" "$arg" ;;
+      esac
+    done
+  fi
+  if [ -n "$print" ]; then printf '%s\n' codex "$@"; exit 0; fi
+  exec 3<&0                          # a background job's stdin is /dev/null otherwise
+  codex "$@" <&3 3<&- &
+  pid=$!
+  trap 'kill -TERM "$pid" 2>/dev/null || :' TERM INT HUP   # a background job ignores INT
+  status=0
+  while :; do
+    if wait "$pid"; then status=0; break; else status=$?; fi
+    kill -0 "$pid" 2>/dev/null || break   # a trapped signal interrupted wait: keep waiting
+  done
+  rm -rf "$home" 2>/dev/null || :   # best effort: a leftover home is left for the 7-day sweep
+  exit "$status"
+}
+
+go() { present "$1"; if [ -n "$print" ]; then printf '%s\n' "$@"; exit 0; fi; exec "$@"; }
+
+case "$run:$harness" in
+  attended:claude)
+    go claude "$@"
+    ;;
+  attended:codex)
+    go codex "$@"
+    ;;
+  attended:antigravity)
+    echo "launch: run $run is not connected to antigravity; it starts with claude and codex" >&2; exit 2
+    ;;
+  *:claude|*:codex|*:antigravity)
+    echo "launch: no run named $run in .agents/permission/policy.yaml" >&2; exit 2 ;;
+  *) usage ;;
+esac
