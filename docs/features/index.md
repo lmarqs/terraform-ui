@@ -17,3 +17,4 @@ tfui reads each plan and adds what raw terraform output leaves to you: a risk le
 - [Phantom Changes](phantom-changes.md) — Detect false-positive no-op changes
 - [Blast Radius](blast-radius.md) — Visualize module-grouped impact of changes
 - [AI Coding Agents](ai-agents.md) — Automatic headless mode with concise, truthful output for agents and CI
+- [Compare Terraform TUIs](comparison.md) — tfui beside TFTUI and Terraprism, and when to choose each

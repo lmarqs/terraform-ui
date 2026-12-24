@@ -4,6 +4,8 @@
   pages:
     - title: Getting started
       path: guides/getting-started.md
+    - title: Review a large plan
+      path: guides/review-large-plan.md
     - title: Configuration
       path: guides/configuration.md
     - title: Scaffold a project
@@ -22,6 +24,8 @@
       path: features/blast-radius.md
     - title: AI coding agents
       path: features/ai-agents.md
+    - title: Compare Terraform TUIs
+      path: features/comparison.md
 - section: Plugins
   pages:
     - title: Catalog

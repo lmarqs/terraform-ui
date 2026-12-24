@@ -1,0 +1,53 @@
+---
+layout: default
+title: How to Review a Large Terraform Plan
+parent: Guides — Getting Started with Terraform UI
+nav_order: 4
+seo:
+  description: "Review a Terraform plan with many changes: start with the riskiest resources, set aside no-op diffs, check each module's impact, then apply a subset."
+description: "Guides a user through reviewing a plan with many changes, from the riskiest change to a partial apply."
+audience: "Users facing a plan too long to read line by line"
+---
+
+# Review a large Terraform plan
+
+A plan with a hundred changes hides the one delete that matters. Read it by risk instead of from top to bottom: find
+the dangerous changes, set aside the ones that change nothing, check which modules are hit, then apply only what you
+have reviewed. You need tfui [installed](getting-started.md) and a project where `terraform init` has run.
+
+![Plan review with a risk badge on each change]({{ site.baseurl }}/assets/demo/plan-review.gif)
+
+## 1. Open the plan as a tree
+
+Run `tfui` in the project and press `p`. tfui runs `terraform plan` and groups the changes by module. Press `/` and
+type `-` to keep only deletes, or `-/+` to keep only replacements. All keys are in [Plan](../plugins/plan.md).
+
+To review a plan that CI or a teammate produced, convert it to JSON and open that:
+
+```bash
+terraform show -json tfplan > plan.json
+tfui -plan ./plan.json
+```
+
+## 2. Read the riskiest changes first
+
+Go back to Home with `q` and press `R`. Changes are grouped from critical to none, each with the reason for its level.
+Read every critical and high change in full before anything else. [Risk](../plugins/risk.md) covers the view, and
+[Risk analysis](../features/risk-analysis.md) the rules.
+
+## 3. Set aside changes that do nothing
+
+From Home, press `P`. This lists updates whose values are equal once null fields and ordering are ignored, so you can
+skip them. [Phantom changes](../plugins/phantom.md) explains each one.
+
+## 4. Check which modules are hit
+
+From Home, press `B`. Modules are sorted by impact, so one you did not expect to touch stands out.
+[Blast radius](../plugins/blastradius.md) gives the scoring.
+
+## 5. Apply only what you reviewed
+
+Back in the plan, press `Space` on each change you are ready to apply, then `a`. tfui plans again with only those
+resources as targets and asks you to confirm. [Apply](../plugins/apply.md#targeting) covers targeting.
+
+A targeted apply leaves the rest of the plan pending. Finish with a full plan, so nothing is forgotten.
