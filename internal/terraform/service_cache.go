@@ -312,13 +312,9 @@ func (c *ServiceCache) invalidatePlan() {
 		c.plan = nil
 		c.planSource = cacheSource{kind: sourceNone}
 	case sourceFile:
-		plan, err := readPlanFile(c.planSource.filePath)
-		if err != nil {
-			c.plan = nil
-			c.planSource = cacheSource{kind: sourceNone}
-			return
-		}
-		c.plan = plan
+		// On error the plan is nil and the file stays the source: SeededPlan then
+		// re-reads it and reports the error instead of running terraform plan.
+		c.plan, _ = readPlanFile(c.planSource.filePath)
 	case sourceStdin:
 		// stdin data is immutable, cannot re-read
 	case sourceNone:
