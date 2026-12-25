@@ -103,3 +103,21 @@ func TestRequestPlan_GivenCancelOrAdvanceAfterRequest_ShouldCancelThePlanAndOnly
 		})
 	}
 }
+
+func TestCancelPlans_GivenPlanAndAssessmentRequests_ShouldCancelOnlyThePlanRequest(t *testing.T) {
+	svc := &sdktest.MockService{}
+	h := newHarness(t, t.TempDir(), svc)
+	_, plan := h.coord.RequestPlan("planner", h.current)
+	_, assessment := h.coord.Request("assessor", h.current, nil)
+
+	h.coord.CancelPlans()
+
+	result := plan().(PlanResult)
+	if !errors.Is(result.Event.Err, context.Canceled) || len(svc.PlanCalls) != 0 {
+		t.Fatalf("err=%v Service.Plan=%d; want the plan request cancelled before Terraform runs", result.Event.Err, len(svc.PlanCalls))
+	}
+	assessment()
+	if len(svc.PlanCalls) != 1 {
+		t.Fatalf("Service.Plan=%d; want the assessment request to keep planning", len(svc.PlanCalls))
+	}
+}

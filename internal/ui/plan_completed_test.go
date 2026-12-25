@@ -212,15 +212,14 @@ func TestPlanCompletedEvent_GivenPlanThatPrunesAPin_ShouldReachRiskBlastRadiusAn
 func TestPlanCompletedEvent_GivenPins_ShouldUnpinOnlyAddressesThePlanNoLongerChanges(t *testing.T) {
 	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "kept"}}}}
 	cases := []struct {
-		name    string
-		pins    sdk.Pins
-		busy    bool
-		want    sdk.Pins
-		refused bool
+		name string
+		pins sdk.Pins
+		busy bool
+		want sdk.Pins
 	}{
-		{"every pin still planned", sdk.Pins{"kept"}, false, sdk.Pins{"kept"}, false},
-		{"a pin no longer planned", sdk.Pins{"kept", "gone"}, false, sdk.Pins{"kept"}, false},
-		{"a pin no longer planned while terraform runs", sdk.Pins{"kept", "gone"}, true, sdk.Pins{"kept", "gone"}, true},
+		{"every pin still planned", sdk.Pins{"kept"}, false, sdk.Pins{"kept"}},
+		{"a pin no longer planned", sdk.Pins{"kept", "gone"}, false, sdk.Pins{"kept"}},
+		{"a pin no longer planned while terraform runs", sdk.Pins{"kept", "gone"}, true, sdk.Pins{"kept", "gone"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,8 +233,8 @@ func TestPlanCompletedEvent_GivenPins_ShouldUnpinOnlyAddressesThePlanNoLongerCha
 			if got := app.holder.current.Pins; !slices.Equal(got, tc.want) {
 				t.Errorf("pins = %v, want %v", got, tc.want)
 			}
-			if refused := app.commandError != ""; refused != tc.refused {
-				t.Errorf("unpin refused = %v (%q), want %v", refused, app.commandError, tc.refused)
+			if app.commandError != "" {
+				t.Errorf("commandError = %q, want none", app.commandError)
 			}
 		})
 	}
