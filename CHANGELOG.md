@@ -1,3 +1,15 @@
+## [1.35.12](https://github.com/lmarqs/terraform-ui/compare/v1.35.11...v1.35.12) (2026-12-25)
+
+
+### Bug Fixes
+
+* **blastradius:** abandon the request as soon as Esc is pressed ([0ab8924](https://github.com/lmarqs/terraform-ui/commit/0ab8924a13148bbb3ec172b7c1de5f42292b1398)), closes [#76](https://github.com/lmarqs/terraform-ui/issues/76)
+* **blastradius:** assess the completed plan when its event lands during a request ([18bb83c](https://github.com/lmarqs/terraform-ui/commit/18bb83cd23b3ff82cbf9b62b044e65abacf4a2a0))
+* **blastradius:** match Phantom's wording for a policy failure and cover an empty context event ([0afefb2](https://github.com/lmarqs/terraform-ui/commit/0afefb258ec879a15812218610414c1ea42ea36a))
+* **blastradius:** request the assessment when opened with no plan run ([af55c1d](https://github.com/lmarqs/terraform-ui/commit/af55c1d040f5b961a272c96d8087daef154bfc81))
+* **ui:** assess the completed plan after its own pin prune ([06607e1](https://github.com/lmarqs/terraform-ui/commit/06607e12109a934494c0aed7d53db849f70f29ae)), closes [#76](https://github.com/lmarqs/terraform-ui/issues/76)
+* **ui:** skip the busy guard for a pin clear with nothing pinned ([4a47e89](https://github.com/lmarqs/terraform-ui/commit/4a47e894dd04ae7fdaf57aba6825556eeb3206ad)), closes [#76](https://github.com/lmarqs/terraform-ui/issues/76)
+
 ## [1.35.11](https://github.com/lmarqs/terraform-ui/compare/v1.35.10...v1.35.11) (2026-12-25)
 
 
