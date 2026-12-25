@@ -58,6 +58,7 @@ type Plugin struct {
 	hint        string
 	requestRisk func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
 	pending     sdk.AssessmentID
+	failure     string // the line shown in the error state
 	timer       ui.Timer
 	panel       *ui.ContentPanel
 	offset      int
@@ -124,6 +125,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	case tea.KeyMsg:
 		switch {
 		case msg.String() == "esc":
+			// The App cancels too, but only once it handles the message: a result
+			// delivered before that would keep the abandoned plan.
+			e.Cancel()
 			return e, func() tea.Msg { return sdk.DeactivateMsg{} }
 		case msg.String() == "ctrl+r" && e.failed():
 			return e, e.Activate()
@@ -194,7 +198,7 @@ func (e *Plugin) View(width, height int) string {
 	case sdk.StatusLoading:
 		return sdk.StyleFaintItalic.Render("Loading risk assessment... " + e.timer.FormatElapsed())
 	case sdk.StatusError:
-		return sdk.StyleError.Render("risk unavailable: cancelled")
+		return sdk.StyleError.Render(e.failure)
 	case sdk.StatusDone:
 		return e.renderBlastRadius(width, height)
 

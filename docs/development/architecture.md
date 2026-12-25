@@ -248,8 +248,9 @@ while any plugin is `Busy()` (Terraform runs for it, holding the directory lock,
 [ADR-0016](../adr/0016-non-reentrant-dir-lock.md)), the action is refused with a message pointing to `:q!`. A risk
 assessment the host evaluates against a plan it already has runs no Terraform: it keeps the plugin's `Ready()` false so
 headless output waits, but it is not `Busy()`, so the action proceeds and cancels it. The chokepoints are
-`ContextSwitchRequestMsg`, `navigateTo` and `:q`. UI-only actions such as scrolling, filtering and esc bypass it. `:q!`
-skips the guard and cancels every cancellable plugin.
+`ContextSwitchRequestMsg`, `PinToggleRequestMsg`, `PinClearRequestMsg` when something is pinned, `navigateTo` and
+`:q`. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every
+cancellable plugin.
 
 **View delegation.** The app calls `plugin.View(width, height)` directly. The frame stack routes input
 (`Stack.Update()`) but not rendering, so a `Stackable` plugin's `View()` delegates to its top frame itself.

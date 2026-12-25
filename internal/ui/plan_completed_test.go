@@ -55,8 +55,9 @@ func planResults(t *testing.T, app *App) (risk, blastRadius, phantom bool) {
 	r := plugin("risk").(*tfuirisk.Plugin)
 	r.Activate(tfuirisk.Input{})
 	b := plugin("blastradius").(*tfuiblastradius.Plugin)
+	b.Activate()
 	p := plugin("phantom").(*tfuiphantom.Plugin)
-	return !r.Busy(), b.Activate() != nil, p.Status() == sdk.StatusDone
+	return !r.Busy(), !b.Busy(), p.Status() == sdk.StatusDone
 }
 
 func deliver(app *App, msgs ...tea.Msg) {
