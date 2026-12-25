@@ -1,3 +1,11 @@
+## [1.35.11](https://github.com/lmarqs/terraform-ui/compare/v1.35.10...v1.35.11) (2026-12-25)
+
+
+### Bug Fixes
+
+* **phantom:** stop the host plan a completed plan makes needless ([b5ef7e2](https://github.com/lmarqs/terraform-ui/commit/b5ef7e279e8470eea1b26462cdc0d9dcb9ac4904)), closes [#187](https://github.com/lmarqs/terraform-ui/issues/187)
+* **plan:** keep the -plan file as source when invalidation cannot read it ([fa62880](https://github.com/lmarqs/terraform-ui/commit/fa628807d37ec7f85752f2a186684598074cae8b)), closes [#200](https://github.com/lmarqs/terraform-ui/issues/200)
+
 ## [1.35.10](https://github.com/lmarqs/terraform-ui/compare/v1.35.9...v1.35.10) (2026-11-24)
 
 
