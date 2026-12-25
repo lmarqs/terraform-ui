@@ -1455,6 +1455,40 @@ func TestServiceCache_SeededPlan_WhenRereadFailed_ShouldReportTheReadErrorUntilT
 	}
 }
 
+// Refresh, init and workspace select invalidate the cache while the plan file may
+// be unreadable. The file stays the source, as after a failed ReloadPlan, so the
+// next request reports the read error (ok true) instead of running terraform plan.
+func TestServiceCache_SeededPlan_WhenInvalidatedWithABrokenFile_ShouldReportTheReadErrorUntilTheFileIsFixed(t *testing.T) {
+	tests := []struct {
+		name   string
+		broken []byte
+	}{
+		{"FileRemoved", nil},
+		{"FileUnparsable", []byte("not json")},
+		{"FileEmpty", []byte{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewServiceCache()
+			rewrite := seedPlanFile(t, c, planJSONOf("null_resource.a"))
+			rewrite(tc.broken)
+
+			c.InvalidateAll()
+
+			if plan, ok, err := c.SeededPlan(false); !ok || plan != nil || err == nil {
+				t.Fatalf("SeededPlan(false) = %v, ok %v, err %v; want the read error with ok true, so no terraform runs", plan, ok, err)
+			}
+
+			rewrite(planJSONOf("null_resource.a", "null_resource.b"))
+			plan, ok, err := c.SeededPlan(false)
+
+			if err != nil || !ok || plan == nil || len(plan.Changes) != 2 {
+				t.Fatalf("SeededPlan(false) after the fix = %v, ok %v, err %v; want the 2 changes of the fixed file", plan, ok, err)
+			}
+		})
+	}
+}
+
 // Only a file-sourced plan is dropped by a failed re-read; a stdin snapshot and
 // an exec-run plan have no file to fail.
 func TestServiceCache_ReloadPlan_WhenSourceIsNotAFile_ShouldKeepThePlan(t *testing.T) {
