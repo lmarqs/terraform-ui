@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Create .venv and install the demo's Python packages. Run once after clone or when requirements.txt changes."
+set -e
+
+python -m venv .venv
+.venv/bin/python -m pip install -q -r requirements.txt

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Download the Go modules and install gotestsum. Run once after clone or when go.mod changes."
+set -e
+
+go mod download
+go install gotest.tools/gotestsum@latest

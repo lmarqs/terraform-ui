@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Install the npm packages. Run once after clone or when package-lock.json changes."
+
+exec npm ci
