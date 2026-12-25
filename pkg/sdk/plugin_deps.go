@@ -39,7 +39,8 @@ type PluginDeps struct {
 	// RequestPlan asks the host to plan the active Context with Plan's default
 	// targets, without loading a risk policy. It returns the request's ID at once;
 	// the result arrives as a PlanFetchedEvent carrying that ID. Every host
-	// provides it, and it follows RequestAssessment's calling rules.
+	// provides it, and it follows RequestAssessment's calling rules. A plan that
+	// completes meanwhile cancels the request, so handle PlanCompletedEvent too.
 	RequestPlan func() (PlanRequestID, tea.Cmd)
 	// Pin toggles resource addresses into or out of the active Context's Pins
 	// as one group (see Pins.Toggle). Returns a tea.Cmd that emits the request
