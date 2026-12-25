@@ -653,7 +653,7 @@ func (e *Plugin) renderResources(width, height int) string {
 		rows = e.buildFlatRows()
 	}
 
-	treeContent, offset := e.listPanel.RenderWindow(ui.RenderParams{
+	treeContent, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
 		Width:        width,
 		Height:       maxVisible,
