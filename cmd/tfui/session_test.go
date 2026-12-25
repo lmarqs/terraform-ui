@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -369,15 +368,11 @@ func TestPumpOutputPort_WhenInterrupted_ShouldSkipStdoutKeepStderrAndExitWithSig
 // (RunPlugin). The tape's first screenshot is a FIFO, so reading its first
 // byte proves the guard is watching and playback has reached that command. The
 // test opens the FIFO read-write, so neither its open nor the session's ever
-// blocks, and closing it releases a pending read. The test
-// holds SIGINT for its whole run, so a signal that no guard takes cannot reach
-// the default handler. A session that outlives its subtest still watches
-// SIGINT and would take the next subtest's signal as its second, which exits
-// the binary, so the test stops there.
+// blocks, and closing it releases a pending read. A session that outlives its
+// subtest still watches SIGINT and would take the next subtest's signal as its
+// second, which exits the binary, so the test stops there.
 func TestSession_FirstSignalDuringTape_ShouldStopPlaybackAndExit130(t *testing.T) {
-	keepAlive := make(chan os.Signal, 1)
-	signal.Notify(keepAlive, syscall.SIGINT)
-	defer signal.Stop(keepAlive)
+	catchSignals(t)
 
 	tests := []struct {
 		name string
