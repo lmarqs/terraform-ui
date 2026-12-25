@@ -1,7 +1,3 @@
 #!/usr/bin/env bash
-#MISE description="First-time setup after cloning. Installs node, python, ruby, and go tool dependencies."
-
-npm ci
-pip install -r requirements.txt -q
-cd docs && bundle install --quiet
-go install gotest.tools/gotestsum@latest
+#MISE description="First-time setup after cloning. Installs the go, node, python and docs dependencies."
+#MISE depends=["go:setup", "node:setup", "python:setup", "docs:setup"]

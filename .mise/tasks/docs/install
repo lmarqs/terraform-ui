@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Install Jekyll gems for the docs site. Run once after clone or when Gemfile changes."
+#MISE alias="docs:setup"
 #MISE dir="docs"
 
 exec bundle install
