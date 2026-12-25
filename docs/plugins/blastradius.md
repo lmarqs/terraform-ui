@@ -72,7 +72,9 @@ Home ──B──→ Blast Radius (loading) ──→ Blast Radius (list)
                           └── Esc → Home
 ```
 
-While the host runs `terraform plan` for a cold open, `Esc` cancels the request and goes Home; `q` goes Home without cancelling it, as in Risk.
+While the host runs `terraform plan` for a cold open, `Esc` cancels the request and goes Home; `q` goes Home without cancelling it, as in Risk. A result that arrives after `Esc` is ignored, so the next `B` plans again.
+
+A plan that completes while Blast Radius loads replaces its request with one for the completed plan, even when that plan also unpins addresses it no longer changes.
 
 ## Command Line (CLI)
 

@@ -95,20 +95,41 @@ func TestHandleRiskAssessed_GivenHostFailureWithoutPlan_ShouldShowItWithRetryAnd
 	}
 }
 
-func TestUpdate_GivenEscOrCancelWhileHostPlans_ShouldLeaveAndIgnoreTheLateResult(t *testing.T) {
-	planned := eventSummary()
-	p, _, _ := coldBlast(t, classifiedEvent(planned, sdk.RiskLow, "Late classification."))
-	late := p.Activate()
+// Esc only queues DeactivateMsg, so the host's result can land before the App
+// handles it.
+func TestUpdate_GivenEscWhileHostPlans_ShouldIgnoreTheLateResultAndPlanAgainOnReopen(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		beforeDeactivation bool
+	}{
+		{"result before the deactivation", true},
+		{"result after the deactivation", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h, _ := coldBlast(t, classifiedEvent(eventSummary(), sdk.RiskLow, "Late classification."))
+			late := p.Activate()
 
-	_, cmd := p.Update(escKey)
-	if _, ok := cmd().(sdk.DeactivateMsg); !ok {
-		t.Fatal("Esc while the host plans did not request deactivation")
-	}
-	p.Cancel()
-	runBlastCmd(p, late)
+			_, leave := p.Update(escKey)
+			if tc.beforeDeactivation {
+				runBlastCmd(p, late)
+			}
+			if _, ok := leave().(sdk.DeactivateMsg); !ok {
+				t.Fatal("Esc while the host plans did not request deactivation")
+			}
+			p.Cancel() // as the App does when it handles DeactivateMsg
+			if !tc.beforeDeactivation {
+				runBlastCmd(p, late)
+			}
 
-	if view := ansi.Strip(p.View(120, 40)); p.Status() != sdk.StatusError || view != "risk unavailable: cancelled" {
-		t.Fatalf("status=%v view=%q; want the cancellation kept after a late host result", p.Status(), view)
+			if view := ansi.Strip(p.View(120, 40)); p.Status() != sdk.StatusError || view != "risk unavailable: cancelled" {
+				t.Fatalf("status=%v view=%q; want the cancellation kept after a late host result", p.Status(), view)
+			}
+			h.AssessmentRequests = nil
+			runBlastCmd(p, p.Activate())
+			if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
+				t.Fatalf("reopen requests = %v; want one nil-summary request, since the cancelled plan is not retained", h.AssessmentRequests)
+			}
+		})
 	}
 }
 

@@ -63,7 +63,8 @@ rows for inspection, but supplies no overall classification. Plan review remains
 Terraform planning failures still report the Terraform error.
 
 A plan that completes while Risk waits on a request made without it replaces that request with one for the
-completed plan, so the view shows that plan's result instead of going idle.
+completed plan, so the view shows that plan's result instead of going idle, even when that plan also unpins
+addresses it no longer changes.
 
 Source and configuration are rechecked at assessment boundaries, including Risk activation and Context changes.
 Edits are detected at the next boundary; there is no background watcher. See the

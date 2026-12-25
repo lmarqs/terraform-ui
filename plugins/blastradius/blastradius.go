@@ -125,6 +125,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	case tea.KeyMsg:
 		switch {
 		case msg.String() == "esc":
+			// The App cancels too, but only once it handles the message: a result
+			// delivered before that would keep the abandoned plan.
+			e.Cancel()
 			return e, func() tea.Msg { return sdk.DeactivateMsg{} }
 		case msg.String() == "ctrl+r" && e.failed():
 			return e, e.Activate()

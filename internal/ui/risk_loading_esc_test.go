@@ -12,7 +12,7 @@ import (
 
 // Esc while a plugin loads its assessment goes home and cancels that plugin's
 // own request: its Cmd, run afterwards, finds its context done and reports a
-// cancellation, whether the host would plan (Risk) or only evaluate policy. A
+// cancellation, whether the host would plan or only evaluate policy. A
 // request that would plan reports context.Canceled and never calls Plan.
 func TestEsc_GivenPendingAssessment_ShouldGoHomeAndCancelTheRequest(t *testing.T) {
 	for _, tc := range []struct {
@@ -22,6 +22,7 @@ func TestEsc_GivenPendingAssessment_ShouldGoHomeAndCancelTheRequest(t *testing.T
 	}{
 		{"risk", false, true},
 		{"risk", true, false},
+		{"blastradius", false, true},
 		{"blastradius", true, false},
 	} {
 		name := tc.pluginID + " retained=" + map[bool]string{true: "yes", false: "no"}[tc.retained]
