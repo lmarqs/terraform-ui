@@ -21,7 +21,6 @@ func TestContentPanel_RendersRowsWithGutter(t *testing.T) {
 		Width:        20,
 		Height:       3,
 		TotalItems:   10,
-		Cursor:       -1,
 		ScrollOffset: 0,
 	})
 	lines := strings.Split(output, "\n")
@@ -45,7 +44,6 @@ func TestContentPanel_NoGutterWhenNoOverflow(t *testing.T) {
 		Width:      20,
 		Height:     5,
 		TotalItems: 2,
-		Cursor:     -1,
 	})
 	lines := strings.Split(output, "\n")
 
@@ -65,7 +63,6 @@ func TestContentPanel_TruncatesStyledContent(t *testing.T) {
 		Width:      20,
 		Height:     5,
 		TotalItems: 1,
-		Cursor:     -1,
 	})
 	lines := strings.Split(output, "\n")
 	visWidth := lipgloss.Width(lines[0])
@@ -84,7 +81,6 @@ func TestContentPanel_DoesNotBreakAnsiSequences(t *testing.T) {
 		Width:      15,
 		Height:     5,
 		TotalItems: 1,
-		Cursor:     -1,
 	})
 	stripped := ansi.Strip(output)
 	if len(stripped) == 0 {
@@ -104,7 +100,6 @@ func TestContentPanel_HorizontalScrollDropsLeadingChars(t *testing.T) {
 		Width:      10,
 		Height:     5,
 		TotalItems: 1,
-		Cursor:     -1,
 	})
 	stripped := ansi.Strip(output)
 	if !strings.HasPrefix(stripped, "abcdefghij") {
@@ -122,7 +117,6 @@ func TestContentPanel_HorizontalScrollWithStyledContent(t *testing.T) {
 		Width:      10,
 		Height:     5,
 		TotalItems: 1,
-		Cursor:     -1,
 	})
 	stripped := ansi.Strip(output)
 	if !strings.HasPrefix(stripped, "abcdefghij") {
@@ -139,7 +133,7 @@ func TestContentPanel_RenderWindow_GivenCursor_ShouldHighlightCursorRow(t *testi
 		return "[SEL]" + s
 	}
 
-	output, _ := panel.RenderWindow(ui.RenderParams{
+	output, _ := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:   []string{"first", "second", "third"},
 		Width:  20,
 		Height: 5,
@@ -155,7 +149,7 @@ func TestContentPanel_RenderWindow_GivenCursor_ShouldHighlightCursorRow(t *testi
 	}
 }
 
-func TestContentPanel_Render_GivenACursor_ShouldDrawNoSelectedRow(t *testing.T) {
+func TestContentPanel_Render_GivenASelectedStyle_ShouldDrawNoSelectedRow(t *testing.T) {
 	tests := []struct {
 		name string
 		wrap bool
@@ -176,7 +170,6 @@ func TestContentPanel_Render_GivenACursor_ShouldDrawNoSelectedRow(t *testing.T) 
 				Width:      20,
 				Height:     5,
 				TotalItems: 3,
-				Cursor:     1,
 			})
 
 			if want := "first\nsecond\nthird"; output != want {
@@ -196,7 +189,6 @@ func TestContentPanel_GutterAlignedWithStyledRows(t *testing.T) {
 		Width:        20,
 		Height:       3,
 		TotalItems:   10,
-		Cursor:       -1,
 		ScrollOffset: 0,
 	})
 	lines := strings.Split(output, "\n")
@@ -222,7 +214,6 @@ func TestContentPanel_WrapModeWrapsLongContent(t *testing.T) {
 		Width:      15,
 		Height:     10,
 		TotalItems: 2,
-		Cursor:     -1,
 	})
 
 	stripped := ansi.Strip(output)
@@ -247,7 +238,6 @@ func TestContentPanel_WrapModeRespectsHeight(t *testing.T) {
 		Width:      10,
 		Height:     3,
 		TotalItems: 1,
-		Cursor:     -1,
 	})
 
 	lines := strings.Split(output, "\n")
@@ -262,7 +252,7 @@ func TestContentPanel_RenderWindow_GivenCursorWithNoOverflow_ShouldHighlightWith
 		return ">" + s
 	}
 
-	output, _ := panel.RenderWindow(ui.RenderParams{
+	output, _ := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:   []string{"alpha", "bravo", "charlie"},
 		Width:  20,
 		Height: 5,
@@ -300,7 +290,6 @@ func TestContentPanel_GutterMarginIsOneSpace(t *testing.T) {
 		Width:        20,
 		Height:       1,
 		TotalItems:   10,
-		Cursor:       -1,
 		ScrollOffset: 0,
 	})
 	lines := strings.Split(output, "\n")
@@ -398,7 +387,6 @@ func TestContentPanel_Render_GivenWrapModeFillingHeight_ShouldBreakAtHeightBound
 		Width:      10,
 		Height:     3,
 		TotalItems: 2,
-		Cursor:     -1,
 	})
 	if strings.Contains(output, "second") {
 		t.Error("second row should be skipped when first row wraps fill the height budget")
@@ -418,7 +406,6 @@ func TestContentPanel_Render_GivenZeroContentWidth_ShouldNotPanic(t *testing.T) 
 		Width:      2,
 		Height:     1,
 		TotalItems: 5,
-		Cursor:     -1,
 	})
 	// Should not panic; output may be minimal but should not crash
 	_ = output
@@ -434,7 +421,6 @@ func TestContentPanel_Render_GivenWrapModeWithZeroContentWidth_ShouldNotPanic(t 
 		Width:      2,
 		Height:     1,
 		TotalItems: 5,
-		Cursor:     -1,
 	})
 	_ = output
 }
@@ -443,7 +429,7 @@ func TestContentPanel_RenderWindow_GivenNilSelectedStyle_ShouldApplyDefaultHighl
 	panel := ui.NewContentPanel()
 	// Do NOT set SelectedStyle — leave it nil
 
-	output, _ := panel.RenderWindow(ui.RenderParams{
+	output, _ := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:   []string{"alpha", "bravo"},
 		Width:  20,
 		Height: 5,
@@ -465,7 +451,6 @@ func TestContentPanel_Render_GivenNegativeContentWidth_ShouldReturnEmptyTruncati
 		Width:      1,
 		Height:     1,
 		TotalItems: 5,
-		Cursor:     -1,
 	})
 	// truncateStyled with maxWidth=-1 returns ""
 	// The result should still produce output (gutter line) or empty
@@ -479,7 +464,7 @@ func TestContentPanel_RenderWindow_GivenWrapModeCursorOnFirstWrappedLine_ShouldH
 		return "[SEL]" + s
 	}
 
-	output, _ := panel.RenderWindow(ui.RenderParams{
+	output, _ := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:   []string{"this-is-a-long-row-for-wrapping"},
 		Width:  10,
 		Height: 10,
@@ -502,7 +487,6 @@ func TestContentPanel_Render_GivenMoreRowsThanHeight_ShouldStopAtHeightLimit(t *
 		Width:      20,
 		Height:     2,
 		TotalItems: 5,
-		Cursor:     -1,
 	})
 	lines := strings.Split(output, "\n")
 	// Only 2 lines should appear (height=2), rows 2-4 should be truncated
@@ -523,7 +507,6 @@ func TestContentPanel_Render_GivenZeroHeight_ShouldReturnEmpty(t *testing.T) {
 		Width:      20,
 		Height:     0,
 		TotalItems: 2,
-		Cursor:     -1,
 	})
 	if output != "" {
 		t.Errorf("expected empty output with zero height, got %q", output)
@@ -542,7 +525,6 @@ func TestContentPanel_Render_GivenStyledContentWithHScroll_ShouldPreserveTrailin
 		Width:      6,
 		Height:     5,
 		TotalItems: 1,
-		Cursor:     -1,
 	})
 	stripped := ansi.Strip(output)
 	if !strings.HasPrefix(stripped, "abcdef") {
@@ -563,7 +545,7 @@ func BenchmarkContentPanel_RenderWindowFlat(b *testing.B) {
 		rows[i] = fmt.Sprintf("[ ] + module.vpc.aws_route53_record.api_gateway_%d [medium]", i)
 	}
 
-	params := ui.RenderParams{
+	params := ui.RenderWindowParams{
 		Rows:   rows,
 		Width:  120,
 		Height: 20,
@@ -590,7 +572,7 @@ func BenchmarkContentPanel_RenderWindowWithStyledContent(b *testing.B) {
 		rows[i] = fmt.Sprintf("[ ] %s module.vpc.aws_route53_record.api_gateway_%d %s", sym, i, risk)
 	}
 
-	params := ui.RenderParams{
+	params := ui.RenderWindowParams{
 		Rows:   rows,
 		Width:  120,
 		Height: 20,
@@ -616,7 +598,6 @@ func BenchmarkContentPanel_RenderWithHScroll(b *testing.B) {
 		Width:        80,
 		Height:       20,
 		TotalItems:   100,
-		Cursor:       -1,
 		ScrollOffset: 0,
 	}
 
@@ -644,7 +625,7 @@ func threeLineRows(letters string) []string {
 func TestContentPanel_RenderWindow_GivenWrapModeCursorOnLastRow_ShouldPutThumbAtBottomOfTrack(t *testing.T) {
 	panel := wrapPanel()
 
-	output, offset := panel.RenderWindow(ui.RenderParams{
+	output, offset := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:   threeLineRows("abcd"),
 		Width:  12,
 		Height: 8,
@@ -669,7 +650,7 @@ func TestContentPanel_RenderWindow_GivenWrapModeCursorOnLastRow_ShouldPutThumbAt
 func TestContentPanel_RenderWindow_GivenWrapModeCursorAboveOffset_ShouldScrollUpToCursorRow(t *testing.T) {
 	panel := wrapPanel()
 
-	output, offset := panel.RenderWindow(ui.RenderParams{
+	output, offset := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:         threeLineRows("abcd"),
 		Width:        12,
 		Height:       5,
@@ -688,7 +669,7 @@ func TestContentPanel_RenderWindow_GivenWrapModeCursorAboveOffset_ShouldScrollUp
 func TestContentPanel_RenderWindow_GivenWrapModeBlockTallerThanHeight_ShouldShowBlockStart(t *testing.T) {
 	panel := wrapPanel()
 
-	output, offset := panel.RenderWindow(ui.RenderParams{
+	output, offset := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:      threeLineRows("abcd"),
 		Width:     12,
 		Height:    4,
@@ -707,7 +688,7 @@ func TestContentPanel_RenderWindow_GivenWrapModeBlockTallerThanHeight_ShouldShow
 func TestContentPanel_RenderWindow_GivenWrapModeRowsFitWidth_ShouldUseFullWidthWithoutGutter(t *testing.T) {
 	panel := wrapPanel()
 
-	output, offset := panel.RenderWindow(ui.RenderParams{
+	output, offset := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:   []string{strings.Repeat("a", 12), "b"},
 		Width:  12,
 		Height: 5,
@@ -722,7 +703,7 @@ func TestContentPanel_RenderWindow_GivenWrapModeRowsFitWidth_ShouldUseFullWidthW
 func TestContentPanel_RenderWindow_GivenWrapModeOffsetPastEnd_ShouldClampToLastPage(t *testing.T) {
 	panel := wrapPanel()
 
-	output, offset := panel.RenderWindow(ui.RenderParams{
+	output, offset := panel.RenderWindow(ui.RenderWindowParams{
 		Rows:         threeLineRows("ab"),
 		Width:        12,
 		Height:       5,
@@ -740,14 +721,14 @@ func TestContentPanel_RenderWindow_GivenWrapOff_ShouldWindowRowsAroundCursorBloc
 	rows := []string{"r0", "r1", "r2", "r3", "r4", "r5"}
 	tests := []struct {
 		name       string
-		params     ui.RenderParams
+		params     ui.RenderWindowParams
 		wantOffset int
 		want       string
 	}{
-		{"cursor below window scrolls down to block end", ui.RenderParams{Rows: rows, Width: 10, Height: 3, Cursor: 3, CursorEnd: 5}, 2, "r2       ▲\n[SEL]r3  ┃\nr4       ▼"},
-		{"cursor above window scrolls up to cursor", ui.RenderParams{Rows: rows, Width: 10, Height: 3, Cursor: 1, ScrollOffset: 3}, 1, "[SEL]r1  ▲\nr2       ┃\nr3       ▼"},
-		{"block taller than height shows its start", ui.RenderParams{Rows: rows, Width: 10, Height: 2, Cursor: 1, CursorEnd: 5}, 1, "[SEL]r1  ▲\nr2       ▼"},
-		{"offset past end clamps to last page", ui.RenderParams{Rows: rows, Width: 10, Height: 3, Cursor: -1, ScrollOffset: 9}, 3, "r3       ▲\nr4       ┃\nr5       ▼"},
+		{"cursor below window scrolls down to block end", ui.RenderWindowParams{Rows: rows, Width: 10, Height: 3, Cursor: 3, CursorEnd: 5}, 2, "r2       ▲\n[SEL]r3  ┃\nr4       ▼"},
+		{"cursor above window scrolls up to cursor", ui.RenderWindowParams{Rows: rows, Width: 10, Height: 3, Cursor: 1, ScrollOffset: 3}, 1, "[SEL]r1  ▲\nr2       ┃\nr3       ▼"},
+		{"block taller than height shows its start", ui.RenderWindowParams{Rows: rows, Width: 10, Height: 2, Cursor: 1, CursorEnd: 5}, 1, "[SEL]r1  ▲\nr2       ▼"},
+		{"offset past end clamps to last page", ui.RenderWindowParams{Rows: rows, Width: 10, Height: 3, Cursor: -1, ScrollOffset: 9}, 3, "r3       ▲\nr4       ┃\nr5       ▼"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -769,7 +750,7 @@ func TestContentPanel_RenderWindow_GivenZeroHeight_ShouldRenderNothing(t *testin
 		if wrap {
 			panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
 		}
-		if output, offset := panel.RenderWindow(ui.RenderParams{Rows: []string{"a"}, Width: 10, Cursor: 0}); output != "" || offset != 0 {
+		if output, offset := panel.RenderWindow(ui.RenderWindowParams{Rows: []string{"a"}, Width: 10, Cursor: 0}); output != "" || offset != 0 {
 			t.Errorf("wrap=%v: RenderWindow = %q, %d, want empty, 0", wrap, output, offset)
 		}
 	}
@@ -783,7 +764,6 @@ func TestContentPanel_Render_GivenWrapModeWithoutCursor_ShouldKeepRowGutterRule(
 		Width:      8,
 		Height:     2,
 		TotalItems: 2,
-		Cursor:     -1,
 	})
 
 	if want := "12345678\nsecond-l"; output != want {
@@ -803,7 +783,7 @@ func twoLineRows(n int) []string {
 
 func TestContentPanel_RenderWindow_GivenWrapToggledOnAndOff_ShouldKeepTheOffsetInRows(t *testing.T) {
 	panel := ui.NewContentPanel()
-	params := ui.RenderParams{Rows: twoLineRows(20), Width: 12, Height: 4, Cursor: 10}
+	params := ui.RenderWindowParams{Rows: twoLineRows(20), Width: 12, Height: 4, Cursor: 10}
 
 	_, offset := panel.RenderWindow(params)
 	if offset != 7 {
@@ -832,7 +812,7 @@ func TestContentPanel_RenderWindow_GivenWrapRoundTripWithRowsThatFit_ShouldResto
 	for i := range rows {
 		rows[i] = fmt.Sprintf("row%02d", i)
 	}
-	params := ui.RenderParams{Rows: rows, Width: 12, Height: 4, Cursor: 10}
+	params := ui.RenderWindowParams{Rows: rows, Width: 12, Height: 4, Cursor: 10}
 
 	before, offset := panel.RenderWindow(params)
 	for range 2 {
@@ -848,7 +828,7 @@ func TestContentPanel_RenderWindow_GivenWrapRoundTripWithRowsThatFit_ShouldResto
 
 func TestContentPanel_RenderWindow_GivenWidthChangeWithWrapOn_ShouldKeepTheTopRow(t *testing.T) {
 	panel := wrapPanel()
-	params := ui.RenderParams{Rows: twoLineRows(20), Width: 12, Height: 4, Cursor: 10, ScrollOffset: 9}
+	params := ui.RenderWindowParams{Rows: twoLineRows(20), Width: 12, Height: 4, Cursor: 10, ScrollOffset: 9}
 
 	_, offset := panel.RenderWindow(params)
 	params.Width, params.ScrollOffset = 40, offset
@@ -861,7 +841,7 @@ func TestContentPanel_RenderWindow_GivenWidthChangeWithWrapOn_ShouldKeepTheTopRo
 
 func TestContentPanel_RenderWindow_GivenWrapModeOffsetPassedBack_ShouldReadItAsTheTopRow(t *testing.T) {
 	panel := wrapPanel()
-	params := ui.RenderParams{Rows: twoLineRows(20), Width: 12, Height: 4, Cursor: 4, ScrollOffset: 4}
+	params := ui.RenderWindowParams{Rows: twoLineRows(20), Width: 12, Height: 4, Cursor: 4, ScrollOffset: 4}
 
 	for frame := range 2 {
 		output, offset := panel.RenderWindow(params)
@@ -905,7 +885,6 @@ func TestContentPanel_Render_GivenWideCharacters_ShouldKeepEveryCharacterAsValid
 				Width:      tt.width,
 				Height:     5,
 				TotalItems: 1,
-				Cursor:     -1,
 			})
 
 			if !utf8.ValidString(output) {
@@ -947,7 +926,7 @@ func TestContentPanel_RenderWindow_GivenPanOffsetPastARow_ShouldShowTheRowsTailO
 				panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 			}
 
-			output, _ := panel.RenderWindow(ui.RenderParams{
+			output, _ := panel.RenderWindow(ui.RenderWindowParams{
 				Rows:   tt.rows,
 				Width:  tt.width,
 				Height: 2,
@@ -989,7 +968,7 @@ func TestContentPanel_ScrollBlock_GivenCursorBlockTallerThanHeight_ShouldScrollT
 			if tt.wrap {
 				panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
 			}
-			params := ui.RenderParams{Rows: tt.rows, Width: 12, Height: tt.height, Cursor: 0, CursorEnd: tt.cursorEnd}
+			params := ui.RenderWindowParams{Rows: tt.rows, Width: 12, Height: tt.height, Cursor: 0, CursorEnd: tt.cursorEnd}
 			render := func() []string {
 				output, offset := panel.RenderWindow(params)
 				params.ScrollOffset = offset
@@ -1032,11 +1011,11 @@ func TestContentPanel_ScrollBlock_GivenBlockThatFitsOrNoCursor_ShouldNotScroll(t
 	rows := []string{"r0", "r1", "r2", "r3", "r4", "r5"}
 	tests := []struct {
 		name   string
-		params ui.RenderParams
+		params ui.RenderWindowParams
 	}{
-		{"before any frame", ui.RenderParams{}},
-		{"block that fits", ui.RenderParams{Rows: rows, Width: 10, Height: 3, Cursor: 1, CursorEnd: 3}},
-		{"no cursor", ui.RenderParams{Rows: rows, Width: 10, Height: 3, Cursor: -1}},
+		{"before any frame", ui.RenderWindowParams{}},
+		{"block that fits", ui.RenderWindowParams{Rows: rows, Width: 10, Height: 3, Cursor: 1, CursorEnd: 3}},
+		{"no cursor", ui.RenderWindowParams{Rows: rows, Width: 10, Height: 3, Cursor: -1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1056,19 +1035,19 @@ func TestContentPanel_ScrollBlock_GivenCursorMovedOrScrollReset_ShouldShowTheBlo
 	rows := []string{"a", "a1", "a2", "a3", "b", "b1", "b2", "b3"}
 	tests := []struct {
 		name      string
-		change    func(p *ui.ContentPanel, params *ui.RenderParams)
+		change    func(p *ui.ContentPanel, params *ui.RenderWindowParams)
 		wantFirst string
 	}{
-		{"cursor moves to another block", func(_ *ui.ContentPanel, params *ui.RenderParams) {
+		{"cursor moves to another block", func(_ *ui.ContentPanel, params *ui.RenderWindowParams) {
 			params.Cursor, params.CursorEnd = 4, 8
 		}, "[SEL]b"},
-		{"reset scroll", func(p *ui.ContentPanel, _ *ui.RenderParams) { p.ResetScroll() }, "[SEL]a"},
+		{"reset scroll", func(p *ui.ContentPanel, _ *ui.RenderWindowParams) { p.ResetScroll() }, "[SEL]a"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := ui.NewContentPanel()
 			panel.SelectedStyle = func(s string, w int) string { return "[SEL]" + s }
-			params := ui.RenderParams{Rows: rows, Width: 10, Height: 2, Cursor: 0, CursorEnd: 4}
+			params := ui.RenderWindowParams{Rows: rows, Width: 10, Height: 2, Cursor: 0, CursorEnd: 4}
 			_, params.ScrollOffset = panel.RenderWindow(params)
 			panel.ScrollBlock(1)
 			_, params.ScrollOffset = panel.RenderWindow(params)
@@ -1100,7 +1079,7 @@ func TestContentPanel_ScrollBlockTo_GivenAJump_ShouldShowTheLineEvenForANewCurso
 		t.Run(tt.name, func(t *testing.T) {
 			panel := ui.NewContentPanel()
 			panel.SelectedStyle = func(s string, w int) string { return "[SEL]" + s }
-			params := ui.RenderParams{Rows: rows, Width: 10, Height: 2, Cursor: 0, CursorEnd: 4}
+			params := ui.RenderWindowParams{Rows: rows, Width: 10, Height: 2, Cursor: 0, CursorEnd: 4}
 			_, params.ScrollOffset = panel.RenderWindow(params)
 			panel.ScrollBlock(1)
 			_, params.ScrollOffset = panel.RenderWindow(params)

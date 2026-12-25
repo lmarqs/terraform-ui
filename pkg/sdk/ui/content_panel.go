@@ -43,26 +43,36 @@ func NewContentPanel() *ContentPanel {
 	return &ContentPanel{}
 }
 
-// RenderParams holds the per-frame inputs needed for rendering.
+// RenderParams holds the per-frame inputs of Render.
 type RenderParams struct {
-	// Rows is the pre-windowed visible rows to render; RenderWindow takes every row instead.
+	// Rows is the visible rows, already windowed by the caller.
 	Rows []string
 	// Width is the total available width (including gutter).
 	Width int
 	// Height is the maximum number of visual lines to render.
 	Height int
 	// TotalItems is the total number of items in the full list (for gutter thumb).
-	// RenderWindow ignores it and counts Rows.
 	TotalItems int
-	// Cursor is the index into Rows that RenderWindow highlights (-1 for none). Render ignores it.
-	Cursor int
-	// ScrollOffset is the position in the full list (for gutter thumb positioning).
-	// For RenderWindow it is the offset RenderWindow returned last frame: the index of the
-	// window's top row.
+	// ScrollOffset is the position of Rows in the full list (for gutter thumb positioning).
 	ScrollOffset int
+}
+
+// RenderWindowParams holds the per-frame inputs of RenderWindow.
+type RenderWindowParams struct {
+	// Rows is every row of the list.
+	Rows []string
+	// Width is the total available width (including gutter).
+	Width int
+	// Height is the maximum number of visual lines to render.
+	Height int
+	// Cursor is the index into Rows of the highlighted row (-1 for none).
+	Cursor int
 	// CursorEnd is one past the last row of the cursor's block, such as a row and the
 	// detail rows under it. Zero or less means the block is the cursor row alone.
 	CursorEnd int
+	// ScrollOffset is the offset RenderWindow returned last frame: the index of the
+	// window's top row.
+	ScrollOffset int
 }
 
 // blockScroll is how far RenderWindow has moved into the cursor's block, in the unit it
@@ -134,7 +144,7 @@ func (p *ContentPanel) ScrollBlockTo(line int) {
 	p.block.into, p.block.jumped = max(0, line), true
 }
 
-// Render draws rows the caller windowed itself, with no row selected; it ignores Cursor.
+// Render draws rows the caller windowed itself, with no row selected.
 func (p *ContentPanel) Render(params RenderParams) string {
 	return p.renderSlice(params, -1)
 }
@@ -181,15 +191,14 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 	return strings.Join(lines, "\n")
 }
 
-// RenderWindow renders a list from every row rather than a pre-windowed slice. It reads
-// Rows, Cursor, CursorEnd, Width, Height and ScrollOffset, the offset it returned last frame.
-// It scrolls from that offset only as far as needed to show the cursor's block, so the
-// cursor row's first line is drawn unless ScrollBlock moved the window down a block taller
-// than it. With wrap on it measures in wrapped lines, so
-// the window can start partway through its top row, and the gutter thumb uses the same
-// measure. The returned offset is the index of the window's top row in both wrap modes;
-// the caller keeps it for the next frame.
-func (p *ContentPanel) RenderWindow(params RenderParams) (string, int) {
+// RenderWindow renders a list from every row rather than a pre-windowed slice.
+// It scrolls from params.ScrollOffset only as far as needed to show the cursor's block, so
+// the cursor row's first line is drawn unless ScrollBlock moved the window down a block
+// taller than it. With wrap on it measures in wrapped lines, so the window can start
+// partway through its top row, and the gutter thumb uses the same measure. The returned
+// offset is the index of the window's top row in both wrap modes; the caller keeps it for
+// the next frame.
+func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 	rows, height := params.Rows, params.Height
 	if height <= 0 {
 		return "", params.ScrollOffset
@@ -216,7 +225,7 @@ func (p *ContentPanel) RenderWindow(params RenderParams) (string, int) {
 // renderWrapped draws params.Rows wrapped, starting from the first line of row top and
 // scrolling just far enough to show the cursor's block. It returns the row at the top of
 // the window.
-func (p *ContentPanel) renderWrapped(params RenderParams, top int) (string, int) {
+func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string, int) {
 	rows, height := params.Rows, params.Height
 	width := params.Width
 	lines, starts := p.wrapRows(rows, params.Cursor, width)

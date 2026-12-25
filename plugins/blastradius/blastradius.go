@@ -241,7 +241,7 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	if cursorEnd-cursor > listHeight {
 		listHeight, header = height, ""
 	}
-	content, offset := e.panel.RenderWindow(ui.RenderParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor, CursorEnd: cursorEnd, ScrollOffset: e.offset})
+	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor, CursorEnd: cursorEnd, ScrollOffset: e.offset})
 	e.offset = offset
 
 	lines := strings.Split(header+content, "\n")

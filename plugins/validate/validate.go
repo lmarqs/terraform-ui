@@ -316,7 +316,7 @@ func (p *Plugin) renderResults(width, height int) string {
 	if cursorEnd-cursor > listHeight {
 		listHeight, footer = height, ""
 	}
-	content, offset := p.panel.RenderWindow(ui.RenderParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor, CursorEnd: cursorEnd, ScrollOffset: p.offset})
+	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor, CursorEnd: cursorEnd, ScrollOffset: p.offset})
 	p.offset = offset
 
 	return content + footer
