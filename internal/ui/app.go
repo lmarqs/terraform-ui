@@ -271,9 +271,6 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(a.replaceContext(next, sdk.ContextPinsChanged)())
 
 	case sdk.PinClearRequestMsg:
-		if !a.requireIdle("pin") {
-			return a, nil
-		}
 		current := a.holder.current
 		if current == nil {
 			return a, nil
@@ -283,7 +280,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// so we don't fire a redundant ContextChangedEvent — that would
 			// needlessly reset plugins, and if a handler re-emits clear it could
 			// loop. This guard is what makes the return-to-home / apply-terminal
-			// pin clears (#38) safe to fire unconditionally.
+			// pin clears (#38) safe to fire unconditionally, also while a plugin
+			// is busy: there is nothing to refuse.
+			return a, nil
+		}
+		if !a.requireIdle("pin") {
 			return a, nil
 		}
 		next := current.WithPins(nil)
