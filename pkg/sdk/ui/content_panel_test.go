@@ -149,7 +149,7 @@ func TestContentPanel_RenderWindow_GivenCursor_ShouldHighlightCursorRow(t *testi
 	}
 }
 
-func TestContentPanel_Render_GivenACursor_ShouldDrawNoSelectedRow(t *testing.T) {
+func TestContentPanel_Render_GivenASelectedStyle_ShouldDrawNoSelectedRow(t *testing.T) {
 	tests := []struct {
 		name string
 		wrap bool
