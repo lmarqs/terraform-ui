@@ -214,7 +214,8 @@ it by `AssessmentID`.
 A plugin that needs a plan and no risk, as Phantom does on a cold open, calls `PluginDeps.RequestPlan` instead. The
 same coordinator runs it with the same rules: one pending request per plugin, cancelled and made stale the same way,
 and the plan uses Plan's default targets when nothing is pinned. It loads no policy, so a broken risk policy cannot
-stop it, and its result is a `PlanFetchedEvent` that carries a `PlanRequestID`.
+stop it, and its result is a `PlanFetchedEvent` that carries a `PlanRequestID`. When Plan completes a plan, the App
+cancels every pending `RequestPlan` before it dispatches `PlanCompletedEvent`, whose plan the requester takes instead.
 
 ## Plugin Loading
 

@@ -208,6 +208,10 @@ func terraformRunsOf(svc sdk.Service) terraformRuns {
 	return noTerraformRuns{}
 }
 
+// notifySignals registers the guard's channel. Tests replace it: the guard never
+// releases the signals, so a test binary would stop reacting to Ctrl+C.
+var notifySignals = signal.Notify
+
 // startInterruptGuard makes tfui the owner of SIGINT and SIGTERM for one run.
 // The returned shutdown runs plugin cleanup unless a signal already ran it and
 // ends the watcher; a run defers it. The signals are never given back: the
@@ -215,7 +219,7 @@ func terraformRunsOf(svc sdk.Service) terraformRuns {
 // dropped when it was inherited as ignored, so the exit code could miss it.
 func startInterruptGuard(svc sdk.Service, stderr io.Writer, cleanup func()) (*interruptGuard, func()) {
 	signals := make(chan os.Signal, 2)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	notifySignals(signals, os.Interrupt, syscall.SIGTERM)
 	guard := newInterruptGuard(terraformRunsOf(svc), signals, tfexec.TerraformHasOwnProcessGroup,
 		editor.HoldsTerminal, stderr, cleanup, os.Exit)
 	return guard, guard.stop

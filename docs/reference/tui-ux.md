@@ -477,16 +477,16 @@ pre-windowed rows.
   `ScrollBlock` moves the window down a cursor block taller than the view, with wrap on or off
 - content width = total width minus the gutter budget
 
-**The panel has two input paths**, both taking `ui.RenderParams`:
+**The panel has two input paths**, each with its own params type:
 
-- `Render` takes pre-windowed rows and draws no cursor: the visible rows, the total item count for the gutter thumb's
-  proportion, and the window's offset in the full list for the gutter's position. With wrap on it wraps within the
-  slice and counts rows for the gutter, as a view that scrolls by rows needs. The Plan and State detail views, the
-  inspect view and the stream view use it.
-- `RenderWindow` takes every row: the rows, the cursor and `CursorEnd`, one past the cursor's block (such as a row and
-  its detail rows), the size, and the offset it returned last frame. It picks the window, clips it and places the
-  gutter thumb, in rows with wrap off and in wrapped lines with wrap on. The offset it returns is the window's top row
-  in both modes, so a wrap toggle or a resize never reads it in the wrong unit. With wrap off its
+- `Render` takes `ui.RenderParams` and draws no cursor: the pre-windowed visible rows, the size, the total item count
+  for the gutter thumb's proportion, and the window's offset in the full list for the gutter's position. With wrap on
+  it wraps within the slice and counts rows for the gutter, as a view that scrolls by rows needs. The Plan and State
+  detail views, the inspect view and the stream view use it.
+- `RenderWindow` takes `ui.RenderWindowParams`: every row, the cursor and `CursorEnd`, one past the cursor's block
+  (such as a row and its detail rows), the size, and the offset it returned last frame. It picks the window, clips it
+  and places the gutter thumb, in rows with wrap off and in wrapped lines with wrap on. The offset it returns is the
+  window's top row in both modes, so a wrap toggle or a resize never reads it in the wrong unit. With wrap off its
   output equals windowing in the plugin and calling `Render`. Every list uses it: Plan, State, Workspace, Risk, Blast
   Radius, Phantom, Validate and Output ([#159](https://github.com/lmarqs/terraform-ui/issues/159)).
 

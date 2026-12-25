@@ -20,6 +20,37 @@ const (
 	interruptWait  = 2 * time.Second
 )
 
+// TestMain leaves SIGINT and SIGTERM with the runtime, so Ctrl+C ends the test
+// binary. A test that sends itself a signal calls catchSignals.
+func TestMain(m *testing.M) {
+	notifySignals = func(chan<- os.Signal, ...os.Signal) {}
+	os.Exit(m.Run())
+}
+
+// catchSignals makes the guards t starts receive real signals until t ends. It
+// also holds SIGINT itself, so one that no guard takes cannot kill the binary.
+func catchSignals(t *testing.T) {
+	t.Helper()
+	previous := notifySignals
+	var mu sync.Mutex
+	registered := []chan<- os.Signal{make(chan os.Signal, 1)}
+	signal.Notify(registered[0], syscall.SIGINT)
+	notifySignals = func(c chan<- os.Signal, sig ...os.Signal) {
+		mu.Lock()
+		defer mu.Unlock()
+		registered = append(registered, c)
+		signal.Notify(c, sig...)
+	}
+	t.Cleanup(func() {
+		notifySignals = previous
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range registered {
+			signal.Stop(c)
+		}
+	})
+}
+
 type interruptHarness struct {
 	mu     sync.Mutex
 	events []string
@@ -587,11 +618,9 @@ func TestSession_ExitCode_WithoutARun_ShouldKeepTheCode(t *testing.T) {
 
 // TestStartInterruptGuard_AfterShutdown_ShouldStillCatchSIGINT: the guard must
 // not give the signal back before the process exits, or an inherited ignore
-// would drop it. The test holds SIGINT so a signal nobody takes cannot kill it.
+// would drop it.
 func TestStartInterruptGuard_AfterShutdown_ShouldStillCatchSIGINT(t *testing.T) {
-	keepAlive := make(chan os.Signal, 1)
-	signal.Notify(keepAlive, syscall.SIGINT)
-	defer signal.Stop(keepAlive)
+	catchSignals(t)
 
 	guard, shutdown := startInterruptGuard(nil, io.Discard, func() {})
 	guard.Watch(func() {})

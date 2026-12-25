@@ -326,6 +326,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.planShown = msg.Request
+		a.risk.CancelPlans()
 		// The unpin is the plan's own Context change: it lands before the
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
@@ -927,7 +928,8 @@ func (a App) cancelPlugin(p sdk.Plugin) {
 }
 
 // pruneStalePins unpins the addresses summary no longer changes, so the pins
-// stay within the plan the user reviews.
+// stay within the plan the user reviews. While a plugin is busy it leaves them
+// without an error, since the user asked for nothing; the next plan prunes them.
 func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	current := a.holder.current
 	if !current.Pins.HasAny() {
@@ -943,7 +945,7 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 			stale = append(stale, addr)
 		}
 	}
-	if len(stale) == 0 || !a.requireIdle("pin") {
+	if len(stale) == 0 || a.busyPlugin() != nil {
 		return nil
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
@@ -1073,14 +1075,23 @@ var builtinCommands = []builtinCommand{
 // reason is a short label used in the rejection message ("plan", "chdir",
 // "quit", …) so the user knows which action was refused.
 func (a *App) requireIdle(reason string) bool {
+	p := a.busyPlugin()
+	if p == nil {
+		return true
+	}
+	a.commandError = fmt.Sprintf("%s is running — press :q! to force-quit (blocked: %s)", p.ID(), reason)
+	logging.Logger().Debug("busy.guard.reject", "reason", reason, "busy_plugin", p.ID())
+	return false
+}
+
+// busyPlugin returns a plugin that holds the directory, or nil.
+func (a *App) busyPlugin() sdk.Plugin {
 	for _, p := range a.registry.All() {
 		if busy, ok := p.(sdk.Busy); ok && busy.Busy() {
-			a.commandError = fmt.Sprintf("%s is running — press :q! to force-quit (blocked: %s)", p.ID(), reason)
-			logging.Logger().Debug("busy.guard.reject", "reason", reason, "busy_plugin", p.ID())
-			return false
+			return p
 		}
 	}
-	return true
+	return nil
 }
 
 func (a *App) cmdQuit() tea.Cmd {

@@ -35,8 +35,8 @@ type PlanResult struct {
 	Event      sdk.PlanFetchedEvent
 }
 
-// Coordinator is shared by App copies. Request, RequestPlan, Cancel, Advance,
-// Current and PlanCurrent run only on the Update loop; request Cmds run
+// Coordinator is shared by App copies. Request, RequestPlan, Cancel, CancelPlans,
+// Advance, Current and PlanCurrent run only on the Update loop; request Cmds run
 // concurrently and share only the cache.
 //
 // Every request made since the last Advance shares one generation, and its
@@ -51,16 +51,22 @@ type Coordinator struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	issued     uint64
-	requests   map[string]context.CancelFunc
+	requests   map[string]pending
 
 	// assess and compile are replaced only by this package's tests.
 	assess  Evaluator
 	compile func(context.Context, riskpolicy.Snapshot) riskpolicy.Policy
 }
 
+// pending is a requester's latest request.
+type pending struct {
+	cancel   context.CancelFunc
+	planOnly bool
+}
+
 // New returns a Coordinator reading policy selection and risk settings from cfg.
 func New(cfg config.Config) *Coordinator {
-	return &Coordinator{cfg: cfg, requests: map[string]context.CancelFunc{}, assess: assessPolicy, compile: riskpolicy.Compile}
+	return &Coordinator{cfg: cfg, requests: map[string]pending{}, assess: assessPolicy, compile: riskpolicy.Compile}
 }
 
 func assessPolicy(ctx context.Context, policy riskpolicy.Policy, evidence sdk.PolicyEvidence) sdk.PolicyAssessment {
@@ -106,9 +112,19 @@ func (c *Coordinator) cached(ctx context.Context, key cacheKey) (sdk.PolicyAsses
 // Cancel ends requester's pending request. Its result is still dispatched, and
 // the requester ignores it by AssessmentID.
 func (c *Coordinator) Cancel(requester string) {
-	if cancel, ok := c.requests[requester]; ok {
-		cancel()
+	if request, ok := c.requests[requester]; ok {
+		request.cancel()
 		delete(c.requests, requester)
+	}
+}
+
+// CancelPlans ends every pending RequestPlan request, for a completed plan that
+// gives its requesters what they asked for. Assessment requests keep running.
+func (c *Coordinator) CancelPlans() {
+	for requester, request := range c.requests {
+		if request.planOnly {
+			c.Cancel(requester)
+		}
 	}
 }
 
@@ -143,13 +159,13 @@ func (c *Coordinator) PlanCurrent(r PlanResult) bool {
 
 // start cancels requester's previous request and opens the context of its new
 // one, returning the request's number and generation.
-func (c *Coordinator) start(requester string) (context.Context, context.CancelFunc, uint64, uint64) {
+func (c *Coordinator) start(requester string, planOnly bool) (context.Context, context.CancelFunc, uint64, uint64) {
 	if c.cancel == nil {
 		c.ctx, c.cancel = context.WithCancel(context.Background())
 	}
 	c.Cancel(requester)
 	ctx, cancel := context.WithCancel(c.ctx)
-	c.requests[requester] = cancel
+	c.requests[requester] = pending{cancel: cancel, planOnly: planOnly}
 	c.issued++
 	return ctx, cancel, c.issued, c.generation
 }
@@ -157,7 +173,7 @@ func (c *Coordinator) start(requester string) (context.Context, context.CancelFu
 // RequestPlan plans current for requester with Plan's default targets and loads
 // no policy. It cancels requester's previous request.
 func (c *Coordinator) RequestPlan(requester string, current *sdk.Context) (sdk.PlanRequestID, tea.Cmd) {
-	ctx, cancel, issued, generation := c.start(requester)
+	ctx, cancel, issued, generation := c.start(requester, true)
 	id := sdk.PlanRequestID(issued)
 	return id, func() tea.Msg {
 		defer cancel()
@@ -169,7 +185,7 @@ func (c *Coordinator) RequestPlan(requester string, current *sdk.Context) (sdk.P
 // Request assesses summary for requester under the policy current selects; a
 // nil summary plans current first. It cancels requester's previous request.
 func (c *Coordinator) Request(requester string, current *sdk.Context, summary *sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd) {
-	ctx, cancel, issued, generation := c.start(requester)
+	ctx, cancel, issued, generation := c.start(requester, false)
 	id := sdk.AssessmentID(issued)
 	return id, func() tea.Msg {
 		defer cancel()
