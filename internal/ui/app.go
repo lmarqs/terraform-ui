@@ -327,10 +327,17 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.planShown = msg.Request
 		a.risk.CancelPlans()
+		waiting := a.viewAwaitingPlan()
 		// The unpin is the plan's own Context change: it lands before the
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
-		return a, tea.Batch(prune, a.bus.Dispatch(msg))
+		completed := a.bus.Dispatch(msg)
+		if waiting == nil {
+			return a, tea.Batch(prune, completed)
+		}
+		// The unpin also reset the open view, so the completion found no request
+		// to replace. Activating a view that did replace its request does nothing.
+		return a, tea.Batch(prune, completed, a.activate(waiting))
 
 	case riskassess.Result:
 		if !a.risk.Current(msg) {
@@ -955,6 +962,18 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	// its deferred apply still starts.
 	a.planFloor = floor
 	return a.bus.Dispatch(unpin())
+}
+
+// viewAwaitingPlan returns the active plugin while it loads a result that a
+// completed plan replaces, or nil. Plan publishes completions and takes none, so
+// it is never returned.
+func (a *App) viewAwaitingPlan() sdk.Plugin {
+	_, takesPlan := a.activePlugin.(sdk.PlanCompletedHandler)
+	view, ok := a.activePlugin.(sdk.Statusable)
+	if !takesPlan || !ok || view.Status() != sdk.StatusLoading {
+		return nil
+	}
+	return a.activePlugin
 }
 
 // planCurrent reports whether the plan run identified by request id is still
