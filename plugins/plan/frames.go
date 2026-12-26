@@ -20,6 +20,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
@@ -85,25 +89,19 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, f.plugin.requestAutoApply()
 		}
 	case "t":
-		if f.plugin.status == sdk.StatusDone {
-			change := f.plugin.SelectedChange()
-			if change != nil {
-				return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{change.Resource.Address}} }
-			}
+		change := f.plugin.SelectedChange()
+		if change != nil {
+			return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{change.Resource.Address}} }
 		}
 	case "T":
-		if f.plugin.status == sdk.StatusDone {
-			change := f.plugin.SelectedChange()
-			if change != nil {
-				return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{change.Resource.Address}} }
-			}
+		change := f.plugin.SelectedChange()
+		if change != nil {
+			return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{change.Resource.Address}} }
 		}
 	case "e":
-		if f.plugin.status == sdk.StatusDone {
-			change := f.plugin.SelectedChange()
-			if change != nil {
-				return f, func() tea.Msg { return PlanEditMsg{Address: change.Resource.Address} }
-			}
+		change := f.plugin.SelectedChange()
+		if change != nil {
+			return f, func() tea.Msg { return PlanEditMsg{Address: change.Resource.Address} }
 		}
 	case "u":
 		if f.plugin.status == sdk.StatusError && f.plugin.lockInfo != nil {
@@ -145,6 +143,17 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		f.plugin.MoveToStart()
 	}
 	return f, nil
+}
+
+// actsOnRow reports whether key targets the cursor row. The selection outlives
+// a failed or cancelled re-plan, whose view hides the rows. "!" targets the pins,
+// so its palette stays open to a failed plan.
+func actsOnRow(key string) bool {
+	switch key {
+	case "enter", "i", " ", "t", "T", "e":
+		return true
+	}
+	return false
 }
 
 func (f *listFrame) View(width, height int) string {

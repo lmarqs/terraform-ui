@@ -65,7 +65,7 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 | Header | 3-line (project/chdir/workspace + ASCII logo) | 1-line (project/chdir/workspace left, tfui right) |
 | Border | Content border with title | No border |
 | Navigation | `:` command mode, home screen, plugin switching | Disabled |
-| `q` key | Go home (or quit from home) | Quit app |
+| `q` key | Close the open sub-view, such as details; from the main view go home, and from home quit | Close the open sub-view; from the main view quit |
 | `esc` key | Pop frame / deactivate | Pop frame / quit when at root |
 | NavPush | Works (plan→apply, state→taint) | Works identically |
 | Output | None | stdout on exit (via `StdoutEmitter` interface) |
@@ -105,7 +105,7 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 ### Global keys (work everywhere)
 | Key | Action |
 |-----|--------|
-| `q` | Back to home / quit |
+| `q` | Close the open sub-view, else back to home / quit |
 | `:` | Command mode (`:q` quit — guarded during ops, `:q!` force quit) |
 | `/` | Filter mode |
 | `C` | Context dashboard (plugin switch) |
@@ -690,7 +690,7 @@ Activate → Form (home state)
 | Plugin switches (global) | bare uppercase | anywhere | — | `C` context, `R` risk, `P` phantom, `B` blast radius |
 | Interface controls | ctrl+key | view modes, reload | **Hint bar** | `ctrl+t` tree, `ctrl+w` wrap, `ctrl+r` refresh, `ctrl+p` pinned, `ctrl+u` unpin all |
 | Navigation & modes | non-alpha / punctuation | navigation, mode triggers | **Hint bar** | `/` filter, `[` collapse, `]` expand, `:` command, `Space` pin, `Enter` inspect |
-| Leave | `q` / `Esc` | universal | **Hint bar** | `q` home, `Esc` pop sub-state |
+| Leave | `q` / `Esc` | universal | **Hint bar** | `q` close a sub-view, else home; `Esc` pop sub-state |
 
 ### Bare lowercase (a-z)
 
@@ -712,7 +712,7 @@ Activate → Form (home state)
 | `n` | new / import | terraform verb | state: import (navigates to import plugin); workspace: new |
 | `o` | output | plugin switch | home |
 | `p` | plan | plugin switch | home |
-| `q` | back / home | navigation | global |
+| `q` | close sub-view / home | navigation | global |
 | `r` | — | **free** | note: `ctrl+r` is refresh |
 | `s` | state | plugin switch | home |
 | `t` | taint | terraform verb | state/plan: navigates to taint plugin |
@@ -775,6 +775,7 @@ Activate → Form (home state)
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this. Elsewhere `Enter` inspects or selects.
+- Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
 - Free keys should not be claimed without updating this map

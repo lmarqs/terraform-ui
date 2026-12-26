@@ -2225,3 +2225,29 @@ func TestView_GivenDetailsOpen_WhenPlanInvalidated_ShouldShowLoadingThenList(t *
 	}})
 	assertListDrawn(t, p.View(80, 20))
 }
+
+func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
+	hide := map[string]func(p *Plugin){
+		"failed mutation": func(p *Plugin) { p.Update(StateListMsg{Err: errors.New("state rm failed")}) },
+		"loading details": func(p *Plugin) { p.InspectSelected() },
+	}
+	for name, hideList := range hide {
+		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "!"} {
+			t.Run(name+" "+key, func(t *testing.T) {
+				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+				hideList(p)
+				status := p.Status()
+
+				msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+				if key == "enter" {
+					msg = tea.KeyMsg{Type: tea.KeyEnter}
+				}
+				_, cmd := p.Update(msg)
+
+				if cmd != nil || p.Stack().Depth() != 1 || p.Status() != status {
+					t.Errorf("cmd = %v, stack depth = %d, status = %v; want nothing to happen", cmd != nil, p.Stack().Depth(), p.Status())
+				}
+			})
+		}
+	}
+}

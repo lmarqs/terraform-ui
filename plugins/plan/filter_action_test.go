@@ -280,3 +280,27 @@ func TestListFrame_Slash_GivenPlanWithoutChanges_ShouldNotOpenFilter(t *testing.
 		}
 	}
 }
+
+func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
+	for _, key := range []string{"enter", "i", " ", "t", "T", "e"} {
+		t.Run(key, func(t *testing.T) {
+			p := newTestPlugin(&sdktest.MockService{})
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
+			}}})
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+			p.Activate(Input{})
+			p.Cancel()
+
+			msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+			if key == "enter" {
+				msg = tea.KeyMsg{Type: tea.KeyEnter}
+			}
+			cmd := p.Stack().Update(msg)
+
+			if p.Status() != sdk.StatusError || cmd != nil || p.Stack().Depth() != 1 {
+				t.Errorf("cmd = %v, stack depth = %d, status = %v; want nothing to happen on the error", cmd != nil, p.Stack().Depth(), p.Status())
+			}
+		})
+	}
+}
