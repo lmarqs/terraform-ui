@@ -88,17 +88,32 @@ Home ──s──→ State (list)
                └── q → Home
 ```
 
+### Delete a resource with its instances
+
+`terraform state rm aws_instance.web` also removes every instance of that resource, such as `aws_instance.web[0]`. When the list holds both, `d` on the row without a key asks about all of them:
+
+```
+Remove 3 resources from state?
+  aws_instance.web
+  aws_instance.web[0]
+  aws_instance.web[1] (y/n)
+```
+
+When they do not all fit, the question names the row and as many instances as fit, and counts the others, as in "and 12 more, instances of the same resource". If you resize the terminal, the question adapts, or closes and changes nothing. In a terminal too small for the question, or under 9 rows when it has to count some, `d` removes nothing and says so. `d` on a row with a key removes only that instance.
+
 ### Batch actions
 
-The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. The delete confirmation counts every address it passes to `terraform state rm`, and names them all when the whole question fits the terminal. A larger batch names as many as fit, pins that match no listed resource first, and counts the rest, as in "and 12 more, marked as pinned in the list"; scroll the list to see those. A single address too long for the question is cut in the middle. In a terminal too small for the question, `d`, `t` and `T` change nothing and say so. A question that counts or cuts an address also needs a terminal of at least 9 rows, which shows the list; in a shorter one they change nothing and say so. If you resize the terminal while the question is open, the question adapts; when it no longer fits, or a filter hides a resource it cannot name, it closes and changes nothing. A question about the pins (a delete, taint or untaint from the `!` palette, or the confirmation of a move from it) also closes, changes nothing and says so when the pins change, as when a finished plan prunes one. The palette move's destination prompt stays open; if the resource is no longer pinned when you submit it, the confirmation does not open. A question about the row under the cursor stays open.
+The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. The delete confirmation counts every listed resource it removes and every unlisted pin that names one instance, and names them all when the whole question fits the terminal. A larger batch names as many as fit, pins that match no listed resource first, and counts the rest, as in "and 12 more, marked as pinned in the list"; scroll the list to see those. A single address too long for the question is cut in the middle. In a terminal too small for the question, `d`, `t` and `T` change nothing and say so. A question that counts or cuts an address also needs a terminal of at least 9 rows, which shows the list; in a shorter one they change nothing and say so. If you resize the terminal while the question is open, the question adapts; when it no longer fits, or a filter hides a resource it cannot name, it closes and changes nothing. A question about the pins (a delete, taint or untaint from the `!` palette, or the confirmation of a move from it) also closes, changes nothing and says so when the pins change, as when a finished plan prunes one. The palette move's destination prompt stays open; if the resource is no longer pinned when you submit it, the confirmation does not open. A question about the row under the cursor stays open.
 
 When the confirmation cannot name every resource and a filter or a collapsed module hides one, the first `d`, `t` or `T` drops the filter, expands the tree and asks nothing. Open the palette again and repeat the key to get the confirmation.
+
+Delete passes no instance to terraform after the address of its resource without a key, because that call already removes every instance and terraform would fail to find one again. The confirmation and the result still count it, also when it is a pin that matches no listed resource.
 
 Delete stops at the first error; if it had already removed some, the result says how many above the error, as in "1 of 2 removed".
 
 Whenever a delete, from the palette or with `d`, removes something, or a move succeeds, the plan is marked stale: Plan re-plans the next time you open it.
 
-The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names; in a terminal under 9 rows they say only that it is too small.
+The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it receives and does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names; in a terminal under 9 rows they say only that it is too small.
 
 Delete first leaves out the unlisted pins that do not name a single instance (`aws_instance.web[0]`), because `state rm` removes every instance of an address without its instance key. Delete still asks about the other resources, and the confirmation starts with the pins it does not remove, naming two and counting the rest; those lines leave less room for the names.
 

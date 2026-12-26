@@ -154,6 +154,20 @@ func skippedNote(pins []string) string {
 	return sdk.ConfirmSkipped("Not removed, matches no listed resource", pins)
 }
 
+// removeQuestion words the confirmation of a removal for the current screen, and
+// reports whether it fits. The arguments are those of sdk.Screen.ConfirmOperands.
+func (e *Plugin) removeQuestion(action sdk.BatchAction, addresses, marked []string, note string) (prompt string, ok bool) {
+	subject, names, ok := e.Screen().ConfirmOperands(action, addresses, marked, note)
+	prompt = action.Question(subject)
+	if note != "" {
+		prompt = note + "\n" + prompt
+	}
+	if names != "" {
+		prompt += "\n" + names
+	}
+	return prompt, ok
+}
+
 // batchDelete deletes the addresses sequentially, after a confirmation that
 // also names the skipped pins. marked holds the addresses the list shows as
 // pinned rows.
@@ -163,19 +177,14 @@ func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
 	note := skippedNote(skipped)
 	subject, _, _ := e.Screen().ConfirmOperands(sdk.BatchRemove, addresses, marked, note)
 	question := func() (prompt string, ok bool) {
-		subject, names, ok := e.Screen().ConfirmOperands(sdk.BatchRemove, addresses, marked, note)
-		prompt = sdk.BatchRemove.Question(subject)
-		if note != "" {
-			prompt = note + "\n" + prompt
-		}
-		if names != "" {
-			prompt += "\n" + names
-		}
-		return prompt, ok
+		return e.removeQuestion(sdk.BatchRemove, addresses, marked, note)
 	}
 	request := sdk.InputConfirmFitting(question, func() tea.Cmd {
 		return e.mutate(fmt.Sprintf("Removing %s from state", subject), func(ctx context.Context, read uint64) tea.Msg {
 			for i, addr := range addresses {
+				if sdk.Pins(addresses[:i]).Contains(addr) {
+					continue // terraform already removed it and would fail to find it
+				}
 				if err := svc.StateRm(ctx, addr); err != nil {
 					log.Debug("state.rm.error", "address", addr, "error", err.Error())
 					return StateListMsg{Err: err, read: read, partial: sdk.PartialResult(i, len(addresses), "removed")}
@@ -275,27 +284,39 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 	return frames.NewActionFrame(title, actions)
 }
 
+// requestDelete asks to remove address. Terraform also removes every instance of
+// an address without an instance key, so the question names those too.
 func (e *Plugin) requestDelete(address string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(
-				fmt.Sprintf("Remove %s from state?", address),
-				func() tea.Cmd {
-					return e.mutate(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context, read uint64) tea.Msg {
-						err := svc.StateRm(ctx, address)
-						if err != nil {
-							log.Debug("state.rm.error", "address", address, "error", err.Error())
-							return StateListMsg{Err: err, read: read}
-						}
-						log.Debug("state.rm.success", "address", address)
-						return StateDeletedMsg{Address: address, read: read}
-					})
-				},
-			),
-		}
+	remove := func() tea.Cmd {
+		return e.mutate(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context, read uint64) tea.Msg {
+			err := svc.StateRm(ctx, address)
+			if err != nil {
+				log.Debug("state.rm.error", "address", address, "error", err.Error())
+				return StateListMsg{Err: err, read: read}
+			}
+			log.Debug("state.rm.success", "address", address)
+			return StateDeletedMsg{Address: address, read: read}
+		})
 	}
+	request := sdk.InputConfirm(sdk.BatchRemove.Question(address), remove)
+
+	removed, _ := sdk.Pins{address}.Resolve(e.listedAddresses())
+	instances := slices.DeleteFunc(removed, func(a string) bool { return a == address })
+	if len(instances) > 0 {
+		addresses := slices.Concat(instances, []string{address})
+		question := func() (prompt string, ok bool) {
+			return e.removeQuestion(sdk.RemoveInstances, addresses, instances, "")
+		}
+		if _, ok := question(); !ok {
+			return func() tea.Msg {
+				return sdk.ActionRefusedMsg{Reason: "Nothing removed: the terminal is too small for the confirmation"}
+			}
+		}
+		request = sdk.InputConfirmFitting(question, remove)
+	}
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
 func (e *Plugin) requestEdit(addresses ...string) tea.Cmd {

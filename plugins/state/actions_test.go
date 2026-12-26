@@ -929,3 +929,48 @@ func TestRequestMove_GivenPinnedTargets_WhenThePinsChange_ShouldCloseTheConfirma
 		t.Errorf("closed = %q, want the changed pins", closed)
 	}
 }
+
+func TestRequestDelete_GivenAnAddressWithInstances_ShouldAskAboutEachOrRefuse(t *testing.T) {
+	const web = "aws_x.web"
+	resources := []sdk.Resource{{Address: web}, {Address: web + "[0]"}, {Address: web + "2[0]"}}
+	for _, tc := range []struct {
+		name   string
+		screen sdk.Screen
+		want   string
+	}{
+		{"fits", sdk.DefaultScreen, "Remove 2 resources from state?\n  aws_x.web\n  aws_x.web[0] (y/n)"},
+		{"too small", sdk.Screen{Width: 80, Height: 5}, "Nothing removed: the terminal is too small for the confirmation"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTrackingPlugin(&sdktest.MockService{}, resources)
+			p.Screen = func() sdk.Screen { return tc.screen }
+
+			var got string
+			switch msg := p.requestDelete(web)().(type) {
+			case sdk.RequestInputMsg:
+				got = msg.Request.Prompt
+			case sdk.ActionRefusedMsg:
+				got = msg.Reason
+			}
+
+			if got != tc.want {
+				t.Errorf("answer = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldPassTheAddressOnly(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_x.web"}, {Address: "aws_x.web[0]"}, {Address: "aws_x.db"}})
+	h.Ctx.Pins = sdk.Pins{"aws_x.web", "aws_x.db"}
+
+	result := firstResult(pressBatch(p, 'd').(sdk.RequestInputMsg).Request.Callback("y"))
+
+	if deleted, ok := result.(StateDeletedMsg); !ok || deleted.Address != "3 resources" {
+		t.Errorf("result = %+v, want 3 resources deleted", result)
+	}
+	if want := []string{"aws_x.web", "aws_x.db"}; !slices.Equal(svc.StateRmCalls, want) {
+		t.Errorf("passed to terraform = %q, want %q", svc.StateRmCalls, want)
+	}
+}

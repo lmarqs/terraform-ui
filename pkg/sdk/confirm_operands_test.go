@@ -205,3 +205,14 @@ func TestBatchAction_ShouldBeMeasuredWithItsOwnQuestion(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmOperands_GivenInstancesThatDoNotFit_ShouldNameTheResourceFirstAndCountThem(t *testing.T) {
+	instances := addresses(20)
+	subject, got, ok := sdk.DefaultScreen.ConfirmOperands(sdk.RemoveInstances, append(addresses(20), "aws_x.w"), instances, "")
+	if question := sdk.RemoveInstances.Question(subject); question != "Remove 21 resources from state?" {
+		t.Errorf("question = %q", question)
+	}
+	if want := "  aws_x.w\n" + names(0, 17) + "\n  and 3 more, instances of the same resource"; got != want || !ok {
+		t.Errorf("names = %q, ok = %v, want %q", got, ok, want)
+	}
+}

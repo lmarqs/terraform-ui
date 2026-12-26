@@ -25,12 +25,18 @@ const (
 type BatchAction struct {
 	Changed  string // what the action does to them, e.g. "tainted"
 	question string
+	rest     string // says which operands the confirmation only counts
 }
 
+const pinnedInList = "marked as pinned in the list"
+
 var (
-	BatchTaint   = BatchAction{Changed: "tainted", question: "Taint %s? (will recreate on next apply)"}
-	BatchUntaint = BatchAction{Changed: "untainted", question: "Untaint %s?"}
-	BatchRemove  = BatchAction{Changed: "removed", question: "Remove %s from state?"}
+	BatchTaint   = BatchAction{Changed: "tainted", question: "Taint %s? (will recreate on next apply)", rest: pinnedInList}
+	BatchUntaint = BatchAction{Changed: "untainted", question: "Untaint %s?", rest: pinnedInList}
+	BatchRemove  = BatchAction{Changed: "removed", question: "Remove %s from state?", rest: pinnedInList}
+	// RemoveInstances removes a resource by its address without an instance key. In
+	// ConfirmOperands its instances are the marked operands.
+	RemoveInstances = BatchAction{Changed: "removed", question: "Remove %s from state?", rest: "instances of the same resource"}
 )
 
 // Question asks for the confirmation of the action on subject.
@@ -108,7 +114,8 @@ func (s Screen) ConfirmNamesAll(action BatchAction, addresses []string, skipped 
 // question, lists several operands, one indented line each. When they do not all
 // fit the screen below skipped, it names as many as do and counts the rest. marked
 // holds the leading addresses, which the list the user came from shows as pinned
-// rows; the others are named first, because the user can find them nowhere else.
+// rows, or which are the instances for RemoveInstances; the others are named first,
+// because the user can find them nowhere else.
 // Without marked ones no list can show the rest, so it names every operand in full.
 // ok reports whether the confirmation fits, names every operand that is not marked,
 // and, when it counts or cuts a marked one, leaves room for the list to show it.
@@ -134,7 +141,7 @@ func (s Screen) ConfirmOperands(action BatchAction, addresses, marked []string, 
 }
 
 func (s Screen) operandLines(action BatchAction, addresses []string, skipped string) []string {
-	return linesThatFit(indented(addresses), "  and %d more, marked as pinned in the list", func(lines []string) bool {
+	return linesThatFit(indented(addresses), "  and %d more, "+action.rest, func(lines []string) bool {
 		return s.confirmFits(action, skipped, countResources(addresses), lines)
 	})
 }
