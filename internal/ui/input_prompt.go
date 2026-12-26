@@ -31,7 +31,6 @@ func (p *inputPrompt) isOpen() bool {
 func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 	switch p.mode {
 	case sdk.InputRequestBool:
-		// Confirmation mode: confirm on y/Y/enter, cancel on n/N/esc.
 		switch msg.String() {
 		case "y", "Y", "enter":
 			return p.submit("y")
@@ -39,7 +38,6 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 			p.close()
 		}
 	default:
-		// Text/select mode: enter submits, esc cancels, everything else is input
 		switch msg.String() {
 		case "esc":
 			p.close()
