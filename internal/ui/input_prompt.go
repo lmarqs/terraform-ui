@@ -69,13 +69,7 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 }
 
 func (p *inputPrompt) view() string {
-	separator := " "
-	if p.mode == sdk.InputRequestBool {
-		// Unbreakable: the cursor must not wrap away from "(y/n)", since a
-		// short terminal keeps only the last row of the prompt.
-		separator = "\u00a0"
-	}
-	return p.prompt + separator + p.answer + "█"
+	return p.prompt + " " + p.answer + "█"
 }
 
 func (p *inputPrompt) submit(answer string) tea.Cmd {

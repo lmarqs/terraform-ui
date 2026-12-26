@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
@@ -27,13 +26,14 @@ func confirmAddresses(n int, name string) []string {
 }
 
 // newPromptApp returns an App of the given size with the addresses pinned in
-// State and the confirmation of the batch action open.
+// State, the cursor on the last one and the confirmation of the batch action open.
 func newPromptApp(t *testing.T, standalone bool, action string, addresses []string, width, height int) *appDriver {
 	t.Helper()
 	list := viewCase{"state", tfuistate.New, tfuistate.StateListMsg{Resources: resources(addresses...)}}
 	d, _ := newListApp(t, list, standalone)
 	d.send(tea.WindowSizeMsg{Width: width, Height: height})
 	d.pin(addresses...)
+	d.key('G')
 	d.key('!')
 	// Taint needs a second round: the request, then the plugin's prompt.
 	for cmd := d.key(rune(action[0])); cmd != nil && !d.app.input.isOpen(); {
@@ -59,17 +59,17 @@ func newRowPromptApp(t *testing.T, standalone bool, address string, width, heigh
 	return d
 }
 
-// assertDrawn checks that the view fits the terminal and holds every text.
-// BubbleTea drops the top rows of a taller view.
+// terminal returns what the terminal shows of a: BubbleTea drops the top rows of a
+// view taller than it.
+func terminal(a App) string { return (&stateActionsApp{app: a}).screen() }
+
+// assertDrawn checks that the terminal shows every text.
 func assertDrawn(t *testing.T, a App, texts ...string) {
 	t.Helper()
-	view := ansi.Strip(a.View())
-	if got := lipgloss.Height(view); got > a.height {
-		t.Errorf("view is %d rows on a terminal of %d:\n%s", got, a.height, view)
-	}
+	screen := terminal(a)
 	for _, text := range texts {
-		if !strings.Contains(view, text) {
-			t.Errorf("view should show %q:\n%s", text, view)
+		if !strings.Contains(screen, text) {
+			t.Errorf("the terminal should show %q:\n%s", text, screen)
 		}
 	}
 }
@@ -90,9 +90,9 @@ func TestApp_View_GivenABatchPrompt_ShouldShowTheQuestionAndItsAnswerKeys(t *tes
 		height    int
 		texts     []string
 	}{
-		{"remove 50", "d", confirmAddresses(50, "r"), 24, []string{"Remove 50 resources from state?", "null_resource.r17", "and 32 more, marked as pinned in the list (y/n)"}},
+		{"remove 50", "d", confirmAddresses(50, "r"), 24, []string{"Remove 50 resources from state?", "null_resource.r17", "[*] null_resource.r49", "and 32 more, marked as pinned in the list (y/n)"}},
 		{"taint 50", "t", confirmAddresses(50, "r"), 24, []string{"Taint 50 resources? (will recreate on next apply)", "null_resource.r17", "and 32 more, marked as pinned in the list (y/n)"}},
-		{"remove 50 on a short terminal", "d", confirmAddresses(50, "r"), 12, []string{"Remove 50 resources from state?", "null_resource.r05", "and 44 more, marked as pinned in the list (y/n)"}},
+		{"remove 50 on a short terminal", "d", confirmAddresses(50, "r"), 12, []string{"Remove 50 resources from state?", "null_resource.r05", "[*] null_resource.r49", "and 44 more, marked as pinned in the list (y/n)"}},
 		{"taint 50 on a short terminal", "t", confirmAddresses(50, "r"), 12, []string{"Taint 50 resources?", "null_resource.r05", "and 44 more, marked as pinned in the list (y/n)"}},
 		{"long addresses", "d", long, 24, []string{"Remove 10 resources from state?", "(y/n)"}},
 		{"long addresses on a short terminal", "d", long, 12, []string{"Remove 10 resources from state?", "(y/n)"}},
@@ -108,13 +108,26 @@ func TestApp_View_GivenABatchPrompt_ShouldShowTheQuestionAndItsAnswerKeys(t *tes
 	})
 }
 
+// The question names one address, so no list stands in for a part of it.
+func TestApp_View_GivenALongRowQuestionThatFits_ShouldShowTheWholeAddress(t *testing.T) {
+	address := `null_resource.r["` + strings.Repeat("0123456789", 28) + `end"]`
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		d := newRowPromptApp(t, standalone, address, 48, 10)
+
+		shown := strings.Join(strings.Fields(terminal(d.app)), "")
+		if want := "Remove" + address + "fromstate?(y/n)"; !strings.Contains(shown, want) {
+			t.Errorf("the terminal should show the whole question:\n%s", terminal(d.app))
+		}
+	})
+}
+
 // The cursor follows "(y/n)" and can wrap onto a row of its own.
 func TestApp_View_GivenAnyAddressLength_ShouldShowTheAnswerKeys(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		for length := 40; length <= 320; length++ {
 			d := newRowPromptApp(t, standalone, "null_resource."+strings.Repeat("n", length), 80, 8)
 
-			if view := ansi.Strip(d.app.View()); !strings.Contains(view, "(y/n)") {
+			if view := terminal(d.app); !strings.Contains(view, "(y/n)") {
 				t.Errorf("with %d extra cells the view should show (y/n):\n%s", length, view)
 			}
 		}
@@ -123,25 +136,14 @@ func TestApp_View_GivenAnyAddressLength_ShouldShowTheAnswerKeys(t *testing.T) {
 
 var longAddress = "null_resource." + strings.Repeat("n", 900)
 
-// Below the chrome plus three rows the view is taller than the terminal, so the
-// prompt has to be its bottom rows.
-func TestApp_View_GivenATerminalShorterThanTheChrome_ShouldEndWithThePrompt(t *testing.T) {
+func TestApp_View_GivenAQuestionTallerThanTheTerminal_ShouldEndWithTheAnswerKeys(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
-		rows := 3 + 3 // header, prompt
-		if standalone {
-			rows = 1 + 2 + 1 + 3 // header, blank rows, content, prompt
-		}
 		for _, height := range []int{1, 4, 6} {
 			d := newRowPromptApp(t, standalone, longAddress, 80, height)
 
-			lines := strings.Split(ansi.Strip(d.app.View()), "\n")
-			if len(lines) != rows {
-				t.Errorf("height %d: view is %d rows, want %d:\n%s", height, len(lines), rows, strings.Join(lines, "\n"))
-			}
-			for i, want := range []string{"Remove", "…", "(y/n)"} {
-				if got := lines[len(lines)-3+i]; !strings.Contains(got, want) {
-					t.Errorf("height %d: bottom row %d = %q, want %q", height, i, got, want)
-				}
+			rows := strings.Split(terminal(d.app), "\n")
+			if last := rows[len(rows)-1]; !strings.Contains(last, "from state? (y/n)") {
+				t.Errorf("height %d: last row = %q, want the answer keys", height, last)
 			}
 		}
 	})
@@ -161,68 +163,17 @@ func TestApp_View_GivenAPromptAndACommandError_ShouldShowBoth(t *testing.T) {
 	})
 }
 
-// A content height of zero is no limit to lipgloss, so a status bar of several
-// rows must not take the content's last one.
-func TestApp_View_GivenAWrappedCommandErrorOnAShortTerminal_ShouldKeepTheContentClipped(t *testing.T) {
-	const errorRows = 2
-	forEachLayout(t, func(t *testing.T, standalone bool) {
-		want := 3 + 2 + 1 + errorRows // header, borders, content, error
-		if standalone {
-			want = 7
-		}
-		d, _ := newListApp(t, stateView, standalone)
-		d.send(tea.WindowSizeMsg{Width: 40, Height: 7})
-		d.app.commandError = "Plan is running — press :q! to force-quit (blocked: quit)"
-
-		view := ansi.Strip(d.app.View())
-
-		if got := lipgloss.Height(view); got != want {
-			t.Errorf("view is %d rows, want %d:\n%s", got, want, view)
-		}
-		if !strings.Contains(view, "Plan is running") {
-			t.Errorf("view should show the error:\n%s", view)
-		}
-	})
-}
-
-// A question that takes the rows of the content frame replaces it, so the header
-// stays and no row of the question is lost.
-func TestApp_View_GivenAPromptOfAnyHeight_ShouldKeepTheHeaderAndEveryRow(t *testing.T) {
+func TestApp_View_GivenABatchPromptThatFits_ShouldNameEveryAddress(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		for names := 2; names <= 19; names++ {
 			addresses := confirmAddresses(names, "r")
 			d := newPromptApp(t, standalone, "d", addresses, 80, 24)
 
-			assertDrawn(t, d.app, append(addresses, fmt.Sprintf("Remove %d resources from state?", names), "(y/n)")...)
-			if got := lipgloss.Height(d.app.View()); !standalone && got != 24 {
-				t.Errorf("%d names: view is %d rows, want 24:\n%s", names, got, ansi.Strip(d.app.View()))
+			var rows []string
+			for _, address := range addresses {
+				rows = append(rows, "   "+address)
 			}
-			if header := strings.SplitN(ansi.Strip(d.app.View()), "\n", 2)[0]; !strings.Contains(header, "Project:") && !strings.Contains(header, "tfui") {
-				t.Errorf("%d names: first row = %q, want the header", names, header)
-			}
-		}
-	})
-}
-
-func TestApp_View_GivenAnElidedPrompt_ShouldAlignTheElisionWithTheQuestion(t *testing.T) {
-	forEachLayout(t, func(t *testing.T, standalone bool) {
-		d := newRowPromptApp(t, standalone, longAddress, 80, 12)
-
-		var question, elision string
-		for _, line := range strings.Split(ansi.Strip(d.app.View()), "\n") {
-			switch {
-			case strings.HasPrefix(strings.TrimSpace(line), "Remove"):
-				question = line
-			case strings.TrimSpace(line) == "…":
-				elision = line
-			}
-		}
-
-		if got, want := strings.Index(elision, "…"), strings.Index(question, "Remove"); got != want {
-			t.Errorf("… is in column %d, want %d as the question", got, want)
-		}
-		if got := lipgloss.Width(elision); got != 80 {
-			t.Errorf("the … row is %d cells wide, want 80 as the other prompt rows", got)
+			assertDrawn(t, d.app, append(rows, fmt.Sprintf("Remove %d resources from state?", names), "(y/n)")...)
 		}
 	})
 }

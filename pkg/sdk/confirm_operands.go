@@ -43,10 +43,6 @@ type Screen struct{ Width, Height int }
 // DefaultScreen stands in for a terminal that has not reported its size.
 var DefaultScreen = Screen{Width: 80, Height: 24}
 
-// PromptRows is how many rows the App gives a prompt. The confirmations here are
-// worded to fit them, so the App never has to leave out a row of one.
-func (s Screen) PromptRows() int { return s.Height - headerAndFooter }
-
 // fits wraps text as the status bar does. The width counts too: lipgloss lets a
 // long word of wide characters run past it, where the terminal cuts it off.
 func (s Screen) fits(text string) bool {
@@ -55,7 +51,7 @@ func (s Screen) fits(text string) bool {
 		return false
 	}
 	width, rows := lipgloss.Size(lipgloss.NewStyle().Width(limit).Render(text))
-	return width <= limit && rows <= s.PromptRows()
+	return width <= limit && rows <= s.Height-headerAndFooter
 }
 
 func (s Screen) hasListRoom() bool { return s.Height > listChrome }

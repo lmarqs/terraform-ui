@@ -7,7 +7,6 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // labelQAsHome relabels the plugins' shared "q quit" hint for the full TUI,
@@ -60,14 +59,24 @@ var homeHints = []sdk.KeyHint{
 	{Key: "q", Description: "quit"},
 }
 
-// renderStatusBar renders the bottom rows: the input prompt under any command
-// error, a command error, the active plugin's hints, or idleHints when no plugin
-// is active (nothing when idleHints is nil). A prompt takes as many rows as it
-// needs, up to sdk.Screen.PromptRows; anything else takes one row, except a wrapped error.
+// renderStatusBar renders the bottom row: the input prompt, a command error, the
+// active plugin's hints, or idleHints when no plugin is active (nothing when
+// idleHints is nil). The prompt stays under a command error, since it still takes
+// the keys.
 func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 	switch {
 	case a.input.isOpen():
-		return a.renderPrompt()
+		prompt := lipgloss.NewStyle().
+			Background(sdk.ColorBg).
+			Foreground(sdk.ColorText).
+			Bold(true).
+			Padding(0, 1).
+			Width(a.width).
+			Render(a.input.view())
+		if a.commandError != "" {
+			return a.renderCommandError() + "\n" + prompt
+		}
+		return prompt
 	case a.commandError != "":
 		return a.renderCommandError()
 	case a.activePlugin != nil:
@@ -88,35 +97,6 @@ func (a App) renderCommandError() string {
 		Padding(0, 1).
 		Width(a.width).
 		Render(a.commandError)
-}
-
-// renderPrompt keeps the prompt drawn under a command error, since it still
-// takes the keys.
-func (a App) renderPrompt() string {
-	style := lipgloss.NewStyle().
-		Background(sdk.ColorBg).
-		Foreground(sdk.ColorText).
-		Bold(true).
-		Padding(0, 1).
-		Width(a.width)
-	promptRows := strings.Split(style.Render(a.input.view()), "\n")
-	var rows []string
-	if a.commandError != "" {
-		rows = strings.Split(a.renderCommandError(), "\n")
-	}
-	fitted := sdkui.FitRows(promptRows, a.holder.screen.PromptRows()-len(rows))
-	if len(fitted) < len(promptRows) {
-		// FitRows adds its "…" row unstyled.
-		elision := len(fitted) - 2
-		fitted[elision] = style.Render(fitted[elision])
-	}
-	return strings.Join(append(rows, fitted...), "\n")
-}
-
-// clipsContent reports whether the content has to be held to its height: under
-// a prompt, and under a status bar that takes more than its usual row.
-func (a App) clipsContent(statusBar string) bool {
-	return a.input.isOpen() || lipgloss.Height(statusBar) > 1
 }
 
 // renderOverlay renders the active overlay centered over the screen, above
@@ -149,19 +129,13 @@ func (a App) View() string {
 	}
 
 	headerHeight := 3
+	footerHeight := 1
 	borderChrome := 2
 	commandBarHeight := 0
 	if a.commandMode {
 		commandBarHeight = 3
 	}
-	rowsBelowHeader := a.height - headerHeight - commandBarHeight - borderChrome
-	statusBar := a.renderStatusBar(homeHints)
-	contentHeight := rowsBelowHeader - lipgloss.Height(statusBar)
-	promptTakesFrame := a.input.isOpen() && contentHeight < 1
-	if a.clipsContent(statusBar) {
-		// lipgloss treats MaxHeight(0) as no limit.
-		contentHeight = max(contentHeight, 1)
-	}
+	contentHeight := a.height - headerHeight - commandBarHeight - borderChrome - footerHeight
 
 	title := "Home"
 	filtered, total, pinned := 0, 0, 0
@@ -190,6 +164,8 @@ func (a App) View() string {
 	header := a.header.Render(a.width)
 	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderChrome)
 
+	statusBar := a.renderStatusBar(homeHints)
+
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
 	}
@@ -199,24 +175,16 @@ func (a App) View() string {
 	if a.commandMode {
 		parts = append(parts, a.commandBar.Render(a.commandInput, a.commandMatches(), a.width))
 	}
-	if !promptTakesFrame {
-		parts = append(parts, bordered)
-	} else if gap := rowsBelowHeader + borderChrome - lipgloss.Height(statusBar); gap > 0 {
-		parts = append(parts, strings.Repeat("\n", gap-1))
-	}
+	parts = append(parts, bordered)
 	parts = append(parts, statusBar)
 	return strings.Join(parts, "\n")
 }
 
 func (a App) viewStandalone() string {
 	headerHeight := 1
+	footerHeight := 1
 	padding := 2 // blank row after header + blank row before footer
-	rowsForContentAndFooter := a.height - headerHeight - padding
-	statusBar := a.renderStatusBar(nil)
-	contentHeight := rowsForContentAndFooter - lipgloss.Height(statusBar)
-	if a.clipsContent(statusBar) {
-		contentHeight = max(contentHeight, 1)
-	}
+	contentHeight := a.height - headerHeight - footerHeight - padding
 
 	// Minimal header: context info on left, tfui on right
 	headerStyle := lipgloss.NewStyle().
@@ -250,11 +218,7 @@ func (a App) viewStandalone() string {
 		content = a.activePlugin.View(a.width, contentHeight)
 	}
 
-	if a.clipsContent(statusBar) {
-		// Views may draw more rows than they are given, and nothing else clips
-		// them here.
-		content = lipgloss.NewStyle().MaxHeight(contentHeight).Render(content)
-	}
+	statusBar := a.renderStatusBar(nil)
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
 	}
