@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -903,14 +904,10 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	if !current.Pins.HasAny() {
 		return nil
 	}
-	planned := make(map[string]bool, len(summary.Changes))
-	for _, c := range summary.Changes {
-		planned[c.Resource.Address] = true
-	}
 	var stale []string
-	for _, addr := range current.Pins {
-		if !planned[addr] {
-			stale = append(stale, addr)
+	for _, pin := range current.Pins {
+		if !slices.ContainsFunc(summary.Changes, func(c sdk.PlanChange) bool { return selects(pin, c.Resource.Address) }) {
+			stale = append(stale, pin)
 		}
 	}
 	if len(stale) == 0 || a.busyPlugin() != nil {
@@ -920,6 +917,13 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	unpin := a.replaceContext(current.TogglePins(stale...), sdk.ContextPinsPruned)
 	a.prunedScope = true
 	return a.bus.Dispatch(unpin())
+}
+
+// selects reports whether pin, read as terraform -target reads it, selects
+// address: the address itself, or an instance of it when pin omits the key.
+func selects(pin, address string) bool {
+	rest, ok := strings.CutPrefix(address, pin)
+	return ok && (rest == "" || rest[0] == '[')
 }
 
 // viewAwaitingPlan returns the active plugin while it loads a result that a

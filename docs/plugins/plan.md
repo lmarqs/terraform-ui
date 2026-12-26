@@ -65,6 +65,8 @@ A plan that ran with targets (pins, `-target` or the configured `targets`) and h
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 
+A pin that names a resource without its instance key (`aws_instance.web`) stays while any instance of it changes. The pin marker and the pinned-only view match exact addresses, so its instances show unpinned and `Ctrl+p` does not list them; `a` and `A` still show every change first.
+
 ### Filter by action
 
 When the whole filter text is one of these symbols, the list keeps only the changes of that action:

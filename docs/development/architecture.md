@@ -190,8 +190,8 @@ App drops one whose Context was replaced since, so a late completion cannot rest
 left. Request IDs grow with every host request, so the ID also orders the plan
 against invalidations and other plans: the App drops a completion issued before the last `PlanInvalidatedEvent` or
 Context change, or older than the last completion it dispatched. Before dispatching a current one, the App unpins the
-addresses the plan no longer changes; that pin change lands first, so plugins that reset on it keep the plan, and it
-is the plan's own, so the App still treats the plan as current. Plan's `ApplyRequestMsg` carries the same ID, and the
+addresses the plan no longer changes (a pin on a resource without its instance key counts as changed while one of its
+instances changes); that pin change lands first, so plugins that reset on it keep the plan, and it is the plan's own, so the App still treats the plan as current. Plan's `ApplyRequestMsg` carries the same ID, and the
 App starts Apply only while that plan is current.
 
 ### Risk assessment

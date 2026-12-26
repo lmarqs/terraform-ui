@@ -1,0 +1,72 @@
+package plan
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+)
+
+// The pinned-only view matches exact addresses, so a pin without its instance
+// key lists none of its instances, while apply would still run all of them.
+func TestPlugin_GivenPinnedOnlyViewWithAPinWithoutInstanceKey_ShouldShowEveryChangeBeforeApply(t *testing.T) {
+	for _, tc := range []struct {
+		key         rune
+		autoApprove bool
+	}{
+		{'a', false},
+		{'A', true},
+	} {
+		t.Run(string(tc.key), func(t *testing.T) {
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
+			h.Ctx.Pins = []string{"aws_instance.web"}
+			p.status = sdk.StatusDone
+			p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+			p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "aws_instance.web[0]"}, Action: sdk.ActionUpdate},
+				{Resource: sdk.Resource{Address: "aws_iam_role.web"}, Action: sdk.ActionUpdate},
+			}, ToUpdate: 2}
+			p.SetFilter("")
+
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+
+			view := p.View(120, 40)
+			for _, want := range []string{"No matching changes.", "[pinned]"} {
+				if !strings.Contains(view, want) {
+					t.Errorf("pinned-only view lacks %q:\n%s", want, view)
+				}
+			}
+			if strings.Contains(view, "aws_instance.web[0]") {
+				t.Errorf("pinned-only view lists an instance of the pin:\n%s", view)
+			}
+
+			press := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{tc.key}}
+			cmd := p.stack.Update(press)
+
+			if req := findApplyRequest(cmd); req != nil {
+				t.Fatalf("first %c requested apply with changes hidden: %+v", tc.key, *req)
+			}
+			view = p.View(120, 40)
+			for _, want := range []string{"aws_instance", "web[0]", "aws_iam_role"} {
+				if !strings.Contains(view, want) {
+					t.Errorf("view after the first %c lacks %q:\n%s", tc.key, want, view)
+				}
+			}
+			if got := filteredAddresses(p); len(got) != 2 {
+				t.Errorf("listed changes = %v, want both", got)
+			}
+
+			cmd = p.stack.Update(press)
+
+			req := findApplyRequest(cmd)
+			if req == nil {
+				t.Fatalf("second %c requested no apply", tc.key)
+			}
+			if req.PlanFile != "/tmp/tfui-test.tfplan" || req.AutoApprove != tc.autoApprove {
+				t.Errorf("request = {PlanFile: %q, AutoApprove: %v}, want the reviewed plan and %v", req.PlanFile, req.AutoApprove, tc.autoApprove)
+			}
+		})
+	}
+}
