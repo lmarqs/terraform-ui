@@ -118,8 +118,7 @@ func (s *Session) recordsCommands() bool {
 	return s.macro.Active() || s.dryRun
 }
 
-// buildRegistry leaves Console out of a dry run: it runs `terraform console`
-// itself, outside the service, so the recording service cannot stop it.
+// buildRegistry leaves Console out of a dry run's menu.
 func (s *Session) buildRegistry(svc sdk.Service) *plugin.Registry {
 	if !s.dryRun {
 		return buildRegistry(svc, s.cfg, s.rootCfg)

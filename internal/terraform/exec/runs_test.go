@@ -2,6 +2,7 @@ package exec
 
 import (
 	"context"
+	"os/exec"
 	"runtime"
 	"testing"
 	"time"
@@ -222,5 +223,72 @@ func waitReturns(r *Runs) bool {
 		return true
 	case <-time.After(100 * time.Millisecond):
 		return false
+	}
+}
+
+func TestRuns_WhenKillableInterrupted_ShouldCancelOnlyKillableCallsTrackedBeforeAndAfter(t *testing.T) {
+	r := NewRuns()
+	ordinaryBefore, doneA := r.Track(context.Background())
+	defer doneA()
+	killableBefore, _, doneB := r.TrackKillable(context.Background())
+	defer doneB()
+
+	r.InterruptKillable()
+
+	ordinaryAfter, doneC := r.Track(context.Background())
+	defer doneC()
+	killableAfter, _, doneD := r.TrackKillable(context.Background())
+	defer doneD()
+	if killableBefore.Err() == nil || killableAfter.Err() == nil {
+		t.Errorf("killable contexts = %v before and %v after, want both cancelled", killableBefore.Err(), killableAfter.Err())
+	}
+	if ordinaryBefore.Err() != nil || ordinaryAfter.Err() != nil {
+		t.Errorf("ordinary contexts = %v before and %v after, want both live", ordinaryBefore.Err(), ordinaryAfter.Err())
+	}
+
+	r.Interrupt()
+
+	if ordinaryBefore.Err() == nil || ordinaryAfter.Err() == nil {
+		t.Error("Interrupt left an ordinary call running")
+	}
+}
+
+func TestRuns_WhenKillablesAreKilled_ShouldEndTheirProcessesAndStartNoMore(t *testing.T) {
+	r := NewRuns()
+	_, start, done := r.TrackKillable(context.Background())
+	defer done()
+	running := exec.Command("sleep", "30")
+	if err := start(running); err != nil {
+		t.Fatal(err)
+	}
+	_, startLate, doneLate := r.TrackKillable(context.Background())
+	defer doneLate()
+
+	if others := r.KillKillable(); others {
+		t.Error("KillKillable() = true with no ordinary call")
+	}
+
+	if err := running.Wait(); err == nil {
+		t.Error("the process ended by itself, want it killed")
+	}
+	late := exec.Command("sleep", "30")
+	if err := startLate(late); err == nil {
+		_ = late.Process.Kill()
+		_ = late.Wait()
+		t.Error("a process started after the kill, and nothing would end it")
+	}
+	_, doneOrdinary := r.Track(context.Background())
+	defer doneOrdinary()
+	if others := r.KillKillable(); !others {
+		t.Error("KillKillable() = false while an ordinary call runs")
+	}
+}
+
+func TestRuns_WhenAKillableProcessCannotStart_ShouldReturnItsError(t *testing.T) {
+	_, start, done := NewRuns().TrackKillable(context.Background())
+	defer done()
+
+	if err := start(exec.Command("/nonexistent/terraform")); err == nil {
+		t.Error("start() error = nil for a missing binary")
 	}
 }
