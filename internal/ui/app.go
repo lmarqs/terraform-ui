@@ -274,25 +274,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(a.replaceContext(next, sdk.ContextPinsChanged)())
 
 	case sdk.PinClearRequestMsg:
-		current := a.holder.current
-		if current == nil {
-			return a, nil
-		}
-		if !current.Pins.HasAny() && (!a.prunedScope || a.busyPlugin() != nil) {
-			// Nothing to clear, or only a pruned scope the user cannot see, which
-			// is no reason to report a refusal while a plugin is busy. Skip the
-			// Context replacement so we don't fire a redundant
-			// ContextChangedEvent — that would needlessly reset plugins, and if a
-			// handler re-emits clear it could loop. This guard is what makes the
-			// return-to-home / apply-terminal pin clears (#38) safe to fire
-			// unconditionally.
-			return a, nil
-		}
-		if !a.requireIdle("pin") {
-			return a, nil
-		}
-		next := current.WithPins(nil)
-		return a, a.bus.Dispatch(a.replaceContext(next, sdk.ContextPinsChanged)())
+		return a, a.clearPins()
 
 	case sdk.ContextSwitchRequestMsg:
 		// Single chokepoint: chdir/workspace plugins emit this when the user
@@ -845,15 +827,38 @@ func (a *App) navigateBack() {
 	logging.Logger().Debug("view.transition", "from", from, "to", to)
 }
 
-// goHome resets navigation to the app root and requests a pin clear: leaving
-// the plan/re-plan workflow ends the targeting selection (#38). The guard in the
-// PinClearRequestMsg handler makes the clear a no-op when nothing is pinned or
-// pruned, so callers invoke this unconditionally.
+// goHome resets navigation to the app root and clears the pins: leaving the
+// plan/re-plan workflow ends the targeting selection (#38). It clears them before
+// it returns, because a key that reopens Plan can arrive before any message a Cmd
+// would send. clearPins makes this a no-op when nothing is pinned or pruned, so
+// callers invoke goHome unconditionally.
 func (a *App) goHome(prev string) tea.Cmd {
 	a.activePlugin = nil
 	a.navStack = nil
 	logging.Logger().Debug("view.transition", "from", prev, "to", "home")
-	return func() tea.Msg { return sdk.PinClearRequestMsg{} }
+	return a.clearPins()
+}
+
+// clearPins removes every pin and ends the scope of a plan whose pins the App
+// pruned.
+func (a *App) clearPins() tea.Cmd {
+	current := a.holder.current
+	if current == nil {
+		return nil
+	}
+	if !current.Pins.HasAny() && (!a.prunedScope || a.busyPlugin() != nil) {
+		// Nothing to clear, or only a pruned scope the user cannot see, which is no
+		// reason to report a refusal while a plugin is busy. Skip the Context
+		// replacement so we don't fire a redundant ContextChangedEvent — that would
+		// needlessly reset plugins, and if a handler re-emits clear it could loop.
+		// This guard is what makes the return-to-home / apply-terminal pin clears
+		// (#38) safe to fire unconditionally.
+		return nil
+	}
+	if !a.requireIdle("pin") {
+		return nil
+	}
+	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the

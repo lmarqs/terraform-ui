@@ -227,6 +227,31 @@ func TestPinClear_GivenEveryPinPrunedAndPlanBusy_ShouldBeSilent(t *testing.T) {
 	}
 }
 
+// Keys can reach the App before the message of a Cmd that an earlier key
+// returned, so leaving for home must end the targeted plan before p is handled.
+func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldReplan(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		app  func(*testing.T) App
+	}{
+		{"every pin pruned", newFullyPrunedPlanApp},
+		{"one pin left", func(t *testing.T) App { app, _ := newPrunedPlanApp(t); return app }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := tc.app(t)
+			plan := app.ActivePlugin().(*tfuiplan.Plugin)
+
+			model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+			model, _ = model.(App).Update(sdk.NavigateMsg{PluginID: "plan"})
+			app = model.(App)
+
+			if app.ActivePlugin() != sdk.Plugin(plan) || !plan.Busy() {
+				t.Fatal("Plan reopened on the targeted plan, want a replan")
+			}
+		})
+	}
+}
+
 // newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
 // unpinned every pin.
 func newFullyPrunedPlanApp(t *testing.T) App {

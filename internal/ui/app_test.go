@@ -5907,7 +5907,7 @@ func appCmdEmits[T tea.Msg](cmd tea.Cmd) bool {
 	return ok
 }
 
-func TestApp_HandleKey_WhenReturnToHome_ShouldRequestPinClear(t *testing.T) {
+func TestApp_HandleKey_WhenReturnToHome_ShouldClearPins(t *testing.T) {
 	app := setupTestApp()
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
@@ -5920,13 +5920,13 @@ func TestApp_HandleKey_WhenReturnToHome_ShouldRequestPinClear(t *testing.T) {
 		t.Fatal("plugin should be active before q")
 	}
 
-	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	app = model.(App)
 	if app.activePlugin != nil {
 		t.Error("q should return to home")
 	}
-	if !appCmdEmits[sdk.PinClearRequestMsg](cmd) {
-		t.Error("returning to home should request a pin clear — the plan/re-plan cycle ended (#38)")
+	if app.holder.current.Pins.HasAny() {
+		t.Errorf("Pins = %v, want none — the plan/re-plan cycle ended (#38)", app.holder.current.Pins)
 	}
 }
 
