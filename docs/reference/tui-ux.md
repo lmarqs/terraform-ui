@@ -571,6 +571,7 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
 - Static per frame — content does NOT change based on cursor position
 - Not rendered when plugin has no terraform actions (output, validate, version, etc.)
 - `!` batch appears only when pins > 0
+- Hidden while a filter is open, because the filter takes those keys as text
 - In inspect/detail frame: shows single-item actions for the inspected resource
 
 ### Hint bar rules
@@ -580,7 +581,7 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
 - Loading state: only `Esc back`
 - Error state: `^r retry` + `Esc back` (+ contextual unlock hint)
 - Done state: full UI navigation set for that plugin
-- Never show keys that don't work in the current state
+- Never show keys that don't work in the current state: no `Enter`, `Space`, `[` or `]` without a row or module to act on, no pin keys while a `state rm` or `state mv` runs, and no `q quit` in standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every hinted key in each state of plan, state and outputs
 
 ### Inline hint rules
 - ONLY for plugin-specific keys with no `HintSet` equivalent

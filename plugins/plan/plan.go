@@ -831,7 +831,12 @@ func (e *Plugin) CursorPosition() (int, int) {
 	return e.tree.Cursor() + 1, e.tree.VisibleCount()
 }
 
+// listActions are the actions of the list. An open filter has none: it takes their
+// keys as text.
 func (e *Plugin) listActions() []ui.ActionChip {
+	if e.Filtering() {
+		return nil
+	}
 	chips := []ui.ActionChip{
 		{Key: "e", Label: "edit"},
 		{Key: "t", Label: "taint"},

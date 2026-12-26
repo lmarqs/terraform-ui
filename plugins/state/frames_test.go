@@ -2444,17 +2444,17 @@ func TestHints_GivenMutationRunning_ShouldOfferOnlyWorkingKeys(t *testing.T) {
 	p, _, _ := newMutatingPlugin(t, "remove", nil)
 	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 
+	for _, chips := range [][]ui.ActionChip{p.listActions(), p.detailActions()} {
+		if want := []ui.ActionChip{{Key: "e", Label: "edit"}}; !slices.Equal(chips, want) {
+			t.Errorf("actions = %v, want %v", chips, want)
+		}
+	}
 	hints := p.Stack().Hints()
 	p.Update(keyMsg("/"))
 	hints = append(hints, p.Stack().Hints()...)
 	for _, unwanted := range []sdk.KeyHint{sdk.HintRefresh, sdk.HintInspect} {
 		if slices.Contains(hints, unwanted) {
 			t.Errorf("hints = %v, want no %v", hints, unwanted)
-		}
-	}
-	for _, chips := range [][]ui.ActionChip{p.listActions(), p.detailActions()} {
-		if want := []ui.ActionChip{{Key: "e", Label: "edit"}}; !slices.Equal(chips, want) {
-			t.Errorf("actions = %v, want %v", chips, want)
 		}
 	}
 

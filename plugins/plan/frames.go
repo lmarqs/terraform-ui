@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"slices"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -20,6 +22,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if f.plugin.status == sdk.StatusIdle && keyMsg.String() == "enter" {
+		return f, f.plugin.Activate(f.plugin.input)
+	}
 	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
 		return f, nil
 	}
@@ -166,7 +171,7 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	}
 	switch f.plugin.status {
 	case sdk.StatusIdle:
-		return (sdk.HintSetConfirm | sdk.HintSetQuit).Hints()
+		return []sdk.KeyHint{{Key: "Enter", Description: "plan"}, sdk.HintQuit}
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
@@ -179,10 +184,7 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 			}
 			return hints
 		}
-		set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
-		if f.plugin.treeMode {
-			set |= sdk.HintSetCollapse | sdk.HintSetExpand
-		}
+		set := f.plugin.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
 		if f.plugin.PinnedCount() > 0 {
 			set |= sdk.HintSetClearPins
 		}
@@ -194,6 +196,20 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	default:
 		return (sdk.HintSetQuit).Hints()
 	}
+}
+
+// rowHints are the hints of the keys that act on the rows, or none without a row
+// on screen.
+func (e *Plugin) rowHints() sdk.HintSet {
+	if e.status != sdk.StatusDone || e.CursorNode() == nil {
+		return 0
+	}
+	set := sdk.HintSetInspect | sdk.HintSetPin
+	isModule := func(n *tree.Node) bool { return n.Kind == tree.KindBranch }
+	if e.treeMode && slices.ContainsFunc(e.tree.Nodes(), isModule) {
+		set |= sdk.HintSetCollapse | sdk.HintSetExpand
+	}
+	return set
 }
 
 // detailFrame handles key routing for the plan change detail/inspect view.
@@ -290,9 +306,6 @@ func (f *planFilterFrame) View(width, height int) string {
 }
 
 func (f *planFilterFrame) Hints() []sdk.KeyHint {
-	set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetBack
-	if f.plugin.treeMode {
-		set |= sdk.HintSetCollapse | sdk.HintSetExpand
-	}
+	set := f.plugin.rowHints() | sdk.HintSetBack
 	return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
 }

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -35,6 +36,22 @@ func activeHints(p sdk.Plugin) []sdk.KeyHint {
 	return nil
 }
 
+// pluginHints returns the active plugin's hints as the status bar shows them, or
+// nil when it has none.
+func (a App) pluginHints() []sdk.KeyHint {
+	hints := activeHints(a.activePlugin)
+	switch {
+	case hints == nil:
+		return nil
+	case a.standalone == nil:
+		return labelQAsHome(hints)
+	case a.busyPlugin() != nil:
+		// Standalone, q quits, which the busy guard refuses.
+		return slices.DeleteFunc(slices.Clone(hints), func(h sdk.KeyHint) bool { return h == sdk.HintQuit })
+	}
+	return hints
+}
+
 // homeHints are the status bar's hints on the home screen.
 var homeHints = []sdk.KeyHint{
 	{Key: "Enter", Description: "select"},
@@ -63,10 +80,7 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 			Width(a.width).
 			Render(a.input.view())
 	case a.activePlugin != nil:
-		if hints := activeHints(a.activePlugin); hints != nil {
-			if a.standalone == nil {
-				hints = labelQAsHome(hints)
-			}
+		if hints := a.pluginHints(); hints != nil {
 			return a.statusBar.RenderHints(hints, a.width)
 		}
 		return a.statusBar.Render(a.width)

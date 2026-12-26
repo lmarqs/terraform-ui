@@ -40,6 +40,7 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `j` / `k` / `↑` / `↓` | Navigate up/down | List |
 | `g` / `G` | Jump to first/last change | List |
 | `Enter` / `i` | Expand/collapse a module, or inspect a change's attribute diffs | List |
+| `Enter` | Run the plan | "Ready to plan." |
 | `/` | Filter by address (fuzzy), or by action when the text is only an action symbol | List |
 | `Space` | Pin/unpin selected resource | List & detail |
 | `Ctrl+p` | Toggle pinned-only view | List |

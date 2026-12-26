@@ -1,6 +1,8 @@
 package state
 
 import (
+	"slices"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -196,10 +198,7 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	case sdk.StatusError:
 		return (sdk.HintSetRetry | sdk.HintSetQuit).Hints()
 	default:
-		set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
-		if f.plugin.treeMode {
-			set |= sdk.HintSetCollapse | sdk.HintSetExpand
-		}
+		set := f.plugin.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
 		if f.plugin.PinnedCount() > 0 {
 			set |= sdk.HintSetClearPins
 		}
@@ -207,12 +206,26 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	}
 }
 
-// withheldHints are the hints of keys that do nothing while a mutation runs.
+// rowHints are the hints of the keys that act on the rows, or none without a row
+// on screen.
+func (e *Plugin) rowHints() sdk.HintSet {
+	if e.status != sdk.StatusDone || e.CursorNode() == nil {
+		return 0
+	}
+	set := sdk.HintSetInspect | sdk.HintSetPin
+	isModule := func(n *tree.Node) bool { return n.Kind == tree.KindBranch }
+	if e.treeMode && slices.ContainsFunc(e.tree.Nodes(), isModule) {
+		set |= sdk.HintSetCollapse | sdk.HintSetExpand
+	}
+	return set
+}
+
+// withheldHints are the hints of keys that State ignores or the App refuses while a mutation runs.
 func (e *Plugin) withheldHints() sdk.HintSet {
 	if !e.mutating {
 		return 0
 	}
-	return sdk.HintSetInspect | sdk.HintSetRefresh
+	return sdk.HintSetInspect | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
@@ -272,7 +285,7 @@ func (f *detailFrame) View(width, height int) string {
 
 func (f *detailFrame) Hints() []sdk.KeyHint {
 	set := sdk.HintSetWrap | sdk.HintSetPin | sdk.HintSetBack
-	return set.Hints(sdk.HintSetOpts{
+	return (set &^ f.plugin.withheldHints()).Hints(sdk.HintSetOpts{
 		WrapMode: f.plugin.detailPanel.WrapMode(),
 		Pinned:   f.plugin.IsPinned(f.plugin.detailAddr),
 	})
@@ -321,9 +334,6 @@ func (f *stateFilterFrame) View(width, height int) string {
 }
 
 func (f *stateFilterFrame) Hints() []sdk.KeyHint {
-	set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetBack
-	if f.plugin.treeMode {
-		set |= sdk.HintSetCollapse | sdk.HintSetExpand
-	}
+	set := f.plugin.rowHints() | sdk.HintSetBack
 	return (set &^ f.plugin.withheldHints()).Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
 }
