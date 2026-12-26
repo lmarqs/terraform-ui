@@ -176,7 +176,7 @@ func TestScreen_ShouldFitTheConfirmationToItsSize(t *testing.T) {
 	}
 }
 
-// Under 16 rows and 40 columns, taint's question takes two rows and the others one.
+// At 40 columns and 16 rows, taint's question takes two rows and the others one.
 func TestBatchAction_ShouldBeMeasuredWithItsOwnQuestion(t *testing.T) {
 	screen := sdk.Screen{Width: 40, Height: 16}
 	for _, tc := range []struct {

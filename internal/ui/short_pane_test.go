@@ -66,6 +66,15 @@ func openShortPane(t *testing.T, id string, standalone *StandaloneConfig, listed
 	return s
 }
 
+func standaloneRun(id string) *StandaloneConfig {
+	return &StandaloneConfig{PluginID: id, Activate: func(p sdk.Plugin) tea.Cmd {
+		if state, ok := p.(*tfuistate.Plugin); ok {
+			return state.Activate(tfuistate.Input{})
+		}
+		return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{})
+	}}
+}
+
 var listViews = []struct {
 	name   string
 	module string
@@ -93,12 +102,7 @@ func TestShortPane_ShouldDrawEveryRowTheCursorReaches(t *testing.T) {
 			from       int
 		}{
 			{"app", nil, 9},
-			{"standalone", &StandaloneConfig{PluginID: id, Activate: func(p sdk.Plugin) tea.Cmd {
-				if state, ok := p.(*tfuistate.Plugin); ok {
-					return state.Activate(tfuistate.Input{})
-				}
-				return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{})
-			}}, 7},
+			{"standalone", standaloneRun(id), 7},
 		} {
 			for _, view := range listViews {
 				from := run.from
@@ -148,6 +152,20 @@ func TestShortPane_GivenALongDetailView_ShouldScrollToItsLastLine(t *testing.T) 
 			}
 			if screen := s.screen(); !strings.Contains(screen, want) {
 				t.Errorf("the last line of the detail is never drawn:\n%s", screen)
+			}
+		})
+	}
+}
+
+func TestShortPane_GivenAStandaloneDetailView_ShouldKeepItsTopOnScreen(t *testing.T) {
+	listed := instances("terraform_data.web", 1)
+	for _, id := range []string{"state", "plan"} {
+		t.Run(id, func(t *testing.T) {
+			s := openShortPane(t, id, standaloneRun(id), listed)
+			s.send(tea.KeyMsg{Type: tea.KeyEnter})
+			s.resize(80, 7)
+			if screen := s.screen(); !strings.Contains(screen, "› default") || !strings.Contains(screen, listed[0]+" [1/") {
+				t.Errorf("the top of the detail is pushed off the screen:\n%s", screen)
 			}
 		})
 	}

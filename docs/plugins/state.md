@@ -97,7 +97,7 @@ Delete stops at the first error; if it had already removed some, the result says
 
 Whenever a delete, from the palette or with `d`, removes something, the plan is marked stale: Plan re-plans the next time you open it.
 
-The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names.
+The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names; in a terminal under 9 rows they say only that it is too small.
 
 Delete first leaves out the unlisted pins that do not name a single instance (`aws_instance.web[0]`), because `state rm` removes every instance of an address without its instance key. Delete still asks about the other resources, and the confirmation starts with the pins it does not remove, naming two and counting the rest; those lines leave less room for the names.
 
