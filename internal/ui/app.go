@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -771,12 +772,37 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()
 	}
-	a.leaveFor(nav)
+	if nav != plugin.NavSwitch || !a.uncover(p) {
+		a.leaveFor(nav)
+	}
 	a.activePlugin = p
 	a.turn++
 	logging.Logger().Debug("plugin.activate", "id", p.ID())
 	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
 	return a.activate(p)
+}
+
+// uncover closes the views above p if p is one of the views to return to, so that
+// opening it again returns to it, and reports whether it was.
+func (a *App) uncover(p sdk.Plugin) bool {
+	i := slices.Index(a.navStack, p)
+	if i < 0 {
+		return false
+	}
+	for _, above := range append(a.navStack[i+1:], a.activePlugin) {
+		a.closeView(above)
+	}
+	a.navStack = a.navStack[:i]
+	return true
+}
+
+// closeView cancels a view and leaves it on its root frame, so that its next entry
+// does not find the details or the confirmation it had open.
+func (a *App) closeView(p sdk.Plugin) {
+	a.cancelPlugin(p)
+	if s, ok := p.(sdk.Stackable); ok {
+		s.Stack().Clear()
+	}
 }
 
 // leaveFor leaves the active view for one that enters by nav: it cancels the view,
@@ -842,10 +868,7 @@ func (a *App) dropNavStack() {
 		if p == nil || p == a.activePlugin {
 			continue
 		}
-		a.cancelPlugin(p)
-		if s, ok := p.(sdk.Stackable); ok {
-			s.Stack().Clear()
-		}
+		a.closeView(p)
 	}
 	a.navStack = nil
 }

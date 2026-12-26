@@ -561,9 +561,8 @@ func TestSwitchView_GivenAHostPlanTheUserLeft_WhenACancelledOneEnds_ShouldNotRep
 	}
 }
 
-// Risk can be on the return stack and active at once. Its plan then runs on after
-// q, as it does from any other place.
-func TestSwitchView_GivenRiskAlsoOnTheReturnStack_WhenQPressed_ShouldLeaveItsHostPlanRunning(t *testing.T) {
+// Risk's plan runs on after q, as it does from any other place.
+func TestSwitchView_GivenRiskReopenedFromThePicker_WhenQPressed_ShouldLeaveItsHostPlanRunning(t *testing.T) {
 	svc := listService()
 	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
 		return nil, errors.New("plan failed")
@@ -584,6 +583,39 @@ func TestSwitchView_GivenRiskAlsoOnTheReturnStack_WhenQPressed_ShouldLeaveItsHos
 	d.expect(t, "")
 	if !risk.Busy() {
 		t.Error("q cancelled the host plan")
+	}
+}
+
+func TestSwitchView_GivenAnAnalysisViewBelowThePicker_WhenItsKeyIsPressed_ShouldReturnToIt(t *testing.T) {
+	for key, analysis := range analysisViews {
+		for _, open := range []string{"key", "command"} {
+			t.Run(analysis+"/"+open, func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("state")
+				d.drain(d.key(key))
+				before := d.screen()
+				d.visit("workspace")
+				d.key('j')
+				d.key('d') // a confirmation that must not wait in the picker
+
+				if open == "key" {
+					d.drain(d.key(key))
+				} else {
+					d.visit(analysis)
+				}
+
+				d.expect(t, analysis)
+				if d.screen() != before {
+					t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+				}
+				d.drain(d.press(tea.KeyEsc))
+				d.expect(t, "state")
+				d.visit("workspace")
+				if strings.Contains(d.screen(), "Delete workspace") {
+					t.Errorf("screen =\n%s\nwant the picker's list", d.screen())
+				}
+			})
+		}
 	}
 }
 
