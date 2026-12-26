@@ -3,6 +3,7 @@ package main
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
+	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -21,7 +22,7 @@ type resultWatch struct {
 // message is handled, so it sees what the message before it changed.
 func (w *resultWatch) observe(_ tea.Model, msg tea.Msg) tea.Msg {
 	w.settle()
-	switch msg.(type) {
+	switch ui.UserRequest(msg).(type) {
 	case tea.KeyMsg, sdk.DeactivateMsg:
 		w.userActed = true
 	default:

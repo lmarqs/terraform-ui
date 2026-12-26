@@ -1,0 +1,70 @@
+package main
+
+import (
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
+	"github.com/lmarqs/terraform-ui/internal/ui"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
+)
+
+// requester answers every message with one request.
+type requester struct {
+	sdk.Plugin
+	request tea.Msg
+}
+
+func (r requester) Update(tea.Msg) (sdk.Plugin, tea.Cmd) {
+	return r, func() tea.Msg { return r.request }
+}
+
+// requestThroughApp returns request as the program receives it from a plugin.
+func requestThroughApp(t *testing.T, request tea.Msg) tea.Msg {
+	t.Helper()
+	svc := &sdktest.MockService{}
+	registry := plugin.NewRegistry()
+	registry.RegisterFactory("requester", func(svc sdk.Service) sdk.Plugin {
+		return requester{Plugin: tfuiversion.New(svc), request: request}
+	}, plugin.PluginMeta{})
+	registry.Build(svc, nil)
+	app := ui.NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
+	app.Init()
+	model, _ := app.Update(sdk.NavigateMsg{PluginID: "requester"})
+	_, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cmd == nil {
+		t.Fatal("setup: the plugin made no request")
+	}
+	return cmd()
+}
+
+func TestResultWatch_WhenAMessageEndsTheWait_ShouldCountOnlyTheUsersQuitAsADrop(t *testing.T) {
+	type resultMsg struct{}
+	for _, tc := range []struct {
+		name string
+		msg  tea.Msg
+		want bool
+	}{
+		{"a key", tea.KeyMsg{Type: tea.KeyCtrlC}, true},
+		{"a request to leave", requestThroughApp(t, sdk.DeactivateMsg{}), true},
+		{"a request to open a view", requestThroughApp(t, sdk.NavigateMsg{PluginID: "plan"}), false},
+		{"a request for input", requestThroughApp(t, sdk.RequestInputMsg{}), false},
+		{"a Context that terraform selected", requestThroughApp(t, sdk.ContextSwitchRequestMsg{Selected: true}), false},
+		{"a result", resultMsg{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pending := true
+			watch := &resultWatch{pending: func() bool { return pending }}
+
+			watch.observe(nil, tc.msg)
+			pending = false
+
+			if got := watch.dropped(); got != tc.want {
+				t.Errorf("dropped() = %t after %T, want %t", got, tc.msg, tc.want)
+			}
+		})
+	}
+}
