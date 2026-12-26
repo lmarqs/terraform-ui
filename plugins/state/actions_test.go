@@ -3,7 +3,9 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -880,6 +882,34 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 				t.Errorf("passed to state rm = %q, want %q", passed, tc.passed)
 			}
 		})
+	}
+}
+
+func TestStatePalette_GivenAnUnlistedInstanceOfAPinnedResource_ShouldLeaveItOut(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_x.web"}, {Address: "aws_x.web[0]"}})
+	h.Ctx.Pins = sdk.Pins{"aws_x.web", "aws_x.web[7]"}
+
+	req := pressBatch(p, 'd').(sdk.RequestInputMsg)
+
+	if want := "Remove 2 resources from state?\n  aws_x.web\n  aws_x.web[0] (y/n)"; req.Request.Prompt != want {
+		t.Errorf("prompt = %q, want %q", req.Request.Prompt, want)
+	}
+}
+
+func TestDetailFrame_GivenMoreInstancesThanItsQuestionNames_ShouldSayToDeleteFromTheList(t *testing.T) {
+	resources := []sdk.Resource{{Address: "aws_x.web"}}
+	for i := range 30 {
+		resources = append(resources, sdk.Resource{Address: fmt.Sprintf("aws_x.web[%d]", i)})
+	}
+	p, _ := newTestPluginWithHarness(resources)
+	p.rebuildTree()
+	showDetail(p)
+	p.detailAddr = "aws_x.web"
+
+	refused, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.ActionRefusedMsg)
+
+	if want := "Press Esc and delete from the list"; !ok || !strings.HasSuffix(refused.Reason, want) {
+		t.Errorf("refusal = %q, want it to end with %q", refused.Reason, want)
 	}
 }
 

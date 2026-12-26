@@ -1895,6 +1895,9 @@ func TestPlugin_WhenRequestAutoApply_WhileStale_ShouldReplanAndShowWithoutApplyi
 	if p.status != sdk.StatusDone {
 		t.Errorf("status = %v after replan, want Done", p.status)
 	}
+	if view := p.View(80, 24); !strings.Contains(view, "Nothing applied yet: review this plan, then press a or A again.") {
+		t.Errorf("want the review notice:\n%s", view)
+	}
 
 	planPath := p.planFile.Path()
 	req := findApplyRequest(p.requestAutoApply())
