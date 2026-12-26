@@ -1565,3 +1565,33 @@ func TestFrame_GivenAChangeRunning_WhenAListArrives_ShouldStillIgnoreEveryAction
 		}
 	}
 }
+
+func TestUpdate_GivenANewerChange_WhenAnEarlierOneEnds_ShouldIgnoreItsResult(t *testing.T) {
+	for name, fails := range map[string]error{"succeeds": nil, "fails": errors.New("context canceled")} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{
+				WorkspaceSelectFn: func(context.Context, string) error { return fails },
+				WorkspaceDeleteFn: func(context.Context, string, sdk.WorkspaceDeleteOptions) error { return fails },
+				WorkspaceNewFn:    func(context.Context, string, sdk.WorkspaceNewOptions) error { return fails },
+			}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			for _, earlier := range []tea.Cmd{
+				p.selectWorkspace("staging", false),
+				p.createWorkspace("staging"),
+				p.deleteWorkspace("staging")().(tea.BatchMsg)[0],
+			} {
+				p.startCreate("feature")
+
+				msg := earlier()
+				if _, cmd := p.Update(msg); cmd != nil {
+					t.Errorf("%T asked for more", msg)
+				}
+
+				if !p.Busy() || p.status != sdk.StatusLoading || p.current != "" {
+					t.Errorf("%T: Busy() = %t, status = %v, current = %q; want the newer change running", msg, p.Busy(), p.status, p.current)
+				}
+			}
+		})
+	}
+}

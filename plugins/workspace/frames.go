@@ -94,6 +94,9 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	case sdk.StatusError:
 		return (sdk.HintSetRetry | sdk.HintSetQuit).Hints()
 	case sdk.StatusDone:
+		if !f.plugin.idle() {
+			return (sdk.HintSetQuit).Hints()
+		}
 		set := sdk.HintSetSelect | sdk.HintSetRefresh | sdk.HintSetQuit
 		return set.Hints()
 	default:

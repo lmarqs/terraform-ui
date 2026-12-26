@@ -15,11 +15,13 @@ type WorkspaceListMsg struct {
 	Workspaces []string
 	Current    string
 	Err        error
+	run        context.Context // the operation that ended
 }
 
 // WorkspaceDeleteMsg is sent when workspace deletion completes.
 type WorkspaceDeleteMsg struct {
 	Err error
+	run context.Context // the operation that ended
 }
 
 // WorkspaceSwitchMsg is sent when workspace switch completes.
@@ -27,12 +29,14 @@ type WorkspaceSwitchMsg struct {
 	Name    string
 	Err     error
 	PopBack bool
+	run     context.Context // the operation that ended
 }
 
 // WorkspaceCreateMsg is sent when workspace creation completes.
 type WorkspaceCreateMsg struct {
 	Name string
 	Err  error
+	run  context.Context // the operation that ended
 }
 
 // Plugin implements the workspace management feature.
@@ -47,6 +51,7 @@ type Plugin struct {
 	errMsg     string
 	loadingMsg string
 	cancelFn   context.CancelFunc
+	run        context.Context // the latest list or change, whose result alone counts
 	// changing is set from the start of a select, create or delete until it fails or,
 	// for the first two, until the App's Context names the new workspace.
 	changing bool
@@ -135,21 +140,30 @@ func (e *Plugin) Cancel() {
 }
 
 func (e *Plugin) loadWorkspaces() tea.Cmd {
-	e.Cancel()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
+	ctx := e.start()
 	svc := e.Svc
 	return func() tea.Msg {
 		workspaces, err := svc.WorkspaceList(ctx)
 		if err != nil {
-			return WorkspaceListMsg{Err: err}
+			return WorkspaceListMsg{Err: err, run: ctx}
 		}
 		current, err := svc.Workspace(ctx)
 		if err != nil {
-			return WorkspaceListMsg{Err: err}
+			return WorkspaceListMsg{Err: err, run: ctx}
 		}
-		return WorkspaceListMsg{Workspaces: workspaces, Current: current}
+		return WorkspaceListMsg{Workspaces: workspaces, Current: current, run: ctx}
 	}
+}
+
+// superseded reports whether a newer operation replaced run.
+func (e *Plugin) superseded(run context.Context) bool { return run != nil && run != e.run }
+
+// start returns the context of a new operation, which supersedes the one that runs.
+func (e *Plugin) start() context.Context {
+	e.Cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	e.cancelFn, e.run = cancel, ctx
+	return ctx
 }
 
 // Update processes messages and returns the updated plugin.
@@ -159,6 +173,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, e.timer.Tick()
 
 	case WorkspaceListMsg:
+		if e.superseded(msg.run) {
+			return e, nil
+		}
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.status = sdk.StatusError
@@ -178,6 +195,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, nil
 
 	case WorkspaceSwitchMsg:
+		if e.superseded(msg.run) {
+			return e, nil
+		}
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.changing = false
@@ -193,6 +213,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, tea.Batch(e.Refresh(), e.requestContext(msg.Name))
 
 	case WorkspaceCreateMsg:
+		if e.superseded(msg.run) {
+			return e, nil
+		}
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.changing = false
@@ -204,6 +227,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, tea.Batch(e.Refresh(), e.requestContext(msg.Name))
 
 	case WorkspaceDeleteMsg:
+		if e.superseded(msg.run) {
+			return e, nil
+		}
 		e.timer.Stop()
 		e.changing = false
 		if msg.Err != nil {
@@ -271,14 +297,10 @@ func (e *Plugin) SelectCurrent() tea.Cmd {
 	return tea.Batch(e.selectWorkspace(ws, false), e.timer.Start())
 }
 
-// startChange returns the context of a new terraform change, superseding a list
-// that still loads.
+// startChange returns the context of a new terraform change.
 func (e *Plugin) startChange() context.Context {
-	e.Cancel()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
 	e.changing = true
-	return ctx
+	return e.start()
 }
 
 func (e *Plugin) selectWorkspace(name string, popBack bool) tea.Cmd {
@@ -286,7 +308,7 @@ func (e *Plugin) selectWorkspace(name string, popBack bool) tea.Cmd {
 	svc := e.Svc
 	return func() tea.Msg {
 		err := svc.WorkspaceSelect(ctx, name)
-		return WorkspaceSwitchMsg{Name: name, Err: err, PopBack: popBack}
+		return WorkspaceSwitchMsg{Name: name, Err: err, PopBack: popBack, run: ctx}
 	}
 }
 
@@ -295,7 +317,7 @@ func (e *Plugin) createWorkspace(name string) tea.Cmd {
 	svc := e.Svc
 	return func() tea.Msg {
 		err := svc.WorkspaceNew(ctx, name, sdk.WorkspaceNewOptions{})
-		return WorkspaceCreateMsg{Name: name, Err: err}
+		return WorkspaceCreateMsg{Name: name, Err: err, run: ctx}
 	}
 }
 
@@ -307,7 +329,7 @@ func (e *Plugin) deleteWorkspace(name string) tea.Cmd {
 	svc := e.Svc
 	return tea.Batch(func() tea.Msg {
 		err := svc.WorkspaceDelete(ctx, name, sdk.WorkspaceDeleteOptions{})
-		return WorkspaceDeleteMsg{Err: err}
+		return WorkspaceDeleteMsg{Err: err, run: ctx}
 	}, e.timer.Start())
 }
 
@@ -347,6 +369,9 @@ func (e *Plugin) CursorPosition() (int, int) {
 }
 
 func (e *Plugin) workspaceActions() []ui.ActionChip {
+	if !e.idle() {
+		return nil
+	}
 	chips := []ui.ActionChip{
 		{Key: "n", Label: "new"},
 	}

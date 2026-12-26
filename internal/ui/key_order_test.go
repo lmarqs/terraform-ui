@@ -440,6 +440,92 @@ func TestKeyOrder_GivenAnImportIDEntered_WhenTheUserLeavesFirst_ShouldNotAskToCo
 	}
 }
 
+func TestKeyOrder_GivenAPromptOrEscQueuedInThePicker_WhenAChangeStartsFirst_ShouldLetOnlyTheChangeRun(t *testing.T) {
+	queued := map[string]func(d *appDriver) tea.Cmd{
+		"n":   func(d *appDriver) tea.Cmd { return d.key('n') },
+		"esc": func(d *appDriver) tea.Cmd { return d.press(tea.KeyEsc) },
+	}
+	for key, press := range queued {
+		for change, start := range pickerChanges {
+			if change == "n" {
+				continue // its own prompt takes the keys
+			}
+			for wait, hold := range waits {
+				t.Run(key+"/"+change+"/"+wait, func(t *testing.T) {
+					t.Parallel()
+					svc := listService()
+					planned := []sdk.Workspace{}
+					d := newRoutedApp(t, svc, "")
+					svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+						planned = append(planned, d.app.holder.current.Workspace)
+						return changes(web), nil
+					}
+					svc.WorkspaceSelectFn = func(ctx context.Context, _ string) error { return ctx.Err() }
+					svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return ctx.Err() }
+					svc.WorkspaceNewFn = func(context.Context, string, sdk.WorkspaceNewOptions) error {
+						t.Error("the dropped prompt created a workspace")
+						return nil
+					}
+					d.visit("workspace")
+					d.key('j')
+
+					arrive := hold(d, press(d))
+					running := start(d)
+					arrive()
+
+					d.expect(t, "workspace")
+					if d.app.input.isOpen() {
+						t.Fatalf("the prompt %q opened during the change", d.app.input.prompt)
+					}
+					d.drain(d.key('R'))
+					if len(planned) != 0 {
+						t.Fatalf("a plan ran in %v before the change ended", planned)
+					}
+					d.drain(running)
+					if strings.Contains(d.screen(), "Error") {
+						t.Errorf("screen =\n%s\nwant the change done", d.screen())
+					}
+					d.drain(d.open("plan"))
+
+					want := sdk.Workspace("staging")
+					if change == "d" {
+						want = sdk.WorkspaceDefault
+					}
+					if len(planned) != 1 || planned[0] != want {
+						t.Errorf("plans ran in %v, want one in %s", planned, want)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestKeyOrder_GivenAPromptQueuedBeforeARefresh_WhenItCreatesAWorkspace_ShouldIgnoreTheRefresh(t *testing.T) {
+	svc := listService()
+	svc.WorkspaceListFn = func(ctx context.Context) ([]string, error) { return []string{"default", "staging"}, ctx.Err() }
+	plans := planCounter(svc)
+	d := newRoutedApp(t, svc, "")
+	d.visit("workspace")
+
+	prompt := d.key('n')
+	refresh := d.press(tea.KeyCtrlR)
+	d.drain(prompt)
+	creating := d.answer("feature")
+	d.drain(refresh)
+
+	if view := d.screen(); !strings.Contains(view, "Creating feature") {
+		t.Errorf("screen =\n%s\nwant the creation that runs", view)
+	}
+	d.drain(d.key('R'))
+	if *plans != 0 {
+		t.Errorf("%d plans ran beside the creation", *plans)
+	}
+	d.drain(creating)
+	if got := d.app.holder.current.Workspace.String(); got != "feature" {
+		t.Errorf("Context workspace = %q, want the new one", got)
+	}
+}
+
 // openDetails shows the details of the row under the cursor.
 func (d *appDriver) openDetails(t *testing.T, address string) {
 	t.Helper()
@@ -558,5 +644,30 @@ func TestKeyOrder_GivenTwoPromptsAsked_WhenTheFirstOpens_ShouldKeepIt(t *testing
 
 	if !strings.Contains(d.app.input.prompt, web) {
 		t.Errorf("prompt = %q, want the one that opened first", d.app.input.prompt)
+	}
+}
+
+func TestKeyOrder_GivenAWorkspaceSelected_WhenTheListArrivesBeforeTheContext_ShouldOfferOnlyKeysThatWork(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("workspace")
+	d.key('j')
+	offered := hintedKeys(d.app)
+	queued := results(d.follow(d.key('s')))
+	if len(queued) != 2 {
+		t.Fatalf("setup: the selection returned %d messages, want the list and the Context", len(queued))
+	}
+
+	d.deliver(queued[0])
+
+	if !strings.Contains(d.screen(), "Current:") {
+		t.Fatalf("setup: screen =\n%s\nwant the list", d.screen())
+	}
+	if got := hintedKeys(d.app); len(got) != 1 || got[0].Key != "q" {
+		t.Errorf("hints = %v, want only q while the App has yet to follow", got)
+	}
+	d.deliver(queued[1])
+	d.visit("workspace")
+	if got := hintedKeys(d.app); len(got) != len(offered)-1 { // the current workspace has no delete
+		t.Errorf("hints = %v, want them back", got)
 	}
 }
