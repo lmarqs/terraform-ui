@@ -576,7 +576,7 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
 - Blank line separator between scrollable content and actions bar
 - Styled as two-tone button chips: bold white key on purple (`#bd93f9`), label on muted purple (`#644e84`), single space between buttons
 - Left-aligned (matches content indent)
-- Static per frame — content does NOT change based on cursor position
+- Static per frame — content does NOT change based on cursor position, except that Plan leaves out `e`, `t` and `T` on an output change, which is not a resource
 - Not rendered when plugin has no terraform actions (output, validate, version, etc.)
 - `!` batch appears only when pins > 0
 - Hidden while a filter is open, because the filter takes those keys as text

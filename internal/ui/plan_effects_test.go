@@ -125,9 +125,9 @@ func TestPlanEffects_GivenAMixedPlan_ShouldShowEveryRowAndCount(t *testing.T) {
 	for _, want := range []string{
 		"+ terraform_data.new",
 		"~ terraform_data.web",
-		". terraform_data.gone (will no longer be managed by Terraform)",
-		"~. terraform_data.renamed (moved from terraform_data.old)",
-		"+. terraform_data.adopted (imported from abc-123)",
+		". terraform_data.gone [risk unavailable: input_incomplete] (will no longer be managed by Terraform)",
+		"~. terraform_data.renamed [risk unavailable: input_incomplete] (moved from terraform_data.old)",
+		"+. terraform_data.adopted [risk unavailable: input_incomplete] (imported from abc-123)",
 		"Changes to Outputs:",
 		"  + endpoint",
 		"  ~ password",

@@ -199,7 +199,7 @@ output "token" {
 		"assert view . terraform_data.gone (will no longer be managed by Terraform)",
 		"assert view ~. terraform_data.renamed (moved from terraform_data.old)",
 		"assert view +. terraform_data.imp (imported from abc-123)",
-		"assert view ~ terraform_data.upd (imported from def-456)",
+		"assert view ~ terraform_data.upd [low] (imported from def-456)",
 		"assert view ~ token",
 		"assert view ~ url",
 		"assert view Plan: 1 to import, 1 to change, 1 to move, 1 to forget, 2 outputs to change",

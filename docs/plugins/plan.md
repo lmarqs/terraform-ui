@@ -82,9 +82,9 @@ The `!` palette closes when the pins change, as when a finished plan prunes one,
 | `~.` | Move to another address | `(moved from <address>)` |
 | `+.` | Import into the state | `(imported from <id>)` |
 
-A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
+The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts it first; the details have the whole address or ID. A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
 
-The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. A plan that changes only outputs shows no `edit`, `taint` or `untaint` action.
+The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on an output, the actions bar leaves out `edit`, `taint` and `untaint`.
 
 In a short terminal the list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
 

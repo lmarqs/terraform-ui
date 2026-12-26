@@ -905,7 +905,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 		return nil
 	}
 	var chips []ui.ActionChip
-	if len(e.summary.Changes) > 0 {
+	if e.outputCursor == 0 {
 		chips = append(chips,
 			ui.ActionChip{Key: "e", Label: "edit"},
 			ui.ActionChip{Key: "t", Label: "taint"},
@@ -971,17 +971,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	if e.treeMode {
 		rows = e.tree.RenderRows(tree.RenderOpts{
 			RenderLeaf: func(node *tree.Node, pinned bool) string {
-				c := node.Item.(changeItem).change
-				symbol := sdk.ActionSymbol(c.Action)
-				risk := e.riskBadge(c)
-				full := symbol + " " + node.Label + noteLabel(c)
-				if risk != "" {
-					full += " " + risk
-				}
-				if c.IsPhantom {
-					full += " " + sdk.StylePhantom.Render("(phantom)")
-				}
-				return full
+				return e.formatChange(node.Label, node.Item.(changeItem).change)
 			},
 			RenderBranch: func(node *tree.Node, pinned bool) string {
 				indicator := "▶"
@@ -1055,28 +1045,23 @@ func (e *Plugin) buildFlatRows() []string {
 }
 
 func (e *Plugin) formatChangeRow(pinMark string, change sdk.PlanChange) string {
-	symbol := sdk.ActionSymbol(change.Action)
-	address := change.Resource.Address
-	risk := e.riskBadge(change)
-
-	full := symbol + " " + address + noteLabel(change)
-	if risk != "" {
-		full += " " + risk
-	}
-	if change.IsPhantom {
-		full += " " + sdk.StylePhantom.Render("(phantom)")
-	}
-
-	return pinMark + full
+	return pinMark + e.formatChange(change.Resource.Address, change)
 }
 
-// noteLabel is the change's note as a row shows it after the address.
-func noteLabel(change sdk.PlanChange) string {
-	note := change.Note()
-	if note == "" {
-		return ""
+// formatChange is a change's row after its pin marker. The note is last because it
+// can be wider than the pane, which cuts the end of the row.
+func (e *Plugin) formatChange(label string, change sdk.PlanChange) string {
+	row := sdk.ActionSymbol(change.Action) + " " + label
+	if risk := e.riskBadge(change); risk != "" {
+		row += " " + risk
 	}
-	return " " + sdk.StyleFaint.Render("("+note+")")
+	if change.IsPhantom {
+		row += " " + sdk.StylePhantom.Render("(phantom)")
+	}
+	if note := change.Note(); note != "" {
+		row += " " + sdk.StyleFaint.Render("("+note+")")
+	}
+	return row
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {

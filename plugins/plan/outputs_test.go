@@ -97,8 +97,8 @@ func TestPlugin_View_GivenAFilterMatchingNoResource_ShouldKeepTheOutputs(t *test
 	assertCursor(t, p, "no resource matches", 1, 1, "")
 }
 
-func TestPlugin_View_GivenANote_ShouldPutItBetweenAddressAndRisk(t *testing.T) {
-	change := sdk.PlanChange{Resource: sdk.Resource{Address: "aws_instance.gone"}, Action: sdk.ActionForget, Risk: sdk.RiskHigh}
+func TestPlugin_View_GivenANote_ShouldPutItAfterTheRiskAndPhantomMarkers(t *testing.T) {
+	change := sdk.PlanChange{Resource: sdk.Resource{Address: "aws_instance.gone"}, Action: sdk.ActionUpdate, Risk: sdk.RiskHigh, IsPhantom: true, ImportID: "abc-123"}
 	for _, treeMode := range []bool{false, true} {
 		p := newOutputsPlugin([]sdk.PlanChange{change})
 		classifyAsChangeRisk(p, change)
@@ -106,7 +106,7 @@ func TestPlugin_View_GivenANote_ShouldPutItBetweenAddressAndRisk(t *testing.T) {
 		p.SetFilter("")
 
 		view := ansi.Strip(p.View(120, 20))
-		if want := "aws_instance.gone (will no longer be managed by Terraform) [HIGH]"; !strings.Contains(view, want) {
+		if want := "~ aws_instance.gone [HIGH] (phantom) (imported from abc-123)"; !strings.Contains(view, want) {
 			t.Errorf("treeMode=%v: View() is missing %q:\n%s", treeMode, want, view)
 		}
 	}
