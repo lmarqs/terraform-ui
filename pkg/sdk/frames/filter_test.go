@@ -1,6 +1,7 @@
 package frames
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -489,6 +490,26 @@ func TestFilterFrame_GivenOnKey_ShouldOfferItTheKeyBeforeItsOwn(t *testing.T) {
 			}
 			if toggled != tt.wantToggled {
 				t.Fatalf("toggled = %v, want %v", toggled, tt.wantToggled)
+			}
+		})
+	}
+}
+
+func TestFilterFrame_GivenOnKey_WhenACharacterIsTyped_ShouldAppendItUnlessHandled(t *testing.T) {
+	for handled, want := range map[bool]string{false: "a", true: ""} {
+		t.Run(fmt.Sprintf("handled=%t", handled), func(t *testing.T) {
+			var got []string
+			f := NewFilterFrame(FilterOpts{
+				OnKey: func(msg tea.KeyMsg) bool { got = append(got, msg.String()); return handled },
+			})
+
+			f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+
+			if len(got) != 1 || got[0] != "a" {
+				t.Errorf("OnKey got %q, want [a]", got)
+			}
+			if f.Query != want {
+				t.Errorf("query = %q, want %q", f.Query, want)
 			}
 		})
 	}

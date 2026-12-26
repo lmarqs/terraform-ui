@@ -19,8 +19,9 @@ type FilterOpts struct {
 	OnPin func() tea.Cmd
 	// OnToggle is called when ctrl+t is pressed (e.g., toggle tree/flat mode).
 	OnToggle func()
-	// OnKey is called for a key that is not text, before the frame's own keys;
-	// true means handled.
+	// OnKey is called for every single keypress, a typed character included, before
+	// the frame handles it. True means handled: a character does not reach the query.
+	// A paste, or several runes in one event, goes to the query without it.
 	OnKey func(msg tea.KeyMsg) bool
 	// Hints, when set, replaces the frame's default hints.
 	Hints func() []sdk.KeyHint

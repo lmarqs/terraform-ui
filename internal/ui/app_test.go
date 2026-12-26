@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -1785,6 +1788,41 @@ func TestApp_Update_WhenReceivingRequestInputMsg_ShouldSetupInputState(t *testin
 	_ = callbackCalled
 }
 
+// editorRun is a program that runs one editor command and ends with it.
+type editorRun struct{ cmd tea.Cmd }
+
+func (r editorRun) Init() tea.Cmd { return r.cmd }
+func (r editorRun) View() string  { return "" }
+func (r editorRun) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(editor.EditorClosedMsg); ok {
+		return r, tea.Quit
+	}
+	return r, nil
+}
+
+// editedSources runs the editor command and returns the file:line arguments that
+// the test's editor got, without their directory.
+func editedSources(t *testing.T, cmd tea.Cmd) []string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	program := tea.NewProgram(editorRun{cmd}, tea.WithContext(ctx), tea.WithInput(strings.NewReader("")), tea.WithOutput(io.Discard), tea.WithoutSignalHandler())
+	if _, err := program.Run(); err != nil {
+		t.Fatalf("the editor did not end: %v", err)
+	}
+	args, err := os.ReadFile(os.Getenv("EDITOR_ARGS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []string
+	for _, arg := range strings.Fields(string(args)) {
+		if !strings.HasPrefix(arg, "--") {
+			sources = append(sources, filepath.Base(arg))
+		}
+	}
+	return sources
+}
+
 func TestApp_GivenEditRequest_ShouldOpenEveryKnownSource(t *testing.T) {
 	dir := t.TempDir()
 	tfContent := `resource "aws_instance" "web" {
@@ -1803,13 +1841,13 @@ resource "aws_instance" "api" {
 		name          string
 		noSourceIndex bool
 		addresses     []string
-		wantCmd       bool
+		want          []string
 	}{
 		{name: "no source index", noSourceIndex: true, addresses: []string{"aws_instance.web"}},
-		{name: "one known address", addresses: []string{"aws_instance.web"}, wantCmd: true},
+		{name: "one known address", addresses: []string{"aws_instance.web"}, want: []string{"main.tf:1:1"}},
 		{name: "one unknown address", addresses: []string{"aws_instance.nonexistent"}},
-		{name: "several known addresses", addresses: []string{"aws_instance.web", "aws_instance.api"}, wantCmd: true},
-		{name: "several with one unknown", addresses: []string{"aws_instance.web", "aws_instance.nonexistent"}, wantCmd: true},
+		{name: "several known addresses", addresses: []string{"aws_instance.web", "aws_instance.api"}, want: []string{"main.tf:1", "main.tf:5"}},
+		{name: "several with one unknown", addresses: []string{"aws_instance.web", "aws_instance.nonexistent"}, want: []string{"main.tf:1:1"}},
 		{name: "several unknown addresses", addresses: []string{"aws_instance.foo", "aws_instance.bar"}},
 		{name: "no addresses", addresses: []string{}},
 	}
@@ -1827,10 +1865,23 @@ resource "aws_instance" "api" {
 				app.sourceIndex = nil
 			}
 
+			bin := t.TempDir()
+			t.Setenv("EDITOR_ARGS", filepath.Join(bin, "args"))
+			t.Setenv("VISUAL", filepath.Join(bin, "code")) // the App passes every file to VS Code only
+			if err := os.WriteFile(filepath.Join(bin, "code"), []byte("#!/bin/sh\necho \"$@\" >\"$EDITOR_ARGS\"\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+
 			_, cmd := app.Update(sdk.EditRequestMsg{Addresses: tt.addresses})
 
-			if got := cmd != nil; got != tt.wantCmd {
-				t.Errorf("Update(EditRequestMsg%v) returned a cmd = %v, want %v", tt.addresses, got, tt.wantCmd)
+			if got := cmd != nil; got != (tt.want != nil) {
+				t.Fatalf("Update(EditRequestMsg%v) returned a cmd = %v, want %v", tt.addresses, got, tt.want != nil)
+			}
+			if cmd == nil {
+				return
+			}
+			if got := editedSources(t, cmd); !slices.Equal(got, tt.want) {
+				t.Errorf("the editor got %q, want %q", got, tt.want)
 			}
 		})
 	}
