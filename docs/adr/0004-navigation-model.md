@@ -20,7 +20,7 @@ This distinction exists because navigation isn't linear. Replace means "I'm some
 
 - Each plugin keeps its frames on a stack (unlimited depth: list → inspect → confirm → ...). Cross-plugin navigation uses Push with a return destination.
 - Return destinations stack: the app keeps one LIFO stack of them. If plugin A pushes B which pushes C, completing C returns to B, completing B returns to A. A Replace clears the stack.
-- A Switch covers the view instead of leaving it: the view is not cancelled, and returning does not activate it again, because activation resets Init's form and runs terraform for a stale or failed Plan. A Context switch made meanwhile resets the view, which then does activate.
+- A Switch covers the view instead of leaving it: the view is not cancelled, and returning does not activate it again, because activation resets Init's form and runs terraform for a stale or failed Plan. A Context switch made meanwhile resets the view, which then does activate. Opening the covered view by name also returns to it as it was, but activates one that failed or whose plan is outdated, because the user asked for that view.
 - Switching from one Switch view to another replaces it, so the return destination stays the view below both.
 - Whoever clears the stack cancels the views in it and closes their sub-frames, since a covered view may still be loading or have a confirmation open.
 

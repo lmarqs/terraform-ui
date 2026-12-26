@@ -244,7 +244,9 @@ The app keeps the active plugin and a `navStack` of plugins to return to
   stack; from anywhere else it acts as `NavReplace`. It refuses while a menu picker (workspace) loads its list,
   which holds the directory lock.
 - If the target of `navigateTo` is already in `navStack`, whatever its behavior, `uncover` closes the views above it
-  instead, so no view is in the return path twice.
+  instead, so no view is in the return path twice. A target directly below a `NavSwitch` view goes through
+  `reopen`: it is resumed as after `Esc`, but one that failed is activated, which runs it again. `Plan.Reopen` keeps the
+  plan and assesses it again, and plans only if none succeeded or a `PlanInvalidatedEvent` outdated it.
 - `navigateBack()` pops `navStack`, or returns home when it is empty. `DeactivateMsg` then activates the view it
   returns to, except after a `NavSwitch` view: `resume` activates that view only if a Context switch reset it, and
   restarts the clock of one that still loads.

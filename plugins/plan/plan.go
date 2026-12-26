@@ -81,6 +81,7 @@ type Plugin struct {
 	pending      sdk.AssessmentID
 	lockInfo     *sdk.StateLock
 	stale        bool
+	outdated     bool // stale because the configuration or the state changed, not only the pins
 	listPanel    *ui.ContentPanel
 	listOffset   int // the list's top row, as RenderWindow returned it
 	pinnedOnly   bool
@@ -243,11 +244,21 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 		// Keep results visible; Activate() will re-plan on next entry. The host
 		// drops results requested before the invalidation.
 		e.assessing = false
-		e.stale = true
+		e.stale, e.outdated = true, true
 		return nil
 	}
 	e.reset()
 	return nil
+}
+
+// Reopen returns to a plan that stayed on the return path. It assesses that plan again,
+// since the risk policy may have changed, and plans only when there is no plan or the
+// configuration or the state changed. A pin change alone narrows only the next plan.
+func (e *Plugin) Reopen() tea.Cmd {
+	if e.status == sdk.StatusDone && !e.outdated {
+		return e.requestAssessment()
+	}
+	return e.Activate(Input{})
 }
 
 // reset clears all plugin state to initial values, except a filter the user is
@@ -261,7 +272,7 @@ func (e *Plugin) reset() {
 	e.planFile.Cleanup()
 	e.planFile = sdk.PlanFile{}
 	e.status = sdk.StatusIdle
-	e.stale = false
+	e.stale, e.outdated = false, false
 	e.clearPendingApply()
 	e.summary = nil
 	e.jsonBytes = nil
@@ -292,7 +303,7 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		// Re-entering after an error is a retry: a plan file that failed to
 		// read must not give way to the plan cached before it.
 		reread := e.status == sdk.StatusError
-		e.stale = false
+		e.stale, e.outdated = false, false
 		e.status = sdk.StatusLoading
 		e.Log.Debug("plan.start", "json", input.JSON)
 		planCmd := e.runPlan(reread)
@@ -1280,7 +1291,7 @@ func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
 // replan. Used both by Refresh and by the implicit replan-before-apply path;
 // only Refresh sets reread.
 func (e *Plugin) startReplan(reread bool) tea.Cmd {
-	e.stale = false
+	e.stale, e.outdated = false, false
 	e.status = sdk.StatusLoading
 	e.assessment = nil
 	e.rows = nil

@@ -3411,3 +3411,30 @@ func TestListFrame_WhenEnterPressedWhileIdle_ShouldPlan(t *testing.T) {
 		t.Errorf("cmd = %t, status = %v; want a plan to run", cmd != nil, p.Status())
 	}
 }
+
+func TestPlugin_Reopen_ShouldPlanOnlyWithoutACurrentPlan(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(p *Plugin)
+		plans   bool
+	}{
+		"current":     {func(*Plugin) {}, false},
+		"pinned":      {func(p *Plugin) { p.stale = true }, false},
+		"invalidated": {func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }, true},
+		"failed":      {func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("plan failed")}) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin(&sdktest.MockService{})
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
+			tc.prepare(p)
+
+			cmd := p.Reopen()
+
+			if cmd == nil {
+				t.Fatal("Reopen() = nil, want an assessment or a plan")
+			}
+			if got := p.Status() == sdk.StatusLoading; got != tc.plans {
+				t.Errorf("plan started = %t, want %t", got, tc.plans)
+			}
+		})
+	}
+}

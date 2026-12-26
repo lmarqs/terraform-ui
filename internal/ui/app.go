@@ -788,8 +788,11 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()
 	}
+	enter := a.activate
 	if slices.Contains(a.navStack, p) {
-		a.uncover(p)
+		if a.uncover(p) {
+			enter = a.reopen
+		}
 	} else if p != a.activePlugin || nav != plugin.NavPush {
 		a.leaveFor(nav)
 	}
@@ -797,17 +800,32 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	a.turn++
 	logging.Logger().Debug("plugin.activate", "id", p.ID())
 	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
-	return tea.Batch(ended, a.activate(p))
+	return tea.Batch(ended, enter(p))
+}
+
+// reopen returns to p, which an analysis view covered, because the user asked for it by
+// name. Unlike resume after Esc, it runs again what failed, and Plan answers for itself.
+func (a App) reopen(p sdk.Plugin) tea.Cmd {
+	if plan, ok := p.(*tfuiplan.Plugin); ok {
+		return plan.Reopen()
+	}
+	if view, ok := p.(sdk.Statusable); ok && view.Status() == sdk.StatusError {
+		return a.activate(p)
+	}
+	return a.resume(p)
 }
 
 // uncover closes the views above p, one of the views to return to, so that opening it
-// again returns to it.
-func (a *App) uncover(p sdk.Plugin) {
+// again returns to it. It reports whether p stayed as it was: an analysis view covers
+// the view below it, while any other view cancelled it.
+func (a *App) uncover(p sdk.Plugin) (asItWas bool) {
 	i := slices.Index(a.navStack, p)
-	for _, above := range append(a.navStack[i+1:], a.activePlugin) {
+	views := append(a.navStack[i+1:], a.activePlugin)
+	for _, above := range views {
 		a.closeView(above)
 	}
 	a.navStack = a.navStack[:i]
+	return a.navOf(views[0]) == plugin.NavSwitch
 }
 
 // closeView cancels a view and leaves it on its root frame, so that its next entry

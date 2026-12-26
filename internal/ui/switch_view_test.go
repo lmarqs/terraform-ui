@@ -830,3 +830,124 @@ func TestSwitchView_GivenAConfirmationInThePicker_WhenRiskAndThePickerAreReopene
 		t.Errorf("screen =\n%s\nwant the confirmation Risk covered", view)
 	}
 }
+
+func TestSwitchView_GivenAnEditedInitForm_WhenInitIsOpenedAgainUnderRisk_ShouldKeepTheField(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("init")
+	d.press(tea.KeySpace)
+	before := d.screen()
+	if !strings.Contains(before, "[x]") {
+		t.Fatalf("setup: the form has no changed field:\n%s", before)
+	}
+	d.drain(d.key('R'))
+	d.expect(t, "risk")
+
+	d.visit("init")
+
+	d.expect(t, "init")
+	if d.screen() != before {
+		t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+	}
+}
+
+func TestSwitchView_GivenAPinnedPlan_WhenPlanIsOpenedAgainUnderRisk_ShouldShowItWithoutPlanning(t *testing.T) {
+	for name, details := range map[string]bool{"list": false, "details": true} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			d.pin(web)
+			if details {
+				d.openDetails(t, web)
+			}
+			before := d.screen()
+			d.drain(d.key('R'))
+			d.expect(t, "risk")
+			plans := len(svc.PlanCalls)
+			p, _ := d.app.registry.ByID("plan")
+			plan := p.(*tfuiplan.Plugin)
+			old := plan.Assessment()
+
+			d.visit("plan")
+
+			d.expect(t, "plan")
+			if d.screen() != before {
+				t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+			}
+			if got := len(svc.PlanCalls); got != plans {
+				t.Errorf(":plan ran %d plans, want none", got-plans)
+			}
+			if now := plan.Assessment(); now == nil || now == old {
+				t.Error(":plan did not assess the plan again, so an edited risk policy would not show")
+			}
+		})
+	}
+}
+
+// Asking for a plan by name gets a new one if the one below Risk failed or no longer
+// describes the configuration or the state.
+func TestSwitchView_GivenAFailedOrInvalidatedPlan_WhenPlanIsOpenedAgainUnderRisk_ShouldPlanOnce(t *testing.T) {
+	invalidate := func(d *appDriver, _ *sdktest.MockService) { d.deliver(sdk.PlanInvalidatedEvent{}) }
+	for name, prepare := range map[string]func(d *appDriver, svc *sdktest.MockService){
+		"failed": func(d *appDriver, svc *sdktest.MockService) {
+			plan := svc.PlanFn
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				return nil, errors.New("plan failed")
+			}
+			d.drain(d.press(tea.KeyCtrlR))
+			svc.PlanFn = plan
+		},
+		"invalidated":            invalidate,
+		"invalidated and pinned": func(d *appDriver, svc *sdktest.MockService) { invalidate(d, svc); d.pin(web) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			prepare(d, svc)
+			d.drain(d.key('R'))
+			d.expect(t, "risk")
+			plans := len(svc.PlanCalls)
+
+			d.visit("plan")
+
+			d.expect(t, "plan")
+			if got := len(svc.PlanCalls) - plans; got != 1 {
+				t.Errorf(":plan ran %d plans, want 1", got)
+			}
+			if view := d.screen(); !strings.Contains(view, web) {
+				t.Errorf("screen =\n%s\nwant the new plan", view)
+			}
+
+			d.drain(d.key('R'))
+			plans = len(svc.PlanCalls)
+			d.visit("plan")
+			if got := len(svc.PlanCalls) - plans; got != 0 {
+				t.Errorf(":plan over the new plan ran %d plans, want none", got)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenAFailedStateList_WhenStateIsOpenedAgainUnderRisk_ShouldLoadIt(t *testing.T) {
+	svc := listService()
+	list := svc.StateListFn
+	svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+		return nil, errors.New("list failed")
+	}
+	d := newRoutedApp(t, svc, "")
+	d.visit("state")
+	if view := d.screen(); !strings.Contains(view, "list failed") {
+		t.Fatalf("setup: screen =\n%s\nwant the failure", view)
+	}
+	d.drain(d.key('R'))
+	d.expect(t, "risk")
+	svc.StateListFn = list
+
+	d.visit("state")
+
+	d.expect(t, "state")
+	if view := d.screen(); !strings.Contains(view, web) {
+		t.Errorf("screen =\n%s\nwant the list", view)
+	}
+}
