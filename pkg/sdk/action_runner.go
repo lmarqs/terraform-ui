@@ -47,6 +47,7 @@ type ActionSpec struct {
 type actionResultMsg struct {
 	done []string
 	err  error
+	run  context.Context // the run that ended; the App sends every runner the message
 }
 
 // ActionRunner is the deep, embeddable capability providing the action-mode
@@ -73,6 +74,7 @@ type ActionRunner struct {
 	done     []string
 	errMsg   string
 	cancelFn context.CancelFunc
+	run      context.Context // the run whose result the runner awaits
 }
 
 // InitRunner wires the logger. Embedders call it from Init after InitBase.
@@ -97,7 +99,7 @@ func (a *ActionRunner) Arm(spec ActionSpec) {
 func (a *ActionRunner) Start() tea.Cmd {
 	a.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cancelFn = cancel
+	a.cancelFn, a.run = cancel, ctx
 	a.status = StatusLoading
 	a.done = nil
 	a.errMsg = ""
@@ -112,7 +114,7 @@ func (a *ActionRunner) Start() tea.Cmd {
 			} else {
 				log.Debug(spec.Name+".success", "count", len(done))
 			}
-			return actionResultMsg{done: done, err: err}
+			return actionResultMsg{done: done, err: err, run: ctx}
 		},
 		a.timer.Start(),
 	)
@@ -126,6 +128,9 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 	case ui.TimerTickMsg:
 		return true, a.timer.Tick()
 	case actionResultMsg:
+		if m.run != a.run {
+			return true, nil
+		}
 		a.timer.Stop()
 		a.done = m.done
 		if m.err != nil {

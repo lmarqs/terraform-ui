@@ -708,6 +708,20 @@ func TestKeyOrder_GivenTwoPromptsAsked_WhenTheFirstOpens_ShouldKeepIt(t *testing
 	}
 }
 
+func TestKeyOrder_GivenADetectedLock_WhenATaintSucceeds_ShouldKeepTheLockForForceUnlock(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
+	d.drain(d.key('t'))
+	d.drain(d.key('y'))
+
+	d.visit("forceunlock")
+
+	if !strings.Contains(d.app.input.prompt, "lock-1") {
+		t.Errorf("prompt = %q, want the detected lock", d.app.input.prompt)
+	}
+}
+
 func TestKeyOrder_GivenAWorkspaceSelected_WhenTheListArrivesBeforeTheContext_ShouldOfferOnlyKeysThatWork(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("workspace")
