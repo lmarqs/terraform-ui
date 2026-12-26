@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 const StatusEvaluating = sdk.Status(10)
@@ -34,7 +35,11 @@ type Plugin struct {
 	history    []replEntry
 	input      string
 	historyIdx int // -1 means current input, 0+ means recalling from history
-	scrollY    int
+	panel      *ui.ContentPanel
+	scrollY    int  // the first history line on screen
+	showLatest bool // View keeps the latest entry in view, until the user pages
+	page       int  // the history rows View last drew
+	maxScroll  int  // the scrollY that shows the end of the history
 	errMsg     string
 	pastInputs []string // previous expressions for up/down recall
 	savedInput string   // saved current input when browsing history
@@ -47,6 +52,7 @@ func New(svc sdk.Service) sdk.Plugin {
 	p := &Plugin{
 		PluginBase: sdk.NewPluginBase("console", "Console", "Terraform console (REPL)"),
 		historyIdx: -1,
+		panel:      ui.NewContentPanel(),
 	}
 	p.Svc = svc
 	return p
@@ -66,6 +72,7 @@ func (p *Plugin) Hints() []sdk.KeyHint {
 		return []sdk.KeyHint{
 			{Key: "Enter", Description: "evaluate"},
 			{Key: "↑↓", Description: "history"},
+			{Key: "PgUp/PgDn", Description: "scroll"},
 			{Key: "^U", Description: "clear"},
 			{Key: "esc", Description: "back"},
 		}
@@ -107,7 +114,7 @@ func (p *Plugin) reset() {
 	p.history = nil
 	p.input = ""
 	p.historyIdx = -1
-	p.scrollY = 0
+	p.showLatest = true
 	p.errMsg = ""
 	p.pastInputs = nil
 	p.savedInput = ""
@@ -134,8 +141,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			entry.Result = strings.TrimSpace(msg.Output)
 		}
 		p.history = append(p.history, entry)
-		// Auto-scroll to bottom
-		p.scrollY = len(p.history)
+		p.showLatest = true
 		return p, nil
 
 	case tea.KeyMsg:
@@ -177,6 +183,14 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 		p.savedInput = ""
 		p.status = StatusEvaluating
 		return p.evaluate(expr)
+
+	case "pgup":
+		p.scrollTo(p.scrollY - p.page)
+		return nil
+
+	case "pgdown":
+		p.scrollTo(p.scrollY + p.page)
+		return nil
 
 	case "up":
 		if len(p.pastInputs) == 0 {
@@ -221,6 +235,11 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 }
 
+func (p *Plugin) scrollTo(line int) {
+	p.showLatest = false
+	p.scrollY = max(0, min(line, p.maxScroll))
+}
+
 // Cancel aborts any in-flight terraform operation and disowns its result,
 // which can still arrive after the user left and reopened Console.
 func (p *Plugin) Cancel() {
@@ -263,52 +282,71 @@ func (p *Plugin) View(width, height int) string {
 }
 
 func (p *Plugin) renderREPL(width, height int) string {
-	// Reserve lines for: input(1) + blank(1) + hint(1)
-	headerLines := 3
-	maxHistoryLines := height - headerLines
-	if maxHistoryLines < 3 {
-		maxHistoryLines = 3
+	p.page = max(0, height-1) // the input line takes the last row
+	lines, latest := p.historyLines(ui.ContentWidth(width, true))
+	p.maxScroll = max(0, len(lines)-p.page)
+	if p.showLatest {
+		p.scrollY = latest
+	}
+	p.scrollY = min(p.scrollY, p.maxScroll)
+
+	body := p.panel.Render(ui.RenderParams{
+		Rows:         lines[p.scrollY:],
+		Width:        width,
+		Height:       p.page,
+		TotalItems:   len(lines),
+		ScrollOffset: p.scrollY,
+	})
+	if body != "" {
+		body += "\n"
 	}
 
-	// Build history lines
-	var histLines []string
-	for _, entry := range p.history {
-		prompt := sdk.StyleKey.Render("> ") + entry.Expr
-		histLines = append(histLines, prompt)
-		if entry.Error != "" {
-			for _, line := range strings.Split("Error: "+entry.Error, "\n") {
-				histLines = append(histLines, sdk.StyleError.Render(line))
-			}
-		} else if entry.Result != "" {
-			resultLines := strings.Split(entry.Result, "\n")
-			histLines = append(histLines, resultLines...)
-		}
-		histLines = append(histLines, "")
-	}
-
-	// Handle scrolling
-	visible := histLines
-	if len(histLines) > maxHistoryLines {
-		start := len(histLines) - maxHistoryLines
-		visible = histLines[start:]
-	}
-
-	var b strings.Builder
-	for _, line := range visible {
-		b.WriteString(line)
-		b.WriteString("\n")
-	}
-
-	// Input line
 	inputPrefix := sdk.StyleKey.Render("> ")
-	cursor := "█" // block cursor
-	inputLine := inputPrefix + p.input + cursor
-
 	if p.status == StatusEvaluating {
-		inputLine = inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
+		return body + inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
 	}
+	return body + inputPrefix + p.input + "█"
+}
 
-	return b.String() + inputLine
+// historyLines returns the history wrapped to width, and the line to show first
+// for the latest entry: the heading of its error, or the end of its result.
+func (p *Plugin) historyLines(width int) (lines []string, latest int) {
+	for _, entry := range p.history {
+		lines = append(lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+entry.Expr, width)...)
+		if entry.Error != "" {
+			errorLines := strings.Split("Error: "+entry.Error, "\n")
+			heading := headingLine(errorLines)
+			for i, line := range errorLines {
+				if i == heading {
+					latest = len(lines)
+				}
+				for _, wrapped := range ui.WrapStyled(line, width) {
+					lines = append(lines, sdk.StyleError.Render(wrapped))
+				}
+			}
+			lines = append(lines, "")
+			continue
+		}
+		if entry.Result != "" {
+			for _, line := range strings.Split(entry.Result, "\n") {
+				lines = append(lines, ui.WrapStyled(line, width)...)
+			}
+		}
+		lines = append(lines, "")
+		latest = len(lines)
+	}
+	return lines, latest
+}
+
+// headingLine returns the index of terraform's own error heading, which can
+// follow tfui's prefix on the first line and terraform's warnings.
+func headingLine(errorLines []string) int {
+	for i, line := range errorLines[1:] {
+		if strings.HasPrefix(strings.TrimPrefix(line, "│ "), "Error: ") {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // Exported getters for testing.

@@ -271,7 +271,7 @@ func (p *ContentPanel) wrapRows(rows []string, cursor, width int) ([]string, []i
 	var lines []string
 	starts := make([]int, 0, len(rows)+1)
 	for i, row := range rows {
-		wrapped := wrapStyled(row, width)
+		wrapped := WrapStyled(row, width)
 		if i == cursor {
 			wrapped[0] = p.applySelected(wrapped[0], width)
 		}
@@ -304,8 +304,9 @@ func (p *ContentPanel) scrollTo(offset, start, end, height, total int) int {
 	return max(0, min(offset, total-height))
 }
 
-// wrapStyled breaks a styled string into multiple lines of at most width visible characters.
-func wrapStyled(s string, width int) []string {
+// WrapStyled breaks a styled string into multiple lines of at most width visible characters.
+// A style that spans a break is lost after it, so wrap the text before styling it whole.
+func WrapStyled(s string, width int) []string {
 	if width <= 0 {
 		return []string{s}
 	}

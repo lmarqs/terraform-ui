@@ -16,7 +16,9 @@ audience: "Users who want to check an expression's value against their state wit
 
 ## Overview
 
-Evaluate terraform expressions inside the TUI. Each expression you enter runs in its own `terraform console` call, with the configured terraform binary against the current chdir, so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error.
+Evaluate terraform expressions inside the TUI. Each expression you enter runs in its own `terraform console` call, with the configured terraform binary against the current chdir, so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error, from its heading down.
+
+A result longer than the screen shows its end. `PgUp` and `PgDn` scroll the whole history, the prompt stays on screen, and the next result scrolls into view.
 
 Leaving Console with `Esc`, or quitting tfui, cancels a running evaluation. tfui interrupts terraform and, if it has not stopped after 10 seconds, kills it. `terraform console` holds the state lock while it evaluates, so a killed one can leave a lock behind, in a remote backend too: later commands then report the lock and its ID, and [Force Unlock](forceunlock.md) removes it. Check first that nobody else holds it.
 
@@ -35,7 +37,8 @@ Press `~` from the home menu, type an expression and press `Enter`.
 | Key | Action | When |
 |-----|--------|------|
 | `Enter` | Evaluate expression | Input |
-| `↑` / `↓` | Navigate history | Input |
+| `↑` / `↓` | Recall previous expressions | Input |
+| `PgUp` / `PgDn` | Scroll the output by a page | Input or evaluating |
 | `Ctrl+U` | Clear current input | Input |
 | `Esc` | Back to home, cancelling a running evaluation | Input or evaluating |
 | `q` | Back to home (when input empty) | Empty input |
@@ -47,6 +50,7 @@ Home ──~──→ Console (REPL)
                │
                ├── type expression → Enter → evaluate → show result
                ├── ↑/↓ → recall previous expressions
+               ├── PgUp/PgDn → scroll the output
                └── Esc → Home
 ```
 

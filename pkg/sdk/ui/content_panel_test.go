@@ -415,7 +415,7 @@ func TestContentPanel_Render_GivenWrapModeWithZeroContentWidth_ShouldNotPanic(t 
 	panel := ui.NewContentPanel()
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // enable wrap
 
-	// Width=2, TotalItems > Height → contentWidth = 0 → wrapStyled with width=0
+	// Width=2, TotalItems > Height → contentWidth = 0 → WrapStyled with width=0
 	output := panel.Render(ui.RenderParams{
 		Rows:       []string{"hello"},
 		Width:      2,

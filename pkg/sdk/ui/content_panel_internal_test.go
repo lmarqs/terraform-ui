@@ -49,9 +49,9 @@ func TestTruncateLeft_GivenNExceedingWidth_ShouldReturnEmpty(t *testing.T) {
 }
 
 func TestWrapStyled_GivenWidthNarrowerThanAWideCharacter_ShouldDropItAndTerminate(t *testing.T) {
-	got := wrapStyled("界a", 1)
+	got := WrapStyled("界a", 1)
 	if len(got) != 1 || got[0] != "a" {
-		t.Errorf("wrapStyled = %q, want [\"a\"]", got)
+		t.Errorf("WrapStyled = %q, want [\"a\"]", got)
 	}
 }
 
@@ -84,9 +84,9 @@ func TestWrapStyled_GivenMultiCodePointGrapheme_ShouldKeepItWholeAndNotRepeatFra
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := wrapStyled(tt.in, tt.width)
+			got := WrapStyled(tt.in, tt.width)
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("wrapStyled(%q, %d) = %q, want %q", tt.in, tt.width, got, tt.want)
+				t.Errorf("WrapStyled(%q, %d) = %q, want %q", tt.in, tt.width, got, tt.want)
 			}
 		})
 	}

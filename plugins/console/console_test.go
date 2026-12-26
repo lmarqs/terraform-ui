@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -586,8 +587,8 @@ func TestHints_WhenStatusDone_ShouldReturnREPLHints(t *testing.T) {
 	p.status = sdk.StatusDone
 
 	hints := p.Hints()
-	if len(hints) != 4 {
-		t.Fatalf("Hints() returned %d hints, want 4", len(hints))
+	if len(hints) != 5 {
+		t.Fatalf("Hints() returned %d hints, want 5", len(hints))
 	}
 	if hints[0].Key != "Enter" || hints[0].Description != "evaluate" {
 		t.Errorf("hints[0] = {%q, %q}, want {\"Enter\", \"evaluate\"}", hints[0].Key, hints[0].Description)
@@ -595,11 +596,14 @@ func TestHints_WhenStatusDone_ShouldReturnREPLHints(t *testing.T) {
 	if hints[1].Key != "↑↓" || hints[1].Description != "history" {
 		t.Errorf("hints[1] = {%q, %q}, want {\"↑↓\", \"history\"}", hints[1].Key, hints[1].Description)
 	}
-	if hints[2].Key != "^U" || hints[2].Description != "clear" {
-		t.Errorf("hints[2] = {%q, %q}, want {\"^U\", \"clear\"}", hints[2].Key, hints[2].Description)
+	if hints[2].Key != "PgUp/PgDn" || hints[2].Description != "scroll" {
+		t.Errorf("hints[2] = {%q, %q}, want {\"PgUp/PgDn\", \"scroll\"}", hints[2].Key, hints[2].Description)
 	}
-	if hints[3].Key != "esc" || hints[3].Description != "back" {
-		t.Errorf("hints[3] = {%q, %q}, want {\"esc\", \"back\"}", hints[3].Key, hints[3].Description)
+	if hints[3].Key != "^U" || hints[3].Description != "clear" {
+		t.Errorf("hints[3] = {%q, %q}, want {\"^U\", \"clear\"}", hints[3].Key, hints[3].Description)
+	}
+	if hints[4].Key != "esc" || hints[4].Description != "back" {
+		t.Errorf("hints[4] = {%q, %q}, want {\"esc\", \"back\"}", hints[4].Key, hints[4].Description)
 	}
 }
 
@@ -608,8 +612,8 @@ func TestHints_WhenStatusEvaluating_ShouldReturnREPLHints(t *testing.T) {
 	p.status = StatusEvaluating
 
 	hints := p.Hints()
-	if len(hints) != 4 {
-		t.Fatalf("Hints() returned %d hints, want 4", len(hints))
+	if len(hints) != 5 {
+		t.Fatalf("Hints() returned %d hints, want 5", len(hints))
 	}
 	if hints[0].Key != "Enter" {
 		t.Errorf("hints[0].Key = %q, want \"Enter\"", hints[0].Key)
@@ -921,7 +925,7 @@ func TestView_WhenErrorHasManyLines_ShouldKeepTheInputLineOnScreen(t *testing.T)
 		want  []string
 	}{
 		{"short error shows every line", []string{"first", "second", "third"}, []string{"Error: first", "second", "third"}},
-		{"long error keeps its end", []string{"l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "last"}, []string{"last"}},
+		{"long error keeps its start", []string{"first", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "last"}, []string{"Error: first", "l2", "l3"}},
 	}
 
 	for _, tt := range tests {
@@ -946,5 +950,125 @@ func TestView_WhenErrorHasManyLines_ShouldKeepTheInputLineOnScreen(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+func numberedLines(prefix string, count int) string {
+	lines := make([]string, count)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("%s%02d.", prefix, i+1)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func press(p *Plugin, keys ...tea.KeyType) {
+	for _, key := range keys {
+		p.Update(tea.KeyMsg{Type: key})
+	}
+}
+
+func TestView_WhenPagingThroughTheHistory_ShouldReachEveryLineAndStopAtTheEnds(t *testing.T) {
+	const height = 8
+	p := newTestPlugin()
+	p.Activate()
+	p.Update(ReplResultMsg{Expr: "local.many", Output: numberedLines("r", 40)})
+
+	bottom := p.View(80, height)
+	if !strings.Contains(bottom, "r40.") {
+		t.Fatalf("a new result is not in view:\n%s", bottom)
+	}
+	seen := bottom
+	for range 10 {
+		press(p, tea.KeyPgUp)
+		seen += p.View(80, height)
+	}
+	for i := 1; i <= 40; i++ {
+		if line := fmt.Sprintf("r%02d.", i); !strings.Contains(seen, line) {
+			t.Errorf("paging up never showed %s", line)
+		}
+	}
+	top := p.View(80, height)
+	if !strings.Contains(top, "> local.many") {
+		t.Errorf("paging up did not end at the first line:\n%s", top)
+	}
+
+	press(p, tea.KeyPgDown)
+	if view := p.View(80, height); view == top {
+		t.Error("one page down from the top moved nothing: paging up went past it")
+	}
+	for range 10 {
+		press(p, tea.KeyPgDown)
+	}
+	if view := p.View(80, height); view != bottom {
+		t.Errorf("paging down ended at\n%s\nwant\n%s", view, bottom)
+	}
+	press(p, tea.KeyPgUp)
+	if view := p.View(80, height); view == bottom {
+		t.Error("one page up from the bottom moved nothing: paging down went past it")
+	}
+}
+
+func TestView_WhenAResultArrivesWhileScrolledUp_ShouldShowIt(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.Update(ReplResultMsg{Expr: "a", Output: numberedLines("r", 40)})
+	p.View(80, 8)
+	press(p, tea.KeyPgUp, tea.KeyPgUp)
+
+	p.Update(ReplResultMsg{Expr: "b", Output: "fresh"})
+
+	if view := p.View(80, 8); !strings.Contains(view, "fresh") {
+		t.Errorf("the new result is out of view:\n%s", view)
+	}
+}
+
+func TestUpdate_WhenPaging_ShouldKeepTheInputAndItsRecall(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.pastInputs = []string{"one", "two"}
+	p.input = "typed"
+	press(p, tea.KeyUp)
+
+	press(p, tea.KeyPgUp, tea.KeyPgDown)
+
+	if p.input != "two" || p.historyIdx != 1 {
+		t.Errorf("input = %q, recall index = %d; paging changed them", p.input, p.historyIdx)
+	}
+	press(p, tea.KeyDown)
+	if p.input != "typed" {
+		t.Errorf("input = %q, want the draft back", p.input)
+	}
+}
+
+func TestView_WhenALineIsWiderThanTheScreen_ShouldWrapItSoItsEndIsReachable(t *testing.T) {
+	for _, msg := range []ReplResultMsg{
+		{Expr: "x", Output: strings.Repeat("a", 100) + "END"},
+		{Expr: "x", Err: errors.New(strings.Repeat("a", 100) + "END")},
+		{Expr: strings.Repeat("a", 100) + "END", Output: "1"},
+	} {
+		p := newTestPlugin()
+		p.Activate()
+		p.Update(msg)
+
+		if view := p.View(40, 12); !strings.Contains(view, "END") {
+			t.Errorf("the end of a long line is cut off:\n%s", view)
+		}
+	}
+}
+
+func TestView_WhenAWarningPrecedesTheError_ShouldStartAtTheErrorHeading(t *testing.T) {
+	warning := numberedLines("│ warning", 12)
+	for _, heading := range []string{"Error: Error acquiring the state lock", "│ Error: Reference to undeclared input variable"} {
+		p := newTestPlugin()
+		p.Activate()
+		p.Update(ReplResultMsg{Expr: "x", Err: errors.New("terraform console:\n" + warning + "\n" + heading + "\n" + numberedLines("detail", 12))})
+
+		if view := p.View(80, 8); !strings.HasPrefix(view, heading) {
+			t.Errorf("View() does not start at %q:\n%s", heading, view)
+		}
+		press(p, tea.KeyPgUp)
+		if view := p.View(80, 8); !strings.Contains(view, "warning12.") {
+			t.Errorf("the warning above the heading is out of reach:\n%s", view)
+		}
 	}
 }
