@@ -84,7 +84,7 @@ func forOrigin(o origin, cmd tea.Cmd) tea.Cmd {
 			}
 			return originRequestMsg{origin: o, request: msg}
 		case sdk.PinToggleRequestMsg, sdk.DeactivateMsg, sdk.NavigateMsg, sdk.RequestInputMsg, sdk.EditRequestMsg,
-			sdk.TaintRequestMsg, sdk.UntaintRequestMsg, sdk.ImportRequestMsg, tfuiplan.ApplyRequestMsg:
+			sdk.TaintRequestMsg, sdk.UntaintRequestMsg, sdk.ImportRequestMsg, sdk.ActionRefusedMsg, tfuiplan.ApplyRequestMsg:
 			return originRequestMsg{origin: o, request: msg}
 		default:
 			return msg

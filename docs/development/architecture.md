@@ -260,8 +260,8 @@ The app keeps the active plugin and a `navStack` of plugins to return to
 - A key captures its target when it is pressed. The command it returns can run after later keys, so it reads no cursor
   or open details.
 - A deferred request belongs to the frame that made it. `forOrigin` (`origin.go`) ties each request to leave, open,
-  edit or prompt to the view and its top frame, and the App drops one that arrives after that frame closed, a prompt
-  or the command bar opened, the Context switched or the view started a terraform operation. A switch that a picker
+  edit, prompt or report a refusal to the view and its top frame, and the App drops one that arrives after that frame
+  closed, a prompt or the command bar opened, the Context switched or the view started a terraform operation. A switch that a picker
   requests lasts as long as the picker's frame, and a pin until a Context switch or the return Home. A switch with
   `Selected` set is never dropped, because terraform is already on that workspace.
 - `TestRandomOrder` (`random_order_test.go`) checks these rules with keys and results in random orders.

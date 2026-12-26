@@ -127,7 +127,7 @@ An analysis view covers the view it was opened from and leaves it as it is, a lo
 
 Opening a view that is already in the return path, by any key or command, goes back to it as it was and closes the views above it. `Esc` from it leads where it did before.
 
-A key acts on what was on the screen when it was pressed. A request to leave a view, open another, open the editor or show a prompt belongs to the view, details or confirmation that took the key. If that closes, a prompt or the command bar opens, the chdir or workspace changes, or the view starts a terraform operation before the App handles the request, the request is dropped. A chdir chosen in the picker counts only while the picker is open. A pin counts until a chdir or workspace change or the return Home. A change of chdir or workspace also closes an open prompt, because the prompt names a resource of the old one. A workspace that terraform has already selected always reaches the App.
+A key acts on what was on the screen when it was pressed. A request to leave a view, open another, open the editor, show a prompt or say why a batch did not start belongs to the view, details or confirmation that took the key. If that closes, a prompt or the command bar opens, the chdir or workspace changes, or the view starts a terraform operation before the App handles the request, the request is dropped. A chdir chosen in the picker counts only while the picker is open. A pin counts until a chdir or workspace change or the return Home. A change of chdir or workspace also closes an open prompt, because the prompt names a resource of the old one. A workspace that terraform has already selected always reaches the App.
 
 Every other key, and the layer it belongs to: §16.
 

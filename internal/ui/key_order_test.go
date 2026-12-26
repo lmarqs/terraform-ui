@@ -996,3 +996,36 @@ func TestKeyOrder_GivenAWorkspaceSelectedWithS_WhenThePickerIsReopened_ShouldLoa
 		})
 	}
 }
+
+// A refusal names resources, so it must not appear over what the user opened meanwhile.
+func TestKeyOrder_GivenABatchRefused_WhenTheUserMovesOnFirst_ShouldNotReportItThere(t *testing.T) {
+	const refusal = "Nothing tainted"
+	moves := map[string]struct {
+		on       func(d *appDriver)
+		reported bool
+	}{
+		"nowhere":     {func(*appDriver) {}, true},
+		"another row": {func(d *appDriver) { d.key('j') }, true},
+		"Home":        {func(d *appDriver) { d.key('q') }, false},
+		"Risk":        {func(d *appDriver) { d.key('R') }, false},
+		"command bar": {func(d *appDriver) { d.key(':') }, false},
+		"Context":     {func(d *appDriver) { d.switchContext(listService()) }, false},
+	}
+	for name, move := range moves {
+		t.Run(name, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("state")
+			d.deliver(sdk.PinToggleRequestMsg{Addresses: []string{web, "aws_s3_bucket.data"}})
+			d.send(tea.WindowSizeMsg{Width: 120, Height: 5})
+			d.key('!')
+			refused := d.key('t')
+
+			move.on(d)
+			d.drain(refused)
+
+			if got := strings.Contains(d.app.commandError, refusal); got != move.reported {
+				t.Errorf("commandError = %q, want the refusal in it: %t", d.app.commandError, move.reported)
+			}
+		})
+	}
+}
