@@ -1,3 +1,24 @@
+## [1.36.2](https://github.com/lmarqs/terraform-ui/compare/v1.36.1...v1.36.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* drop a load when the user leaves the view ([9fe92b0](https://github.com/lmarqs/terraform-ui/commit/9fe92b04b28719d7690b6ac0de33581f21da1e9a))
+* end the pinned-only view with the last pin ([8e3601b](https://github.com/lmarqs/terraform-ui/commit/8e3601b3a444de14deee6646c4e5a81b54dc691a))
+* hint only the keys that work ([b5d4d20](https://github.com/lmarqs/terraform-ui/commit/b5d4d20ae926676802860d922c34a1e4a30899c3))
+* keep every row when ctrl+p has no pin to show ([357560c](https://github.com/lmarqs/terraform-ui/commit/357560c82edccde0fda5ad46d18489b01ebebb21))
+* **output:** drop the result of a superseded load ([283176a](https://github.com/lmarqs/terraform-ui/commit/283176add69e1d2ab3a882ed3c13114d4f4a2445)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210)
+* **output:** keep the filter open over a new context ([d7b64e2](https://github.com/lmarqs/terraform-ui/commit/d7b64e24ec47daa0199000b1e4b1f8c50fe09196))
+* **plan:** keep the filter open when the list changes under it ([db05ed2](https://github.com/lmarqs/terraform-ui/commit/db05ed215560d567f365289d24749f28a0c0aa91))
+* **plan:** keep titles, counters and rows on what the keys act on ([ca1a660](https://github.com/lmarqs/terraform-ui/commit/ca1a66042d2cac9746e466a187189e82fea272f0))
+* **state:** drop results that a newer operation superseded ([53c08f9](https://github.com/lmarqs/terraform-ui/commit/53c08f903cbd4075a2198069f6f5dacd051c72dc)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210) [#211](https://github.com/lmarqs/terraform-ui/issues/211)
+* **state:** hint only the keys that work before a reload ([111fccf](https://github.com/lmarqs/terraform-ui/commit/111fccf29ba9083cb2bf31441a1b15509e82ee72)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210)
+* **state:** keep a running rm or mv, and the open filter, from closing ([a65098c](https://github.com/lmarqs/terraform-ui/commit/a65098c62bb68929a31cefeda05233deb00264d1))
+* **state:** let nothing cancel or outlive a running rm or mv ([a2acc84](https://github.com/lmarqs/terraform-ui/commit/a2acc84a028bbe66d3af663e6f0e681056c09bd6))
+* **state:** return to the list when q closes the details ([9c1af64](https://github.com/lmarqs/terraform-ui/commit/9c1af64e01b1f8e0e9fcbff1c7bc91e418a8cabd)), closes [#211](https://github.com/lmarqs/terraform-ui/issues/211)
+* **ui:** ignore row actions while the list is not drawn ([a7c5274](https://github.com/lmarqs/terraform-ui/commit/a7c52748ff9d986f29474fff94be579d9ee19804)), closes [#211](https://github.com/lmarqs/terraform-ui/issues/211)
+* **ui:** keep typed keys in the filter ([27334e7](https://github.com/lmarqs/terraform-ui/commit/27334e75982379355bb4b8322e45642c3d1792b0)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210)
+
 ## [1.36.1](https://github.com/lmarqs/terraform-ui/compare/v1.36.0...v1.36.1) (2026-12-26)
 
 
