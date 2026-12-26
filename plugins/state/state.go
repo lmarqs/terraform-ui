@@ -298,10 +298,10 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 	source, dest := args[0], args[1]
 	return func() tea.Msg {
 		if err := svc.StateMove(ctx, source, dest); err != nil {
-			log.Debug("state.mv.error", "source", source, "dest", dest, "error", err.Error())
+			log.Debug("state.mv.error", "source", source)
 			return cliRmDoneMsg{Err: err}
 		}
-		log.Debug("state.mv.success", "source", source, "dest", dest)
+		log.Debug("state.mv.success", "source", source)
 		return cliRmDoneMsg{}
 	}
 }
@@ -397,7 +397,12 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
-			e.Log.Debug("state.load.error", "error", msg.Err.Error())
+			if msg.read == e.mutation {
+				// A failed mv quotes its destination; a failed rm logged its error itself.
+				e.Log.Debug("state.load.error")
+			} else {
+				e.Log.Debug("state.load.error", "error", msg.Err.Error())
+			}
 			// A mutation can fail with a sub-frame open or a load pending; neither may
 			// cover its error.
 			e.reads++
@@ -436,7 +441,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if superseded, load := e.settle(msg.read); superseded {
 			return e, load
 		}
-		e.Log.Debug("state.moved", "source", msg.Source, "dest", msg.Dest)
+		e.Log.Debug("state.moved", "source", msg.Source)
 		return e, e.Refresh()
 
 	case ResourceDetailMsg:
@@ -530,7 +535,7 @@ func (e *Plugin) SetFilter(filter string) {
 		e.filtered = source
 		e.filterScores = nil
 		e.rebuildTree()
-		e.Log.Debug("state.filter", "filter", "", "results", len(source))
+		e.Log.Debug("state.filter", "results", len(source))
 		return
 	}
 
@@ -549,7 +554,7 @@ func (e *Plugin) SetFilter(filter string) {
 	}
 
 	e.rebuildTree()
-	e.Log.Debug("state.filter", "filter", filter, "results", len(e.filtered))
+	e.Log.Debug("state.filter", "results", len(e.filtered))
 }
 
 // rebuildTree reconstructs the tree from filtered resources, syncing pinned state.

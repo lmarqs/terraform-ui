@@ -43,10 +43,10 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 								return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
 									err := svc.StateMove(ctx, address, dest)
 									if err != nil {
-										log.Debug("state.move.error", "source", address, "dest", dest, "error", err.Error())
+										log.Debug("state.move.error", "source", address)
 										return StateListMsg{Err: err, read: read}
 									}
-									log.Debug("state.move.success", "source", address, "dest", dest)
+									log.Debug("state.move.success", "source", address)
 									return StateMovedMsg{Source: address, Dest: dest, read: read}
 								})
 							},

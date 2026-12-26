@@ -277,7 +277,7 @@ func (p *Plugin) SetFilter(filter string) {
 	p.fuzzy.SetItems(p.outputs)
 	p.fuzzy.SetQuery(filter)
 	p.filtered = p.fuzzy.Results()
-	p.Log.Debug("output.filter", "filter", filter, "results", len(p.filtered))
+	p.Log.Debug("output.filter", "results", len(p.filtered))
 }
 
 // AppendFilter adds a character to the filter.

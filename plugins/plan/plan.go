@@ -640,7 +640,7 @@ func (e *Plugin) SetFilter(filter string) {
 		e.filtered = source
 		e.filterScores = nil
 		e.rebuildTree()
-		e.Log.Debug("plan.filter", "filter", "", "results", len(source))
+		e.Log.Debug("plan.filter", "results", len(source))
 		return
 	}
 
@@ -648,7 +648,7 @@ func (e *Plugin) SetFilter(filter string) {
 		e.filtered = changesWithSymbol(source, filter)
 		e.filterScores = nil
 		e.rebuildTree()
-		e.Log.Debug("plan.filter", "filter", filter, "results", len(e.filtered))
+		e.Log.Debug("plan.filter", "results", len(e.filtered))
 		return
 	}
 
@@ -667,7 +667,7 @@ func (e *Plugin) SetFilter(filter string) {
 	}
 
 	e.rebuildTree()
-	e.Log.Debug("plan.filter", "filter", filter, "results", len(e.filtered))
+	e.Log.Debug("plan.filter", "results", len(e.filtered))
 }
 
 // isActionFilter reports whether the whole filter text is an action symbol.

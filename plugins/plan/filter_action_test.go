@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"bytes"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
@@ -300,6 +302,32 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 
 			if p.Status() != sdk.StatusError || cmd != nil || p.Stack().Depth() != 1 {
 				t.Errorf("cmd = %v, stack depth = %d, status = %v; want nothing to happen on the error", cmd != nil, p.Stack().Depth(), p.Status())
+			}
+		})
+	}
+}
+
+func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
+	for _, filter := range []string{"zebra", "-/+"} {
+		t.Run(filter, func(t *testing.T) {
+			log := &bytes.Buffer{}
+			p, h := newActionFilterPluginWithHarness()
+			h.Deps.Logger = slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			p.InitBase(h.Deps)
+			p.status = sdk.StatusDone
+
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+			for _, r := range filter {
+				p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			}
+			typed := p.Filter()
+			p.SetFilter("")
+
+			if typed != filter || !strings.Contains(log.String(), "msg=plan.filter results=") {
+				t.Errorf("log lacks plan.filter with its results:\n%s", log)
+			}
+			if strings.Contains(log.String(), "filter=") || strings.Contains(log.String(), filter) {
+				t.Errorf("log holds the typed text %q:\n%s", filter, log)
 			}
 		})
 	}

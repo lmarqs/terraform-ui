@@ -1,9 +1,11 @@
 package output
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -1606,5 +1608,28 @@ func TestCancel_GivenOutputsLoading_ShouldLoadAgainOnTheNextEntry(t *testing.T) 
 
 	if p.Status() != sdk.StatusIdle || p.Activate(Input{}) == nil {
 		t.Errorf("status = %v, want the next entry to load", p.Status())
+	}
+}
+
+func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
+	log := &bytes.Buffer{}
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	h := sdktest.NewDeps(svc)
+	h.Deps.Logger = slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	p.Init(h.Deps)
+	p.status = sdk.StatusDone
+	p.outputs = []sdk.OutputValue{{Name: "vpc_id", Type: "string", Value: "vpc-123"}}
+	p.filtered = p.outputs
+
+	for _, r := range "/zebra" {
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+
+	if p.Filter() != "zebra" || !strings.Contains(log.String(), "msg=output.filter results=0") {
+		t.Errorf("log lacks output.filter with its results:\n%s", log)
+	}
+	if strings.Contains(log.String(), "filter=") || strings.Contains(log.String(), "zebra") {
+		t.Errorf("log holds the typed text:\n%s", log)
 	}
 }
