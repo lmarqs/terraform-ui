@@ -65,11 +65,13 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 
 ### Applying a stale plan
 
-`a` and `A` apply only a plan you can see. On a stale plan, such as after you pin a resource, they plan again and the list shows the new plan with this line under its summary and risk:
+`a` and `A` apply only a plan you can see. On a stale plan, such as after you pin a resource, they plan again and the list shows the result with this line under its summary:
 
 ```
-New plan, nothing applied yet: review it, then press a or A again.
+Nothing applied yet: review this plan, then press a or A again.
 ```
+
+In a pane too short for the whole footer, this line stays and the risk goes. A plan loaded with `-plan` can come back unchanged.
 
 `a` on that plan opens Apply's confirmation, and `A` applies it. The line goes away once you ask, when the plan goes stale and when Plan runs again. A replan with nothing to change shows only its verdict, and a failed one its error. If you leave Plan before the replan ends, nothing opens when it does.
 

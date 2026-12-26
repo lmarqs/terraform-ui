@@ -1,4 +1,4 @@
-# Pin and target: pin specific resources, then review a plan of only those
+# Pin and target: pin specific resources, then review the plan
 resize 80 20
 wait ready
 sleep 300ms
@@ -28,6 +28,6 @@ sleep 200ms
 key space
 sleep 800ms
 
-# Ask to apply: the targeted plan shows, with nothing applied yet
+# Ask to apply: the plan shows again for review, with nothing applied yet
 key a
 sleep 1.5s

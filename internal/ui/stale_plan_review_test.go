@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	stalePlanNotice  = "New plan, nothing applied yet: review it, then press a or A again."
+	stalePlanNotice  = "Nothing applied yet: review this plan, then press a or A again."
 	staleConfirmText = "Are you sure"
 )
 
@@ -161,6 +161,15 @@ func TestApp_GivenTheNewPlanNotice_WhenThePlanChanges_ShouldDropIt(t *testing.T)
 			}
 		})
 	}
+}
+
+func TestApp_GivenAShortTerminal_WhenAStalePlanIsReplanned_ShouldKeepTheNotice(t *testing.T) {
+	d, svc := newStalePlanApp(t, "", "invalidation")
+	d.drain(d.send(tea.WindowSizeMsg{Width: 80, Height: 10}))
+
+	d.drain(d.key('a'))
+
+	assertStaleReview(t, d, svc)
 }
 
 func TestApp_GivenAStalePlan_WhenTheReplanHasNothingToApply_ShouldShowOnlyItsOutcome(t *testing.T) {

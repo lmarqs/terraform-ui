@@ -63,8 +63,8 @@ test("With a pin, a shows the targeted plan first and a there asks to apply it",
 
   tour.press("a");
   assert.match(tour.screen(), /\[targeted\]/);
-  assert.match(tour.screen(), /New plan, nothing applied yet:/);
-  assert.match(tour.screen(), /review it, then press a or A again\./);
+  assert.match(tour.screen(), /Nothing applied yet: review this plan,/);
+  assert.match(tour.screen(), /then press a or A again\./);
   assert.doesNotMatch(tour.screen(), /y apply/);
 
   tour.press("a");
@@ -92,5 +92,5 @@ test("Esc leaves the targeted plan for the list", () => {
   tour.press("Escape");
 
   assert.match(tour.screen(), /\d+ pinned/);
-  assert.doesNotMatch(tour.screen(), /New plan/);
+  assert.doesNotMatch(tour.screen(), /Nothing applied yet/);
 });

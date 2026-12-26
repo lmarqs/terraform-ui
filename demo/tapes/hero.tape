@@ -1,4 +1,4 @@
-# Hero demo: full workflow (home → plan → pin → targeted apply)
+# Hero demo: full workflow (home → plan → pin → review → confirmation)
 resize 80 20
 wait ready
 sleep 500ms
@@ -24,7 +24,7 @@ sleep 1.5s
 key esc
 sleep 300ms
 
-# Pin the critical RDS destroy for targeted apply
+# Pin the critical RDS destroy as a target
 key down
 sleep 200ms
 key down
@@ -46,7 +46,7 @@ sleep 200ms
 key space
 sleep 800ms
 
-# Ask to apply: the targeted plan shows first
+# Ask to apply: the plan shows again for review
 key a
 sleep 2s
 

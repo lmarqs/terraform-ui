@@ -9,7 +9,7 @@ A k9s-style interactive terminal UI for Terraform. Plan, analyze risk, inspect b
 
 ## What It Looks Like
 
-![tfui home screen, then a plan review with risk badges and a targeted apply](docs/assets/demo/hero.gif)
+![tfui home screen, then a plan review with risk badges and an apply confirmation](docs/assets/demo/hero.gif)
 
 ## Why
 

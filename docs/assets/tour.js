@@ -150,7 +150,7 @@
     var t = targets();
     var out = [" Plan (" + t.length + ")", ""].concat(planLines(t));
     out[out.length - 1] += " " + span("part", "[targeted]");
-    out.push(span("part", " New plan, nothing applied yet:"), span("part", " review it, then press a or A again."));
+    out.push(span("part", " Nothing applied yet: review this plan,"), span("part", " then press a or A again."));
     return { title: "tfui plan", body: out, foot: span("meta", " a apply  A auto-apply  esc back") };
   }
 

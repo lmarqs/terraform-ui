@@ -1994,7 +1994,7 @@ func TestPlugin_WhenStaleReplanReturnsNoChanges_ShouldNotEmitApplyRequest(t *tes
 	if findApplyRequest(cmd) != nil {
 		t.Error("ApplyRequestMsg should not be emitted when replan has zero changes")
 	}
-	if view := p.View(80, 24); !strings.Contains(view, "No changes.") || strings.Contains(view, "New plan") {
+	if view := p.View(80, 24); !strings.Contains(view, "No changes.") || strings.Contains(view, "Nothing applied yet") {
 		t.Errorf("View should show only the no-changes verdict, got: %q", view)
 	}
 	if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}}); cmd != nil {

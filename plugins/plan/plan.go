@@ -990,7 +990,8 @@ func (e *Plugin) renderResults(width, height int) string {
 	if filterLine != "" {
 		header = []string{strings.TrimRight(filterLine, "\n")}
 	}
-	footer := wrapFooter(width, e.summary.SummaryLine()+e.targetedLabel(), e.renderOverallRisk(), e.reviewNotice())
+	// A short pane drops the end of the footer, and the notice matters more than the risk.
+	footer := wrapFooter(width, e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice(), e.renderOverallRisk())
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width))
 	content, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
@@ -1068,13 +1069,13 @@ func (e *Plugin) renderDetail(width, height int) string {
 	return layout.render(detail)
 }
 
-// reviewNotice tells the user who asked to apply a stale plan that the list shows
-// another plan and that nothing ran.
+// reviewNotice tells the user who asked to apply a stale plan that nothing ran. The
+// replan can return the same plan, as one loaded with -plan does.
 func (e *Plugin) reviewNotice() string {
 	if !e.replanned || e.stale {
 		return ""
 	}
-	return sdk.StyleUpdate.Render("New plan, nothing applied yet: review it, then press a or A again.")
+	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
 }
 
 func (e *Plugin) renderOverallRisk() string {
