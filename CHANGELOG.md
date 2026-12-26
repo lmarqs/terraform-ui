@@ -1,3 +1,17 @@
+# [1.41.0](https://github.com/lmarqs/terraform-ui/compare/v1.40.1...v1.41.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ui:** keep the selection in view inside a tall item ([6613986](https://github.com/lmarqs/terraform-ui/commit/6613986822d01594509475c3d32ca195c7f47e56)), closes [#214](https://github.com/lmarqs/terraform-ui/issues/214)
+* **ui:** page without a gap between two screens ([26e5f01](https://github.com/lmarqs/terraform-ui/commit/26e5f01efd1a9928fee607c56d036d0407edc210))
+
+
+### Features
+
+* **ui:** map movement keys in one place ([8cc78dd](https://github.com/lmarqs/terraform-ui/commit/8cc78dd29f853eac622f374e683b9a16d9e66f38))
+* **ui:** page through every list, details view and log ([e561a77](https://github.com/lmarqs/terraform-ui/commit/e561a771f49b13e6730278f870d197f315587b8d)), closes [#214](https://github.com/lmarqs/terraform-ui/issues/214)
+
 ## [1.40.1](https://github.com/lmarqs/terraform-ui/compare/v1.40.0...v1.40.1) (2026-12-26)
 
 
