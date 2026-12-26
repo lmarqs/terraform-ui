@@ -164,3 +164,17 @@ func TestPlugin_Inspect_GivenForgetMoveOrImport_ShouldSayWhatHappens(t *testing.
 		}
 	}
 }
+
+func TestPlugin_View_GivenAShortPane_WhenTheCursorIsBackOnTheFirstOutput_ShouldShowTheHeading(t *testing.T) {
+	p := newOutputsPlugin(nil, strings.Split("a b c d e f g h i j k l", " ")...)
+	pressKeys(p, "G")
+	if view := ansi.Strip(p.View(80, 12)); strings.Contains(view, "Changes to Outputs:") {
+		t.Fatalf("setup: the heading did not scroll away:\n%s", view)
+	}
+
+	pressKeys(p, "g")
+
+	if view := ansi.Strip(p.View(80, 12)); !strings.Contains(view, "Changes to Outputs:") {
+		t.Errorf("want the heading over the first output:\n%s", view)
+	}
+}
