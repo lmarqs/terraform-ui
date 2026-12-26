@@ -1709,3 +1709,30 @@ func TestRequestApply_WhenAPreviousApplyStreamed_ShouldNotOfferItsLog(t *testing
 		}
 	}
 }
+
+func TestApplyPlan_GivenThePreviousLogOpen_ShouldShowTheConfirmationAndTakeItsKeys(t *testing.T) {
+	for _, result := range []ApplyResultMsg{{}, {Err: errors.New("apply failed")}} {
+		t.Run(fmt.Sprintf("err=%v", result.Err), func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.ApplyPlan("/tmp/first.tfplan", Input{})
+			drainBatchUntilApplyResult(t, p.Confirm())
+			p.Update(result)
+			p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+			if p.stack.IsEmpty() {
+				t.Fatal("setup: l did not open the log")
+			}
+
+			p.ApplyPlan("/tmp/second.tfplan", Input{})
+
+			if view := p.View(80, 24); !strings.Contains(view, "Are you sure you want to apply these changes?") {
+				t.Errorf("view should show the confirmation, got:\n%s", view)
+			}
+			p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+			if !p.Busy() {
+				t.Error("y on the confirmation should start the apply")
+			}
+		})
+	}
+}

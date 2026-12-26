@@ -177,6 +177,7 @@ func (e *Plugin) RequestApply() tea.Cmd {
 	if e.planFile == "" {
 		return nil
 	}
+	e.stack.Reset()
 	e.lastStream = nil
 	e.confirmed = false
 	e.errMsg = ""
