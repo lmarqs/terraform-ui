@@ -612,25 +612,12 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Key capture: plugin wants exclusive keyboard input
-	if a.activePlugin != nil {
-		if capturer, ok := a.activePlugin.(sdk.KeyCapturer); ok && capturer.CapturesKeys() {
-			switch msg.String() {
-			case "ctrl+c":
-				return a, tea.Quit
-			case "ctrl+s":
-				logging.Logger().Info("screen.capture", "content", a.View())
-				return a, nil
-			default:
-				updated, cmd := a.activePlugin.Update(msg)
-				a.activePlugin = updated
-				return a, cmd
-			}
-		}
+	// Global keys. A plugin capturing keys keeps all but ctrl+c and ctrl+s.
+	global := msg.String()
+	if a.capturesKeys() && global != "ctrl+c" && global != "ctrl+s" {
+		global = ""
 	}
-
-	// Global keys
-	switch msg.String() {
+	switch global {
 	case "ctrl+c":
 		return a, tea.Quit
 	case "C":
@@ -706,6 +693,11 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Home screen key handling
 	return a.updateHome(msg)
+}
+
+func (a App) capturesKeys() bool {
+	capturer, ok := a.activePlugin.(sdk.KeyCapturer)
+	return ok && capturer.CapturesKeys()
 }
 
 func (a App) updateHome(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

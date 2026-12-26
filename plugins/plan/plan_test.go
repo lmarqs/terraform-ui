@@ -2484,6 +2484,7 @@ func TestListFrame_WhenHintsCalledDoneWithChanges_ShouldIncludeUIHintsOnly(t *te
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
+	p.SetFilter("")
 
 	hints := p.stack.Hints()
 	hasPin := false
@@ -2701,7 +2702,6 @@ func TestView_WhenFilterActive_ShouldShowListContent(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = true
 	p.stack.Push(&planFilterFrame{plugin: p, inner: nil})
 
 	view := p.View(80, 20)
@@ -3349,5 +3349,29 @@ func TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying(t 
 				drainAndAssertNoApply(t, cmd)
 			})
 		}
+	}
+}
+
+func TestHints_GivenATree_ShouldOfferCollapseOnlyWithModules(t *testing.T) {
+	for address, want := range map[string]bool{"aws_instance.web": false, "module.vpc.aws_vpc.main": true} {
+		t.Run(address, func(t *testing.T) {
+			p := newTestPlugin(&sdktest.MockService{})
+			p.status = sdk.StatusDone
+			p.treeMode = true
+			p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionCreate}}}
+			p.SetFilter("")
+
+			if got := hasHint(p.stack.Hints(), "["); got != want {
+				t.Errorf("hints = %v, want [ offered: %t", p.stack.Hints(), want)
+			}
+		})
+	}
+}
+
+func TestListFrame_WhenEnterPressedWhileIdle_ShouldPlan(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+
+	if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Errorf("cmd = %t, status = %v; want a plan to run", cmd != nil, p.Status())
 	}
 }

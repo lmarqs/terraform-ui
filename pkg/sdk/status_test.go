@@ -34,10 +34,10 @@ func TestStatus_Predicates(t *testing.T) {
 
 func TestStatus_PluginExtension(t *testing.T) {
 	// Plugins can extend with their own constants from offset 10+
-	const StatusShowingDetail = Status(10)
+	const StatusConfirming = Status(10)
 
-	if StatusShowingDetail.IsIdle() || StatusShowingDetail.IsLoading() ||
-		StatusShowingDetail.IsReady() || StatusShowingDetail.HasError() {
+	if StatusConfirming.IsIdle() || StatusConfirming.IsLoading() ||
+		StatusConfirming.IsReady() || StatusConfirming.HasError() {
 		t.Error("extended status should not match any base predicates")
 	}
 }

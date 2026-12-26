@@ -3,7 +3,7 @@ package sdk
 // Status represents the common lifecycle states for data-fetching plugins.
 // Plugins can extend with their own constants starting from offset 10:
 //
-//	const StatusShowingDetail = sdk.Status(10)
+//	const StatusConfirming = sdk.Status(10)
 type Status int
 
 const (

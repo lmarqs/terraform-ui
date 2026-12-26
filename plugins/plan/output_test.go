@@ -367,7 +367,7 @@ func TestListFrame_WhenFilterSlashPressed_ShouldPushFilterFrame(t *testing.T) {
 	if p.stack.Peek().ID() != "filter" {
 		t.Errorf("after /: top frame = %q, want filter", p.stack.Peek().ID())
 	}
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Error("filtering should be true")
 	}
 }
@@ -407,7 +407,8 @@ func TestListFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
 }
 
 func TestListFrame_WhenCtrlPPressed_ShouldTogglePinnedOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	h.Ctx.Pins = []string{"a"}
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -936,6 +937,7 @@ func TestPlugin_WhenInspectSelectedPopsFilterFrame(t *testing.T) {
 			},
 		},
 	}
+	p.status = sdk.StatusDone
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
 
@@ -948,7 +950,7 @@ func TestPlugin_WhenInspectSelectedPopsFilterFrame(t *testing.T) {
 	if p.stack.Peek().ID() != "inspect" {
 		t.Errorf("inspectSelected should pop filter and push inspect, got %q", p.stack.Peek().ID())
 	}
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("inspectSelected should set filtering to false")
 	}
 }
@@ -1042,7 +1044,7 @@ func TestPlugin_WhenViewDoneWithFilterActive_ShouldShowFilterLine(t *testing.T) 
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = true
+	p.stack.Push(&planFilterFrame{plugin: p})
 	p.filter = "aws"
 
 	view := p.View(80, 24)
@@ -1062,7 +1064,7 @@ func TestPlugin_WhenViewDoneWithFilterAndPinnedOnly_ShouldShowBothIndicators(t *
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = true
+	p.stack.Push(&planFilterFrame{plugin: p})
 	p.pinnedOnly = true
 	p.filter = "web"
 
@@ -1083,7 +1085,6 @@ func TestPlugin_WhenViewDoneWithInactiveFilterText_ShouldShowFilterLabel(t *test
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = false
 	p.filter = "aws"
 
 	view := p.View(80, 24)
@@ -1102,7 +1103,7 @@ func TestPlugin_WhenViewDoneWithNoMatches_ShouldShowNoMatchingChanges(t *testing
 		ToCreate: 1,
 	}
 	p.filtered = nil
-	p.filtering = true
+	p.stack.Push(&planFilterFrame{plugin: p})
 	p.filter = "nonexistent"
 
 	view := p.View(80, 24)
@@ -1545,7 +1546,8 @@ func TestPlanFilterFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
 }
 
 func TestPlanFilterFrame_WhenCtrlPPressed_ShouldTogglePinnedOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	h.Ctx.Pins = []string{"a"}
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -1699,7 +1701,7 @@ func TestPlanFilterFrame_WhenEscPressed_ShouldPopAndClearFiltering(t *testing.T)
 	if p.stack.Peek().ID() != "list" {
 		t.Errorf("after esc: top frame = %q, want list", p.stack.Peek().ID())
 	}
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("esc should set filtering to false")
 	}
 }
@@ -2348,7 +2350,6 @@ func TestPlugin_WhenOutputTextWithCreateThenDelete_ShouldUseCorrectSymbol(t *tes
 func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldShowBothParts(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.filtering = false
 	p.filter = "aws"
 	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{
@@ -2373,7 +2374,6 @@ func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldSho
 func TestPlugin_WhenRenderResultsOnlyPinnedOnly_ShouldShowPinnedIndicator(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.filtering = false
 	p.filter = ""
 	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{
@@ -2589,12 +2589,13 @@ func TestPlanFilterFrame_WhenSpacePressedWithNoNode_ShouldDoNothing(t *testing.T
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{},
+		Changes: []sdk.PlanChange{
+			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
+		},
 	}
-	p.filtered = nil
-	p.rebuildTree()
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd != nil {
 		t.Error("space in filter frame with no node should return nil cmd")
@@ -2814,5 +2815,19 @@ func TestFilterFrame_WhenSpacePressedWithNoResults_ShouldReturnNil(t *testing.T)
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd != nil {
 		t.Error("space in filter with no results: cmd != nil, want nil")
+	}
+}
+
+func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}},
+		{Resource: sdk.Resource{Address: "aws_instance.b"}},
+	})
+	p.MoveDown()
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+
+	if p.pinnedOnly || p.SelectedChange().Resource.Address != "aws_instance.b" {
+		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedChange().Resource.Address)
 	}
 }
