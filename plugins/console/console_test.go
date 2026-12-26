@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
@@ -445,6 +446,20 @@ func TestView_WhenDone_ShouldReturnNonEmpty(t *testing.T) {
 	view := p.View(80, 24)
 	if view == "" {
 		t.Error("View(sdk.StatusDone) returned empty string")
+	}
+}
+
+func TestView_WhenEvaluatingOnANarrowScreen_ShouldKeepThePromptWithinTheWidth(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.status = StatusEvaluating
+	for width := 1; width <= 16; width++ {
+		if got := lipgloss.Width(p.View(width, 5)); got > width {
+			t.Errorf("the prompt is %d cells wide on a screen of %d", got, width)
+		}
+	}
+	if view := p.View(15, 5); view != "> evaluating..." {
+		t.Errorf("View(15) = %q, want the whole prompt", view)
 	}
 }
 

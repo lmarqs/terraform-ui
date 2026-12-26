@@ -315,7 +315,7 @@ func (p *Plugin) renderREPL(width, height int) string {
 
 	inputPrefix := sdk.StyleKey.Render("> ")
 	if p.status == StatusEvaluating {
-		return body + inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
+		return body + ui.WrapStyled(inputPrefix+sdk.StyleFaintItalic.Render("evaluating..."), width)[0]
 	}
 	return body + inputPrefix + inputTail(p.input, width-3) + "█"
 }
