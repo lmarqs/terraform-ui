@@ -112,6 +112,10 @@ func (e *Plugin) reset() {
 	e.errMsg = ""
 	e.loadingMsg = ""
 	e.selected = 0
+	// What the picker loads or asks belongs to the old Context.
+	e.run = nil
+	e.timer.Stop()
+	e.stack.Clear()
 }
 
 // Activate triggers workspace loading when the user enters the plugin.
@@ -131,8 +135,20 @@ func (e *Plugin) Refresh() tea.Cmd {
 	return tea.Batch(e.loadWorkspaces(), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation. It also drops the result of a list,
+// which may have arrived already. A change keeps its result, because terraform may
+// have made it before the cancel.
 func (e *Plugin) Cancel() {
+	e.abort()
+	if e.changing || e.status != sdk.StatusLoading {
+		return
+	}
+	e.run = nil
+	e.timer.Stop()
+	e.status = sdk.StatusIdle
+}
+
+func (e *Plugin) abort() {
 	if e.cancelFn != nil {
 		e.cancelFn()
 		e.cancelFn = nil
@@ -160,7 +176,7 @@ func (e *Plugin) superseded(run context.Context) bool { return run != nil && run
 
 // start returns the context of a new operation, which supersedes the one that runs.
 func (e *Plugin) start() context.Context {
-	e.Cancel()
+	e.abort()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn, e.run = cancel, ctx
 	return ctx
@@ -342,6 +358,9 @@ func (e *Plugin) startCreate(name string) tea.Cmd {
 
 // View renders the workspaces plugin.
 func (e *Plugin) View(width, height int) string {
+	if top := e.stack.Peek(); top.ID() != "list" {
+		return top.View(width, height)
+	}
 	switch e.status {
 	case sdk.StatusIdle, sdk.StatusLoading:
 		msg := e.loadingMsg

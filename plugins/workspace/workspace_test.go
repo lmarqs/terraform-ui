@@ -1614,3 +1614,42 @@ func TestHints_GivenTheListShownBeforeAChangeEnds_ShouldOfferNoAction(t *testing
 		t.Errorf("workspaceActions() = %v, want none", actions)
 	}
 }
+
+func TestUpdate_GivenAListLoading_WhenItIsCancelledOrTheContextSwitches_ShouldDropItsResult(t *testing.T) {
+	ends := map[string]func(p *Plugin){
+		"cancel": (*Plugin).Cancel,
+		"context switch": func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}, Reason: sdk.ContextSwitched})
+		},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			svc.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "old"}, nil }
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			list := p.Refresh()().(tea.BatchMsg)[0]()
+
+			end(p)
+			p.Update(list)
+
+			if p.status != sdk.StatusIdle || len(p.workspaces) != 0 {
+				t.Errorf("status = %v, workspaces = %v; want an idle picker that loads on the next entry", p.status, p.workspaces)
+			}
+		})
+	}
+}
+
+func TestView_GivenADeleteAsked_ShouldDrawTheQuestionWithItsTarget(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Update(WorkspaceListMsg{Workspaces: []string{"default", "staging"}, Current: "default"})
+	p.MoveDown()
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+
+	if view := p.View(80, 20); !strings.Contains(view, `Delete workspace "staging"?`) {
+		t.Errorf("View() =\n%s\nwant the question", view)
+	}
+}
