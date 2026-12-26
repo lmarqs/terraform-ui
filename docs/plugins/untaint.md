@@ -24,7 +24,7 @@ Removes the taint mark from resources so the next apply no longer recreates them
 
 ## Interactive (TUI)
 
-Untaint has no key on Home. Press `T` in State or Plan to untaint the resource under the cursor, or press `!` → `T` to untaint every pinned resource.
+Untaint has no key on Home. Press `T` in State or Plan to untaint the resource under the cursor, or press `!` → `T` to untaint every pinned resource; a pin without its instance key covers each listed instance.
 
 ### Keybindings
 

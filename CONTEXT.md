@@ -91,7 +91,7 @@ Re-running `terraform plan` within the Plan plugin to incorporate changed inputs
 _Avoid_: re-plan inside apply, targeted apply
 
 **Pin**:
-A user-selected resource marked for targeted operations. Pins scope `plan` to specific resources. Root `-target` starts a session with pins. Always a resource address — never a module path, so pinning a module row pins every resource beneath it, and a row reports itself pinned only when all of them are. Plugin-derived state — scoped to the current Context, shared across plugins within it (pin in state, consume in plan). Transient by design: preserved across re-plan but cleared once the scope is spent — apply reaches a terminal state, or the user leaves the plan workflow to home — and reset on a context switch. No cross-session persistence.
+A user-selected resource marked for targeted operations. Pins scope `plan` to specific resources. Root `-target` starts a session with pins. A pin without its instance key selects every instance of its resource. Always a resource address — never a module path, so pinning a module row pins every resource beneath it, and a row reports itself pinned only when all of them are. Plugin-derived state — scoped to the current Context, shared across plugins within it (pin in state, consume in plan). Transient by design: preserved across re-plan but cleared once the scope is spent — apply reaches a terminal state, or the user leaves the plan workflow to home — and reset on a context switch. No cross-session persistence.
 _Avoid_: selection, mark, target (as noun for the set)
 
 **Target**:

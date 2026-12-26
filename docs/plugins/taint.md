@@ -24,7 +24,7 @@ Marks resources for recreation on the next apply, like `terraform taint`. When i
 
 ## Interactive (TUI)
 
-Taint has no key on Home. Press `t` in State or Plan to taint the resource under the cursor, or press `!` → `t` to taint every pinned resource.
+Taint has no key on Home. Press `t` in State or Plan to taint the resource under the cursor, or press `!` → `t` to taint every pinned resource; a pin without its instance key covers each listed instance.
 
 ### Keybindings
 

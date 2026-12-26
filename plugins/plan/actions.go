@@ -8,15 +8,30 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
+// actionTargets returns the addresses to act on: the changes the pins select
+// and then the pins that select none, which terraform answers for, or the
+// cursor's change when nothing is pinned.
 func (e *Plugin) actionTargets() []string {
 	if e.HasPins() {
-		return e.PinnedAddresses()
+		selected, unlisted := e.ResolvePins(e.changedAddresses())
+		return append(selected, unlisted...)
 	}
 	change := e.SelectedChange()
 	if change != nil {
 		return []string{change.Resource.Address}
 	}
 	return nil
+}
+
+func (e *Plugin) changedAddresses() []string {
+	if e.summary == nil {
+		return nil
+	}
+	addresses := make([]string, len(e.summary.Changes))
+	for i, c := range e.summary.Changes {
+		addresses[i] = c.Resource.Address
+	}
+	return addresses
 }
 
 // applyScope says what an apply request covers: taint and untaint act on the
@@ -33,20 +48,14 @@ func (e *Plugin) applyScope() string {
 }
 
 func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
-	pinCount := e.PinnedCount()
-	multiTarget := batch && pinCount > 1
+	targets := e.actionTargets()
 
 	title := ""
-	if multiTarget {
-		title = fmt.Sprintf("%d pinned resources", pinCount)
-	} else {
-		change := e.SelectedChange()
-		if change != nil {
-			title = change.Resource.Address
-		}
+	if batch && len(targets) > 1 {
+		title = fmt.Sprintf("%d pinned resources", len(targets))
+	} else if len(targets) > 0 {
+		title = targets[0]
 	}
-
-	targets := e.actionTargets()
 
 	var actions []frames.Action
 	if e.offersApply() {

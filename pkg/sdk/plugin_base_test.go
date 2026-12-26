@@ -241,3 +241,17 @@ func TestPluginBase_HasPinsAndIsPinned(t *testing.T) {
 		t.Error("PinnedLookup()(missing) = true, want false")
 	}
 }
+
+func TestPluginBase_ResolvePins_ReadsTheActiveContext(t *testing.T) {
+	b := sdk.NewPluginBase("x", "X", "x")
+	b.GetCtx = func() *sdk.Context { return &sdk.Context{Pins: sdk.Pins{"aws_instance.web", "aws_instance.gone"}} }
+
+	selected, unlisted := b.ResolvePins([]string{"aws_instance.web[0]", "aws_instance.db"})
+
+	if len(selected) != 1 || selected[0] != "aws_instance.web[0]" {
+		t.Errorf("selected = %q, want the instance the pin selects", selected)
+	}
+	if len(unlisted) != 1 || unlisted[0] != "aws_instance.gone" {
+		t.Errorf("unlisted = %q, want the pin that selects nothing", unlisted)
+	}
+}

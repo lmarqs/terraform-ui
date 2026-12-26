@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -825,5 +826,87 @@ func TestBuildActionFrame_WhenMultiTargetUntaintHandlerExecuted_ShouldProduceUnt
 	msg := cmd()
 	if msg == nil {
 		t.Fatal("cmd() returned nil for multi-target untaint action")
+	}
+}
+
+func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.T) {
+	resources := []sdk.Resource{{Address: "aws_instance.web[0]"}, {Address: "aws_instance.web[1]"}, {Address: "aws_instance.db"}}
+	for _, tc := range []struct {
+		name   string
+		pins   sdk.Pins
+		prompt string
+		passed []string
+	}{
+		{
+			"pin without its instance key", sdk.Pins{"aws_instance.web"},
+			"  aws_instance.web[0]\n  aws_instance.web[1]\nRemove 2 resources from state?",
+			[]string{"aws_instance.web[0]", "aws_instance.web[1]"},
+		},
+		{"one resource", sdk.Pins{"aws_instance.db"}, "Remove aws_instance.db from state?", []string{"aws_instance.db"}},
+		{
+			"unlisted instance", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
+			"  aws_instance.db\n  aws_instance.gone[0]\nRemove 2 resources from state?",
+			[]string{"aws_instance.db", "aws_instance.gone[0]"},
+		},
+		{
+			"unlisted whole resource", sdk.Pins{"aws_instance.gone", "aws_instance.db"},
+			"Not removed, matches no listed resource: aws_instance.gone\nRemove aws_instance.db from state?",
+			[]string{"aws_instance.db"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var passed []string
+			svc := &sdktest.MockService{StateRmFn: func(_ context.Context, address string) error {
+				passed = append(passed, address)
+				return nil
+			}}
+			p, h := newTrackingPlugin(svc, resources)
+			h.Ctx.Pins = tc.pins
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+			req := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.RequestInputMsg)
+			if req.Request.Prompt != tc.prompt+" (y/n)" {
+				t.Errorf("prompt = %q, want %q and (y/n)", req.Request.Prompt, tc.prompt)
+			}
+			req.Request.Callback("y")()
+
+			if !slices.Equal(passed, tc.passed) {
+				t.Errorf("passed to state rm = %q, want %q", passed, tc.passed)
+			}
+		})
+	}
+}
+
+func TestStatePalette_GivenOnlyAnUnlistedWholeResource_ShouldRemoveNothingAndSaySo(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.db"}})
+	h.Ctx.Pins = sdk.Pins{"aws_instance.gone"}
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	msg, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(StateListMsg)
+
+	if want := "nothing removed: aws_instance.gone matches no listed resource"; !ok || msg.Err == nil || msg.Err.Error() != want {
+		t.Errorf("delete answered %#v, want the error %q", msg, want)
+	}
+}
+
+func TestRemovesOneAtMost(t *testing.T) {
+	for address, want := range map[string]bool{
+		"aws_instance.web[0]":                 true,
+		`aws_instance.web["a b#/]"]`:          true,
+		`aws_instance.web["say \"hi\""]`:      true,
+		"data.aws_ami.x[1]":                   true,
+		`module.a["k"].module.b.aws_x.web[2]`: true,
+		"aws_instance.web":                    false,
+		"aws_instance . web[0]":               false,
+		"aws_instance.web #[0]":               false,
+		"aws_instance.web//[0]":               false,
+		"aws_instance.web/**/[0]":             false,
+		"module.app[0]":                       false,
+		"module.a.module.b[0]":                false,
+		`module.app["k"].aws_instance.web`:    false,
+	} {
+		if got := removesOneAtMost(address); got != want {
+			t.Errorf("removesOneAtMost(%q) = %v, want %v", address, got, want)
+		}
 	}
 }

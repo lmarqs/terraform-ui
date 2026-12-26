@@ -132,6 +132,12 @@ func (b *PluginBase) PinnedAddresses() []string {
 	return []string(b.GetCtx().Pins)
 }
 
+// ResolvePins returns the listed addresses that the active Context's pins
+// select, and the pins that select none of them (see Pins.Resolve).
+func (b *PluginBase) ResolvePins(listed []string) (selected []string, unlisted Pins) {
+	return b.GetCtx().Pins.Resolve(listed)
+}
+
 // PinnedCount satisfies sdk.Pinnable. Returns 0 when GetCtx is unset
 // (e.g., before Init).
 func (b *PluginBase) PinnedCount() int {
@@ -149,7 +155,7 @@ func (b *PluginBase) HasPins() bool {
 	return b.GetCtx().Pins.HasAny()
 }
 
-// IsPinned reports whether the supplied address is currently pinned.
+// IsPinned reports whether a pin selects the supplied address.
 func (b *PluginBase) IsPinned(address string) bool {
 	if b.GetCtx == nil {
 		return false

@@ -83,6 +83,12 @@ Home ──s──→ State (list)
                └── q → Home
 ```
 
+### Batch actions
+
+The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The delete confirmation names every address it passes to `terraform state rm`.
+
+A pin that matches no listed resource goes to terraform, which reports it. Delete is the exception: `state rm` removes every instance of an address without its instance key, so delete passes an unlisted pin only when it names a single instance (`aws_instance.web[0]`) and otherwise says that it was not removed.
+
 ## Command Line (CLI)
 
 ### State Mutations

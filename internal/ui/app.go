@@ -934,41 +934,18 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	if !current.Pins.HasAny() {
 		return nil
 	}
-	planned := make(map[string]bool, 2*len(summary.Changes))
-	for _, c := range summary.Changes {
-		planned[c.Resource.Address] = true
-		// terraform reads a target without the instance key as every instance.
-		planned[withoutInstanceKey(c.Resource.Address)] = true
+	changed := make([]string, len(summary.Changes))
+	for i, c := range summary.Changes {
+		changed[i] = c.Resource.Address
 	}
-	var stale []string
-	for _, pin := range current.Pins {
-		if !planned[pin] {
-			stale = append(stale, pin)
-		}
-	}
+	_, stale := current.Pins.Resolve(changed)
 	if len(stale) == 0 || a.busyPlugin() != nil {
 		return nil
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
-	unpin := a.replaceContext(current.TogglePins(stale...), sdk.ContextPinsPruned)
+	unpin := a.replaceContext(current.WithPins(current.Pins.Without(stale)), sdk.ContextPinsPruned)
 	a.prunedScope = true
 	return a.bus.Dispatch(unpin())
-}
-
-// withoutInstanceKey returns address without its resource's instance key, or
-// address itself when it has none. The keys of its modules stay.
-func withoutInstanceKey(address string) string {
-	open := -1
-	if key, ok := strings.CutSuffix(address, `"]`); ok {
-		// Terraform escapes a quote inside a key, so the last bare `["` opens it.
-		open = strings.LastIndex(key, `["`)
-	} else if key, ok := strings.CutSuffix(address, "]"); ok {
-		open = strings.LastIndex(key, "[")
-	}
-	if open < 0 {
-		return address
-	}
-	return address[:open]
 }
 
 // viewAwaitingPlan returns the active plugin while it loads a result that a

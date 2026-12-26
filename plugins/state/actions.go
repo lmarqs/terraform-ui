@@ -3,6 +3,8 @@ package state
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -45,14 +47,73 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 	}
 }
 
-// batchDelete deletes multiple resources sequentially.
-func (e *Plugin) batchDelete(addresses []string) tea.Cmd {
+// instanceAddress matches a resource instance as terraform prints it, with the
+// resource type in its first group.
+var instanceAddress = regexp.MustCompile(
+	`^(?:module\.[\pL_][\pL\pN_-]*(?:\[(?:\d+|"(?:[^"\\]|\\.)*")\])?\.)*` +
+		`(?:data\.)?([\pL_][\pL\pN_-]*)\.[\pL_][\pL\pN_-]*\[(?:\d+|"(?:[^"\\]|\\.)*")\]$`)
+
+// removesOneAtMost reports whether `state rm address` can remove no more than
+// the one instance it names. Terraform removes every instance for an address
+// without its own key, including one that a space or a comment hides here.
+func removesOneAtMost(address string) bool {
+	m := instanceAddress.FindStringSubmatch(address)
+	return m != nil && m[1] != "module"
+}
+
+// deletePinned removes the listed resources the pins select. A pin that selects
+// none is passed on for terraform to answer only when it names one instance.
+func (e *Plugin) deletePinned() tea.Cmd {
+	addresses, unlisted := e.ResolvePins(e.listedAddresses())
+	var skipped []string
+	for _, pin := range unlisted {
+		if removesOneAtMost(pin) {
+			addresses = append(addresses, pin)
+		} else {
+			skipped = append(skipped, pin)
+		}
+	}
+	if len(addresses) == 0 {
+		err := fmt.Errorf("nothing removed: %s matches no listed resource", strings.Join(skipped, ", "))
+		return func() tea.Msg { return StateListMsg{Err: err} }
+	}
+	return e.batchDelete(addresses, skipped...)
+}
+
+func (e *Plugin) listedAddresses() []string {
+	addresses := make([]string, len(e.resources))
+	for i, r := range e.resources {
+		addresses[i] = r.Address
+	}
+	return addresses
+}
+
+// batchDeletePrompt ends with the question, so a list taller than the screen
+// scrolls the names away and never the count.
+func batchDeletePrompt(addresses, skipped []string) string {
+	var b strings.Builder
+	question := fmt.Sprintf("Remove %s from state?", addresses[0])
+	if len(addresses) > 1 {
+		question = fmt.Sprintf("Remove %d resources from state?", len(addresses))
+		for _, address := range addresses {
+			b.WriteString("  " + address + "\n")
+		}
+	}
+	for _, pin := range skipped {
+		b.WriteString("Not removed, matches no listed resource: " + pin + "\n")
+	}
+	return b.String() + question
+}
+
+// batchDelete deletes the addresses sequentially, after a confirmation that
+// also names the skipped pins.
+func (e *Plugin) batchDelete(addresses []string, skipped ...string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(
-				fmt.Sprintf("Remove %d resources from state?", len(addresses)),
+				batchDeletePrompt(addresses, skipped),
 				func() tea.Cmd {
 					e.Cancel()
 					ctx, cancel := context.WithCancel(context.Background())
@@ -74,10 +135,13 @@ func (e *Plugin) batchDelete(addresses []string) tea.Cmd {
 	}
 }
 
-// actionTargets returns the addresses to act on: pinned if any, otherwise cursor.
+// actionTargets returns the addresses to act on: the listed resources the pins
+// select and then the pins that select none, which terraform answers for, or
+// the cursor's resource when nothing is pinned.
 func (e *Plugin) actionTargets() []string {
 	if e.HasPins() {
-		return e.PinnedAddresses()
+		selected, unlisted := e.ResolvePins(e.listedAddresses())
+		return append(selected, unlisted...)
 	}
 	r := e.SelectedResource()
 	if r.Address != "" {
@@ -88,23 +152,21 @@ func (e *Plugin) actionTargets() []string {
 
 // buildActionFrame creates the action palette for the given address context.
 func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFrame {
-	pinCount := e.PinnedCount()
-	multiTarget := batch && pinCount > 1
+	targets := e.actionTargets()
+	multiTarget := batch && len(targets) > 1
 
 	title := address
 	if multiTarget {
-		title = fmt.Sprintf("%d pinned resources", pinCount)
+		title = fmt.Sprintf("%d pinned resources", len(targets))
 	}
-
-	targets := e.actionTargets()
 
 	actions := []frames.Action{
 		{
 			Key:   "d",
 			Label: "delete",
 			Handler: func() tea.Cmd {
-				if multiTarget {
-					return e.batchDelete(targets)
+				if e.HasPins() {
+					return e.deletePinned()
 				}
 				return e.requestDelete(address)
 			},
