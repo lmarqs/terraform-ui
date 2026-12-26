@@ -747,6 +747,34 @@ func TestFrame_GivenConfirmFrame_YKey_ShouldTriggerDelete(t *testing.T) {
 	}
 }
 
+func TestFrame_GivenConfirmFrame_WhenEnterThenY_ShouldDeleteOnceOnY(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Svc = &sdktest.MockService{}
+	p.status = sdk.StatusDone
+	p.workspaces = []string{"default", "temp"}
+	p.current = "default"
+	p.selected = 1
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	if cmd != nil {
+		t.Error("enter should return no command")
+	}
+	if p.stack.Depth() != 2 || p.stack.Peek().ID() != "confirm" {
+		t.Fatalf("after enter: depth = %d, top = %q, want the confirm frame", p.stack.Depth(), p.stack.Peek().ID())
+	}
+
+	cmd = p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+
+	if cmd == nil {
+		t.Fatal("y should return the delete command")
+	}
+	if p.stack.Depth() != 1 {
+		t.Errorf("after y: stack depth = %d, want 1", p.stack.Depth())
+	}
+}
+
 func TestFrame_GivenConfirmFrame_NKey_ShouldCancelDelete(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Svc = &sdktest.MockService{}

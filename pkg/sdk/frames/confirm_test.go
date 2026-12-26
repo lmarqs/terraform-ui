@@ -39,19 +39,27 @@ func TestConfirmFrame_UpperY(t *testing.T) {
 	}
 }
 
-func TestConfirmFrame_EnterConfirms(t *testing.T) {
-	called := false
+func TestConfirmFrame_WhenEnterThenY_ShouldConfirmOnceOnY(t *testing.T) {
+	runs := 0
 	f := NewConfirmFrame("Delete?", func() tea.Cmd {
-		called = true
+		runs++
 		return nil
 	}, nil)
 
-	result, _ := f.Update(keyMsg("enter"))
-	if result != nil {
-		t.Fatal("enter should pop confirm frame")
+	result, cmd := f.Update(keyMsg("enter"))
+	if result != f {
+		t.Fatal("enter should leave the confirm frame in place")
 	}
-	if !called {
-		t.Fatal("enter should call onYes (parity with y/Y)")
+	if cmd != nil || runs != 0 {
+		t.Fatalf("enter: cmd = %v, runs = %d, want no command and no run", cmd != nil, runs)
+	}
+
+	result, _ = f.Update(keyMsg("y"))
+	if result != nil {
+		t.Fatal("y should pop confirm frame")
+	}
+	if runs != 1 {
+		t.Fatalf("runs = %d, want 1", runs)
 	}
 }
 

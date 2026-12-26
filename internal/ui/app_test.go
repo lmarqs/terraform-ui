@@ -2091,30 +2091,32 @@ func TestApp_HandleKey_WhenInputActiveBool_ShouldIgnoreOtherKeys(t *testing.T) {
 	}
 }
 
-func TestApp_HandleKey_WhenInputActiveBool_ShouldConfirmOnEnterAndUpperY(t *testing.T) {
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyEnter},
-		{Type: tea.KeyRunes, Runes: []rune{'Y'}},
-	} {
-		app := setupTestApp()
-		callbackAnswer := ""
-		app.input.active = true
-		app.input.mode = sdk.InputRequestBool
-		app.input.prompt = "Confirm?"
-		app.input.callback = func(answer string) tea.Cmd {
-			callbackAnswer = answer
-			return nil
-		}
+func TestApp_HandleKey_WhenInputActiveBool_ShouldConfirmOnUpperYNotEnter(t *testing.T) {
+	app := setupTestApp()
+	runs := 0
+	model, _ := app.Update(sdk.RequestInputMsg{Request: sdk.InputConfirm("Confirm?", func() tea.Cmd {
+		runs++
+		return func() tea.Msg { return nil }
+	})})
 
-		model, _ := app.Update(key)
-		updated := model.(App)
+	model, cmd := model.(App).Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated := model.(App)
 
-		if callbackAnswer != "y" {
-			t.Errorf("key %v: callback answer = %q, want %q", key, callbackAnswer, "y")
-		}
-		if updated.input.active {
-			t.Errorf("key %v: input.active should be false after confirm", key)
-		}
+	if cmd != nil || runs != 0 {
+		t.Errorf("enter: cmd = %v, runs = %d, want no command and no run", cmd != nil, runs)
+	}
+	if !updated.input.isOpen() {
+		t.Fatal("enter should leave the prompt open")
+	}
+
+	model, cmd = updated.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Y'}})
+	updated = model.(App)
+
+	if cmd == nil || runs != 1 {
+		t.Errorf("Y: cmd = %v, runs = %d, want the command and one run", cmd != nil, runs)
+	}
+	if updated.input.isOpen() {
+		t.Error("prompt should be closed after Y")
 	}
 }
 
