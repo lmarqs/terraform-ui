@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,41 +137,173 @@ type hintState struct {
 	open func(d *appDriver)
 }
 
-// checkHints presses every key each state offers, on a fresh App each time. A key
-// works when it returns a message the App accepts or changes the screen; one that
-// lands in the filter as text does not.
+// pressedKey is what one hinted key did.
+type pressedKey struct {
+	d        *appDriver
+	p        filterPlugin
+	view     viewCase
+	selected string // the address under the cursor
+	pinned   int    // how many pins there were
+	wasOn    bool   // whether the selected address was pinned
+	filtered bool   // whether the filter was open
+	depth    int
+	result   tea.Msg // the message the key's command returned
+	next     tea.Cmd // what the App answered to it
+}
+
+func (k pressedKey) active() string {
+	if k.d.app.activePlugin == nil {
+		return ""
+	}
+	return k.d.app.activePlugin.ID()
+}
+
+func (k pressedKey) stack() *sdk.Stack { return k.p.(sdk.Stackable).Stack() }
+
+func (k pressedKey) top() string { return k.stack().Peek().ID() }
+
+func (k pressedKey) shows(text string) bool {
+	return strings.Contains(ansi.Strip(k.p.View(120, 24)), text)
+}
+
+// offers reports whether the hint bar now offers key with this description.
+func (k pressedKey) offers(key, description string) bool {
+	return slices.Contains(k.d.app.pluginHints(), sdk.KeyHint{Key: key, Description: description})
+}
+
+func (k pressedKey) prompts() bool {
+	target := k.selected
+	if k.pinned > 1 {
+		target = fmt.Sprintf("%d resources", k.pinned)
+	}
+	return k.d.app.input.isOpen() && strings.Contains(k.d.app.input.view(), target)
+}
+
+// closes reports whether the key closed the filter or the top frame, and no more.
+func (k pressedKey) closes() bool {
+	if k.active() != k.view.id || k.p.Filtering() {
+		return false
+	}
+	return k.filtered || k.stack().Depth() == k.depth-1
+}
+
+func (k pressedKey) loads() bool { return reflect.TypeOf(k.result) == reflect.TypeOf(k.view.loaded) }
+
+func (k pressedKey) quits() bool { _, ok := k.result.(tea.QuitMsg); return ok }
+
+func (k pressedKey) applies() bool {
+	if _, ok := k.result.(tfuiplan.ApplyRequestMsg); ok {
+		return k.active() == "apply"
+	}
+	return k.loads() // without a saved plan file, Plan plans again first
+}
+
+// hintOutcomes says what each hinted key must have done.
+var hintOutcomes = map[string]func(k pressedKey) bool{
+	"q home":         func(k pressedKey) bool { return k.active() == "" },
+	"q quit":         pressedKey.quits,
+	"^c cancel":      pressedKey.quits, // the App takes ctrl+c before the log does
+	"Esc back":       pressedKey.closes,
+	"Esc cancel":     pressedKey.closes,
+	"Enter inspect":  func(k pressedKey) bool { return k.top() == "inspect" && k.shows(k.selected) },
+	"Enter plan":     pressedKey.loads,
+	"^r refresh":     pressedKey.loads,
+	"^r retry":       pressedKey.loads,
+	"/ filter":       func(k pressedKey) bool { return k.p.Filtering() },
+	"Space pin":      func(k pressedKey) bool { return k.d.app.holder.current.Pins.Contains(k.selected) != k.wasOn },
+	"^u unpin all":   func(k pressedKey) bool { return k.pinned > 0 && !k.d.app.holder.current.Pins.HasAny() },
+	"^t tree":        func(k pressedKey) bool { return k.offers("^t", "flat") },
+	"^t flat":        func(k pressedKey) bool { return k.offers("^t", "tree") && !k.shows("▶") && !k.shows("▼") },
+	"[ collapse":     func(k pressedKey) bool { return k.shows("▶") && !k.shows("▼") },
+	"] expand":       func(k pressedKey) bool { return k.shows("▼") && !k.shows("▶") },
+	"^w wrap(on)":    func(k pressedKey) bool { return k.offers("^w", "wrap(off)") },
+	"^w wrap(off)":   func(k pressedKey) bool { return k.offers("^w", "wrap(on)") },
+	"l log":          func(k pressedKey) bool { return k.top() == "stream" },
+	"! batch":        func(k pressedKey) bool { return k.top() == "actions" },
+	"u force-unlock": func(k pressedKey) bool { return k.active() == "forceunlock" },
+	"a apply":        pressedKey.applies,
+	"A auto-apply":   pressedKey.applies,
+	"d delete":       pressedKey.prompts,
+	"m move":         pressedKey.prompts,
+	"e edit":         func(k pressedKey) bool { return k.next != nil }, // the editor's command
+	"t taint":        func(k pressedKey) bool { return k.active() == "taint" },
+	"T untaint":      func(k pressedKey) bool { return k.active() == "untaint" },
+	"n import":       func(k pressedKey) bool { return k.active() == "import" },
+}
+
+func selectedAddress(p filterPlugin) string {
+	switch p := p.(type) {
+	case *tfuiplan.Plugin:
+		if change := p.SelectedChange(); change != nil {
+			return change.Resource.Address
+		}
+	case *tfuistate.Plugin:
+		return p.SelectedResource().Address
+	}
+	return ""
+}
+
+// indexSources lets the App find the resources the views list in source files.
+func indexSources(t *testing.T) *terraform.SourceIndex {
+	t.Helper()
+	dir := t.TempDir()
+	source := `
+resource "aws_instance" "web" {}
+resource "aws_s3_bucket" "data" {}
+module "a" {}
+module "b" {}
+`
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	index, err := terraform.NewSourceIndex(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return index
+}
+
+// checkHints presses every key each state offers, on a fresh App each time, and
+// checks that the key did what its hint says.
 func checkHints(t *testing.T, v viewCase, states []hintState) {
+	sources := indexSources(t)
 	for _, standalone := range []bool{false, true} {
 		for _, state := range states {
 			t.Run(fmt.Sprintf("%s/standalone=%t", state.name, standalone), func(t *testing.T) {
 				open := func() (*appDriver, filterPlugin) {
 					d, p := newListApp(t, v, standalone)
+					d.app.sourceIndex = sources
 					state.open(d)
 					d.app.commandError = ""
 					return d, p
 				}
 				d, _ := open()
 				for _, hint := range hintedKeys(d.app) {
-					d, p := open()
-					before, filtering, filter := d.app.View(), p.Filtering(), p.Filter()
-
-					var result tea.Msg
-					if cmd := d.send(keyOf(t, hint)); cmd != nil {
-						result = firstResult(cmd)
-						d.send(result)
-					}
-
-					if d.app.activePlugin == nil {
+					name := hint.Key + " " + hint.Description
+					outcome, ok := hintOutcomes[name]
+					if !ok {
+						t.Errorf("the test does not say what %q must do", name)
 						continue
 					}
-					if d.app.commandError != "" {
-						t.Errorf("%s %s is refused: %s", hint.Key, hint.Description, d.app.commandError)
+					d, p := open()
+					pins := d.app.holder.current.Pins
+					k := pressedKey{d: d, p: p, view: v, selected: selectedAddress(p), pinned: pins.Count(), filtered: p.Filtering()}
+					k.wasOn, k.depth = pins.Contains(k.selected), k.stack().Depth()
+					filter := p.Filter()
+
+					if cmd := d.send(keyOf(t, hint)); cmd != nil {
+						k.result = firstResult(cmd)
+						k.next = d.send(k.result)
 					}
-					if filtering && p.Filter() != filter {
-						t.Errorf("%s %s typed into the filter: %q", hint.Key, hint.Description, p.Filter())
+
+					if !outcome(k) {
+						t.Errorf("%s did something else: result %T, active %q, screen\n%s", name, k.result, k.active(), ansi.Strip(d.app.View()))
 					}
-					if result == nil && d.app.View() == before {
-						t.Errorf("%s %s does nothing", hint.Key, hint.Description)
+					if d.app.commandError != "" && d.app.activePlugin != nil {
+						t.Errorf("%s is refused: %s", name, d.app.commandError)
+					}
+					if k.filtered && p.Filter() != filter {
+						t.Errorf("%s typed into the filter: %q", name, p.Filter())
 					}
 				}
 			})
@@ -211,7 +347,7 @@ func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		{"log", func(d *appDriver) { rerun(d, planView.loaded); d.key('l') }},
 		{"filter", func(d *appDriver) { d.key('/') }},
 		{"filter without a match", func(d *appDriver) { d.typeKeys("/zz") }},
-		{"filter on a tree", func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter) }},
+		{"filter on a tree", func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
 		{"filter on a tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
 		{"details", func(d *appDriver) { d.press(tea.KeyEnter) }},
 		{"palette", func(d *appDriver) { d.pin("aws_instance.web"); d.key('!') }},
@@ -239,7 +375,7 @@ func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		{"tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT) }},
 		{"filter", func(d *appDriver) { d.key('/') }},
 		{"filter without a match", func(d *appDriver) { d.typeKeys("/zz") }},
-		{"filter on a tree", func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter) }},
+		{"filter on a tree", func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
 		{"filter on a tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
 		{"details", func(d *appDriver) { d.follow(d.press(tea.KeyEnter)) }},
 		{"palette", func(d *appDriver) { d.pin("aws_instance.web"); d.key('!') }},

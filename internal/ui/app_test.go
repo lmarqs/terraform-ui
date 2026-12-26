@@ -21,6 +21,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
+	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
 	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -6325,6 +6326,11 @@ func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) p
 	registry.RegisterFactory("context", func(_ terraform.Service) plugin.Plugin {
 		return &mockPlugin{id: "context", name: "Context"}
 	}, plugin.PluginMeta{})
+	for target, factory := range map[string]func(terraform.Service) plugin.Plugin{
+		"apply": tfuiapply.New, "taint": tfuitaint.New, "untaint": tfuiuntaint.New, "import": tfuiimport.New, "forceunlock": tfuiforceunlock.New,
+	} {
+		registry.RegisterFactory(target, factory, plugin.PluginMeta{Nav: plugin.NavPush})
+	}
 	svc := &sdktest.MockService{}
 	registry.Build(svc, nil)
 
