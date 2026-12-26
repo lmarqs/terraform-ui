@@ -34,8 +34,9 @@ func VisibleText(s string) string {
 
 // WrapStyled breaks a styled string into rows of at most width cells, with tabs as spaces.
 // Each row holds its own text and styles, opens with the style active at the break and
-// closes what it leaves open. Control characters and escape sequences other than styles
-// are left out. A character wider than width is dropped, as truncateStyled does.
+// closes what it leaves open. Control characters, escape sequences other than styles and
+// styles it cannot reopen or close are left out. A character wider than width is dropped,
+// as truncateStyled does.
 func WrapStyled(s string, width int) []string {
 	if width <= 0 {
 		return []string{s}
@@ -59,8 +60,7 @@ func WrapStyled(s string, width int) []string {
 		s = s[size:]
 		if !printable {
 			if params, ok := sgrParams(token); ok {
-				row = append(row, token...)
-				style.apply(params)
+				row = append(row, style.apply(params)...)
 			}
 			continue
 		}
@@ -146,35 +146,108 @@ func init() {
 	}
 }
 
-func (s *sgrStyle) apply(params string) {
-	fields := strings.Split(params, ";")
-	for len(fields) > 0 {
-		size := sgrFieldCount(fields)
-		number, _, _ := strings.Cut(fields[0], ":")
-		code, _ := strconv.Atoi(number) // an empty parameter means 0, a full reset
+// apply updates the style and returns the sequence for the parameters it knows.
+func (s *sgrStyle) apply(params string) string {
+	var known []string
+	for fields := strings.Split(params, ";"); len(fields) > 0; {
+		code, parameter, size := nextSGR(fields)
+		fields = fields[size:]
+		attribute, sets := sgrSets[code]
+		clears := sgrClears[code]
+		if !sets && clears == nil && code != 0 {
+			continue
+		}
 		if code == 0 {
 			*s = sgrStyle{}
 		}
-		for _, attribute := range sgrClears[code] {
-			s[attribute] = ""
+		for _, cleared := range clears {
+			s[cleared] = ""
 		}
-		if attribute, ok := sgrSets[code]; ok {
-			s[attribute] = strings.Join(fields[:size], ";")
+		if sets {
+			s[attribute] = parameter
 		}
-		fields = fields[size:]
+		known = append(known, parameter)
 	}
+	if known == nil {
+		return ""
+	}
+	return "\x1b[" + strings.Join(known, ";") + "m"
 }
 
-// sgrFieldCount returns how many fields the first parameter spans: a 256-color or true
-// color one is followed by its kind and its value.
-func sgrFieldCount(fields []string) int {
-	if len(fields) == 1 || fields[0] != "38" && fields[0] != "48" && fields[0] != "58" {
-		return 1
+const sgrUnknown = -1
+
+// nextSGR reads the first parameter of fields: its code, its text without leading zeros
+// and how many fields it spans. A color spans several fields, unless it uses colons.
+func nextSGR(fields []string) (code int, parameter string, size int) {
+	if strings.Contains(fields[0], ":") {
+		code, parameter = colonSGR(fields[0])
+		return code, parameter, 1
 	}
-	if fields[1] == "2" {
-		return min(5, len(fields))
+	code = sgrNumber(fields[0])
+	if !isSGRColor(code) {
+		return code, strconv.Itoa(code), 1
 	}
-	return min(3, len(fields))
+	if len(fields) == 1 {
+		return sgrUnknown, "", 1
+	}
+	size = 2 + sgrColorValues[sgrNumber(fields[1])]
+	if size == 2 || size > len(fields) {
+		return sgrUnknown, "", len(fields) // what the other fields mean is not known
+	}
+	numbers, ok := sgrNumbers(fields[:size])
+	if !ok {
+		return sgrUnknown, "", size
+	}
+	return code, strings.Join(numbers, ";"), size
+}
+
+// colonSGR reads a parameter whose values follow it after colons: a color or the shape
+// of an underline.
+func colonSGR(field string) (code int, parameter string) {
+	parts := strings.Split(field, ":")
+	if _, ok := sgrNumbers(parts); !ok {
+		return sgrUnknown, ""
+	}
+	code = sgrNumber(parts[0])
+	value := sgrNumber(parts[1])
+	switch {
+	case code == 4 && len(parts) == 2 && value == 0:
+		return 24, "24"
+	case code == 4 && len(parts) == 2 && value <= 5:
+		return code, field
+	case isSGRColor(code) && sgrColorValues[value] > 0 && len(parts) >= 2+sgrColorValues[value]:
+		return code, field
+	}
+	return sgrUnknown, ""
+}
+
+func isSGRColor(code int) bool { return code == 38 || code == 48 || code == 58 }
+
+// sgrColorValues is how many values follow each kind of color: 256-color and true color.
+var sgrColorValues = map[int]int{5: 1, 2: 3}
+
+// sgrNumbers returns fields without leading zeros, or false if one is not a byte.
+func sgrNumbers(fields []string) ([]string, bool) {
+	numbers := make([]string, len(fields))
+	for i, field := range fields {
+		number := sgrNumber(field)
+		if number < 0 || number > 255 {
+			return nil, false
+		}
+		numbers[i] = strconv.Itoa(number)
+	}
+	return numbers, true
+}
+
+func sgrNumber(field string) int {
+	if field == "" {
+		return 0
+	}
+	number, err := strconv.Atoi(field)
+	if err != nil {
+		return sgrUnknown
+	}
+	return number
 }
 
 func (s *sgrStyle) active() bool { return *s != sgrStyle{} }
