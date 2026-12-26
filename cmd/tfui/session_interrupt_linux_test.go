@@ -134,9 +134,12 @@ func TestInterruptGuard_WhenSignalledWhileAnOrdinaryCommandRuns_ShouldSendNoDupl
 		t.Run(tc.name, func(t *testing.T) {
 			registered := holdSignals(t, tc.ownProcessGroup)
 			dir := t.TempDir()
+			// The output overfills the pipe, so started appears only once terraform-exec
+			// reads it. A cancel before that makes it return an error that panics.
 			binary := fakeTerraform(t, dir, `[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
 : > interrupts
 trap 'echo INT >> interrupts' INT
+head -c 200000 /dev/zero
 : > started
 while [ ! -e release ]; do sleep 0.02; done
 : > finished`)
