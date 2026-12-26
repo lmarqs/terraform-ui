@@ -1,0 +1,585 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
+	"github.com/lmarqs/terraform-ui/internal/terraform"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
+	tfuiblastradius "github.com/lmarqs/terraform-ui/plugins/blastradius"
+	tfuicontext "github.com/lmarqs/terraform-ui/plugins/context"
+	tfuiinit "github.com/lmarqs/terraform-ui/plugins/init"
+	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
+	tfuiphantom "github.com/lmarqs/terraform-ui/plugins/phantom"
+	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
+	tfuirisk "github.com/lmarqs/terraform-ui/plugins/risk"
+	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
+	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
+	tfuivalidate "github.com/lmarqs/terraform-ui/plugins/validate"
+	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
+)
+
+const web = "aws_instance.web"
+
+// analysisViews are the views that open from any other view, by their key.
+var analysisViews = map[rune]string{'R': "risk", 'P': "phantom", 'B': "blastradius"}
+
+// newRoutedApp returns an App on Home whose plugins have the routing that
+// cmd/tfui/registry.go gives them. standalone names the verb's plugin, or is empty.
+func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *appDriver {
+	t.Helper()
+	registry := plugin.NewRegistry()
+	for _, r := range []struct {
+		id      string
+		factory func(terraform.Service) plugin.Plugin
+		meta    plugin.PluginMeta
+	}{
+		{"context", tfuicontext.New, plugin.PluginMeta{Keybinding: "C", MenuVisible: true}},
+		{"state", tfuistate.New, plugin.PluginMeta{Keybinding: "s", MenuVisible: true}},
+		{"plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p", MenuVisible: true}},
+		{"apply", tfuiapply.New, plugin.PluginMeta{Keybinding: "a"}},
+		{"workspace", tfuiworkspace.New, plugin.PluginMeta{Keybinding: "w", MenuVisible: true, Nav: plugin.NavPush}},
+		{"output", tfuioutput.New, plugin.PluginMeta{Keybinding: "o", MenuVisible: true}},
+		{"validate", tfuivalidate.New, plugin.PluginMeta{Keybinding: "v", MenuVisible: true}},
+		{"init", tfuiinit.New, plugin.PluginMeta{Keybinding: "i", MenuVisible: true}},
+		{"risk", tfuirisk.New, plugin.PluginMeta{Keybinding: "R", MenuVisible: true, Nav: plugin.NavSwitch}},
+		{"phantom", tfuiphantom.New, plugin.PluginMeta{Keybinding: "P", MenuVisible: true, Nav: plugin.NavSwitch}},
+		{"blastradius", tfuiblastradius.New, plugin.PluginMeta{Keybinding: "B", MenuVisible: true, Nav: plugin.NavSwitch}},
+		{"taint", tfuitaint.New, plugin.PluginMeta{Nav: plugin.NavPush}},
+	} {
+		registry.RegisterFactory(r.id, r.factory, r.meta)
+	}
+	registry.Build(svc, nil)
+	var sc *StandaloneConfig
+	if standalone != "" {
+		sc = &StandaloneConfig{PluginID: standalone}
+	}
+	d := &appDriver{NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil, sc)}
+	d.app.Init()
+	d.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	return d
+}
+
+// listService plans and lists two resources, and has two workspaces.
+func listService() *sdktest.MockService {
+	return &sdktest.MockService{
+		PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+			return changes(web, "aws_s3_bucket.data"), nil
+		},
+		StateListFn: func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
+			return resources(web, "aws_s3_bucket.data"), ctx.Err()
+		},
+		ShowFn:          func(ctx context.Context, _ string) (string, error) { return "requested details", ctx.Err() },
+		WorkspaceFn:     func(context.Context) (string, error) { return "default", nil },
+		WorkspaceListFn: func(context.Context) ([]string, error) { return []string{"default", "staging"}, nil },
+	}
+}
+
+// drain runs cmd and what follows from it to the end.
+func (d *appDriver) drain(cmd tea.Cmd) { drainPolicyAppCommand(&d.app, cmd) }
+
+// visit opens a view and waits until it has loaded.
+func (d *appDriver) visit(id string) { d.drain(d.open(id)) }
+
+func (d *appDriver) screen() string { return ansi.Strip(d.app.View()) }
+
+// expect fails the test unless the view with this ID is active; "" is Home.
+func (d *appDriver) expect(t *testing.T, id string) {
+	t.Helper()
+	active := ""
+	if d.app.activePlugin != nil {
+		active = d.app.activePlugin.ID()
+	}
+	if active != id {
+		t.Fatalf("active view = %q, want %q (error %q)", active, id, d.app.commandError)
+	}
+}
+
+func TestSwitchView_GivenAPinnedView_WhenEscPressed_ShouldReturnToItWithThePin(t *testing.T) {
+	for _, id := range []string{"plan", "state"} {
+		for key, analysis := range analysisViews {
+			t.Run(id+"/"+analysis, func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit(id)
+				d.pin(web)
+				d.drain(d.press(tea.KeyCtrlR))
+				before := d.screen()
+
+				d.drain(d.key(key))
+				d.expect(t, analysis)
+				d.drain(d.press(tea.KeyEsc))
+
+				d.expect(t, id)
+				if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
+					t.Errorf("pins = %v, want the pin kept", pins)
+				}
+				if after := d.screen(); after != before {
+					t.Errorf("screen =\n%s\nwant\n%s", after, before)
+				}
+			})
+		}
+	}
+}
+
+func TestSwitchView_GivenAPlanThatPrunedAPin_WhenTheUserReturns_ShouldKeepThePlanCurrent(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("plan")
+	d.pin(web, "aws_instance.gone")
+	d.drain(d.press(tea.KeyCtrlR))
+	if !d.app.prunedScope {
+		t.Fatal("setup: the plan pruned no pin")
+	}
+
+	d.drain(d.key('R'))
+	d.drain(d.press(tea.KeyEsc))
+
+	d.expect(t, "plan")
+	if !d.app.prunedScope {
+		t.Error("returning ended the pruned scope")
+	}
+	d.drain(d.key('a'))
+	d.expect(t, "apply")
+}
+
+func TestSwitchView_GivenAnAnalysisViewOverPlan_WhenAnotherOpens_ShouldReturnToPlan(t *testing.T) {
+	for first := range analysisViews {
+		for second, id := range analysisViews {
+			if first == second {
+				continue
+			}
+			t.Run(string([]rune{first, second}), func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("plan")
+				d.drain(d.key(first))
+
+				d.drain(d.key(second))
+				d.expect(t, id)
+				d.drain(d.press(tea.KeyEsc))
+
+				d.expect(t, "plan")
+			})
+		}
+	}
+}
+
+func TestSwitchView_GivenRiskOverPlan_WhenQPressed_ShouldGoHomeAndClearThePins(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("plan")
+	d.pin(web)
+	d.drain(d.press(tea.KeyCtrlR))
+	d.drain(d.key('R'))
+	d.expect(t, "risk")
+
+	d.drain(d.key('q'))
+
+	d.expect(t, "")
+	if len(d.app.navStack) != 0 || d.app.holder.current.Pins.HasAny() {
+		t.Errorf("navStack = %v, pins = %v; want none", d.app.navStack, d.app.holder.current.Pins)
+	}
+}
+
+func TestSwitchView_GivenAnalysisViewsOpenedFromHome_WhenEscPressed_ShouldGoHome(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.drain(d.key('R'))
+	d.drain(d.key('B'))
+	d.expect(t, "blastradius")
+
+	d.drain(d.press(tea.KeyEsc))
+
+	d.expect(t, "")
+}
+
+func TestSwitchView_GivenRisk_WhenRPressed_ShouldChangeNothing(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("plan")
+	d.drain(d.key('R'))
+	before := d.screen()
+
+	if cmd := d.key('R'); cmd != nil {
+		t.Errorf("R in Risk started %T", firstResult(cmd))
+	}
+
+	d.expect(t, "risk")
+	if d.screen() != before || len(d.app.navStack) != 1 {
+		t.Errorf("navStack = %v, screen =\n%s\nwant\n%s", d.app.navStack, d.screen(), before)
+	}
+}
+
+func TestSwitchView_GivenApplyConfirming_WhenAnAnalysisKeyIsPressed_ShouldKeepTheConfirmation(t *testing.T) {
+	for key := range analysisViews {
+		d := newRoutedApp(t, listService(), "")
+		d.visit("plan")
+		d.drain(d.key('a'))
+
+		d.drain(d.key(key))
+
+		d.expect(t, "apply")
+		if !d.app.activePlugin.(*tfuiapply.Plugin).IsConfirming() {
+			t.Errorf("%c ended the confirmation", key)
+		}
+	}
+}
+
+func TestSwitchView_GivenPlanRunning_WhenRPressed_ShouldRefuse(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.open("plan")
+
+	d.key('R')
+
+	d.expect(t, "plan")
+	if !strings.Contains(d.app.commandError, "plan is running") {
+		t.Errorf("commandError = %q, want the refusal", d.app.commandError)
+	}
+}
+
+func TestSwitchView_GivenStandalonePlan_WhenAnAnalysisKeyIsPressed_ShouldStay(t *testing.T) {
+	d := newRoutedApp(t, listService(), "plan")
+	d.drain(d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault}))
+	before := d.screen()
+
+	for key := range analysisViews {
+		d.drain(d.key(key))
+
+		d.expect(t, "plan")
+		if d.screen() != before {
+			t.Errorf("%c changed the screen to\n%s", key, d.screen())
+		}
+	}
+}
+
+func TestSwitchView_GivenStateLoading_WhenTheUserReturns_ShouldShowWhatItLoaded(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		load func(d *appDriver) tea.Cmd
+		want string
+	}{
+		{"list", func(d *appDriver) tea.Cmd { return d.open("state") }, "aws_s3_bucket.data"},
+		{"details", func(d *appDriver) tea.Cmd { d.visit("state"); return d.press(tea.KeyEnter) }, "requested details"},
+	} {
+		for _, late := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/late=%t", tc.name, late), func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				request := tc.load(d)
+				d.key('R')
+				d.expect(t, "risk")
+
+				if !late {
+					d.follow(request)
+				}
+				resumed := d.follow(d.press(tea.KeyEsc))
+				d.expect(t, "state")
+				if late {
+					if resumed == nil {
+						t.Fatal("the loading view gets no tick, so its clock stands still")
+					}
+					if _, ok := resumed().(sdkui.TimerTickMsg); !ok {
+						t.Fatal("returning to the loading view does not resume its clock")
+					}
+					d.follow(request)
+				}
+
+				if !strings.Contains(d.screen(), tc.want) {
+					t.Errorf("screen =\n%s\nwant %q", d.screen(), tc.want)
+				}
+			})
+		}
+	}
+}
+
+// leaveCovered are the ways to leave for good while an analysis view covers another.
+var leaveCovered = map[string]func(d *appDriver){
+	"q":         func(d *appDriver) { d.key('q') },
+	"C":         func(d *appDriver) { d.key('C') },
+	":validate": func(d *appDriver) { d.open("validate") },
+}
+
+func TestSwitchView_GivenStateLoadingUnderRisk_WhenTheUserLeavesRisk_ShouldDropTheLoad(t *testing.T) {
+	for exit, leave := range leaveCovered {
+		for _, load := range []string{"list", "details"} {
+			for _, queued := range []bool{false, true} {
+				for _, late := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%s/queued=%t/late=%t", exit, load, queued, late), func(t *testing.T) {
+						svc := listService()
+						d := newRoutedApp(t, svc, "")
+						d.visit("plan") // Risk reuses this plan, so it holds no lock
+						request := d.open("state")
+						if load == "details" {
+							d.drain(request)
+							request = d.press(tea.KeyEnter)
+						} else {
+							svc.StateListFn = func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
+								return resources("aws_instance.abandoned"), ctx.Err()
+							}
+						}
+						d.key('R')
+						d.expect(t, "risk")
+
+						var result tea.Msg
+						if queued {
+							result = firstResult(request)
+						}
+						leave(d)
+						if !queued {
+							result = firstResult(request)
+						}
+						svc.StateListFn = listService().StateListFn
+						if !late {
+							d.send(result)
+						}
+						entry := d.open("state")
+						if late {
+							d.send(result)
+						}
+						d.drain(entry)
+
+						d.expect(t, "state")
+						if screen := d.screen(); !strings.Contains(screen, "aws_s3_bucket.data") {
+							t.Errorf("screen =\n%s\nwant the list this entry shows", screen)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldRefuseAndSwitchTheContext(t *testing.T) {
+	for name, openRisk := range map[string]func(d *appDriver) tea.Cmd{
+		"R":     func(d *appDriver) tea.Cmd { return d.key('R') },
+		":risk": func(d *appDriver) tea.Cmd { return d.open("risk") },
+	} {
+		for _, selects := range []tea.KeyMsg{{Type: tea.KeyEnter}, {Type: tea.KeyRunes, Runes: []rune{'s'}}} {
+			t.Run(name+"/"+selects.String(), func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("workspace")
+				d.key('j')
+				selecting := d.send(selects)
+
+				if cmd := openRisk(d); cmd != nil {
+					t.Errorf("the refused switch started %T", firstResult(cmd))
+				}
+
+				d.expect(t, "workspace")
+				if got := d.app.commandError; !strings.Contains(got, "workspace is still loading") || !strings.Contains(got, "navigate:risk") {
+					t.Errorf("commandError = %q, want what loads and what was blocked", got)
+				}
+				d.drain(selecting)
+				if got := d.app.holder.current.Workspace.String(); got != "staging" {
+					t.Errorf("Context workspace = %q, want the one terraform selected", got)
+				}
+			})
+		}
+	}
+}
+
+func TestSwitchView_GivenTheContextSwitchIsStillToCome_WhenRPressed_ShouldRefuse(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("workspace")
+	d.key('j')
+	request := d.follow(d.press(tea.KeyEnter))
+
+	d.key('R')
+
+	d.expect(t, "workspace")
+	if d.app.commandError == "" {
+		t.Error("R is refused without a message")
+	}
+	d.drain(request)
+	if got := d.app.holder.current.Workspace.String(); got != "staging" {
+		t.Errorf("Context workspace = %q, want the one terraform selected", got)
+	}
+}
+
+func TestSwitchView_GivenTheWorkspacePickerIsIdle_WhenRPressed_ShouldReturnToIt(t *testing.T) {
+	for name, err := range map[string]error{"list": nil, "error": errors.New("list failed")} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			list := svc.WorkspaceListFn
+			svc.WorkspaceListFn = func(ctx context.Context) ([]string, error) {
+				names, _ := list(ctx)
+				return names, err
+			}
+			d := newRoutedApp(t, svc, "")
+			d.visit("workspace")
+			before := d.screen()
+
+			d.drain(d.key('R'))
+			d.expect(t, "risk")
+			d.drain(d.press(tea.KeyEsc))
+
+			d.expect(t, "workspace")
+			if d.screen() != before {
+				t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenAnInitFormTheUserFilledIn_WhenTheUserReturns_ShouldKeepTheField(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("init")
+	d.press(tea.KeySpace)
+	before := d.screen()
+	if !strings.Contains(before, "[x]") {
+		t.Fatalf("setup: the form has no changed field:\n%s", before)
+	}
+
+	d.drain(d.key('R'))
+	d.expect(t, "risk")
+	d.drain(d.press(tea.KeyEsc))
+
+	d.expect(t, "init")
+	if d.screen() != before {
+		t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+	}
+}
+
+func TestSwitchView_GivenAPlanThatWouldRunAgain_WhenTheUserReturns_ShouldNotRunTerraform(t *testing.T) {
+	for name, prepare := range map[string]func(d *appDriver, svc *sdktest.MockService){
+		"failed": func(d *appDriver, svc *sdktest.MockService) {
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				return nil, errors.New("plan failed")
+			}
+			d.drain(d.press(tea.KeyCtrlR))
+		},
+		"stale":   func(d *appDriver, _ *sdktest.MockService) { d.pin(web) },
+		"details": func(d *appDriver, _ *sdktest.MockService) { d.pin(web); d.press(tea.KeyEnter) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			prepare(d, svc)
+			before := d.screen()
+			d.drain(d.key('R'))
+			d.expect(t, "risk")
+			plans := len(svc.PlanCalls)
+
+			d.drain(d.press(tea.KeyEsc))
+
+			d.expect(t, "plan")
+			if d.screen() != before {
+				t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+			}
+			if got := len(svc.PlanCalls); got != plans {
+				t.Errorf("returning ran %d plans", got-plans)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldClearThePins(t *testing.T) {
+	for key, analysis := range analysisViews {
+		for name, err := range map[string]error{"planned": nil, "failed": errors.New("plan failed")} {
+			t.Run(analysis+"/"+name, func(t *testing.T) {
+				svc := listService()
+				svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return changes(web), err }
+				d := newRoutedApp(t, svc, "")
+				d.visit("state")
+				d.pin(web)
+				run := d.key(key)
+				d.expect(t, analysis)
+				d.drain(d.key('q'))
+				d.expect(t, "")
+				if !d.app.holder.current.Pins.HasAny() {
+					t.Fatal("setup: the busy guard let the pins go")
+				}
+
+				d.drain(run)
+
+				if pins := d.app.holder.current.Pins; pins.HasAny() {
+					t.Errorf("pins = %v, want none once the plan ended", pins)
+				}
+			})
+		}
+	}
+}
+
+func TestSwitchView_GivenAHostPlanTheUserLeft_WhenACancelledOneEnds_ShouldNotReportARefusal(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.pin(web)
+	cancelled := d.key('R')
+	d.expect(t, "risk")
+	d.drain(d.press(tea.KeyEsc))
+	running := d.key('P')
+	d.drain(d.key('q'))
+	d.key('j')
+
+	d.follow(cancelled)
+
+	if d.app.commandError != "" {
+		t.Errorf("commandError = %q for a key the user did not press", d.app.commandError)
+	}
+	d.drain(running)
+	if pins := d.app.holder.current.Pins; pins.HasAny() {
+		t.Errorf("pins = %v, want none once the running plan ended", pins)
+	}
+}
+
+// Risk can be on the return stack and active at once. Its plan then runs on after
+// q, as it does from any other place.
+func TestSwitchView_GivenRiskAlsoOnTheReturnStack_WhenQPressed_ShouldLeaveItsHostPlanRunning(t *testing.T) {
+	svc := listService()
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return nil, errors.New("plan failed")
+	}
+	d := newRoutedApp(t, svc, "")
+	d.visit("state")
+	d.drain(d.key('R'))
+	d.visit("workspace")
+	d.key('R')
+	d.expect(t, "risk")
+	risk := d.app.activePlugin.(*tfuirisk.Plugin)
+	if !risk.Busy() {
+		t.Fatal("setup: Risk runs no host plan")
+	}
+
+	d.key('q')
+
+	d.expect(t, "")
+	if !risk.Busy() {
+		t.Error("q cancelled the host plan")
+	}
+}
+
+func TestSwitchView_GivenTheContextSwitchedUnderRisk_WhenTheUserReturns_ShouldLoadTheView(t *testing.T) {
+	for _, id := range []string{"plan", "state", "init", "context"} {
+		t.Run(id, func(t *testing.T) {
+			address := "aws_instance.default"
+			svc := listService()
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return changes(address), nil }
+			svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+				return resources(address), nil
+			}
+			svc.WorkspaceSelectFn = func(context.Context, string) error { address = "aws_instance.staging"; return nil }
+			want := map[string]string{"plan": "aws_instance.staging", "state": "aws_instance.staging", "init": "Run terraform init", "context": "staging"}[id]
+			d := newRoutedApp(t, svc, "")
+			d.visit(id)
+			d.drain(d.key('R'))
+			d.visit("workspace")
+			d.key('j')
+			d.drain(d.press(tea.KeyEnter))
+			d.expect(t, "risk")
+
+			d.drain(d.press(tea.KeyEsc))
+
+			d.expect(t, id)
+			view := ansi.Strip(d.app.activePlugin.View(120, 24))
+			if !strings.Contains(view, want) || strings.Contains(view, "aws_instance.default") {
+				t.Errorf("view =\n%s\nwant %q", view, want)
+			}
+		})
+	}
+}

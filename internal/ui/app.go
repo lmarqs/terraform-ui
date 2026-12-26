@@ -334,13 +334,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !a.risk.Current(msg) {
 			return a, nil
 		}
-		return a, a.bus.Dispatch(msg.Event)
+		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
 
 	case riskassess.PlanResult:
 		if !a.risk.PlanCurrent(msg) {
 			return a, nil
 		}
-		return a, a.bus.Dispatch(msg.Event)
+		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
 
 	case sdk.PlanInvalidatedEvent:
 		a.planFloor = a.risk.Next()
@@ -385,7 +385,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, tea.Quit
 			}
 			if len(a.navStack) > 0 {
+				uncovers := a.navOf(a.activePlugin) == plugin.NavSwitch
 				a.navigateBack()
+				if uncovers {
+					return a, a.resume(a.activePlugin)
+				}
 				return a, a.activate(a.activePlugin)
 			}
 			// Standalone mode: quit when root plugin deactivates
@@ -648,6 +652,10 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return a, a.goHome(a.activePlugin.ID())
 		}
 		return a, a.cmdQuit()
+	default:
+		if p, ok := a.switchTarget(global); ok {
+			return a, a.navigateTo(p)
+		}
 	}
 
 	// If a plugin is active, delegate key to it
@@ -702,6 +710,26 @@ func (a App) updateHome(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
+// switchTarget returns the plugin that key opens from any Home menu view, unless
+// the view is that plugin's own. Home opens it through updateHome.
+func (a App) switchTarget(key string) (sdk.Plugin, bool) {
+	p, ok := a.registry.ByKey(key)
+	if !ok || a.standalone != nil || a.navOf(p) != plugin.NavSwitch || !a.inMenuView() || p.ID() == a.activePlugin.ID() {
+		return nil, false
+	}
+	return p, true
+}
+
+// inMenuView reports whether the active view is one the Home menu lists. The
+// others are steps of a workflow, such as Apply's confirmation.
+func (a App) inMenuView() bool {
+	return a.activePlugin != nil && a.registry.MenuVisible(a.activePlugin.ID())
+}
+
+func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
+	return a.registry.NavBehaviorFor(p.ID())
+}
+
 func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	// Busy-guard: a plugin switch may run terraform on Activate (plan, state,
 	// apply via the menu, etc). While ANY plugin is Busy() the dir lock is
@@ -710,22 +738,86 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if !a.requireIdle("navigate:" + p.ID()) {
 		return nil
 	}
-	nav := a.registry.NavBehaviorFor(p.ID())
+	nav := a.navOf(p)
+	if nav == plugin.NavSwitch && !a.requirePickerSettled("navigate:"+p.ID()) {
+		return nil
+	}
 	from := "home"
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()
-		a.cancelPlugin(a.activePlugin)
 	}
-	switch nav {
-	case plugin.NavPush:
-		a.navStack = append(a.navStack, a.activePlugin)
-	default:
-		a.navStack = nil
-	}
+	a.leaveFor(nav)
 	a.activePlugin = p
 	logging.Logger().Debug("plugin.activate", "id", p.ID())
 	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
 	return a.activate(p)
+}
+
+// leaveFor leaves the active view for one that enters by nav: it cancels the view,
+// unless the new one only covers it, and updates the views to return to.
+func (a *App) leaveFor(nav plugin.NavBehavior) {
+	overMenuView := nav == plugin.NavSwitch && a.inMenuView()
+	if overMenuView && a.navOf(a.activePlugin) != plugin.NavSwitch {
+		a.navStack = append(a.navStack, a.activePlugin)
+		return
+	}
+	if a.activePlugin != nil {
+		a.cancelPlugin(a.activePlugin)
+	}
+	switch {
+	case overMenuView: // one analysis view replaces another over the same view
+	case nav == plugin.NavPush:
+		a.navStack = append(a.navStack, a.activePlugin)
+	default:
+		a.dropNavStack()
+	}
+}
+
+// requirePickerSettled refuses reason while a Home menu picker still works. The
+// picker holds no lock the busy guard sees, but it may be about to ask for a
+// Context switch, which the guard would refuse after terraform made it if the
+// view that opens runs a plan.
+func (a *App) requirePickerSettled(reason string) bool {
+	if !a.inMenuView() || a.navOf(a.activePlugin) != plugin.NavPush {
+		return true
+	}
+	picker, ok := a.activePlugin.(sdk.Statusable)
+	if !ok || picker.Status() == sdk.StatusDone || picker.Status() == sdk.StatusError {
+		return true
+	}
+	a.commandError = fmt.Sprintf("%s is still loading (blocked: %s)", a.activePlugin.ID(), reason)
+	logging.Logger().Debug("picker.guard.reject", "reason", reason, "picker", a.activePlugin.ID())
+	return false
+}
+
+// resume returns the view that an analysis view covered to the screen. It stayed as
+// it was, and activating it would reset Init's form or run a stale plan again, so
+// only a view that a Context switch reset meanwhile is activated.
+func (a App) resume(p sdk.Plugin) tea.Cmd {
+	if s, ok := p.(sdk.Stackable); ok && s.Stack().IsEmpty() {
+		return a.activate(p)
+	}
+	view, ok := p.(sdk.Statusable)
+	switch {
+	case ok && view.Status() == sdk.StatusIdle:
+		return a.activate(p)
+	case ok && view.Status() == sdk.StatusLoading:
+		// Its last tick went to the view that covered it.
+		return func() tea.Msg { return sdkui.TimerTickMsg{} }
+	}
+	return nil
+}
+
+// dropNavStack discards the views to return to, and cancels them: one that an
+// analysis view covered may still load. The active plugin can be among them, and
+// its caller decides whether to cancel it.
+func (a *App) dropNavStack() {
+	for _, p := range a.navStack {
+		if p != nil && p != a.activePlugin {
+			a.cancelPlugin(p)
+		}
+	}
+	a.navStack = nil
 }
 
 func (a *App) navigateBack() {
@@ -754,8 +846,8 @@ func (a *App) navigateBack() {
 // would send. clearPins makes this a no-op when nothing is pinned or pruned, so
 // callers invoke goHome unconditionally.
 func (a *App) goHome(prev string) tea.Cmd {
+	a.dropNavStack()
 	a.activePlugin = nil
-	a.navStack = nil
 	logging.Logger().Debug("view.transition", "from", prev, "to", "home")
 	return a.clearPins()
 }
@@ -780,6 +872,16 @@ func (a *App) clearPins() tea.Cmd {
 		return nil
 	}
 	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
+}
+
+// clearPinsLeftAtHome clears the pins that goHome had to leave because a host plan
+// ran, once that plan has ended. A request cancelled earlier can end while another
+// plan still runs, whose own end then clears them.
+func (a *App) clearPinsLeftAtHome() tea.Cmd {
+	if a.activePlugin != nil || a.busyPlugin() != nil {
+		return nil
+	}
+	return a.clearPins()
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the

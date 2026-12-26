@@ -81,6 +81,7 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 
 - `:` command mode: disabled (no inter-plugin navigation)
 - `C` (context switch): disabled
+- `R`, `P` and `B` (analysis views): disabled
 - `q`: clears sub-frames first, then quits
 - `DeactivateMsg` with empty navStack: quits the app
 - `NavigateMsg` to non-NavPush plugins: rejected
@@ -109,11 +110,19 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 | `:` | Command mode (`:q` quit — guarded during ops, `:q!` force quit) |
 | `/` | Filter mode |
 | `C` | Context dashboard (plugin switch) |
+| `R`, `P`, `B` | Risk, Phantom Changes, Blast Radius, from Home and the views its menu lists; `Esc` returns to the view below |
 | `Esc` | Exit sub-state (filter, detail, overlay) |
 | `ctrl+c` | Force quit; a running terraform is interrupted and tfui waits for it to stop (`ctrl+c` again forces) |
 | `ctrl+s` | Screen capture to debug log (hidden) |
 
-An open filter takes every key except `ctrl+c` and `ctrl+s`.
+An open filter takes every key except `ctrl+c` and `ctrl+s`, and so does Console.
+
+An analysis view covers the view it was opened from and leaves it as it is, a load in progress included:
+
+- `Esc` returns to that view without running terraform again, with its pins, details and form fields. If the workspace or chdir changed meanwhile, the view loads again.
+- `R`, `P` or `B` in another analysis view replaces it over the same view. In its own view the key does nothing.
+- `q`, `C` or a command that opens another view leaves both, and cancels what the covered view was loading.
+- The keys do nothing in views the menu does not list, such as Apply's confirmation. While a plugin runs terraform, or the workspace picker loads or switches, the status bar says why the view does not open.
 
 Every other key, and the layer it belongs to: §16.
 
@@ -242,7 +251,7 @@ Transitions are always user-initiated:
 - `Error → Loading`: user presses `ctrl+r` to retry
 - `Done → Loading`: user presses `ctrl+r` to refresh
 
-Leaving state or outputs while a list or details load abandons the request, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none. A running plan goes on in the background after `q`.
+Leaving state or outputs while a list or details load abandons the request, unless an analysis view only covers them, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none. A running plan goes on in the background after `q`.
 
 The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes without the user asking.
 
@@ -270,7 +279,7 @@ The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes with
 | Toggle | `ctrl+t` switches to tree | `ctrl+t` switches to flat |
 
 ### Filter rules
-- An open filter takes every key except `ctrl+c` and `ctrl+s`, so `q`, `C` and `:` do not leave or switch views
+- An open filter takes every key except `ctrl+c` and `ctrl+s`, so `q`, `C`, `R`, `P`, `B` and `:` do not leave or switch views
 - The plan and state filters accept only `a-z A-Z 0-9 _ - . + ~ /` as text; the outputs filter accepts any printable ASCII character except `/`
 - In the plan and state filters, `[` and `]` collapse and expand the tree
 - `/` opens a filter only where its line is drawn: once the list has loaded, and in plan only when there are changes
@@ -702,7 +711,7 @@ Activate → Form (home state)
 | Terraform verbs | bare letter (lowercase, or uppercase for the inverse/auto variant) | cursor resource | **Actions bar** | `d` delete, `t` taint, `T` untaint, `e` edit, `m` move, `n` import, `u` force-unlock, `a` apply, `A` auto-apply |
 | Batch | `!` | pinned set | **Actions bar** | `!` batch palette |
 | Plugin switches (home) | bare lowercase | home screen only | — (home menu) | `s` state, `p` plan, `a` apply, `w` workspace, `o` output, `v` validate, `~` console, `i` init |
-| Plugin switches (global) | bare uppercase | anywhere | — | `C` context, `R` risk, `P` phantom, `B` blast radius |
+| Plugin switches (global) | bare uppercase | Home and the views its menu lists (`C`: anywhere) | — | `C` context, `R` risk, `P` phantom, `B` blast radius |
 | Interface controls | ctrl+key | view modes, reload | **Hint bar** | `ctrl+t` tree, `ctrl+w` wrap, `ctrl+r` refresh, `ctrl+p` pinned, `ctrl+u` unpin all |
 | Navigation & modes | non-alpha / punctuation | navigation, mode triggers | **Hint bar** | `/` filter, `[` collapse, `]` expand, `:` command, `Space` pin, `Enter` inspect |
 | Leave | `q` / `Esc` | universal | **Hint bar** | `q` close a sub-view, else home; `Esc` pop sub-state |
@@ -742,11 +751,11 @@ Activate → Form (home state)
 
 | Key | Assignment | Category | Context |
 |-----|-----------|----------|---------|
-| `B` | blast radius | plugin switch (global) | analysis plugin |
+| `B` | blast radius | plugin switch (global) | Home and the views its menu lists |
 | `C` | context | plugin switch (global) | always available |
 | `G` | jump to end | navigation | lists, trees |
-| `P` | phantom | plugin switch (global) | analysis plugin |
-| `R` | risk | plugin switch (global) | analysis plugin |
+| `P` | phantom | plugin switch (global) | Home and the views its menu lists |
+| `R` | risk | plugin switch (global) | Home and the views its menu lists |
 | `A` | auto-apply | terraform verb | plan: apply without confirmation |
 | `T` | untaint | terraform verb | state/plan: navigates to untaint plugin |
 | `Y` | confirm (yes) | confirmation | confirmation frames only |

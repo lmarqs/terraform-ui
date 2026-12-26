@@ -28,7 +28,10 @@ Risk provides review and reporting; it adds no Apply action.
 
 ## Interactive (TUI)
 
-Press `R` (uppercase) to open Risk Analysis. Resource rows show the original action symbol, address, policy
+Press `R` (uppercase) on Home or in any view the Home menu lists to open Risk Analysis. `Esc` returns to the view it
+was opened from, which is as you left it, or to Home when it was opened from Home.
+
+Resource rows show the original action symbol, address, policy
 explanation and compact attribute changes. Additional changes have an overflow count; inspect a resource for the
 full diff and reasons. Unknown values keep their unknown notation and sensitive values stay masked.
 
@@ -48,13 +51,14 @@ gutter appears when the list exceeds the viewport.
 | `←` / `→` | Scroll horizontally when wrapping is off | Inspection |
 | `Ctrl+w` | Toggle wrapping | Inspection |
 | `Ctrl+r` | Request the assessment again for the same plan | Plan failed or assessment unusable (not an invalid `-risk-threshold`, which a retry cannot change) |
-| `Esc` | Close inspection; leave Risk from the list, cancelling a request still loading | Inspection or list |
+| `Esc` | Close inspection; from the list, return to the view Risk was opened from, cancelling a request still loading | Inspection or list |
 | `q` | Close inspection first; from the list, return Home (quit in standalone mode) | Inspection or list |
 
 ### Assessment states
 
-While Risk loads, `Esc` cancels the request and goes Home. A result that arrives after it is ignored, so the next
-`R` requests again. While the host runs `terraform plan` for Risk, `q` goes Home without cancelling it.
+While Risk loads, `Esc` cancels the request and leaves Risk. A result that arrives after it is ignored, so the next
+`R` requests again. While the host runs `terraform plan` for Risk, `q` goes Home without cancelling it,
+and any pins are cleared when that plan ends.
 
 A complete nonempty assessment shows its maximum level and groups the classified mutations. An explicit
 `none` is a policy classification, not a safety guarantee. With no eligible mutations, the view instead shows

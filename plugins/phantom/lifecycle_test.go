@@ -277,7 +277,7 @@ func TestHandleContextChanged_ShouldDropThePlanOnlyWhenTheContextChanges(t *test
 	}
 }
 
-func TestUpdate_GivenEsc_ShouldLeaveOnlyWhileLoading(t *testing.T) {
+func TestUpdate_GivenEscWhileLoading_ShouldLeave(t *testing.T) {
 	p, _, _ := pending(t)
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
@@ -287,11 +287,26 @@ func TestUpdate_GivenEsc_ShouldLeaveOnlyWhileLoading(t *testing.T) {
 	if _, ok := cmd().(sdk.DeactivateMsg); !ok {
 		t.Fatalf("Esc while loading returned %T, want sdk.DeactivateMsg", cmd())
 	}
+}
 
-	settled, _ := newHarness(t, sdk.PlanFetchedEvent{})
-	settled.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: phantomSummary()})
-	if _, cmd := settled.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
-		t.Fatal("Esc on a settled list returned a cmd")
+func TestUpdate_GivenEscOnASettledView_ShouldLeaveAndKeepTheResult(t *testing.T) {
+	for name, summary := range map[string]*sdk.PlanSummary{"list": phantomSummary(), "empty list": {}} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := newHarness(t, sdk.PlanFetchedEvent{})
+			p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary})
+
+			_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+			if cmd == nil {
+				t.Fatal("Esc returned no cmd, so the user cannot go back to the view Phantom covers")
+			}
+			if _, ok := cmd().(sdk.DeactivateMsg); !ok {
+				t.Fatalf("Esc returned %T, want sdk.DeactivateMsg", cmd())
+			}
+			if p.Status() != sdk.StatusDone {
+				t.Fatalf("Status = %v after Esc, want the result kept", p.Status())
+			}
+		})
 	}
 }
 

@@ -31,23 +31,24 @@ tfui -plan ./plan.json
 
 ## 2. Read the riskiest changes first
 
-Go back to Home with `q` and press `R`. Changes are grouped from critical to none, each with the reason for its level.
+Press `R` in the plan. Changes are grouped from critical to none, each with the reason for its level.
 Read every critical and high change in full before anything else. [Risk](../plugins/risk.md) covers the view, and
-[Risk analysis](../features/risk-analysis.md) the rules.
+[Risk analysis](../features/risk-analysis.md) the rules. `Esc` returns to the plan and keeps your pins; `q`
+goes to Home and clears them.
 
 ## 3. Set aside changes that do nothing
 
-From Home, press `P`. This lists updates whose values are equal once null fields and ordering are ignored, so you can
-skip them. [Phantom changes](../plugins/phantom.md) explains each one.
+Press `P`, in the plan or in Risk. This lists updates whose values are equal once null fields and ordering are ignored, so
+you can skip them. [Phantom changes](../plugins/phantom.md) explains each one.
 
 ## 4. Check which modules are hit
 
-From Home, press `B`. Modules are sorted by impact, so one you did not expect to touch stands out.
+Press `B`, from any of these views. Modules are sorted by impact, so one you did not expect to touch stands out.
 [Blast radius](../plugins/blastradius.md) gives the scoring.
 
 ## 5. Apply only what you reviewed
 
-Back in the plan, press `Space` on each change you are ready to apply, then `a`. tfui plans again with only those
-resources as targets and asks you to confirm. [Apply](../plugins/apply.md#targeting) covers targeting.
+Press `Esc` to return to the plan. Press `Space` on each change you are ready to apply, then `a`. tfui plans again
+with only those resources as targets and asks you to confirm. [Apply](../plugins/apply.md#targeting) covers targeting.
 
 A targeted apply leaves the rest of the plan pending. Finish with a full plan, so nothing is forgotten.

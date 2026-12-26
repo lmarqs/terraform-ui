@@ -295,6 +295,18 @@ func TestMenuItems_DisabledPlugin(t *testing.T) {
 	}
 }
 
+func TestMenuVisible_GivenAnID_ShouldReportWhetherTheMenuListsIt(t *testing.T) {
+	r := NewRegistry()
+	r.RegisterFactory("plan", newMockFactory("plan", "Plan"), PluginMeta{MenuVisible: true})
+	r.RegisterFactory("apply", newMockFactory("apply", "Apply"), PluginMeta{Keybinding: "a"})
+
+	for id, want := range map[string]bool{"plan": true, "apply": false, "unknown": false} {
+		if got := r.MenuVisible(id); got != want {
+			t.Errorf("MenuVisible(%q) = %v, want %v", id, got, want)
+		}
+	}
+}
+
 func TestNavBehaviorFor(t *testing.T) {
 	r := NewRegistry()
 	r.RegisterFactory("state", newMockFactory("state", "State"), PluginMeta{Keybinding: "s", MenuVisible: true, Nav: NavReplace})

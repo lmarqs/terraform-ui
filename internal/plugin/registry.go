@@ -13,6 +13,9 @@ const (
 	NavReplace NavBehavior = iota
 	// NavPush preserves the current view so the user can return to it after selection.
 	NavPush
+	// NavSwitch opens over a Home menu view, which stays as it is until the user returns to it,
+	// and takes the place of another NavSwitch view.
+	NavSwitch
 )
 
 // PluginMeta holds external routing metadata for a plugin. Plugins themselves
@@ -118,6 +121,9 @@ func (r *Registry) NavBehaviorFor(id string) NavBehavior {
 	}
 	return NavReplace
 }
+
+// MenuVisible reports whether the Home menu lists the plugin with the given ID.
+func (r *Registry) MenuVisible(id string) bool { return r.meta[id].MenuVisible }
 
 // MenuItems returns the list of menu entries for plugins that are visible in the
 // home menu, in registration order.

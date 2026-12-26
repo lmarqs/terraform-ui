@@ -24,7 +24,8 @@ The Phantom Changes plugin identifies plan changes that are cosmetic only -- the
 
 ## Interactive (TUI)
 
-Press `P` (uppercase) to open the Phantom Changes view. Its screen fills as soon as a plan exists:
+Press `P` (uppercase) on Home or in any view the Home menu lists to open the Phantom Changes view. `Esc` returns to the
+view it was opened from, which is as you left it, or to Home when it was opened from Home. Its screen fills as soon as a plan exists:
 
 - After a plan ran in this session (`:plan`), the view lists that plan's phantom changes at once.
 - With no plan in this session, opening the view asks tfui to run `terraform plan` for the active chdir and
@@ -32,7 +33,7 @@ Press `P` (uppercase) to open the Phantom Changes view. Its screen fills as soon
   With `-plan`, the plan is served from the loaded file instead of running terraform.
 - `Esc` while it loads cancels the request. A plan that ends after `Esc` is ignored, so the next `P` plans again.
 - If that plan cannot be produced, the view shows `plan unavailable` with terraform's error. `Ctrl+r` retries, and
-  `Esc` goes back to Home.
+  `Esc` leaves the view.
 - The plan needs no risk policy: a [risk](risk.md) policy that fails to load leaves the view's plan untouched.
 - A change of chdir, workspace or pins drops the plan, and the view returns to its empty state until the next plan
   or the next opening with `P`.
@@ -46,18 +47,19 @@ Press `P` (uppercase) to open the Phantom Changes view. Its screen fills as soon
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |
 | `Ctrl+r` | Ask for the plan again | Plan unavailable |
-| `Esc` | Back to Home, cancelling a running plan | Loading, or plan unavailable |
+| `Esc` | Back to the view it was opened from, or Home, cancelling a running plan | Always |
 | `q` | Back to Home | Always |
 
 ### Flow
 
 ```
-Home ──P──→ Phantom Changes (loading) ──→ Phantom Changes (list)
-                  │                         │
-                  │                         ├── Enter/i → Expand phantom details
-                  │                         └── q → Home
-                  ├── Esc → Home (cancels the plan)
-                  └── plan unavailable → Ctrl+r retries, Esc → Home
+Home or a view ──P──→ Phantom Changes (loading) ──→ Phantom Changes (list)
+                            │                         │
+                            │                         ├── Enter/i → Expand phantom details
+                            │                         ├── Esc → back to where P was pressed
+                            │                         └── q → Home
+                            ├── Esc → back (cancels the plan)
+                            └── plan unavailable → Ctrl+r retries, Esc → back
 ```
 
 ## Command Line (CLI)

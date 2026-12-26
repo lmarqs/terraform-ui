@@ -323,7 +323,7 @@ func openTree(modules tea.Msg) func(d *appDriver) {
 	}
 }
 
-func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
+func planStates() []hintState {
 	inModules := tfuiplan.PlanResultMsg{Summary: changes("module.a.aws_vpc.main", "module.b.aws_vpc.main")}
 	failed := tfuiplan.PlanResultMsg{Err: errors.New("plan failed")}
 	rerun := func(d *appDriver, result tea.Msg) {
@@ -331,7 +331,7 @@ func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		d.send(frames.StreamDoneMsg{})
 		d.send(result)
 	}
-	checkHints(t, planView, []hintState{
+	return []hintState{
 		{"idle", func(d *appDriver) { d.switchContext(d.app.svc) }},
 		{"idle under a filter", func(d *appDriver) { d.typeKeys("/w"); d.switchContext(d.app.svc) }},
 		{"loading", func(d *appDriver) { d.press(tea.KeyCtrlR) }},
@@ -355,14 +355,18 @@ func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		{"error with pins", func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed) }},
 		{"palette over an error", func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed); d.key('!') }},
 		{"locked", func(d *appDriver) { d.send(tfuiplan.PlanResultMsg{Err: errors.New(lockError)}) }},
-	})
+	}
 }
 
-func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
+func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
+	checkHints(t, planView, planStates())
+}
+
+func stateStates() []hintState {
 	inModules := tfuistate.StateListMsg{Resources: resources("module.a.aws_vpc.main", "module.b.aws_vpc.main")}
 	invalidate := func(d *appDriver) { d.send(sdk.PlanInvalidatedEvent{}) }
 	mutate := func(d *appDriver) { d.follow(d.key('d')); d.key('y') }
-	checkHints(t, stateView, []hintState{
+	return []hintState{
 		{"idle", invalidate},
 		{"loading", func(d *appDriver) { d.press(tea.KeyCtrlR) }},
 		{"loading under a filter", func(d *appDriver) { d.typeKeys("/w"); invalidate(d) }},
@@ -388,11 +392,15 @@ func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		{"mutation after an invalidation", func(d *appDriver) { mutate(d); invalidate(d) }},
 		{"error", func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New("state list failed")}) }},
 		{"locked", func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New(lockError)}) }},
-	})
+	}
 }
 
-func TestOutputs_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
-	checkHints(t, outputView, []hintState{
+func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
+	checkHints(t, stateView, stateStates())
+}
+
+func outputStates() []hintState {
+	return []hintState{
 		{"idle", func(d *appDriver) { d.switchContext(d.app.svc) }},
 		{"loading", func(d *appDriver) { d.press(tea.KeyCtrlR) }},
 		{"loading under a filter", func(d *appDriver) { d.typeKeys("/u"); d.switchContext(d.app.svc) }},
@@ -402,7 +410,80 @@ func TestOutputs_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		{"filter", func(d *appDriver) { d.key('/') }},
 		{"filter without a match", func(d *appDriver) { d.typeKeys("/zz") }},
 		{"error", func(d *appDriver) { d.send(tfuioutput.OutputResultMsg{Err: errors.New("output failed")}) }},
-	})
+	}
+}
+
+func TestOutputs_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
+	checkHints(t, outputView, outputStates())
+}
+
+// newRoutedListApp returns an App on the view's list, with cmd/tfui's routing.
+func newRoutedListApp(t *testing.T, v viewCase, standalone bool) (*appDriver, filterPlugin) {
+	t.Helper()
+	verb := ""
+	if standalone {
+		verb = v.id
+	}
+	d := newRoutedApp(t, &sdktest.MockService{}, verb)
+	p, _ := d.app.registry.ByID(v.id)
+	p.Update(v.loaded)
+	d.app.activePlugin = p
+	return d, p.(filterPlugin)
+}
+
+// An analysis key has one right outcome in each state: a filter takes it as text, a
+// busy view refuses it, standalone ignores it, and else its view opens and Esc
+// returns to the same screen. An idle view shows nothing to return to, so it loads.
+func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyNot(t *testing.T) {
+	for _, tc := range []struct {
+		view   viewCase
+		states []hintState
+	}{{planView, planStates()}, {stateView, stateStates()}, {outputView, outputStates()}} {
+		for _, standalone := range []bool{false, true} {
+			for _, state := range tc.states {
+				for key, analysis := range analysisViews {
+					t.Run(fmt.Sprintf("%s/%s/%s/standalone=%t", tc.view.id, state.name, analysis, standalone), func(t *testing.T) {
+						d, p := newRoutedListApp(t, tc.view, standalone)
+						state.open(d)
+						d.app.commandError = ""
+						before, filter, idle := d.screen(), p.Filter(), p.(sdk.Statusable).Status() == sdk.StatusIdle
+
+						filtering, busy := p.Filtering(), d.app.busyPlugin() != nil
+						cmd := d.key(key)
+
+						switch {
+						case filtering:
+							d.expect(t, tc.view.id)
+							if p.Filter() != filter+string(key) {
+								t.Errorf("filter = %q, want %c typed after %q", p.Filter(), key, filter)
+							}
+						case standalone:
+							d.expect(t, tc.view.id)
+							if cmd != nil || d.screen() != before {
+								t.Errorf("standalone, %c did something: screen\n%s", key, d.screen())
+							}
+						case busy:
+							d.expect(t, tc.view.id)
+							if !strings.Contains(d.app.commandError, "is running") {
+								t.Errorf("commandError = %q, want the refusal", d.app.commandError)
+							}
+						default:
+							d.expect(t, analysis)
+							d.follow(d.press(tea.KeyEsc))
+							d.expect(t, tc.view.id)
+							if idle {
+								if got := p.(sdk.Statusable).Status(); got != sdk.StatusLoading {
+									t.Errorf("status = %v, want the view to load", got)
+								}
+							} else if d.screen() != before {
+								t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+							}
+						}
+					})
+				}
+			}
+		}
+	}
 }
 
 // A mutation leaves State's filter, details and pins on screen, but the App

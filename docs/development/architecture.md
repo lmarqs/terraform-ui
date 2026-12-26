@@ -226,21 +226,31 @@ routing, so plugins stay invocation-agnostic ([ADR-0006](../adr/0006-orthogonal-
 
 | Field | Meaning |
 |-------|---------|
-| `Keybinding` | Key that opens it from home |
+| `Keybinding` | Key that opens it from home, and from any menu view for `NavSwitch` |
 | `MenuVisible` | Listed on the home menu |
-| `Nav` | `NavReplace` (lateral switch, history cleared) or `NavPush` (pushed onto the return stack) |
+| `Nav` | `NavReplace` (lateral switch, history cleared), `NavPush` (the view it leaves goes onto the return stack) or `NavSwitch` (opens over a menu view, which stays as it is) |
 
 ## Navigation (`internal/ui/app.go`)
 
 The app keeps the active plugin and a `navStack` of plugins to return to
 ([ADR-0004](../adr/0004-navigation-model.md)):
 
-- `navigateTo(p)` passes the busy-guard, cancels the active plugin if it is `Cancellable`, then pushes onto `navStack`
-  for `NavPush` or clears it for `NavReplace`.
-- `navigateBack()` pops `navStack`, or returns home when it is empty.
+- `navigateTo(p)` passes the busy-guard, cancels the active plugin if it is `Cancellable`, then pushes it onto `navStack`
+  for `NavPush` or drops the stack for `NavReplace`.
+- For `NavSwitch` (risk, phantom, blastradius), `navigateTo` pushes an active view that the Home menu lists without
+  cancelling it, so a load in progress finishes. Over another `NavSwitch` view it cancels that view and keeps the
+  stack; from anywhere else it acts as `NavReplace`. It refuses while a menu picker (workspace) is neither done nor
+  failed: the picker may be about to request a Context switch, which the busy-guard would refuse once the opened view
+  runs a plan.
+- `navigateBack()` pops `navStack`, or returns home when it is empty. `DeactivateMsg` then activates the view it
+  returns to, except after a `NavSwitch` view: `resume` activates that view only if a Context switch reset it, and
+  restarts the clock of one that still loads.
+- `dropNavStack()` cancels the views it discards, since a covered view may still load.
 - `popIfPushed(cmd)` pops a `NavPush` plugin after an event it raised, such as a context switch.
 - Workflow transitions push at runtime regardless of metadata: `ApplyRequestMsg` from plan pushes plan and activates
   apply.
+- Going home clears the pins. While a host plan runs the busy-guard refuses that, so the App clears them when the plan's
+  result arrives and no plugin is active.
 - Plugins request navigation with `NavigateMsg{PluginID}` and leave with `DeactivateMsg`; they never hold references to
   each other.
 
