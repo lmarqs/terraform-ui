@@ -52,7 +52,7 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `/` | Enter filter mode | List |
 | `Space` | Pin/unpin resource | List |
 | `Ctrl+t` | Toggle tree/flat mode | List |
-| `Ctrl+p` | Toggle pinned-only view | List |
+| `Ctrl+p` | Toggle pinned-only view, which ends when nothing is pinned any more | List |
 | `Ctrl+u` | Clear all pins | List |
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |

@@ -166,6 +166,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
 	e.ReactToContext(ev, func() {
 		if e.pinnedOnly {
+			e.endPinnedOnlyWithoutPins()
 			e.SetFilter(e.filter)
 		}
 	}, func() {
@@ -173,6 +174,14 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		load = e.invalidate()
 	})
 	return load
+}
+
+// endPinnedOnlyWithoutPins leaves the pinned-only view once nothing is pinned,
+// where it would hide every row.
+func (e *Plugin) endPinnedOnlyWithoutPins() {
+	if !e.HasPins() {
+		e.pinnedOnly = false
+	}
 }
 
 // invalidate drops the list, which the next entry loads again. With the filter
@@ -386,6 +395,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			e.status = sdk.StatusDone
 			e.resources = msg.Resources
+			e.endPinnedOnlyWithoutPins()
 			e.SetFilter(e.filter)
 			e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
 			return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }

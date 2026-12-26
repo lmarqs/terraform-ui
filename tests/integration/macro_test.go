@@ -261,6 +261,12 @@ func TestMacro(t *testing.T) {
 			wantExit: 0,
 		},
 		{
+			name:     "home ends the pinned-only view with the pins",
+			tapeFile: tape("home_ends_pinned_only.tape"),
+			args:     []string{"-plan", planFixture, "-state", stateFixture},
+			wantExit: 0,
+		},
+		{
 			name:     "state filter keeps typed shortcut keys",
 			tapeFile: tape("filter_keeps_keys.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},

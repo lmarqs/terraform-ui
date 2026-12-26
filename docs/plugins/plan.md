@@ -43,7 +43,7 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `Enter` | Run the plan | "Ready to plan." |
 | `/` | Filter by address (fuzzy), or by action when the text is only an action symbol | List |
 | `Space` | Pin/unpin selected resource | List & detail |
-| `Ctrl+p` | Toggle pinned-only view | List |
+| `Ctrl+p` | Toggle pinned-only view, which ends when nothing is pinned any more | List |
 | `Ctrl+u` | Clear all pins | List |
 | `Ctrl+t` | Toggle tree/flat view | List |
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |

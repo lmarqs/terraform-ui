@@ -208,6 +208,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		// so re-run the filter to drop newly-unpinned rows (and admit newly-
 		// pinned ones). Flat/full view reads pins live and needs no refilter.
 		if e.pinnedOnly {
+			e.endPinnedOnlyWithoutPins()
 			e.SetFilter(e.filter)
 		}
 		// The host drops results requested before a pin toggle.
@@ -218,7 +219,18 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		// apply against it would surprise the user. The next `a` press will
 		// queue a fresh replan with the latest pins.
 		e.clearPendingApply()
-	}, e.reset)
+	}, func() {
+		e.pinnedOnly = false
+		e.reset()
+	})
+}
+
+// endPinnedOnlyWithoutPins leaves the pinned-only view once nothing is pinned,
+// where it would hide every row.
+func (e *Plugin) endPinnedOnlyWithoutPins() {
+	if !e.HasPins() {
+		e.pinnedOnly = false
+	}
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
@@ -493,6 +505,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.assessment = nil
 			e.rows = nil
 			if msg.Summary != nil {
+				e.endPinnedOnlyWithoutPins()
 				e.SetFilter(e.filter)
 			}
 			// Pop the StreamFrame and restore the list frame so the tree is shown.
