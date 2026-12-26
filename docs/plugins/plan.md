@@ -82,7 +82,7 @@ The `!` palette closes when the pins change, as when a finished plan prunes one,
 | `~.` | Move to another address | `(moved from <address>)` |
 | `+.` | Import into the state | `(imported from <id>)` |
 
-A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported is a move.
+A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
 
 The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view keeps them listed unless it leaves out every resource change.
 
@@ -159,7 +159,7 @@ Replacements count under "change". The `Risk:` line shows the highest risk among
 
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, moves, imports and output changes count, although the tree view on stdout does not list them.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, and moves and imports with no other change count, although the tree view on stdout does not list them.
 
 ## Equivalence
 

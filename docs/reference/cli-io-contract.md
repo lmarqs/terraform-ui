@@ -245,8 +245,8 @@ Risk: high
 Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
 only when a change carries risk.
 
-The tree view and its counts list only create, update, delete and replace. Forgets, moves, imports and output changes
-are left out of it and still count for exit code 2.
+The tree view and its counts list only create, update, delete and replace. Forgets, output changes, and
+moves and imports with no other change are left out of it and still count for exit code 2.
 
 ## Pipe Scenarios
 
