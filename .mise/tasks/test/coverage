@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 #MISE description="Verify 100% test coverage. Run before opening a PR to catch untested code paths."
+set -euo pipefail
 
 packages=$(go list ./... | grep -v '/cmd/' | grep -v 'internal/terraform/exec$')
 go test -coverprofile=coverage.out $packages
-total=$(go tool cover -func=coverage.out | grep '^total:' | awk '{print $3}' | tr -d '%')
+total=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}' | tr -d '%')
+if ! [[ $total =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  echo "FAIL: cannot read the total coverage, got '${total}'"
+  exit 1
+fi
 echo "Coverage: ${total}%"
 threshold=100
 if awk "BEGIN {exit !($total < $threshold)}"; then
