@@ -222,15 +222,21 @@ func TestResolveRiskPolicy_GivenAbsentMemberFile_ShouldInheritRootSelection(t *t
 	}
 }
 
-func TestResolveRiskPolicy_GivenDeletedInvocationDirectory_ShouldReportFixedFailure(t *testing.T) {
+func TestResolveRiskPolicy_GivenUnresolvableInvocationDirectory_ShouldReportFixedFailure(t *testing.T) {
 	project := t.TempDir()
-	cwd := filepath.Join(project, "cwd")
-	if err := os.Mkdir(cwd, 0755); err != nil {
-		t.Fatal(err)
+	t.Chdir(project)
+	// macOS still resolves a deleted directory. This depth exceeds both the getcwd
+	// buffer and the parent walk os.Getwd falls back to, on Linux and macOS.
+	for range 400 {
+		if err := os.Mkdir("twelve-chars", 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir("twelve-chars"); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Chdir(cwd)
-	if err := os.Remove(cwd); err != nil {
-		t.Fatal(err)
+	if dir, err := os.Getwd(); err == nil {
+		t.Fatalf("setup: the working directory still resolves, to a path of %d bytes", len(dir))
 	}
 	for _, dirs := range [][2]string{{".", project}, {project, "."}} {
 		_, err := ResolveRiskPolicy(dirs[0], dirs[1], "prod")
