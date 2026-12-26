@@ -256,6 +256,13 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "taint aws_instance.web",
 		},
 		{
+			name:     "enter leaves the taint confirmation open",
+			tapeFile: tape("state_taint_enter.tape"),
+			args:     []string{"-plan", planFixture, "-state", stateFixture},
+			wantExit: 0,
+			wantCmd:  "taint aws_instance.web",
+		},
+		{
 			name:     "state untaint outputs untaint command",
 			tapeFile: tape("state_untaint.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},

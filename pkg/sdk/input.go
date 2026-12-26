@@ -30,7 +30,7 @@ type InputResponseMsg struct {
 }
 
 // InputConfirm creates a bool confirmation InputRequest.
-// Confirms on y/Y/enter; cancels on n/N/esc (Enter/Esc parity).
+// Confirms on y/Y; cancels on n/N/esc.
 func InputConfirm(prompt string, onYes func() tea.Cmd) InputRequest {
 	return InputRequest{
 		Mode:   InputRequestBool,
