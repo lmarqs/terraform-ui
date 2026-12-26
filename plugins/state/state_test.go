@@ -2030,7 +2030,7 @@ func TestUpdate_WhenStateMovedMsg_ShouldRefreshAndClearMutating(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.mutating = true
 
-	_, cmd := p.Update(StateMovedMsg{Source: "a", Dest: "b"})
+	_, cmd := p.Update(StateMovedMsg{Source: "a"})
 	if cmd == nil {
 		t.Error("expected non-nil cmd (refresh) after StateMovedMsg")
 	}

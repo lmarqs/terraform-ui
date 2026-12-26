@@ -36,7 +36,6 @@ type StateDeletedMsg struct {
 // StateMovedMsg is sent when a resource is successfully moved.
 type StateMovedMsg struct {
 	Source string
-	Dest   string
 	read   uint64 // numbers the mutation, as in StateListMsg
 }
 

@@ -114,9 +114,6 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 		if moved.Source != "aws_instance.web" {
 			t.Errorf("expected source 'aws_instance.web', got %q", moved.Source)
 		}
-		if moved.Dest != "aws_instance.new_name" {
-			t.Errorf("expected dest 'aws_instance.new_name', got %q", moved.Dest)
-		}
 		if len(svc2.StateMoveCalls) == 0 || svc2.StateMoveCalls[0][0] != "aws_instance.web" || svc2.StateMoveCalls[0][1] != "aws_instance.new_name" {
 			t.Errorf("service.StateMove not called correctly: %v", svc2.StateMoveCalls)
 		}
@@ -588,7 +585,7 @@ func TestUpdate_WhenStateMovedMsg_ShouldTriggerRefresh(t *testing.T) {
 	}}
 	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
 
-	_, cmd := p.Update(StateMovedMsg{Source: "a", Dest: "b"})
+	_, cmd := p.Update(StateMovedMsg{Source: "a"})
 	if cmd == nil {
 		t.Error("expected non-nil cmd (refresh) after StateMovedMsg")
 	}

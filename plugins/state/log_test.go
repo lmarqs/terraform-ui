@@ -62,6 +62,9 @@ func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
 	for _, key := range []string{"/", "z", "e", "b", "r", "a"} {
 		p.Update(keyMsg(key))
 	}
+	if p.Filter() != "zebra" {
+		t.Fatalf("Filter() = %q, want the typed text", p.Filter())
+	}
 
 	assertLogged(t, log.String(), []string{"state.filter"}, "zebra")
 	if strings.Contains(log.String(), "filter=") {

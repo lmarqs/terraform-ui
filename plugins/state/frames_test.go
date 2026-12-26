@@ -11,7 +11,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
@@ -984,22 +983,6 @@ func TestDetailFrame_Hints_WhenPinned_ShouldReflectPinnedState(t *testing.T) {
 	hints := f.Hints()
 	if len(hints) == 0 {
 		t.Fatal("expected non-empty hints when pinned")
-	}
-}
-
-func TestStateFilterFrame_ID_ShouldReturnFilter(t *testing.T) {
-	f := &frames.FilterFrame{}
-	if f.ID() != "filter" {
-		t.Errorf("FilterFrame.ID() = %q, want %q", f.ID(), "filter")
-	}
-}
-
-func TestStateFilterFrame_View_ShouldNotBeEmpty(t *testing.T) {
-	f := frames.NewFilterFrame(frames.FilterOpts{})
-
-	view := f.View(80, 20)
-	if view == "" {
-		t.Error("FilterFrame.View() returned empty")
 	}
 }
 

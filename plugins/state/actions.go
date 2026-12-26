@@ -47,7 +47,7 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 										return StateListMsg{Err: err, read: read}
 									}
 									log.Debug("state.move.success", "source", address)
-									return StateMovedMsg{Source: address, Dest: dest, read: read}
+									return StateMovedMsg{Source: address, read: read}
 								})
 							},
 						),
