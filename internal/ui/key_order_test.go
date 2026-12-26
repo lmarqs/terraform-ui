@@ -526,6 +526,67 @@ func TestKeyOrder_GivenAPromptQueuedBeforeARefresh_WhenItCreatesAWorkspace_Shoul
 	}
 }
 
+func TestKeyOrder_GivenInitRunning_WhenQClosesItsLog_ShouldStillRunAlone(t *testing.T) {
+	for name, openPlan := range opensPlan {
+		for _, err := range []error{nil, errors.New("no backend")} {
+			t.Run(name+map[bool]string{true: "/fails"}[err != nil], func(t *testing.T) {
+				svc := listService()
+				plans, inits := planCounter(svc), 0
+				svc.InitFn = func(ctx context.Context, _ sdk.InitOptions) error { inits++; return errors.Join(ctx.Err(), err) }
+				d := newRoutedApp(t, svc, "")
+				d.visit("init")
+				running := d.press(tea.KeyEnter)
+
+				d.drain(d.key('q'))
+				d.drain(openPlan(d))
+
+				if *plans != 0 || !strings.Contains(d.app.commandError, "init is running") {
+					t.Errorf("%d plans ran, commandError = %q; want none and what runs", *plans, d.app.commandError)
+				}
+				d.drain(running)
+				d.drain(d.open("plan"))
+				if inits != 1 || *plans != 1 {
+					t.Errorf("%d inits and %d plans ran, want one of each", inits, *plans)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenInitRunningBehindItsForm_WhenEnterPressed_ShouldReturnToTheLog(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{{nil, "initialized successfully"}, {errors.New("no backend"), "Init failed"}} {
+		for _, reopen := range []bool{false, true} {
+			t.Run(tc.want+map[bool]string{true: "/reopened"}[reopen], func(t *testing.T) {
+				svc := listService()
+				inits := 0
+				svc.InitFn = func(ctx context.Context, _ sdk.InitOptions) error { inits++; return errors.Join(ctx.Err(), tc.err) }
+				d := newRoutedApp(t, svc, "")
+				d.visit("init")
+				running := d.press(tea.KeyEnter)
+
+				d.key('q')
+				if reopen {
+					d.drain(d.press(tea.KeyEnter))
+					if !strings.Contains(d.screen(), "terraform init") || strings.Contains(d.screen(), "force-copy") {
+						t.Errorf("screen =\n%s\nwant the log of the running init", d.screen())
+					}
+				}
+				d.drain(running)
+
+				if inits != 1 {
+					t.Errorf("%d inits ran, want 1", inits)
+				}
+				if !strings.Contains(d.screen(), tc.want) {
+					t.Errorf("screen =\n%s\nwant %q", d.screen(), tc.want)
+				}
+			})
+		}
+	}
+}
+
 // openDetails shows the details of the row under the cursor.
 func (d *appDriver) openDetails(t *testing.T, address string) {
 	t.Helper()

@@ -15,6 +15,7 @@ import (
 type InitResultMsg struct {
 	Err      error
 	Duration time.Duration
+	run      context.Context // the init that ended
 }
 
 // Plugin implements the terraform init feature.
@@ -22,8 +23,6 @@ type Plugin struct {
 	sdk.PluginBase
 	timer ui.Timer
 	stack *sdk.Stack
-	lw    *sdkframes.LineWriter
-	ch    <-chan string
 
 	// Form state (preserved across runs for re-fill). Each field maps to a
 	// terraform init flag that terraform-exec accepts.
@@ -36,6 +35,9 @@ type Plugin struct {
 	pluginDir      []string
 	backendConfigs []string
 	cancelFn       context.CancelFunc
+
+	running context.Context // the init whose result the plugin awaits, or nil
+	result  *resultFrame    // shows the latest init, also after `q` closed it
 }
 
 // New creates a new init plugin.
@@ -51,18 +53,10 @@ func New(svc sdk.Service) sdk.Plugin {
 }
 
 func (p *Plugin) Ready() bool       { return true }
+func (p *Plugin) Busy() bool        { return p.running != nil }
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
 
 func (p *Plugin) Configure(_ map[string]interface{}) error { return nil }
-
-func (p *Plugin) Busy() bool {
-	if top := p.stack.Peek(); top != nil {
-		if rf, ok := top.(*resultFrame); ok {
-			return rf.status == sdk.StatusLoading
-		}
-	}
-	return false
-}
 
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
@@ -75,12 +69,17 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		return nil
 	}
 	p.stack.Reset()
+	p.result = nil
 	return nil
 }
 
 // Activate stores the typed input and returns the initial command.
 func (p *Plugin) Activate(input Input) tea.Cmd {
+	if p.Busy() {
+		return nil
+	}
 	p.resetState()
+	p.result = nil
 	p.upgrade = input.Upgrade
 	p.reconfigure = input.Reconfigure
 	if input.Backend != nil {
@@ -108,46 +107,42 @@ func (p *Plugin) resetState() {
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
-	case sdkframes.StreamLineMsg:
-		if top := p.stack.Peek(); top != nil {
-			_, cmd := top.Update(msg)
-			return p, cmd
+	case sdkframes.StreamLineMsg, sdkframes.StreamDoneMsg, ui.TimerTickMsg:
+		if p.result == nil {
+			return p, nil
 		}
-		if p.ch != nil {
-			return p, sdkframes.WaitForLine(p.ch)
-		}
-
-	case sdkframes.StreamDoneMsg:
-		if top := p.stack.Peek(); top != nil {
-			_, cmd := top.Update(msg)
-			return p, cmd
-		}
+		_, cmd := p.result.Update(msg)
+		return p, cmd
 
 	case InitResultMsg:
-		if top := p.stack.Peek(); top != nil {
-			_, cmd := top.Update(msg)
+		if msg.run != nil && msg.run != p.running {
+			return p, nil
+		}
+		p.running = nil
+		if p.result == nil {
+			return p, nil
+		}
+		_, cmd := p.result.Update(msg)
+		if msg.Err == nil {
 			// On success the result frame becomes a terminal confirmation
 			// screen that lingers until the user leaves. Collapse the stack so
 			// it is the sole (root) frame: otherwise the form sitting beneath
 			// keeps the stack at depth 2, and the app's global `q` handler would
 			// only Clear() back to the form instead of deactivating init to home.
 			// The error path keeps the form beneath so Esc/Enter returns to it.
-			if msg.Err == nil {
-				if rf := p.stack.Peek(); rf != nil {
-					p.stack.Reset()
-					p.stack.Push(rf)
-				}
-			}
-			return p, cmd
+			p.stack.Reset()
 		}
-
-	case ui.TimerTickMsg:
-		if top := p.stack.Peek(); top != nil {
-			_, cmd := top.Update(msg)
-			return p, cmd
-		}
+		p.showResult()
+		return p, cmd
 	}
 	return p, nil
+}
+
+// showResult puts the result frame on top, where `q` may have closed it.
+func (p *Plugin) showResult() {
+	if p.stack.Peek() != p.result {
+		p.stack.Push(p.result)
+	}
 }
 
 func (p *Plugin) View(width, height int) string {
@@ -234,17 +229,20 @@ func editText(label, current string, set func(string)) tea.Cmd {
 	}
 }
 
-// run starts init with the form's values. Busy reports it before the next key, so
-// no other terraform starts beside it.
+// run starts init with the form's values, or returns to the log of the init that
+// runs. Busy reports it before the next key, so no other terraform starts beside it.
 func (p *Plugin) run() tea.Cmd {
+	if p.Busy() {
+		p.showResult()
+		return nil
+	}
 	p.stack.Reset()
 	p.stack.Push(p.buildForm())
 	lw, ch := sdkframes.NewLineWriter()
-	p.lw = lw
-	p.ch = ch
 	sf := sdkframes.NewStreamFrame("terraform init", ch, p.Cancel).WithElapsed(p.timer.FormatElapsed)
-	p.stack.Push(newResultFrame(&p.timer, sf))
-	return p.submit(lw)
+	p.result = newResultFrame(&p.timer, sf)
+	p.stack.Push(p.result)
+	return p.submit(lw, ch)
 }
 
 // Cancel aborts any in-flight terraform operation.
@@ -255,10 +253,10 @@ func (p *Plugin) Cancel() {
 	}
 }
 
-func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
+func (p *Plugin) submit(lw *sdkframes.LineWriter, ch <-chan string) tea.Cmd {
 	p.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
-	p.cancelFn = cancel
+	p.cancelFn, p.running = cancel, ctx
 	svc := p.Svc
 	get := p.get
 	opts := sdk.InitOptions{
@@ -275,13 +273,12 @@ func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
 		opts.Backend = sdk.BackendDisabled
 	}
 
-	ch := p.ch
 	start := time.Now()
 	return tea.Batch(
 		func() tea.Msg {
 			err := svc.Init(ctx, opts)
 			lw.Close()
-			return InitResultMsg{Err: err, Duration: time.Since(start)}
+			return InitResultMsg{Err: err, Duration: time.Since(start), run: ctx}
 		},
 		p.timer.Start(),
 		sdkframes.WaitForLine(ch),

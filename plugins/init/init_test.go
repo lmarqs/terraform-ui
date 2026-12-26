@@ -309,8 +309,7 @@ func TestPlugin_WhenSubmitWithBackendFalse_ShouldSetBackendPtr(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	f := false
-	p.Activate(Input{Backend: &f})
-	cmd := p.run()
+	cmd := p.Activate(Input{Backend: &f})
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -609,8 +608,7 @@ func TestResultFrame_WhenEnterInLoading_ShouldNotPop(t *testing.T) {
 func TestPlugin_WhenSubmitWithUpgrade_ShouldPassUpgradeOption(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.Activate(Input{Upgrade: true, Reconfigure: true})
-	cmd := p.run()
+	cmd := p.Activate(Input{Upgrade: true, Reconfigure: true})
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -916,9 +914,7 @@ func TestActivate_WhenBackendTrue_ShouldSetBackendTrue(t *testing.T) {
 func TestActivate_WhenBackendConfig_ShouldPassToService(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.Activate(Input{BackendConfig: []string{"path/to/config.hcl", "key=value"}})
-
-	cmd := p.run()
+	cmd := p.Activate(Input{BackendConfig: []string{"path/to/config.hcl", "key=value"}})
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -977,17 +973,45 @@ func TestUpdate_WhenStreamLineMsgWithResultFrame_ShouldRouteToTopFrame(t *testin
 	}
 }
 
-func TestUpdate_WhenStreamLineMsgWithEmptyStack_ShouldReturnWaitForLineCmd(t *testing.T) {
+func TestUpdate_GivenTheLogClosed_WhenStreamLineMsg_ShouldKeepReadingTheOutput(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
-	// stack is empty immediately after New (before Activate)
-	lw, ch := sdkframes.NewLineWriter()
-	p.ch = ch
+	p.Activate(Input{})
+	p.run()
+	p.stack.Clear()
 
-	_, cmd := p.Update(sdkframes.StreamLineMsg{Line: "orphan line"})
+	_, cmd := p.Update(sdkframes.StreamLineMsg{Line: "output"})
 	if cmd == nil {
-		t.Fatal("StreamLineMsg with empty stack should return WaitForLine cmd")
+		t.Fatal("StreamLineMsg returned no command, so the log would stand still when it opens again")
 	}
-	lw.Close()
+	p.run()
+	if view := p.View(80, 24); !strings.Contains(view, "output") {
+		t.Errorf("View() = %q, want the line that arrived meanwhile", view)
+	}
+}
+
+func TestUpdate_GivenANewerInit_WhenAnEarlierOneEnds_ShouldStayBusy(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Activate(Input{})
+	earlier := executeBatch(p.run())[0]
+	p.Update(earlier)
+	p.Activate(Input{})
+	p.run()
+
+	p.Update(earlier)
+
+	if !p.Busy() {
+		t.Error("Busy() = false, want the running init to end only with its own result")
+	}
+}
+
+func TestActivate_GivenInitRunning_ShouldKeepIt(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Activate(Input{})
+	p.run()
+
+	if cmd := p.Activate(Input{Upgrade: true}); cmd != nil || !p.Busy() || p.stack.Peek() != p.result {
+		t.Errorf("Activate() replaced the running init: cmd = %v, Busy() = %t", cmd != nil, p.Busy())
+	}
 }
 
 func TestResultFrame_WhenNonLeaveKeyInDone_ShouldStay(t *testing.T) {
