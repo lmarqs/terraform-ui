@@ -274,7 +274,7 @@ The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes with
 - `/` opens a filter only where its line is drawn: once the list has loaded, and in plan only when there are changes
 - Pasted text, or several characters that arrive as one key event, is filtered to the same set and applied to the query once; its characters never trigger shortcuts, even when they spell one (`enter`, `left`)
 - `Esc` exits filter mode
-- `Enter` inspects (leaf) or expands (branch)
+- In the plan and state filters, `Enter` inspects (leaf) or expands (branch); the outputs filter ignores it
 - Backspace on empty: stays in filter mode (doesn't exit)
 - Filter bar renders at the **top** of the list (above items, below any header)
 
