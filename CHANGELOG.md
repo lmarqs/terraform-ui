@@ -1,3 +1,12 @@
+## [1.37.2](https://github.com/lmarqs/terraform-ui/compare/v1.37.1...v1.37.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **state:** copy the pins of a palette move while the App handles the key ([325ba80](https://github.com/lmarqs/terraform-ui/commit/325ba8033f29c3dd714e5837c76fd493ca8ca84c))
+* **state:** mark the plan stale after a successful move ([10d2b99](https://github.com/lmarqs/terraform-ui/commit/10d2b99512d237b2cf8d133d08cd8beeb22d64f5))
+* **ui:** close a question about the pins when the pins change ([f276255](https://github.com/lmarqs/terraform-ui/commit/f27625588fd20c75862c11004387938c17f92cfe))
+
 ## [1.37.1](https://github.com/lmarqs/terraform-ui/compare/v1.37.0...v1.37.1) (2026-12-26)
 
 
