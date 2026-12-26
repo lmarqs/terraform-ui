@@ -120,3 +120,74 @@ func TestApplyRequestMsg_GivenDeferredApplyOfAPlanThatPrunesAPin_ShouldStartAppl
 		})
 	}
 }
+
+// The App's unpin of an address the completed plan no longer changes leaves that
+// plan current: a and A apply the plan file the user reviewed.
+func TestApplyRequestMsg_GivenPlanWhoseCompletionPrunedAPin_ShouldApplyTheReviewedPlanFile(t *testing.T) {
+	for _, key := range []rune{'a', 'A'} {
+		t.Run(string(key), func(t *testing.T) {
+			app, completion := newPrunedPlanApp(t)
+			plan := app.ActivePlugin().(*tfuiplan.Plugin)
+
+			model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+			app = model.(App)
+
+			if plan.Busy() {
+				t.Fatalf("%q replanned after the plan's own prune, want the reviewed plan applied", key)
+			}
+			var req *tfuiplan.ApplyRequestMsg
+			for _, msg := range flatten(cmd) {
+				if msg, ok := msg.(tfuiplan.ApplyRequestMsg); ok {
+					req = &msg
+				}
+			}
+			if req == nil {
+				t.Fatalf("%q produced no apply request", key)
+			}
+			if req.PlanFile != completion.PlanFile {
+				t.Fatalf("apply request plan file = %q, want the reviewed %q", req.PlanFile, completion.PlanFile)
+			}
+			deliver(&app, *req)
+			if !applyStarted(&app) {
+				t.Fatal("Apply did not start")
+			}
+		})
+	}
+}
+
+// A pin the user makes after the prune changes what a plan would target, so the
+// reviewed plan is stale and A replans.
+func TestApplyRequestMsg_GivenUserPinAfterPrune_ShouldReplanInsteadOfApplying(t *testing.T) {
+	app, _ := newPrunedPlanApp(t)
+	plan := app.ActivePlugin().(*tfuiplan.Plugin)
+	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
+
+	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
+	app = model.(App)
+
+	if !plan.Busy() {
+		t.Fatal("A did not replan after the user's pin change")
+	}
+	for _, msg := range flatten(cmd) {
+		if req, ok := msg.(tfuiplan.ApplyRequestMsg); ok {
+			t.Fatalf("A requested apply of a stale plan: %+v", req)
+		}
+	}
+}
+
+// newPrunedPlanApp returns the App on a reviewed plan whose completion unpinned
+// an address it does not change, with that completion.
+func newPrunedPlanApp(t *testing.T) (App, sdk.PlanCompletedEvent) {
+	t.Helper()
+	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}}}
+	app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", prunedPin}, summary)
+	completion, _ := splitCompletion(t, msgs)
+	deliver(&app, msgs...)
+	if app.holder.current.Pins.Contains(prunedPin) {
+		t.Fatalf("setup: the plan kept the pin it does not change: %v", app.holder.current.Pins)
+	}
+	if completion.PlanFile == "" {
+		t.Fatal("setup: the plan has no plan file")
+	}
+	return app, completion
+}

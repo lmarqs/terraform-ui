@@ -178,20 +178,23 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 }
 
 // HandleContextChanged implements sdk.ContextChangedHandler. When only the
-// pinned targets changed (same chdir + workspace), the cached plan summary
-// becomes stale but other UI state is preserved; on chdir or workspace
-// changes the plugin fully resets.
+// pinned targets changed (same chdir + workspace), UI state is preserved and the
+// cached plan summary becomes stale, unless the App pruned pins the plan does not
+// change; on chdir or workspace changes the plugin fully resets.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return e.ReactToContext(ev, func() {
-		// The host drops results requested before a Context change.
-		e.assessing = false
-		e.stale = true
 		// In pinned-only view the filtered slice is derived from the pin set,
 		// so re-run the filter to drop newly-unpinned rows (and admit newly-
 		// pinned ones). Flat/full view reads pins live and needs no refilter.
 		if e.pinnedOnly {
 			e.SetFilter(e.filter)
 		}
+		if ev.Reason == sdk.ContextPinsPruned {
+			return
+		}
+		// The host drops results requested before a pin toggle.
+		e.assessing = false
+		e.stale = true
 		// A pin toggle invalidates any in-flight replan-then-apply: the
 		// replan's plan file would be wrong for the new pin set, and firing
 		// apply against it would surprise the user. The next `a` press will
@@ -1107,7 +1110,7 @@ func plainActionSymbol(action sdk.Action) string {
 }
 
 // requestApply emits ApplyRequestMsg directly when the plan artifact is fresh.
-// If the plugin is stale (pins changed since last plan, or the plan was
+// If the plugin is stale (the user changed pins since the last plan, or it was
 // invalidated by a state-mutating op), it instead replans first and defers
 // the apply until the replan succeeds — Plan owns all planning (CONTEXT.md,
 // ADR-0019). requestAutoApply replans the same way but drops the apply, so the

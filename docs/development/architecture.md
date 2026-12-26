@@ -181,7 +181,8 @@ interface ([ADR-0003](../adr/0003-typed-event-bus.md)):
 | `StateRefreshedEvent` | `StateRefreshedHandler` |
 
 `ContextChangedEvent` carries `Prev`, `Next` and a `Reason`; `OnlyPinsChanged()` lets plan tell a pin toggle (keep UI
-state, mark stale) from a chdir or workspace switch (full reset).
+state, mark stale) from a chdir or workspace switch (full reset). The unpin a completed plan causes
+(`ContextPinsPruned`) is a pins-only change that leaves Plan current and keeps its assessment.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. The
@@ -440,6 +441,7 @@ User presses 'p' → Plan plugin activates
 User presses 'space' on resources → deps.Pin(...) → Context replaced with the new Pins
   → ContextChangedEvent (OnlyPinsChanged) → plan keeps its view and marks itself stale
   → the next plan runs with -target for each pin
+  → except the unpin a completed plan causes (ContextPinsPruned): Plan stays current and keeps its assessment
 
 User presses 'a' (or 'A' to auto-approve) → Plan emits ApplyRequestMsg{PlanFile, Request, AutoApprove}
   → App drops it if the plan went stale since (a pin change other than the plan's own unpin, an invalidation, or a newer plan completion)

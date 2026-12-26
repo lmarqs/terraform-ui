@@ -66,12 +66,15 @@ const (
 	// ContextPinsChanged marks a pin toggle/clear: working dir and workspace are
 	// unchanged, so plugins preserve UI and only re-sync the pin set.
 	ContextPinsChanged
+	// ContextPinsPruned marks the App unpinning addresses a completed plan no
+	// longer changes, so that plan stays current.
+	ContextPinsPruned
 )
 
 // ContextChangedEvent is dispatched by the app whenever the immutable Context
 // is replaced (chdir change, workspace change, pin toggle). Reason carries the
-// app's intent; plugins implement ContextChangedHandler and, unless the reason
-// is ContextPinsChanged, perform a full reset of any derived state.
+// app's intent; plugins implement ContextChangedHandler and, unless
+// OnlyPinsChanged, perform a full reset of any derived state.
 type ContextChangedEvent struct {
 	Prev   *Context
 	Next   *Context
@@ -80,12 +83,12 @@ type ContextChangedEvent struct {
 
 func (ContextChangedEvent) event() {}
 
-// OnlyPinsChanged reports whether this change was a pure pin toggle/clear rather
-// than a chdir/workspace switch. It reads the app-supplied Reason — NOT a
+// OnlyPinsChanged reports whether this change replaced only the pins rather
+// than switching chdir/workspace. It reads the app-supplied Reason — NOT a
 // Prev/Next diff — so a same-chdir re-selection (which also nulls pins) is
 // correctly treated as a switch and drives a full reset, not a pin-only update.
 func (e ContextChangedEvent) OnlyPinsChanged() bool {
-	return e.Reason == ContextPinsChanged
+	return e.Reason == ContextPinsChanged || e.Reason == ContextPinsPruned
 }
 
 // ContextChangedHandler is implemented by plugins that need to react to the
@@ -128,10 +131,10 @@ type AssessmentID uint64
 
 // RiskAssessedEvent carries the result of PluginDeps.RequestAssessment. Every
 // plugin receives it, so a requester accepts only the event whose Request is the
-// ID its call returned. The App dispatches it only while no Context change or
-// plan invalidation happened since the request; it may dispatch the result of a
-// request its requester cancelled. Err reports a failed plan fetch, which leaves
-// Assessment empty.
+// ID its call returned. The App dispatches it only while no plan invalidation or
+// Context change other than a ContextPinsPruned one happened since the request;
+// it may dispatch the result of a request its requester cancelled. Err reports a
+// failed plan fetch, which leaves Assessment empty.
 // Hint tells how to resolve the failure behind Assessment.ErrorCode, or is
 // empty; DiagnosticError renders the two together.
 type RiskAssessedEvent struct {
@@ -152,8 +155,8 @@ type PlanRequestID uint64
 // PlanFetchedEvent carries the result of PluginDeps.RequestPlan: the plan the
 // host ran, or terraform's error in Err. Every plugin receives it, so a
 // requester accepts only the event whose Request is the ID its call returned.
-// The App dispatches it only while no Context change or plan invalidation
-// happened since the request.
+// The App dispatches it only while no plan invalidation or Context change other
+// than a ContextPinsPruned one happened since the request.
 type PlanFetchedEvent struct {
 	Request PlanRequestID
 	Summary *PlanSummary

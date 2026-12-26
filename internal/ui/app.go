@@ -957,11 +957,7 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 		return nil
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
-	floor := a.planFloor
-	unpin := a.replaceContext(current.TogglePins(stale...), sdk.ContextPinsChanged)
-	// The unpin is the plan's own, so the plan it completes stays current and
-	// its deferred apply still starts.
-	a.planFloor = floor
+	unpin := a.replaceContext(current.TogglePins(stale...), sdk.ContextPinsPruned)
 	return a.bus.Dispatch(unpin())
 }
 
@@ -994,8 +990,12 @@ func (a *App) planCurrent(id sdk.AssessmentID) bool {
 func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) tea.Cmd {
 	prev := a.holder.current
 	a.holder.current = next
-	a.planFloor = a.risk.Next()
-	a.risk.Advance()
+	// A plan's own unpin must leave that plan current: its assessment still
+	// lands and its deferred apply still starts.
+	if reason != sdk.ContextPinsPruned {
+		a.planFloor = a.risk.Next()
+		a.risk.Advance()
+	}
 	logging.Logger().Debug("context.replaced",
 		"prev_chdir", contextChdir(prev),
 		"next_chdir", contextChdir(next),

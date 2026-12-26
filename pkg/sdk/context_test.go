@@ -170,6 +170,13 @@ func TestContextChangedEvent_OnlyPinsChanged_ShouldReportTrueWhenReasonIsPins(t 
 	}
 }
 
+func TestContextChangedEvent_OnlyPinsChanged_ShouldReportTrueWhenReasonIsPinsPruned(t *testing.T) {
+	ev := ContextChangedEvent{Next: &Context{WorkingDir: "/p"}, Reason: ContextPinsPruned}
+	if !ev.OnlyPinsChanged() {
+		t.Error("OnlyPinsChanged() = false; want true when Reason is ContextPinsPruned")
+	}
+}
+
 func TestContextChangedEvent_OnlyPinsChanged_ShouldReportFalseWhenReasonIsSwitched(t *testing.T) {
 	prev := &Context{WorkingDir: "/old", Workspace: NewWorkspace("ws")}
 	next := &Context{WorkingDir: "/new", Workspace: NewWorkspace("ws")}
