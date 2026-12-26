@@ -31,7 +31,7 @@ tfui -plan ./plan.json
 
 ## 2. Read the riskiest changes first
 
-Press `R` in the plan. Changes are grouped from critical to none, each with the reason for its level.
+Press `Esc` if the filter is open, then `R`. Changes are grouped from critical to none, each with the reason for its level.
 Read every critical and high change in full before anything else. [Risk](../plugins/risk.md) covers the view, and
 [Risk analysis](../features/risk-analysis.md) the rules. `Esc` returns to the plan and keeps your pins; `q`
 goes to Home and clears them.
