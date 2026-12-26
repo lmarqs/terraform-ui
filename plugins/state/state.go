@@ -697,7 +697,7 @@ func (e *Plugin) renderBody(width, height int) string {
 		return e.partial + sdk.StyleError.Render("Error: "+e.errMsg)
 
 	case sdk.StatusDone:
-		return e.renderResources(width, height)
+		return ui.ClipHeight(e.renderResources(width, height), height)
 
 	default:
 		return ""
@@ -759,10 +759,10 @@ func (e *Plugin) renderResources(width, height int) string {
 	actions := e.listActions()
 
 	filterHeight := 0
-	if e.Filtering() || e.filter != "" {
+	if e.Filtering() || e.filter != "" || e.pinnedOnly {
 		filterHeight = 2
 	}
-	maxVisible := ui.HeightBudget(height, filterHeight, ui.ActionsBarHeight)
+	maxVisible := ui.HeightBudget(height-filterHeight, ui.ActionsBarHeight)
 
 	var rows []string
 	if e.treeMode {
@@ -851,7 +851,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 	actions := e.detailActions()
 
 	headerLines := 2
-	maxLines := ui.HeightBudget(height, headerLines, ui.ActionsBarHeight)
+	maxLines := ui.HeightBudget(height-headerLines, ui.ActionsBarHeight)
 
 	lines := strings.Split(e.detail, "\n")
 
@@ -891,7 +891,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 		taintIndicator = " " + sdk.StyleUpdate.Render("[tainted]")
 	}
 
-	return address + taintIndicator + pinIndicator + scrollInfo + "\n\n" + detail + ui.RenderActionsBar(actions, width)
+	return ui.ClipHeight(address+taintIndicator+pinIndicator+scrollInfo+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
 }
 
 // --- Context actions ---

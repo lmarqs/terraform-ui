@@ -16,6 +16,9 @@ const (
 
 	statusBarPadding = 2
 	headerAndFooter  = 4
+	// listChrome is what the App's header and footer, the frame's borders and the
+	// filter line take, so any taller terminal draws a row of the list.
+	listChrome = headerAndFooter + 2 + 2
 )
 
 // Screen is the size of the terminal in cells. A confirmation cannot scroll, so its
@@ -35,6 +38,8 @@ func (s Screen) fits(text string) bool {
 	width, rows := lipgloss.Size(lipgloss.NewStyle().Width(limit).Render(text))
 	return width <= limit && rows <= s.Height-headerAndFooter
 }
+
+func (s Screen) hasListRoom() bool { return s.Height > listChrome }
 
 // confirmFits measures the confirmation with the longest wording any action gives it.
 func (s Screen) confirmFits(skipped, subject string, names []string) bool {
@@ -91,27 +96,31 @@ func (s Screen) ConfirmNamesAll(addresses []string, skipped string) bool {
 // holds the leading addresses, which the list the user came from shows as pinned
 // rows; the others are named first, because the user can find them nowhere else.
 // Without marked ones no list can show the rest, so it names every operand in full.
-// ok reports whether the confirmation fits and names every operand that is not marked.
+// ok reports whether the confirmation fits, names every operand that is not marked,
+// and, when it counts or cuts a marked one, leaves room for the list to show it.
 func (s Screen) ConfirmOperands(addresses, marked []string, skipped string) (subject, names string, ok bool) {
 	if len(addresses) == 1 {
 		subject = addresses[0]
-		if len(marked) > 0 && !s.ConfirmNamesAll(addresses, skipped) {
+		pointsToList := len(marked) > 0 && !s.ConfirmNamesAll(addresses, skipped)
+		if pointsToList {
 			subject = cutAddress(subject)
 		}
-		return subject, "", s.confirmFits(skipped, subject, nil)
+		return subject, "", s.confirmFits(skipped, subject, nil) && (!pointsToList || s.hasListRoom())
 	}
 	subject = countResources(addresses)
 	if len(marked) == 0 {
 		return subject, strings.Join(indented(addresses), "\n"), s.ConfirmNamesAll(addresses, skipped)
 	}
-	lines := s.operandLines(addresses, marked, skipped)
-	ok = len(lines) > len(addresses)-len(marked) && s.confirmFits(skipped, subject, lines)
+	unlistedFirst := slices.Concat(addresses[len(marked):], marked)
+	lines := s.operandLines(unlistedFirst, skipped)
+	pointsToList := !slices.Equal(lines, indented(unlistedFirst))
+	ok = len(lines) > len(addresses)-len(marked) && s.confirmFits(skipped, subject, lines) &&
+		(!pointsToList || s.hasListRoom())
 	return subject, strings.Join(lines, "\n"), ok
 }
 
-func (s Screen) operandLines(addresses, marked []string, skipped string) []string {
-	unlistedFirst := slices.Concat(addresses[len(marked):], marked)
-	return linesThatFit(indented(unlistedFirst), "  and %d more, marked as pinned in the list", func(lines []string) bool {
+func (s Screen) operandLines(addresses []string, skipped string) []string {
+	return linesThatFit(indented(addresses), "  and %d more, marked as pinned in the list", func(lines []string) bool {
 		return s.confirmFits(skipped, countResources(addresses), lines)
 	})
 }
@@ -125,7 +134,7 @@ func (s Screen) RefuseBatch(changed string, addresses, marked []string, skipped 
 		return nil
 	}
 	unlisted := addresses[len(marked):]
-	if len(unlisted) == 0 {
+	if len(unlisted) == 0 || len(marked) > 0 && !s.hasListRoom() {
 		return refuse(fmt.Sprintf("Nothing %s: the terminal is too small for the confirmation", changed))
 	}
 	pins := fmt.Sprintf("%d pins match", len(unlisted))

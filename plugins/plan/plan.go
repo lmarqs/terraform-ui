@@ -844,7 +844,7 @@ func (e *Plugin) View(width, height int) string {
 		return sdk.StyleError.Render("Error: " + e.errMsg)
 
 	case sdk.StatusDone:
-		return e.renderResults(width, height)
+		return ui.ClipHeight(e.renderResults(width, height), height)
 
 	default:
 		return ""
@@ -929,7 +929,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		filterHeight = 2
 	}
 	summaryHeight := 3
-	maxVisible := ui.HeightBudget(height, filterHeight, summaryHeight, ui.ActionsBarHeight)
+	maxVisible := ui.HeightBudget(height-filterHeight, summaryHeight, ui.ActionsBarHeight)
 
 	var rows []string
 	if e.treeMode {
@@ -1037,7 +1037,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 	actions := e.detailActions()
 
 	headerLines := 2
-	maxLines := ui.HeightBudget(height, headerLines, ui.ActionsBarHeight)
+	maxLines := ui.HeightBudget(height-headerLines, ui.ActionsBarHeight)
 
 	lines := strings.Split(e.detail, "\n")
 
@@ -1072,7 +1072,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 		pinIndicator = " " + sdk.StyleSuccess.Render("[pinned]")
 	}
 
-	return address + pinIndicator + scrollInfo + "\n\n" + detail + ui.RenderActionsBar(actions, width)
+	return ui.ClipHeight(address+pinIndicator+scrollInfo+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
 }
 
 func (e *Plugin) renderOverallRisk() string {

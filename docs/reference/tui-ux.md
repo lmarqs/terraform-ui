@@ -506,6 +506,12 @@ for the next frame even when the cursor moves: `g` passes 0 and `G` passes `math
 item's last line. A caller that uses either method windows with `RenderWindow`, never `Render`. Validate and Output use it
 ([#170](https://github.com/lmarqs/terraform-ui/issues/170)).
 
+**A list draws no more rows than the pane has.** `ui.HeightBudget(total, deductions...)` takes `total`, the lines from
+the list's first row to the bottom of the pane, and the lines drawn under the list. The caller subtracts what is above
+the list, such as the filter line, from `total` itself. A list keeps three rows at the cost of what is under it, never
+more than `total`, so the cursor never reaches a row that is not drawn. The Plan and State list and detail views also
+cut their content with `ui.ClipHeight`, so a standalone run, which draws no frame, does not lose its top rows.
+
 **The plugin owns:**
 
 - domain-aware traversal: collapse state, pin filtering, fuzzy scoring

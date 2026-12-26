@@ -157,7 +157,9 @@ func TestScreen_ShouldFitTheConfirmationToItsSize(t *testing.T) {
 	}{
 		{sdk.Screen{Width: 80, Height: 24}, 0, names(0, 19), true},
 		{sdk.Screen{Width: 80, Height: 23}, 0, names(0, 17) + "\n  and 2 more, marked as pinned in the list", true},
-		{sdk.Screen{Width: 80, Height: 6}, 0, "  and 19 more, marked as pinned in the list", true},
+		{sdk.Screen{Width: 80, Height: 9}, 0, names(0, 3) + "\n  and 16 more, marked as pinned in the list", true},
+		{sdk.Screen{Width: 80, Height: 8}, 0, names(0, 2) + "\n  and 17 more, marked as pinned in the list", false},
+		{sdk.Screen{Width: 80, Height: 6}, 0, "  and 19 more, marked as pinned in the list", false},
 		{sdk.Screen{Width: 80, Height: 5}, 0, "  and 19 more, marked as pinned in the list", false},
 		{sdk.Screen{Width: 2, Height: 24}, 0, "  and 19 more, marked as pinned in the list", false},
 		{sdk.Screen{Width: 80, Height: 23}, 19, names(0, 19), false},
