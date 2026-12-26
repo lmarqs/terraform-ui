@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -72,6 +73,7 @@ func TestRootTarget_GivenAModulePath_ShouldRejectItAndPointAtPlanTarget(t *testi
 	for _, tc := range []struct {
 		target     string
 		wantReject bool
+		suggest    string // the shell token of the suggested command, when quoted
 	}{
 		{target: "module.networking", wantReject: true},
 		{target: `module.app["blue"]`, wantReject: true},
@@ -87,6 +89,7 @@ func TestRootTarget_GivenAModulePath_ShouldRejectItAndPointAtPlanTarget(t *testi
 		{target: "module . networking", wantReject: true},
 		{target: `module.app [ "blue" ]`, wantReject: true},
 		{target: "module.a . module.b[1]", wantReject: true},
+		{target: `module.app["it's"]`, wantReject: true, suggest: `'module.app["it'\''s"]'`},
 		{target: "module . a . aws_instance . x"},
 		{target: "not a [ traversal"},
 	} {
@@ -105,8 +108,15 @@ func TestRootTarget_GivenAModulePath_ShouldRejectItAndPointAtPlanTarget(t *testi
 				}
 				return
 			}
+			suggest := tc.suggest
+			if suggest == "" {
+				suggest = tc.target
+				if strings.ContainsAny(tc.target, "[ ") {
+					suggest = "'" + suggest + "'"
+				}
+			}
 			want := "-target " + tc.target + " is a module path; a pin is a resource address\n\n" +
-				"Target a module on the plan command instead:\n  tfui plan -target '" + tc.target + "'"
+				"Target a module on the plan command instead:\n  tfui plan -target " + suggest
 			if err == nil || err.Error() != want {
 				t.Fatalf("Execute() error = %v, want %q", err, want)
 			}

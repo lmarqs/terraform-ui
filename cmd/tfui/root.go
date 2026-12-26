@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/logging"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
 
@@ -108,8 +109,9 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 func rejectModuleTargets(targets []string) error {
 	for _, target := range targets {
 		if isModulePath(target) {
+			plan := sdk.Command{Binary: "tfui", Verb: "plan", Flags: []string{"-target", target}}
 			return fmt.Errorf("-target %s is a module path; a pin is a resource address\n\n"+
-				"Target a module on the plan command instead:\n  tfui plan -target '%s'", target, target)
+				"Target a module on the plan command instead:\n  %s", target, plan)
 		}
 	}
 	return nil
