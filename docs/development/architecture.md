@@ -272,7 +272,7 @@ in state and plan (`TaintRequestMsg`, `UntaintRequestMsg`, `ImportRequestMsg`) o
 | Import | `StateRefreshedEvent`, `PlanInvalidatedEvent` |
 | ForceUnlock | `LockClearedEvent`, `PlanInvalidatedEvent` |
 
-State deletes resources itself, outside action mode, and emits `PlanInvalidatedEvent` too.
+State deletes and moves resources itself, outside action mode, and emits `PlanInvalidatedEvent` too.
 
 ### Overlays, Input and Frames
 

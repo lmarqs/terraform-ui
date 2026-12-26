@@ -95,7 +95,7 @@ When the confirmation cannot name every resource and a filter or a collapsed mod
 
 Delete stops at the first error; if it had already removed some, the result says how many above the error, as in "1 of 2 removed".
 
-Whenever a delete, from the palette or with `d`, removes something, the plan is marked stale: Plan re-plans the next time you open it.
+Whenever a delete, from the palette or with `d`, removes something, or a move succeeds, the plan is marked stale: Plan re-plans the next time you open it.
 
 The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names; in a terminal under 9 rows they say only that it is too small.
 

@@ -81,7 +81,7 @@ type Plugin struct {
 	mutation     uint64 // the latest mutation's number in reads
 	running      string // says what the running mutation does
 	stale        bool   // a mutation ended after the list was loaded
-	invalidating bool   // the plan invalidation of State's own delete is on the way
+	invalidating bool   // the plan invalidation of State's own delete or move is on the way
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	lockInfo     *sdk.StateLock
@@ -151,8 +151,8 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. State's own delete
-// already loads the list again, or shows how far it got before it failed; neither
-// may be dropped here.
+// or move already loads the list again, or shows how far it got before it failed;
+// neither may be dropped here.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	if e.invalidating {
 		e.invalidating = false
@@ -165,7 +165,7 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	return e.invalidate()
 }
 
-// invalidatePlan tells the other plugins that a delete changed the state.
+// invalidatePlan tells the other plugins that a delete or move changed the state.
 func (e *Plugin) invalidatePlan() tea.Cmd {
 	e.invalidating = true
 	return func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
@@ -471,10 +471,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 	case StateMovedMsg:
 		if superseded, load := e.settle(msg.read); superseded {
-			return e, load
+			return e, tea.Batch(load, e.invalidatePlan())
 		}
 		e.Log.Debug("state.moved", "source", msg.Source, "dest", msg.Dest)
-		return e, e.Refresh()
+		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
 
 	case ResourceDetailMsg:
 		if msg.read != e.reads {
