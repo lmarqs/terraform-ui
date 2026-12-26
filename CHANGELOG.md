@@ -1,3 +1,24 @@
+# [1.39.0](https://github.com/lmarqs/terraform-ui/compare/v1.38.1...v1.39.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **apply:** drop the blank row before any detail ([b2248e0](https://github.com/lmarqs/terraform-ui/commit/b2248e0bca83cd6db50cbc0aa8decc479542a0d9))
+* **apply:** forget the reviewed plan when the user leaves ([56a0863](https://github.com/lmarqs/terraform-ui/commit/56a08631b32c03da4b51d2e3afd67779a5c3f5a4))
+* **apply:** name or count every resource it destroys ([0c99809](https://github.com/lmarqs/terraform-ui/commit/0c99809079a51b4e6d3493e9901e19913775a0a6))
+* **apply:** show a destroyed address whenever one fits ([bac5c19](https://github.com/lmarqs/terraform-ui/commit/bac5c192efe1c4778d70ec0a06a5aa82527f624b))
+* **apply:** show the confirmation over an old log ([ad74fdc](https://github.com/lmarqs/terraform-ui/commit/ad74fdcb939ff90b219f5867a53349dc48c3435d))
+* **console:** hint record when nothing is evaluated ([412430e](https://github.com/lmarqs/terraform-ui/commit/412430ebbe35a014057fb9fa9e2675678fafc1cc))
+* **scaffold:** require y to write the file ([c8d7809](https://github.com/lmarqs/terraform-ui/commit/c8d7809447ce1787367318ef2f37a3991d89aec2))
+* **taint:** run only the action the prompt asks about ([808c7b1](https://github.com/lmarqs/terraform-ui/commit/808c7b192535b656edddc2781b95a907f770bcfc))
+* **ui:** keep the list on screen under a question ([8307165](https://github.com/lmarqs/terraform-ui/commit/83071650f697198f447576414ac8618018d5ffac))
+
+
+### Features
+
+* **apply:** show what the plan changes before confirming ([72d71b8](https://github.com/lmarqs/terraform-ui/commit/72d71b88204a3cfb7d5fc5d426dc94f31f7927b0)), closes [#213](https://github.com/lmarqs/terraform-ui/issues/213)
+* **ui:** list what a batch confirmation will change ([1e29180](https://github.com/lmarqs/terraform-ui/commit/1e29180012471cee40d0c41bde9ddbe3c1dbe272))
+
 ## [1.38.1](https://github.com/lmarqs/terraform-ui/compare/v1.38.0...v1.38.1) (2026-12-26)
 
 
