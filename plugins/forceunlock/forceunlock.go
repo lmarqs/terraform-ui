@@ -8,12 +8,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// ForceUnlockStartMsg triggers execution after confirmation (or directly when
-// --force skips the prompt).
-type ForceUnlockStartMsg struct {
-	LockID string
-}
-
 // Plugin implements the standalone force-unlock feature. Its prelude is bespoke
 // (lock-aware idle view, manual-entry fallback, danger confirm); the
 // run/result/cancel lifecycle is delegated to the embedded ActionRunner.
@@ -48,7 +42,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	p.Reset()
 	if input.LockID != "" {
 		if input.Force {
-			return func() tea.Msg { return ForceUnlockStartMsg{LockID: input.LockID} }
+			return p.start(input.LockID)
 		}
 		return p.confirmUnlock(input.LockID)
 	}
@@ -87,9 +81,7 @@ func (p *Plugin) confirmUnlock(lockID string) tea.Cmd {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Force-unlock %s? This is dangerous if another operation is running.", lockID),
-				func() tea.Cmd {
-					return func() tea.Msg { return ForceUnlockStartMsg{LockID: lockID} }
-				},
+				func() tea.Cmd { return p.start(lockID) },
 			),
 		}
 	}
@@ -123,11 +115,8 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		return p, cmd
 	}
-	switch msg := msg.(type) {
-	case ForceUnlockStartMsg:
-		return p, p.start(msg.LockID)
-	case tea.KeyMsg:
-		return p, p.handleKey(msg)
+	if key, ok := msg.(tea.KeyMsg); ok {
+		return p, p.handleKey(key)
 	}
 	return p, nil
 }

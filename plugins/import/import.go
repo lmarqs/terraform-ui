@@ -8,12 +8,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// importSubmitMsg carries the address/ID gathered by the two-step form.
-type importSubmitMsg struct {
-	Address string
-	ID      string
-}
-
 // Plugin implements the standalone import verb. Its input prelude is a
 // two-step form (address, then ID) or a direct confirm; the run/result/render
 // lifecycle is delegated to the embedded ActionRunner.
@@ -82,7 +76,8 @@ func (p *Plugin) requestID(address string) tea.Cmd {
 				if id == "" {
 					return func() tea.Msg { return sdk.DeactivateMsg{} }
 				}
-				return func() tea.Msg { return importSubmitMsg{Address: address, ID: id} }
+				p.address, p.id = address, id
+				return p.confirmImport()
 			}),
 		}
 	}
@@ -121,11 +116,6 @@ func (p *Plugin) spec() sdk.ActionSpec {
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
-	if submit, ok := msg.(importSubmitMsg); ok {
-		p.address = submit.Address
-		p.id = submit.ID
-		return p, p.confirmImport()
-	}
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
 		return p, cmd
 	}

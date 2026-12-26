@@ -345,3 +345,86 @@ func TestKeyOrder_GivenAPlanUnderReview_WhenRiskOpensBeforeApply_ShouldNotOpenAp
 
 	d.expect(t, "risk")
 }
+
+func TestKeyOrder_GivenInitAccepted_WhenAnotherKeyComesFirst_ShouldRunInitAlone(t *testing.T) {
+	keys := map[string]func(d *appDriver) tea.Cmd{
+		"enter": func(d *appDriver) tea.Cmd { return d.press(tea.KeyEnter) },
+		"esc":   func(d *appDriver) tea.Cmd { return d.press(tea.KeyEsc) },
+	}
+	for name, openPlan := range opensPlan {
+		keys[name] = openPlan
+	}
+	for name, press := range keys {
+		for _, initFirst := range []bool{false, true} {
+			t.Run(name+map[bool]string{true: "/init first"}[initFirst], func(t *testing.T) {
+				svc := listService()
+				plans, inits := planCounter(svc), 0
+				svc.InitFn = func(context.Context, sdk.InitOptions) error { inits++; return errors.New("no backend") }
+				d := newRoutedApp(t, svc, "")
+				d.visit("init")
+
+				submitted := d.press(tea.KeyEnter)
+				if initFirst {
+					// The command has ended; the App has yet to hear of it.
+					done := results(submitted)
+					submitted = func() tea.Msg {
+						var batch tea.BatchMsg
+						for _, msg := range done {
+							batch = append(batch, func() tea.Msg { return msg })
+						}
+						return batch
+					}
+				}
+				d.drain(press(d))
+				d.drain(submitted)
+
+				if inits != 1 || *plans != 0 {
+					t.Errorf("%d inits and %d plans ran, want init alone, once", inits, *plans)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenForceUnlockConfirmed_WhenAPlanIsAskedFirst_ShouldRefuseIt(t *testing.T) {
+	for name, openPlan := range opensPlan {
+		if name == "R" {
+			continue // not a key of this view
+		}
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			plans, unlocks := planCounter(svc), 0
+			svc.ForceUnlockFn = func(context.Context, string) error { unlocks++; return errors.New("not locked") }
+			d := newRoutedApp(t, svc, "")
+			d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
+			d.visit("forceunlock")
+
+			confirmed := d.key('y')
+			d.drain(openPlan(d))
+			if *plans != 0 {
+				t.Errorf("%d plans ran beside the unlock", *plans)
+			}
+			d.drain(confirmed)
+
+			if unlocks != 1 {
+				t.Errorf("%d unlocks ran, want 1", unlocks)
+			}
+		})
+	}
+}
+
+func TestKeyOrder_GivenAnImportIDEntered_WhenTheUserLeavesFirst_ShouldNotAskToConfirm(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.drain(d.key('n'))
+	d.follow(d.press(tea.KeyEnter))
+
+	confirm := results(d.answer("i-1"))
+	d.drain(d.key('q'))
+	d.deliver(confirm...)
+
+	d.expect(t, "")
+	if d.app.input.isOpen() {
+		t.Errorf("the prompt %q opened on Home", d.app.input.prompt)
+	}
+}

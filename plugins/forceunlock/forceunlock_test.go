@@ -18,13 +18,30 @@ func newTestPlugin(svc *sdktest.MockService) (*Plugin, *sdktest.PluginDepsHarnes
 	return p, h
 }
 
-// driveToTerminal sends a start message for lockID, then feeds the work result
+// requireUnlocks fails the test unless p is busy at once and cmd unlocks lockID.
+func requireUnlocks(t *testing.T, p *Plugin, svc *sdktest.MockService, cmd tea.Cmd, lockID string) {
+	t.Helper()
+	if !p.Busy() {
+		t.Error("Busy() = false before the command ran, so another plugin could start terraform")
+	}
+	var unlocked []string
+	svc.ForceUnlockFn = func(_ context.Context, id string) error {
+		unlocked = append(unlocked, id)
+		return nil
+	}
+	cmd().(tea.BatchMsg)[0]()
+	if len(unlocked) != 1 || unlocked[0] != lockID {
+		t.Errorf("unlocked %q, want %q", unlocked, lockID)
+	}
+}
+
+// driveToTerminal starts the unlock of lockID, then feeds the work result
 // back so the runner reaches Done/Error. Returns the emitted event cmd.
 func driveToTerminal(t *testing.T, p *Plugin, lockID string) tea.Cmd {
 	t.Helper()
-	_, cmd := p.Update(ForceUnlockStartMsg{LockID: lockID})
+	cmd := p.start(lockID)
 	if cmd == nil {
-		t.Fatal("ForceUnlockStartMsg should start the unlock")
+		t.Fatal("start should run the unlock")
 	}
 	batch, ok := cmd().(tea.BatchMsg)
 	if !ok {
@@ -93,20 +110,14 @@ func TestActivate(t *testing.T) {
 	})
 
 	t.Run("LockID + Force → start directly", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		msg := p.Activate(Input{LockID: "lock-from-cli", Force: true})()
-		start, ok := msg.(ForceUnlockStartMsg)
-		if !ok {
-			t.Fatalf("got %T, want ForceUnlockStartMsg", msg)
-		}
-		if start.LockID != "lock-from-cli" {
-			t.Errorf("LockID = %q, want lock-from-cli", start.LockID)
-		}
+		svc := &sdktest.MockService{}
+		p, _ := newTestPlugin(svc)
+		requireUnlocks(t, p, svc, p.Activate(Input{LockID: "lock-from-cli", Force: true}), "lock-from-cli")
 	})
 
 	t.Run("while busy → nil", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.Update(ForceUnlockStartMsg{LockID: "x"}) // → Loading
+		p.start("x") // → Loading
 		if !p.Busy() {
 			t.Fatal("precondition: should be Busy after start")
 		}
@@ -117,18 +128,16 @@ func TestActivate(t *testing.T) {
 }
 
 func TestConfirmUnlock(t *testing.T) {
-	t.Run("accept yields a start message for the lock", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
+	t.Run("accept unlocks the lock", func(t *testing.T) {
+		svc := &sdktest.MockService{}
+		p, _ := newTestPlugin(svc)
 		p.lockInfo = &sdk.StateLock{ID: "lock-abc"}
 		req := p.Activate(Input{})().(sdk.RequestInputMsg)
 		startCmd := req.Request.Callback("y")
 		if startCmd == nil {
 			t.Fatal("confirm should return a start cmd")
 		}
-		start, ok := startCmd().(ForceUnlockStartMsg)
-		if !ok || start.LockID != "lock-abc" {
-			t.Errorf("got %#v, want ForceUnlockStartMsg{lock-abc}", startCmd())
-		}
+		requireUnlocks(t, p, svc, startCmd, "lock-abc")
 	})
 
 	t.Run("decline returns nil", func(t *testing.T) {
@@ -143,7 +152,8 @@ func TestConfirmUnlock(t *testing.T) {
 
 func TestManualEntry(t *testing.T) {
 	t.Run("full flow: confirm → enter id → confirm → start", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
+		svc := &sdktest.MockService{}
+		p, _ := newTestPlugin(svc)
 		offer := p.Activate(Input{})().(sdk.RequestInputMsg)
 		idPrompt := offer.Request.Callback("y")().(sdk.RequestInputMsg)
 		if idPrompt.Request.Mode != sdk.InputRequestText {
@@ -153,10 +163,7 @@ func TestManualEntry(t *testing.T) {
 		if confirm.Request.Mode != sdk.InputRequestBool {
 			t.Errorf("confirm mode = %v, want Bool", confirm.Request.Mode)
 		}
-		start := confirm.Request.Callback("y")().(ForceUnlockStartMsg)
-		if start.LockID != "manual-lock-id" {
-			t.Errorf("LockID = %q, want manual-lock-id", start.LockID)
-		}
+		requireUnlocks(t, p, svc, confirm.Request.Callback("y"), "manual-lock-id")
 	})
 
 	t.Run("empty lock id deactivates", func(t *testing.T) {
@@ -332,7 +339,7 @@ func TestView(t *testing.T) {
 
 	t.Run("loading", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.Update(ForceUnlockStartMsg{LockID: "lock-xyz"}) // → Loading
+		p.start("lock-xyz") // → Loading
 		if p.View(80, 24) == "" {
 			t.Error("loading view should not be empty")
 		}
@@ -412,7 +419,7 @@ func TestUpdate_TimerTickAndUnhandled(t *testing.T) {
 	p, _ := newTestPlugin(&sdktest.MockService{})
 
 	// Running timer ticks again; idle tick is handled with no cmd.
-	_, start := p.Update(ForceUnlockStartMsg{LockID: "x"}) // starts the timer
+	start := p.start("x") // starts the timer
 	sdktest.LandTick(t, start)
 	if _, cmd := p.Update(ui.TimerTickMsg{}); cmd == nil {
 		t.Error("running timer tick should return a tick cmd")

@@ -11,9 +11,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// initSubmitMsg triggers the init execution after form submission.
-type initSubmitMsg struct{}
-
 // InitResultMsg is sent when the init operation completes.
 type InitResultMsg struct {
 	Err      error
@@ -93,7 +90,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	p.stack.Reset()
 	p.stack.Push(p.buildForm())
 	if input.Upgrade || input.Reconfigure || input.Backend != nil || len(input.BackendConfig) > 0 {
-		return func() tea.Msg { return initSubmitMsg{} }
+		return p.run()
 	}
 	return nil
 }
@@ -111,17 +108,6 @@ func (p *Plugin) resetState() {
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
-	case initSubmitMsg:
-		p.stack.Reset()
-		p.stack.Push(p.buildForm())
-		lw, ch := sdkframes.NewLineWriter()
-		p.lw = lw
-		p.ch = ch
-		sf := sdkframes.NewStreamFrame("terraform init", ch, p.Cancel).WithElapsed(p.timer.FormatElapsed)
-		rf := newResultFrame(&p.timer, sf)
-		p.stack.Push(rf)
-		return p, p.submit(lw)
-
 	case sdkframes.StreamLineMsg:
 		if top := p.stack.Peek(); top != nil {
 			_, cmd := top.Update(msg)
@@ -171,7 +157,7 @@ func (p *Plugin) View(width, height int) string {
 func (p *Plugin) buildForm() *sdkframes.FormFrame {
 	return sdkframes.NewFormFrame(sdkframes.FormOpts{
 		// Enter runs init from any field; Space operates the focused field.
-		OnSubmit:   p.submitFromForm,
+		OnSubmit:   p.run,
 		SubmitHint: "run",
 		Fields: []sdkframes.FormField{
 			toggleField("upgrade", &p.upgrade),
@@ -187,7 +173,7 @@ func (p *Plugin) buildForm() *sdkframes.FormFrame {
 				Value:      func() string { return "Run terraform init" },
 				Selectable: true,
 				IsAction:   true,
-				OnSpace:    p.submitFromForm,
+				OnSpace:    p.run,
 				SpaceHint:  "run",
 			},
 		},
@@ -248,8 +234,17 @@ func editText(label, current string, set func(string)) tea.Cmd {
 	}
 }
 
-func (p *Plugin) submitFromForm() tea.Cmd {
-	return func() tea.Msg { return initSubmitMsg{} }
+// run starts init with the form's values. Busy reports it before the next key, so
+// no other terraform starts beside it.
+func (p *Plugin) run() tea.Cmd {
+	p.stack.Reset()
+	p.stack.Push(p.buildForm())
+	lw, ch := sdkframes.NewLineWriter()
+	p.lw = lw
+	p.ch = ch
+	sf := sdkframes.NewStreamFrame("terraform init", ch, p.Cancel).WithElapsed(p.timer.FormatElapsed)
+	p.stack.Push(newResultFrame(&p.timer, sf))
+	return p.submit(lw)
 }
 
 // Cancel aborts any in-flight terraform operation.

@@ -216,17 +216,13 @@ func TestPlugin_Form(t *testing.T) {
 		}
 	})
 
-	t.Run("completed form submits address and ID, then confirms", func(t *testing.T) {
+	t.Run("completed form stores address and ID, then confirms", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
 		addrReq := p.Activate(Input{})().(sdk.RequestInputMsg)
 		idReq := addrReq.Request.Callback("aws_instance.web")().(sdk.RequestInputMsg)
-		submit := idReq.Request.Callback("i-123")().(importSubmitMsg)
-		if submit.Address != "aws_instance.web" || submit.ID != "i-123" {
-			t.Errorf("submit = %+v", submit)
-		}
-		_, confirmCmd := p.Update(submit)
+		confirmCmd := idReq.Request.Callback("i-123")
 		if confirmCmd == nil {
-			t.Fatal("submit should produce a confirm cmd")
+			t.Fatal("the ID should produce a confirm cmd")
 		}
 		if p.address != "aws_instance.web" || p.id != "i-123" {
 			t.Errorf("submit should store address/id, got %q/%q", p.address, p.id)
@@ -239,8 +235,7 @@ func TestPlugin_Form(t *testing.T) {
 
 	t.Run("declining the confirm returns nil", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
-		_, confirmCmd := p.Update(importSubmitMsg{Address: "a", ID: "b"})
-		req := confirmCmd().(sdk.RequestInputMsg)
+		req := p.Activate(Input{Addr: "a", ID: "b"})().(sdk.RequestInputMsg)
 		if req.Request.Callback("n") != nil {
 			t.Error("declining should return nil")
 		}

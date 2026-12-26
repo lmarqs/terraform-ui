@@ -80,7 +80,7 @@ func TestUpdate_WhenInitSubmitMsg_ShouldPushResultFrame(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
 
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	top := p.stack.Peek()
 	if top == nil {
@@ -94,7 +94,7 @@ func TestUpdate_WhenInitSubmitMsg_ShouldPushResultFrame(t *testing.T) {
 func TestUpdate_WhenInitResultSuccess_ShouldStayOnResultFrame(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	_, cmd := p.Update(InitResultMsg{Err: nil})
 	if cmd == nil {
@@ -127,7 +127,7 @@ func TestUpdate_WhenInitResultSuccess_ShouldStayOnResultFrame(t *testing.T) {
 func TestUpdate_WhenInitResultError_ShouldKeepFormBeneath(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	p.Update(InitResultMsg{Err: errors.New("boom")})
 
@@ -141,7 +141,7 @@ func TestUpdate_WhenInitResultError_ShouldKeepFormBeneath(t *testing.T) {
 func TestUpdate_WhenInitResultError_ShouldStayOnResultFrame(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	p.Update(InitResultMsg{Err: errors.New("backend error")})
 
@@ -164,13 +164,10 @@ func TestUpdate_WhenInitResultError_ShouldStayOnResultFrame(t *testing.T) {
 func TestResultFrame_WhenEnterPressedInError_ShouldReturnToForm(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 	p.Update(InitResultMsg{Err: errors.New("fail")})
 
 	// Enter on error frame should pop back to form
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e', 'n', 't', 'e', 'r'}})
-
-	// Actually send as proper enter key
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
 	top := p.stack.Peek()
@@ -185,7 +182,7 @@ func TestResultFrame_WhenEnterPressedInError_ShouldReturnToForm(t *testing.T) {
 func TestUpdate_WhenTimerTickMsg_ShouldNotPanic(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	_, cmd := p.Update(ui.TimerTickMsg{})
 	_ = cmd
@@ -204,7 +201,7 @@ func TestView_WhenFormActive_ShouldDelegateToStack(t *testing.T) {
 func TestView_GivenLoadingWithNoStreamOutput_ShouldShowProgressMessage(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	view := p.View(80, 24)
 	// Before any output arrives, the stream shows its elapsed header so the user
@@ -220,7 +217,7 @@ func TestView_GivenLoadingWithNoStreamOutput_ShouldShowProgressMessage(t *testin
 func TestView_WhenResultFrameError_ShouldReturnNonEmpty(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 	p.Update(InitResultMsg{Err: errors.New("something failed")})
 
 	view := p.View(80, 24)
@@ -237,7 +234,7 @@ func TestBusy_WhenStatusChanges_ShouldReflectLoadingState(t *testing.T) {
 	}
 
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	if !p.Busy() {
 		t.Error("should be busy during loading")
@@ -257,16 +254,25 @@ func TestPlugin_WhenStack_ShouldReturnNonNil(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenSubmitFromForm_ShouldEmitInitSubmitMsg(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	cmd := p.submitFromForm()
-	if cmd == nil {
-		t.Fatal("submitFromForm() = nil")
+// requireInitRan fails the test unless p was busy at once and cmd runs init one time.
+func requireInitRan(t *testing.T, p *Plugin, svc *sdktest.MockService, cmd tea.Cmd) {
+	t.Helper()
+	if !p.Busy() {
+		t.Error("Busy() = false before the command ran, so another plugin could start terraform")
 	}
-	msg := cmd()
-	if _, ok := msg.(initSubmitMsg); !ok {
-		t.Errorf("cmd() = %T, want initSubmitMsg", msg)
+	executeBatch(cmd)
+	if len(svc.InitCalls) != 1 {
+		t.Errorf("init ran %d times, want 1", len(svc.InitCalls))
 	}
+}
+
+func TestPlugin_WhenRun_ShouldRunInitAndBeBusyAtOnce(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+
+	cmd := p.run()
+
+	requireInitRan(t, p, svc, cmd)
 }
 
 func TestPlugin_WhenEditText_ShouldEmitRequestInputMsg(t *testing.T) {
@@ -304,7 +310,7 @@ func TestPlugin_WhenSubmitWithBackendFalse_ShouldSetBackendPtr(t *testing.T) {
 	p := New(svc).(*Plugin)
 	f := false
 	p.Activate(Input{Backend: &f})
-	_, cmd := p.Update(initSubmitMsg{})
+	cmd := p.run()
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -325,7 +331,7 @@ func TestPlugin_WhenSubmitWithBackendTrue_ShouldLeaveBackendNil(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.backend = true
 	p.Activate(Input{})
-	_, cmd := p.Update(initSubmitMsg{})
+	cmd := p.run()
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -349,7 +355,7 @@ func TestPlugin_WhenSubmitWithTypedOptions_ShouldForwardAll(t *testing.T) {
 	p.get = false
 	p.fromModule = "./template"
 	p.pluginDir = []string{"/plugins"}
-	_, cmd := p.Update(initSubmitMsg{})
+	cmd := p.run()
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -391,7 +397,7 @@ func TestPlugin_WhenSubmitWithDefaults_ShouldSendGetTrue(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Activate(Input{})
-	_, cmd := p.Update(initSubmitMsg{})
+	cmd := p.run()
 	if cmd != nil {
 		for _, msg := range executeBatch(cmd) {
 			p.Update(msg)
@@ -604,7 +610,7 @@ func TestPlugin_WhenSubmitWithUpgrade_ShouldPassUpgradeOption(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Activate(Input{Upgrade: true, Reconfigure: true})
-	_, cmd := p.Update(initSubmitMsg{})
+	cmd := p.run()
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -714,7 +720,8 @@ func TestPlugin_WhenSpaceOnBackendField_ShouldToggle(t *testing.T) {
 }
 
 func TestPlugin_WhenEnterOnCheckbox_ShouldSubmitForm(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
 	p.upgrade = false
 	p.Activate(Input{})
 
@@ -726,9 +733,7 @@ func TestPlugin_WhenEnterOnCheckbox_ShouldSubmitForm(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on a checkbox should submit the form")
 	}
-	if _, ok := cmd().(initSubmitMsg); !ok {
-		t.Errorf("enter should emit initSubmitMsg, got %T", cmd())
-	}
+	requireInitRan(t, p, svc, cmd)
 }
 
 func TestPlugin_WhenSpaceOnTextField_ShouldEmitInputRequest(t *testing.T) {
@@ -783,7 +788,8 @@ func TestPlugin_WhenListFieldCallback_ShouldSplitAndStore(t *testing.T) {
 }
 
 func TestPlugin_WhenEnterOnTextField_ShouldSubmitNotEdit(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
 	p.Activate(Input{})
 
 	// Enter on a text field confirms the form rather than opening the editor.
@@ -794,9 +800,7 @@ func TestPlugin_WhenEnterOnTextField_ShouldSubmitNotEdit(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("enter on text field should submit the form")
 	}
-	if _, ok := cmd().(initSubmitMsg); !ok {
-		t.Errorf("enter should emit initSubmitMsg, got %T", cmd())
-	}
+	requireInitRan(t, p, svc, cmd)
 }
 
 func TestResultFrame_WhenTimerTickMsg_ShouldReturnTickCmd(t *testing.T) {
@@ -851,7 +855,7 @@ func TestResultFrame_WhenNonEnterKeyInError_ShouldReturnSelf(t *testing.T) {
 func TestPlugin_WhenUpdateWithUnhandledMsgAndStackHasFrame_ShouldReturnNil(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 
 	type customMsg struct{}
 	_, cmd := p.Update(customMsg{})
@@ -867,10 +871,7 @@ func TestActivate_WhenUpgradeInput_ShouldAutoSubmitWithUpgrade(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("Activate with Upgrade should return auto-submit cmd")
 	}
-	msg := cmd()
-	if _, ok := msg.(initSubmitMsg); !ok {
-		t.Errorf("cmd() = %T, want initSubmitMsg", msg)
-	}
+	requireInitRan(t, p, svc, cmd)
 	if !p.upgrade {
 		t.Error("upgrade should be true")
 	}
@@ -917,7 +918,7 @@ func TestActivate_WhenBackendConfig_ShouldPassToService(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Activate(Input{BackendConfig: []string{"path/to/config.hcl", "key=value"}})
 
-	_, cmd := p.Update(initSubmitMsg{})
+	cmd := p.run()
 	if cmd != nil {
 		msgs := executeBatch(cmd)
 		for _, msg := range msgs {
@@ -967,7 +968,7 @@ func TestActivate_WhenEmptyInput_ShouldShowFormWithoutAutoSubmit(t *testing.T) {
 func TestUpdate_WhenStreamLineMsgWithResultFrame_ShouldRouteToTopFrame(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
-	p.Update(initSubmitMsg{})
+	p.run()
 	// result frame is now on top of stack
 
 	_, cmd := p.Update(sdkframes.StreamLineMsg{Line: "output"})
