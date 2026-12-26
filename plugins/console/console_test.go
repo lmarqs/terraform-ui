@@ -194,13 +194,33 @@ func TestUpdate_WhenEscPressed_ShouldEmitDeactivateMsg(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenEscDuringEvaluating_ShouldReturnNil(t *testing.T) {
+func TestUpdate_WhenEscDuringEvaluating_ShouldEmitDeactivateMsg(t *testing.T) {
 	p := newTestPlugin()
 	p.status = StatusEvaluating
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if cmd != nil {
-		t.Error("esc during evaluating: cmd != nil, want nil")
+	if cmd == nil {
+		t.Fatal("esc during evaluating: cmd = nil, want DeactivateMsg cmd")
+	}
+	if msg := cmd(); msg != (sdk.DeactivateMsg{}) {
+		t.Errorf("esc cmd returned %T, want DeactivateMsg", msg)
+	}
+}
+
+func TestHandleContextChanged_WhenEvaluating_ShouldDropTheResultAndAcceptInput(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.input = "1"
+	_, evaluation := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}})
+	p.Update(evaluation())
+
+	if p.HistoryLen() != 0 {
+		t.Errorf("history has %d entries, want none from the previous context", p.HistoryLen())
+	}
+	if p.Status() != sdk.StatusDone {
+		t.Errorf("status = %v, want sdk.StatusDone", p.Status())
 	}
 }
 

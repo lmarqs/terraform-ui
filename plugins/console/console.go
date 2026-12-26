@@ -23,6 +23,8 @@ type ReplResultMsg struct {
 	Expr   string
 	Output string
 	Err    error
+
+	evaluation int
 }
 
 // Plugin implements the terraform console REPL feature.
@@ -37,6 +39,7 @@ type Plugin struct {
 	pastInputs []string // previous expressions for up/down recall
 	savedInput string   // saved current input when browsing history
 	cancelFn   context.CancelFunc
+	evaluation int // the evaluation whose result is awaited; Cancel moves past it
 }
 
 // New creates a new REPL plugin.
@@ -91,6 +94,10 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
+	p.Cancel()
+	if p.status == StatusEvaluating {
+		p.status = sdk.StatusDone
+	}
 	p.reset()
 	return nil
 }
@@ -116,6 +123,9 @@ func (p *Plugin) Activate() tea.Cmd {
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ReplResultMsg:
+		if msg.evaluation != p.evaluation {
+			return p, nil
+		}
 		p.status = sdk.StatusDone
 		entry := replEntry{Expr: msg.Expr}
 		if msg.Err != nil {
@@ -138,9 +148,6 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		if p.status == StatusEvaluating {
-			return nil
-		}
 		return func() tea.Msg { return sdk.DeactivateMsg{} }
 
 	case "q":
@@ -214,11 +221,13 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation and disowns its result,
+// which can still arrive after the user left and reopened Console.
 func (p *Plugin) Cancel() {
 	if p.cancelFn != nil {
 		p.cancelFn()
 		p.cancelFn = nil
+		p.evaluation++
 	}
 }
 
@@ -229,10 +238,10 @@ func (p *Plugin) evaluate(expr string) tea.Cmd {
 	p.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn = cancel
-	svc := p.Svc
+	svc, evaluation := p.Svc, p.evaluation
 	return func() tea.Msg {
 		out, err := svc.Console(ctx, expr)
-		return ReplResultMsg{Expr: expr, Output: out, Err: err}
+		return ReplResultMsg{Expr: expr, Output: out, Err: err, evaluation: evaluation}
 	}
 }
 
