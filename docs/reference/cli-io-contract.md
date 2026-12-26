@@ -203,10 +203,11 @@ the interrupt; that can leave the state lock behind. tfui then runs plugin clean
 SIGTERM or 129 for SIGHUP, whatever the plugin would have returned. It writes nothing to stdout after a signal. A
 second signal, or any signal while tfui waits, ends tfui at once: it kills a running Console evaluation, writes a note
 to stderr, runs plugin cleanup, and exits with the code of that signal. A SIGHUP never forces the exit, because
-closing one terminal sends several. The note is `terraform was stopped without finishing`, or, for another command on
-a system other than Linux, `tfui stopped without waiting for terraform, which may still be running`. A signal after
-terraform has finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run, with the code
-of that signal and without the note. tfui keeps the signals until the process exits, so one that arrives after the run
+closing one terminal sends several, and after another signal, or a quit that cut terraform off, it leaves the exit
+code as it is. The note is `terraform was stopped without finishing`, or, for another command on a system other than
+Linux, `tfui stopped without waiting for terraform, which may still be running`. A signal after terraform has
+finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run, with the code of that
+signal and without the note. tfui keeps the signals until the process exits, so one that arrives after the run
 returned, even a SIGINT the parent process had set to ignore, still sets the exit code. A SIGHUP that the parent
 process had set to ignore, as `nohup` does, stays ignored. On a system where terraform does not run in its own process
 group (anything but Linux), terraform already receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or

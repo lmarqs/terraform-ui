@@ -77,7 +77,7 @@ func newInterruptGuard(runs terraformRuns, signals <-chan os.Signal, ownProcessG
 // reached it.
 // A later signal, or any signal while Finish runs, forces the exit, unless it
 // is a SIGHUP: closing one terminal sends several, and terraform must still get
-// to stop.
+// to stop. A SIGHUP after another signal never changes the exit code.
 // A signal after Finish returned, when terraform has finished, exits after
 // plugin cleanup without the forced-exit note. Watch closes done when it
 // stops reading.
@@ -103,7 +103,7 @@ func (g *interruptGuard) Watch(endRun func()) {
 					// The TUI takes the quit only after an open editor ends, and
 					// meanwhile the watcher must drop that editor's Ctrl+C.
 					go endRun()
-				case hangupWhileTerraformMayRun:
+				case ignoredHangup:
 				case signalWhileTerraformMayRun:
 					g.forceExit(sig)
 					return
@@ -120,7 +120,7 @@ type signalState int
 
 const (
 	firstSignal signalState = iota
-	hangupWhileTerraformMayRun
+	ignoredHangup
 	signalWhileTerraformMayRun
 	signalAfterTerraform
 )
@@ -129,13 +129,13 @@ func (g *interruptGuard) record(sig os.Signal) signalState {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	switch {
+	case g.received != nil && sig == syscall.SIGHUP:
+		return ignoredHangup
 	case g.finished:
 		return signalAfterTerraform
-	case (g.received != nil || g.finishing) && sig == syscall.SIGHUP:
-		if g.received == nil {
-			g.received = sig
-		}
-		return hangupWhileTerraformMayRun
+	case g.finishing && sig == syscall.SIGHUP:
+		g.received = sig
+		return ignoredHangup
 	case g.received != nil || g.finishing:
 		return signalWhileTerraformMayRun
 	}
@@ -181,13 +181,21 @@ func (g *interruptGuard) stop() {
 	}
 }
 
-// Late returns a signal that arrived after stop ended the watcher, or nil.
+// Late returns a signal that arrived after stop ended the watcher, or nil. It
+// skips a SIGHUP when an earlier signal chose the exit code.
 func (g *interruptGuard) Late() os.Signal {
-	select {
-	case sig := <-g.signals:
-		return sig
-	default:
-		return nil
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for {
+		select {
+		case sig := <-g.signals:
+			if sig == syscall.SIGHUP && g.received != nil {
+				continue
+			}
+			return sig
+		default:
+			return nil
+		}
 	}
 }
 
@@ -214,8 +222,12 @@ func (g *interruptGuard) Finish() (sig os.Signal, cutShort bool) {
 	g.mu.Lock()
 	g.finished = true
 	received = g.received // a hangup while tfui waited
+	cutShort = received == nil && running
+	if cutShort {
+		g.received = os.Interrupt // the run exits as for SIGINT, and a hangup must not change that
+	}
 	g.mu.Unlock()
-	return received, received == nil && running
+	return received, cutShort
 }
 
 // interruptExitCode maps SIGHUP to 129, SIGINT to 130 and SIGTERM to 143.

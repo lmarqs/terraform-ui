@@ -555,6 +555,49 @@ func TestInterruptGuard_SignalAfterFinish_ShouldShutdownThenExitWithoutNote(t *t
 	}
 }
 
+// The first signal, or the quit that cut terraform off, has chosen the exit code by then.
+func TestInterruptGuard_HangupAfterTheExitCodeWasChosen_ShouldKeepIt(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		first   os.Signal
+		running bool // without a signal, a quit cuts terraform off
+	}{
+		{"after a SIGINT", syscall.SIGINT, false},
+		{"after a SIGTERM", syscall.SIGTERM, false},
+		{"after a hangup", syscall.SIGHUP, false},
+		{"after a quit that cut terraform off", nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newInterruptHarness(t, true, tt.running, false)
+			if tt.first != nil {
+				h.firstSignal(t, tt.first)
+			}
+			sig, cutShort := h.guard.Finish()
+			if sig != tt.first || cutShort != tt.running {
+				t.Fatalf("Finish() = (%v, %v), want (%v, %v)", sig, cutShort, tt.first, tt.running)
+			}
+
+			h.signals <- syscall.SIGHUP
+
+			select {
+			case code := <-h.exitCalls:
+				t.Fatalf("the watcher exited with %d", code)
+			case <-time.After(50 * time.Millisecond):
+			}
+			h.guard.stop()
+			h.signals <- syscall.SIGHUP
+			if sig := h.guard.Late(); sig != nil {
+				t.Errorf("Late() = %v after a hangup, want nil", sig)
+			}
+			h.signals <- syscall.SIGHUP
+			h.signals <- syscall.SIGTERM
+			if sig := h.guard.Late(); sig != syscall.SIGTERM {
+				t.Errorf("Late() = %v, want the SIGTERM behind the hangup", sig)
+			}
+		})
+	}
+}
+
 func TestInterruptGuard_SignalDuringShutdown_ShouldExitAfterShutdownWithoutRunningItAgain(t *testing.T) {
 	h := newInterruptHarness(t, true, false, false)
 	h.shutdownBlock = make(chan struct{})
@@ -665,6 +708,7 @@ func TestInterruptGuard_SignalAfterStop_ShouldBeReportedLateWithoutClosingTheCha
 		{"SIGINT after a watched run", syscall.SIGINT, true},
 		{"SIGTERM after a watched run", syscall.SIGTERM, true},
 		{"SIGINT after an unwatched run", syscall.SIGINT, false},
+		{"SIGHUP after a watched run", syscall.SIGHUP, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -701,6 +745,7 @@ func TestSession_ExitCode_WhenASignalArrivesAfterTheRunReturned_ShouldBeTheSigna
 		{"SIGINT over success", syscall.SIGINT, 0, 130},
 		{"SIGINT over a failed run", syscall.SIGINT, 1, 130},
 		{"SIGTERM over success", syscall.SIGTERM, 0, 143},
+		{"SIGHUP over success", syscall.SIGHUP, 0, 129},
 		{"no signal keeps the run's code", nil, 3, 3},
 	}
 	for _, tt := range tests {

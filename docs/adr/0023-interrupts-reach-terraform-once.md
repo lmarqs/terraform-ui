@@ -69,9 +69,10 @@ The full analysis, with the measurements, requirements and every option weighed,
   SIGINT alike, and left its state lock file behind. There the interrupt from tfui comes too late to help and does no
   harm; only a process group of its own, as on Linux, lets terraform stop gracefully when the terminal closes. Three
   things set it apart from SIGTERM. Closing one terminal sends more than one, from the shell and from the kernel, and
-  the dead terminal can end the TUI before the first is read, so a SIGHUP that arrives while terraform stops changes
-  nothing; SIGINT and SIGTERM still force the exit. tfui obeys it while an editor holds the terminal, since that
-  terminal is gone. And tfui leaves it ignored when it was started so, as `nohup` does.
+  the dead terminal can end the TUI before the first is read, so a SIGHUP that arrives while terraform stops, or after
+  another signal or a cut-off quit chose the exit code, changes nothing; SIGINT and SIGTERM still force the exit. tfui
+  obeys it while an editor holds the terminal, since that terminal is gone. And tfui leaves it ignored when it was
+  started so, as `nohup` does.
 - 130, 143 and 129 are the POSIX shell's codes for a process ended by SIGINT, SIGTERM and SIGHUP. They join the
   exit codes in the CLI I/O contract and stay distinct from terraform's failure code 1, so a script can tell a cancelled
   run from a failed one.
