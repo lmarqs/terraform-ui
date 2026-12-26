@@ -1,3 +1,32 @@
+# [1.37.0](https://github.com/lmarqs/terraform-ui/compare/v1.36.4...v1.37.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** quote the plan command that a rejected -target suggests ([4468b8e](https://github.com/lmarqs/terraform-ui/commit/4468b8e86718adf860cb64613fc98477c42a553b))
+* fit a batch confirmation to the real terminal size ([5fbb303](https://github.com/lmarqs/terraform-ui/commit/5fbb3037ab30395ac2245643354da549cab3e96e))
+* name every resource of a batch that fits the screen ([238dfd1](https://github.com/lmarqs/terraform-ui/commit/238dfd1e80836081101fe22e0ebc63b1eca57438))
+* offer no batch while the list is off the screen ([a3870aa](https://github.com/lmarqs/terraform-ui/commit/a3870aafc518b15bb0313ca261ea34e707aa0b4a))
+* **plan:** label a plan as targeted only when its targets made it ([19bcd2e](https://github.com/lmarqs/terraform-ui/commit/19bcd2ed3604a1c69b951fca8b297dba45e3e3b9))
+* **sdk:** report a batch that failed midway and mark its plan stale ([043ab23](https://github.com/lmarqs/terraform-ui/commit/043ab23c8f4f92d11a9cc32b3a83e9bd0fd8bd28))
+* **state:** act on exactly the instances a pin without its key selects ([8909048](https://github.com/lmarqs/terraform-ui/commit/89090484d2aae01b9288ebe11392d01027983d58))
+* **state:** keep batch confirmations on an 80x24 screen ([66b55a2](https://github.com/lmarqs/terraform-ui/commit/66b55a20cb53f5b5974d6791f587c525e18cfb4b))
+* **state:** mark the plan stale after a delete ([0ed6fdc](https://github.com/lmarqs/terraform-ui/commit/0ed6fdccd3946bbbac02557b1e0a89f86d29f170))
+* **state:** refuse a batch when the prompt would cut an unlisted pin ([a30ce08](https://github.com/lmarqs/terraform-ui/commit/a30ce0856c378bdb870d8b0a36a94e29d1f580ce))
+* **state:** show every operand of a batch before asking to confirm it ([2736cd6](https://github.com/lmarqs/terraform-ui/commit/2736cd6cfb13fb3a5f30b6021a531defaaa65097))
+* **taint:** name every address of a standalone taint or untaint ([99bde4a](https://github.com/lmarqs/terraform-ui/commit/99bde4a3aceb2d9c5f4cfb88efe69bf82daf6ad2))
+* **ui:** keep a resource pin while a plan changes its instances ([d3848f2](https://github.com/lmarqs/terraform-ui/commit/d3848f223d22d069c59dba86a1fa2252eb76c21c))
+
+
+### Features
+
+* **cli:** start the TUI with root -target addresses pinned ([71e3d28](https://github.com/lmarqs/terraform-ui/commit/71e3d2898750beec3aece0b99c0e21dfdfd0fbce))
+
+
+### Performance Improvements
+
+* **ui:** look pins up in one set when a plan prunes them ([7183b16](https://github.com/lmarqs/terraform-ui/commit/7183b16603bed61a7a49da951b971d14643e1c43))
+
 ## [1.36.4](https://github.com/lmarqs/terraform-ui/compare/v1.36.3...v1.36.4) (2026-12-26)
 
 
