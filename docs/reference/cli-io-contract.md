@@ -69,7 +69,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui validate -json` | Diagnostics JSON | TUI (alt-screen) | 0/1 |
 | `tfui output` | key=value pairs | TUI (alt-screen) | 0/1 |
 | `tfui output -json` | Outputs JSON | TUI (alt-screen) | 0/1 |
-| `tfui init` | "Initialized successfully." | TUI (alt-screen) | 0/1 |
+| `tfui init` | "Initialized successfully.", only after an init that succeeded | TUI (alt-screen) | 0/1 |
 | `tfui version` | Version text | TUI (alt-screen) | 0 |
 | `tfui version -json` | Version JSON | TUI (alt-screen) | 0 |
 | `tfui risk` | Risk text report | TUI (alt-screen); after it, the threshold-met line (threshold from `-risk-threshold` or `tfui.hcl`) or the failure diagnostic | 0/1/3 |
@@ -226,9 +226,10 @@ Quitting the TUI while terraform runs interrupts terraform the same way and writ
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui
 treats it as SIGINT: no stdout, the plugin's stderr, exit 130. The same holds when a quit drops
 the result a plugin verb waited for, even if terraform finished while the TUI closed. A quit after tfui took the result
-keeps the run's own output and exit code, and a quit that leaves or declines a confirmation cuts nothing short. While an
-editor opened from the TUI holds the terminal, tfui ignores SIGINT and SIGTERM, so a Ctrl+C there is the editor's; after
-a SIGHUP, the run ends once the editor has. A macro run starts no terraform process and never waits: the first signal
+keeps the run's own output and exit code, and a quit that leaves or declines a confirmation cuts nothing short. Leaving
+`init`'s form without running init exits 0 and writes nothing. While an editor opened from the TUI holds the terminal,
+tfui ignores SIGINT and SIGTERM, so a Ctrl+C there is the editor's; after a SIGHUP, the run ends once the editor has. A
+macro run starts no terraform process and never waits: the first signal
 stops its tape before the next command, or inside a `sleep` or `wait`.
 
 ## Plan tree view

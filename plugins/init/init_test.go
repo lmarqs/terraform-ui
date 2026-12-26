@@ -425,61 +425,73 @@ func TestDisplay_WhenSet_ShouldReturnValue(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenOutput_ShouldReturnSuccessMessage(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Output() error = %v", err)
-	}
-	if string(data) != "Initialized successfully.\n" {
-		t.Errorf("Output() = %q, want %q", string(data), "Initialized successfully.\n")
-	}
-}
+func TestOutputPort_GivenInitRuns_ShouldReportTheLastFinishedOne(t *testing.T) {
+	const success, failure = "Initialized successfully.\n", "backend init failed\n"
+	boom := errors.New("backend init failed")
+	start := func(p *Plugin) tea.Cmd { return p.Activate(Input{Upgrade: true}) }
+	press := func(p *Plugin, key tea.KeyType) tea.Cmd { return p.Stack().Update(tea.KeyMsg{Type: key}) }
+	for _, tc := range []struct {
+		name       string
+		results    []error // of the runs, in order
+		drive      func(p *Plugin, finish func(tea.Cmd))
+		wantStdout string
+		wantStderr string
+	}{
+		{name: "no run", drive: func(p *Plugin, _ func(tea.Cmd)) { p.Activate(Input{}) }},
+		{name: "a run that has not finished", drive: func(p *Plugin, _ func(tea.Cmd)) { start(p) }},
+		{name: "succeeded", results: []error{nil}, wantStdout: success,
+			drive: func(p *Plugin, finish func(tea.Cmd)) { finish(start(p)) }},
+		{name: "failed", results: []error{boom}, wantStderr: failure,
+			drive: func(p *Plugin, finish func(tea.Cmd)) { finish(start(p)) }},
+		{name: "failed, then q back to the form", results: []error{boom}, wantStderr: failure,
+			drive: func(p *Plugin, finish func(tea.Cmd)) {
+				finish(start(p))
+				p.Stack().Clear() // the App's q
+			}},
+		{name: "failed, then esc back to the form", results: []error{boom}, wantStderr: failure,
+			drive: func(p *Plugin, finish func(tea.Cmd)) {
+				finish(start(p))
+				press(p, tea.KeyEsc)
+			}},
+		{name: "failed, then succeeded from the form", results: []error{boom, nil}, wantStdout: success,
+			drive: func(p *Plugin, finish func(tea.Cmd)) {
+				finish(start(p))
+				press(p, tea.KeyEsc)
+				finish(press(p, tea.KeyEnter))
+			}},
+		{name: "succeeded, then failed and back to the form", results: []error{nil, boom}, wantStderr: failure,
+			drive: func(p *Plugin, finish func(tea.Cmd)) {
+				finish(start(p))
+				finish(start(p))
+				press(p, tea.KeyEsc)
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			svc.InitFn = func(context.Context, sdk.InitOptions) error { return tc.results[len(svc.InitCalls)-1] }
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
 
-func TestPlugin_WhenInitFailed_ShouldNotClaimSuccessOnStdout(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.stack.Push(&resultFrame{status: sdk.StatusError, errMsg: "backend init failed"})
+			// The batch's first command is init; the others wait for a tick and the output.
+			tc.drive(p, func(run tea.Cmd) { p.Update(run().(tea.BatchMsg)[0]()) })
 
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Stdout() error = %v", err)
-	}
-	if len(data) != 0 {
-		t.Errorf("Stdout() on failure = %q, want empty (must not claim success)", data)
-	}
-}
-
-func TestPlugin_WhenInitFailed_ShouldEmitErrorToStderr(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.stack.Push(&resultFrame{status: sdk.StatusError, errMsg: "backend init failed"})
-
-	if got := string(p.Stderr()); got != "backend init failed\n" {
-		t.Errorf("Stderr() = %q, want %q", got, "backend init failed\n")
-	}
-}
-
-func TestPlugin_WhenInitFailed_ShouldExitNonZero(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.stack.Push(&resultFrame{status: sdk.StatusError, errMsg: "backend init failed"})
-
-	if got := p.ExitCode(); got != 1 {
-		t.Errorf("ExitCode() on failure = %d, want 1", got)
-	}
-}
-
-func TestPlugin_WhenInitSucceeded_ShouldExitZeroWithNoStderr(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.stack.Push(&resultFrame{status: sdk.StatusDone})
-
-	if got := p.ExitCode(); got != 0 {
-		t.Errorf("ExitCode() on success = %d, want 0", got)
-	}
-	if got := p.Stderr(); got != nil {
-		t.Errorf("Stderr() on success = %q, want nil", got)
-	}
-	data, _ := p.Stdout()
-	if string(data) != "Initialized successfully.\n" {
-		t.Errorf("Stdout() on success = %q, want success message", data)
+			if len(svc.InitCalls) != len(tc.results) {
+				t.Fatalf("setup: init ran %d times, want %d", len(svc.InitCalls), len(tc.results))
+			}
+			if stdout, err := p.Stdout(); err != nil || string(stdout) != tc.wantStdout {
+				t.Errorf("Stdout() = %q, %v; want %q", stdout, err, tc.wantStdout)
+			}
+			if stderr := p.Stderr(); string(stderr) != tc.wantStderr || tc.wantStderr == "" && stderr != nil {
+				t.Errorf("Stderr() = %q, want %q", stderr, tc.wantStderr)
+			}
+			wantCode := 0
+			if tc.wantStderr != "" {
+				wantCode = 1
+			}
+			if code := p.ExitCode(); code != wantCode {
+				t.Errorf("ExitCode() = %d, want %d", code, wantCode)
+			}
+		})
 	}
 }
 

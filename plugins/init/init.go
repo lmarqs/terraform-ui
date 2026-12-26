@@ -39,6 +39,10 @@ type Plugin struct {
 
 	running context.Context // the init whose result the plugin awaits, or nil
 	result  *resultFrame    // shows the latest init, also after `q` closed it
+
+	// The last finished run, which the output port reports whatever is on screen.
+	finished bool
+	failure  error
 }
 
 // New creates a new init plugin.
@@ -120,6 +124,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return p, nil
 		}
 		p.running = nil
+		p.finished, p.failure = true, msg.Err
 		if p.result == nil {
 			return p, nil
 		}
@@ -302,19 +307,10 @@ func checkbox(v bool) string {
 	return "[ ]"
 }
 
-// outcome reports the terminal init status and error message from the top
-// result frame. Before init has run (no result frame), it reports StatusIdle.
-func (p *Plugin) outcome() (sdk.Status, string) {
-	if rf, ok := p.stack.Peek().(*resultFrame); ok {
-		return rf.status, rf.errMsg
-	}
-	return sdk.StatusIdle, ""
-}
-
-// Stdout produces stdout content for standalone/CI mode. A failed init must
-// not claim success — the error is surfaced via Stderr and ExitCode instead.
+// Stdout produces stdout content for standalone/CI mode. Only an init that ran
+// and succeeded claims success.
 func (p *Plugin) Stdout() ([]byte, error) {
-	if status, _ := p.outcome(); status == sdk.StatusError {
+	if !p.finished || p.failure != nil {
 		return nil, nil
 	}
 	return []byte("Initialized successfully.\n"), nil
@@ -323,15 +319,15 @@ func (p *Plugin) Stdout() ([]byte, error) {
 // Stderr surfaces the terraform init failure on the error channel so a headless
 // `tfui init -ci` does not exit non-zero silently.
 func (p *Plugin) Stderr() []byte {
-	if status, errMsg := p.outcome(); status == sdk.StatusError && errMsg != "" {
-		return []byte(errMsg + "\n")
+	if p.failure == nil {
+		return nil
 	}
-	return nil
+	return []byte(p.failure.Error() + "\n")
 }
 
 // ExitCode returns 1 when init failed so CI pipelines see a non-zero status.
 func (p *Plugin) ExitCode() int {
-	if status, _ := p.outcome(); status == sdk.StatusError {
+	if p.failure != nil {
 		return 1
 	}
 	return 0
