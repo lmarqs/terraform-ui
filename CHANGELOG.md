@@ -1,3 +1,20 @@
+# [1.38.0](https://github.com/lmarqs/terraform-ui/compare/v1.37.2...v1.38.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** exit 2 from tfui plan for forget, move, import and output changes ([cc7a9c1](https://github.com/lmarqs/terraform-ui/commit/cc7a9c19f9576b3e9ffbdf6adaadb9d1e1cebab1))
+* **plan:** keep an import ID on one row ([eab484b](https://github.com/lmarqs/terraform-ui/commit/eab484bffe0b20c48da49a21ccd7da49f2e7eaad))
+* **plan:** keep the risk badge on rows with a note, and resource actions off outputs ([cdc2d2f](https://github.com/lmarqs/terraform-ui/commit/cdc2d2f1e5cb4e9c17d75256b4d4a2a46c95754d))
+* **plan:** keep the summary, the action bar and the outputs on screen ([6ef995e](https://github.com/lmarqs/terraform-ui/commit/6ef995edcda787e15e353184759be950750599d7))
+* **plan:** show forget, move, import and output changes before apply ([1c72e4b](https://github.com/lmarqs/terraform-ui/commit/1c72e4b9e3cc10ac9ebed63fd380557df5f06b32))
+* **plan:** use markers the filter accepts for move and import ([4e2bdfd](https://github.com/lmarqs/terraform-ui/commit/4e2bdfd79c67b0882954dae2bf0c3fa4b53fc390))
+
+
+### Features
+
+* **plan:** read forget, move, import and output changes from the plan ([143bdb9](https://github.com/lmarqs/terraform-ui/commit/143bdb9d5c546f6c716a56d616a3df0e2365d671))
+
 ## [1.37.2](https://github.com/lmarqs/terraform-ui/compare/v1.37.1...v1.37.2) (2026-12-26)
 
 
