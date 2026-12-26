@@ -80,6 +80,9 @@ type App struct {
 	// prunedScope is set while the reviewed plan ran with pins the App has since
 	// unpinned, so its scope is still to be cleared.
 	prunedScope bool
+	// startupPins are the root -target pins that the pending startup member pick
+	// carries into its Context, nil once no such pick is pending.
+	startupPins sdk.Pins
 
 	header        components.Header
 	contentBorder components.ContentBorder
@@ -134,6 +137,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		rootCfg:       rootCfg,
 		childCfg:      childCfg,
 		standalone:    sc,
+		startupPins:   startupPinsFrom(cfg.Pins),
 		header:        header,
 		contentBorder: components.NewContentBorder(),
 		commandBar:    components.NewCommandBar(),
@@ -251,12 +255,14 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.cfg.BaseDir != "" {
 				a.activeChdir = sdk.Chdir(a.cfg.BaseDir)
 			}
+			a.startupPins = nil
 			return a, nil
 		}
 		// On startup, activate the chdir plugin directly for member selection
 		if p, ok := a.registry.ByID("chdir"); ok {
 			return a, a.navigateTo(p)
 		}
+		a.startupPins = nil
 		return a, nil
 
 	case sdk.PinToggleRequestMsg:
@@ -302,7 +308,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.childCfg = childCfg
 		}
 		a.header = a.header.WithChdir(chdir.String()).WithWorkspace(workspace.String()).WithLockInfo(nil).WithStale(false)
-		ctxCmd := a.replaceContext(a.rebuildContext(chdir, absChdir, workspace), sdk.ContextSwitched)
+		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
+		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
 		return a, a.popIfPushed(a.bus.Dispatch(ctxCmd()))
 
 	case sdk.PlanCompletedEvent:
@@ -386,8 +393,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, tea.Quit
 			}
 			if len(a.navStack) > 0 {
-				a.navigateBack()
-				return a, a.activate(a.activePlugin)
+				ended := a.navigateBack()
+				return a, tea.Batch(ended, a.activate(a.activePlugin))
 			}
 			// Standalone mode: quit when root plugin deactivates
 			if a.standalone != nil {
@@ -692,8 +699,8 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				cmd := stackable.Stack().Update(msg)
 				if stackable.Stack().IsEmpty() {
 					if len(a.navStack) > 0 {
-						a.navigateBack()
-						return a, tea.Batch(cmd, a.activate(a.activePlugin))
+						ended := a.navigateBack()
+						return a, tea.Batch(cmd, ended, a.activate(a.activePlugin))
 					}
 					return a, tea.Batch(cmd, a.goHome(a.activePlugin.ID()))
 				}
@@ -738,6 +745,8 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if !a.requireIdle("navigate:" + p.ID()) {
 		return nil
 	}
+	// The pins end before p activates, so Plan cannot plan with them.
+	ended := a.endStartupPick()
 	nav := a.registry.NavBehaviorFor(p.ID())
 	from := "home"
 	if a.activePlugin != nil {
@@ -753,10 +762,11 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	a.activePlugin = p
 	logging.Logger().Debug("plugin.activate", "id", p.ID())
 	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
-	return a.activate(p)
+	return tea.Batch(ended, a.activate(p))
 }
 
-func (a *App) navigateBack() {
+func (a *App) navigateBack() tea.Cmd {
+	ended := a.endStartupPick()
 	from := ""
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()
@@ -764,7 +774,7 @@ func (a *App) navigateBack() {
 	if len(a.navStack) == 0 {
 		a.activePlugin = nil
 		logging.Logger().Debug("view.transition", "from", from, "to", "home")
-		return
+		return ended
 	}
 	prev := a.navStack[len(a.navStack)-1]
 	a.navStack = a.navStack[:len(a.navStack)-1]
@@ -774,6 +784,17 @@ func (a *App) navigateBack() {
 		to = prev.ID()
 	}
 	logging.Logger().Debug("view.transition", "from", from, "to", to)
+	return ended
+}
+
+// endStartupPick clears the startup pins when the user leaves the chdir picker
+// without picking a member: a pick replaces the Context, and with it startupPins,
+// before the picker pops.
+func (a *App) endStartupPick() tea.Cmd {
+	if a.startupPins == nil || a.activePlugin == nil || a.activePlugin.ID() != "chdir" {
+		return nil
+	}
+	return a.clearPins()
 }
 
 // goHome resets navigation to the app root and clears the pins: leaving the
@@ -816,7 +837,8 @@ func (a *App) clearPins() tea.Cmd {
 // lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
-// selection (Pins defaults to nil).
+// selection (Pins defaults to nil). The caller adds startupPins for the startup
+// member pick.
 func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Workspace) *sdk.Context {
 	scopedSvc := a.svc
 	if absChdir != "" {
@@ -866,7 +888,16 @@ func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 		Workspace:  workspace,
 		Service:    a.svc,
 		ExtraArgs:  a.cfg.ExtraArgs,
+		Pins:       a.startupPins.Clone(),
 	})
+}
+
+// startupPinsFrom pins each -target address once, in the order given.
+func startupPinsFrom(targets []string) sdk.Pins {
+	if len(targets) == 0 {
+		return nil
+	}
+	return sdk.Pins(nil).Toggle(targets...)
 }
 
 // startupDir is the directory the session starts in: the --chdir member, else
@@ -955,6 +986,7 @@ func (a *App) planCurrent(id sdk.AssessmentID) bool {
 func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) tea.Cmd {
 	prev := a.holder.current
 	a.holder.current = next
+	a.startupPins = nil
 	// A plan's own unpin must leave that plan current: its assessment still
 	// lands and its deferred apply still starts.
 	if reason != sdk.ContextPinsPruned {
@@ -1000,8 +1032,8 @@ func contextTargetCount(c *sdk.Context) int {
 func (a *App) popIfPushed(busCmd tea.Cmd) tea.Cmd {
 	if a.activePlugin != nil && a.registry.NavBehaviorFor(a.activePlugin.ID()) == plugin.NavPush {
 		if len(a.navStack) > 0 {
-			a.navigateBack()
-			return tea.Batch(busCmd, a.activate(a.activePlugin))
+			ended := a.navigateBack()
+			return tea.Batch(busCmd, ended, a.activate(a.activePlugin))
 		}
 		a.activePlugin = nil
 	}
