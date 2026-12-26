@@ -2832,7 +2832,7 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 	}
 }
 
-func TestPlugin_GivenForgetMoveAndImport_ShouldReportAsWithoutThem(t *testing.T) {
+func TestPlugin_GivenForgetMoveAndImport_ShouldPrintAsWithoutThem(t *testing.T) {
 	effects := []sdk.PlanChange{
 		{Resource: sdk.Resource{Address: "gone"}, Action: sdk.ActionForget},
 		{Resource: sdk.Resource{Address: "moved"}, Action: sdk.ActionMove},
@@ -2847,6 +2847,7 @@ func TestPlugin_GivenForgetMoveAndImport_ShouldReportAsWithoutThem(t *testing.T)
 		{
 			name:   "only effects",
 			stdout: "\nPlan: 0 to add, 0 to change, 0 to destroy.\n",
+			code:   2,
 		},
 		{
 			name:    "beside a create",
@@ -2874,6 +2875,54 @@ func TestPlugin_GivenForgetMoveAndImport_ShouldReportAsWithoutThem(t *testing.T)
 			}
 			if code := p.ExitCode(); code != tt.code {
 				t.Errorf("ExitCode() = %d, want %d", code, tt.code)
+			}
+		})
+	}
+}
+
+func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
+	resource := func(action sdk.Action) *sdk.PlanSummary {
+		return &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: action}}}
+	}
+	tests := []struct {
+		name    string
+		summary *sdk.PlanSummary
+		json    string
+	}{
+		{
+			name:    "forget",
+			summary: resource(sdk.ActionForget),
+			json:    `{"resource_changes":[{"address":"a","change":{"actions":["forget"]}}]}`,
+		},
+		{
+			name:    "move",
+			summary: resource(sdk.ActionMove),
+			json:    `{"resource_changes":[{"address":"a","previous_address":"b","change":{"actions":["no-op"]}}]}`,
+		},
+		{
+			name:    "import",
+			summary: resource(sdk.ActionImport),
+			json:    `{"resource_changes":[{"address":"a","change":{"actions":["no-op"],"importing":{"id":"abc-123"}}}]}`,
+		},
+		{
+			name:    "output change",
+			summary: &sdk.PlanSummary{Outputs: []sdk.OutputChange{{Name: "url", Action: sdk.ActionUpdate}}},
+			json:    `{"output_changes":{"url":{"actions":["update"]}}}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text := New(&sdktest.MockService{}).(*Plugin)
+			text.summary = tt.summary
+			if code := text.ExitCode(); code != 2 {
+				t.Errorf("ExitCode() = %d, want 2", code)
+			}
+
+			doc := newTestPlugin(&sdktest.MockService{})
+			doc.Activate(Input{JSON: true})
+			doc.Update(planJSONMsg{Data: []byte(tt.json)})
+			if code := doc.ExitCode(); code != 2 {
+				t.Errorf("-json ExitCode() = %d, want 2", code)
 			}
 		})
 	}

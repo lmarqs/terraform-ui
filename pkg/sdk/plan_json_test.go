@@ -59,9 +59,39 @@ func TestPlanJSONChangeCount_GivenPlanDocument_ShouldCountRealChanges(t *testing
 			want: 1,
 		},
 		{
-			name: "forget does not count",
+			name: "forget counts",
 			data: `{"resource_changes":[{"address":"a","change":{"actions":["forget"]}}]}`,
+			want: 1,
+		},
+		{
+			name: "pure move counts",
+			data: `{"resource_changes":[{"address":"b","previous_address":"a","change":{"actions":["no-op"]}}]}`,
+			want: 1,
+		},
+		{
+			name: "pure import counts",
+			data: `{"resource_changes":[{"address":"a","change":{"actions":["no-op"],"importing":{"id":"abc-123"}}}]}`,
+			want: 1,
+		},
+		{
+			name: "a null importing is not an import",
+			data: `{"resource_changes":[{"address":"a","change":{"actions":["no-op"],"importing":null}}]}`,
 			want: 0,
+		},
+		{
+			name: "update that moves and imports counts once",
+			data: `{"resource_changes":[{"address":"b","previous_address":"a","change":{"actions":["update"],"importing":{"id":"abc-123"}}}]}`,
+			want: 1,
+		},
+		{
+			name: "data read that moved does not count",
+			data: `{"resource_changes":[{"address":"d","previous_address":"c","change":{"actions":["read"]}}]}`,
+			want: 0,
+		},
+		{
+			name: "output changes count",
+			data: `{"output_changes":{"url":{"actions":["update"]},"token":{"actions":["create"]},"same":{"actions":["no-op"]},"missing":null}}`,
+			want: 2,
 		},
 		{
 			name: "entry without a change object is skipped",

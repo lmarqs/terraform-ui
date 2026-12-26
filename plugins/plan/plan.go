@@ -1237,7 +1237,7 @@ func (e *Plugin) ExitCode() int {
 		}
 		return 0
 	}
-	if e.summary != nil && len(e.summary.Mutations()) > 0 {
+	if e.summary != nil && !e.summary.Empty() {
 		return 2
 	}
 	return 0

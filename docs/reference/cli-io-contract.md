@@ -165,7 +165,7 @@ resolution applies to commands only.
 |------|---------|-------|
 | `0` | Success / no changes | All commands |
 | `1` | Error / validation failure | All commands |
-| `2` | Plan has changes, as terraform's `-detailed-exitcode` | `plan` command only |
+| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports and output changes count | `plan` command only |
 | `3` | Complete assessment meets the selected threshold | `risk` command only; see [Risk command v1](#risk-command-v1) |
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |
@@ -244,6 +244,9 @@ Risk: high
 
 Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
 only when a change carries risk.
+
+The tree view and its counts list only create, update, delete and replace. Forgets, moves, imports and output changes
+are left out of it and still count for exit code 2.
 
 ## Pipe Scenarios
 
