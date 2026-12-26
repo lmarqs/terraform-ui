@@ -234,8 +234,9 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	return nil
 }
 
-// reset clears all plugin state to initial values. Removes any stale plan
-// artifact from disk so subsequent runs start clean.
+// reset clears all plugin state to initial values, except a filter the user is
+// typing in: closing it would hand the next key to the App. Removes any stale
+// plan artifact from disk so subsequent runs start clean.
 func (e *Plugin) reset() {
 	e.cancelInflight()
 	e.assessment = nil
@@ -251,7 +252,6 @@ func (e *Plugin) reset() {
 	e.jsonChanges = 0
 	e.filtered = nil
 	e.tree = tree.New(nil)
-	e.filter = ""
 	e.filterScores = nil
 	e.errMsg = ""
 	e.lockInfo = nil
@@ -263,7 +263,10 @@ func (e *Plugin) reset() {
 	e.detailScroll = 0
 	e.detailPanel.ResetScroll()
 	e.fuzzy.SetItems(nil)
-	e.stack.Clear()
+	if !e.Filtering() {
+		e.filter = ""
+		e.stack.Clear()
+	}
 }
 
 // Activate stores the typed input and returns the initial command.
@@ -597,14 +600,14 @@ func (e *Plugin) sourceChanges() []sdk.PlanChange {
 }
 
 // showEveryChange leaves the pinned-only view, drops the filter and expands the
-// tree, so no change stays behind a collapsed group. An open filter input closes:
-// it would type on from the text dropped here.
+// tree, so no change stays behind a collapsed group. A filter the user is typing
+// in stays, over every change.
 func (e *Plugin) showEveryChange() {
-	if e.Filtering() {
-		e.stack.Pop()
-	}
 	e.pinnedOnly = false
-	e.SetFilter("")
+	if !e.Filtering() {
+		e.filter = ""
+	}
+	e.SetFilter(e.filter)
 	if e.treeMode {
 		e.tree.ExpandAll()
 	}
@@ -801,7 +804,7 @@ func (e *Plugin) View(width, height int) string {
 
 	switch e.status {
 	case sdk.StatusIdle:
-		return sdk.StyleFaintItalic.Render("Ready to plan.")
+		return e.openFilterLine() + sdk.StyleFaintItalic.Render("Ready to plan.")
 
 	case sdk.StatusLoading:
 		return sdk.StyleFaintItalic.Render("Running terraform plan... " + e.timer.FormatElapsed())
@@ -842,6 +845,18 @@ func (e *Plugin) listActions() []ui.ActionChip {
 	return chips
 }
 
+// openFilterLine renders the filter's input while it takes the keys, else "".
+func (e *Plugin) openFilterLine() string {
+	if !e.Filtering() {
+		return ""
+	}
+	line := sdk.StyleKey.Render("/ ") + e.filter + "█"
+	if e.pinnedOnly {
+		line += " " + sdk.StyleSuccess.Render("[pinned]")
+	}
+	return line + "\n\n"
+}
+
 func (e *Plugin) renderResults(width, height int) string {
 	if e.summary == nil || len(e.summary.Changes) == 0 {
 		verdict := "No changes. Infrastructure is up-to-date."
@@ -855,14 +870,8 @@ func (e *Plugin) renderResults(width, height int) string {
 		return content
 	}
 
-	filterLine := ""
-	if e.Filtering() {
-		filterLine = sdk.StyleKey.Render("/ ") + e.filter + "█"
-		if e.pinnedOnly {
-			filterLine += " " + sdk.StyleSuccess.Render("[pinned]")
-		}
-		filterLine += "\n\n"
-	} else if e.filter != "" || e.pinnedOnly {
+	filterLine := e.openFilterLine()
+	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
 		parts := []string{}
 		if e.filter != "" {
 			parts = append(parts, sdk.StyleKey.Render("ᗊ: ")+e.filter)

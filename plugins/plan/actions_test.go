@@ -490,17 +490,19 @@ func TestUpdate_GivenPinnedOnly_WhenReplanned_ShouldListOnlyPins(t *testing.T) {
 	}
 }
 
-// The prune drops the filter's text, so an input left open would type on from
-// text that is no longer drawn.
-func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldCloseTheFilter(t *testing.T) {
-	p := newPinnedPlan(t)
-	pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
-	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
+func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldFilterEveryChange(t *testing.T) {
+	for _, treeMode := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tree=%t", treeMode), func(t *testing.T) {
+			p := newPinnedPlan(t)
+			p.treeMode = treeMode
+			pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+			pressKeys(p, "/aws")
 
-	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
+			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
 
-	if p.CapturesKeys() || p.Filter() != "" {
-		t.Errorf("CapturesKeys() = %t, Filter() = %q; want the filter closed", p.CapturesKeys(), p.Filter())
+			if !p.CapturesKeys() || p.Filter() != "aws" || p.pinnedOnly || len(p.filtered) != 2 {
+				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.pinnedOnly, p.filtered)
+			}
+		})
 	}
 }
