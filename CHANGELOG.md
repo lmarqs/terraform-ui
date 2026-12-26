@@ -1,3 +1,10 @@
+## [1.38.1](https://github.com/lmarqs/terraform-ui/compare/v1.38.0...v1.38.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** exit 130 when a quit drops a standalone command's result ([3b235e7](https://github.com/lmarqs/terraform-ui/commit/3b235e7dbe437b88d5f8a3aaf52ffba08e6007ab))
+
 # [1.38.0](https://github.com/lmarqs/terraform-ui/compare/v1.37.2...v1.38.0) (2026-12-26)
 
 
