@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -744,5 +745,254 @@ func TestKeyOrder_GivenAWorkspaceSelected_WhenTheListArrivesBeforeTheContext_Sho
 	d.visit("workspace")
 	if got := hintedKeys(d.app); len(got) != len(offered)-1 { // the current workspace has no delete
 		t.Errorf("hints = %v, want them back", got)
+	}
+}
+
+// memberServices returns the services of the members "." and "next".
+func memberServices() (current, next *sdktest.MockService) {
+	current, next = listService(), listService()
+	current.WithDirFn = func(dir string) sdk.Service {
+		if strings.HasSuffix(dir, "/next") {
+			return next
+		}
+		return current
+	}
+	return current, next
+}
+
+// chooseNext opens the chdir picker and selects next.
+func (d *appDriver) chooseNext() tea.Cmd {
+	d.visit("chdir")
+	d.key('j')
+	return d.press(tea.KeyEnter)
+}
+
+func TestKeyOrder_GivenAChdirChosen_WhenEscComesFirst_ShouldKeepTheDirectory(t *testing.T) {
+	for wait, hold := range waits {
+		t.Run(wait, func(t *testing.T) {
+			svc, _ := memberServices()
+			d := newRoutedApp(t, svc, "")
+			d.visit("state")
+			before := d.app.holder.current
+
+			arrive := hold(d, d.chooseNext())
+			d.drain(d.press(tea.KeyEsc))
+			arrive()
+
+			d.expect(t, "state")
+			if d.app.holder.current != before {
+				t.Errorf("Context = %+v, want it unchanged after Esc", d.app.holder.current)
+			}
+		})
+	}
+}
+
+func TestKeyOrder_GivenAPromptOfTheOldContext_WhenTheContextSwitches_ShouldDropIt(t *testing.T) {
+	for _, selected := range []bool{false, true} {
+		for _, open := range []bool{false, true} {
+			t.Run(fmt.Sprintf("selected=%t/open=%t", selected, open), func(t *testing.T) {
+				svc, _ := memberServices()
+				d := newRoutedApp(t, svc, "")
+				d.visit("state")
+				move := d.key('m')
+				if open {
+					d.drain(move)
+					move = nil
+				}
+
+				d.drain(d.send(sdk.ContextSwitchRequestMsg{Chdir: "next", Workspace: "default", Selected: selected}))
+				d.drain(move)
+
+				if got := d.app.holder.current.Chdir; got != "next" {
+					t.Fatalf("chdir = %q, want next", got)
+				}
+				if d.app.input.isOpen() {
+					t.Errorf("the prompt %q of the old directory is open", d.app.input.prompt)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenAPinRequested_WhenItsSelectionEndsFirst_ShouldNotPin(t *testing.T) {
+	ends := map[string]func(d *appDriver){
+		"context switch": func(d *appDriver) { d.drain(d.chooseNext()) },
+		"home and back":  func(d *appDriver) { d.drain(d.key('q')); d.visit("state") },
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := memberServices()
+			d := newRoutedApp(t, svc, "")
+			d.visit("state")
+
+			pin := d.press(tea.KeySpace)
+			end(d)
+			d.drain(pin)
+
+			if pins := d.app.holder.current.Pins; pins.HasAny() {
+				t.Errorf("pins = %v, want none", pins)
+			}
+		})
+	}
+}
+
+func TestKeyOrder_GivenAPinRequested_WhenDetailsOpenFirst_ShouldPin(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+
+	pin := d.press(tea.KeySpace)
+	d.openDetails(t, web)
+	d.drain(pin)
+
+	if pins := d.app.holder.current.Pins; !pins.Contains(web) {
+		t.Errorf("pins = %v, want the row that Space was pressed on", pins)
+	}
+}
+
+func TestKeyOrder_GivenAStateRequest_WhenTheCommandBarOpensFirst_ShouldLeaveItTheKeys(t *testing.T) {
+	for _, key := range []rune{'d', 'm', 't', 'n'} {
+		for wait, hold := range waits {
+			t.Run(string(key)+"/"+wait, func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("state")
+
+				arrive := hold(d, d.key(key))
+				d.key(':')
+				d.key('p')
+				arrive()
+				d.key('l')
+
+				d.expect(t, "state")
+				if d.app.input.isOpen() || d.app.commandInput != "pl" {
+					t.Errorf("prompt = %q, command = %q; want only the command bar", d.app.input.prompt, d.app.commandInput)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenAWorkspaceListLoading_WhenTheDirectoryChangesFirst_ShouldNotFillThePicker(t *testing.T) {
+	t.Parallel()
+	for wait, hold := range waits {
+		for _, arrives := range []string{"on Home", "in the picker"} {
+			t.Run(wait+"/"+arrives, func(t *testing.T) {
+				svc, next := memberServices()
+				svc.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "staging"}, nil }
+				next.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "next-workspace"}, nil }
+				d := newRoutedApp(t, svc, "")
+
+				arrive := hold(d, d.open("workspace"))
+				d.drain(d.press(tea.KeyEsc))
+				d.drain(d.chooseNext())
+				if arrives == "on Home" {
+					arrive()
+				}
+				d.visit("workspace")
+				if arrives == "in the picker" {
+					arrive()
+				}
+
+				if view := d.screen(); strings.Contains(view, "staging") || !strings.Contains(view, "next-workspace") {
+					t.Errorf("screen =\n%s\nwant the workspaces of next", view)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenAWorkspaceDeleteAsked_ShouldDrawTheQuestionUntilItIsAnswered(t *testing.T) {
+	leave := map[string]func(d *appDriver){
+		"stay":         func(*appDriver) {},
+		"risk and esc": func(d *appDriver) { d.drain(d.key('R')); d.drain(d.press(tea.KeyEsc)) },
+	}
+	for name, move := range leave {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("workspace")
+			d.key('j')
+			d.key('d')
+			move(d)
+			if view := d.screen(); !strings.Contains(view, `Delete workspace "staging"?`) {
+				t.Fatalf("screen =\n%s\nwant the question with its target", view)
+			}
+
+			d.drain(d.key('y'))
+
+			if len(svc.WorkspaceDeleteCalls) != 1 || svc.WorkspaceDeleteCalls[0] != "staging" {
+				t.Errorf("deleted %v, want staging", svc.WorkspaceDeleteCalls)
+			}
+		})
+	}
+}
+
+func TestKeyOrder_GivenAWorkspaceDeleteAsked_WhenItsQuestionIsGone_ShouldNotTakeY(t *testing.T) {
+	leave := map[string]func(d *appDriver){
+		"home":         func(d *appDriver) { d.key('q'); d.drain(d.key('q')) },
+		"context":      func(d *appDriver) { d.drain(d.key('C')) },
+		"other member": func(d *appDriver) { d.drain(d.key('R')); d.drain(d.chooseNext()); d.drain(d.press(tea.KeyEsc)) },
+	}
+	for name, move := range leave {
+		t.Run(name, func(t *testing.T) {
+			svc, next := memberServices()
+			d := newRoutedApp(t, svc, "")
+			d.visit("workspace")
+			d.key('j')
+			d.key('d')
+
+			move(d)
+			d.visit("workspace")
+			d.drain(d.key('y'))
+
+			if deleted := append(svc.WorkspaceDeleteCalls, next.WorkspaceDeleteCalls...); len(deleted) != 0 {
+				t.Errorf("y deleted %v on\n%s", deleted, d.screen())
+			}
+		})
+	}
+}
+
+func TestKeyOrder_GivenAPromptOpen_WhenALateRequestIsRefused_ShouldStillDrawThePrompt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	pin := d.press(tea.KeySpace)
+	d.drain(d.key('d'))
+	plan, _ := d.app.registry.ByID("plan")
+	d.app.activate(plan) // a run that the user left
+
+	d.drain(pin)
+
+	if view := d.screen(); !strings.Contains(view, "Remove "+web) {
+		t.Errorf("screen =\n%s\nwant the question that y answers", view)
+	}
+}
+
+func TestKeyOrder_GivenAWorkspaceSelectedWithS_WhenThePickerIsReopened_ShouldLoadTheList(t *testing.T) {
+	t.Parallel()
+	for _, contextFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("context first=%t", contextFirst), func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("workspace")
+			d.key('j')
+
+			var follow []tea.Msg
+			for _, msg := range results(d.key('s')) {
+				follow = append(follow, results(d.send(msg))...)
+			}
+			if contextFirst {
+				slices.Reverse(follow)
+			}
+			for _, msg := range follow {
+				d.drain(d.send(msg))
+			}
+
+			if got := d.app.holder.current.Workspace; got != "staging" {
+				t.Fatalf("workspace = %q, want staging", got)
+			}
+			d.visit("workspace")
+			d.expect(t, "workspace")
+			if view := d.screen(); !strings.Contains(view, "2 workspace(s)") {
+				t.Errorf("screen =\n%s\nwant the list", view)
+			}
+		})
 	}
 }

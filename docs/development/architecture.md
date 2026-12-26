@@ -239,9 +239,10 @@ The app keeps the active plugin and a `navStack` of plugins to return to
   for `NavPush` or drops the stack for `NavReplace`.
 - For `NavSwitch` (risk, phantom, blastradius), `navigateTo` pushes an active view that the Home menu lists without
   cancelling it, so a load in progress finishes. Over another `NavSwitch` view it cancels that view and keeps the
-  stack; from anywhere else it acts as `NavReplace`. It refuses while a menu picker (workspace) loads its list, which
-  could arrive after a Context switch and would still count. If the view is already in `navStack`, `uncover`
-  closes the views above it instead, so no view is in the return path twice.
+  stack; from anywhere else it acts as `NavReplace`. It refuses while a menu picker (workspace) loads its list,
+  which holds the directory lock.
+- If the target of `navigateTo` is already in `navStack`, whatever its behavior, `uncover` closes the views above it
+  instead, so no view is in the return path twice.
 - `navigateBack()` pops `navStack`, or returns home when it is empty. `DeactivateMsg` then activates the view it
   returns to, except after a `NavSwitch` view: `resume` activates that view only if a Context switch reset it, and
   restarts the clock of one that still loads.
@@ -258,16 +259,22 @@ The app keeps the active plugin and a `navStack` of plugins to return to
   or open details.
 - A deferred request belongs to the frame that made it. `forOrigin` (`origin.go`) ties each request to leave, open,
   edit or prompt to the view and its top frame, and the App drops one that arrives after that frame closed, a prompt
-  opened or the view started a terraform operation.
+  or the command bar opened, the Context switched or the view started a terraform operation. A switch that a picker
+  requests lasts as long as the picker's frame, and a pin until a Context switch or the return Home. A switch with
+  `Selected` set is never dropped, because terraform is already on that workspace.
+- `TestRandomOrder` (`random_order_test.go`) checks these rules with keys and results in random orders.
+  `TFUI_RANDOM_SEEDS=<n>` runs more seeds.
 - A plugin that starts terraform on a key reports `Busy()` before that key's update returns. It never queues a message
   to itself to start, because another key can come first. The operation decides `Busy()`, not the frame that shows it:
   each run has its own identity (its `context.Context` or a number), and only its own result ends it.
 
 **Busy-guard.** Every action that may start a terraform call or change its inputs goes through `requireIdle(reason)`:
-while any plugin is `Busy()` (Terraform runs for it, holding the directory lock,
+while any plugin is `Busy()` (Terraform runs an operation for it, holding the directory lock,
 [ADR-0016](../adr/0016-non-reentrant-dir-lock.md)), the action is refused with a message pointing to `:q!`. A risk
 assessment the host evaluates against a plan it already has runs no Terraform: it keeps the plugin's `Ready()` false so
-headless output waits, but it is not `Busy()`, so the action proceeds and cancels it. The chokepoints are
+headless output waits, but it is not `Busy()`, so the action proceeds and cancels it. Reads such as State's list
+and Validate take the directory lock without being `Busy()`: leaving cancels them, and the next terraform command waits
+for the lock. The chokepoints are
 `ContextSwitchRequestMsg`, `PinToggleRequestMsg`, `PinClearRequestMsg` when something is pinned, `navigateTo` and
 `:q`. The workspace picker stays `Busy()` from its terraform command until the App's Context names the new workspace;
 its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every

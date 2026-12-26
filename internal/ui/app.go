@@ -89,6 +89,7 @@ type App struct {
 
 	activePlugin    sdk.Plugin   // nil = home screen
 	turn            uint64       // counts what ends earlier requests; see origin
+	scope           uint64       // counts what ends the pins; see origin
 	navStack        []sdk.Plugin // LIFO stack of return destinations; empty = no history
 	activeOverlay   sdk.Overlay
 	activeChdir     sdk.Chdir     // tracks last known active chdir for header updates
@@ -222,13 +223,16 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !wasBusy && isBusy(app.activePlugin) {
 		app.turn++
 	}
+	if app.input.isOpen() {
+		app.commandError = "" // it would hide the prompt, which takes the next key
+	}
 	return app, forOrigin(app.origin(), cmd)
 }
 
 func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case originRequestMsg:
-		if msg.origin != a.origin() {
+		if msg.origin.ended(msg.request, a.origin()) {
 			logging.Logger().Debug("view.request.late", "from", msg.origin.view, "type", fmt.Sprintf("%T", msg.request))
 			return a, nil
 		}
@@ -262,9 +266,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Skip chdir picker if scope is pre-set or data is loaded externally
 		if a.cfg.Chdir != "" || a.cfg.PreloadedData {
 			if a.cfg.Chdir != "" {
-				return a, func() tea.Msg {
-					return sdk.ContextSwitchRequestMsg{Chdir: sdk.Chdir(a.cfg.Chdir), Workspace: sdk.WorkspaceDefault}
-				}
+				return a.update(sdk.ContextSwitchRequestMsg{Chdir: sdk.Chdir(a.cfg.Chdir), Workspace: sdk.WorkspaceDefault})
 			}
 			if a.cfg.BaseDir != "" {
 				a.activeChdir = sdk.Chdir(a.cfg.BaseDir)
@@ -648,6 +650,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if a.standalone != nil {
 			break
 		}
+		a.turn++
 		a.commandMode = true
 		a.commandInput = ""
 		return a, nil
@@ -780,7 +783,9 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()
 	}
-	if nav != plugin.NavSwitch || !a.uncover(p) {
+	if slices.Contains(a.navStack, p) {
+		a.uncover(p)
+	} else if p != a.activePlugin || nav != plugin.NavPush {
 		a.leaveFor(nav)
 	}
 	a.activePlugin = p
@@ -790,18 +795,14 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	return a.activate(p)
 }
 
-// uncover closes the views above p if p is one of the views to return to, so that
-// opening it again returns to it, and reports whether it was.
-func (a *App) uncover(p sdk.Plugin) bool {
+// uncover closes the views above p, one of the views to return to, so that opening it
+// again returns to it.
+func (a *App) uncover(p sdk.Plugin) {
 	i := slices.Index(a.navStack, p)
-	if i < 0 {
-		return false
-	}
 	for _, above := range append(a.navStack[i+1:], a.activePlugin) {
 		a.closeView(above)
 	}
 	a.navStack = a.navStack[:i]
-	return true
 }
 
 // closeView cancels a view and leaves it on its root frame, so that its next entry
@@ -821,21 +822,23 @@ func (a *App) leaveFor(nav plugin.NavBehavior) {
 		a.navStack = append(a.navStack, a.activePlugin)
 		return
 	}
-	if a.activePlugin != nil {
-		a.cancelPlugin(a.activePlugin)
-	}
-	switch {
-	case overMenuView: // one analysis view replaces another over the same view
-	case nav == plugin.NavPush:
+	if nav == plugin.NavPush {
+		if a.activePlugin != nil {
+			a.cancelPlugin(a.activePlugin)
+		}
 		a.navStack = append(a.navStack, a.activePlugin)
-	default:
+		return
+	}
+	if a.activePlugin != nil {
+		a.closeView(a.activePlugin)
+	}
+	if !overMenuView { // else one analysis view replaces another over the same view
 		a.dropNavStack()
 	}
 }
 
-// requirePickerSettled refuses reason while a Home menu picker loads its list,
-// whose result still counts after a Context switch: under another view it could
-// arrive then and show the old directory's workspaces.
+// requirePickerSettled refuses reason while a Home menu picker loads its list: under
+// an analysis view that plans, terraform would still hold the directory lock for it.
 func (a *App) requirePickerSettled(reason string) bool {
 	if !a.inMenuView() || a.navOf(a.activePlugin) != plugin.NavPush {
 		return true
@@ -910,6 +913,7 @@ func (a *App) navigateBack() {
 func (a *App) goHome(prev string) tea.Cmd {
 	a.dropNavStack()
 	a.activePlugin = nil
+	a.scope++
 	logging.Logger().Debug("view.transition", "from", prev, "to", "home")
 	return a.clearPins()
 }
@@ -1094,6 +1098,12 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 		a.planFloor = a.risk.Next()
 		a.risk.Advance()
 		a.prunedScope = false
+	}
+	if reason == sdk.ContextSwitched {
+		// What was asked before names resources of the old directory or workspace.
+		a.input.close()
+		a.turn++
+		a.scope++
 	}
 	logging.Logger().Debug("context.replaced",
 		"prev_chdir", contextChdir(prev),

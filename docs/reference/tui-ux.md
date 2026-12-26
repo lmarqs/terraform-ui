@@ -123,9 +123,11 @@ An analysis view covers the view it was opened from and leaves it as it is, a lo
 - `R`, `P` or `B` in another analysis view replaces it over the same view. In its own view the key does nothing.
 - `q`, `C` or a command that replaces the view, such as `:state`, leaves both. It cancels what the covered view was loading and closes its sub-views, such as details or a confirmation, so the next entry starts on its main view.
 - `:workspace` and `:chdir` open over the analysis view and keep both below them: `Esc` returns to the analysis view, and choosing a workspace or chdir does too. So does the key of that analysis view, instead of opening it a second time.
-- The keys do nothing in views the menu does not list, such as Apply's confirmation. While a plugin runs terraform, a workspace change included, or the workspace picker loads its list, the status bar says why the view does not open.
+- The keys do nothing in views the menu does not list, such as Apply's confirmation. While an operation that keeps its plugin busy runs, such as a plan, an init or a workspace change, or the workspace picker loads its list, the status bar says why the view does not open. A load that does not make its plugin busy, such as State's list or Validate, does not refuse them; a plan the view then starts waits for that load to release the directory lock.
 
-A key acts on what was on the screen when it was pressed. A request to leave a view, open another, open the editor or show a prompt belongs to the view, details or confirmation that took the key. If that closes, a prompt opens or the view starts a terraform operation before the App handles the request, the request is dropped.
+Opening a view that is already in the return path, by any key or command, goes back to it as it was and closes the views above it. `Esc` from it leads where it did before.
+
+A key acts on what was on the screen when it was pressed. A request to leave a view, open another, open the editor or show a prompt belongs to the view, details or confirmation that took the key. If that closes, a prompt or the command bar opens, the chdir or workspace changes, or the view starts a terraform operation before the App handles the request, the request is dropped. A chdir chosen in the picker counts only while the picker is open. A pin counts until a chdir or workspace change or the return Home. A change of chdir or workspace also closes an open prompt, because the prompt names a resource of the old one. A workspace that terraform has already selected always reaches the App.
 
 Every other key, and the layer it belongs to: §16.
 

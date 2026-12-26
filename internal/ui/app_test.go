@@ -471,7 +471,7 @@ func TestApp_Update_WhenOpenContextOnStartup_ShouldActivateChdirPlugin(t *testin
 	}
 }
 
-func TestApp_Update_WhenOpenContextOnStartupWithChdirSet_ShouldEmitContextSwitchRequest(t *testing.T) {
+func TestApp_Update_WhenOpenContextOnStartupWithChdirSet_ShouldSwitchToIt(t *testing.T) {
 	cfg := config.Config{
 		Dir:       "/test/dir",
 		Chdir:     "modules/vpc",
@@ -487,21 +487,14 @@ func TestApp_Update_WhenOpenContextOnStartupWithChdirSet_ShouldEmitContextSwitch
 
 	app := NewApp(cfg, svc, registry, nil)
 
-	model, cmd := app.Update(openContextOnStartupMsg{})
+	model, _ := app.Update(openContextOnStartupMsg{})
 	updated := model.(App)
 
 	if updated.activePlugin != nil {
 		t.Error("openContextOnStartupMsg should not activate chdir when Chdir is set")
 	}
-	if cmd == nil {
-		t.Fatal("openContextOnStartupMsg with cfg.Chdir set should emit a cmd")
-	}
-	req, ok := cmd().(sdk.ContextSwitchRequestMsg)
-	if !ok {
-		t.Fatalf("cmd returned %T, want sdk.ContextSwitchRequestMsg", cmd())
-	}
-	if req.Chdir != "modules/vpc" {
-		t.Errorf("ContextSwitchRequestMsg.Chdir = %q, want %q", req.Chdir, "modules/vpc")
+	if current := updated.holder.current; current == nil || current.Chdir != "modules/vpc" {
+		t.Errorf("Context = %+v, want chdir modules/vpc before any key", current)
 	}
 }
 

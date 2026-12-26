@@ -18,6 +18,7 @@ import (
 	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiblastradius "github.com/lmarqs/terraform-ui/plugins/blastradius"
+	tfuichdir "github.com/lmarqs/terraform-ui/plugins/chdir"
 	tfuicontext "github.com/lmarqs/terraform-ui/plugins/context"
 	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
 	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
@@ -58,6 +59,7 @@ func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *ap
 		{"risk", tfuirisk.New, plugin.PluginMeta{Keybinding: "R", MenuVisible: true, Nav: plugin.NavSwitch}},
 		{"phantom", tfuiphantom.New, plugin.PluginMeta{Keybinding: "P", MenuVisible: true, Nav: plugin.NavSwitch}},
 		{"blastradius", tfuiblastradius.New, plugin.PluginMeta{Keybinding: "B", MenuVisible: true, Nav: plugin.NavSwitch}},
+		{"chdir", tfuichdir.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"taint", tfuitaint.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"import", tfuiimport.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"forceunlock", tfuiforceunlock.New, plugin.PluginMeta{Nav: plugin.NavPush}},
@@ -65,6 +67,8 @@ func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *ap
 		registry.RegisterFactory(r.id, r.factory, r.meta)
 	}
 	registry.Build(svc, nil)
+	chdir, _ := registry.ByID("chdir")
+	chdir.(*tfuichdir.Plugin).SetMembers([]string{".", "next"})
 	var sc *StandaloneConfig
 	if standalone != "" {
 		sc = &StandaloneConfig{PluginID: standalone}
@@ -767,5 +771,62 @@ func TestSwitchView_GivenADeleteConfirmationUnderRisk_WhenTheUserLeavesRisk_Shou
 				t.Errorf("y deleted %v from a list that shows no confirmation", got)
 			}
 		})
+	}
+}
+
+func TestSwitchView_GivenAViewInTheReturnPath_WhenItIsOpenedAgain_ShouldReturnToItOnce(t *testing.T) {
+	for _, tc := range []struct {
+		open []string // the last one is opened again
+		back []string // where Esc leads from it
+	}{
+		{open: []string{"workspace", "risk", "workspace"}, back: []string{""}},
+		{open: []string{"state", "risk", "state"}, back: []string{""}},
+		{open: []string{"state", "workspace", "chdir", "workspace"}, back: []string{"state", ""}},
+		{open: []string{"state", "workspace", "workspace"}, back: []string{"state", ""}},
+		{open: []string{"plan", "blastradius", "chdir", "plan"}, back: []string{""}},
+		{open: []string{"context", "chdir", "risk", "context"}, back: []string{""}},
+	} {
+		t.Run(strings.Join(tc.open, " "), func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			for _, id := range tc.open {
+				d.visit(id)
+				d.expect(t, id)
+			}
+			for _, id := range tc.back {
+				d.drain(d.press(tea.KeyEsc))
+				d.expect(t, id)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenDetailsUnderRisk_WhenTheirViewIsOpenedAgain_ShouldKeepThem(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.drain(d.press(tea.KeyEnter))
+	before := d.screen()
+	d.drain(d.key('R'))
+
+	d.visit("state")
+
+	if view := d.screen(); view != before {
+		t.Errorf("screen =\n%s\nwant the details\n%s", view, before)
+	}
+}
+
+func TestSwitchView_GivenAConfirmationInThePicker_WhenRiskAndThePickerAreReopened_ShouldKeepIt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("workspace")
+	d.key('j')
+	d.key('d')
+	d.drain(d.key('R'))
+	d.visit("workspace")
+	d.drain(d.key('R'))
+
+	d.drain(d.press(tea.KeyEsc))
+
+	d.expect(t, "workspace")
+	if view := d.screen(); !strings.Contains(view, `Delete workspace "staging"?`) {
+		t.Errorf("screen =\n%s\nwant the confirmation Risk covered", view)
 	}
 }
