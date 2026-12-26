@@ -238,13 +238,13 @@ Never show content-dependent hints during loading — there's nothing to navigat
 Every plugin that does async work follows this lifecycle:
 
 ```go
-StatusIdle    → user hasn't activated yet
+StatusIdle    → no data: not opened yet, or an event dropped it
 StatusLoading → async operation in flight (user sees loading text)
 StatusDone    → data available (user sees content)
 StatusError   → operation failed (user sees error)
 ```
 
-Transitions are always user-initiated:
+The usual transitions:
 - `Idle → Loading`: user activates the plugin or triggers a command
 - `Loading → Done`: async response arrives
 - `Loading → Error`: async response is an error
@@ -253,7 +253,14 @@ Transitions are always user-initiated:
 
 Leaving state, outputs or validate while a list, details or diagnostics load abandons the request, unless an analysis view only covers them, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none; validate runs again. A running plan goes on in the background after `q`.
 
-The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes without the user asking.
+Some events drop a view's data while no key asks for it again. These views then load on their own:
+
+- **State with its filter open** reloads after a plan invalidation, a cleared lock, or a chdir or workspace switch. The user is already in the list, so no entry would load it. While a mutation runs, the reload waits for its end.
+- **State after a mutation** (`state rm` or `state mv` from the view) reloads when the mutation succeeds, even if the user left with `q`. A failed mutation shows its error instead, and the next entry or `ctrl+r` reloads. If one of the events above dropped the list while the mutation ran, its end reloads the list whether it succeeded or failed.
+- **Outputs with its filter open** reloads after any context change, a pin change included.
+- **A view that an analysis view covered**, such as State, Outputs, Validate or Plan, loads when `Esc` uncovers it if a context switch or another event left it `Idle` meanwhile. For Plan that runs `terraform plan`.
+
+With the filter closed, the events of the first and third items only drop the data, and the next entry loads it. A pin change never drops State's list.
 
 ### Error States
 
