@@ -84,6 +84,7 @@ type Plugin struct {
 	listPanel    *ui.ContentPanel
 	listOffset   int // the list's top row, as RenderWindow returned it
 	pinnedOnly   bool
+	outputCursor int // the output under the cursor, from 1; 0 while it is on a resource row
 	cancelFn     context.CancelFunc
 	run          context.Context     // the plan run whose result the plugin awaits
 	lastStream   *frames.StreamFrame // retained for L key re-display after success
@@ -548,8 +549,8 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			cmds = append(cmds, assess, func() tea.Msg { return sdk.StateRefreshedEvent{} })
 
 			// Fire the deferred apply only when the replan produced changes. If
-			// it ended up clean (zero changes), there is nothing to apply.
-			if e.pendingApply && changes > 0 && planFilePath != "" {
+			// it ended up clean, there is nothing to apply.
+			if e.pendingApply && msg.Summary != nil && !msg.Summary.Empty() && planFilePath != "" {
 				req := e.applyRequest(planFilePath, false)
 				cmds = append(cmds, func() tea.Msg { return req })
 			}
@@ -563,19 +564,37 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 // --- Navigation ---
 
 func (e *Plugin) MoveUp() {
-	e.tree.MoveUp()
+	switch {
+	case e.outputCursor == 0:
+		e.tree.MoveUp()
+	case e.outputCursor > 1:
+		e.outputCursor--
+	case e.tree.VisibleCount() > 0:
+		e.outputCursor = 0
+		e.tree.MoveToEnd()
+	}
 }
 
 func (e *Plugin) MoveDown() {
-	e.tree.MoveDown()
+	outputs := len(e.listedOutputs())
+	switch {
+	case e.outputCursor > 0:
+		e.outputCursor = min(e.outputCursor+1, outputs)
+	case outputs > 0 && e.tree.Cursor() == e.tree.VisibleCount()-1:
+		e.outputCursor = 1
+	default:
+		e.tree.MoveDown()
+	}
 }
 
 func (e *Plugin) MoveToStart() {
 	e.tree.MoveToStart()
+	e.outputCursor = e.firstOutputCursor()
 }
 
 func (e *Plugin) MoveToEnd() {
 	e.tree.MoveToEnd()
+	e.outputCursor = len(e.listedOutputs())
 }
 
 func (e *Plugin) navigate(dir int) {
@@ -688,7 +707,7 @@ func (e *Plugin) SetFilter(filter string) {
 // which plainActionSymbol groups under one symbol.
 func isActionFilter(filter string) bool {
 	switch filter {
-	case "+", "~", "-", "-/+":
+	case "+", "~", "-", "-/+", ".", "->", "<-":
 		return true
 	}
 	return false
@@ -722,11 +741,15 @@ func (e *Plugin) rebuildTree() {
 	if e.treeMode && e.filter != "" {
 		e.tree.ExpandAll()
 	}
+	e.outputCursor = e.firstOutputCursor()
 }
 
 // --- Selection ---
 
 func (e *Plugin) SelectedChange() *sdk.PlanChange {
+	if e.outputCursor > 0 {
+		return nil
+	}
 	item := e.tree.CursorItem()
 	if item != nil {
 		c := item.(changeItem).change
@@ -736,6 +759,9 @@ func (e *Plugin) SelectedChange() *sdk.PlanChange {
 }
 
 func (e *Plugin) CursorNode() *tree.Node {
+	if e.outputCursor > 0 {
+		return nil
+	}
 	return e.tree.CursorNode()
 }
 
@@ -788,6 +814,15 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
 	}
 	fmt.Fprintf(&b, "Type:     %s\n", change.Resource.Type)
 	fmt.Fprintf(&b, "Provider: %s\n", change.Resource.ProviderName)
+	if change.Action == sdk.ActionForget {
+		b.WriteString("Effect:   will no longer be managed by Terraform, but will not be destroyed\n")
+	}
+	if change.PreviousAddress != "" {
+		fmt.Fprintf(&b, "Moved:    from %s\n", change.PreviousAddress)
+	}
+	if change.ImportID != "" {
+		fmt.Fprintf(&b, "Import:   from %s\n", change.ImportID)
+	}
 
 	if level, diagnostic := e.riskCell(*change); diagnostic != "" {
 		fmt.Fprintf(&b, "risk unavailable: %s\n", diagnostic)
@@ -852,10 +887,15 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
-	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || len(e.summary.Changes) == 0 {
+	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || e.summary.Empty() {
 		return 0, 0
 	}
-	return e.tree.Cursor() + 1, e.tree.VisibleCount()
+	resources := e.tree.VisibleCount()
+	navigable := resources + len(e.listedOutputs())
+	if e.outputCursor > 0 {
+		return resources + e.outputCursor, navigable
+	}
+	return e.tree.Cursor() + 1, navigable
 }
 
 // listActions are the actions of the list. An open filter has none: it takes their
@@ -890,7 +930,7 @@ func (e *Plugin) openFilterLine() string {
 }
 
 func (e *Plugin) renderResults(width, height int) string {
-	if e.summary == nil || len(e.summary.Changes) == 0 {
+	if e.summary == nil || e.summary.Empty() {
 		verdict := "No changes. Infrastructure is up-to-date."
 		if e.targeted {
 			verdict = "No changes to the targeted resources. Other resources may have changes."
@@ -914,7 +954,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		filterLine = strings.Join(parts, " ") + "\n\n"
 	}
 
-	if len(e.filtered) == 0 {
+	if e.noMatches() {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
@@ -938,7 +978,7 @@ func (e *Plugin) renderResults(width, height int) string {
 				c := node.Item.(changeItem).change
 				symbol := sdk.ActionSymbol(c.Action)
 				risk := e.riskBadge(c)
-				full := symbol + " " + node.Label
+				full := symbol + " " + node.Label + noteLabel(c)
 				if risk != "" {
 					full += " " + risk
 				}
@@ -967,11 +1007,13 @@ func (e *Plugin) renderResults(width, height int) string {
 		rows = e.buildFlatRows()
 	}
 
+	rows = e.appendOutputRows(rows)
+
 	treeContent, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
 		Width:        width,
 		Height:       maxVisible,
-		Cursor:       e.tree.Cursor(),
+		Cursor:       e.cursorRow(rows),
 		ScrollOffset: e.listOffset,
 	})
 	e.listOffset = offset
@@ -1013,7 +1055,7 @@ func (e *Plugin) formatChangeRow(pinMark string, change sdk.PlanChange) string {
 	address := change.Resource.Address
 	risk := e.riskBadge(change)
 
-	full := symbol + " " + address
+	full := symbol + " " + address + noteLabel(change)
 	if risk != "" {
 		full += " " + risk
 	}
@@ -1022,6 +1064,15 @@ func (e *Plugin) formatChangeRow(pinMark string, change sdk.PlanChange) string {
 	}
 
 	return pinMark + full
+}
+
+// noteLabel is the change's note as a row shows it after the address.
+func noteLabel(change sdk.PlanChange) string {
+	note := change.Note()
+	if note == "" {
+		return ""
+	}
+	return " " + sdk.StyleFaint.Render("("+note+")")
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
@@ -1200,6 +1251,12 @@ func plainActionSymbol(action sdk.Action) string {
 		return "-/+"
 	case sdk.ActionRead:
 		return "<="
+	case sdk.ActionForget:
+		return "."
+	case sdk.ActionMove:
+		return "->"
+	case sdk.ActionImport:
+		return "<-"
 	default:
 		return " "
 	}
@@ -1224,7 +1281,7 @@ func (e *Plugin) requestAutoApply() tea.Cmd {
 // offersApply reports whether the user can ask to apply: the latest run finished
 // and its plan has changes.
 func (e *Plugin) offersApply() bool {
-	return e.status == sdk.StatusDone && e.summary != nil && len(e.summary.Changes) > 0
+	return e.status == sdk.StatusDone && e.summary != nil && !e.summary.Empty()
 }
 
 // canApplySavedPlan reports whether an apply request runs the saved plan file

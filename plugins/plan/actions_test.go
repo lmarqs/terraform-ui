@@ -467,11 +467,18 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	stale.stale = true
 	single, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
 	h.Ctx.Pins = []string{"aws_instance.a"}
+	oneOutput := newOutputsPlugin(twoChanges(), "one")
+	outputsOnly := newOutputsPlugin(nil, "one", "two")
+	for _, plugin := range []*Plugin{oneOutput, outputsOnly} {
+		plugin.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+	}
 	for _, tc := range []struct {
 		name   string
 		plugin *Plugin
 		want   []string
 	}{
+		{"one output", oneOutput, []string{"apply runs the whole plan: 2 changes, 1 output change "}},
+		{"outputs only", outputsOnly, []string{"apply runs the whole plan: 0 changes, 2 output changes"}},
 		{"current plan", current, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
 		{"single change", single, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
 		{"stale plan", stale, []string{"2 pinned resources", "apply plans again first"}},

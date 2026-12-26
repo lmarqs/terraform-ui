@@ -82,10 +82,18 @@ func (e *Plugin) applyScope() string {
 		return "apply plans again first"
 	}
 	_, total := e.Count()
-	if total == 1 {
-		return "apply runs the whole plan: 1 change"
+	scope := "apply runs the whole plan: " + counted(total, "change")
+	if outputs := len(e.summary.Outputs); outputs > 0 {
+		scope += ", " + counted(outputs, "output change")
 	}
-	return fmt.Sprintf("apply runs the whole plan: %d changes", total)
+	return scope
+}
+
+func counted(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {

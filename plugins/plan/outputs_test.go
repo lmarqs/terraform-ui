@@ -1,0 +1,166 @@
+package plan
+
+import (
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+)
+
+func newOutputsPlugin(changes []sdk.PlanChange, outputs ...string) *Plugin {
+	summary := &sdk.PlanSummary{Changes: changes}
+	for _, name := range outputs {
+		summary.Outputs = append(summary.Outputs, sdk.OutputChange{Name: name, Action: sdk.ActionUpdate})
+	}
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Update(PlanResultMsg{Summary: summary})
+	return p
+}
+
+func twoChanges() []sdk.PlanChange {
+	return []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionCreate},
+		{Resource: sdk.Resource{Address: "aws_instance.b"}, Action: sdk.ActionUpdate},
+	}
+}
+
+// assertCursor checks the counter and the resource the keys act on, "" being none.
+func assertCursor(t *testing.T, p *Plugin, step string, position, navigable int, address string) {
+	t.Helper()
+	gotPosition, gotNavigable := p.CursorPosition()
+	got := ""
+	if change := p.SelectedChange(); change != nil {
+		got = change.Resource.Address
+	}
+	if gotPosition != position || gotNavigable != navigable || got != address || (p.CursorNode() == nil) != (address == "") {
+		t.Errorf("%s: cursor = [%d/%d] on %q, want [%d/%d] on %q", step, gotPosition, gotNavigable, got, position, navigable, address)
+	}
+}
+
+func TestPlugin_Cursor_GivenResourcesAndOutputs_ShouldMoveThroughBoth(t *testing.T) {
+	p := newOutputsPlugin(twoChanges(), "one", "two")
+	assertCursor(t, p, "start", 1, 4, "aws_instance.a")
+	for _, step := range []struct {
+		key      string
+		position int
+		address  string
+	}{
+		{"j", 2, "aws_instance.b"},
+		{"j", 3, ""},
+		{"j", 4, ""},
+		{"j", 4, ""},
+		{"k", 3, ""},
+		{"k", 2, "aws_instance.b"},
+		{"k", 1, "aws_instance.a"},
+		{"G", 4, ""},
+		{"g", 1, "aws_instance.a"},
+	} {
+		pressKeys(p, step.key)
+		assertCursor(t, p, step.key, step.position, 4, step.address)
+	}
+
+	pressKeys(p, "G")
+	p.SetFilter("+")
+	assertCursor(t, p, "after a filter change", 1, 3, "aws_instance.a")
+}
+
+func TestPlugin_Cursor_GivenOnlyOutputs_ShouldStartOnTheFirst(t *testing.T) {
+	p := newOutputsPlugin(nil, "one", "two")
+	for _, step := range []struct {
+		key      string
+		position int
+	}{{"", 1}, {"k", 1}, {"j", 2}, {"k", 1}, {"G", 2}, {"g", 1}} {
+		pressKeys(p, step.key)
+		assertCursor(t, p, step.key, step.position, 2, "")
+	}
+}
+
+func TestPlugin_Cursor_GivenNoOutputs_ShouldStayOnResources(t *testing.T) {
+	p := newOutputsPlugin(twoChanges())
+	pressKeys(p, "Gj")
+	assertCursor(t, p, "Gj", 2, 2, "aws_instance.b")
+}
+
+func TestPlugin_View_GivenAFilterMatchingNoResource_ShouldLeaveOutputsOut(t *testing.T) {
+	p := newOutputsPlugin(twoChanges(), "one")
+	p.SetFilter("-")
+
+	view := ansi.Strip(p.View(80, 20))
+	if !strings.Contains(view, "No matching changes.") || strings.Contains(view, "Outputs") {
+		t.Errorf("View() = %q, want only \"No matching changes.\"", view)
+	}
+	if position, navigable := p.CursorPosition(); navigable != 0 {
+		t.Errorf("CursorPosition() = [%d/%d], want no navigable row", position, navigable)
+	}
+}
+
+func TestPlugin_View_GivenANote_ShouldPutItBetweenAddressAndRisk(t *testing.T) {
+	change := sdk.PlanChange{Resource: sdk.Resource{Address: "aws_instance.gone"}, Action: sdk.ActionForget, Risk: sdk.RiskHigh}
+	for _, treeMode := range []bool{false, true} {
+		p := newOutputsPlugin([]sdk.PlanChange{change})
+		classifyAsChangeRisk(p, change)
+		p.treeMode = treeMode
+		p.SetFilter("")
+
+		view := ansi.Strip(p.View(120, 20))
+		if want := "aws_instance.gone (will no longer be managed by Terraform) [HIGH]"; !strings.Contains(view, want) {
+			t.Errorf("treeMode=%v: View() is missing %q:\n%s", treeMode, want, view)
+		}
+	}
+}
+
+func TestPlugin_Inspect_GivenAChangeWithoutEffects_ShouldAddNoEffectLine(t *testing.T) {
+	p := newOutputsPlugin(twoChanges())
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	view := ansi.Strip(p.View(80, 20))
+	for _, label := range []string{"Effect:", "Moved:", "Import:"} {
+		if strings.Contains(view, label) {
+			t.Errorf("View() has %q:\n%s", label, view)
+		}
+	}
+}
+
+func TestPlugin_View_GivenOutputs_ShouldDrawThemUnderTheResourcesByNameAndAction(t *testing.T) {
+	for name, tc := range map[string]struct {
+		changes []sdk.PlanChange
+		want    []string
+	}{
+		"with resources": {twoChanges(), []string{"aws_instance.b", "", "Changes to Outputs:", "  ~ one", "  ~ two"}},
+		"outputs only":   {nil, []string{"Changes to Outputs:", "  ~ one", "  ~ two"}},
+	} {
+		p := newOutputsPlugin(tc.changes, "one", "two")
+		pressKeys(p, "G")
+
+		lines := strings.Split(ansi.Strip(p.View(80, 20)), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], " ")
+		}
+		if want := strings.Join(tc.want, "\n"); !strings.Contains(strings.Join(lines, "\n"), want) {
+			t.Errorf("%s: View() is missing %q:\n%s", name, want, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+func TestPlugin_Inspect_GivenForgetMoveOrImport_ShouldSayWhatHappens(t *testing.T) {
+	for _, tc := range []struct {
+		change sdk.PlanChange
+		want   string
+	}{
+		{sdk.PlanChange{Action: sdk.ActionForget}, "Effect:   will no longer be managed by Terraform, but will not be destroyed"},
+		{sdk.PlanChange{Action: sdk.ActionMove, PreviousAddress: "aws_instance.old"}, "Moved:    from aws_instance.old"},
+		{sdk.PlanChange{Action: sdk.ActionImport, ImportID: "abc-123"}, "Import:   from abc-123"},
+	} {
+		tc.change.Resource.Address = "aws_instance.a"
+		p := newOutputsPlugin([]sdk.PlanChange{tc.change})
+
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+		if view := ansi.Strip(p.View(100, 20)); !strings.Contains(view, tc.want) {
+			t.Errorf("%s: View() is missing %q:\n%s", tc.change.Action, tc.want, view)
+		}
+	}
+}
