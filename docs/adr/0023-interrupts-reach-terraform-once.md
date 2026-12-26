@@ -5,19 +5,20 @@ grand_parent: Development
 parent: Architecture
 nav_order: 0023
 seo:
-  description: Decision that tfui owns SIGINT/SIGTERM, interrupts terraform once, waits for it to exit and exits 130/143
-description: "Records why tfui forwards one interrupt to terraform, waits for terraform with no timeout, and exits 130 or 143."
+  description: Decision that tfui owns SIGINT/SIGTERM/SIGHUP, interrupts terraform once, waits for it to exit and exits 130/143/129
+description: "Records why tfui forwards one interrupt to terraform, waits for terraform with no timeout, and exits 130, 143 or 129."
 audience: "Contributors changing signal handling, the exec service or exit codes"
 ---
 
 # Interrupts reach terraform once, and tfui waits for it
 
-tfui owns SIGINT and SIGTERM in the TUI and in headless and standalone plugin verb runs; `force-unlock` and the
+tfui owns SIGINT, SIGTERM and SIGHUP in the TUI and in headless and standalone plugin verb runs; `force-unlock` and the
 `workspace` commands, which run terraform without a plugin, end by the signal itself. The first signal interrupts each
 running terraform process exactly once and ends the program; tfui then waits, with no timeout, until terraform has
-exited, runs plugin cleanup, writes no stdout and exits 130 for SIGINT or 143 for SIGTERM. A second signal, or any
-signal while tfui waits, ends tfui at once with a stderr note that says whether terraform was stopped, after plugin
-cleanup. Quitting the TUI while terraform runs interrupts it the same way, prints
+exited, runs plugin cleanup, writes no stdout and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP. A second
+signal, or any signal while tfui waits, ends tfui at once with a stderr note that says whether terraform was stopped,
+after plugin cleanup; a SIGHUP is the exception and never forces the exit. Quitting the TUI while terraform runs interrupts it the
+same way, prints
 `Waiting for terraform to stop… (Ctrl+C again to force)` while tfui waits, and exits 130 as for SIGINT.
 
 Before this decision, bubbletea's own signal handler turned a SIGINT into an ordinary quit. A headless `tfui plan`
@@ -60,9 +61,15 @@ The full analysis, with the measurements, requirements and every option weighed,
   case it reads `terraform was stopped without finishing`.
 - A forced exit on Linux lets the kernel SIGKILL terraform, as every exit did before this decision. terraform-exec
   offers no way to send a second interrupt, so terraform's own "exiting immediately" path is not reached.
-- 130 and 143 are the POSIX shell's codes for a process ended by SIGINT and SIGTERM. They join the exit codes in the
-  CLI I/O contract and stay distinct from terraform's failure code 1, so a script can tell a cancelled run from a
-  failed one.
+- A SIGHUP means that the terminal closed or that a supervisor ended the session. By its default action it would end
+  tfui alone: on Linux the kernel then kills terraform, and elsewhere terraform runs on and holds the state lock. Three
+  things set it apart from SIGTERM. Closing one terminal sends more than one, from the shell and from the kernel, and
+  the dead terminal can end the TUI before the first is read, so a SIGHUP that arrives while terraform stops changes
+  nothing; SIGINT and SIGTERM still force the exit. tfui obeys it while an editor holds the terminal, since that
+  terminal is gone. And tfui leaves it ignored when it was started so, as `nohup` does.
+- 130, 143 and 129 are the POSIX shell's codes for a process ended by SIGINT, SIGTERM and SIGHUP. They join the
+  exit codes in the CLI I/O contract and stay distinct from terraform's failure code 1, so a script can tell a cancelled
+  run from a failed one.
 - Plugin cleanup (ADR-0020) runs after terraform has exited, so the plan file an interrupted plan writes is removed.
 - Signal handling lives in `cmd/tfui` and the tracker in `internal/terraform/exec`; no plugin changes (ADR-0021).
 

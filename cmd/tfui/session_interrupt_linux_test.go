@@ -156,6 +156,7 @@ func TestRunApp_WhenSignalledWhileConsoleIgnoresTheInterrupt_ShouldKillItAndExit
 		{"SIGINT, shared process group", syscall.SIGINT, false, 130},
 		{"SIGTERM, shared process group", syscall.SIGTERM, false, 143},
 		{"SIGINT, own process group", syscall.SIGINT, true, 130},
+		{"SIGHUP, shared process group", syscall.SIGHUP, false, 129},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			registered := holdSignals(t, tc.ownProcessGroup)

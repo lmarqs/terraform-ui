@@ -27,8 +27,8 @@ type terraformRuns interface {
 	Running() bool
 }
 
-// interruptGuard owns SIGINT and SIGTERM for one run: the first signal
-// interrupts terraform and ends the run, a later one forces the exit.
+// interruptGuard owns SIGINT, SIGTERM and SIGHUP for one run: the first signal
+// interrupts terraform and ends the run, a later SIGINT or SIGTERM forces the exit.
 type interruptGuard struct {
 	runs            terraformRuns
 	signals         <-chan os.Signal
@@ -67,12 +67,14 @@ func newInterruptGuard(runs terraformRuns, signals <-chan os.Signal, ownProcessG
 	}
 }
 
-// Watch reads signals until stop. A signal while an editor
-// holds the terminal is dropped: it is the user's Ctrl+C for the editor. The
-// first other signal is recorded, interrupts terraform when it has its own
-// process group, and calls endRun. Otherwise the terminal already signalled
+// Watch reads signals until stop. A signal while an editor holds the terminal
+// is dropped: it is the user's Ctrl+C for the editor. A SIGHUP is not, since
+// that terminal is gone. The first other signal is recorded, interrupts
+// terraform when it has its own process group, and calls endRun. Otherwise the terminal already signalled
 // terraform, and only the killable calls are interrupted, to bound their stop.
-// A later signal, or any signal while Finish runs, forces the exit.
+// A later signal, or any signal while Finish runs, forces the exit, unless it
+// is a SIGHUP: closing one terminal sends several, and terraform must still get
+// to stop.
 // A signal after Finish returned, when terraform has finished, exits after
 // plugin cleanup without the forced-exit note. Watch closes done when it
 // stops reading.
@@ -85,7 +87,7 @@ func (g *interruptGuard) Watch(endRun func()) {
 			case <-g.quit:
 				return
 			case sig := <-g.signals:
-				if g.terminalHeld() {
+				if sig != syscall.SIGHUP && g.terminalHeld() {
 					continue
 				}
 				switch g.record(sig) {
@@ -95,7 +97,10 @@ func (g *interruptGuard) Watch(endRun func()) {
 					} else {
 						g.runs.InterruptKillable()
 					}
-					endRun()
+					// The TUI takes the quit only after an open editor ends, and
+					// meanwhile the watcher must drop that editor's Ctrl+C.
+					go endRun()
+				case hangupWhileTerraformMayRun:
 				case signalWhileTerraformMayRun:
 					g.forceExit(sig)
 					return
@@ -112,6 +117,7 @@ type signalState int
 
 const (
 	firstSignal signalState = iota
+	hangupWhileTerraformMayRun
 	signalWhileTerraformMayRun
 	signalAfterTerraform
 )
@@ -122,6 +128,11 @@ func (g *interruptGuard) record(sig os.Signal) signalState {
 	switch {
 	case g.finished:
 		return signalAfterTerraform
+	case (g.received != nil || g.finishing) && sig == syscall.SIGHUP:
+		if g.received == nil {
+			g.received = sig
+		}
+		return hangupWhileTerraformMayRun
 	case g.received != nil || g.finishing:
 		return signalWhileTerraformMayRun
 	}
@@ -199,16 +210,21 @@ func (g *interruptGuard) Finish() (sig os.Signal, cutShort bool) {
 
 	g.mu.Lock()
 	g.finished = true
+	received = g.received // a hangup while tfui waited
 	g.mu.Unlock()
 	return received, received == nil && running
 }
 
-// interruptExitCode maps SIGINT to 130 and SIGTERM to 143.
+// interruptExitCode maps SIGHUP to 129, SIGINT to 130 and SIGTERM to 143.
 func interruptExitCode(sig os.Signal) int {
-	if sig == syscall.SIGTERM {
+	switch sig {
+	case syscall.SIGHUP:
+		return 129
+	case syscall.SIGTERM:
 		return 143
+	default:
+		return 130
 	}
-	return 130
 }
 
 // noTerraformRuns is the tracker of a run that starts no terraform process.
@@ -238,14 +254,19 @@ var terraformHasOwnProcessGroup = tfexec.TerraformHasOwnProcessGroup
 // exitProcess ends tfui on a forced exit. Tests replace it.
 var exitProcess = os.Exit
 
-// startInterruptGuard makes tfui the owner of SIGINT and SIGTERM for one run.
+// startInterruptGuard makes tfui the owner of SIGINT, SIGTERM and SIGHUP for one
+// run, except a SIGHUP that nohup made tfui ignore.
 // The returned shutdown runs plugin cleanup unless a signal already ran it and
 // ends the watcher; a run defers it. The signals are never given back: the
 // process exits right after the run, and a signal handed back earlier would be
 // dropped when it was inherited as ignored, so the exit code could miss it.
 func startInterruptGuard(svc sdk.Service, stderr io.Writer, cleanup func()) (*interruptGuard, func()) {
 	signals := make(chan os.Signal, 2)
-	notifySignals(signals, os.Interrupt, syscall.SIGTERM)
+	owned := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		owned = append(owned, syscall.SIGHUP)
+	}
+	notifySignals(signals, owned...)
 	guard := newInterruptGuard(terraformRunsOf(svc), signals, terraformHasOwnProcessGroup,
 		editor.HoldsTerminal, stderr, cleanup, exitProcess)
 	return guard, guard.stop

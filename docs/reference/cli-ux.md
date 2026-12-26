@@ -51,8 +51,8 @@ holds the rules a contributor follows when writing a command, each with its reas
   threshold; it is a result, not a failure, and never replaces exit 2 ([contract](cli-io-contract.md#risk-command-v1)).
 - **Every other failure exits 1.** A plugin's `ExitCode()` returns 1 on failure; a cobra error exits 1 through
   `SilenceUsage: true` and `os.Exit(1)` in `main.go`.
-- **A signal exits 130 or 143.** SIGINT exits 130 and SIGTERM exits 143, replacing the plugin's code, so a script
-  tells a cancelled run from a failed one; a quit that cuts terraform off exits 130 too ([contract](cli-io-contract.md#interrupts)).
+- **A signal exits 130, 143 or 129.** SIGINT exits 130, SIGTERM 143 and SIGHUP 129, replacing the plugin's code, so
+  a script tells a cancelled run from a failed one; a quit that cuts terraform off exits 130 too ([contract](cli-io-contract.md#interrupts)).
 
 ## 4. Error messages
 
