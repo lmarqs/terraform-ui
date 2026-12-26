@@ -278,13 +278,14 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if current == nil {
 			return a, nil
 		}
-		if !current.Pins.HasAny() && !a.prunedScope {
-			// Nothing pinned or pruned: clearing is a no-op. Skip the Context
-			// replacement so we don't fire a redundant ContextChangedEvent —
-			// that would needlessly reset plugins, and if a handler re-emits
-			// clear it could loop. This guard is what makes the return-to-home / apply-terminal
-			// pin clears (#38) safe to fire unconditionally, also while a plugin
-			// is busy: there is nothing to refuse.
+		if !current.Pins.HasAny() && (!a.prunedScope || a.busyPlugin() != nil) {
+			// Nothing to clear, or only a pruned scope the user cannot see, which
+			// is no reason to report a refusal while a plugin is busy. Skip the
+			// Context replacement so we don't fire a redundant
+			// ContextChangedEvent — that would needlessly reset plugins, and if a
+			// handler re-emits clear it could loop. This guard is what makes the
+			// return-to-home / apply-terminal pin clears (#38) safe to fire
+			// unconditionally.
 			return a, nil
 		}
 		if !a.requireIdle("pin") {

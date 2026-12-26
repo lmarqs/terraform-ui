@@ -210,6 +210,23 @@ func TestPinClear_GivenNewPlanAfterFullPruneThenHome_ShouldKeepThePlan(t *testin
 	}
 }
 
+// The user has no pin to clear, so a clear that arrives while Plan runs must not
+// report that it was refused.
+func TestPinClear_GivenEveryPinPrunedAndPlanBusy_ShouldBeSilent(t *testing.T) {
+	app := newFullyPrunedPlanApp(t)
+	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	app = model.(App)
+	if !app.ActivePlugin().(*tfuiplan.Plugin).Busy() {
+		t.Fatal("setup: ctrl+r did not replan")
+	}
+
+	deliver(&app, sdk.PinClearRequestMsg{})
+
+	if app.commandError != "" {
+		t.Fatalf("clear with nothing pinned reported %q", app.commandError)
+	}
+}
+
 // newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
 // unpinned every pin.
 func newFullyPrunedPlanApp(t *testing.T) App {
