@@ -38,6 +38,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 		return f, f.plugin.InspectSelected()
 	case "/":
+		if f.plugin.status != sdk.StatusDone {
+			return f, nil
+		}
 		f.plugin.filtering = true
 		f.plugin.filter = ""
 		f.plugin.filtered = f.plugin.resources

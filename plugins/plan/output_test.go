@@ -936,6 +936,7 @@ func TestPlugin_WhenInspectSelectedPopsFilterFrame(t *testing.T) {
 			},
 		},
 	}
+	p.status = sdk.StatusDone
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
 
@@ -2589,12 +2590,13 @@ func TestPlanFilterFrame_WhenSpacePressedWithNoNode_ShouldDoNothing(t *testing.T
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{},
+		Changes: []sdk.PlanChange{
+			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
+		},
 	}
-	p.filtered = nil
-	p.rebuildTree()
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd != nil {
 		t.Error("space in filter frame with no node should return nil cmd")

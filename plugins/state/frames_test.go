@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -2075,5 +2076,52 @@ func TestStateFilterFrame_WhenTextArrivesAsOneEvent_ShouldApplyTheQueryOnce(t *t
 				t.Errorf("filtered = %v, want %v", got, tt.rows)
 			}
 		})
+	}
+}
+
+func TestListFrame_Slash_GivenNoLoadedList_ShouldNotOpenFilter(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusIdle, sdk.StatusLoading, sdk.StatusError} {
+		p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+		p.status = status
+
+		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+		if p.Filtering() || p.CapturesKeys() {
+			t.Errorf("status %v: / opened a filter that is not drawn", status)
+		}
+	}
+}
+
+func TestPlugin_CapturesKeys_GivenFilterOpen_WhenStateInvalidated_ShouldDropTheFilter(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	if !p.CapturesKeys() {
+		t.Fatal("an open filter should capture keys")
+	}
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if p.CapturesKeys() || p.Stack().Depth() != 1 {
+		t.Errorf("CapturesKeys() = %t, stack depth = %d; want the list frame alone", p.CapturesKeys(), p.Stack().Depth())
+	}
+}
+
+func TestPlugin_Update_GivenFilterOpen_WhenMutationFails_ShouldShowTheErrorAndAllowRetry(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+	p.Update(StateListMsg{Err: errors.New("state rm failed")})
+
+	if p.CapturesKeys() || p.Filtering() {
+		t.Errorf("CapturesKeys() = %t, Filtering() = %t, want the filter closed", p.CapturesKeys(), p.Filtering())
+	}
+	if view := p.View(80, 24); !strings.Contains(view, "state rm failed") {
+		t.Errorf("View() should show the error, got %q", view)
+	}
+
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+
+	if cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Errorf("ctrl+r should retry: cmd = %v, status = %v", cmd, p.Status())
 	}
 }

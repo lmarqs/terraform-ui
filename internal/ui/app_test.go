@@ -6273,3 +6273,141 @@ workspace "default" {
 		t.Errorf("risk policy = %q, want the root's root.rego", selection.Path)
 	}
 }
+
+// --- Tests for global keys while a plugin filter is open ---
+
+type filterPlugin interface {
+	plugin.Plugin
+	Filtering() bool
+	Filter() string
+}
+
+var filterPluginCases = []struct {
+	id         string
+	factory    func(terraform.Service) plugin.Plugin
+	loaded     tea.Msg
+	wantFilter string
+}{
+	{
+		id:      "plan",
+		factory: tfuiplan.New,
+		loaded: tfuiplan.PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
+			{Resource: sdk.Resource{Address: "aws_instance.web", Type: "aws_instance"}, Action: sdk.ActionCreate},
+		}}},
+		// FilterFrame drops ':'
+		wantFilter: "sqC",
+	},
+	{
+		id:      "state",
+		factory: tfuistate.New,
+		loaded: tfuistate.StateListMsg{Resources: []sdk.Resource{
+			{Address: "aws_instance.web", Type: "aws_instance"},
+		}},
+		wantFilter: "sqC",
+	},
+	{
+		id:      "output",
+		factory: tfuioutput.New,
+		loaded: tfuioutput.OutputResultMsg{Outputs: map[string]sdk.OutputValue{
+			"url": {Name: "url", Type: "string", Value: "x"},
+		}},
+		wantFilter: "sqC:",
+	},
+}
+
+func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) plugin.Plugin, loaded tea.Msg, standalone bool) (App, filterPlugin) {
+	t.Helper()
+	registry := plugin.NewRegistry()
+	registry.RegisterFactory(id, factory, plugin.PluginMeta{})
+	registry.RegisterFactory("context", func(_ terraform.Service) plugin.Plugin {
+		return &mockPlugin{id: "context", name: "Context"}
+	}, plugin.PluginMeta{})
+	svc := &sdktest.MockService{}
+	registry.Build(svc, nil)
+
+	var sc *StandaloneConfig
+	if standalone {
+		sc = &StandaloneConfig{PluginID: id}
+	}
+	app := NewApp(config.Config{Dir: "/test/dir", Terraform: config.TerraformConfig{Bin: "terraform"}}, svc, registry, nil, sc)
+	app.Init()
+
+	p, ok := registry.ByID(id)
+	if !ok {
+		t.Fatalf("plugin %q is not registered", id)
+	}
+	p.Update(loaded)
+	app.activePlugin = p
+
+	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	fp := p.(filterPlugin)
+	if !fp.Filtering() {
+		t.Fatal("/ should open the filter")
+	}
+	return model.(App), fp
+}
+
+func TestHandleKey_GivenPluginFilterOpen_ShouldTypeGlobalKeys(t *testing.T) {
+	for _, tc := range filterPluginCases {
+		for _, standalone := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/standalone=%t", tc.id, standalone), func(t *testing.T) {
+				app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+
+				for _, key := range "sqC:" {
+					model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+					app = model.(App)
+
+					if app.activePlugin == nil || app.activePlugin.ID() != tc.id {
+						t.Fatalf("after %q the active plugin changed to %v", key, app.activePlugin)
+					}
+					if app.commandMode {
+						t.Fatalf("after %q command mode opened", key)
+					}
+					if !p.Filtering() {
+						t.Fatalf("after %q the filter closed", key)
+					}
+				}
+
+				if p.Filter() != tc.wantFilter {
+					t.Errorf("Filter() = %q, want %q", p.Filter(), tc.wantFilter)
+				}
+			})
+		}
+	}
+}
+
+func TestHandleKey_GivenPluginFilterOpen_WhenTextPasted_ShouldAddItToTheFilter(t *testing.T) {
+	for _, tc := range filterPluginCases {
+		t.Run(tc.id, func(t *testing.T) {
+			app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, false)
+
+			app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("sqs"), Paste: true})
+
+			if p.Filter() != "sqs" {
+				t.Errorf("Filter() = %q, want %q", p.Filter(), "sqs")
+			}
+		})
+	}
+}
+
+func TestHandleKey_GivenPluginFilterOpen_ShouldKeepCtrlCAndCtrlSGlobal(t *testing.T) {
+	for _, tc := range filterPluginCases {
+		t.Run(tc.id, func(t *testing.T) {
+			app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, false)
+
+			model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+			app = model.(App)
+			if cmd != nil || p.Filter() != "" || !p.Filtering() {
+				t.Errorf("ctrl+s: cmd = %v, Filter() = %q, Filtering() = %t; want the filter untouched", cmd, p.Filter(), p.Filtering())
+			}
+
+			_, cmd = app.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+			if cmd == nil {
+				t.Fatal("ctrl+c should quit")
+			}
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Error("ctrl+c should quit")
+			}
+		})
+	}
+}

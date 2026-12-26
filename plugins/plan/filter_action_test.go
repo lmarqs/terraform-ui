@@ -227,3 +227,56 @@ func TestPlugin_FilterFrame_WhenTextArrivesAsOneEvent_ShouldApplyTheQueryOnce(t 
 		})
 	}
 }
+
+func TestListFrame_Slash_GivenNoDrawnList_ShouldNotOpenFilter(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusIdle, sdk.StatusLoading, sdk.StatusError} {
+		p := New(&sdktest.MockService{}).(*Plugin)
+		p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+		p.status = status
+
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+		if p.Filtering() || p.CapturesKeys() {
+			t.Errorf("status %v: / opened a filter that is not drawn", status)
+		}
+	}
+}
+
+func TestPlugin_CapturesKeys_GivenFilterOpen_ShouldBeTrueUntilEsc(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
+	}}})
+	if p.CapturesKeys() {
+		t.Fatal("the list should not capture keys")
+	}
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	if !p.CapturesKeys() {
+		t.Fatal("an open filter should capture keys")
+	}
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
+	if p.Filter() != "q" {
+		t.Errorf("Filter() = %q, want %q", p.Filter(), "q")
+	}
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if p.CapturesKeys() {
+		t.Error("a closed filter should not capture keys")
+	}
+}
+
+func TestListFrame_Slash_GivenPlanWithoutChanges_ShouldNotOpenFilter(t *testing.T) {
+	for name, summary := range map[string]*sdk.PlanSummary{"no summary": nil, "no changes": {}} {
+		p := New(&sdktest.MockService{}).(*Plugin)
+		p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+		p.Update(PlanResultMsg{Summary: summary})
+
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+		if p.Filtering() || p.CapturesKeys() {
+			t.Errorf("%s: / opened a filter that is not drawn", name)
+		}
+	}
+}

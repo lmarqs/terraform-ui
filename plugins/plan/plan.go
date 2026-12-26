@@ -139,6 +139,15 @@ func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone && !e.a
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.status == sdk.StatusLoading }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
+func (e *Plugin) Filter() string     { return e.filter }
+func (e *Plugin) Filtering() bool    { return e.filtering }
+
+// CapturesKeys implements sdk.KeyCapturer.
+func (e *Plugin) CapturesKeys() bool {
+	_, filtering := e.stack.Peek().(*planFilterFrame)
+	return filtering
+}
+
 func (e *Plugin) Summary() *sdk.PlanSummary {
 	return e.summary
 }

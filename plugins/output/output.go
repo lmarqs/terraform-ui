@@ -73,6 +73,9 @@ func (p *Plugin) CursorPosition() (int, int) {
 }
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
 
+// CapturesKeys implements sdk.KeyCapturer.
+func (p *Plugin) CapturesKeys() bool { return p.filtering }
+
 // Configure applies plugin-specific options from config.
 func (p *Plugin) Configure(cfg map[string]interface{}) error {
 	return nil
@@ -247,6 +250,20 @@ func (p *Plugin) SetFilter(filter string) {
 // AppendFilter adds a character to the filter.
 func (p *Plugin) AppendFilter(ch string) {
 	p.SetFilter(p.filter + ch)
+}
+
+// appendText adds the printable ASCII runes to the filter and applies it once.
+// "/" opens the filter and is never part of it.
+func (p *Plugin) appendText(runes []rune) {
+	var kept []rune
+	for _, r := range runes {
+		if r >= ' ' && r <= '~' && r != '/' {
+			kept = append(kept, r)
+		}
+	}
+	if len(kept) > 0 {
+		p.AppendFilter(string(kept))
+	}
 }
 
 // BackspaceFilter removes the last character from the filter.

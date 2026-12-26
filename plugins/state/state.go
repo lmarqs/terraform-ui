@@ -122,6 +122,12 @@ func (e *Plugin) TotalCount() int    { return len(e.resources) }
 func (e *Plugin) Count() (int, int)  { return len(e.filtered), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
 
+// CapturesKeys implements sdk.KeyCapturer.
+func (e *Plugin) CapturesKeys() bool {
+	_, filtering := e.stack.Peek().(*stateFilterFrame)
+	return filtering
+}
+
 // Configure applies plugin-specific options from config.
 func (e *Plugin) Configure(cfg map[string]interface{}) error {
 	return nil
@@ -130,7 +136,6 @@ func (e *Plugin) Configure(cfg map[string]interface{}) error {
 // Init wires the plugin to its shared dependencies. Does not auto-load state.
 func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	e.InitBase(deps)
-	e.stack.Clear()
 	e.reset()
 	return nil
 }
@@ -177,6 +182,7 @@ func (e *Plugin) reset() {
 	e.detail = ""
 	e.detailAddr = ""
 	e.fuzzy.SetItems(nil)
+	e.stack.Clear()
 }
 
 // Activate stores the typed input and returns the initial command.
@@ -269,9 +275,6 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 func (e *Plugin) Refresh() tea.Cmd {
 	e.reset()
 	e.status = sdk.StatusLoading
-	if e.stack != nil {
-		e.stack.Clear()
-	}
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
 
@@ -324,6 +327,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
 			e.Log.Debug("state.load.error", "error", msg.Err.Error())
+			// a mutation can fail with the filter open, and the error replaces its line
+			e.filtering = false
+			e.stack.Clear()
 			if e.lockInfo != nil {
 				return e, func() tea.Msg { return sdk.LockDetectedEvent{Lock: e.lockInfo} }
 			}

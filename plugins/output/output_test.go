@@ -1491,3 +1491,43 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
 	}
 }
+
+func TestListFrame_Slash_GivenNoLoadedOutputs_ShouldNotOpenFilter(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusIdle, sdk.StatusLoading, sdk.StatusError} {
+		p := New(&sdktest.MockService{}).(*Plugin)
+		p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+		p.status = status
+
+		p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+		if p.Filtering() || p.CapturesKeys() {
+			t.Errorf("status %v: / opened a filter that is not drawn", status)
+		}
+	}
+}
+
+func TestListFrame_GivenFilterOpen_WhenTextArrives_ShouldKeepWhatTypingKeeps(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "printable", text: "vpc id:", want: "vpc id:"},
+		{name: "unprintable and slash dropped", text: "a\n/\tbé\x7f", want: "ab"},
+		{name: "nothing kept", text: "\n\t", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+			p.Update(OutputResultMsg{Outputs: sampleOutputs()})
+			p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+			p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(tt.text), Paste: true})
+
+			if p.Filter() != tt.want {
+				t.Errorf("Filter() = %q, want %q", p.Filter(), tt.want)
+			}
+		})
+	}
+}

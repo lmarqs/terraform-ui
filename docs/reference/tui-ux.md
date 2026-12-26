@@ -113,6 +113,8 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 | `ctrl+c` | Force quit; a running terraform is interrupted and tfui waits for it to stop (`ctrl+c` again forces) |
 | `ctrl+s` | Screen capture to debug log (hidden) |
 
+An open filter takes every key except `ctrl+c` and `ctrl+s`.
+
 Every other key, and the layer it belongs to: §16.
 
 ## 4. Visual Patterns
@@ -266,8 +268,10 @@ The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes with
 | Toggle | `ctrl+t` switches to tree | `ctrl+t` switches to flat |
 
 ### Filter rules
-- Only accept: `a-z A-Z 0-9 _ - . + ~ /`
-- Brackets and other special chars pass through to action handlers
+- An open filter takes every key except `ctrl+c` and `ctrl+s`, so `q`, `C` and `:` do not leave or switch views
+- The plan and state filters accept only `a-z A-Z 0-9 _ - . + ~ /` as text; the outputs filter accepts any printable ASCII character except `/`
+- In the plan and state filters, `[` and `]` collapse and expand the tree
+- `/` opens a filter only where its line is drawn: once the list has loaded, and in plan only when there are changes
 - Pasted text, or several characters that arrive as one key event, is filtered to the same set and applied to the query once; its characters never trigger shortcuts, even when they spell one (`enter`, `left`)
 - `Esc` exits filter mode
 - `Enter` inspects (leaf) or expands (branch)
@@ -770,6 +774,7 @@ Activate → Form (home state)
 
 ### Rules
 
+- While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - `Enter` confirms: it inspects/selects, and answers **yes** in y/n confirmations. All confirmations share one key set — confirm = `y`/`Y`/`Enter`, cancel = `n`/`N`/`Esc` — honored uniformly by `ConfirmFrame`, `InputConfirm`, and the apply prompt.
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
