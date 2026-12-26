@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -6382,6 +6383,53 @@ func TestApp_GivenStateReloadedWhileDetailsLoad_WhenTheyArrive_ShouldKeepTheFilt
 				t.Errorf("Filter() = %q, view = %q; want both to hold qd", p.Filter(), view)
 			}
 		})
+	}
+}
+
+// A removal that a reset superseded fails late: the reloaded list, the open filter
+// and the keys must stay as they are.
+func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *testing.T) {
+	list := tfuistate.StateListMsg{Resources: []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}}
+	for _, superseded := range []bool{false, true} {
+		for _, standalone := range []bool{false, true} {
+			t.Run(fmt.Sprintf("superseded=%t/standalone=%t", superseded, standalone), func(t *testing.T) {
+				tc := filterPluginCases[1]
+				app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+				var removal context.Context
+				p.(*tfuistate.Plugin).Svc = &sdktest.MockService{StateRmFn: func(ctx context.Context, _ string) error {
+					removal = ctx
+					return errors.New("state rm failed")
+				}}
+				send := func(msg tea.Msg) tea.Cmd {
+					model, cmd := app.Update(msg)
+					app = model.(App)
+					return cmd
+				}
+				key := func(r rune) tea.Cmd { return send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}) }
+				send(tea.KeyMsg{Type: tea.KeyEsc})
+				send(key('d')())
+				failure := key('y')()
+				if cmd := send(tea.KeyMsg{Type: tea.KeyCtrlR}); cmd != nil || removal.Err() != nil {
+					t.Fatalf("ctrl+r: cmd = %t, removal context = %v; want it ignored and the removal running", cmd != nil, removal.Err())
+				}
+				if superseded {
+					send(sdk.PlanInvalidatedEvent{})
+					send(list)
+				}
+				key('/')
+				key('w')
+
+				send(failure)
+
+				view := app.activePlugin.View(80, 20)
+				if shown := strings.Contains(view, "state rm failed"); shown == superseded {
+					t.Errorf("error shown = %t, view = %q", shown, view)
+				}
+				if p.Filtering() != superseded || app.capturesKeys() != superseded || strings.Contains(view, "/ w█") != superseded {
+					t.Errorf("Filtering() = %t, capturesKeys() = %t, view = %q; want the filter kept only when superseded", p.Filtering(), app.capturesKeys(), view)
+				}
+			})
+		}
 	}
 }
 

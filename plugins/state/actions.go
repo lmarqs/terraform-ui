@@ -9,15 +9,20 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
-// startMutation cancels and supersedes any pending load, so its result cannot
-// replace the view while the mutation runs.
-func (e *Plugin) startMutation() context.Context {
+// mutate returns the command that runs a state mutation, or nil while another one
+// runs. It supersedes any pending load, so its result cannot replace the view
+// meanwhile. run puts read, the mutation's number, in the message it returns.
+func (e *Plugin) mutate(run func(ctx context.Context, read uint64) tea.Msg) tea.Cmd {
+	if e.mutating {
+		return nil
+	}
 	e.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
-	e.mutating = true
 	e.reads++
-	return ctx
+	e.mutating, e.mutation = true, e.reads
+	read := e.reads
+	return func() tea.Msg { return run(ctx, read) }
 }
 
 func (e *Plugin) requestMove(address string) tea.Cmd {
@@ -34,16 +39,15 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 						Request: sdk.InputConfirm(
 							fmt.Sprintf("Move %s → %s?", address, dest),
 							func() tea.Cmd {
-								ctx := e.startMutation()
-								return func() tea.Msg {
+								return e.mutate(func(ctx context.Context, read uint64) tea.Msg {
 									err := svc.StateMove(ctx, address, dest)
 									if err != nil {
 										log.Debug("state.move.error", "source", address, "dest", dest, "error", err.Error())
-										return StateListMsg{Err: err}
+										return StateListMsg{Err: err, read: read}
 									}
 									log.Debug("state.move.success", "source", address, "dest", dest)
-									return StateMovedMsg{Source: address, Dest: dest}
-								}
+									return StateMovedMsg{Source: address, Dest: dest, read: read}
+								})
 							},
 						),
 					}
@@ -62,17 +66,16 @@ func (e *Plugin) batchDelete(addresses []string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %d resources from state?", len(addresses)),
 				func() tea.Cmd {
-					ctx := e.startMutation()
-					return func() tea.Msg {
+					return e.mutate(func(ctx context.Context, read uint64) tea.Msg {
 						for _, addr := range addresses {
 							if err := svc.StateRm(ctx, addr); err != nil {
 								log.Debug("state.rm.error", "address", addr, "error", err.Error())
-								return StateListMsg{Err: err}
+								return StateListMsg{Err: err, read: read}
 							}
 						}
 						log.Debug("state.rm.batch.success", "count", len(addresses))
-						return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses))}
-					}
+						return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
+					})
 				},
 			),
 		}
@@ -167,16 +170,15 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %s from state?", address),
 				func() tea.Cmd {
-					ctx := e.startMutation()
-					return func() tea.Msg {
+					return e.mutate(func(ctx context.Context, read uint64) tea.Msg {
 						err := svc.StateRm(ctx, address)
 						if err != nil {
 							log.Debug("state.rm.error", "address", address, "error", err.Error())
-							return StateListMsg{Err: err}
+							return StateListMsg{Err: err, read: read}
 						}
 						log.Debug("state.rm.success", "address", address)
-						return StateDeletedMsg{Address: address}
-					}
+						return StateDeletedMsg{Address: address, read: read}
+					})
 				},
 			),
 		}

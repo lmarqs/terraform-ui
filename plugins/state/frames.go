@@ -24,6 +24,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
 		return f, nil
 	}
+	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
+		return f, nil
+	}
 
 	switch keyMsg.String() {
 	case "esc":
@@ -46,7 +49,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 		f.plugin.filter = ""
-		f.plugin.filtered = f.plugin.resources
+		f.plugin.filtered = f.plugin.sourceResources()
 		f.plugin.rebuildTree()
 		f.plugin.stack.Push(&stateFilterFrame{
 			plugin: f.plugin,
@@ -164,14 +167,26 @@ func actsOnRow(key string) bool {
 	return false
 }
 
+// runsTerraform reports whether key starts a terraform command or leads to one,
+// besides inspect, which InspectSelected refuses itself so that Enter still folds
+// a module row.
+func runsTerraform(key string) bool {
+	switch key {
+	case "ctrl+r", "d", "m", "t", "T", "n", "!":
+		return true
+	}
+	return false
+}
+
 func (f *listFrame) View(width, height int) string {
 	return f.plugin.View(width, height)
 }
 
 func (f *listFrame) Hints() []sdk.KeyHint {
+	withheld := f.plugin.withheldHints()
 	switch f.plugin.status {
 	case sdk.StatusIdle:
-		return (sdk.HintSetRefresh | sdk.HintSetQuit).Hints()
+		return ((sdk.HintSetRefresh | sdk.HintSetQuit) &^ withheld).Hints()
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
@@ -184,8 +199,16 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 		if f.plugin.PinnedCount() > 0 {
 			set |= sdk.HintSetClearPins
 		}
-		return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode, WrapMode: f.plugin.listPanel.WrapMode(), PinnedFilter: f.plugin.pinnedOnly})
+		return (set &^ withheld).Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode, WrapMode: f.plugin.listPanel.WrapMode(), PinnedFilter: f.plugin.pinnedOnly})
 	}
+}
+
+// withheldHints are the hints of keys that do nothing while a mutation runs.
+func (e *Plugin) withheldHints() sdk.HintSet {
+	if !e.mutating {
+		return 0
+	}
+	return sdk.HintSetInspect | sdk.HintSetRefresh
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
@@ -198,6 +221,10 @@ func (f *detailFrame) ID() string { return "inspect" }
 func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {
+		return f, nil
+	}
+
+	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
 		return f, nil
 	}
 
@@ -294,5 +321,5 @@ func (f *stateFilterFrame) Hints() []sdk.KeyHint {
 	if f.plugin.treeMode {
 		set |= sdk.HintSetCollapse | sdk.HintSetExpand
 	}
-	return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
+	return (set &^ f.plugin.withheldHints()).Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
 }

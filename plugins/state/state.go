@@ -15,9 +15,7 @@ import (
 type StateListMsg struct {
 	Resources []sdk.Resource
 	Err       error
-	// read numbers the load that produced the message; zero marks a mutation's
-	// error, which no later load supersedes.
-	read uint64
+	read      uint64 // numbers the load, or the failed mutation, that produced the message
 }
 
 // ResourceDetailMsg is sent when resource detail loads.
@@ -31,12 +29,14 @@ type ResourceDetailMsg struct {
 // StateDeletedMsg is sent when a resource is successfully removed from state.
 type StateDeletedMsg struct {
 	Address string
+	read    uint64 // numbers the mutation, as in StateListMsg
 }
 
 // StateMovedMsg is sent when a resource is successfully moved.
 type StateMovedMsg struct {
 	Source string
 	Dest   string
+	read   uint64 // numbers the mutation, as in StateListMsg
 }
 
 // StateEditMsg requests the editor to open for this resource.
@@ -61,8 +61,8 @@ func (r resourceItem) Address() string { return r.resource.Address }
 // Plugin implements the state browser feature.
 type Plugin struct {
 	sdk.PluginBase
-	// reads counts what supersedes a load: a reset, a mutation or another load. A
-	// result numbered before the last one is dropped.
+	// reads counts what supersedes an operation's result: a reset, a mutation or a
+	// load. A result numbered before the last one changes nothing on screen.
 	reads        uint64
 	stack        *sdk.Stack
 	fuzzy        *ui.FuzzyFilter[sdk.Resource]
@@ -75,6 +75,8 @@ type Plugin struct {
 	filterScores map[string]int
 	filter       string
 	mutating     bool
+	mutation     uint64 // the latest mutation's number in reads
+	stale        bool   // a mutation ended after the list was loaded
 	errMsg       string
 	lockInfo     *sdk.StateLock
 	viewWidth    int
@@ -213,6 +215,13 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		e.errMsg = fmt.Sprintf("unknown state subcommand: %s", input.Subcommand)
 		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
+	if e.mutating {
+		// A load would cancel the mutation, whose end loads the list anyway.
+		return nil
+	}
+	if e.stale {
+		return e.Refresh()
+	}
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError {
 		e.status = sdk.StatusLoading
 		return tea.Batch(e.loadState(), e.timer.Start())
@@ -277,6 +286,7 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 // Refresh reloads the state.
 func (e *Plugin) Refresh() tea.Cmd {
 	e.reset()
+	e.stale = false
 	e.status = sdk.StatusLoading
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
@@ -315,6 +325,22 @@ func (e *Plugin) loadDetail(address string) tea.Cmd {
 	}
 }
 
+// settle ends the running mutation if read is its number, and reports whether a
+// newer operation superseded the one that read numbers. A superseded mutation
+// kept a load from starting after the reset, so its end returns that load.
+func (e *Plugin) settle(read uint64) (superseded bool, load tea.Cmd) {
+	superseded = read != 0 && read != e.reads
+	if !e.mutating || read != e.mutation {
+		return superseded, nil
+	}
+	e.mutating = false
+	e.stale = true
+	if superseded && e.status == sdk.StatusIdle {
+		load = e.Refresh()
+	}
+	return superseded, load
+}
+
 // Update processes messages and returns the updated plugin.
 func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -322,11 +348,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, e.timer.Tick()
 
 	case StateListMsg:
-		if msg.read != 0 && msg.read != e.reads {
-			return e, nil
+		if superseded, load := e.settle(msg.read); superseded {
+			return e, load
 		}
 		e.timer.Stop()
-		e.mutating = false
 		if msg.Err != nil {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
@@ -342,16 +367,16 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			e.status = sdk.StatusDone
 			e.resources = msg.Resources
-			e.filtered = msg.Resources
-			e.fuzzy.SetItems(msg.Resources)
-			e.rebuildTree()
+			e.SetFilter(e.filter)
 			e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
 			return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }
 		}
 		return e, nil
 
 	case StateDeletedMsg:
-		e.mutating = false
+		if superseded, load := e.settle(msg.read); superseded {
+			return e, load
+		}
 		e.Log.Debug("state.deleted", "address", msg.Address)
 		return e, e.Refresh()
 
@@ -367,7 +392,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, nil
 
 	case StateMovedMsg:
-		e.mutating = false
+		if superseded, load := e.settle(msg.read); superseded {
+			return e, load
+		}
 		e.Log.Debug("state.moved", "source", msg.Source, "dest", msg.Dest)
 		return e, e.Refresh()
 
@@ -531,7 +558,7 @@ func (e *Plugin) CursorNode() *tree.Node {
 
 // InspectSelected loads detail for the selected resource.
 func (e *Plugin) InspectSelected() tea.Cmd {
-	if e.status == sdk.StatusLoading {
+	if e.status == sdk.StatusLoading || e.mutating {
 		return nil
 	}
 	r := e.SelectedResource()
@@ -548,10 +575,17 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 	return tea.Batch(e.loadDetail(r.Address), e.timer.Start())
 }
 
+// listOnTop reports whether the list, with or without its filter, is the view on
+// screen instead of a frame that covers it.
+func (e *Plugin) listOnTop() bool {
+	top := e.stack.Peek()
+	return top == nil || top.ID() == "list" || top.ID() == "filter"
+}
+
 // View renders the state browser plugin.
 func (e *Plugin) View(width, height int) string {
-	if top := e.stack.Peek(); top != nil && top.ID() != "list" && top.ID() != "filter" {
-		return top.View(width, height)
+	if !e.listOnTop() {
+		return e.stack.Peek().View(width, height)
 	}
 
 	switch e.status {
@@ -581,20 +615,15 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
-	if e.status != sdk.StatusDone || len(e.filtered) == 0 {
+	if e.status != sdk.StatusDone || !e.listOnTop() || len(e.filtered) == 0 {
 		return 0, 0
 	}
 	return e.tree.Cursor() + 1, e.tree.VisibleCount()
 }
 
 func (e *Plugin) listActions() []ui.ActionChip {
-	chips := []ui.ActionChip{
-		{Key: "d", Label: "delete"},
-		{Key: "e", Label: "edit"},
-		{Key: "t", Label: "taint"},
-		{Key: "T", Label: "untaint"},
-	}
-	if e.PinnedCount() > 0 {
+	chips := e.detailActions()
+	if e.PinnedCount() > 0 && !e.mutating {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
 	return chips
@@ -703,6 +732,9 @@ func (e *Plugin) formatResourceRow(pinMark string, r sdk.Resource) string {
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
+	if e.mutating {
+		return []ui.ActionChip{{Key: "e", Label: "edit"}}
+	}
 	return []ui.ActionChip{
 		{Key: "d", Label: "delete"},
 		{Key: "e", Label: "edit"},

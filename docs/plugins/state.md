@@ -68,6 +68,9 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `u` | Force-unlock | Error (locked) |
 | `Esc` / `q` | Back / exit detail | Any |
 
+While a removal or move runs, the keys that start another terraform command do nothing: `Enter` on a resource, `ctrl+r`,
+`d`, `m`, `t`, `T`, `n` and `!`.
+
 ### Flow
 
 ```

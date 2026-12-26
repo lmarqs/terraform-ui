@@ -144,7 +144,7 @@ Gutter rules:
 - Spans content rows only (not the blank separator or actions bar)
 - The thumb stays within the track between the caps: at the top its first cell is just below `▲`, at the bottom its last cell is just above `▼`
 - Lines are padded to a consistent width before appending gutter characters (prevents misalignment with styled rows)
-- `[cursor/navigable]` counter always visible in the title bar (even when content fits)
+- `[cursor/navigable]` counter visible in the title bar whenever the list is drawn (even when content fits); details, palettes and logs that cover the list hide it
 - Counter reflects navigable items (respects tree collapse state and filter)
 
 ### Other Indicators
@@ -776,6 +776,7 @@ Activate → Form (home state)
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
+- While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
 - Free keys should not be claimed without updating this map
