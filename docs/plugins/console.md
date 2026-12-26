@@ -18,7 +18,9 @@ audience: "Users who want to check an expression's value against their state wit
 
 Evaluate terraform expressions inside the TUI. Each expression you enter runs in its own `terraform console` call, with the configured terraform binary against the current chdir, so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error.
 
-Under `-macro`, Console records `terraform console` without the expression and shows no result.
+Leaving Console with `Esc`, or quitting tfui, cancels a running evaluation. tfui interrupts terraform and, if it has not stopped after 10 seconds, kills it. `terraform console` holds the state lock while it evaluates, so a killed one can leave a lock behind, in a remote backend too: later commands then report the lock and its ID, and [Force Unlock](forceunlock.md) removes it. Check first that nobody else holds it.
+
+Under `-macro`, Console records `terraform console </dev/null`, without the expression, and shows no result.
 
 ## Screenshot
 
@@ -35,7 +37,7 @@ Press `~` from the home menu, type an expression and press `Enter`.
 | `Enter` | Evaluate expression | Input |
 | `↑` / `↓` | Navigate history | Input |
 | `Ctrl+U` | Clear current input | Input |
-| `Esc` | Back to home | Not while evaluating |
+| `Esc` | Back to home, cancelling a running evaluation | Input or evaluating |
 | `q` | Back to home (when input empty) | Empty input |
 
 ### Flow

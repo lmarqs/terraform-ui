@@ -252,10 +252,11 @@ func (r *MacroService) ForceUnlock(_ context.Context, lockID string) error {
 	return nil
 }
 
-// Console records `terraform console` without the expression: a recorded
-// command has no stdin, and the expression can hold a secret.
+// Console records `terraform console` without the expression, which can hold a
+// secret. Console reads stdin to its end, so in a script piped to a shell it
+// would take the commands after it as expressions: it gets no stdin.
 func (r *MacroService) Console(_ context.Context, _ string) (string, error) {
-	r.record("console", nil, nil)
+	r.store.append(sdk.Command{Binary: r.binary, Dir: r.dir, Verb: "console", NoStdin: true})
 	return "", nil
 }
 

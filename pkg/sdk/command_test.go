@@ -21,6 +21,11 @@ func TestCommand_String_WhenVerbOnly(t *testing.T) {
 			Command{Binary: "tofu", Verb: "apply"},
 			"tofu apply",
 		},
+		{
+			"ShouldDetachStdin",
+			Command{Binary: "terraform", Verb: "console", Dir: "/work", NoStdin: true},
+			"terraform -chdir=/work console </dev/null",
+		},
 	}
 
 	for _, tt := range tests {

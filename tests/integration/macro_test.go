@@ -246,7 +246,7 @@ func TestMacro(t *testing.T) {
 				return nil
 			},
 			wantExit: 0,
-			wantCmd:  "console",
+			wantCmd:  "console </dev/null",
 		},
 		{
 			name:     "state list is a data fetch not recorded",

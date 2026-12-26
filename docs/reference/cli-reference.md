@@ -339,8 +339,8 @@ Macros are command generators, never executors. They record what terraform would
 
 Every recorded command carries `-chdir=<dir>`, as [`tfui` with `-dry-run`](#tfui-no-command) describes.
 
-A recorded command has no stdin, so Console records `terraform console` without the expression. Piped to `sh`, that
-command reads the commands after it as expressions, so remove it first.
+Console records `terraform console </dev/null`, without the expression, which can hold a secret. Piped to `sh`, that
+command evaluates nothing, and the `</dev/null` keeps it from reading the commands after it as expressions.
 
 `-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly with the macro service (recording commands without execution).
 

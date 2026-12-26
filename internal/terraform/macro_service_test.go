@@ -264,7 +264,7 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 		{"Refresh", func() { svc.Refresh(ctx) }, "terraform refresh"},
 		{"Init", func() { svc.Init(ctx, sdk.InitOptions{}) }, "terraform init"},
 		{"ForceUnlock", func() { svc.ForceUnlock(ctx, "abc-123") }, "terraform force-unlock -force abc-123"},
-		{"Console", func() { svc.Console(ctx, "var.secret") }, "terraform console"},
+		{"Console", func() { svc.Console(ctx, "var.secret") }, "terraform console </dev/null"},
 	}
 
 	for i, tt := range operations {
@@ -289,7 +289,7 @@ func TestMacroService_WhenConsole_ShouldRecordCommandWithoutExpressionAndReturnN
 	if out != "" || err != nil {
 		t.Errorf("Console() = (%q, %v), want empty and nil", out, err)
 	}
-	want := []sdk.Command{{Binary: "terraform", Dir: "/work", Verb: "console"}}
+	want := []sdk.Command{{Binary: "terraform", Dir: "/work", Verb: "console", NoStdin: true}}
 	if got := svc.Commands(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Commands() = %#v, want %#v", got, want)
 	}
