@@ -397,13 +397,16 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 		lines = append(lines, "Destroys or replaces:")
 		lines = append(lines, strings.Split(addressList(destroyed), "\n")...)
 	}
-	lines = append(lines, "", prompt)
 
 	var rows []string
 	for _, line := range lines {
 		rows = append(rows, ui.WrapStyled(line, width)...)
 	}
-	return strings.Join(ui.FitRows(rows, height), "\n")
+	answers := ui.WrapStyled(prompt, width)
+	if len(rows)+len(answers) < height {
+		rows = append(rows, "")
+	}
+	return strings.Join(ui.FitRows(append(rows, answers...), height), "\n")
 }
 
 // destroyedInstances labels the instances plan deletes or replaces. A deposed

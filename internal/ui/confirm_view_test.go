@@ -276,6 +276,18 @@ func TestApplyConfirmation_GivenAnAssessedPlan_ShouldShowWhatPlansListShowed(t *
 	})
 }
 
+func TestApplyConfirmation_GivenAShortTerminal_ShouldNameWhatItDestroys(t *testing.T) {
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		d, assessed := newConfirmApp(t, standalone)
+		deliver(&d.app, assessed)
+		d.send(tea.WindowSizeMsg{Width: 80, Height: 12})
+
+		d.follow(d.key('a'))
+
+		assertDrawn(t, d.app, "Are you sure you want to apply these changes?", "Plan: ", "Overall risk: ", "Destroys or replaces:", "aws_db_instance.database", "[y]es / [n]o")
+	})
+}
+
 // These changes are none of add, change, destroy or replace, so the confirmation has
 // to count them, or a plan of nothing else reads as empty.
 func TestApplyConfirmation_GivenAPlanWithOnlyOneOtherEffect_ShouldCountItAsPlanDoes(t *testing.T) {
