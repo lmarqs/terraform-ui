@@ -79,6 +79,7 @@ type Plugin struct {
 	filter       string
 	filtering    bool
 	mutating     bool
+	deleted      bool // a delete succeeded and its plan invalidation is on the way
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	lockInfo     *sdk.StateLock
@@ -139,10 +140,15 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	return nil
 }
 
-// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. The result of a
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. After State's own
+// delete it reloads the list, here so that no reset can follow it. The result of a
 // delete that failed midway, which invalidates the plan itself, stays on screen;
 // Activate reloads the list after it.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	if e.deleted {
+		e.deleted = false
+		return e.Refresh()
+	}
 	if e.status == sdk.StatusError && e.partial != "" {
 		return nil
 	}
@@ -356,7 +362,8 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	case StateDeletedMsg:
 		e.mutating = false
 		e.Log.Debug("state.deleted", "address", msg.Address)
-		return e, e.Refresh()
+		e.deleted = true
+		return e, func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
 
 	case cliRmDoneMsg:
 		e.mutating = false

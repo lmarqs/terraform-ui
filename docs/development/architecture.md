@@ -271,6 +271,8 @@ in state and plan (`TaintRequestMsg`, `UntaintRequestMsg`, `ImportRequestMsg`) o
 | Import | `StateRefreshedEvent`, `PlanInvalidatedEvent` |
 | ForceUnlock | `LockClearedEvent`, `PlanInvalidatedEvent` |
 
+State deletes resources itself, outside action mode, and emits `PlanInvalidatedEvent` too.
+
 ### Overlays, Input and Frames
 
 `sdk.Overlay` (`pkg/sdk/overlay.go`) is a modal with its own `Update`, `View` and `Hints`. A plugin asks for input with

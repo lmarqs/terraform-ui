@@ -1906,7 +1906,7 @@ func TestRequestEdit_ShouldProduceStateEditMsg(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenStateDeletedMsg_ShouldRefresh(t *testing.T) {
+func TestUpdate_WhenStateDeletedMsg_ShouldInvalidateThePlanThenRefreshOnce(t *testing.T) {
 	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 		return []sdk.Resource{}, nil
 	}}
@@ -1916,11 +1916,18 @@ func TestUpdate_WhenStateDeletedMsg_ShouldRefresh(t *testing.T) {
 	p.mutating = true
 
 	_, cmd := p.Update(StateDeletedMsg{Address: "aws_instance.web"})
-	if cmd == nil {
-		t.Error("expected non-nil cmd (refresh) after StateDeletedMsg")
-	}
 	if p.mutating {
 		t.Error("expected mutating=false after StateDeletedMsg")
+	}
+	event, ok := cmd().(sdk.PlanInvalidatedEvent)
+	if !ok {
+		t.Fatal("expected a PlanInvalidatedEvent after StateDeletedMsg")
+	}
+	if p.HandlePlanInvalidated(event) == nil || p.status != sdk.StatusLoading {
+		t.Errorf("status = %v, want the list reloading after the delete's own invalidation", p.status)
+	}
+	if p.HandlePlanInvalidated(event) != nil {
+		t.Error("an invalidation from elsewhere reloaded the list")
 	}
 }
 
