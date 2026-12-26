@@ -493,19 +493,19 @@ func TestNavigation_WhenMoving_ShouldRespectBounds(t *testing.T) {
 	p.filtered = []sdk.Resource{{Address: "a"}, {Address: "b"}}
 	p.rebuildTree()
 
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.Selected() != 1 {
 		t.Errorf("MoveDown: selected = %d, want 1", p.Selected())
 	}
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.Selected() != 1 {
 		t.Errorf("MoveDown boundary: selected = %d, want 1", p.Selected())
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.Selected() != 0 {
 		t.Errorf("MoveUp: selected = %d, want 0", p.Selected())
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.Selected() != 0 {
 		t.Errorf("MoveUp boundary: selected = %d, want 0", p.Selected())
 	}
@@ -518,11 +518,11 @@ func TestMoveToStartEnd_WhenCalled_ShouldMoveToExtremes(t *testing.T) {
 	p.filtered = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
 	p.rebuildTree()
 
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.Selected() != 2 {
 		t.Errorf("MoveToEnd: selected = %d, want 2", p.Selected())
 	}
-	p.MoveToStart()
+	p.Move(ui.MoveStart)
 	if p.Selected() != 0 {
 		t.Errorf("MoveToStart: selected = %d, want 0", p.Selected())
 	}
@@ -534,7 +534,7 @@ func TestMoveToEnd_WhenEmptyList_ShouldStayAtZero(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.filtered = []sdk.Resource{}
 	p.rebuildTree()
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.Selected() != 0 {
 		t.Errorf("MoveToEnd empty: selected = %d, want 0", p.Selected())
 	}
@@ -860,7 +860,7 @@ func TestSelectedResource_WhenCalled_ShouldReturnCursorItem(t *testing.T) {
 		{Address: "b"},
 	}
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	r = p.SelectedResource()
 	if r.Address != "b" {
 		t.Errorf("SelectedResource: Address = %q, want %q", r.Address, "b")
@@ -929,7 +929,7 @@ func TestRefresh_WhenCalled_ShouldResetAndStartLoading(t *testing.T) {
 	p.filtered = p.resources
 	p.rebuildTree()
 	for i := 0; i < 5; i++ {
-		p.MoveDown()
+		p.Move(ui.MoveDown)
 	}
 	p.filter = "something"
 
@@ -1115,7 +1115,7 @@ func TestView_WhenScrolling_ShouldReturnNonEmpty(t *testing.T) {
 	p.filtered = resources
 	p.rebuildTree()
 	for i := 0; i < 40; i++ {
-		p.MoveDown()
+		p.Move(ui.MoveDown)
 	}
 
 	view := p.View(80, 10)

@@ -3,10 +3,12 @@ package chdir
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 type listFrame struct {
 	plugin *Plugin
+	page   int // rows the picker last drew
 }
 
 func (f *listFrame) ID() string { return "list" }
@@ -17,13 +19,14 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+		f.plugin.cursor.Move(move, f.page)
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
 		return nil, nil
-	case "j", "down":
-		f.plugin.cursor.MoveDown()
-	case "k", "up":
-		f.plugin.cursor.MoveUp()
 	case "enter":
 		return f, f.plugin.selectMember()
 	}
@@ -38,6 +41,7 @@ func (f *listFrame) View(width, height int) string {
 
 	lines := make([]string, 0, len(p.members))
 	start, end := p.cursor.VisibleWindow(height)
+	f.page = end - start
 
 	for i := start; i < end; i++ {
 		member := p.members[i]

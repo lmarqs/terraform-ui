@@ -501,31 +501,21 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return e, nil
 }
 
-// MoveUp moves selection up.
-func (e *Plugin) MoveUp() {
-	e.tree.MoveUp()
+// Move moves the selection.
+func (e *Plugin) Move(m ui.Move) {
+	e.tree.Move(m, e.listPanel.Page())
 }
 
-// MoveDown moves selection down.
-func (e *Plugin) MoveDown() {
-	e.tree.MoveDown()
-}
-
-// MoveToStart moves selection to the first item.
-func (e *Plugin) MoveToStart() {
-	e.tree.MoveToStart()
-}
-
-// MoveToEnd moves selection to the last item.
-func (e *Plugin) MoveToEnd() {
-	e.tree.MoveToEnd()
+// scrollDetail moves the detail view; renderDetail stops it at the last full screen.
+func (e *Plugin) scrollDetail(m ui.Move) {
+	e.detailScroll = m.Apply(e.detailScroll, strings.Count(e.detail, "\n")+1, e.detailPanel.Page())
 }
 
 func (e *Plugin) navigate(dir int) {
 	if dir > 0 {
-		e.MoveDown()
+		e.Move(ui.MoveDown)
 	} else {
-		e.MoveUp()
+		e.Move(ui.MoveUp)
 	}
 }
 

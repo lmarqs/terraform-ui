@@ -30,6 +30,7 @@ type Plugin struct {
 	stack           *sdk.Stack
 	panel           *ui.ContentPanel
 	offset          int
+	blocks          []ui.Block // the rows of each item, as last drawn
 	outcome         outcome
 	groups          []riskGroup
 	items           []riskItem
@@ -163,15 +164,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 }
 
 func (e *Plugin) handleKey(msg tea.KeyMsg) {
+	if move := ui.MoveFor(msg); move != ui.MoveNone {
+		e.Move(move)
+		return
+	}
 	switch msg.String() {
-	case "j", "down":
-		e.moveDown()
-	case "k", "up":
-		e.moveUp()
-	case "g":
-		e.selected = 0
-	case "G":
-		e.selected = max(0, len(e.items)-1)
 	case "left", "right", "ctrl+w":
 		if e.navigable() {
 			e.panel.HandleKey(msg)
@@ -182,16 +179,9 @@ func (e *Plugin) handleKey(msg tea.KeyMsg) {
 // navigable reports whether the list shows rows to move through and pan.
 func (e *Plugin) navigable() bool { return e.Ready() && len(e.items) > 0 }
 
-func (e *Plugin) moveUp() {
-	if e.selected > 0 {
-		e.selected--
-	}
-}
-
-func (e *Plugin) moveDown() {
-	if e.selected < len(e.items)-1 {
-		e.selected++
-	}
+// Move moves the selection. A page counts rows, since an item can take several.
+func (e *Plugin) Move(m ui.Move) {
+	e.selected = m.ApplyBlocks(e.selected, len(e.items), e.blocks, e.panel.Page())
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
@@ -232,23 +222,18 @@ func (e *Plugin) renderAnalysis(width, height int) string {
 	}
 
 	rows := []string{}
-	selected := min(e.selected, len(e.items)-1)
-	index, start, end := 0, 0, 0
+	e.blocks = nil
 	for _, group := range e.groups {
 		rows = append(rows, e.renderGroupHeader(group))
 		for _, item := range group.items {
-			if index == selected {
-				start = len(rows)
-			}
+			start := len(rows)
 			rows = append(rows, e.renderChangeRow(item))
 			rows = append(rows, sdk.RenderCompactAttributeDiffs(item.change.AttributeDiffs, max(0, width-ui.GutterWidth))...)
-			if index == selected {
-				end = len(rows)
-			}
-			index++
+			e.blocks = append(e.blocks, ui.Block{Start: start, End: len(rows)})
 		}
 	}
-	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, height-4), Cursor: start, CursorEnd: end, ScrollOffset: e.offset})
+	cursor := e.blocks[min(e.selected, len(e.items)-1)]
+	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, height-4), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset})
 	e.offset = offset
 	banner := ansi.Truncate(e.renderOverallBanner(), max(0, width), "")
 	stats := ansi.Truncate(e.renderStats(), max(0, width), "")

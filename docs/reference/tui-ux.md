@@ -131,6 +131,24 @@ A key acts on what was on the screen when it was pressed. A request to leave a v
 
 Every other key, and the layer it belongs to: §16.
 
+### Movement keys
+
+The movement keys work the same in every list, details view and log:
+
+| Key | Moves |
+|-----|-------|
+| `↓` / `↑`, `j` / `k` | down / up by one |
+| `PgDn` / `PgUp` | down / up by a page |
+| `Home` / `End`, `g` / `G` | to the first / last row |
+
+- In a list they move the cursor; in a details view or a log they scroll. They stop at the first and the last row.
+- A page is the number of rows the view last drew in full, so it follows the terminal size and the rows a filter line takes. In a list whose items take several rows, a page moves by whole items, at least one, and passes none unseen while wrap is off.
+- In Outputs and Validate, `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view. Risk, Phantom Changes and Blast Radius show only the top of an item taller than the view.
+- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. An open question ignores them all. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
+- The hint bar of a list, details view or log does not show them (§13).
+
+A view maps a key with `ui.MoveFor` (`pkg/sdk/ui/move.go`) after its filter and before its own keys, so it never lists movement keys itself.
+
 ## 4. Visual Patterns
 
 ### Borders
@@ -216,8 +234,9 @@ because the work behind the view is already done by then and honest feedback
 means showing it.
 
 `StreamFrame` (`pkg/sdk/frames/`) is the standard treatment for `plan`, `apply`, and `init`. It:
-- Auto-scrolls to the bottom as lines arrive; pauses if the user scrolls up manually
-- `G` jumps back to the bottom and resumes auto-scroll
+- Auto-scrolls to the bottom as lines arrive
+- Pauses auto-scroll on any upward movement: `↑`, `k`, `PgUp`, `Home` or `g`
+- Resumes auto-scroll on `End` or `G`, which jump to the bottom; `↓`, `j` and `PgDn` leave it as it is
 - Stays on screen after the command finishes (success or error)
 - On success: the plugin auto-navigates to its result view (plan tree, apply done state, init deactivates); the log remains accessible via `l`
 - On error: plugin shows its error view; the log remains accessible via `l`
@@ -360,8 +379,7 @@ For async pickers, the loading state follows §5 exactly:
 
 | Input | Action |
 |-------|--------|
-| `↑↓` / `j/k` | Move cursor |
-| `g` / `G` | Jump to start/end |
+| [Movement keys](#movement-keys) | Move cursor |
 | `Enter` | Confirm selection → emit event → auto-pop frame |
 | `esc` | Cancel → pop frame (no event emitted) |
 | `q` | Same as esc |
@@ -502,7 +520,7 @@ pre-windowed rows.
 - the scroll gutter when content overflows the viewport
 - cursor row highlighting with the caller's style
 - with `RenderWindow`, the cursor row's first line is drawn whenever the cursor is within the rows, until
-  `ScrollBlock` moves the window down a cursor block taller than the view, with wrap on or off
+  `MoveInBlock` moves the window down a cursor block taller than the view, with wrap on or off
 - content width = total width minus the gutter budget
 
 **The panel has two input paths**, each with its own params type:
@@ -518,14 +536,17 @@ pre-windowed rows.
   output equals windowing in the plugin and calling `Render`. Every list uses it: Plan, State, Workspace, Risk, Blast
   Radius, Phantom, Validate and Output ([#159](https://github.com/lmarqs/terraform-ui/issues/159)).
 
-**A cursor block taller than the window scrolls inside itself.** `ScrollBlock(delta)` moves the next `RenderWindow` by
-`delta` lines, rows with wrap off and wrapped lines with wrap on, inside the cursor's block as measured last frame. It
-returns false and moves nothing when the block fits or the move would pass its first or last line, so the plugin binds
-`j`/`k` to `ScrollBlock(±1)` and moves the cursor only when it returns false. A new cursor shows its block from the
-top, and `ResetScroll` clears the scroll; a block that fits renders as before. `ScrollBlockTo(line)` sets the scroll
-for the next frame even when the cursor moves: `g` passes 0 and `G` passes `math.MaxInt`, so `G` ends on the last
-item's last line. A caller that uses either method windows with `RenderWindow`, never `Render`. Validate and Output use it
-([#170](https://github.com/lmarqs/terraform-ui/issues/170)).
+**A cursor block taller than the window scrolls inside itself.** `MoveInBlock(move)` moves the next `RenderWindow`
+inside the cursor's block as measured last frame, by a line or a page: rows with wrap off, wrapped lines with wrap on.
+It returns false when the block has no more lines that way, so the plugin moves the cursor only then. A new cursor
+shows its block from the top, and `ResetScroll` clears the scroll. For a jump it also returns false, and sets the next
+frame to the first line of the first item or the last line of the last one. A caller windows with `RenderWindow`, never
+`Render`. Validate and Output use it ([#170](https://github.com/lmarqs/terraform-ui/issues/170)).
+
+**A page comes from the last frame.** `Page()` returns how many rows the last `Render` or `RenderWindow` drew in full.
+The plugin passes it to the move: `Move.Apply` for rows, or `Move.ApplyBlocks` for a list whose items take several,
+with one `ui.Block` per item, recorded while it builds the rows. A view that gives a tall item the rows of its summary
+leaves those rows out of the page, because the next frame does not have them.
 
 **A list draws no more rows than the pane has.** `ui.HeightBudget(total, deductions...)` takes `total`, the lines from
 the list's first row to the bottom of the pane, and the lines drawn under the list. The caller subtracts what is above
@@ -745,11 +766,11 @@ Activate → Form (home state)
 | `d` | delete | terraform verb | state, workspace |
 | `e` | edit | terraform verb | state, plan (opens $EDITOR) |
 | `f` | — | **free** | |
-| `g` | jump to start | navigation | lists, trees |
+| `g` | jump to start | navigation (vim alias) | lists, details views, logs; `Home` is primary |
 | `h` | — | **free** | |
 | `i` | init | terraform verb / plugin switch | home: activate init |
-| `j` | move down | navigation (vim alias) | ↓ is primary |
-| `k` | move up | navigation (vim alias) | ↑ is primary |
+| `j` | move down | navigation (vim alias) | lists, details views, logs, forms, Home menu; `↓` is primary |
+| `k` | move up | navigation (vim alias) | lists, details views, logs, forms, Home menu; `↑` is primary |
 | `l` | log | navigation | plan, apply: reopen the run's streamed log |
 | `m` | move (rename) | terraform verb | state |
 | `n` | new / import | terraform verb | state: import (navigates to import plugin); workspace: new |
@@ -772,7 +793,7 @@ Activate → Form (home state)
 |-----|-----------|----------|---------|
 | `B` | blast radius | plugin switch (global) | Home and the views its menu lists |
 | `C` | context | plugin switch (global) | always available |
-| `G` | jump to end | navigation | lists, trees |
+| `G` | jump to end | navigation (vim alias) | lists, details views, logs; `End` is primary |
 | `P` | phantom | plugin switch (global) | Home and the views its menu lists |
 | `R` | risk | plugin switch (global) | Home and the views its menu lists |
 | `A` | auto-apply | terraform verb | plan: apply without confirmation |
@@ -806,6 +827,9 @@ Activate → Form (home state)
 | `Enter` | inspect / select | navigation |
 | `Esc` | exit / cancel / pop | navigation |
 | `←` `→` | horizontal pan | scroll (when wrap off) |
+| `↑` `↓` | move by one | navigation (§3) |
+| `PgUp` `PgDn` | move by a page | navigation (§3) |
+| `Home` `End` | jump to start / end | navigation (§3) |
 
 ### Aliases (redundant bindings for accessibility)
 
@@ -813,6 +837,8 @@ Activate → Form (home state)
 |---------|-------|-----------|
 | `↓` | `j` | vim convention |
 | `↑` | `k` | vim convention |
+| `Home` | `g` | vim convention |
+| `End` | `G` | vim convention |
 
 ### Rules
 

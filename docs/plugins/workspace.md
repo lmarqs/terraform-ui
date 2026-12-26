@@ -26,7 +26,9 @@ Press `w`, or pick Workspace in [Context](context.md), to open the Workspace vie
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` | Navigate up/down | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List |
+| `PgUp` / `PgDn` | Move by a page | List |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `Enter` | Switch to selected workspace and go back | List |
 | `s` | Switch to selected workspace and stay in the list | List |
 | `n` | Create a new workspace | List |

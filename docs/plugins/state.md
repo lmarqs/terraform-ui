@@ -46,8 +46,9 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate up/down | List |
-| `g` / `G` | Jump to first/last | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List & detail |
+| `PgUp` / `PgDn` | Move by a page | List & detail |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List & detail |
 | `Enter` / `i` | Inspect resource detail | List |
 | `/` | Enter filter mode | List |
 | `Space` | Pin/unpin resource | List |

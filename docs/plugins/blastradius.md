@@ -48,7 +48,9 @@ A hint from the host for that code, such as how to recover from `source_changed`
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` | Navigate up/down | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List |
+| `PgUp` / `PgDn` | Move by a page | List |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `Enter` / `i` | Expand/collapse module changes | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |

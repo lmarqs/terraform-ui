@@ -49,6 +49,12 @@ func TestMacro(t *testing.T) {
 			wantExit: 0,
 		},
 		{
+			name:     "plan and risk page by the rows on the screen",
+			tapeFile: tape("paging.tape"),
+			args:     []string{"-plan", filepath.Join(projectRoot, "tests", "fixtures", "risk-render-plan.json")},
+			wantExit: 0,
+		},
+		{
 			name:     "risk opened from plan returns to plan",
 			tapeFile: tape("risk_from_plan.tape"),
 			args:     []string{"-plan", filepath.Join(projectRoot, "tests", "fixtures", "risk-render-plan.json")},

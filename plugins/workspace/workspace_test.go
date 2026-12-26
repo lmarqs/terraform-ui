@@ -1183,7 +1183,7 @@ func TestMoveUp_AtBoundary_ShouldStay(t *testing.T) {
 	p.workspaces = []string{"a", "b"}
 	p.selected = 0
 
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 0 {
 		t.Errorf("MoveUp at 0: selected = %d, want 0", p.selected)
 	}
@@ -1194,7 +1194,7 @@ func TestMoveDown_AtBoundary_ShouldStay(t *testing.T) {
 	p.workspaces = []string{"a", "b"}
 	p.selected = 1
 
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 1 {
 		t.Errorf("MoveDown at end: selected = %d, want 1", p.selected)
 	}
@@ -1550,7 +1550,7 @@ func TestFrame_GivenAChangeRunning_WhenAListArrives_ShouldStillIgnoreEveryAction
 				p := New(svc).(*Plugin)
 				p.Init(sdktest.NewDeps(svc).Deps)
 				p.Update(WorkspaceListMsg{Workspaces: []string{"default", "staging", "dev"}, Current: "default"})
-				p.MoveDown()
+				p.Move(ui.MoveDown)
 				p.SelectCurrent()().(tea.BatchMsg)[0]()
 				p.Update(list)
 				p.selected = 2
@@ -1604,7 +1604,7 @@ func TestHints_GivenTheListShownBeforeAChangeEnds_ShouldOfferNoAction(t *testing
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.Update(WorkspaceListMsg{Workspaces: []string{"default", "staging"}, Current: "default"})
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	p.changing = true
 
 	if hints := p.stack.Hints(); !slices.Equal(hints, sdk.HintSetQuit.Hints()) {
@@ -1645,7 +1645,7 @@ func TestView_GivenADeleteAsked_ShouldDrawTheQuestionWithItsTarget(t *testing.T)
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.Update(WorkspaceListMsg{Workspaces: []string{"default", "staging"}, Current: "default"})
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 

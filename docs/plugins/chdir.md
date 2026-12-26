@@ -30,7 +30,9 @@ The picker has no key on Home: press `Enter` on the Chdir field of [Context](con
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate up/down | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List |
+| `PgUp` / `PgDn` | Move by a page | List |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `Enter` | Select member | List |
 | `Esc` | Cancel and return to Context | Always |
 

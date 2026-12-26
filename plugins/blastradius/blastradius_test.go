@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func TestPlugin_Lifecycle(t *testing.T) {
@@ -159,24 +160,24 @@ func TestNavigation_WhenMoving_ShouldUpdateSelectionWithBounds(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.modules = []ModuleImpact{{}, {}, {}}
 
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 1 {
 		t.Errorf("MoveDown: selected = %d, want 1", p.selected)
 	}
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 2 {
 		t.Errorf("MoveDown: selected = %d, want 2", p.selected)
 	}
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 2 {
 		t.Errorf("MoveDown boundary: selected = %d, want 2", p.selected)
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 1 {
 		t.Errorf("MoveUp: selected = %d, want 1", p.selected)
 	}
 	p.selected = 0
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 0 {
 		t.Errorf("MoveUp boundary: selected = %d, want 0", p.selected)
 	}
@@ -186,7 +187,7 @@ func TestNavigation_WhenEmptyModules_ShouldNotMoveSelection(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.modules = []ModuleImpact{}
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 0 {
 		t.Errorf("MoveDown empty: selected = %d, want 0", p.selected)
 	}

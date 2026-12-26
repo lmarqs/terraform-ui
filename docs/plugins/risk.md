@@ -42,12 +42,12 @@ gutter appears when the list exceeds the viewport.
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate resources | Mutation list |
-| `g` / `G` | Jump to the first / last mutation | Mutation list |
+| `j` / `k` / `↑` / `↓` | Move by one | Mutation list & inspection |
+| `PgUp` / `PgDn` | Move by a page | Mutation list & inspection |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | Mutation list & inspection |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | Mutation list |
 | `Ctrl+w` | Toggle wrapping | Mutation list |
 | `Enter` | Inspect the selected mutation's full diff and reasons | Mutation list |
-| `↑` / `↓`, `g` / `G` | Scroll detail; jump to start/end | Inspection |
 | `←` / `→` | Scroll horizontally when wrapping is off | Inspection |
 | `Ctrl+w` | Toggle wrapping | Inspection |
 | `Ctrl+r` | Request the assessment again for the same plan | Plan failed or assessment unusable (not an invalid `-risk-threshold`, which a retry cannot change) |

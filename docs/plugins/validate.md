@@ -26,13 +26,16 @@ Press `v` from the home menu. The plugin runs validation and shows errors/warnin
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate up/down; inside a selected diagnostic taller than the view, scroll it a line first | List |
-| `g` / `G` | Jump to first/last | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List |
+| `PgUp` / `PgDn` | Move by a page | List |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `Enter` / `i` | Expand diagnostic detail | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |
 | `ctrl+r` | Re-run validation | Validation finished or failed |
 | `q` | Back to home | Always |
+
+Inside a selected diagnostic taller than the view, moving by one or by a page scrolls the diagnostic first.
 
 ### Flow
 

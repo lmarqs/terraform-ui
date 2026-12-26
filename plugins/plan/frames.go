@@ -6,6 +6,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
@@ -31,14 +32,14 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	if f.plugin.handleViewKey(keyMsg) {
 		return f, nil
 	}
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+		f.plugin.Move(move)
+		return f, nil
+	}
 
 	switch keyMsg.String() {
 	case "esc":
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
-	case "j", "down":
-		f.plugin.MoveDown()
-	case "k", "up":
-		f.plugin.MoveUp()
 	case "enter", "i":
 		if f.plugin.treeMode {
 			node := f.plugin.CursorNode()
@@ -130,10 +131,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 	case "ctrl+u":
 		return f, f.plugin.clearAllPins()
-	case "G":
-		f.plugin.MoveToEnd()
-	case "g":
-		f.plugin.MoveToStart()
 	}
 	return f, nil
 }
@@ -242,6 +239,11 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+		f.plugin.scrollDetail(move)
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
 		f.plugin.detail = ""
@@ -249,12 +251,6 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		f.plugin.detailScroll = 0
 		f.plugin.detailPanel.ResetScroll()
 		return nil, nil
-	case "down":
-		f.plugin.detailScroll++
-	case "up":
-		if f.plugin.detailScroll > 0 {
-			f.plugin.detailScroll--
-		}
 	case "right", "left", "ctrl+w":
 		f.plugin.detailPanel.HandleKey(keyMsg)
 		if keyMsg.String() == "ctrl+w" {

@@ -42,7 +42,9 @@ view it was opened from, which is as you left it, or to Home when it was opened 
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` | Navigate up/down | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List |
+| `PgUp` / `PgDn` | Move by a page | List |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `Enter` / `i` | Expand/collapse phantom details | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |

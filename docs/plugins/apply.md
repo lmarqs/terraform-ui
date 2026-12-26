@@ -67,9 +67,14 @@ While another operation runs, such as a replan, Apply does not open and the stat
 | `y` / `Y` | Confirm and execute | Confirming |
 | `n` / `N` / `Esc` | Cancel and return to Plan | Confirming |
 | `l` | Show the terraform log | Done, Error |
+| `j` / `k` / `↑` / `↓` | Move by one | Log |
+| `PgUp` / `PgDn` | Move by a page | Log |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
 | `ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |
 | `Esc` | Back to Plan; quits a standalone `tfui apply` | Done, Error |
 | `q` | Back to home | Always |
+
+While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
 ### Flow
 

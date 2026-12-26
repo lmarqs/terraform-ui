@@ -435,7 +435,7 @@ func TestSwitchToSelected_GivenDifferentWorkspace_ShouldSetLoadingAndDispatch(t 
 func TestPlugin(t *testing.T) {
     if p.ID() != "workspace" { t.Error("wrong id") }
     cmd := p.Activate(); if cmd == nil { t.Error("nil") }
-    p.MoveDown(); if p.selected != 1 { t.Error("wrong") }
+    p.Move(ui.MoveDown); if p.selected != 1 { t.Error("wrong") }
 }
 ```
 

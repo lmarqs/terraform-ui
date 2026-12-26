@@ -35,6 +35,8 @@ type Plugin struct {
 	fuzzy     *ui.FuzzyFilter[sdk.OutputValue]
 	panel     *ui.ContentPanel
 	offset    int
+	blocks    []ui.Block // the rows of each item, as last drawn
+	page      int        // how many rows a page takes
 	timer     ui.Timer
 	status    sdk.Status
 	outputs   []sdk.OutputValue
@@ -243,30 +245,9 @@ func sortedOutputs(m map[string]sdk.OutputValue) []sdk.OutputValue {
 	return result
 }
 
-// MoveUp moves selection up.
-func (p *Plugin) MoveUp() {
-	if p.selected > 0 {
-		p.selected--
-	}
-}
-
-// MoveDown moves selection down.
-func (p *Plugin) MoveDown() {
-	if p.selected < len(p.filtered)-1 {
-		p.selected++
-	}
-}
-
-// MoveToStart moves selection to the first item.
-func (p *Plugin) MoveToStart() {
-	p.selected = 0
-}
-
-// MoveToEnd moves selection to the last item.
-func (p *Plugin) MoveToEnd() {
-	if len(p.filtered) > 0 {
-		p.selected = len(p.filtered) - 1
-	}
+// Move moves the selection. A page counts rows, since an item can take several.
+func (p *Plugin) Move(m ui.Move) {
+	p.selected = m.ApplyBlocks(p.selected, len(p.filtered), p.blocks, p.page)
 }
 
 // SetFilter filters outputs using fzf's FuzzyMatchV2 algorithm on the output name.
@@ -353,16 +334,13 @@ func (p *Plugin) renderOutputs(width, height int) string {
 	}
 
 	var rows []string
-	cursor, cursorEnd := 0, 0
-	for i, o := range p.filtered {
-		if i == p.selected {
-			cursor = len(rows)
-		}
+	p.blocks = nil
+	for _, o := range p.filtered {
+		start := len(rows)
 		rows = append(rows, strings.Split(p.renderOutputRow(o), "\n")...)
-		if i == p.selected {
-			cursorEnd = len(rows)
-		}
+		p.blocks = append(p.blocks, ui.Block{Start: start, End: len(rows)})
 	}
+	cursor := p.blocks[p.selected]
 
 	count := sdk.StyleFaint.Render(fmt.Sprintf("%d outputs", len(p.filtered)))
 	if len(p.filtered) != len(p.outputs) {
@@ -372,11 +350,15 @@ func (p *Plugin) renderOutputs(width, height int) string {
 	// The blank line above the count and the count itself take two rows, unless the
 	// cursor's value is taller than what is left: it gets them, so its last line shows.
 	listHeight, footer := height-strings.Count(filterLine, "\n")-2, "\n\n"+count
-	if cursorEnd-cursor > listHeight {
+	usualHeight := listHeight
+	if cursor.End-cursor.Start > listHeight {
 		listHeight, footer = listHeight+2, ""
 	}
-	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor, CursorEnd: cursorEnd, ScrollOffset: p.offset})
+	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: p.offset})
 	p.offset = offset
+	// The rows a tall item borrowed are gone once the cursor leaves it, so a page that
+	// counted them would pass items unseen.
+	p.page = min(p.panel.Page(), usualHeight)
 
 	return filterLine + content + footer
 }

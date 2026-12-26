@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func TestView_GivenWrapOn_ShouldWindowByWrappedLinesAndPlaceTheGutterThumbByThem(t *testing.T) {
@@ -54,15 +55,15 @@ func TestView_GivenWrapOn_ShouldWindowByWrappedLinesAndPlaceTheGutterThumbByThem
 
 			// The window follows the frames drawn, so each move draws one.
 			for range tt.down {
-				p.MoveDown()
+				p.Move(ui.MoveDown)
 				p.View(width, height)
 			}
 			if tt.toEnd {
-				p.MoveToEnd()
+				p.Move(ui.MoveEnd)
 				p.View(width, height)
 			}
 			for range tt.up {
-				p.MoveUp()
+				p.Move(ui.MoveUp)
 				p.View(width, height)
 			}
 			view := ansi.Strip(p.View(width, height))

@@ -331,7 +331,7 @@ func TestFlatMode_SelectionMatchesCursorPosition(t *testing.T) {
 			p.treeMode = false
 			p.rebuildTree()
 			for i := 0; i < tt.moves; i++ {
-				p.MoveDown()
+				p.Move(ui.MoveDown)
 			}
 			r := p.SelectedResource()
 			if r.Address != tt.expected {
@@ -358,14 +358,14 @@ func TestFlatMode_SelectionMatchesFuzzyFilterOrder(t *testing.T) {
 		t.Fatal("expected filter to match at least one resource")
 	}
 
-	p.MoveToStart()
+	p.Move(ui.MoveStart)
 	r := p.SelectedResource()
 	if r.Address != p.filtered[0].Address {
 		t.Errorf("cursor at 0 selected %q, want %q (first filtered result)", r.Address, p.filtered[0].Address)
 	}
 
 	if len(p.filtered) > 1 {
-		p.MoveDown()
+		p.Move(ui.MoveDown)
 		r = p.SelectedResource()
 		if r.Address != p.filtered[1].Address {
 			t.Errorf("cursor at 1 selected %q, want %q (second filtered result)", r.Address, p.filtered[1].Address)
@@ -384,8 +384,8 @@ func TestFlatMode_PinTargetsSelectedResource(t *testing.T) {
 
 	p.rebuildTree()
 
-	p.MoveDown()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
+	p.Move(ui.MoveDown)
 
 	node := p.CursorNode()
 	if node == nil {
@@ -2684,7 +2684,7 @@ func TestCancel_GivenWorkRunning_ShouldDropOnlyALoad(t *testing.T) {
 
 func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 

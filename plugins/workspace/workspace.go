@@ -48,6 +48,7 @@ type Plugin struct {
 	workspaces []string
 	current    string
 	selected   int
+	page       int // rows the list last drew
 	errMsg     string
 	loadingMsg string
 	cancelFn   context.CancelFunc
@@ -266,18 +267,9 @@ func (e *Plugin) requestContext(name string) tea.Cmd {
 	}
 }
 
-// MoveUp moves selection up.
-func (e *Plugin) MoveUp() {
-	if e.selected > 0 {
-		e.selected--
-	}
-}
-
-// MoveDown moves selection down.
-func (e *Plugin) MoveDown() {
-	if e.selected < len(e.workspaces)-1 {
-		e.selected++
-	}
+// Move moves the selection.
+func (e *Plugin) Move(m ui.Move) {
+	e.selected = m.Apply(e.selected, len(e.workspaces), e.page)
 }
 
 // SelectedWorkspace returns the currently selected workspace name.
@@ -426,6 +418,7 @@ func (e *Plugin) renderWorkspaces(width, height int) string {
 		Height: maxVisible,
 		Cursor: e.selected,
 	})
+	e.page = panel.Page()
 	b.WriteString(content)
 	b.WriteByte('\n')
 

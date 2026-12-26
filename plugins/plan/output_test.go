@@ -566,7 +566,7 @@ func TestPlugin_WhenNavigateUp_ShouldMoveUp(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.navigate(-1)
 	if p.tree.Cursor() != 0 {
@@ -2408,7 +2408,7 @@ func TestListFrame_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) {
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
 	p.tree.ExpandAll()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if p.stack.Peek().ID() != "inspect" {
@@ -2656,7 +2656,7 @@ func TestPlanFilterFrame_WhenUpPressed_ShouldNavigateUp(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
@@ -2825,7 +2825,7 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 		{Resource: sdk.Resource{Address: "aws_instance.a"}},
 		{Resource: sdk.Resource{Address: "aws_instance.b"}},
 	})
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 

@@ -478,19 +478,19 @@ func TestNavigation_WhenMoving_ShouldRespectBounds(t *testing.T) {
 		{Severity: "error", Summary: "b"},
 	}
 
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 1 {
 		t.Errorf("MoveDown: selected = %d, want 1", p.selected)
 	}
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 1 {
 		t.Errorf("MoveDown (boundary): selected = %d, want 1", p.selected)
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 0 {
 		t.Errorf("MoveUp: selected = %d, want 0", p.selected)
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 0 {
 		t.Errorf("MoveUp (boundary): selected = %d, want 0", p.selected)
 	}
@@ -500,7 +500,7 @@ func TestMoveDown_WhenNilDiagnostics_ShouldNotPanic(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.diagnostics = nil
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 0 {
 		t.Errorf("MoveDown nil diagnostics: selected = %d, want 0", p.selected)
 	}
@@ -515,11 +515,11 @@ func TestMoveToStartEnd_WhenCalled_ShouldMoveToExtremes(t *testing.T) {
 		{Severity: "warning", Summary: "c"},
 	}
 
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.selected != 2 {
 		t.Errorf("MoveToEnd: selected = %d, want 2", p.selected)
 	}
-	p.MoveToStart()
+	p.Move(ui.MoveStart)
 	if p.selected != 0 {
 		t.Errorf("MoveToStart: selected = %d, want 0", p.selected)
 	}
@@ -529,7 +529,7 @@ func TestMoveToEnd_WhenNilDiagnostics_ShouldNotPanic(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.diagnostics = nil
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.selected != 0 {
 		t.Errorf("MoveToEnd nil diagnostics: selected = %d, want 0", p.selected)
 	}
@@ -539,7 +539,7 @@ func TestMoveToEnd_WhenEmptyDiagnostics_ShouldStayAtZero(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.diagnostics = []sdk.Diagnostic{}
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.selected != 0 {
 		t.Errorf("MoveToEnd empty: selected = %d, want 0", p.selected)
 	}

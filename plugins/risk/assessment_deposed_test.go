@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func deposedRiskPlugin(t *testing.T, assessment sdk.PolicyAssessment) *Plugin {
@@ -52,7 +53,7 @@ func TestView_GivenUpdateAndDeposedDeleteAtSameAddress_ShouldGroupEachInstanceUn
 		t.Errorf("LOW group = %q, want the update with its own reason only", lowSection)
 	}
 
-	p.moveDown()
+	p.Move(ui.MoveDown)
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	runLifecycleCmd(p, cmd)
 	inspection := ansi.Strip(p.View(120, 30))
@@ -206,7 +207,7 @@ func TestInspect_GivenTwoDeposedDeletesAtSameAddress_ShouldShowTheSelectedRowsDe
 	for i, key := range []string{"00000001", "00000002"} {
 		p := twoDeposedDeletesPlugin(t)
 		for range i {
-			p.moveDown()
+			p.Move(ui.MoveDown)
 		}
 		_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
 		runLifecycleCmd(p, cmd)

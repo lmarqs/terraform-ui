@@ -1,11 +1,10 @@
 package output
 
 import (
-	"math"
-
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // listFrame is the root frame for the output plugin.
@@ -32,9 +31,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		case "/":
 			// no-op
 		case "down":
-			f.plugin.MoveDown()
+			f.plugin.Move(ui.MoveDown)
 		case "up":
-			f.plugin.MoveUp()
+			f.plugin.Move(ui.MoveUp)
 		case "backspace", "ctrl+h", "delete":
 			f.plugin.BackspaceFilter()
 		default:
@@ -45,17 +44,16 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+		if !f.plugin.panel.MoveInBlock(move) {
+			f.plugin.Move(move)
+		}
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
-	case "down", "j":
-		if !f.plugin.panel.ScrollBlock(1) {
-			f.plugin.MoveDown()
-		}
-	case "up", "k":
-		if !f.plugin.panel.ScrollBlock(-1) {
-			f.plugin.MoveUp()
-		}
 	case "/":
 		if f.plugin.status != sdk.StatusDone {
 			return f, nil
@@ -69,12 +67,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		if f.plugin.status == sdk.StatusError || f.plugin.status == sdk.StatusDone {
 			return f, f.plugin.Refresh()
 		}
-	case "G":
-		f.plugin.MoveToEnd()
-		f.plugin.panel.ScrollBlockTo(math.MaxInt)
-	case "g":
-		f.plugin.MoveToStart()
-		f.plugin.panel.ScrollBlockTo(0)
 	case "left", "right", "ctrl+w":
 		if len(f.plugin.filtered) > 0 {
 			f.plugin.panel.HandleKey(keyMsg)

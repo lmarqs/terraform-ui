@@ -33,11 +33,16 @@ Press `i` from the home menu to open the Init plugin.
 | `j` / `k` / `↑` / `↓` | Move between fields | Form |
 | `Space` | Toggle the focused checkbox, or edit the focused text field | Form |
 | `Enter` | Run init, or return to its log while it runs | Form |
+| `j` / `k` / `↑` / `↓` | Move by one | Log |
+| `PgUp` / `PgDn` | Move by a page | Log |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
 | `Esc` | Return home; an init that runs goes on | Form |
 | `Esc` | Return to the form | Error |
 | `Esc` | Return home | Success |
 
 `Esc` does nothing in the log of a running init.
+
+While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
 ### Form Options
 

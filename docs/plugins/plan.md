@@ -37,8 +37,9 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate up/down | List |
-| `g` / `G` | Jump to first/last change | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List, detail & log |
+| `PgUp` / `PgDn` | Move by a page | List, detail & log |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List, detail & log |
 | `Enter` / `i` | Expand/collapse a module, or inspect a change's attribute diffs | List |
 | `Enter` | Run the plan | "Ready to plan." |
 | `/` | Filter by address (fuzzy), or by action when the text is only an action symbol | List |
@@ -59,6 +60,8 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
 | `Esc` / `q` | Back to home | Always |
+
+While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
 ### Targeted plans
 

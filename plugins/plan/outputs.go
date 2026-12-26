@@ -1,6 +1,9 @@
 package plan
 
-import "github.com/lmarqs/terraform-ui/pkg/sdk"
+import (
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+)
 
 // noMatches reports that the filter or the pinned-only view leaves out every
 // resource change, so "No matching changes." stands in place of their rows.
@@ -33,13 +36,22 @@ func (e *Plugin) appendOutputRows(rows []string) []string {
 	return rows
 }
 
-// cursorRow is the cursor's index in the list's rows. The outputs are the last
-// of them.
-func (e *Plugin) cursorRow(rows []string) int {
-	if e.outputCursor == 0 {
-		return e.tree.Cursor()
+// itemBlocks returns the rows of each resource and output in a list of count rows, of
+// which the outputs are the last. The first output's include the heading above it.
+func (e *Plugin) itemBlocks(count int) []ui.Block {
+	var blocks []ui.Block
+	for row := range e.tree.VisibleCount() {
+		blocks = append(blocks, ui.Block{Start: row, End: row + 1})
 	}
-	return len(rows) - len(e.listedOutputs()) + e.outputCursor - 1
+	heading := count - len(e.listedOutputs()) - 1
+	for i := range e.listedOutputs() {
+		row := heading + 1 + i
+		blocks = append(blocks, ui.Block{Start: row, End: row + 1})
+		if i == 0 {
+			blocks[len(blocks)-1].Start = heading
+		}
+	}
+	return blocks
 }
 
 // firstOutputCursor is where the output cursor is on the list's first row: on

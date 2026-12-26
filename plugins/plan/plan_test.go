@@ -14,6 +14,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
@@ -467,19 +468,19 @@ func TestMoveUpDown(t *testing.T) {
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
 
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.tree.Cursor() != 1 {
 		t.Errorf("MoveDown: cursor = %d, want 1", p.tree.Cursor())
 	}
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.tree.Cursor() != 1 {
 		t.Errorf("MoveDown (boundary): cursor = %d, want 1", p.tree.Cursor())
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.tree.Cursor() != 0 {
 		t.Errorf("MoveUp: cursor = %d, want 0", p.tree.Cursor())
 	}
-	p.MoveUp()
+	p.Move(ui.MoveUp)
 	if p.tree.Cursor() != 0 {
 		t.Errorf("MoveUp (boundary): cursor = %d, want 0", p.tree.Cursor())
 	}
@@ -489,7 +490,7 @@ func TestMoveDownNilSummary(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
 	p.summary = nil
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	if p.tree.Cursor() != 0 {
 		t.Errorf("MoveDown nil summary: cursor = %d, want 0", p.tree.Cursor())
 	}
@@ -508,11 +509,11 @@ func TestMoveToStartEnd(t *testing.T) {
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
 
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.tree.Cursor() != 2 {
 		t.Errorf("MoveToEnd: cursor = %d, want 2", p.tree.Cursor())
 	}
-	p.MoveToStart()
+	p.Move(ui.MoveStart)
 	if p.tree.Cursor() != 0 {
 		t.Errorf("MoveToStart: cursor = %d, want 0", p.tree.Cursor())
 	}
@@ -522,7 +523,7 @@ func TestMoveToEndNilSummary(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
 	p.summary = nil
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.tree.Cursor() != 0 {
 		t.Errorf("MoveToEnd nil summary: cursor = %d, want 0", p.tree.Cursor())
 	}
@@ -532,7 +533,7 @@ func TestMoveToEndEmptyChanges(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
 	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-	p.MoveToEnd()
+	p.Move(ui.MoveEnd)
 	if p.tree.Cursor() != 0 {
 		t.Errorf("MoveToEnd empty: cursor = %d, want 0", p.tree.Cursor())
 	}
@@ -556,7 +557,7 @@ func TestSelectedChange(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 	sc := p.SelectedChange()
 	if sc == nil {
 		t.Fatal("SelectedChange: got nil")
@@ -745,7 +746,7 @@ func TestViewDoneScrolling(t *testing.T) {
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
 	for i := 0; i < 45; i++ {
-		p.MoveDown()
+		p.Move(ui.MoveDown)
 	}
 
 	view := p.View(80, 24)
@@ -909,7 +910,7 @@ func TestTreeCursor(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	if p.tree.Cursor() != 1 {
 		t.Errorf("tree.Cursor() = %d, want 1", p.tree.Cursor())
@@ -2358,7 +2359,7 @@ func TestListFrame_WhenUpKeyPressed_ShouldMoveUp(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
 	if p.tree.Cursor() != 0 {

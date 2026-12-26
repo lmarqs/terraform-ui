@@ -170,6 +170,19 @@ func TestPlugin_WhenNavigateWithUpKey_ShouldMoveCursorUp(t *testing.T) {
 	}
 }
 
+func TestPlugin_GivenAKeyWithNoMeaning_ShouldKeepThePickerAndItsCursor(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.SetMembers([]string{"modules/vpc", "modules/ecs"})
+	p.Activate()
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+
+	if cmd != nil || p.stack.IsEmpty() || p.cursor.Pos() != 1 {
+		t.Errorf("cmd = %v, closed = %v, cursor = %d, want an open picker on 1", cmd != nil, p.stack.IsEmpty(), p.cursor.Pos())
+	}
+}
+
 func TestPlugin_EscPopsFrame(t *testing.T) {
 	p := New(nil).(*Plugin)
 	p.SetMembers([]string{"modules/vpc", "modules/ecs"})

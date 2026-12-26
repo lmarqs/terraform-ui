@@ -7,6 +7,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func TestPlugin_Lifecycle(t *testing.T) {
@@ -200,34 +201,34 @@ func TestNavigation_WhenMoving_ShouldUpdateSelectionWithBounds(t *testing.T) {
 
 	p.items = make([]riskItem, 3)
 
-	p.moveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 1 {
 		t.Errorf("MoveDown: selected = %d, want 1", p.selected)
 	}
 
-	p.moveDown()
-	p.moveDown()
-	p.moveDown()
+	p.Move(ui.MoveDown)
+	p.Move(ui.MoveDown)
+	p.Move(ui.MoveDown)
 	// should be at 2 (max)
 	if p.selected != 2 {
 		t.Errorf("MoveDown multiple: selected = %d, want 2", p.selected)
 	}
 
 	// Should not go past max
-	p.moveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 2 {
 		t.Errorf("MoveDown boundary: selected = %d, want 2", p.selected)
 	}
 
 	// Move up
-	p.moveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 1 {
 		t.Errorf("MoveUp: selected = %d, want 1", p.selected)
 	}
 
 	// Move up to 0
 	p.selected = 0
-	p.moveUp()
+	p.Move(ui.MoveUp)
 	if p.selected != 0 {
 		t.Errorf("MoveUp boundary: selected = %d, want 0", p.selected)
 	}
@@ -238,7 +239,7 @@ func TestNavigation_WhenEmptyGroups_ShouldNotMoveSelection(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.items = nil
 
-	p.moveDown()
+	p.Move(ui.MoveDown)
 	if p.selected != 0 {
 		t.Errorf("MoveDown empty: selected = %d, want 0", p.selected)
 	}

@@ -5,6 +5,7 @@ import (
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func newGoldenPluginWithHarness() (*Plugin, *sdktest.PluginDepsHarness) {
@@ -86,7 +87,7 @@ func TestView_Given_Changes_WithSelection_ShouldRender_HighlightedRow(t *testing
 	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
 	p.rebuildTree()
-	p.MoveDown()
+	p.Move(ui.MoveDown)
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }

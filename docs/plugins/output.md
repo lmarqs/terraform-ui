@@ -26,14 +26,17 @@ Press `o` from the home menu. The plugin fetches outputs and displays them in a 
 
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate up/down; inside a selected value taller than the view, scroll it a line first | List |
-| `g` / `G` | Jump to first/last | List |
+| `j` / `k` / `↑` / `↓` | Move by one | List |
+| `PgUp` / `PgDn` | Move by a page | List |
+| `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `/` | Filter outputs by name | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |
 | `ctrl+r` | Refresh outputs | Outputs loaded or failed |
 | `Esc` | Close filter; otherwise back to Home | Filter / List |
 | `q` | Back to home | Always |
+
+Inside a selected value taller than the view, moving by one or by a page scrolls the value first.
 
 ### Flow
 

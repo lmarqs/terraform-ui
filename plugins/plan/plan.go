@@ -83,7 +83,8 @@ type Plugin struct {
 	stale        bool
 	outdated     bool // stale because the configuration or the state changed, not only the pins
 	listPanel    *ui.ContentPanel
-	listOffset   int // the list's top row, as RenderWindow returned it
+	listOffset   int        // the list's top row, as RenderWindow returned it
+	blocks       []ui.Block // the rows of each resource and output, as last drawn
 	pinnedOnly   bool
 	outputCursor int // the output under the cursor, from 1; 0 while it is on a resource row
 	cancelFn     context.CancelFunc
@@ -574,45 +575,33 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 // --- Navigation ---
 
-func (e *Plugin) MoveUp() {
-	switch {
-	case e.outputCursor == 0:
-		e.tree.MoveUp()
-	case e.outputCursor > 1:
-		e.outputCursor--
-	case e.tree.VisibleCount() > 0:
-		e.outputCursor = 0
-		e.tree.MoveToEnd()
+// position is the cursor's place among the resource rows and the outputs after them.
+func (e *Plugin) position() int {
+	if e.outputCursor > 0 {
+		return e.tree.VisibleCount() + e.outputCursor - 1
 	}
+	return e.tree.Cursor()
 }
 
-func (e *Plugin) MoveDown() {
-	outputs := len(e.listedOutputs())
-	switch {
-	case e.outputCursor > 0:
-		e.outputCursor = min(e.outputCursor+1, outputs)
-	case outputs > 0 && e.tree.Cursor() == e.tree.VisibleCount()-1:
-		e.outputCursor = 1
-	default:
-		e.tree.MoveDown()
-	}
+// Move moves the cursor through the resource rows and the outputs after them. While it is
+// on an output, the tree's cursor rests on the last resource row.
+func (e *Plugin) Move(m ui.Move) {
+	resources, outputs := e.tree.VisibleCount(), len(e.listedOutputs())
+	pos := m.ApplyBlocks(e.position(), resources+outputs, e.blocks, e.listPanel.Page())
+	e.tree.MoveTo(pos)
+	e.outputCursor = min(outputs, max(0, pos-resources+1))
 }
 
-func (e *Plugin) MoveToStart() {
-	e.tree.MoveToStart()
-	e.outputCursor = e.firstOutputCursor()
-}
-
-func (e *Plugin) MoveToEnd() {
-	e.tree.MoveToEnd()
-	e.outputCursor = len(e.listedOutputs())
+// scrollDetail moves the detail view; renderDetail stops it at the last full screen.
+func (e *Plugin) scrollDetail(m ui.Move) {
+	e.detailScroll = m.Apply(e.detailScroll, strings.Count(e.detail, "\n")+1, e.detailPanel.Page())
 }
 
 func (e *Plugin) navigate(dir int) {
 	if dir > 0 {
-		e.MoveDown()
+		e.Move(ui.MoveDown)
 	} else {
-		e.MoveUp()
+		e.Move(ui.MoveUp)
 	}
 }
 
@@ -901,12 +890,7 @@ func (e *Plugin) CursorPosition() (int, int) {
 	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || e.summary.Empty() {
 		return 0, 0
 	}
-	resources := e.tree.VisibleCount()
-	navigable := resources + len(e.listedOutputs())
-	if e.outputCursor > 0 {
-		return resources + e.outputCursor, navigable
-	}
-	return e.tree.Cursor() + 1, navigable
+	return e.position() + 1, e.tree.VisibleCount() + len(e.listedOutputs())
 }
 
 // listActions are the actions of the list. An open filter has none: it takes their
@@ -1008,14 +992,15 @@ func (e *Plugin) renderResults(width, height int) string {
 		rows = append(rows, sdk.StyleFaintItalic.Render("No matching changes."))
 	}
 	rows = e.appendOutputRows(rows)
+	e.blocks = e.itemBlocks(len(rows))
+	cursor := e.blocks[e.position()]
 
-	switch {
-	case e.outputCursor == 1 && e.tree.VisibleCount() == 0:
+	// The window scrolls only to the cursor's row: bring back what is above it, the first
+	// output's heading or, for the first item, the top of the list.
+	if e.position() == 0 {
 		e.listOffset = 0
-	case e.outputCursor == 1:
-		// The window scrolls only to the cursor: bring back the heading above it.
-		e.listOffset = min(e.listOffset, e.cursorRow(rows)-1)
 	}
+	e.listOffset = min(e.listOffset, cursor.Start)
 
 	var header []string
 	if filterLine != "" {
@@ -1027,7 +1012,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		Rows:         rows,
 		Width:        width,
 		Height:       layout.bodyRows,
-		Cursor:       e.cursorRow(rows),
+		Cursor:       cursor.End - 1,
 		ScrollOffset: e.listOffset,
 	})
 	e.listOffset = offset

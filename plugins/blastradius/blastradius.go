@@ -62,6 +62,8 @@ type Plugin struct {
 	timer       ui.Timer
 	panel       *ui.ContentPanel
 	offset      int
+	blocks      []ui.Block // the rows of each item, as last drawn
+	page        int        // how many rows a page takes
 }
 
 // New creates a new blast radius plugin.
@@ -139,11 +141,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 }
 
 func (e *Plugin) handleKey(msg tea.KeyMsg) {
+	if move := ui.MoveFor(msg); move != ui.MoveNone {
+		e.Move(move)
+		return
+	}
 	switch msg.String() {
-	case "j", "down":
-		e.MoveDown()
-	case "k", "up":
-		e.MoveUp()
 	case "enter", "i":
 		e.ToggleExpand()
 	case "left", "right", "ctrl+w":
@@ -162,18 +164,9 @@ func (e *Plugin) resetView() {
 	e.panel.ResetScroll()
 }
 
-// MoveUp moves selection up.
-func (e *Plugin) MoveUp() {
-	if e.selected > 0 {
-		e.selected--
-	}
-}
-
-// MoveDown moves selection down.
-func (e *Plugin) MoveDown() {
-	if e.selected < len(e.modules)-1 {
-		e.selected++
-	}
+// Move moves the selection. A page counts rows, since an expanded item takes several.
+func (e *Plugin) Move(m ui.Move) {
+	e.selected = m.ApplyBlocks(e.selected, len(e.modules), e.blocks, e.page)
 }
 
 // ToggleExpand toggles the expanded view for the selected module.
@@ -219,19 +212,16 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	}
 
 	rows := []string{}
-	cursor, cursorEnd := 0, 0
+	e.blocks = nil
 	for i, mi := range e.modules {
-		if i == e.selected {
-			cursor = len(rows)
-		}
+		start := len(rows)
 		rows = append(rows, e.renderModuleRow(mi, i))
 		if e.expanded[i] {
 			rows = append(rows, e.renderModuleChanges(mi)...)
 		}
-		if i == e.selected {
-			cursorEnd = len(rows)
-		}
+		e.blocks = append(e.blocks, ui.Block{Start: start, End: len(rows)})
 	}
+	cursor := e.blocks[e.selected]
 
 	// The summary, the hint when the host gave one, and the blank line under them take
 	// their rows, unless the cursor's module is taller than what is left: it gets them,
@@ -242,11 +232,15 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	}
 	header += "\n"
 	listHeight := height - strings.Count(header, "\n")
-	if cursorEnd-cursor > listHeight {
+	usualHeight := listHeight
+	if cursor.End-cursor.Start > listHeight {
 		listHeight, header = height, ""
 	}
-	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor, CursorEnd: cursorEnd, ScrollOffset: e.offset})
+	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset})
 	e.offset = offset
+	// The rows a tall item borrowed are gone once the cursor leaves it, so a page that
+	// counted them would pass items unseen.
+	e.page = min(e.panel.Page(), usualHeight)
 
 	lines := strings.Split(header+content, "\n")
 	return strings.Join(lines[:min(max(0, height), len(lines))], "\n")

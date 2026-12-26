@@ -6,6 +6,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // listFrame is the root frame for the workspaces plugin.
@@ -21,6 +22,11 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone && f.plugin.status == sdk.StatusDone {
+		f.plugin.Move(move)
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
 		if f.plugin.changing {
@@ -28,14 +34,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
-	case "j", "down":
-		if f.plugin.status == sdk.StatusDone {
-			f.plugin.MoveDown()
-		}
-	case "k", "up":
-		if f.plugin.status == sdk.StatusDone {
-			f.plugin.MoveUp()
-		}
 	case "enter":
 		if !f.plugin.idle() {
 			return f, nil
