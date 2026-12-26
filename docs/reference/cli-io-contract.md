@@ -67,8 +67,8 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui state -json` | Resource JSON array | TUI (alt-screen) | 0 |
 | `tfui validate` | Diagnostics text | TUI (alt-screen) | 0/1 |
 | `tfui validate -json` | Diagnostics JSON | TUI (alt-screen) | 0/1 |
-| `tfui output` | key=value pairs | TUI (alt-screen) | 0 |
-| `tfui output -json` | Outputs JSON | TUI (alt-screen) | 0 |
+| `tfui output` | key=value pairs | TUI (alt-screen) | 0/1 |
+| `tfui output -json` | Outputs JSON | TUI (alt-screen) | 0/1 |
 | `tfui init` | "Initialized successfully." | TUI (alt-screen) | 0/1 |
 | `tfui version` | Version text | TUI (alt-screen) | 0 |
 | `tfui version -json` | Version JSON | TUI (alt-screen) | 0 |
@@ -112,6 +112,7 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 |---------|--------|--------|------|
 | `tfui plan -ci` (terraform fails) | — | terraform error | 1 |
 | `tfui validate -ci` (run itself fails) | — | terraform error | 1 |
+| `tfui output -ci`, with or without `-json` (terraform fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve` (fails) | — | terraform error | 1 |
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
 | `tfui state rm\|taint\|untaint ... -ci` (fails) | — | the same | 1 |

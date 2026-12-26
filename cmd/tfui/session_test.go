@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/plugins/apply"
 	"github.com/lmarqs/terraform-ui/plugins/taint"
+	"github.com/spf13/cobra"
 )
 
 // TestRunPlugin_WhenApplyAutoApproveCI_ShouldTerminateWithoutKeystrokes is
@@ -443,6 +445,62 @@ func TestSession_FirstSignalDuringTape_ShouldStopPlaybackAndExit130(t *testing.T
 			}
 			if _, err := os.Stat(later); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("stat %s = %v, want the command after the signal not to run", later, err)
+			}
+		})
+	}
+}
+
+// runHeadless runs a command without a TUI against a fake terraform that runs
+// answer for every subcommand but version and workspace, and returns how often
+// it did.
+func runHeadless(t *testing.T, build func(*Session) *cobra.Command, session Session, answer string) (code int, stdout, stderr string, calls int) {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	binary := filepath.Join(dir, "terraform")
+	script := `#!/bin/sh
+case "$1" in
+  version) echo '{"terraform_version":"1.14.0"}' ;;
+  workspace) echo default ;;
+  *) echo "$1" >> '` + log + `'; ` + answer + ` ;;
+esac
+`
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	session.cfg = config.Config{Dir: dir, Terraform: config.TerraformConfig{Bin: binary}}
+	session.silentStderr = true
+	session.effects = Effects{Stdout: &out, Stderr: &errOut}
+
+	command := build(&session)
+	command.SetArgs(nil)
+	command.SilenceErrors, command.SilenceUsage = true, true
+	err := command.Execute()
+
+	var exit *exitError
+	switch {
+	case errors.As(err, &exit):
+		code = exit.code
+	case err != nil:
+		t.Fatalf("Execute() error = %v", err)
+	}
+	logged, err := os.ReadFile(log)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return code, out.String(), errOut.String(), strings.Count(string(logged), "\n")
+}
+
+const terraformFails = `echo 'Error: terraform failed' >&2; exit 1`
+
+func TestHeadlessOutput_WhenTerraformFails_ShouldExit1WithTheErrorOnStderr(t *testing.T) {
+	for _, json := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%t", json), func(t *testing.T) {
+			code, stdout, stderr, _ := runHeadless(t, buildOutputCommand, Session{jsonStdout: json}, terraformFails)
+
+			if code != 1 || stdout != "" || !strings.Contains(stderr, "terraform failed") {
+				t.Errorf("exit code = %d, stdout = %q, stderr = %q; want 1, no stdout and terraform's error", code, stdout, stderr)
 			}
 		})
 	}

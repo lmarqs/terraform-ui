@@ -405,6 +405,23 @@ func (p *Plugin) Stdout() ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
+// Stderr surfaces a failed load, which must not pass silently once the TUI is
+// gone or in headless mode.
+func (p *Plugin) Stderr() []byte {
+	if p.status != sdk.StatusError {
+		return nil
+	}
+	return []byte(p.errMsg + "\n")
+}
+
+// ExitCode returns 1 if the load failed, 0 otherwise.
+func (p *Plugin) ExitCode() int {
+	if p.status == sdk.StatusError {
+		return 1
+	}
+	return 0
+}
+
 func (p *Plugin) renderOutputRow(o sdk.OutputValue) string {
 	name := o.Name
 	typeStr := sdk.StyleFaint.Render(o.Type)

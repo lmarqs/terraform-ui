@@ -1633,3 +1633,69 @@ func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
 		t.Errorf("log holds the typed text:\n%s", log)
 	}
 }
+
+func TestOutputPort_GivenLoads_ShouldReportTheLastOne(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		name  string
+		loads []error // the first on entry, the others by ctrl+r
+	}{
+		{"succeeded", []error{nil}},
+		{"failed", []error{boom}},
+		{"succeeded, then failed", []error{nil, boom}},
+		{"failed, then succeeded", []error{boom, nil}},
+	} {
+		for _, json := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/json=%t", tc.name, json), func(t *testing.T) {
+				var err error
+				svc := &sdktest.MockService{
+					OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) {
+						return map[string]sdk.OutputValue{"url": {Name: "url", Value: "x"}}, err
+					},
+					OutputJSONFn: func(context.Context) ([]byte, error) { return []byte("{}"), err },
+				}
+				p := New(svc).(*Plugin)
+				p.Init(sdktest.NewDeps(svc).Deps)
+				for i, result := range tc.loads {
+					err = result
+					var load tea.Cmd
+					if i == 0 {
+						load = p.Activate(Input{JSON: json})
+					} else {
+						load = p.Stack().Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+					}
+					msg := load()
+					if batch, ok := msg.(tea.BatchMsg); ok { // the load, then a tick
+						msg = batch[0]()
+					}
+					p.Update(msg)
+				}
+
+				wantStdout, wantStderr, wantCode := "url = x\n", "", 0
+				if json {
+					wantStdout = "{}"
+				}
+				if err != nil {
+					wantStdout, wantStderr, wantCode = "", "boom\n", 1
+				}
+				if stdout, err := p.Stdout(); err != nil || string(stdout) != wantStdout {
+					t.Errorf("Stdout() = %q, %v; want %q", stdout, err, wantStdout)
+				}
+				emitter, ok := sdk.Plugin(p).(sdk.StderrEmitter)
+				if !ok {
+					t.Fatal("output has no Stderr(), so a failure is silent")
+				}
+				if stderr := emitter.Stderr(); string(stderr) != wantStderr || wantStderr == "" && stderr != nil {
+					t.Errorf("Stderr() = %q, want %q", stderr, wantStderr)
+				}
+				coder, ok := sdk.Plugin(p).(sdk.ExitCoder)
+				if !ok {
+					t.Fatal("output has no ExitCode(), so a failure exits 0")
+				}
+				if code := coder.ExitCode(); code != wantCode {
+					t.Errorf("ExitCode() = %d, want %d", code, wantCode)
+				}
+			})
+		}
+	}
+}
