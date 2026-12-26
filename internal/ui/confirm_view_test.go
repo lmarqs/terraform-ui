@@ -276,16 +276,42 @@ func TestApplyConfirmation_GivenAnAssessedPlan_ShouldShowWhatPlansListShowed(t *
 	})
 }
 
-func TestApplyConfirmation_GivenAShortTerminal_ShouldNameWhatItDestroys(t *testing.T) {
-	forEachLayout(t, func(t *testing.T, standalone bool) {
-		d, assessed := newConfirmApp(t, standalone)
-		deliver(&d.app, assessed)
-		d.send(tea.WindowSizeMsg{Width: 80, Height: 12})
+// The confirmation cannot scroll, so an address it leaves out has to be counted.
+func TestApplyConfirmation_GivenAShortTerminal_ShouldNameOrCountWhatItDestroys(t *testing.T) {
+	const database, cache, queue = "aws_db_instance.database", "aws_elasticache_cluster.cache", "aws_sqs_queue.jobs"
+	for _, tc := range []struct {
+		name      string
+		destroyed []string
+		height    int
+		want      []string
+		hidden    []string
+	}{
+		{"one in 12 rows", []string{database}, 12, []string{"Plan: ", database}, []string{" more"}},
+		{"two in 12 rows", []string{database, cache}, 12, []string{"Plan: ", database, cache}, []string{" more"}},
+		{"three in 12 rows", []string{database, cache, queue}, 12, []string{"Plan: ", database, cache, "… and 1 more"}, []string{queue}},
+		{"two in 11 rows", []string{database, cache}, 11, []string{"Plan: ", database, "… and 1 more"}, []string{cache}},
+		{"two in 10 rows", []string{database, cache}, 10, []string{database, "… and 1 more"}, []string{cache}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, assessed := newConfirmApp(t, false)
+			deliver(&d.app, assessed)
+			request := firstResult(d.key('a')).(tfuiplan.ApplyRequestMsg)
+			request.Plan = &sdk.PlanSummary{ToDelete: len(tc.destroyed)}
+			for _, address := range tc.destroyed {
+				request.Plan.Changes = append(request.Plan.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete})
+			}
+			d.send(tea.WindowSizeMsg{Width: 80, Height: tc.height})
 
-		d.follow(d.key('a'))
+			d.send(request)
 
-		assertDrawn(t, d.app, "Are you sure you want to apply these changes?", "Plan: ", "Overall risk: ", "Destroys or replaces:", "aws_db_instance.database", "[y]es / [n]o")
-	})
+			assertDrawn(t, d.app, append(tc.want, "Are you sure you want to apply these changes?", "Overall risk: ", "Destroys or replaces:", "[y]es / [n]o")...)
+			for _, text := range tc.hidden {
+				if screen := terminal(d.app); strings.Contains(screen, text) {
+					t.Errorf("the terminal should not show %q:\n%s", text, screen)
+				}
+			}
+		})
+	}
 }
 
 // These changes are none of add, change, destroy or replace, so the confirmation has

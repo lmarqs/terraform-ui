@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -389,24 +390,42 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 	if e.input.Targeted {
 		summary += " " + sdk.StyleUpdate.Render("[targeted]")
 	}
-	lines := []string{header, summary}
-	if e.input.Risk != "" {
-		lines = append(lines, e.input.Risk)
+	var rows []string
+	for _, details := range confirmationDetails(summary, e.input.Risk, destroyedInstances(e.input.Plan)) {
+		rows = nil
+		for _, line := range slices.Concat([]string{header}, details, []string{prompt}) {
+			rows = append(rows, ui.WrapStyled(line, width)...)
+		}
+		if len(rows) <= height {
+			break
+		}
 	}
-	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
-		lines = append(lines, "Destroys or replaces:")
-		lines = append(lines, strings.Split(addressList(destroyed), "\n")...)
+	return strings.Join(ui.FitRows(rows, height), "\n")
+}
+
+// confirmationDetails returns what can stand between the question and its answer
+// keys, the most complete first. The confirmation cannot scroll, so the view takes
+// the first that fits: a short one drops the blank row and then the counts, which
+// Plan showed, before the last address, and the risk never.
+func confirmationDetails(summary, risk string, destroyed []string) [][]string {
+	var short []string
+	if risk != "" {
+		short = []string{risk}
+	}
+	full := append([]string{summary}, short...)
+	if len(destroyed) == 0 {
+		return [][]string{append(slices.Clone(full), ""), full, short}
 	}
 
-	var rows []string
-	for _, line := range lines {
-		rows = append(rows, ui.WrapStyled(line, width)...)
+	sections := destroyedSections(destroyed)
+	details := [][]string{slices.Concat(full, sections[0], []string{""})}
+	sections = append(sections, []string{fmt.Sprintf("%s %d", destroyedHeading, len(destroyed))})
+	for _, about := range [][]string{full, short} {
+		for _, section := range sections {
+			details = append(details, slices.Concat(about, section))
+		}
 	}
-	answers := ui.WrapStyled(prompt, width)
-	if len(rows)+len(answers) < height {
-		rows = append(rows, "")
-	}
-	return strings.Join(ui.FitRows(append(rows, answers...), height), "\n")
+	return append(details, short)
 }
 
 // destroyedInstances labels the instances plan deletes or replaces. A deposed
