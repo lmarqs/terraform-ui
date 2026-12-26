@@ -27,7 +27,6 @@ import (
 	tfuirisk "github.com/lmarqs/terraform-ui/plugins/risk"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 	tfuivalidate "github.com/lmarqs/terraform-ui/plugins/validate"
 	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 )
@@ -443,24 +442,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.TaintRequestMsg:
-		if p, ok := a.registry.ByID("taint"); ok {
-			taintPlugin := p.(*tfuitaint.Plugin)
-			a.navStack = append(a.navStack, a.activePlugin)
-			a.activePlugin = p
-			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "taint", "targets", len(msg.Addresses))
-			return a, taintPlugin.Activate(tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: true})
-		}
-		return a, nil
+		cmd := a.openTaint("taint", msg.Addresses)
+		return a, cmd
 
 	case sdk.UntaintRequestMsg:
-		if p, ok := a.registry.ByID("untaint"); ok {
-			untaintPlugin := p.(*tfuiuntaint.Plugin)
-			a.navStack = append(a.navStack, a.activePlugin)
-			a.activePlugin = p
-			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "untaint", "targets", len(msg.Addresses))
-			return a, untaintPlugin.Activate(tfuiuntaint.Input{Addrs: msg.Addresses, OfferPlan: true})
-		}
-		return a, nil
+		cmd := a.openTaint("untaint", msg.Addresses)
+		return a, cmd
 
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
@@ -1181,6 +1168,19 @@ func usableDimension(reported, fallback int) int {
 		return fallback
 	}
 	return reported
+}
+
+// openTaint pushes the taint or untaint plugin and activates it on addresses.
+func (a *App) openTaint(id string, addresses []string) tea.Cmd {
+	p, ok := a.registry.ByID(id)
+	if !ok {
+		return nil
+	}
+	taintPlugin := p.(*tfuitaint.Plugin)
+	a.navStack = append(a.navStack, a.activePlugin)
+	a.activePlugin = p
+	logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", id, "targets", len(addresses))
+	return taintPlugin.Activate(tfuitaint.Input{Addrs: addresses, OfferPlan: true})
 }
 
 func activeViewID(navStack []sdk.Plugin) string {

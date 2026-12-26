@@ -3,7 +3,7 @@ package main
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/plugins/untaint"
+	"github.com/lmarqs/terraform-ui/plugins/taint"
 	"github.com/spf13/cobra"
 )
 
@@ -11,7 +11,7 @@ import (
 // typed Input. Positional args become Input.Addrs; the root-persistent --json
 // value is copied into Input.JSON at RunE time.
 func buildUntaintCommand(s *Session) *cobra.Command {
-	var input untaint.Input
+	var input taint.Input
 	c := &cobra.Command{
 		Use:   "untaint <address>...",
 		Short: "Remove taint mark from resources",
@@ -21,7 +21,7 @@ func buildUntaintCommand(s *Session) *cobra.Command {
 			input.JSON = s.JSONStdout()
 			input.AutoConfirm = s.SilentStderr() || s.macro.Active()
 			return s.RunPlugin(cmd.Context(), "untaint", func(p sdk.Plugin) tea.Cmd {
-				return p.(*untaint.Plugin).Activate(input)
+				return p.(*taint.Plugin).Activate(input)
 			})
 		},
 	}

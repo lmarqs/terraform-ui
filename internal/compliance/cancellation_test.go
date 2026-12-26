@@ -36,7 +36,6 @@ import (
 	"github.com/lmarqs/terraform-ui/plugins/plan"
 	"github.com/lmarqs/terraform-ui/plugins/state"
 	"github.com/lmarqs/terraform-ui/plugins/taint"
-	"github.com/lmarqs/terraform-ui/plugins/untaint"
 	"github.com/lmarqs/terraform-ui/plugins/validate"
 	"github.com/lmarqs/terraform-ui/plugins/version"
 	"github.com/lmarqs/terraform-ui/plugins/workspace"
@@ -55,7 +54,7 @@ func asyncPlugins(svc sdk.Service) []sdk.Plugin {
 		tfuiinit.New(svc),
 		forceunlock.New(svc),
 		taint.New(svc),
-		untaint.New(svc),
+		taint.NewUntaint(svc),
 		tfuiimport.New(svc),
 	}
 }
@@ -383,7 +382,7 @@ func recreatePlugin(p sdk.Plugin, svc sdk.Service) sdk.Plugin {
 	case "taint":
 		return taint.New(svc)
 	case "untaint":
-		return untaint.New(svc)
+		return taint.NewUntaint(svc)
 	case "import":
 		return tfuiimport.New(svc)
 	default:

@@ -83,8 +83,7 @@ plugins/
   state/                   — State browser (list, inspect, pin, delete, move)
   plan/                    — Plan review (diff view, expand attributes, risk)
   apply/                   — Apply executor (the plan file from plan, or a one-shot apply)
-  taint/                   — Taint (Action Mode): mark for recreation
-  untaint/                 — Untaint (Action Mode): remove taint mark
+  taint/                   — Taint and Untaint (Action Mode): mark for recreation, remove the mark
   import/                  — Import (Action Mode): bring existing infra
   workspace/               — Workspace management
   console/                 — Terraform console (REPL)

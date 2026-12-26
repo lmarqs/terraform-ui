@@ -18,7 +18,6 @@ import (
 	tfuirisk "github.com/lmarqs/terraform-ui/plugins/risk"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 	tfuivalidate "github.com/lmarqs/terraform-ui/plugins/validate"
 	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
@@ -40,7 +39,7 @@ func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfi
 	registry.RegisterFactory("phantom", tfuiphantom.New, plugin.PluginMeta{Keybinding: "P", MenuVisible: true})
 	registry.RegisterFactory("blastradius", tfuiblastradius.New, plugin.PluginMeta{Keybinding: "B", MenuVisible: true})
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
-	registry.RegisterFactory("untaint", tfuiuntaint.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
+	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 	registry.RegisterFactory("import", tfuiimport.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 	registry.RegisterFactory("forceunlock", tfuiforceunlock.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 	registry.RegisterFactory("version", tfuiversion.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})

@@ -4,18 +4,18 @@ import (
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
-	"github.com/lmarqs/terraform-ui/plugins/untaint"
+	"github.com/lmarqs/terraform-ui/plugins/taint"
 	"github.com/spf13/cobra"
 )
 
 // TestBuildUntaintCommand_WhenAddressesGiven_ShouldBindIntoTypedInput verifies
-// cobra hands positional args directly into untaint.Input.Addrs at RunE time.
+// cobra hands positional args directly into taint.Input.Addrs at RunE time.
 func TestBuildUntaintCommand_WhenAddressesGiven_ShouldBindIntoTypedInput(t *testing.T) {
 	session := &Session{cfg: config.Config{}}
-	var captured untaint.Input
+	var captured taint.Input
 	c := buildUntaintCommand(session)
 	c.RunE = func(_ *cobra.Command, args []string) error {
-		captured = untaint.Input{Addrs: args, JSON: session.JSONStdout()}
+		captured = taint.Input{Addrs: args, JSON: session.JSONStdout()}
 		return nil
 	}
 
@@ -50,10 +50,10 @@ func TestBuildUntaintCommand_WhenNoArgs_ShouldFailArity(t *testing.T) {
 // into Input.JSON at RunE time.
 func TestBuildUntaintCommand_WhenSessionJSONStdout_ShouldPropagateIntoInput(t *testing.T) {
 	session := &Session{cfg: config.Config{}, jsonStdout: true}
-	var captured untaint.Input
+	var captured taint.Input
 	c := buildUntaintCommand(session)
 	c.RunE = func(_ *cobra.Command, args []string) error {
-		captured = untaint.Input{Addrs: args, JSON: session.JSONStdout()}
+		captured = taint.Input{Addrs: args, JSON: session.JSONStdout()}
 		return nil
 	}
 

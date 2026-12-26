@@ -12,99 +12,162 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-func newTestPlugin(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
+// verbCase is what one of the two verbs shows and runs.
+type verbCase struct {
+	id, name, description string
+	newPlugin             func(sdk.Service) sdk.Plugin
+	onePrompt, manyPrompt string
+	running, runningMany  string
+	doneOne, doneMany     string
+	errorLabel            string
+	service               func(own, other func(context.Context, string) error) *sdktest.MockService
+}
+
+var verbCases = []verbCase{
+	{
+		id: "taint", name: "Taint", description: "Mark resources for recreation on next apply",
+		newPlugin:  New,
+		onePrompt:  "Taint aws_instance.web? (will recreate on next apply) (y/n)",
+		manyPrompt: "Taint 3 resources? (will recreate on next apply)\n  a\n  b\n  c (y/n)",
+		running:    "Tainting aws_instance.web", runningMany: "Tainting 3 resources",
+		doneOne: "✓ Tainted aws_instance.web", doneMany: "✓ Tainted 3 resources",
+		errorLabel: "Taint failed",
+		service: func(own, other func(context.Context, string) error) *sdktest.MockService {
+			return &sdktest.MockService{TaintFn: own, UntaintFn: other}
+		},
+	},
+	{
+		id: "untaint", name: "Untaint", description: "Remove taint mark from resources",
+		newPlugin:  NewUntaint,
+		onePrompt:  "Untaint aws_instance.web? (y/n)",
+		manyPrompt: "Untaint 3 resources?\n  a\n  b\n  c (y/n)",
+		running:    "Untainting aws_instance.web", runningMany: "Untainting 3 resources",
+		doneOne: "✓ Untainted aws_instance.web", doneMany: "✓ Untainted 3 resources",
+		errorLabel: "Untaint failed",
+		service: func(own, other func(context.Context, string) error) *sdktest.MockService {
+			return &sdktest.MockService{UntaintFn: own, TaintFn: other}
+		},
+	},
+}
+
+func forEachVerb(t *testing.T, test func(t *testing.T, v verbCase)) {
+	t.Helper()
+	for _, v := range verbCases {
+		t.Run(v.id, func(t *testing.T) { test(t, v) })
+	}
+}
+
+// serviceFor returns a service whose method for the verb is own, and whose
+// method for the other verb fails the test.
+func (v verbCase) serviceFor(t *testing.T, own func(context.Context, string) error) *sdktest.MockService {
+	t.Helper()
+	return v.service(own, func(_ context.Context, addr string) error {
+		t.Errorf("%s ran the other verb's service method on %q", v.id, addr)
+		return nil
+	})
+}
+
+func (v verbCase) newTestPlugin(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
 	h := sdktest.NewDeps(svc)
-	p := New(svc).(*Plugin)
+	p := v.newPlugin(svc).(*Plugin)
 	p.Init(h.Deps)
 	return p, h
 }
 
 func TestPlugin_Lifecycle(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc)
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		svc := &sdktest.MockService{}
+		p := v.newPlugin(svc)
 
-	if p.ID() != "taint" {
-		t.Errorf("ID() = %q, want %q", p.ID(), "taint")
-	}
-	if p.Name() != "Taint" {
-		t.Errorf("Name() = %q, want %q", p.Name(), "Taint")
-	}
-	if p.Description() == "" {
-		t.Error("Description() should not be empty")
-	}
-	if err := p.Configure(map[string]interface{}{}); err != nil {
-		t.Errorf("Configure() = %v, want nil", err)
-	}
-	if cmd := p.Init(sdktest.NewDeps(svc).Deps); cmd != nil {
-		t.Error("Init() should return nil cmd")
-	}
-	if p.Ready() {
-		t.Error("Ready() should be false before activation")
-	}
+		if p.ID() != v.id {
+			t.Errorf("ID() = %q, want %q", p.ID(), v.id)
+		}
+		if p.Name() != v.name {
+			t.Errorf("Name() = %q, want %q", p.Name(), v.name)
+		}
+		if p.Description() != v.description {
+			t.Errorf("Description() = %q, want %q", p.Description(), v.description)
+		}
+		if err := p.Configure(map[string]interface{}{}); err != nil {
+			t.Errorf("Configure() = %v, want nil", err)
+		}
+		if cmd := p.Init(sdktest.NewDeps(svc).Deps); cmd != nil {
+			t.Error("Init() should return nil cmd")
+		}
+		if p.Ready() {
+			t.Error("Ready() should be false before activation")
+		}
+	})
 }
 
 func TestPlugin_ImplementsCancellableAndBusy(t *testing.T) {
-	p := New(&sdktest.MockService{})
-	if _, ok := p.(sdk.Cancellable); !ok {
-		t.Error("taint must implement sdk.Cancellable (promoted from ActionRunner)")
-	}
-	if _, ok := p.(sdk.Busy); !ok {
-		t.Error("taint must implement sdk.Busy (promoted from ActionRunner)")
-	}
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p := v.newPlugin(&sdktest.MockService{})
+		if _, ok := p.(sdk.Cancellable); !ok {
+			t.Errorf("%s must implement sdk.Cancellable (promoted from ActionRunner)", v.id)
+		}
+		if _, ok := p.(sdk.Busy); !ok {
+			t.Errorf("%s must implement sdk.Busy (promoted from ActionRunner)", v.id)
+		}
+	})
 }
 
-// TestPlugin_DoesNotImplementStdoutEmitter pins the contract: taint emits no
+// TestPlugin_DoesNotImplementStdoutEmitter pins the contract: neither verb emits
 // stdout content (success/failure flows through stderr + exit code).
 func TestPlugin_DoesNotImplementStdoutEmitter(t *testing.T) {
-	p := New(&sdktest.MockService{})
-	if _, ok := p.(sdk.StdoutEmitter); ok {
-		t.Error("taint must not implement sdk.StdoutEmitter (no stdout content)")
-	}
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p := v.newPlugin(&sdktest.MockService{})
+		if _, ok := p.(sdk.StdoutEmitter); ok {
+			t.Errorf("%s must not implement sdk.StdoutEmitter (no stdout content)", v.id)
+		}
+	})
 }
 
 func TestPlugin_Activate(t *testing.T) {
-	t.Run("stores input and addresses, requests confirmation", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		cmd := p.Activate(Input{Addrs: []string{"aws_instance.web", "aws_instance.db"}, JSON: true})
-		if cmd == nil {
-			t.Fatal("Activate() should return a confirm cmd")
-		}
-		if len(p.addresses) != 2 || p.addresses[0] != "aws_instance.web" {
-			t.Errorf("addresses = %v, want the two supplied addrs", p.addresses)
-		}
-		if !p.input.JSON {
-			t.Error("Input should be stored on plugin state")
-		}
-		req, ok := cmd().(sdk.RequestInputMsg)
-		if !ok {
-			t.Fatalf("Activate cmd = %T, want sdk.RequestInputMsg", cmd())
-		}
-		if req.Request.Mode != sdk.InputRequestBool {
-			t.Errorf("request mode = %v, want InputRequestBool", req.Request.Mode)
-		}
-	})
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		t.Run("stores input and addresses, requests confirmation", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			cmd := p.Activate(Input{Addrs: []string{"aws_instance.web", "aws_instance.db"}, JSON: true})
+			if cmd == nil {
+				t.Fatal("Activate() should return a confirm cmd")
+			}
+			if len(p.addresses) != 2 || p.addresses[0] != "aws_instance.web" {
+				t.Errorf("addresses = %v, want the two supplied addrs", p.addresses)
+			}
+			if !p.input.JSON {
+				t.Error("Input should be stored on plugin state")
+			}
+			req, ok := cmd().(sdk.RequestInputMsg)
+			if !ok {
+				t.Fatalf("Activate cmd = %T, want sdk.RequestInputMsg", cmd())
+			}
+			if req.Request.Mode != sdk.InputRequestBool {
+				t.Errorf("request mode = %v, want InputRequestBool", req.Request.Mode)
+			}
+		})
 
-	t.Run("no addresses deactivates", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		cmd := p.Activate(Input{Addrs: nil})
-		if cmd == nil {
-			t.Fatal("Activate() with no addresses should return a cmd")
-		}
-		if _, ok := cmd().(sdk.DeactivateMsg); !ok {
-			t.Errorf("Activate cmd = %T, want sdk.DeactivateMsg", cmd())
-		}
-	})
+		t.Run("no addresses deactivates", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			cmd := p.Activate(Input{Addrs: nil})
+			if cmd == nil {
+				t.Fatal("Activate() with no addresses should return a cmd")
+			}
+			if _, ok := cmd().(sdk.DeactivateMsg); !ok {
+				t.Errorf("Activate cmd = %T, want sdk.DeactivateMsg", cmd())
+			}
+		})
 
-	t.Run("while busy returns nil", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		req := p.Activate(Input{Addrs: []string{"a"}})().(sdk.RequestInputMsg)
-		req.Request.Callback("y") // → Start → Loading
-		if !p.Busy() {
-			t.Fatal("precondition: plugin should be Busy after confirm")
-		}
-		if cmd := p.Activate(Input{Addrs: []string{"b"}}); cmd != nil {
-			t.Error("Activate() while busy should return nil")
-		}
+		t.Run("while busy returns nil", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			req := p.Activate(Input{Addrs: []string{"a"}})().(sdk.RequestInputMsg)
+			req.Request.Callback("y") // → Start → Loading
+			if !p.Busy() {
+				t.Fatal("precondition: plugin should be Busy after confirm")
+			}
+			if cmd := p.Activate(Input{Addrs: []string{"b"}}); cmd != nil {
+				t.Error("Activate() while busy should return nil")
+			}
+		})
 	})
 }
 
@@ -141,219 +204,231 @@ func runHeadless(t *testing.T, p *Plugin, cmd tea.Cmd) {
 }
 
 func TestPlugin_Activate_AutoConfirm(t *testing.T) {
-	t.Run("runs without prompting and reports success on stderr", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		cmd := p.Activate(Input{Addrs: []string{"aws_instance.web"}, AutoConfirm: true})
-		if cmd == nil {
-			t.Fatal("Activate() with AutoConfirm should return a start cmd")
-		}
-		runHeadless(t, p, cmd)
-		if p.Status() != sdk.StatusDone {
-			t.Fatalf("status = %v, want Done", p.Status())
-		}
-		if got := string(p.Stderr()); got != "✓ Tainted aws_instance.web\n" {
-			t.Errorf("Stderr() = %q, want the tainted line", got)
-		}
-		if p.ExitCode() != 0 {
-			t.Errorf("ExitCode() = %d, want 0", p.ExitCode())
-		}
-	})
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		t.Run("runs without prompting and reports success on stderr", func(t *testing.T) {
+			p, _ := v.newTestPlugin(v.serviceFor(t, nil))
+			cmd := p.Activate(Input{Addrs: []string{"aws_instance.web"}, AutoConfirm: true})
+			if cmd == nil {
+				t.Fatal("Activate() with AutoConfirm should return a start cmd")
+			}
+			runHeadless(t, p, cmd)
+			if p.Status() != sdk.StatusDone {
+				t.Fatalf("status = %v, want Done", p.Status())
+			}
+			if got := string(p.Stderr()); got != v.doneOne+"\n" {
+				t.Errorf("Stderr() = %q, want %q", got, v.doneOne+"\n")
+			}
+			if p.ExitCode() != 0 {
+				t.Errorf("ExitCode() = %d, want 0", p.ExitCode())
+			}
+		})
 
-	t.Run("runs without prompting and reports failure on stderr", func(t *testing.T) {
-		svc := &sdktest.MockService{TaintFn: func(context.Context, string) error {
-			return errors.New("lock held")
-		}}
-		p, _ := newTestPlugin(svc)
-		runHeadless(t, p, p.Activate(Input{Addrs: []string{"aws_instance.web"}, AutoConfirm: true}))
-		if p.Status() != sdk.StatusError {
-			t.Fatalf("status = %v, want Error", p.Status())
-		}
-		if got := string(p.Stderr()); got != "aws_instance.web: lock held\n" {
-			t.Errorf("Stderr() = %q, want the error line", got)
-		}
-		if p.ExitCode() != 1 {
-			t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
-		}
+		t.Run("runs without prompting and reports failure on stderr", func(t *testing.T) {
+			svc := v.serviceFor(t, func(context.Context, string) error {
+				return errors.New("lock held")
+			})
+			p, _ := v.newTestPlugin(svc)
+			runHeadless(t, p, p.Activate(Input{Addrs: []string{"aws_instance.web"}, AutoConfirm: true}))
+			if p.Status() != sdk.StatusError {
+				t.Fatalf("status = %v, want Error", p.Status())
+			}
+			if got := string(p.Stderr()); got != "aws_instance.web: lock held\n" {
+				t.Errorf("Stderr() = %q, want the error line", got)
+			}
+			if p.ExitCode() != 1 {
+				t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
+			}
+		})
 	})
 }
 
 func TestPlugin_Confirm(t *testing.T) {
-	t.Run("single-address prompt and accept starts the run", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		req := p.Activate(Input{Addrs: []string{"aws_instance.web"}})().(sdk.RequestInputMsg)
-		if !strings.Contains(req.Request.Prompt, "aws_instance.web") {
-			t.Errorf("prompt = %q, want the address", req.Request.Prompt)
-		}
-		if start := req.Request.Callback("y"); start == nil {
-			t.Error("accepting confirmation should return a start cmd")
-		}
-		if !p.Busy() {
-			t.Error("accepting confirmation should put the runner in Loading")
-		}
-	})
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		t.Run("single-address prompt and accept starts the run", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			req := p.Activate(Input{Addrs: []string{"aws_instance.web"}})().(sdk.RequestInputMsg)
+			if req.Request.Prompt != v.onePrompt {
+				t.Errorf("prompt = %q, want %q", req.Request.Prompt, v.onePrompt)
+			}
+			if start := req.Request.Callback("y"); start == nil {
+				t.Error("accepting confirmation should return a start cmd")
+			}
+			if !p.Busy() {
+				t.Error("accepting confirmation should put the runner in Loading")
+			}
+		})
 
-	t.Run("multi-address prompt lists count", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		req := p.Activate(Input{Addrs: []string{"a", "b", "c"}})().(sdk.RequestInputMsg)
-		if !strings.Contains(req.Request.Prompt, "3 resources") {
-			t.Errorf("prompt = %q, want '3 resources'", req.Request.Prompt)
-		}
-	})
+		t.Run("multi-address prompt lists count and addresses", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			req := p.Activate(Input{Addrs: []string{"a", "b", "c"}})().(sdk.RequestInputMsg)
+			if req.Request.Prompt != v.manyPrompt {
+				t.Errorf("prompt = %q, want %q", req.Request.Prompt, v.manyPrompt)
+			}
+		})
 
-	t.Run("declining returns nil", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		req := p.Activate(Input{Addrs: []string{"a"}})().(sdk.RequestInputMsg)
-		if req.Request.Callback("n") != nil {
-			t.Error("declining confirmation should return nil")
-		}
+		t.Run("declining returns nil", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			req := p.Activate(Input{Addrs: []string{"a"}})().(sdk.RequestInputMsg)
+			if req.Request.Callback("n") != nil {
+				t.Error("declining confirmation should return nil")
+			}
+		})
 	})
 }
 
 func TestPlugin_Spec(t *testing.T) {
-	t.Run("metadata wires terraform taint semantics", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.addresses = []string{"a"}
-		spec := p.spec()
-		if spec.Name != "taint" {
-			t.Errorf("Name = %q, want taint", spec.Name)
-		}
-		if spec.OfferPlan {
-			t.Error("taint should offer no plan shortcut unless Input.OfferPlan is set")
-		}
-		if spec.ErrorLabel != "Taint failed" {
-			t.Errorf("ErrorLabel = %q", spec.ErrorLabel)
-		}
-		if len(spec.OnSuccess) != 1 {
-			t.Fatalf("OnSuccess len = %d, want 1", len(spec.OnSuccess))
-		}
-		if _, ok := spec.OnSuccess[0].(sdk.PlanInvalidatedEvent); !ok {
-			t.Errorf("OnSuccess[0] = %T, want PlanInvalidatedEvent", spec.OnSuccess[0])
-		}
-	})
-
-	t.Run("Input.OfferPlan offers the plan shortcut on success", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.input = Input{OfferPlan: true}
-		if !p.spec().OfferPlan {
-			t.Error("spec.OfferPlan = false, want true when Input.OfferPlan is set")
-		}
-	})
-
-	t.Run("Run taints every address in order", func(t *testing.T) {
-		var calls []string
-		svc := &sdktest.MockService{TaintFn: func(_ context.Context, addr string) error {
-			calls = append(calls, addr)
-			return nil
-		}}
-		p, _ := newTestPlugin(svc)
-		p.addresses = []string{"a", "b"}
-		done, err := p.spec().Run(context.Background())
-		if err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		if strings.Join(done, ",") != "a,b" || strings.Join(calls, ",") != "a,b" {
-			t.Errorf("done=%v calls=%v, want both [a b]", done, calls)
-		}
-	})
-
-	t.Run("Run stops at the first failure, reporting prior successes", func(t *testing.T) {
-		n := 0
-		svc := &sdktest.MockService{TaintFn: func(_ context.Context, addr string) error {
-			n++
-			if n >= 2 {
-				return errors.New("denied")
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		t.Run("metadata wires the terraform verb", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			p.addresses = []string{"a"}
+			spec := p.spec()
+			if spec.Name != v.id {
+				t.Errorf("Name = %q, want %q", spec.Name, v.id)
 			}
-			return nil
-		}}
-		p, _ := newTestPlugin(svc)
-		p.addresses = []string{"a", "b", "c"}
-		done, err := p.spec().Run(context.Background())
-		if err == nil || !strings.Contains(err.Error(), "b") {
-			t.Errorf("err = %v, want failure mentioning 'b'", err)
-		}
-		if len(done) != 1 || done[0] != "a" {
-			t.Errorf("done = %v, want [a] (succeeded before failure)", done)
-		}
-	})
+			if spec.OfferPlan {
+				t.Error("no plan shortcut should be offered unless Input.OfferPlan is set")
+			}
+			if spec.ErrorLabel != v.errorLabel {
+				t.Errorf("ErrorLabel = %q", spec.ErrorLabel)
+			}
+			if len(spec.OnSuccess) != 1 {
+				t.Fatalf("OnSuccess len = %d, want 1", len(spec.OnSuccess))
+			}
+			if _, ok := spec.OnSuccess[0].(sdk.PlanInvalidatedEvent); !ok {
+				t.Errorf("OnSuccess[0] = %T, want PlanInvalidatedEvent", spec.OnSuccess[0])
+			}
+		})
 
-	t.Run("labels reflect single vs multiple addresses", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.addresses = []string{"aws_instance.web"}
-		if got := p.spec().Running(); got != "Tainting aws_instance.web" {
-			t.Errorf("Running() = %q", got)
-		}
-		if got := p.spec().Done([]string{"aws_instance.web"}); got != "✓ Tainted aws_instance.web" {
-			t.Errorf("Done(single) = %q", got)
-		}
-		p.addresses = []string{"a", "b", "c"}
-		if got := p.spec().Running(); got != "Tainting 3 resources" {
-			t.Errorf("Running(multi) = %q", got)
-		}
-		if got := p.spec().Done([]string{"a", "b", "c"}); got != "✓ Tainted 3 resources" {
-			t.Errorf("Done(multi) = %q", got)
-		}
-		if p.spec().Idle == "" {
-			t.Error("Idle text should be set")
-		}
+		t.Run("Input.OfferPlan offers the plan shortcut on success", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			p.input = Input{OfferPlan: true}
+			if !p.spec().OfferPlan {
+				t.Error("spec.OfferPlan = false, want true when Input.OfferPlan is set")
+			}
+		})
+
+		t.Run("Run calls the verb on every address in order", func(t *testing.T) {
+			var calls []string
+			svc := v.serviceFor(t, func(_ context.Context, addr string) error {
+				calls = append(calls, addr)
+				return nil
+			})
+			p, _ := v.newTestPlugin(svc)
+			p.addresses = []string{"a", "b"}
+			done, err := p.spec().Run(context.Background())
+			if err != nil {
+				t.Fatalf("Run() error = %v", err)
+			}
+			if strings.Join(done, ",") != "a,b" || strings.Join(calls, ",") != "a,b" {
+				t.Errorf("done=%v calls=%v, want both [a b]", done, calls)
+			}
+		})
+
+		t.Run("Run stops at the first failure, reporting prior successes", func(t *testing.T) {
+			n := 0
+			svc := v.serviceFor(t, func(_ context.Context, addr string) error {
+				n++
+				if n >= 2 {
+					return errors.New("denied")
+				}
+				return nil
+			})
+			p, _ := v.newTestPlugin(svc)
+			p.addresses = []string{"a", "b", "c"}
+			done, err := p.spec().Run(context.Background())
+			if err == nil || !strings.Contains(err.Error(), "b") {
+				t.Errorf("err = %v, want failure mentioning 'b'", err)
+			}
+			if len(done) != 1 || done[0] != "a" {
+				t.Errorf("done = %v, want [a] (succeeded before failure)", done)
+			}
+		})
+
+		t.Run("labels reflect single vs multiple addresses", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			p.addresses = []string{"aws_instance.web"}
+			if got := p.spec().Running(); got != v.running {
+				t.Errorf("Running() = %q", got)
+			}
+			if got := p.spec().Done([]string{"aws_instance.web"}); got != v.doneOne {
+				t.Errorf("Done(single) = %q", got)
+			}
+			p.addresses = []string{"a", "b", "c"}
+			if got := p.spec().Running(); got != v.runningMany {
+				t.Errorf("Running(multi) = %q", got)
+			}
+			if got := p.spec().Done([]string{"a", "b", "c"}); got != v.doneMany {
+				t.Errorf("Done(multi) = %q", got)
+			}
+			if p.spec().Idle == "" {
+				t.Error("Idle text should be set")
+			}
+		})
 	})
 }
 
 func TestPlugin_Update(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{})
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p, _ := v.newTestPlugin(&sdktest.MockService{})
 
-	// Async messages are consumed by the runner (timer tick while idle → nil).
-	if _, cmd := p.Update(ui.TimerTickMsg{}); cmd != nil {
-		t.Error("idle timer tick should be handled with no cmd")
-	}
+		// Async messages are consumed by the runner (timer tick while idle → nil).
+		if _, cmd := p.Update(ui.TimerTickMsg{}); cmd != nil {
+			t.Error("idle timer tick should be handled with no cmd")
+		}
 
-	// Keys route to the runner's standard key handling (esc in idle deactivates).
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if cmd == nil {
-		t.Fatal("esc should return a cmd")
-	}
-	if _, ok := cmd().(sdk.DeactivateMsg); !ok {
-		t.Errorf("esc cmd = %T, want DeactivateMsg", cmd())
-	}
+		// Keys route to the runner's standard key handling (esc in idle deactivates).
+		_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		if cmd == nil {
+			t.Fatal("esc should return a cmd")
+		}
+		if _, ok := cmd().(sdk.DeactivateMsg); !ok {
+			t.Errorf("esc cmd = %T, want DeactivateMsg", cmd())
+		}
 
-	// Unknown messages are inert.
-	if self, cmd := p.Update(struct{}{}); self.(*Plugin) != p || cmd != nil {
-		t.Error("unknown msg should return same plugin and nil cmd")
-	}
+		// Unknown messages are inert.
+		if self, cmd := p.Update(struct{}{}); self.(*Plugin) != p || cmd != nil {
+			t.Error("unknown msg should return same plugin and nil cmd")
+		}
+	})
 }
 
 func TestPlugin_View_DelegatesToRunner(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{})
-	p.Activate(Input{Addrs: []string{"a"}}) // arms → Idle view
-	if !strings.Contains(p.View(80, 24), "Waiting for confirmation") {
-		t.Errorf("View() = %q, want the armed idle text", p.View(80, 24))
-	}
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p, _ := v.newTestPlugin(&sdktest.MockService{})
+		p.Activate(Input{Addrs: []string{"a"}}) // arms → Idle view
+		if !strings.Contains(p.View(80, 24), "Waiting for confirmation") {
+			t.Errorf("View() = %q, want the armed idle text", p.View(80, 24))
+		}
+	})
 }
 
 func TestPlugin_HandleContextChanged(t *testing.T) {
-	t.Run("resets and clears addresses", func(t *testing.T) {
-		svc := &sdktest.MockService{}
-		p, _ := newTestPlugin(svc)
-		p.Activate(Input{Addrs: []string{"a", "b"}})
-		cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
-		if cmd != nil {
-			t.Error("HandleContextChanged should return nil cmd")
-		}
-		if p.addresses != nil {
-			t.Errorf("addresses = %v, want nil", p.addresses)
-		}
-		if p.Status() != sdk.StatusIdle {
-			t.Errorf("status = %v, want StatusIdle", p.Status())
-		}
-	})
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		t.Run("resets and clears addresses", func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p, _ := v.newTestPlugin(svc)
+			p.Activate(Input{Addrs: []string{"a", "b"}})
+			cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
+			if cmd != nil {
+				t.Error("HandleContextChanged should return nil cmd")
+			}
+			if p.addresses != nil {
+				t.Errorf("addresses = %v, want nil", p.addresses)
+			}
+			if p.Status() != sdk.StatusIdle {
+				t.Errorf("status = %v, want StatusIdle", p.Status())
+			}
+		})
 
-	t.Run("nil Next is a no-op", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.addresses = []string{"keep"}
-		if cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil}); cmd != nil {
-			t.Error("nil Next should return nil cmd")
-		}
-		if len(p.addresses) != 1 {
-			t.Errorf("addresses mutated on no-op: %v", p.addresses)
-		}
+		t.Run("nil Next is a no-op", func(t *testing.T) {
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			p.addresses = []string{"keep"}
+			if cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil}); cmd != nil {
+				t.Error("nil Next should return nil cmd")
+			}
+			if len(p.addresses) != 1 {
+				t.Errorf("addresses mutated on no-op: %v", p.addresses)
+			}
+		})
 	})
 }
