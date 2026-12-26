@@ -1834,7 +1834,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 		if execCmd == nil {
 			t.Fatal("expected non-nil cmd after confirmation")
 		}
-		result := execCmd()
+		result := firstResult(execCmd)
 		deleted, ok := result.(StateDeletedMsg)
 		if !ok {
 			t.Fatalf("expected StateDeletedMsg, got %T", result)
@@ -1854,7 +1854,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		listMsg, ok := result.(StateListMsg)
 		if !ok {
 			t.Fatalf("expected StateListMsg on error, got %T", result)
@@ -1884,7 +1884,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 		if !p2.mutating {
 			t.Error("expected mutating=true after confirmation")
 		}
-		execCmd()
+		firstResult(execCmd)
 	})
 }
 

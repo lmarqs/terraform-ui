@@ -76,6 +76,7 @@ type Plugin struct {
 	filter       string
 	mutating     bool
 	mutation     uint64 // the latest mutation's number in reads
+	running      string // says what the running mutation does
 	stale        bool   // a mutation ended after the list was loaded
 	errMsg       string
 	lockInfo     *sdk.StateLock
@@ -146,15 +147,13 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	e.reset()
-	return nil
+	return e.invalidate()
 }
 
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
-	e.reset()
-	return nil
+	return e.invalidate()
 }
 
 // HandleContextChanged implements sdk.ContextChangedHandler. A pin toggle
@@ -164,30 +163,48 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // already reset pins on the new Context, so no clear needs to be re-requested
 // here.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	return e.ReactToContext(ev, func() {
+	var load tea.Cmd
+	e.ReactToContext(ev, func() {
 		if e.pinnedOnly {
 			e.SetFilter(e.filter)
 		}
 	}, func() {
 		e.pinnedOnly = false
-		e.reset()
+		load = e.invalidate()
 	})
+	return load
 }
 
-// reset clears all plugin state to initial values.
+// invalidate drops the list, which the next entry loads again. With the filter
+// open the user is in the list already, so it returns that load; a running
+// mutation's end returns it instead.
+func (e *Plugin) invalidate() tea.Cmd {
+	e.reset()
+	if !e.Filtering() || e.mutating {
+		return nil
+	}
+	return e.Refresh()
+}
+
+// reset clears all plugin state to initial values, except a filter the user is
+// typing in: closing it would hand the next key to the App.
 func (e *Plugin) reset() {
 	e.reads++
-	e.timer.Stop()
+	if !e.mutating {
+		e.timer.Stop()
+	}
 	e.status = sdk.StatusIdle
 	e.resources = nil
 	e.filtered = nil
 	e.tree = tree.New(nil)
-	e.filter = ""
 	e.errMsg = ""
 	e.detail = ""
 	e.detailAddr = ""
 	e.fuzzy.SetItems(nil)
-	e.stack.Clear()
+	if !e.Filtering() {
+		e.filter = ""
+		e.stack.Clear()
+	}
 }
 
 // Activate stores the typed input and returns the initial command.
@@ -217,7 +234,7 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 	}
 	if e.mutating {
 		// A load would cancel the mutation, whose end loads the list anyway.
-		return nil
+		return e.timer.Tick()
 	}
 	if e.stale {
 		return e.Refresh()
@@ -334,7 +351,9 @@ func (e *Plugin) settle(read uint64) (superseded bool, load tea.Cmd) {
 		return superseded, nil
 	}
 	e.mutating = false
+	e.running = ""
 	e.stale = true
+	e.timer.Stop()
 	if superseded && e.status == sdk.StatusIdle {
 		load = e.Refresh()
 	}
@@ -582,22 +601,34 @@ func (e *Plugin) listOnTop() bool {
 	return top == nil || top.ID() == "list" || top.ID() == "filter"
 }
 
-// View renders the state browser plugin.
+// View renders the state browser plugin, below a line that says what a running
+// mutation does.
 func (e *Plugin) View(width, height int) string {
+	if e.running == "" {
+		return e.renderBody(width, height)
+	}
+	status := sdk.StyleFaintItalic.Render(e.running + "... " + e.timer.FormatElapsed())
+	return status + "\n\n" + e.renderBody(width, height-2)
+}
+
+func (e *Plugin) renderBody(width, height int) string {
 	if !e.listOnTop() {
 		return e.stack.Peek().View(width, height)
 	}
 
 	switch e.status {
 	case sdk.StatusIdle:
-		return sdk.StyleFaintItalic.Render("Loading state...")
+		if e.running != "" {
+			return e.openFilterLine()
+		}
+		return e.openFilterLine() + sdk.StyleFaintItalic.Render("Loading state...")
 
 	case sdk.StatusLoading:
 		msg := "Loading terraform state..."
 		if e.errMsg != "" {
 			msg = e.errMsg
 		}
-		return sdk.StyleFaintItalic.Render(msg + " " + e.timer.FormatElapsed())
+		return e.openFilterLine() + sdk.StyleFaintItalic.Render(msg+" "+e.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		if e.lockInfo != nil {
@@ -629,17 +660,23 @@ func (e *Plugin) listActions() []ui.ActionChip {
 	return chips
 }
 
+// openFilterLine renders the filter's input while it takes the keys, else "".
+func (e *Plugin) openFilterLine() string {
+	if !e.Filtering() {
+		return ""
+	}
+	line := sdk.StyleKey.Render("/ ") + e.filter + "█"
+	if e.pinnedOnly {
+		line += " " + sdk.StyleSuccess.Render("[pinned]")
+	}
+	return line + "\n\n"
+}
+
 func (e *Plugin) renderResources(width, height int) string {
 	e.viewWidth = width
 
-	filterLine := ""
-	if e.Filtering() {
-		filterLine = sdk.StyleKey.Render("/ ") + e.filter + "█"
-		if e.pinnedOnly {
-			filterLine += " " + sdk.StyleSuccess.Render("[pinned]")
-		}
-		filterLine += "\n\n"
-	} else if e.filter != "" || e.pinnedOnly {
+	filterLine := e.openFilterLine()
+	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
 		parts := []string{}
 		if e.filter != "" {
 			parts = append(parts, sdk.StyleKey.Render("ᗊ: ")+e.filter)

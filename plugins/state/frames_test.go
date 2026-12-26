@@ -2105,7 +2105,7 @@ func TestListFrame_Slash_GivenNoLoadedList_ShouldNotOpenFilter(t *testing.T) {
 	}
 }
 
-func TestPlugin_CapturesKeys_GivenFilterOpen_WhenStateInvalidated_ShouldDropTheFilter(t *testing.T) {
+func TestPlugin_CapturesKeys_GivenFilterOpen_WhenStateInvalidated_ShouldKeepTheFilter(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if !p.CapturesKeys() {
@@ -2114,8 +2114,8 @@ func TestPlugin_CapturesKeys_GivenFilterOpen_WhenStateInvalidated_ShouldDropTheF
 
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 
-	if p.CapturesKeys() || p.Stack().Depth() != 1 {
-		t.Errorf("CapturesKeys() = %t, stack depth = %d; want the list frame alone", p.CapturesKeys(), p.Stack().Depth())
+	if !p.CapturesKeys() || p.Status() != sdk.StatusLoading {
+		t.Errorf("CapturesKeys() = %t, status = %v; want the filter kept over a reload", p.CapturesKeys(), p.Status())
 	}
 }
 
@@ -2370,7 +2370,18 @@ func newMutatingPlugin(t *testing.T, name string, err error) (p *Plugin, run tea
 		StateRmFn:   func(c context.Context, _ string) error { *ctx = c; return err },
 		StateMoveFn: func(c context.Context, _, _ string) error { *ctx = c; return err },
 	}
-	return p, mutations[name](p), ctx
+	mutation := mutations[name](p)
+	return p, func() tea.Msg { return firstResult(mutation) }, ctx
+}
+
+// firstResult runs the first command of a batch, which does the work; the timer's
+// tick follows it.
+func firstResult(cmd tea.Cmd) tea.Msg {
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		return batch[0]()
+	}
+	return msg
 }
 
 func keyMsg(key string) tea.KeyMsg {
@@ -2580,5 +2591,89 @@ func TestUpdate_GivenFailedMutationThenReset_WhenAnOldLoadLands_ShouldLoadNothin
 
 	if _, cmd := p.Update(old()); cmd != nil || p.Status() != sdk.StatusIdle {
 		t.Errorf("cmd = %t, status = %v; want the old result dropped", cmd != nil, p.Status())
+	}
+}
+
+func TestView_GivenMutationRunning_ShouldSayWhatRuns(t *testing.T) {
+	running := map[string]string{
+		"remove":       "Removing aws_instance.web from state... 0s",
+		"batch remove": "Removing 2 resources from state... 0s",
+		"move":         "Moving aws_instance.web → aws_instance.new... 0s",
+	}
+	views := map[string]func(p *Plugin){
+		"list":        func(*Plugin) {},
+		"filter":      func(p *Plugin) { p.Update(keyMsg("/")) },
+		"details":     func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) },
+		"invalidated": func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) },
+		"invalidated under a filter": func(p *Plugin) {
+			p.Update(keyMsg("/"))
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+		},
+	}
+	for name, want := range running {
+		for viewName, open := range views {
+			t.Run(name+"/"+viewName, func(t *testing.T) {
+				p, run, ctx := newMutatingPlugin(t, name, nil)
+				end := run()
+				open(p)
+
+				view := p.View(80, 12)
+				if first, _, _ := strings.Cut(view, "\n"); !strings.Contains(first, want) || strings.Contains(view, "Loading") {
+					t.Errorf("view = %q, want it to start with %q", view, want)
+				}
+				if height := strings.Count(view, "\n") + 1; height > 12 {
+					t.Errorf("view takes %d lines of 12", height)
+				}
+				if (*ctx).Err() != nil {
+					t.Error("the mutation was cancelled")
+				}
+
+				p.Update(end)
+				if view := p.View(80, 12); strings.Contains(view, want) {
+					t.Errorf("view after the end = %q, want no status", view)
+				}
+			})
+		}
+	}
+}
+
+func TestTimer_GivenMutationRunning_ShouldTickUntilItEnds(t *testing.T) {
+	p, _, _ := newMutatingPlugin(t, "remove", nil)
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	if !p.timer.Running() {
+		t.Error("an invalidation stopped the running mutation's timer")
+	}
+	failed, run, _ := newMutatingPlugin(t, "remove", errors.New("state rm failed"))
+	failed.Update(run())
+	if failed.timer.Running() {
+		t.Error("the timer runs on after the mutation ended")
+	}
+}
+
+func TestEsc_GivenMutationRunning_ShouldOnlyCloseSubViews(t *testing.T) {
+	views := map[string]func(p *Plugin){
+		"list":    func(*Plugin) {},
+		"filter":  func(p *Plugin) { p.Update(keyMsg("/")) },
+		"details": func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) },
+		"palette": func(p *Plugin) { p.stack.Push(p.buildActionFrame("aws_instance.web", true)) },
+	}
+	for name := range mutations {
+		for viewName, open := range views {
+			t.Run(name+"/"+viewName, func(t *testing.T) {
+				p, run, ctx := newMutatingPlugin(t, name, nil)
+				run()
+				open(p)
+
+				for range 2 {
+					if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
+						t.Errorf("Esc returned %#v, want nothing", cmd())
+					}
+				}
+
+				if p.Stack().Depth() != 1 || (*ctx).Err() != nil || !p.Busy() {
+					t.Errorf("stack depth = %d, mutation context = %v, Busy() = %t; want the list and the mutation running", p.Stack().Depth(), (*ctx).Err(), p.Busy())
+				}
+			})
+		}
 	}
 }

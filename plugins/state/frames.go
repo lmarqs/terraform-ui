@@ -30,6 +30,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	switch keyMsg.String() {
 	case "esc":
+		if f.plugin.mutating {
+			// The App cancels a plugin that deactivates.
+			return f, nil
+		}
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
 	case "j", "down":
 		f.plugin.MoveDown()

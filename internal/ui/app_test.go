@@ -6408,7 +6408,7 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *test
 				key := func(r rune) tea.Cmd { return send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}) }
 				send(tea.KeyMsg{Type: tea.KeyEsc})
 				send(key('d')())
-				failure := key('y')()
+				failure := firstResult(key('y'))
 				if cmd := send(tea.KeyMsg{Type: tea.KeyCtrlR}); cmd != nil || removal.Err() != nil {
 					t.Fatalf("ctrl+r: cmd = %t, removal context = %v; want it ignored and the removal running", cmd != nil, removal.Err())
 				}
@@ -6427,6 +6427,215 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *test
 				}
 				if p.Filtering() != superseded || app.capturesKeys() != superseded || strings.Contains(view, "/ w█") != superseded {
 					t.Errorf("Filtering() = %t, capturesKeys() = %t, view = %q; want the filter kept only when superseded", p.Filtering(), app.capturesKeys(), view)
+				}
+			})
+		}
+	}
+}
+
+// firstResult runs the first command of a batch, which does the work; the timer's
+// tick follows it.
+func firstResult(cmd tea.Cmd) tea.Msg {
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		return firstResult(batch[0])
+	}
+	return msg
+}
+
+// appDriver sends messages to an App and keeps the model it returns.
+type appDriver struct{ app App }
+
+func (d *appDriver) send(msg tea.Msg) tea.Cmd {
+	model, cmd := d.app.Update(msg)
+	d.app = model.(App)
+	return cmd
+}
+
+func (d *appDriver) key(r rune) tea.Cmd {
+	return d.send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+}
+
+func (d *appDriver) switchContext(svc sdk.Service) tea.Cmd {
+	next := &sdk.Context{WorkingDir: "/new", Service: svc}
+	return d.app.bus.Dispatch(d.app.replaceContext(next, sdk.ContextSwitched)())
+}
+
+func (d *appDriver) press(key tea.KeyType) tea.Cmd { return d.send(tea.KeyMsg{Type: key}) }
+
+// newRemovingApp returns an App on State's list while a removal runs, the command
+// that ends it, and the removal's context once that command has run.
+func newRemovingApp(t *testing.T, standalone bool, err error) (d *appDriver, state *tfuistate.Plugin, end tea.Cmd, removal *context.Context) {
+	t.Helper()
+	tc := filterPluginCases[1]
+	app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+	d, state, removal = &appDriver{app}, p.(*tfuistate.Plugin), new(context.Context)
+	state.Svc = &sdktest.MockService{
+		StateRmFn: func(ctx context.Context, _ string) error { *removal = ctx; return err },
+		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+			return []sdk.Resource{{Address: "aws_sqs_queue.jobs"}, {Address: "aws_vpc.main"}}, nil
+		},
+	}
+	d.press(tea.KeyEsc)
+	d.send(d.key('d')())
+	end = d.key('y')
+	if end == nil || !state.Busy() {
+		t.Fatal("setup: no removal runs")
+	}
+	return d, state, end, removal
+}
+
+func TestApp_GivenRemovalRunning_WhenEscPressed_ShouldOnlyCloseSubViews(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		for name, open := range map[string]rune{"list": 0, "filter": '/'} {
+			t.Run(fmt.Sprintf("%s/standalone=%t", name, standalone), func(t *testing.T) {
+				d, state, end, removal := newRemovingApp(t, standalone, nil)
+				msg := firstResult(end)
+				if open != 0 {
+					d.key(open)
+					if d.press(tea.KeyEsc) != nil || state.Stack().Depth() != 1 {
+						t.Fatalf("Esc left %d frames, want the sub-view closed", state.Stack().Depth())
+					}
+				}
+
+				if cmd := d.press(tea.KeyEsc); cmd != nil {
+					t.Errorf("Esc on the list returned %#v, want nothing", cmd())
+				}
+
+				if (*removal).Err() != nil || !state.Busy() || d.app.activePlugin == nil || d.app.activePlugin.ID() != "state" {
+					t.Fatalf("removal context = %v, Busy() = %t, active = %v; want State open and the removal running", (*removal).Err(), state.Busy(), d.app.activePlugin)
+				}
+				d.send(msg)
+				if cmd := d.press(tea.KeyEsc); cmd == nil {
+					t.Error("Esc does nothing after the removal ended")
+				}
+			})
+		}
+	}
+}
+
+func TestApp_GivenRemovalRunning_WhenQPressed_ShouldLetItFinish(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
+			d, state, end, removal := newRemovingApp(t, standalone, nil)
+			firstResult(end)
+
+			d.key('q')
+
+			if (*removal).Err() != nil || !state.Busy() || (d.app.activePlugin == nil) == standalone {
+				t.Errorf("removal context = %v, Busy() = %t, active = %v; want the removal running, and home only in the full TUI", (*removal).Err(), state.Busy(), d.app.activePlugin)
+			}
+		})
+	}
+}
+
+func assertTyping(t *testing.T, d *appDriver, p filterPlugin, want string) {
+	t.Helper()
+	if d.app.activePlugin == nil {
+		t.Fatal("the key left the view")
+	}
+	view := ansi.Strip(p.View(80, 20))
+	if !p.Filtering() || !d.app.capturesKeys() || p.Filter() != want || !strings.Contains(view, "/ "+want+"█") {
+		t.Fatalf("Filtering() = %t, Filter() = %q, view = %q; want the open filter to hold %q", p.Filtering(), p.Filter(), view, want)
+	}
+}
+
+func TestApp_GivenFilterOpen_WhenRemovalSucceeds_ShouldKeepTheFilterOverTheNewList(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
+			d, state, end, _ := newRemovingApp(t, standalone, nil)
+			d.key('/')
+			d.key('s')
+
+			load := d.send(firstResult(end))
+			d.key('q')
+			assertTyping(t, d, state, "sq")
+
+			d.send(firstResult(load))
+			assertTyping(t, d, state, "sq")
+			if view := state.View(80, 20); !strings.Contains(view, "aws_sqs_queue.jobs") || strings.Contains(view, "aws_vpc.main") {
+				t.Errorf("view = %q, want the new list, filtered", view)
+			}
+		})
+	}
+}
+
+func TestApp_GivenFilterOpenInPinnedOnly_WhenPlanPrunesPins_ShouldKeepTheFilter(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
+			tc := filterPluginCases[0]
+			app, plan := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+			d := &appDriver{app}
+			d.press(tea.KeyEsc)
+			d.send(d.app.replaceContext(d.app.holder.current.TogglePins("aws_instance.old"), sdk.ContextPinsChanged)())
+			d.press(tea.KeyCtrlP)
+			result := tc.loaded.(tfuiplan.PlanResultMsg)
+			d.send(result)
+			d.key('/')
+			d.key('w')
+
+			d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: result.Summary, Request: d.app.planFloor})
+
+			if d.app.holder.current.Pins.HasAny() {
+				t.Fatal("setup: the completion pruned no pin")
+			}
+			assertTyping(t, d, plan, "w")
+			if view := plan.View(80, 20); !strings.Contains(view, "aws_instance.web") || strings.Contains(view, "[pinned]") {
+				t.Errorf("view = %q, want the change that matches, outside the pinned-only view", view)
+			}
+			d.key('q')
+			assertTyping(t, d, plan, "wq")
+		})
+	}
+}
+
+// Only the error of the load a view waits for may take the filter away.
+func TestApp_GivenFilterOpen_WhenEventsResetTheView_ShouldKeepTheFilter(t *testing.T) {
+	events := map[string]func(d *appDriver) tea.Cmd{
+		"plan invalidated": func(d *appDriver) tea.Cmd { return d.send(sdk.PlanInvalidatedEvent{}) },
+		"lock cleared":     func(d *appDriver) tea.Cmd { return d.send(sdk.LockClearedEvent{}) },
+		"context switched": func(d *appDriver) tea.Cmd { return d.switchContext(d.app.svc) },
+	}
+	for _, tc := range filterPluginCases {
+		for name, event := range events {
+			for _, standalone := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/standalone=%t", tc.id, name, standalone), func(t *testing.T) {
+					app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+					d := &appDriver{app}
+					d.key('u')
+
+					load := event(d)
+					d.key('q')
+					assertTyping(t, d, p, "uq")
+
+					if load == nil {
+						return
+					}
+					d.send(firstResult(load))
+					assertTyping(t, d, p, "uq")
+				})
+			}
+		}
+	}
+}
+
+func TestApp_GivenFilterOpenOverAReload_WhenItFails_ShouldShowTheError(t *testing.T) {
+	for _, tc := range filterPluginCases[1:] {
+		for _, standalone := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/standalone=%t", tc.id, standalone), func(t *testing.T) {
+				app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+				d := &appDriver{app}
+				failure := errors.New("reload failed")
+				svc := &sdktest.MockService{
+					StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) { return nil, failure },
+					OutputFn:    func(context.Context) (map[string]sdk.OutputValue, error) { return nil, failure },
+				}
+
+				load := d.switchContext(svc)
+				d.send(firstResult(load))
+
+				if view := p.View(80, 20); p.Filtering() || d.app.capturesKeys() || !strings.Contains(view, "reload failed") || strings.Contains(view, "█") {
+					t.Errorf("Filtering() = %t, view = %q; want the error alone", p.Filtering(), view)
 				}
 			})
 		}

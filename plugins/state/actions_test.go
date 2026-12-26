@@ -106,7 +106,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 		if execCmd == nil {
 			t.Fatal("expected non-nil cmd after confirmation")
 		}
-		result := execCmd()
+		result := firstResult(execCmd)
 		if _, ok := result.(StateMovedMsg); !ok {
 			t.Fatalf("expected StateMovedMsg, got %T", result)
 		}
@@ -132,7 +132,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 		nextMsg := nextCmd()
 		confirmMsg := nextMsg.(sdk.RequestInputMsg)
 		execCmd := confirmMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		listMsg, ok := result.(StateListMsg)
 		if !ok {
 			t.Fatalf("expected StateListMsg on error, got %T", result)
@@ -166,7 +166,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		deleted, ok := result.(StateDeletedMsg)
 		if !ok {
 			t.Fatalf("expected StateDeletedMsg, got %T", result)
@@ -186,7 +186,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		listMsg, ok := result.(StateListMsg)
 		if !ok {
 			t.Fatalf("expected StateListMsg on error, got %T", result)

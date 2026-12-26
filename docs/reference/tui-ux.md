@@ -274,6 +274,7 @@ The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes with
 - `/` opens a filter only where its line is drawn: once the list has loaded, and in plan only when there are changes
 - Pasted text, or several characters that arrive as one key event, is filtered to the same set and applied to the query once; its characters never trigger shortcuts, even when they spell one (`enter`, `left`)
 - `Esc` exits filter mode
+- The result of background work never closes a filter the user is typing in: the filter keeps its text and the keys while the rows under it change. Only the error of the current operation, which replaces the list, closes it
 - In the plan and state filters, `Enter` inspects (leaf) or expands (branch); the outputs filter ignores it
 - Backspace on empty: stays in filter mode (doesn't exit)
 - Filter bar renders at the **top** of the list (above items, below any header)
@@ -776,7 +777,7 @@ Activate → Form (home state)
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
-- While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it
+- While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
 - Free keys should not be claimed without updating this map

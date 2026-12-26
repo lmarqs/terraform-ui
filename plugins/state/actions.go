@@ -11,8 +11,9 @@ import (
 
 // mutate returns the command that runs a state mutation, or nil while another one
 // runs. It supersedes any pending load, so its result cannot replace the view
-// meanwhile. run puts read, the mutation's number, in the message it returns.
-func (e *Plugin) mutate(run func(ctx context.Context, read uint64) tea.Msg) tea.Cmd {
+// meanwhile. running says what it does, for the status line. run puts read, the
+// mutation's number, in the message it returns.
+func (e *Plugin) mutate(running string, run func(ctx context.Context, read uint64) tea.Msg) tea.Cmd {
 	if e.mutating {
 		return nil
 	}
@@ -20,9 +21,9 @@ func (e *Plugin) mutate(run func(ctx context.Context, read uint64) tea.Msg) tea.
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	e.reads++
-	e.mutating, e.mutation = true, e.reads
+	e.mutating, e.mutation, e.running = true, e.reads, running
 	read := e.reads
-	return func() tea.Msg { return run(ctx, read) }
+	return tea.Batch(func() tea.Msg { return run(ctx, read) }, e.timer.Start())
 }
 
 func (e *Plugin) requestMove(address string) tea.Cmd {
@@ -39,7 +40,7 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 						Request: sdk.InputConfirm(
 							fmt.Sprintf("Move %s → %s?", address, dest),
 							func() tea.Cmd {
-								return e.mutate(func(ctx context.Context, read uint64) tea.Msg {
+								return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
 									err := svc.StateMove(ctx, address, dest)
 									if err != nil {
 										log.Debug("state.move.error", "source", address, "dest", dest, "error", err.Error())
@@ -66,7 +67,7 @@ func (e *Plugin) batchDelete(addresses []string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %d resources from state?", len(addresses)),
 				func() tea.Cmd {
-					return e.mutate(func(ctx context.Context, read uint64) tea.Msg {
+					return e.mutate(fmt.Sprintf("Removing %d resources from state", len(addresses)), func(ctx context.Context, read uint64) tea.Msg {
 						for _, addr := range addresses {
 							if err := svc.StateRm(ctx, addr); err != nil {
 								log.Debug("state.rm.error", "address", addr, "error", err.Error())
@@ -170,7 +171,7 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %s from state?", address),
 				func() tea.Cmd {
-					return e.mutate(func(ctx context.Context, read uint64) tea.Msg {
+					return e.mutate(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context, read uint64) tea.Msg {
 						err := svc.StateRm(ctx, address)
 						if err != nil {
 							log.Debug("state.rm.error", "address", address, "error", err.Error())
