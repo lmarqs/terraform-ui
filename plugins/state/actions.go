@@ -88,21 +88,27 @@ func (e *Plugin) listedAddresses() []string {
 	return addresses
 }
 
-// batchDeletePrompt ends with the question, so a list taller than the screen
-// scrolls the names away and never the count.
-func batchDeletePrompt(addresses, skipped []string) string {
-	var b strings.Builder
-	question := fmt.Sprintf("Remove %s from state?", addresses[0])
-	if len(addresses) > 1 {
-		question = fmt.Sprintf("Remove %d resources from state?", len(addresses))
-		for _, address := range addresses {
-			b.WriteString("  " + address + "\n")
-		}
+// listMarksPinned reports whether the list, as filtered, holds every address as
+// a row marked pinned.
+func (e *Plugin) listMarksPinned(addresses []string) bool {
+	rows := make([]string, len(e.filtered))
+	for i, r := range e.filtered {
+		rows[i] = r.Address
 	}
-	for _, pin := range skipped {
-		b.WriteString("Not removed, matches no listed resource: " + pin + "\n")
+	marked, _ := e.ResolvePins(rows)
+	return len(marked) == len(addresses)
+}
+
+func batchDeletePrompt(addresses []string, marked bool, skipped []string) string {
+	subject, names := sdk.ConfirmOperands(addresses, marked)
+	prompt := "Remove " + subject + " from state?"
+	if note := sdk.ConfirmSkipped("Not removed, matches no listed resource", skipped); note != "" {
+		prompt = note + "\n" + prompt
 	}
-	return b.String() + question
+	if names != "" {
+		prompt = names + "\n" + prompt
+	}
+	return prompt
 }
 
 // batchDelete deletes the addresses sequentially, after a confirmation that
@@ -110,10 +116,11 @@ func batchDeletePrompt(addresses, skipped []string) string {
 func (e *Plugin) batchDelete(addresses []string, skipped ...string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
+	prompt := batchDeletePrompt(addresses, e.listMarksPinned(addresses), skipped)
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(
-				batchDeletePrompt(addresses, skipped),
+				prompt,
 				func() tea.Cmd {
 					e.Cancel()
 					ctx, cancel := context.WithCancel(context.Background())
@@ -153,6 +160,7 @@ func (e *Plugin) actionTargets() []string {
 // buildActionFrame creates the action palette for the given address context.
 func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFrame {
 	targets := e.actionTargets()
+	marked := e.listMarksPinned(targets)
 	multiTarget := batch && len(targets) > 1
 
 	title := address
@@ -183,14 +191,14 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets} }
+				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: marked} }
 			},
 		},
 		{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets} }
+				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: marked} }
 			},
 		},
 		{

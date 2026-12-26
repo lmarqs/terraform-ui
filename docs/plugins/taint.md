@@ -42,7 +42,7 @@ Taint has no key on Home. Press `t` in State or Plan to taint the resource under
 Idle → Confirming → Loading → Done/Error
 ```
 
-1. tfui asks "Taint \<address\>? (will recreate on next apply)", or lists every address for a batch.
+1. tfui asks "Taint \<address\>? (will recreate on next apply)", or "Taint 30 resources? (will recreate on next apply)" for a batch. A batch lists the first five addresses and counts the rest, as in "and 25 more, marked as pinned in the list".
 2. On `y`, it runs `terraform taint` for each address in turn.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 

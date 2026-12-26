@@ -455,7 +455,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.navStack = append(a.navStack, a.activePlugin)
 			a.activePlugin = p
 			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "taint", "targets", len(msg.Addresses))
-			return a, taintPlugin.Activate(tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: true})
+			return a, taintPlugin.Activate(tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, OfferPlan: true})
 		}
 		return a, nil
 
@@ -465,7 +465,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.navStack = append(a.navStack, a.activePlugin)
 			a.activePlugin = p
 			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "untaint", "targets", len(msg.Addresses))
-			return a, untaintPlugin.Activate(tfuiuntaint.Input{Addrs: msg.Addresses, OfferPlan: true})
+			return a, untaintPlugin.Activate(tfuiuntaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, OfferPlan: true})
 		}
 		return a, nil
 

@@ -97,18 +97,22 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 		{Resource: sdk.Resource{Address: "aws_instance.db[3]"}},
 	}
 	for _, tc := range []struct {
-		name  string
-		pins  sdk.Pins
-		want  []string
-		title string
+		name   string
+		pins   sdk.Pins
+		want   []string
+		title  string
+		filter string
+		marked bool
 	}{
-		{"several instances", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources"},
-		{"one instance", sdk.Pins{"aws_instance.db"}, []string{"aws_instance.db[3]"}, "aws_instance.db[3]"},
-		{"pin with no change", sdk.Pins{"aws_instance.gone"}, []string{"aws_instance.gone"}, "aws_instance.gone"},
+		{"several instances", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "", true},
+		{"an instance the filter hides", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "web[0]", false},
+		{"one instance", sdk.Pins{"aws_instance.db"}, []string{"aws_instance.db[3]"}, "aws_instance.db[3]", "", true},
+		{"pin with no change", sdk.Pins{"aws_instance.gone"}, []string{"aws_instance.gone"}, "aws_instance.gone", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newPlanPluginWithChanges(changes)
 			h.Ctx.Pins = tc.pins
+			p.SetFilter(tc.filter)
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 			if view := p.stack.View(100, 24); !strings.Contains(view, tc.title) {
 				t.Errorf("palette lacks title %q:\n%s", tc.title, view)
@@ -121,6 +125,9 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 			untaint := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})().(sdk.UntaintRequestMsg)
 			if !slices.Equal(untaint.Addresses, tc.want) {
 				t.Errorf("untaint addresses = %q, want %q", untaint.Addresses, tc.want)
+			}
+			if taint.MarkedPinned != tc.marked || untaint.MarkedPinned != tc.marked {
+				t.Errorf("MarkedPinned = %v and %v, want %v", taint.MarkedPinned, untaint.MarkedPinned, tc.marked)
 			}
 		})
 	}

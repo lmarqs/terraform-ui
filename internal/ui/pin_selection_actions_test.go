@@ -25,6 +25,16 @@ type stateActionsApp struct {
 
 func openStateWithPins(t *testing.T, pins ...string) *stateActionsApp {
 	t.Helper()
+	return openStateListing(t, tea.WindowSizeMsg{Width: 120, Height: 40}, []string{
+		`module.app["blue"].terraform_data.web[0]`,
+		`module.app["blue"].terraform_data.web[1]`,
+		"terraform_data.unrelated",
+		"terraform_data.other",
+	}, pins...)
+}
+
+func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...string) *stateActionsApp {
+	t.Helper()
 	s := &stateActionsApp{}
 	record := func(_ context.Context, address string) error {
 		s.passed = append(s.passed, address)
@@ -32,12 +42,11 @@ func openStateWithPins(t *testing.T, pins ...string) *stateActionsApp {
 	}
 	svc := &sdktest.MockService{
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
-			return []sdk.Resource{
-				{Address: `module.app["blue"].terraform_data.web[0]`},
-				{Address: `module.app["blue"].terraform_data.web[1]`},
-				{Address: "terraform_data.unrelated"},
-				{Address: "terraform_data.other"},
-			}, nil
+			resources := make([]sdk.Resource, len(listed))
+			for i, address := range listed {
+				resources[i].Address = address
+			}
+			return resources, nil
 		},
 		StateRmFn: record,
 		TaintFn:   record,
@@ -50,7 +59,7 @@ func openStateWithPins(t *testing.T, pins ...string) *stateActionsApp {
 	registry.Build(svc, nil)
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())
-	s.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	s.send(size)
 	s.send(sdk.NavigateMsg{PluginID: "state"})
 	return s
 }

@@ -13,7 +13,11 @@ import (
 // cursor's change when nothing is pinned.
 func (e *Plugin) actionTargets() []string {
 	if e.HasPins() {
-		selected, unlisted := e.ResolvePins(e.changedAddresses())
+		var changes []sdk.PlanChange
+		if e.summary != nil {
+			changes = e.summary.Changes
+		}
+		selected, unlisted := e.ResolvePins(changedAddresses(changes))
 		return append(selected, unlisted...)
 	}
 	change := e.SelectedChange()
@@ -23,15 +27,19 @@ func (e *Plugin) actionTargets() []string {
 	return nil
 }
 
-func (e *Plugin) changedAddresses() []string {
-	if e.summary == nil {
-		return nil
-	}
-	addresses := make([]string, len(e.summary.Changes))
-	for i, c := range e.summary.Changes {
+func changedAddresses(changes []sdk.PlanChange) []string {
+	addresses := make([]string, len(changes))
+	for i, c := range changes {
 		addresses[i] = c.Resource.Address
 	}
 	return addresses
+}
+
+// listMarksPinned reports whether the list, as filtered, holds every address as
+// a row marked pinned.
+func (e *Plugin) listMarksPinned(addresses []string) bool {
+	marked, _ := e.ResolvePins(changedAddresses(e.filtered))
+	return len(marked) == len(addresses)
 }
 
 // applyScope says what an apply request covers: taint and untaint act on the
@@ -49,6 +57,7 @@ func (e *Plugin) applyScope() string {
 
 func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 	targets := e.actionTargets()
+	marked := e.listMarksPinned(targets)
 
 	title := ""
 	if batch && len(targets) > 1 {
@@ -70,14 +79,14 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets} }
+				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: marked} }
 			},
 		},
 		frames.Action{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets} }
+				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: marked} }
 			},
 		},
 	)

@@ -3,7 +3,6 @@ package taint
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -53,9 +52,10 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	prompt := fmt.Sprintf("Taint %s? (will recreate on next apply)", p.addresses[0])
-	if len(p.addresses) > 1 {
-		prompt = fmt.Sprintf("Taint %d resources? (will recreate on next apply)\n  %s", len(p.addresses), strings.Join(p.addresses, "\n  "))
+	subject, names := sdk.ConfirmOperands(p.addresses, p.input.MarkedPinned)
+	prompt := "Taint " + subject + "? (will recreate on next apply)"
+	if names != "" {
+		prompt += "\n" + names
 	}
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{

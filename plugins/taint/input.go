@@ -7,6 +7,9 @@ type Input struct {
 	// Addrs lists the resource addresses to taint. Each address is passed
 	// individually to terraform's `taint` command.
 	Addrs []string
+	// MarkedPinned says that the list the request came from marks every address
+	// as pinned, so the confirmation can point there for the names it leaves out.
+	MarkedPinned bool
 	// JSON signals the caller wants JSON-shaped stdout. Taint has no stdout
 	// content today; the field exists for symmetry with other plugins.
 	JSON bool
