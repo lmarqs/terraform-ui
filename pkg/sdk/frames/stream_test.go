@@ -88,8 +88,8 @@ func TestStreamFrame_AccumulatesLines(t *testing.T) {
 	lw, ch := NewLineWriter()
 	sf := NewStreamFrame("test", ch, nil)
 
-	sf.Update(StreamLineMsg{Line: "line1"})
-	sf.Update(StreamLineMsg{Line: "line2"})
+	sf.Update(StreamLineMsg{Stream: ch, Line: "line1"})
+	sf.Update(StreamLineMsg{Stream: ch, Line: "line2"})
 
 	if len(sf.lines) != 2 || sf.lines[0] != "line1" || sf.lines[1] != "line2" {
 		t.Errorf("lines = %v, want [line1 line2]", sf.lines)
@@ -101,7 +101,7 @@ func TestStreamFrame_StreamLineMsgSchedulesNextRead(t *testing.T) {
 	lw, ch := NewLineWriter()
 	sf := NewStreamFrame("test", ch, nil)
 
-	_, cmd := sf.Update(StreamLineMsg{Line: "x"})
+	_, cmd := sf.Update(StreamLineMsg{Stream: ch, Line: "x"})
 	if cmd == nil {
 		t.Fatal("StreamLineMsg should schedule next WaitForLine cmd")
 	}
@@ -111,10 +111,28 @@ func TestStreamFrame_StreamLineMsgSchedulesNextRead(t *testing.T) {
 func TestStreamFrame_StreamDoneMsgMarksDone(t *testing.T) {
 	_, ch := NewLineWriter()
 	sf := NewStreamFrame("test", ch, nil)
-	sf.Update(StreamDoneMsg{})
+	sf.Update(StreamDoneMsg{Stream: ch})
 
 	if !sf.done {
 		t.Fatal("StreamDoneMsg should mark frame as done")
+	}
+}
+
+func TestStreamFrame_WhenAnotherStreamStillSends_ShouldIgnoreIt(t *testing.T) {
+	oldWriter, oldCh := NewLineWriter()
+	_, ch := NewLineWriter()
+	sf := NewStreamFrame("test", ch, nil)
+	_, _ = oldWriter.Write([]byte("late line\n"))
+	oldWriter.Close()
+
+	for range 2 { // the late line, then the end of the old stream
+		if _, cmd := sf.Update(WaitForLine(oldCh)()); cmd != nil {
+			t.Error("a message of another stream started a second reader of this one")
+		}
+	}
+
+	if sf.done || len(sf.Lines()) != 0 {
+		t.Errorf("done = %v, lines = %q; want the frame untouched", sf.done, sf.Lines())
 	}
 }
 

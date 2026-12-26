@@ -970,7 +970,7 @@ func TestUpdate_WhenStreamLineMsgWithResultFrame_ShouldRouteToTopFrame(t *testin
 	p.Update(initSubmitMsg{})
 	// result frame is now on top of stack
 
-	_, cmd := p.Update(sdkframes.StreamLineMsg{Line: "output"})
+	_, cmd := p.Update(sdkframes.StreamLineMsg{Stream: p.ch, Line: "output"})
 	if cmd == nil {
 		t.Fatal("StreamLineMsg with result frame on stack should return non-nil cmd (WaitForLine)")
 	}
@@ -1011,7 +1011,7 @@ func TestResultFrame_WhenViewInLoadingWithStreamOutput_ShouldReturnStreamView(t 
 	rf := newResultFrame(&timer, sf)
 
 	// Seed a line through the result frame so stream.View() returns non-empty
-	rf.Update(sdkframes.StreamLineMsg{Line: "terraform output"})
+	rf.Update(sdkframes.StreamLineMsg{Stream: ch, Line: "terraform output"})
 
 	view := rf.View(80, 24)
 	if view == "" {

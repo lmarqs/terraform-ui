@@ -2758,12 +2758,31 @@ func TestUpdate_GivenPlanError_ShouldPreserveLastStreamForLKey(t *testing.T) {
 	}
 }
 
+func TestUpdate_WhenTheLogOfACancelledPlanEndsDuringTheNext_ShouldKeepTheRunningLogOpen(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Activate(Input{})
+	cancelled := p.streamCh
+	p.Cancel()
+	p.Activate(Input{})
+	if p.streamCh == cancelled {
+		t.Fatal("setup: the next plan did not open its own log")
+	}
+
+	p.Update(frames.StreamLineMsg{Stream: cancelled, Line: "Interrupt received."})
+	p.Update(frames.StreamDoneMsg{Stream: cancelled})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+	if p.stack.Peek() != p.lastStream || len(p.lastStream.Lines()) != 0 {
+		t.Errorf("top frame = %q with %q; want the running log untouched", p.stack.Peek().ID(), p.lastStream.Lines())
+	}
+}
+
 func TestUpdate_WhenStreamLineMsgArrives_ShouldRouteToStack(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	lw, ch := frames.NewLineWriter()
 	p.stack.Push(frames.NewStreamFrame("terraform plan", ch, nil))
 
-	_, cmd := p.Update(frames.StreamLineMsg{Line: "output line"})
+	_, cmd := p.Update(frames.StreamLineMsg{Stream: ch, Line: "output line"})
 	if cmd == nil {
 		t.Fatal("Update(StreamLineMsg) with StreamFrame on stack should return WaitForLine cmd")
 	}

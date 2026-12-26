@@ -10,10 +10,15 @@ import (
 )
 
 // StreamLineMsg carries a single log line from an in-progress terraform command.
-type StreamLineMsg struct{ Line string }
+type StreamLineMsg struct {
+	Stream <-chan string // the run it belongs to
+	Line   string
+}
 
 // StreamDoneMsg signals that the command's output channel has been closed.
-type StreamDoneMsg struct{}
+type StreamDoneMsg struct {
+	Stream <-chan string // the run it belongs to
+}
 
 // LineWriter implements io.Writer, splitting input into lines and
 // forwarding each complete line to a channel for BubbleTea consumption.
@@ -76,15 +81,18 @@ func WaitForLine(ch <-chan string) tea.Cmd {
 	return func() tea.Msg {
 		line, ok := <-ch
 		if !ok {
-			return StreamDoneMsg{}
+			return StreamDoneMsg{Stream: ch}
 		}
-		return StreamLineMsg{Line: line}
+		return StreamLineMsg{Stream: ch, Line: line}
 	}
 }
 
 // StreamFrame renders streaming terraform output as a scrollable log.
 // It auto-scrolls to the bottom while the command is running; manual scroll
 // disables auto-scroll until the user presses G.
+//
+// A cancelled run can still send messages after the next run opened its own frame,
+// so the frame ignores those of another stream.
 //
 // Cancellation: ^c (first press) calls cancelFn for a graceful SIGINT.
 // A second ^c opens an internal ConfirmFrame to guard against accidental force-kill.
@@ -138,10 +146,16 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case StreamLineMsg:
+		if msg.Stream != f.ch {
+			return f, nil
+		}
 		f.lines = append(f.lines, msg.Line)
 		return f, WaitForLine(f.ch)
 
 	case StreamDoneMsg:
+		if msg.Stream != f.ch {
+			return f, nil
+		}
 		f.done = true
 		return f, nil
 
