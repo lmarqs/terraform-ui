@@ -224,7 +224,7 @@
       else if (key === " ") { var a = state.inspect.address; if (state.pins[a]) delete state.pins[a]; else state.pins[a] = true; }
       else return false;
     } else if (f === "confirm") {
-      if (key === "y" || key === "Enter") return applyNow(), true;
+      if (key === "y") return applyNow(), true;
       if (key === "n" || key === "Escape") state.frame = "list";
       else return false;
     } else if (f === "applied") {
