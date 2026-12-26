@@ -138,14 +138,26 @@
 
   function targets() { var p = pinned(); return p.length ? p : data.changes; }
 
-  function confirmFrame() {
-    var t = targets();
+  function planLines(t) {
     var add = t.filter(function (c) { return c.action === "create"; }).length;
     var chg = t.filter(function (c) { return c.action === "update"; }).length;
     var del = t.filter(function (c) { return c.action === "delete"; }).length;
-    var out = [" Apply " + t.length + (pinned().length ? " pinned" : "") + " change" + (t.length === 1 ? "" : "s") + "?", ""];
-    t.forEach(function (c) { out.push("   " + sym(c) + " " + esc(c.address)); });
-    out.push("", ' <span class="ok">Plan: ' + add + " to add, " + chg + " to change, " + del + " to destroy</span>");
+    return t.map(function (c) { return "   " + sym(c) + " " + esc(c.address); })
+      .concat("", ' <span class="ok">Plan: ' + add + " to add, " + chg + " to change, " + del + " to destroy</span>");
+  }
+
+  function reviewFrame() {
+    var t = targets();
+    var out = [" Plan (" + t.length + ")", ""].concat(planLines(t));
+    out[out.length - 1] += " " + span("part", "[targeted]");
+    out.push(span("part", " New plan, nothing applied yet:"), span("part", " review it, then press a or A again."));
+    return { title: "tfui plan", body: out, foot: span("meta", " a apply  A auto-apply  esc back") };
+  }
+
+  function confirmFrame() {
+    var t = targets();
+    var out = [" Apply " + t.length + (pinned().length ? " pinned" : "") + " change" + (t.length === 1 ? "" : "s") + "?", ""]
+      .concat(planLines(t));
     if (pinned().length) out.push(span("meta", " Planned with -target. Nothing else is touched."));
     return { title: "tfui apply", body: out, foot: span("meta", " y apply  n cancel") };
   }
@@ -157,6 +169,7 @@
   function render() {
     var f = state.frame === "list" ? listFrame()
       : state.frame === "inspect" ? inspectFrame()
+      : state.frame === "review" ? reviewFrame()
       : state.frame === "confirm" ? confirmFrame()
       : state.frame === "wall" ? { title: "terraform plan", body: state.out.slice(), foot: "", wall: true }
       : state.frame === "shell" ? outFrame("agent session")
@@ -217,11 +230,16 @@
       else if (key === "]") state.collapsed = {};
       else if ((key === "Enter" || key === "i") && e && e.module) state.collapsed[e.module] = !state.collapsed[e.module];
       else if ((key === "Enter" || key === "i") && e) { state.inspect = e.change; state.frame = "inspect"; }
-      else if (key === "a") state.frame = "confirm";
+      else if (key === "a") state.frame = pinned().length ? "review" : "confirm";
       else return false;
     } else if (f === "inspect") {
       if (key === "Escape" || key === "q") state.frame = "list";
       else if (key === " ") { var a = state.inspect.address; if (state.pins[a]) delete state.pins[a]; else state.pins[a] = true; }
+      else return false;
+    } else if (f === "review") {
+      if (key === "A") return applyNow(), true;
+      if (key === "a") state.frame = "confirm";
+      else if (key === "Escape" || key === "q") state.frame = "list";
       else return false;
     } else if (f === "confirm") {
       if (key === "y") return applyNow(), true;
@@ -325,7 +343,7 @@
         await walkTo(bucket.address, id); await wait(300, id);
         handle(" ");
       } },
-    { say: "<kbd>a</kbd> Apply only the pins: a targeted plan, one confirmation.", ms: 7600,
+    { say: "<kbd>a</kbd> Apply only the pins: a targeted plan to review, then one confirmation.", ms: 9600,
       before: function () { state.pins[created.address] = true; state.pins[bucket.address] = true; state.cursor = find(bucket.address); },
       play: async function (id) {
         await wait(600, id);
@@ -334,7 +352,8 @@
           return span("meta", "   -target=") + esc(c.address);
         }));
         render(); await wait(1200, id);
-        state.frame = "confirm"; render(); await wait(1800, id);
+        state.frame = "review"; render(); await wait(2000, id);
+        handle("a"); await wait(1800, id);
         var t = targets();
         state.out = []; state.frame = "applied";
         var steps = applyLines(t);

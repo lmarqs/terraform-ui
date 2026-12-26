@@ -1817,7 +1817,7 @@ func TestPlugin_WhenRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndDeferApply(t *testing.T) {
+func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndShowWithoutApplying(t *testing.T) {
 	svc := &sdktest.MockService{
 		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
 			return &sdk.PlanSummary{
@@ -1842,15 +1842,11 @@ func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndDeferApply(t *testing
 	if cmd == nil {
 		t.Fatal("requestApply() while stale returned nil cmd, want replan batch")
 	}
-	if !p.pendingApply {
-		t.Error("pendingApply = false after requestApply while stale, want true")
-	}
 	if p.status != sdk.StatusLoading {
 		t.Errorf("status = %v after requestApply while stale, want Loading", p.status)
 	}
 	drainAndAssertNoApply(t, cmd)
 
-	planPath := p.planFile.Path()
 	_, doneCmd := p.Update(PlanResultMsg{
 		Summary: &sdk.PlanSummary{
 			Changes: []sdk.PlanChange{
@@ -1858,21 +1854,17 @@ func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndDeferApply(t *testing
 			},
 		},
 	})
-	if doneCmd == nil {
-		t.Fatal("Update(PlanResultMsg success) cmd = nil, want batch with ApplyRequestMsg")
+	if req := findApplyRequest(doneCmd); req != nil {
+		t.Fatalf("ApplyRequestMsg %+v emitted after the replan, want the new plan shown without applying", *req)
 	}
-	req := findApplyRequest(doneCmd)
+
+	planPath := p.planFile.Path()
+	req := findApplyRequest(p.requestApply())
 	if req == nil {
-		t.Fatal("ApplyRequestMsg not emitted after deferred replan succeeded")
+		t.Fatal("fresh requestApply() on the replanned plan emitted no ApplyRequestMsg")
 	}
-	if req.PlanFile != planPath {
-		t.Errorf("ApplyRequestMsg.PlanFile = %q, want %q", req.PlanFile, planPath)
-	}
-	if req.AutoApprove {
-		t.Error("ApplyRequestMsg.AutoApprove = true on deferred apply, want false")
-	}
-	if p.pendingApply {
-		t.Error("pendingApply still true after intent fired, want cleared")
+	if req.AutoApprove || req.PlanFile != planPath {
+		t.Errorf("ApplyRequestMsg = {AutoApprove: %v, PlanFile: %q}, want {false, %q}", req.AutoApprove, req.PlanFile, planPath)
 	}
 }
 
@@ -1894,9 +1886,7 @@ func TestPlugin_WhenRequestAutoApply_WhileStale_ShouldReplanAndShowWithoutApplyi
 	if p.status != sdk.StatusLoading {
 		t.Errorf("status = %v after requestAutoApply while stale, want Loading", p.status)
 	}
-	if p.pendingApply {
-		t.Error("pendingApply = true, want false: the replan must not carry the apply intent")
-	}
+	drainAndAssertNoApply(t, cmd)
 
 	_, doneCmd := p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
 	if req := findApplyRequest(doneCmd); req != nil {
@@ -1929,9 +1919,9 @@ func TestPlugin_WhenApplyRequested_ShouldCarryInputLockOverrides(t *testing.T) {
 	}{
 		{name: "fresh plan with overrides", input: overrides},
 		{name: "fresh plan auto-approve with overrides", input: overrides, autoApprove: true},
-		{name: "deferred replan with overrides", input: overrides, stale: true},
+		{name: "replanned plan with overrides", input: overrides, stale: true},
 		{name: "fresh plan without overrides", input: Input{}},
-		{name: "deferred replan without overrides", input: Input{}, stale: true},
+		{name: "replanned plan without overrides", input: Input{}, stale: true},
 	}
 
 	for _, tt := range tests {
@@ -1950,7 +1940,8 @@ func TestPlugin_WhenApplyRequested_ShouldCarryInputLockOverrides(t *testing.T) {
 			cmd := p.applyOrReplan(tt.autoApprove)
 			if tt.stale {
 				drainAndAssertNoApply(t, cmd)
-				_, cmd = p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes, ToCreate: 1}})
+				p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes, ToCreate: 1}})
+				cmd = p.applyOrReplan(tt.autoApprove)
 			}
 
 			req := findApplyRequest(cmd)
@@ -1989,38 +1980,56 @@ func TestPlugin_WhenStaleReplanFails_ShouldNotEmitApplyRequest(t *testing.T) {
 	if findApplyRequest(errCmd) != nil {
 		t.Error("ApplyRequestMsg should not be emitted when replan fails")
 	}
-	if p.pendingApply {
-		t.Error("pendingApply should be cleared after replan error")
+	if view := p.View(80, 24); !strings.Contains(view, "boom") {
+		t.Errorf("View after a failed replan should show its error, got: %q", view)
 	}
 }
 
 func TestPlugin_WhenStaleReplanReturnsNoChanges_ShouldNotEmitApplyRequest(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-	p.pendingApply = true
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
+	p := newStalePlugin()
+	p.requestApply()
 
 	_, cmd := p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
+
 	if findApplyRequest(cmd) != nil {
 		t.Error("ApplyRequestMsg should not be emitted when replan has zero changes")
 	}
-	if p.pendingApply {
-		t.Error("pendingApply should be cleared after replan with no changes")
+	if view := p.View(80, 24); !strings.Contains(view, "No changes.") || strings.Contains(view, "New plan") {
+		t.Errorf("View should show only the no-changes verdict, got: %q", view)
+	}
+	if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}}); cmd != nil {
+		t.Error("a on a plan with no changes: cmd != nil, want nil")
 	}
 }
 
-func TestPlugin_WhenCancelWhilePendingApply_ShouldDropIntent(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-	p.pendingApply = true
+func TestPlugin_WhenStaleReplanIsCancelled_ShouldIgnoreItsResult(t *testing.T) {
+	p := newStalePlugin()
+	p.requestApply()
+	late := PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
+	}}, run: p.run}
 
 	p.Cancel()
+	_, cmd := p.Update(late)
 
-	if p.pendingApply {
-		t.Error("pendingApply still true after Cancel, want cleared")
+	if cmd != nil {
+		t.Error("the cancelled replan's result returned a cmd, want nil")
 	}
+	if view := p.View(80, 24); !strings.Contains(view, "cancelled") {
+		t.Errorf("View after the cancel should say so, got: %q", view)
+	}
+}
+
+// newStalePlugin returns Plan on a finished plan with a change that went stale.
+func newStalePlugin() *Plugin {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.status = sdk.StatusDone
+	p.stale = true
+	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
+	p.summary = &sdk.PlanSummary{
+		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}},
+	}
+	return p
 }
 
 func drainAndAssertNoApply(t *testing.T, cmd tea.Cmd) {
@@ -2252,9 +2261,10 @@ func TestListFrame_WhenAPressedWhileStaleWithResults_ShouldStartReplan(t *testin
 	if cmd == nil {
 		t.Fatal("a key while stale with results: cmd = nil, want replan batch")
 	}
-	if !p.pendingApply {
-		t.Error("pendingApply = false after pressing a while stale, want true")
+	if !p.Busy() {
+		t.Error("Busy() = false after pressing a while stale, want a replan running")
 	}
+	drainAndAssertNoApply(t, cmd)
 }
 
 func TestListFrame_WhenAPressedWithNoResults_ShouldDoNothing(t *testing.T) {

@@ -50,8 +50,8 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
-| `a` | Apply. On a stale plan it replans first, then confirms. If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
-| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan without applying; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation, or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
+| `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
+| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation, or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
 | `t` | Taint -- navigates to taint plugin | List |
 | `T` | Untaint -- navigates to untaint plugin | List |
 | `e` | Edit in $EDITOR | List & detail |
@@ -62,6 +62,16 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `Esc` / `q` | Back to home | Always |
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
+
+### Applying a stale plan
+
+`a` and `A` apply only a plan you can see. On a stale plan, such as after you pin a resource, they plan again and the list shows the new plan with this line under its summary and risk:
+
+```
+New plan, nothing applied yet: review it, then press a or A again.
+```
+
+`a` on that plan opens Apply's confirmation, and `A` applies it. The line goes away once you ask, when the plan goes stale and when Plan runs again. A replan with nothing to change shows only its verdict, and a failed one its error. If you leave Plan before the replan ends, nothing opens when it does.
 
 ### Targeted plans
 
@@ -125,6 +135,7 @@ Home ──p──→ Plan (loading) ──→ Plan (results)
                                   ├── Enter → expand diffs
                                   ├── Space → pin for the next plan
                                   ├── a → Apply (the reviewed plan file)
+                                  ├── a, plan stale → Plan (new results) ──a──→ Apply
                                   └── q → Home
 ```
 

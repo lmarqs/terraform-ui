@@ -33,11 +33,11 @@ Terraform's `apply` prompt says "Do you want to perform these actions?" with no 
 
 **CLI:** Pass `-target` to `tfui apply`. `tfui apply -target=X` opens the plan view with those targets, so the saved plan holds only the targeted changes and `a` applies that plan. Without `-target`, that plan takes the `targets` set in `plugin "plan"`. `tfui apply -auto-approve -target=X` has no saved plan: terraform plans and applies in one shot, with the targets on that command, or plan's `targets` when the command has none. Apply never reads a plan an earlier `tfui plan` saved, so a `-target` given only to `tfui plan` does not reach the apply: `tfui plan -target X && tfui apply` plans every pending change.
 
-**TUI:** Pin resources with `Space` in the Plan view. When you press `a`, tfui re-plans with only pinned resources as targets, then applies that targeted plan.
+**TUI:** Pin resources with `Space` in the Plan view. When you press `a`, Plan re-plans with only the pinned resources as targets and shows that plan; nothing is applied yet. Press `a` again there to confirm and apply it, or `A` to apply it without a confirmation.
 
 ## Interactive (TUI)
 
-Press `a` in Plan after reviewing changes; if resources are pinned, apply targets only those. Pressing `a` on Home opens Apply with no reviewed plan, so it stays idle until Plan hands it one.
+Press `a` in Plan after reviewing changes; if you pinned resources since that plan, the first `a` shows a plan of only those and the second asks to apply it. Pressing `a` on Home opens Apply with no reviewed plan, so it stays idle until Plan hands it one.
 
 ### Confirmation
 
@@ -80,7 +80,7 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 
 ```
 Plan ──a──→ Apply (confirming)
-Plan ──a──→ (pins changed: Plan re-plans) ──→ Apply (confirming)
+Plan ──a or A, plan stale──→ Plan (new plan, nothing applied) ──a──→ Apply (confirming)
 Plan ──A──→ Apply (auto-approve: skip confirmation)
                │
                ├── y → Apply (running) → Apply (success)
@@ -136,7 +136,7 @@ Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 | Goal | CLI | TUI |
 |------|-----|-----|
 | Apply all changes | `tfui apply` | `p` → `a` → `y` |
-| Apply specific resources | `tfui apply -target X` | `p` → pin X → `a` → `y` |
+| Apply specific resources | `tfui apply -target X` | `p` → pin X → `a` → review → `a` → `y` |
 | Check apply result | Exit code + stderr outcome line | Success/error screen |
 
 ## Configuration

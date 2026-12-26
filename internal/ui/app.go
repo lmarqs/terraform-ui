@@ -1112,7 +1112,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	// question is worded from.
 	a.fitInput()
 	// A plan's own unpin must leave that plan current: its assessment still
-	// lands and its deferred apply still starts.
+	// lands and a request to apply it still starts Apply.
 	if reason != sdk.ContextPinsPruned {
 		a.planFloor = a.risk.Next()
 		a.risk.Advance()

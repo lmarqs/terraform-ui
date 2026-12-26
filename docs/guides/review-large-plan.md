@@ -49,6 +49,6 @@ Press `B`, from any of these views. Modules are sorted by impact, so one you did
 ## 5. Apply only what you reviewed
 
 Press `Esc` to return to the plan. Press `Space` on each change you are ready to apply, then `a`. tfui plans again
-with only those resources as targets and asks you to confirm. [Apply](../plugins/apply.md#targeting) covers targeting.
+with only those resources as targets and shows that plan. Review it, then press `a` again to confirm the apply. [Apply](../plugins/apply.md#targeting) covers targeting.
 
 A targeted apply leaves the rest of the plan pending. Finish with a full plan, so nothing is forgotten.

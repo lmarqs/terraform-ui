@@ -95,10 +95,7 @@ type Plugin struct {
 	planFile     sdk.PlanFile        // plan artifact produced by the most recent run
 	targeted     bool                // the latest plan was made for targets, which the pins no longer show once pruned
 	reviewed     sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request
-	// pendingApply records that the user pressed `a` against a stale plan;
-	// the apply intent is held until the in-flight replan succeeds. Cleared on
-	// any cancel path so an aborted replan never silently fires apply later.
-	pendingApply bool
+	replanned    bool                // the latest plan replaced a stale one the user asked to apply, and no request followed
 	// detail view state
 	detail        string
 	detailAddr    string
@@ -219,11 +216,6 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		// The host drops results requested before a pin toggle.
 		e.assessing = false
 		e.stale = true
-		// A pin toggle invalidates any in-flight replan-then-apply: the
-		// replan's plan file would be wrong for the new pin set, and firing
-		// apply against it would surprise the user. The next `a` press will
-		// queue a fresh replan with the latest pins.
-		e.clearPendingApply()
 	}, func() {
 		e.pinnedOnly = false
 		e.reset()
@@ -275,7 +267,6 @@ func (e *Plugin) reset() {
 	e.planFile = sdk.PlanFile{}
 	e.status = sdk.StatusIdle
 	e.stale, e.outdated = false, false
-	e.clearPendingApply()
 	e.summary = nil
 	e.jsonBytes = nil
 	e.jsonChanges = 0
@@ -323,11 +314,8 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 	return nil
 }
 
-// Refresh re-runs the plan; a plan seeded from a file is read from it again. An
-// explicit ctrl+r refresh discards any deferred apply intent — the user is
-// asking for a fresh look, not a deferred apply.
+// Refresh re-runs the plan; a plan seeded from a file is read from it again.
 func (e *Plugin) Refresh() tea.Cmd {
-	e.clearPendingApply()
 	return e.startReplan(true)
 }
 
@@ -338,12 +326,9 @@ func (e *Plugin) refreshable() bool {
 	return !ok || !snapshot.PlanSnapshot()
 }
 
-// Cancel aborts any in-flight terraform operation. Also drops any deferred
-// apply intent — the user's cancel must not silently fire apply once the
-// in-flight replan unwinds.
+// Cancel aborts any in-flight terraform operation.
 func (e *Plugin) Cancel() {
 	e.cancelInflight()
-	e.clearPendingApply()
 	e.assessing = false
 	if e.status == sdk.StatusLoading {
 		e.timer.Stop()
@@ -361,9 +346,8 @@ func (e *Plugin) showList() {
 	e.stack.Push(&listFrame{plugin: e})
 }
 
-// cancelInflight aborts the current terraform plan goroutine without
-// touching the deferred-apply intent. Used when starting a new plan run on
-// top of an old one (the new run is the continuation, not an abort).
+// cancelInflight aborts the current terraform plan goroutine and leaves the
+// plugin's status alone, unlike Cancel.
 func (e *Plugin) cancelInflight() {
 	e.run = nil
 	if e.cancelFn != nil {
@@ -374,6 +358,7 @@ func (e *Plugin) cancelInflight() {
 
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.cancelInflight()
+	e.replanned = false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn, e.run = cancel, ctx
 
@@ -477,7 +462,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		e.timer.Stop()
 		if msg.Err != nil {
-			e.clearPendingApply()
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
@@ -491,7 +475,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		// is not a clean plan — reporting the failure beats exiting 0 on a guess.
 		changes, err := sdk.PlanJSONChangeCount(msg.Data)
 		if err != nil {
-			e.clearPendingApply()
 			e.status = sdk.StatusError
 			e.errMsg = err.Error()
 			e.Log.Debug("plan.error", "error", err.Error(), "json", true)
@@ -508,7 +491,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		e.timer.Stop()
 		if msg.Err != nil {
-			e.clearPendingApply()
 			e.status = sdk.StatusError
 			// startReplan cleared stale, but no plan file was written: the next
 			// apply request must plan again, not hand Apply the missing file.
@@ -561,13 +543,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			}
 			cmds = append(cmds, assess, func() tea.Msg { return sdk.StateRefreshedEvent{} })
 
-			// Fire the deferred apply only when the replan produced changes. If
-			// it ended up clean, there is nothing to apply.
-			if e.pendingApply && msg.Summary != nil && !msg.Summary.Empty() && planFilePath != "" {
-				req := e.applyRequest(planFilePath, false)
-				cmds = append(cmds, func() tea.Msg { return req })
-			}
-			e.clearPendingApply()
 			return e, tea.Batch(cmds...)
 		}
 	}
@@ -1015,7 +990,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	if filterLine != "" {
 		header = []string{strings.TrimRight(filterLine, "\n")}
 	}
-	footer := wrapFooter(width, e.summary.SummaryLine()+e.targetedLabel(), e.renderOverallRisk())
+	footer := wrapFooter(width, e.summary.SummaryLine()+e.targetedLabel(), e.renderOverallRisk(), e.reviewNotice())
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width))
 	content, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
@@ -1091,6 +1066,15 @@ func (e *Plugin) renderDetail(width, height int) string {
 	}
 	layout.header[0] = sdk.StyleKey.Render(ui.FitLine("", e.detailAddr, "", width-ansi.StringWidth(indicators))) + indicators
 	return layout.render(detail)
+}
+
+// reviewNotice tells the user who asked to apply a stale plan that the list shows
+// another plan and that nothing ran.
+func (e *Plugin) reviewNotice() string {
+	if !e.replanned || e.stale {
+		return ""
+	}
+	return sdk.StyleUpdate.Render("New plan, nothing applied yet: review it, then press a or A again.")
 }
 
 func (e *Plugin) renderOverallRisk() string {
@@ -1239,10 +1223,9 @@ func plainActionSymbol(action sdk.Action) string {
 
 // requestApply emits ApplyRequestMsg directly when the plan artifact is fresh.
 // If the plugin is stale (the user changed pins since the last plan, or it was
-// invalidated by a state-mutating op), it instead replans first and defers
-// the apply until the replan succeeds — Plan owns all planning (CONTEXT.md,
-// ADR-0019). requestAutoApply replans the same way but drops the apply, so the
-// user reviews the new plan first. Either request on a fresh plan only shows the
+// invalidated by a state-mutating op), it instead replans and shows the new plan,
+// which the user has not reviewed; a new request on that plan applies it. Plan owns
+// all planning (CONTEXT.md, ADR-0019). On a fresh plan the request only shows the
 // changes the list hides, if any: apply runs all of them, and its confirmation
 // lists only those it destroys or replaces, at most 10.
 func (e *Plugin) requestApply() tea.Cmd {
@@ -1274,22 +1257,18 @@ func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
 		}
 		path := e.planFile.Path()
 		req := e.applyRequest(path, autoApprove)
+		e.replanned = false
 		return func() tea.Msg { return req }
 	}
-	if autoApprove {
-		// The replan shows a plan the user has not reviewed: auto-approve ends
-		// here and a fresh A on the new plan applies it.
-		e.Log.Debug("plan.autoapply.replan")
-		return e.startReplan(false)
-	}
-	e.pendingApply = true
-	e.Log.Debug("plan.apply.deferred")
-	return e.startReplan(false)
+	e.Log.Debug("plan.apply.replan", "auto_approve", autoApprove)
+	cmd := e.startReplan(false)
+	e.replanned = true
+	return cmd
 }
 
 // startReplan kicks off a fresh terraform plan, mirroring Refresh's reset
 // behavior so the StreamFrame appears the same way as an explicit ctrl+r
-// replan. Used both by Refresh and by the implicit replan-before-apply path;
+// replan. Used both by Refresh and by an apply request on a stale plan;
 // only Refresh sets reread.
 func (e *Plugin) startReplan(reread bool) tea.Cmd {
 	e.stale, e.outdated = false, false
@@ -1310,11 +1289,4 @@ func (e *Plugin) startReplan(reread bool) tea.Cmd {
 	e.fuzzy.SetItems(nil)
 	planCmd := e.runPlan(reread)
 	return tea.Batch(planCmd, frames.WaitForLine(e.streamCh), e.timer.Start())
-}
-
-// clearPendingApply drops any deferred apply intent. Called whenever the user
-// cancels a replan or the plan errors — an aborted replan must never silently
-// fire apply later.
-func (e *Plugin) clearPendingApply() {
-	e.pendingApply = false
 }

@@ -62,8 +62,8 @@ func TestRequestApply_GivenAReviewedPlan_ShouldCarryThePlanAndItsRisk(t *testing
 	}
 }
 
-// The replan's request leaves before its assessment, so it must not carry the
-// risk of the plan it replaces.
+// A request on the new plan can leave before its assessment, so it must not carry
+// the risk of the plan it replaces.
 func TestRequestApply_GivenAStalePlan_ShouldCarryTheReplanAsNotAssessed(t *testing.T) {
 	p, _, _ := newAssessedPlugin(t, deletionSummary(), classifiedAt(sdk.RiskLow))
 	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
@@ -74,9 +74,9 @@ func TestRequestApply_GivenAStalePlan_ShouldCarryTheReplanAsNotAssessed(t *testi
 	}
 
 	replanned := deletionSummary()
-	_, cmd := p.Update(PlanResultMsg{Summary: replanned})
+	p.Update(PlanResultMsg{Summary: replanned})
 
-	assertRequest(t, findApplyRequest(cmd), replanned, sdk.StyleFaintItalic.Render("Risk not assessed yet"))
+	assertRequest(t, findApplyRequest(p.requestApply()), replanned, sdk.StyleFaintItalic.Render("Risk not assessed yet"))
 }
 
 func TestRequestApply_GivenTargets_ShouldSayWhetherThePlanCoversOnlyThem(t *testing.T) {

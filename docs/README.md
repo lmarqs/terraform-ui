@@ -80,8 +80,8 @@ pages:
 
 - Why the pipeline puts targets on plan and never on apply, and the target-leak bug that settled it:
   [ADR-0019](adr/0019-unidirectional-data-flow.md), a decision.
-- What happens when you press `a` with resources pinned (Plan replans with `-target`, then hands that plan file to
-  Apply, which confirms and applies it): [the Plan plugin](plugins/plan.md), a feature.
+- What happens when you press `a` with resources pinned (Plan replans with `-target` and shows that plan; `a` there hands
+  its file to Apply, which confirms and applies it): [the Plan plugin](plugins/plan.md), a feature.
 - That `tfui apply -target=X` opens a targeted plan for review before applying it, and only `-auto-approve` plans and
   applies in one shot: [the CLI reference](reference/cli-reference.md), an interface.
 - That a destructive operation such as apply opens a confirmation summarizing what will change:

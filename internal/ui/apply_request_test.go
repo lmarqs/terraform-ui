@@ -83,12 +83,12 @@ func TestApplyRequestMsg_GivenPlanMadeStaleAfterA_ShouldNotStartApply(t *testing
 	}
 }
 
-// The apply deferred by a on a stale plan fires with the replan's completion.
 // The App's unpin of an address the replan no longer changes is the plan's own
-// Context change, so Apply still starts, whichever message lands first.
-func TestApplyRequestMsg_GivenDeferredApplyOfAPlanThatPrunesAPin_ShouldStartApply(t *testing.T) {
+// Context change, so the new plan stays current: a on the stale plan only shows it,
+// and a on the new plan applies its file, whichever message lands first.
+func TestApplyRequestMsg_GivenAReplanThatPrunesAPin_ShouldShowThePlanAndApplyItOnTheNextA(t *testing.T) {
 	for _, reversed := range []bool{false, true} {
-		name := map[bool]string{false: "completion first", true: "apply request first"}[reversed]
+		name := map[bool]string{false: "completion first", true: "completion last"}[reversed]
 		t.Run(name, func(t *testing.T) {
 			summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}}}
 			app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", prunedPin}, summary)
@@ -104,6 +104,7 @@ func TestApplyRequestMsg_GivenDeferredApplyOfAPlanThatPrunesAPin_ShouldStartAppl
 			model, cmd = app.Update(tfuiplan.PlanResultMsg{Summary: summary})
 			app = model.(App)
 			replanned := flatten(cmd)
+			completion, _ := splitCompletion(t, replanned)
 			if reversed {
 				for i, j := 0, len(replanned)-1; i < j; i, j = i+1, j-1 {
 					replanned[i], replanned[j] = replanned[j], replanned[i]
@@ -115,8 +116,17 @@ func TestApplyRequestMsg_GivenDeferredApplyOfAPlanThatPrunesAPin_ShouldStartAppl
 			if app.holder.current.Pins.Contains(prunedPin) {
 				t.Fatalf("setup: the replan kept the pin it no longer changes: %v", app.holder.current.Pins)
 			}
+			if applyStarted(&app) {
+				t.Fatal("the first a started Apply on a plan the user has not seen")
+			}
+
+			req := press(t, &app, 'a')
+			if req.PlanFile != completion.PlanFile {
+				t.Fatalf("second a requested plan file %q, want the new plan's %q", req.PlanFile, completion.PlanFile)
+			}
+			deliver(&app, req)
 			if !applyStarted(&app) {
-				t.Fatal("the deferred apply did not start Apply")
+				t.Fatal("the second a did not start Apply")
 			}
 		})
 	}

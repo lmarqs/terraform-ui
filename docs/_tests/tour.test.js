@@ -56,3 +56,41 @@ test("Enter leaves the apply confirmation open and y applies", () => {
   tour.press("y");
   assert.match(tour.screen(), /Apply complete\./);
 });
+
+test("With a pin, a shows the targeted plan first and a there asks to apply it", () => {
+  const tour = openTour();
+  tour.press(" ");
+
+  tour.press("a");
+  assert.match(tour.screen(), /\[targeted\]/);
+  assert.match(tour.screen(), /New plan, nothing applied yet:/);
+  assert.match(tour.screen(), /review it, then press a or A again\./);
+  assert.doesNotMatch(tour.screen(), /y apply/);
+
+  tour.press("a");
+  assert.match(tour.screen(), /y apply {2}n cancel/);
+
+  tour.press("y");
+  assert.match(tour.screen(), /Apply complete\./);
+});
+
+test("A on the targeted plan applies it without a confirmation", () => {
+  const tour = openTour();
+  tour.press(" ");
+  tour.press("a");
+
+  tour.press("A");
+
+  assert.match(tour.screen(), /Apply complete\./);
+});
+
+test("Esc leaves the targeted plan for the list", () => {
+  const tour = openTour();
+  tour.press(" ");
+  tour.press("a");
+
+  tour.press("Escape");
+
+  assert.match(tour.screen(), /\d+ pinned/);
+  assert.doesNotMatch(tour.screen(), /New plan/);
+});

@@ -16,7 +16,11 @@ sleep 200ms
 key space
 sleep 800ms
 
-# Trigger apply
+# Ask to apply: the targeted plan shows first
+key a
+sleep 2s
+
+# Ask again on that plan: the confirmation
 key a
 sleep 1.5s
 

@@ -226,9 +226,9 @@ func TestMacro(t *testing.T) {
 		},
 		{
 			// Plan owns all replanning: pinning AFTER an initial plan must
-			// trigger a second targeted plan before apply runs. This proves
-			// the deferred-apply path; without it the user would apply the
-			// stale (un-targeted) plan file.
+			// make a run a second, targeted plan and show it; a on that plan
+			// applies it. Without it the user would apply the stale
+			// (un-targeted) plan file.
 			name:       "pin after plan records targeted replan before apply",
 			tapeFile:   tape("apply_after_pin_replans.tape"),
 			args:       []string{"-plan", planFixture, "-state", stateFixture},
