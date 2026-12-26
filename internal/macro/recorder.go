@@ -87,7 +87,7 @@ func (r *Recorder) View() string {
 // Finalize writes the manifest and the tape. It returns the first frame write error as well, so a
 // recording that lost a frame never looks complete.
 func (r *Recorder) Finalize() error {
-	if err := os.MkdirAll(r.dir, 0755); err != nil {
+	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		return errors.Join(r.writeErr, err)
 	}
 
@@ -96,13 +96,13 @@ func (r *Recorder) Finalize() error {
 		Height: r.height,
 		Frames: r.frames,
 	}
-	if err := os.WriteFile(filepath.Join(r.dir, "manifest.json"), sdk.MarshalJSON(manifest), 0644); err != nil {
+	if err := writePrivateFile(filepath.Join(r.dir, "manifest.json"), sdk.MarshalJSON(manifest)); err != nil {
 		return errors.Join(r.writeErr, err)
 	}
 
 	if len(r.tape) > 0 {
 		tapeContent := strings.Join(r.tape, "\n") + "\n"
-		return errors.Join(r.writeErr, os.WriteFile(filepath.Join(r.dir, "recording.tape"), []byte(tapeContent), 0644))
+		return errors.Join(r.writeErr, writePrivateFile(filepath.Join(r.dir, "recording.tape"), []byte(tapeContent)))
 	}
 	return r.writeErr
 }
@@ -119,9 +119,9 @@ func (r *Recorder) CaptureView(view string) {
 	r.lastTime = now
 
 	path := filepath.Join(r.dir, filename)
-	err := os.MkdirAll(r.dir, 0755)
+	err := os.MkdirAll(r.dir, 0o700)
 	if err == nil {
-		err = os.WriteFile(path, []byte(view), 0644)
+		err = writePrivateFile(path, []byte(view))
 	}
 	if err != nil && r.writeErr == nil {
 		r.writeErr = err
@@ -158,6 +158,23 @@ func (r *Recorder) recordResize(msg tea.WindowSizeMsg) {
 	r.width = msg.Width
 	r.height = msg.Height
 	r.tape = append(r.tape, fmt.Sprintf("resize %d %d", msg.Width, msg.Height))
+}
+
+// writePrivateFile writes data to a file only the user can read.
+func writePrivateFile(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	// Opening an existing file keeps its mode. A target such as /dev/stdout or /dev/null is not ours to chmod.
+	if err == nil && info.Mode().IsRegular() {
+		err = f.Chmod(0o600)
+	}
+	if err == nil {
+		_, err = f.Write(data)
+	}
+	return errors.Join(err, f.Close())
 }
 
 func roundDuration(d time.Duration) string {

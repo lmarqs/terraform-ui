@@ -113,7 +113,8 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | `tfui plan -ci` (terraform fails) | — | terraform error | 1 |
 | `tfui validate -ci` (run itself fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve` (fails) | — | terraform error | 1 |
-| `tfui taint/untaint/import ... -ci` (fails) | — | terraform error | 1 |
+| `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
+| `tfui state rm\|taint\|untaint ... -ci` (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci` (policy failure) | — | fixed diagnostic | 1 |
 
@@ -128,6 +129,9 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | `tfui -dry-run` | Recorded commands, one per line, on exit | TUI (alt-screen) | 0/1 |
 | `tfui -dry-run -json` | Recorded commands as a JSON array, on exit | TUI (alt-screen) | 0/1 |
 | `tfui -dry-run` (stderr not a terminal) | — | `no TTY on stderr` error | 1 |
+| `tfui -target addr` | (alt-screen), with `addr` pinned | — | 0/1 |
+| `tfui -target addr -dry-run` | Recorded commands on exit; a plan carries `-target=addr` | TUI (alt-screen) | 0/1 |
+| `tfui -target module.x` (a module path) | — | `is a module path` error | 1 |
 | `tfui -ci` | (alt-screen) | — | 0/1 |
 
 `-ci` has no effect on the full TUI: `tfui -ci` runs the same TUI as `tfui`, and still needs a terminal. Mode
@@ -161,7 +165,7 @@ resolution applies to commands only.
 |------|---------|-------|
 | `0` | Success / no changes | All commands |
 | `1` | Error / validation failure | All commands |
-| `2` | Plan has changes, as terraform's `-detailed-exitcode` | `plan` command only |
+| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports and output changes count | `plan` command only |
 | `3` | Complete assessment meets the selected threshold | `risk` command only; see [Risk command v1](#risk-command-v1) |
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |
@@ -240,6 +244,9 @@ Risk: high
 
 Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
 only when a change carries risk.
+
+The tree view and its counts list only create, update, delete and replace. Forgets, output changes, and
+moves and imports with no other change are left out of it and still count for exit code 2.
 
 ## Pipe Scenarios
 

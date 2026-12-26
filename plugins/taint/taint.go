@@ -3,7 +3,6 @@ package taint
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -53,15 +52,22 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	prompt := fmt.Sprintf("Taint %s? (will recreate on next apply)", p.addresses[0])
-	if len(p.addresses) > 1 {
-		prompt = fmt.Sprintf("Taint %d resources? (will recreate on next apply)\n  %s", len(p.addresses), strings.Join(p.addresses, "\n  "))
+	request := sdk.InputConfirmFitting(p.question, func() tea.Cmd { return p.Start() })
+	if p.input.Batch {
+		request = p.FollowPins(request, p.addresses)
+	} else {
+		request.Reword = nil
 	}
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(prompt, func() tea.Cmd { return p.Start() }),
-		}
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
+}
+
+func (p *Plugin) question() (prompt string, ok bool) {
+	subject, names, ok := p.Screen().ConfirmOperands(sdk.BatchTaint, p.addresses, p.input.MarkedPinned, "")
+	prompt = sdk.BatchTaint.Question(subject)
+	if names != "" {
+		prompt += "\n" + names
 	}
+	return prompt, ok
 }
 
 func (p *Plugin) spec() sdk.ActionSpec {
@@ -80,6 +86,8 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			return done, nil
 		},
 		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
+		Operands:   len(addrs),
+		Changed:    "tainted",
 		Idle:       "Waiting for confirmation...",
 		Running:    func() string { return "Tainting " + label(addrs) },
 		Done:       doneLabel,

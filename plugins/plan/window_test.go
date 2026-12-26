@@ -12,7 +12,7 @@ import (
 )
 
 func TestView_GivenWrapOn_ShouldWindowByWrappedLinesAndPlaceTheGutterThumbByThem(t *testing.T) {
-	const width, height = 60, 20
+	const width, height = 60, 19
 	tests := []struct {
 		name      string
 		down      int

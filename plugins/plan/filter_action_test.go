@@ -332,3 +332,21 @@ func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
 		})
 	}
 }
+
+func TestPlugin_SetFilter_WhenTextIsAStateOnlySymbol_ShouldKeepOnlyThatAction(t *testing.T) {
+	for filter, action := range map[string]sdk.Action{".": sdk.ActionForget, "~.": sdk.ActionMove, "+.": sdk.ActionImport} {
+		p := newTestPlugin(&sdktest.MockService{})
+		p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{
+			// Every address holds the symbols, so a fuzzy match would keep all.
+			{Resource: sdk.Resource{Address: `a.forget["~.+."]`}, Action: sdk.ActionForget},
+			{Resource: sdk.Resource{Address: `a.move["~.+."]`}, Action: sdk.ActionMove},
+			{Resource: sdk.Resource{Address: `a.import["~.+."]`}, Action: sdk.ActionImport},
+		}}
+
+		p.SetFilter(filter)
+
+		if len(p.filtered) != 1 || p.filtered[0].Action != action {
+			t.Errorf("SetFilter(%q): filtered = %v, want the %s", filter, filteredAddresses(p), action)
+		}
+	}
+}

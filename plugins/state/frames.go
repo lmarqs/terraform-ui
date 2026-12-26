@@ -127,7 +127,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "m":
 		r := f.plugin.SelectedResource()
 		if r.Address != "" {
-			return f, f.plugin.requestMove(r.Address)
+			return f, f.plugin.requestMove(r.Address, false)
 		}
 	case "t":
 		r := f.plugin.SelectedResource()
@@ -145,8 +145,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: r.Address} }
 		}
 	case "!":
-		if pins := f.plugin.PinnedAddresses(); len(pins) > 0 {
-			f.plugin.stack.Push(f.plugin.buildActionFrame(pins[0], true))
+		if f.plugin.HasPins() {
+			targets, _ := f.plugin.actionTargets()
+			f.plugin.stack.Push(f.plugin.buildActionFrame(targets[0], true))
 		}
 	}
 	return f, nil
@@ -286,7 +287,7 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "e":
 		return f, f.plugin.requestEdit(address)
 	case "m":
-		return f, f.plugin.requestMove(address)
+		return f, f.plugin.requestMove(address, false)
 	case "t":
 		return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{address}} }
 	case "T":

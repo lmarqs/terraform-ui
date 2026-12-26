@@ -19,7 +19,11 @@ func TestHeightBudget(t *testing.T) {
 		{"clamps to floor", 10, []int{5, 4, 3}, 3},
 		{"exactly at floor", 10, []int{7}, 3},
 		{"below floor clamps up", 5, []int{10}, 3},
-		{"zero total clamps", 0, nil, 3},
+		{"zero total", 0, nil, 0},
+		{"floor takes from what is under the list", 2, []int{2}, 2},
+		{"floor never passes the total", 1, []int{5}, 1},
+		{"negative total", -1, nil, 0},
+		{"floor of three over what is under the list", 4, []int{2}, 3},
 	}
 
 	for _, tt := range tests {
@@ -29,5 +33,22 @@ func TestHeightBudget(t *testing.T) {
 				t.Errorf("HeightBudget(%d, %v) = %d, want %d", tt.total, tt.deductions, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestClipHeight(t *testing.T) {
+	for _, tc := range []struct {
+		height int
+		want   string
+	}{
+		{-1, ""},
+		{0, ""},
+		{2, "a\nb"},
+		{3, "a\nb\nc"},
+		{9, "a\nb\nc"},
+	} {
+		if got := ui.ClipHeight("a\nb\nc", tc.height); got != tc.want {
+			t.Errorf("ClipHeight(%d) = %q, want %q", tc.height, got, tc.want)
+		}
 	}
 }

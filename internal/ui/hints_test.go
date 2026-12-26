@@ -200,13 +200,13 @@ func (k pressedKey) asks(prompt string) bool {
 
 func (k pressedKey) moves() bool { return len(k.targets) == 1 && k.asks("Move to: "+k.targets[0]) }
 
-// deletes answers the prompt too, since a batch's prompt only counts its targets.
+// deletes answers the prompt too, to see what goes.
 func (k pressedKey) deletes() bool {
-	what := k.targets[0]
+	question := "Remove " + k.targets[0] + " from state?"
 	if len(k.targets) > 1 {
-		what = fmt.Sprintf("%d resources", len(k.targets))
+		question = fmt.Sprintf("Remove %d resources from state?\n  %s", len(k.targets), strings.Join(k.targets, "\n  "))
 	}
-	if !k.asks("Remove " + what + " from state? (y/n) ") {
+	if !k.asks(question + " (y/n) ") {
 		return false
 	}
 	firstResult(k.d.key('y'))

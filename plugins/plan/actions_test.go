@@ -32,7 +32,7 @@ func TestActionTargets_WhenNoPins_ShouldReturnCursorAddress(t *testing.T) {
 	}
 	p, _ := newPlanPluginWithChanges(changes)
 
-	targets := p.actionTargets()
+	targets, _ := p.actionTargets()
 	if len(targets) != 1 || targets[0] != "aws_instance.a" {
 		t.Errorf("expected [aws_instance.a], got %v", targets)
 	}
@@ -47,7 +47,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	p, h := newPlanPluginWithChanges(changes)
 	h.Ctx.Pins = []string{"aws_instance.b", "aws_instance.c"}
 
-	targets := p.actionTargets()
+	targets, _ := p.actionTargets()
 	if len(targets) != 2 {
 		t.Errorf("expected 2 pinned targets, got %d", len(targets))
 	}
@@ -56,7 +56,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 func TestActionTargets_WhenEmptyList_ShouldReturnNil(t *testing.T) {
 	p, _ := newPlanPluginWithChanges(nil)
 
-	targets := p.actionTargets()
+	targets, _ := p.actionTargets()
 	if targets != nil {
 		t.Errorf("expected nil targets for empty list, got %v", targets)
 	}
@@ -411,17 +411,74 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 	}
 }
 
+// Only a finished plan has its list on the screen. An earlier one still resolves
+// the pins, so its rows must not stand in for a name in the confirmation.
+func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResource(t *testing.T) {
+	var addresses []string
+	var changes []sdk.PlanChange
+	for i := range 20 {
+		address := fmt.Sprintf("aws_x.a[%d]", i)
+		addresses = append(addresses, address)
+		changes = append(changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}})
+	}
+	long := []string{"aws_x.a", "aws_x." + strings.Repeat("w", 1500)}
+	for _, screen := range []struct {
+		name  string
+		leave func(p *Plugin)
+	}{
+		{"no plan yet", func(p *Plugin) { p.reset() }},
+		{"failed plan", func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }},
+		{"cancelled plan", func(p *Plugin) { p.stale = true; p.Activate(Input{}); p.Cancel() }},
+		{"result not in yet", func(p *Plugin) {
+			p.stale = true
+			p.Activate(Input{})
+			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		}},
+	} {
+		for _, tc := range []struct {
+			name string
+			pins []string
+			asks bool
+		}{{"as many as fit", addresses[:19], true}, {"one more than fits", addresses, false}, {"one it would cut", long, false}} {
+			t.Run(screen.name+"/"+tc.name, func(t *testing.T) {
+				p, h := newPlanPluginWithChanges(changes)
+				h.Ctx.Pins = tc.pins
+				screen.leave(p)
+
+				taint, refusedTaint := pressKeys(p, "!t")().(sdk.ActionRefusedMsg)
+				untaint, refusedUntaint := pressKeys(p, "!T")().(sdk.ActionRefusedMsg)
+
+				if refusedTaint == tc.asks || refusedUntaint == tc.asks {
+					t.Fatalf("refused = %v and %v, want asks = %v", refusedTaint, refusedUntaint, tc.asks)
+				}
+				const why = ": the list is not shown, and a confirmation in this terminal cannot name every resource in full"
+				if !tc.asks && (taint.Reason != "Nothing tainted"+why || untaint.Reason != "Nothing untainted"+why) {
+					t.Errorf("reasons = %q and %q", taint.Reason, untaint.Reason)
+				}
+			})
+		}
+	}
+}
+
 func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	current := newPartlyHiddenPlan(t, true)
 	stale := newPartlyHiddenPlan(t, false)
 	stale.stale = true
 	single, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
 	h.Ctx.Pins = []string{"aws_instance.a"}
+	oneOutput := newOutputsPlugin(twoChanges(), "one")
+	outputsOnly := newOutputsPlugin(nil, "one", "two")
+	for _, plugin := range []*Plugin{oneOutput, outputsOnly} {
+		plugin.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+	}
 	for _, tc := range []struct {
 		name   string
 		plugin *Plugin
 		want   []string
 	}{
+		{"one output", oneOutput, []string{"apply runs the whole plan: 2 changes, 1 output change "}},
+		{"outputs only", outputsOnly, []string{"apply runs the whole plan: 0 changes, 2 output changes"}},
 		{"current plan", current, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
 		{"single change", single, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
 		{"stale plan", stale, []string{"2 pinned resources", "apply plans again first"}},

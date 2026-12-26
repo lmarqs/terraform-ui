@@ -35,7 +35,7 @@ func deliver(p *Plugin, cmd tea.Cmd) {
 
 // moveByPrompt answers the move prompt with dest, confirms and delivers every result.
 func moveByPrompt(p *Plugin, dest string) {
-	input := p.requestMove("aws_instance.web")().(sdk.RequestInputMsg)
+	input := p.requestMove("aws_instance.web", false)().(sdk.RequestInputMsg)
 	confirm := input.Request.Callback(dest)().(sdk.RequestInputMsg)
 	deliver(p, confirm.Request.Callback("y"))
 }

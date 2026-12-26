@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -38,7 +39,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	p, _ := newTrackingPlugin(svc, nil)
 
 	t.Run("ShouldReturnRequestInputMsg", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg, ok := msg.(sdk.RequestInputMsg)
 		if !ok {
@@ -56,7 +57,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldReturnNilWhenDestIsEmpty", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("")
@@ -66,7 +67,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldReturnNilWhenDestSameAsSource", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("aws_instance.web")
@@ -76,7 +77,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldProduceConfirmAfterTextInput", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -96,7 +97,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	t.Run("ShouldExecuteMoveOnConfirmation", func(t *testing.T) {
 		svc2 := &sdktest.MockService{}
 		p2, _ := newTrackingPlugin(svc2, nil)
-		cmd := p2.requestMove("aws_instance.web")
+		cmd := p2.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -122,7 +123,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	t.Run("ShouldReturnErrorOnMoveFailure", func(t *testing.T) {
 		svc2 := &sdktest.MockService{StateMoveFn: func(_ context.Context, _, _ string) error { return errors.New("move failed") }}
 		p2, _ := newTrackingPlugin(svc2, nil)
-		cmd := p2.requestMove("aws_instance.web")
+		cmd := p2.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -140,7 +141,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -159,7 +160,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldDeleteAllOnConfirmation", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses)
+		cmd := p.batchDelete(addresses, nil, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
@@ -179,7 +180,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldStopOnFirstError", func(t *testing.T) {
 		svc := &sdktest.MockService{StateRmFn: func(_ context.Context, _ string) error { return errors.New("rm failed") }}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses)
+		cmd := p.batchDelete(addresses, nil, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
@@ -196,7 +197,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses)
+		cmd := p.batchDelete(addresses, nil, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("n")
@@ -216,7 +217,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	p, h := newTrackingPlugin(svc, resources)
 
 	t.Run("ShouldReturnCursorWhenNoPins", func(t *testing.T) {
-		targets := p.actionTargets()
+		targets, _ := p.actionTargets()
 		if len(targets) != 1 || targets[0] != "aws_instance.a" {
 			t.Errorf("expected [aws_instance.a], got %v", targets)
 		}
@@ -224,7 +225,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 
 	t.Run("ShouldReturnPinnedWhenPinsExist", func(t *testing.T) {
 		h.Ctx.Pins = []string{"aws_instance.b", "aws_instance.c"}
-		targets := p.actionTargets()
+		targets, _ := p.actionTargets()
 		if len(targets) != 2 {
 			t.Errorf("expected 2 pinned targets, got %d", len(targets))
 		}
@@ -233,7 +234,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	t.Run("ShouldReturnNilWhenNoSelectionAndNoPins", func(t *testing.T) {
 		svc2 := &sdktest.MockService{}
 		p2, _ := newTrackingPlugin(svc2, []sdk.Resource{})
-		targets := p2.actionTargets()
+		targets, _ := p2.actionTargets()
 		if targets != nil {
 			t.Errorf("expected nil targets for empty list, got %v", targets)
 		}
@@ -822,5 +823,100 @@ func TestBuildActionFrame_WhenMultiTargetUntaintHandlerExecuted_ShouldProduceUnt
 	msg := cmd()
 	if msg == nil {
 		t.Fatal("cmd() returned nil for multi-target untaint action")
+	}
+}
+
+func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.T) {
+	resources := []sdk.Resource{{Address: "aws_instance.web[0]"}, {Address: "aws_instance.web[1]"}, {Address: "aws_instance.db"}}
+	for _, tc := range []struct {
+		name   string
+		pins   sdk.Pins
+		prompt string
+		passed []string
+	}{
+		{
+			"pin without its instance key", sdk.Pins{"aws_instance.web"},
+			"Remove 2 resources from state?\n  aws_instance.web[0]\n  aws_instance.web[1]",
+			[]string{"aws_instance.web[0]", "aws_instance.web[1]"},
+		},
+		{"one resource", sdk.Pins{"aws_instance.db"}, "Remove aws_instance.db from state?", []string{"aws_instance.db"}},
+		{
+			"unlisted instance", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
+			"Remove 2 resources from state?\n  aws_instance.gone[0]\n  aws_instance.db",
+			[]string{"aws_instance.db", "aws_instance.gone[0]"},
+		},
+		{
+			"unlisted whole resource", sdk.Pins{"aws_instance.gone", "aws_instance.db"},
+			"Not removed, matches no listed resource: aws_instance.gone\nRemove aws_instance.db from state?",
+			[]string{"aws_instance.db"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var passed []string
+			svc := &sdktest.MockService{StateRmFn: func(_ context.Context, address string) error {
+				passed = append(passed, address)
+				return nil
+			}}
+			p, h := newTrackingPlugin(svc, resources)
+			h.Ctx.Pins = tc.pins
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+			req := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.RequestInputMsg)
+			if req.Request.Prompt != tc.prompt+" (y/n)" {
+				t.Errorf("prompt = %q, want %q and (y/n)", req.Request.Prompt, tc.prompt)
+			}
+			firstResult(req.Request.Callback("y"))
+
+			if !slices.Equal(passed, tc.passed) {
+				t.Errorf("passed to state rm = %q, want %q", passed, tc.passed)
+			}
+		})
+	}
+}
+
+func TestStatePalette_GivenOnlyAnUnlistedWholeResource_ShouldRemoveNothingAndSaySo(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.db"}})
+	h.Ctx.Pins = sdk.Pins{"aws_instance.gone"}
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	msg, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(StateListMsg)
+
+	if want := "nothing removed: aws_instance.gone matches no listed resource"; !ok || msg.Err == nil || msg.Err.Error() != want {
+		t.Errorf("delete answered %#v, want the error %q", msg, want)
+	}
+}
+
+func TestRemovesOneAtMost(t *testing.T) {
+	for address, want := range map[string]bool{
+		"aws_instance.web[0]":                 true,
+		`aws_instance.web["a b#/]"]`:          true,
+		`aws_instance.web["say \"hi\""]`:      true,
+		"data.aws_ami.x[1]":                   true,
+		`module.a["k"].module.b.aws_x.web[2]`: true,
+		"aws_instance.web":                    false,
+		"aws_instance . web[0]":               false,
+		"aws_instance.web #[0]":               false,
+		"aws_instance.web//[0]":               false,
+		"aws_instance.web/**/[0]":             false,
+		"module.app[0]":                       false,
+		"module.a.module.b[0]":                false,
+		`module.app["k"].aws_instance.web`:    false,
+	} {
+		if got := removesOneAtMost(address); got != want {
+			t.Errorf("removesOneAtMost(%q) = %v, want %v", address, got, want)
+		}
+	}
+}
+
+func TestRequestMove_GivenPinnedTargets_WhenThePinsChange_ShouldCloseTheConfirmation(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, nil)
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+	prompt := p.requestMove("aws_instance.web", true)().(sdk.RequestInputMsg)
+	confirm := prompt.Request.Callback("aws_instance.new")().(sdk.RequestInputMsg).Request
+
+	h.Ctx = h.Ctx.WithPins(nil)
+
+	if _, closed := confirm.Reword(); closed != "the pinned resources are different now" {
+		t.Errorf("closed = %q, want the changed pins", closed)
 	}
 }

@@ -352,3 +352,15 @@ func TestPlugin_HandleContextChanged(t *testing.T) {
 		}
 	})
 }
+
+func TestPlugin_GivenABatchQuestion_WhenThePinsChange_ShouldCloseIt(t *testing.T) {
+	p, h := newTestPlugin(&sdktest.MockService{})
+	h.Ctx.Pins = sdk.Pins{"a", "b"}
+	req := p.Activate(Input{Addrs: []string{"a", "b"}, Batch: true})().(sdk.RequestInputMsg).Request
+
+	h.Ctx = h.Ctx.WithPins(sdk.Pins{"a"})
+
+	if _, closed := req.Reword(); closed != "the pinned resources are different now" {
+		t.Errorf("closed = %q, want the changed pins", closed)
+	}
+}

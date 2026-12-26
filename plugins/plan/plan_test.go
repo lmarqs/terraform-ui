@@ -2777,14 +2777,31 @@ func TestUpdate_WhenTheLogOfACancelledPlanEndsDuringTheNext_ShouldKeepTheRunning
 	}
 }
 
-func TestUpdate_WhenStreamLineMsgArrives_ShouldRouteToStack(t *testing.T) {
+func TestUpdate_WhenStreamLineMsgArrives_ShouldAddItToTheLog(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	lw, ch := frames.NewLineWriter()
-	p.stack.Push(frames.NewStreamFrame("terraform plan", ch, nil))
+	p.lastStream = frames.NewStreamFrame("terraform plan", ch, nil)
 
 	_, cmd := p.Update(frames.StreamLineMsg{Stream: ch, Line: "output line"})
 	if cmd == nil {
-		t.Fatal("Update(StreamLineMsg) with StreamFrame on stack should return WaitForLine cmd")
+		t.Fatal("Update(StreamLineMsg) should wait for the next line")
+	}
+	if got := p.lastStream.Lines(); len(got) != 1 || got[0] != "output line" {
+		t.Errorf("log = %q, want the line", got)
+	}
+	lw.Close()
+}
+
+func TestUpdate_WhenStreamMsgArrivesAfterAReset_ShouldStopReading(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	lw, ch := frames.NewLineWriter()
+	p.lastStream = frames.NewStreamFrame("terraform plan", ch, nil)
+	p.reset()
+
+	for _, msg := range []tea.Msg{frames.StreamLineMsg{Stream: ch, Line: "late"}, frames.StreamDoneMsg{Stream: ch}} {
+		if _, cmd := p.Update(msg); cmd != nil {
+			t.Errorf("Update(%T) after a reset returned a command", msg)
+		}
 	}
 	lw.Close()
 }

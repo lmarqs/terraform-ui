@@ -1666,3 +1666,22 @@ func BenchmarkRenderRows_Balanced(b *testing.B) {
 		})
 	}
 }
+
+func TestShowsAll_ShouldCountOnlyAddressesWithTheirOwnRow(t *testing.T) {
+	tree := New([]Item{testItem{"module.app.aws_x.a"}, testItem{"aws_x.b"}})
+	inModule, atRoot := "module.app.aws_x.a", "aws_x.b"
+
+	if !tree.ShowsAll([]string{atRoot}) {
+		t.Error("a row at the root counts as hidden")
+	}
+	if tree.ShowsAll([]string{atRoot, inModule}) {
+		t.Error("an item in a collapsed branch counts as shown")
+	}
+	tree.ExpandAll()
+	if !tree.ShowsAll([]string{atRoot, inModule}) {
+		t.Error("an item in an expanded branch counts as hidden")
+	}
+	if tree.ShowsAll([]string{"aws_x.gone"}) {
+		t.Error("an address no item has counts as shown")
+	}
+}

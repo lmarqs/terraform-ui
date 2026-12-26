@@ -3,7 +3,6 @@ package untaint
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -53,15 +52,22 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	prompt := fmt.Sprintf("Untaint %s?", p.addresses[0])
-	if len(p.addresses) > 1 {
-		prompt = fmt.Sprintf("Untaint %d resources?\n  %s", len(p.addresses), strings.Join(p.addresses, "\n  "))
+	request := sdk.InputConfirmFitting(p.question, func() tea.Cmd { return p.Start() })
+	if p.input.Batch {
+		request = p.FollowPins(request, p.addresses)
+	} else {
+		request.Reword = nil
 	}
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(prompt, func() tea.Cmd { return p.Start() }),
-		}
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
+}
+
+func (p *Plugin) question() (prompt string, ok bool) {
+	subject, names, ok := p.Screen().ConfirmOperands(sdk.BatchUntaint, p.addresses, p.input.MarkedPinned, "")
+	prompt = sdk.BatchUntaint.Question(subject)
+	if names != "" {
+		prompt += "\n" + names
 	}
+	return prompt, ok
 }
 
 func (p *Plugin) spec() sdk.ActionSpec {
@@ -80,6 +86,8 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			return done, nil
 		},
 		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
+		Operands:   len(addrs),
+		Changed:    "untainted",
 		Idle:       "Waiting for confirmation...",
 		Running:    func() string { return "Untainting " + label(addrs) },
 		Done:       doneLabel,

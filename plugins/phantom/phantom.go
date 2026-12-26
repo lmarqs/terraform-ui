@@ -97,10 +97,11 @@ func (e *Plugin) Analyze(summary *sdk.PlanSummary) {
 		return
 	}
 
-	e.total = len(summary.Changes)
+	changes := summary.Mutations()
+	e.total = len(changes)
 	e.phantoms = make([]PhantomChange, 0)
 
-	for _, change := range summary.Changes {
+	for _, change := range changes {
 		if change.IsPhantom {
 			pc := PhantomChange{
 				Change:      change,

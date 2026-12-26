@@ -15,7 +15,8 @@ func TestActionFromStrings_GivenTerraformActions_ShouldMapToAction(t *testing.T)
 		{"no-op", []string{"no-op"}, ActionNoOp},
 		{"delete before create", []string{"delete", "create"}, ActionDeleteThenCreate},
 		{"create before destroy", []string{"create", "delete"}, ActionCreateThenDelete},
-		{"unrecognized action", []string{"forget"}, ActionNoOp},
+		{"forget", []string{"forget"}, ActionForget},
+		{"unrecognized action", []string{"remove"}, ActionNoOp},
 		{"unrecognized pair", []string{"create", "update"}, ActionNoOp},
 		{"empty", nil, ActionNoOp},
 	}
@@ -56,6 +57,41 @@ func TestPlanJSONChangeCount_GivenPlanDocument_ShouldCountRealChanges(t *testing
 				{"address":"b","change":{"actions":["delete"]}}
 			]}`,
 			want: 1,
+		},
+		{
+			name: "forget counts",
+			data: `{"resource_changes":[{"address":"a","change":{"actions":["forget"]}}]}`,
+			want: 1,
+		},
+		{
+			name: "pure move counts",
+			data: `{"resource_changes":[{"address":"b","previous_address":"a","change":{"actions":["no-op"]}}]}`,
+			want: 1,
+		},
+		{
+			name: "pure import counts",
+			data: `{"resource_changes":[{"address":"a","change":{"actions":["no-op"],"importing":{"id":"abc-123"}}}]}`,
+			want: 1,
+		},
+		{
+			name: "a null importing is not an import",
+			data: `{"resource_changes":[{"address":"a","change":{"actions":["no-op"],"importing":null}}]}`,
+			want: 0,
+		},
+		{
+			name: "update that moves and imports counts once",
+			data: `{"resource_changes":[{"address":"b","previous_address":"a","change":{"actions":["update"],"importing":{"id":"abc-123"}}}]}`,
+			want: 1,
+		},
+		{
+			name: "data read that moved does not count",
+			data: `{"resource_changes":[{"address":"d","previous_address":"c","change":{"actions":["read"]}}]}`,
+			want: 0,
+		},
+		{
+			name: "output changes count",
+			data: `{"output_changes":{"url":{"actions":["update"]},"token":{"actions":["create"]},"same":{"actions":["no-op"]},"missing":null}}`,
+			want: 2,
 		},
 		{
 			name: "entry without a change object is skipped",

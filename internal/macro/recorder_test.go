@@ -493,3 +493,67 @@ func TestRunner_WhenTheTapeFailsAndRecordingFails_ShouldReturnTheTapeError(t *te
 		t.Errorf("Execute error = %v, want the assertion RunError", err)
 	}
 }
+
+func assertPerm(t *testing.T, path string, want os.FileMode) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != want {
+		t.Errorf("mode of %s = %o, want %o", path, got, want)
+	}
+}
+
+func TestRecorder_WhenRecording_ShouldKeepFilesAndNewDirectoriesPrivate(t *testing.T) {
+	parent := filepath.Join(t.TempDir(), "parent")
+	dir := filepath.Join(parent, "recording")
+	rec := NewRecorder(recorderTestModel{content: "x"}, dir, 80, 24)
+
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+
+	if err := rec.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	assertPerm(t, parent, 0o700)
+	assertPerm(t, dir, 0o700)
+	for _, name := range []string{"frame_0001.txt", "manifest.json", "recording.tape"} {
+		assertPerm(t, filepath.Join(dir, name), 0o600)
+	}
+}
+
+func TestRecorder_WhenRecordingOverAnExistingRecording_ShouldMakeItsFilesPrivateAndKeepTheDirectoryMode(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"frame_0001.txt", "manifest.json", "recording.tape"}
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("old content"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := NewRecorder(recorderTestModel{content: "x"}, dir, 80, 24)
+
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+
+	if err := rec.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	assertPerm(t, dir, 0o755)
+	for _, name := range names {
+		path := filepath.Join(dir, name)
+		assertPerm(t, path, 0o600)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), "old content") {
+			t.Errorf("%s still holds the old content: %q", name, data)
+		}
+	}
+}

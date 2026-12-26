@@ -166,10 +166,6 @@ func TestLoadSource_GivenInvalidSelection_ShouldFailWithoutBuiltinFallback(t *te
 			}
 			return first
 		}, "source_unreadable"},
-		{"non UTF8 module", func(t *testing.T, dir string) string {
-			writePolicyModule(t, filepath.Join(dir, string([]byte{0xff})+".rego"), "package x")
-			return dir
-		}, "source_invalid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,6 +176,42 @@ func TestLoadSource_GivenInvalidSelection_ShouldFailWithoutBuiltinFallback(t *te
 				t.Fatalf("error=%v want fixed %q without fallback", err, tt.code)
 			}
 		})
+	}
+}
+
+type renamedPolicyEntry struct {
+	os.DirEntry
+	name string
+}
+
+func (e renamedPolicyEntry) Name() string { return e.name }
+
+// The reader supplies the name because APFS refuses to create a non-UTF-8 one.
+func TestLoadSource_GivenNonUTF8ModuleName_ShouldRejectSource(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "main.rego")
+	writePolicyModule(t, file, "package x\n")
+	name := string([]byte{0xff}) + ".rego"
+	onDisk := func(path string) string {
+		if path == filepath.Join(dir, name) {
+			return file
+		}
+		return path
+	}
+	reader := sourceReader{
+		stat:     func(path string) (os.FileInfo, error) { return os.Stat(onDisk(path)) },
+		readFile: func(path string) ([]byte, error) { return os.ReadFile(onDisk(path)) },
+		readDir: func(path string) ([]os.DirEntry, error) {
+			entries, err := os.ReadDir(path)
+			if err != nil {
+				return nil, err
+			}
+			return []os.DirEntry{renamedPolicyEntry{entries[0], name}}, nil
+		},
+	}
+	_, err := reader.load(config.RiskPolicySelection{Path: dir}, []Module{{Name: "builtin.rego", Source: "package builtin"}})
+	if err == nil || err.Error() != "source_invalid" {
+		t.Fatalf("error=%v want fixed %q without fallback", err, "source_invalid")
 	}
 }
 

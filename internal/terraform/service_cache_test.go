@@ -1570,3 +1570,29 @@ func TestServiceCache_PlanSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceCache_Preseeded_ShouldMarkOnlyAPlanLoadedWithThePlanFlag(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(path, planJSONOf("null_resource.a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fromFile, fromStdin := NewServiceCache(), NewServiceCache()
+	if err := fromFile.SeedPlan(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := fromStdin.SeedPlan("", planJSONOf("null_resource.a")); err != nil {
+		t.Fatal(err)
+	}
+	for name, cache := range map[string]*ServiceCache{"file": fromFile, "stdin": fromStdin} {
+		for _, reread := range []bool{false, true} {
+			plan, ok, err := cache.SeededPlan(reread)
+			if err != nil || !ok || !plan.Preseeded {
+				t.Errorf("%s: SeededPlan(%v) = %+v, %v, %v; want a preseeded plan", name, reread, plan, ok, err)
+			}
+		}
+	}
+	made, err := LoadPlan(planJSONOf("null_resource.a"))
+	if err != nil || made.Preseeded {
+		t.Errorf("LoadPlan() = %+v, %v; want a plan not marked preseeded", made, err)
+	}
+}

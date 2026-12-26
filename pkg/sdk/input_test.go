@@ -138,3 +138,20 @@ func TestInputSelect_WhenSelected_ShouldPassChoiceToCallback(t *testing.T) {
 		t.Errorf("callback received %q, want %q", received, "prod")
 	}
 }
+
+func TestInputConfirmFitting_WhenReworded_ShouldAskTheQuestionAgain(t *testing.T) {
+	text, fits := "Taint 3 resources?", true
+	req := InputConfirmFitting(func() (string, bool) { return text, fits }, func() tea.Cmd { return nil })
+	if req.Prompt != "Taint 3 resources? (y/n)" || req.Mode != InputRequestBool {
+		t.Errorf("request = %+v, want the question as a confirmation", req)
+	}
+
+	text = "Taint 3?"
+	if prompt, closed := req.Reword(); prompt != "Taint 3? (y/n)" || closed != "" {
+		t.Errorf("Reword() = %q, %q, want the new text and an open question", prompt, closed)
+	}
+	fits = false
+	if prompt, closed := req.Reword(); prompt != "Taint 3? (y/n)" || closed != "it no longer fits the terminal" {
+		t.Errorf("Reword() = %q, %q, want the new text and that it does not fit", prompt, closed)
+	}
+}

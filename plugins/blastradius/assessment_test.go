@@ -134,3 +134,37 @@ func activateAssessmentBlast(t *testing.T, summary *sdk.PlanSummary, assessment 
 	runBlastCmd(p, p.Activate())
 	return p
 }
+
+func TestActivate_GivenForgetMoveAndImport_ShouldAssessAsWithoutThem(t *testing.T) {
+	low := sdk.RiskLow
+	change := func(module, name string, action sdk.Action) sdk.PlanChange {
+		return sdk.PlanChange{Resource: sdk.Resource{Address: module + ".aws_instance." + name, Module: module}, Action: action}
+	}
+	updates := []sdk.PlanChange{change("module.a", "one", sdk.ActionUpdate), change("module.a", "two", sdk.ActionUpdate)}
+	effects := []sdk.PlanChange{
+		change("module.a", "gone", sdk.ActionForget),
+		change("module.moved", "new", sdk.ActionMove),
+		change("module.imported", "old", sdk.ActionImport),
+	}
+	assessment := sdk.PolicyAssessment{Status: "complete", OverallLevel: &low}
+	for _, c := range updates {
+		assessment.Resources = append(assessment.Resources, sdk.PolicyResourceAssessment{Address: c.Resource.Address, Status: "classified", Level: &low})
+	}
+	for _, c := range effects {
+		assessment.Resources = append(assessment.Resources, sdk.PolicyResourceAssessment{Address: c.Resource.Address, Status: "not_assessed"})
+	}
+
+	without := activateAssessmentBlast(t, &sdk.PlanSummary{Changes: updates}, assessment)
+	with := activateAssessmentBlast(t, &sdk.PlanSummary{Changes: append(effects, updates...)}, assessment)
+
+	modules, total := with.Count()
+	if modules != 1 || total != 2 {
+		t.Errorf("Count() = (%d, %d), want (1, 2)", modules, total)
+	}
+	if got, want := with.View(120, 40), without.View(120, 40); got != want {
+		t.Errorf("view with effects = %q, want %q", got, want)
+	}
+	if view := with.View(120, 40); !strings.Contains(view, "[minimal]") {
+		t.Errorf("view = %q, want the forget to stay out of the change threshold", view)
+	}
+}

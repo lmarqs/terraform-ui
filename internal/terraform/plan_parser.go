@@ -3,8 +3,11 @@ package terraform
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"unicode"
 
 	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -16,7 +19,7 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 		Changes: make([]PlanChange, 0),
 	}
 
-	if plan == nil || plan.ResourceChanges == nil {
+	if plan == nil {
 		return summary
 	}
 
@@ -26,10 +29,18 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 		}
 
 		action := mapActions(rc.Change.Actions)
-		if action == ActionNoOp || action == ActionRead {
-			if action == ActionRead {
-				summary.ToRead++
+		if action == ActionNoOp {
+			switch {
+			case rc.PreviousAddress != "":
+				action = ActionMove
+			case rc.Change.Importing != nil:
+				action = ActionImport
+			default:
+				continue
 			}
+		}
+		if action == ActionRead {
+			summary.ToRead++
 			continue
 		}
 
@@ -42,8 +53,13 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 				ProviderName: rc.ProviderName,
 				Deposed:      rc.DeposedKey,
 			},
-			Action:         action,
-			AttributeDiffs: parseAttributeDiffs(rc.Change),
+			Action:          action,
+			PreviousAddress: rc.PreviousAddress,
+			ImportID:        importID(rc.Change.Importing),
+		}
+		// Terraform changes nothing in a forgotten object, and a diff to null would read as a destroy.
+		if action != ActionForget {
+			change.AttributeDiffs = parseAttributeDiffs(rc.Change)
 		}
 
 		summary.Changes = append(summary.Changes, change)
@@ -57,10 +73,59 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 			summary.ToDelete++
 		case ActionDeleteThenCreate, ActionCreateThenDelete:
 			summary.ToReplace++
+		case ActionForget:
+			summary.ToForget++
+		case ActionMove:
+			summary.ToMove++
+		case ActionImport:
+			summary.ToImport++
 		}
 	}
+	summary.Outputs = parseOutputChanges(plan.OutputChanges)
 
 	return summary
+}
+
+// importID is what a resource is imported from, as text to show.
+func importID(importing *tfjson.Importing) string {
+	switch {
+	case importing == nil:
+		return ""
+	case importing.ID != "":
+		return printable(importing.ID)
+	case importing.Identity != nil:
+		return marshalValue(importing.Identity)
+	}
+	return "(known after apply)"
+}
+
+// printable escapes the characters of text that do not print, such as a line
+// break, so that it stays on one row and cannot drive the terminal.
+func printable(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+			continue
+		}
+		b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
+	}
+	return b.String()
+}
+
+// parseOutputChanges lists the outputs that change, by name.
+func parseOutputChanges(changes map[string]*tfjson.Change) []sdk.OutputChange {
+	var outputs []sdk.OutputChange
+	for name, change := range changes {
+		if change == nil {
+			continue
+		}
+		if action := mapActions(change.Actions); action != ActionNoOp {
+			outputs = append(outputs, sdk.OutputChange{Name: name, Action: action})
+		}
+	}
+	slices.SortFunc(outputs, func(a, b sdk.OutputChange) int { return strings.Compare(a.Name, b.Name) })
+	return outputs
 }
 
 // mapActions delegates to the SDK so the plan-file path and the `-json`

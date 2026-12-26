@@ -118,7 +118,7 @@ func TestRenderDetail_WhenPinned_ShouldShowPinnedIndicator(t *testing.T) {
 	}
 }
 
-func TestRenderDetail_WhenSmallHeight_ShouldClampMinLines(t *testing.T) {
+func TestRenderDetail_WhenSmallHeight_ShouldDrawOnlyWhatFits(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
@@ -132,9 +132,8 @@ func TestRenderDetail_WhenSmallHeight_ShouldClampMinLines(t *testing.T) {
 
 	view := p.renderDetail(80, 3)
 	outputLines := strings.Split(view, "\n")
-	// minLines=5 content + 2 header = 7 total minimum
-	if len(outputLines) < 5 {
-		t.Errorf("expected at least 5 lines with small height, got %d", len(outputLines))
+	if len(outputLines) != 3 || !strings.Contains(outputLines[2], "content") {
+		t.Errorf("want the address, a blank line and one line of detail, got %q", outputLines)
 	}
 }
 

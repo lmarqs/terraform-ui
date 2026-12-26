@@ -36,6 +36,8 @@ jobs:
           cache: true
           install_args: ruby node
 
+      - run: mise run test:docs
+
       - run: mise run docs:install
 
       - run: mise run docs:build
