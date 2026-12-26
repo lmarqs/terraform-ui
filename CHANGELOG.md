@@ -1,3 +1,10 @@
+## [1.35.13](https://github.com/lmarqs/terraform-ui/compare/v1.35.12...v1.35.13) (2026-12-26)
+
+
+### Bug Fixes
+
+* **risk,phantom:** abandon the request as soon as Esc is pressed ([80e4140](https://github.com/lmarqs/terraform-ui/commit/80e4140963709bfc6cca385dd34afc208e7c1064)), closes [#209](https://github.com/lmarqs/terraform-ui/issues/209)
+
 ## [1.35.12](https://github.com/lmarqs/terraform-ui/compare/v1.35.11...v1.35.12) (2026-12-25)
 
 
