@@ -432,3 +432,97 @@ func TestPlugin_HandleContextChanged(t *testing.T) {
 		})
 	})
 }
+
+// ask activates the plugin on addr and returns the confirmation it requests.
+func ask(t *testing.T, p *Plugin, addr string) sdk.InputRequest {
+	t.Helper()
+	msg, ok := p.Activate(Input{Addrs: []string{addr}})().(sdk.RequestInputMsg)
+	if !ok {
+		t.Fatalf("Activate(%q) did not request confirmation", addr)
+	}
+	return msg.Request
+}
+
+func TestPlugin_Confirm_GivenAReplacedQuestion_ShouldRunOnlyTheLatest(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		var calls []string
+		p, _ := v.newTestPlugin(v.serviceFor(t, func(_ context.Context, addr string) error {
+			calls = append(calls, addr)
+			return nil
+		}))
+		first := ask(t, p, "a")
+		second := ask(t, p, "b")
+
+		if cmd := first.Callback("y"); cmd != nil {
+			t.Error("y to a replaced question should return nil")
+		}
+		if p.Busy() {
+			t.Fatal("y to a replaced question should start nothing")
+		}
+
+		runHeadless(t, p, second.Callback("y"))
+		if strings.Join(calls, ",") != "b" {
+			t.Errorf("calls = %v, want [b]", calls)
+		}
+	})
+}
+
+func TestPlugin_Confirm_GivenAContextChange_ShouldRunNothing(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		ran := func(where string) func(context.Context, string) error {
+			return func(_ context.Context, addr string) error {
+				t.Errorf("%s ran on the %s service for %q", v.id, where, addr)
+				return nil
+			}
+		}
+		p, _ := v.newTestPlugin(v.serviceFor(t, ran("old")))
+		req := ask(t, p, "a")
+		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: v.serviceFor(t, ran("new"))}})
+
+		cmd := req.Callback("y")
+		if p.Busy() {
+			t.Error("y after a context change should start nothing")
+		}
+		if cmd != nil {
+			t.Error("y after a context change should return nil")
+			runHeadless(t, p, cmd)
+		}
+	})
+}
+
+func TestPlugin_Confirm_GivenAPinsOnlyChange_ShouldStillRunTheQuestion(t *testing.T) {
+	reasons := map[string]sdk.ContextChangeReason{
+		"pins changed": sdk.ContextPinsChanged,
+		"pins pruned":  sdk.ContextPinsPruned,
+	}
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		for name, reason := range reasons {
+			t.Run(name, func(t *testing.T) {
+				var calls []string
+				svc := v.serviceFor(t, func(_ context.Context, addr string) error {
+					calls = append(calls, addr)
+					return nil
+				})
+				p, _ := v.newTestPlugin(svc)
+				req := ask(t, p, "a")
+				p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}, Reason: reason})
+
+				cmd := req.Callback("y")
+				if !p.Busy() {
+					t.Fatal("y after a pins-only change should start the run")
+				}
+				running := v.name + "ing a"
+				if got := p.View(80, 24); !strings.Contains(got, running) {
+					t.Errorf("View() = %q, want %q", got, running)
+				}
+				runHeadless(t, p, cmd)
+				if strings.Join(calls, ",") != "a" {
+					t.Errorf("calls = %v, want [a]", calls)
+				}
+				if got, want := string(p.Stderr()), "✓ "+v.name+"ed a\n"; got != want {
+					t.Errorf("Stderr() = %q, want %q", got, want)
+				}
+			})
+		}
+	})
+}

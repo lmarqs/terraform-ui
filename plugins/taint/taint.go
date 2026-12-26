@@ -47,6 +47,9 @@ type Plugin struct {
 	verb      verb
 	input     Input
 	addresses []string
+	// question numbers the confirmation in force: the App may still hold the
+	// prompt of an earlier one, whose answer must run nothing.
+	question int
 }
 
 // New creates a new taint plugin.
@@ -76,6 +79,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	if p.Busy() {
 		return nil
 	}
+	p.question++
 	p.input = input
 	p.addresses = input.Addrs
 	if len(p.addresses) == 0 {
@@ -93,10 +97,15 @@ func (p *Plugin) confirm() tea.Cmd {
 	if len(p.addresses) > 1 {
 		prompt = fmt.Sprintf("%s %d resources?%s\n  %s", p.verb.name, len(p.addresses), p.verb.promptSuffix, strings.Join(p.addresses, "\n  "))
 	}
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(prompt, func() tea.Cmd { return p.Start() }),
+	asked := p.question
+	onYes := func() tea.Cmd {
+		if asked != p.question {
+			return nil
 		}
+		return p.Start()
+	}
+	return func() tea.Msg {
+		return sdk.RequestInputMsg{Request: sdk.InputConfirm(prompt, onYes)}
 	}
 }
 
@@ -151,12 +160,12 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }
 
-// HandleContextChanged resets the runner and clears targets on a context switch.
+// HandleContextChanged resets the runner and clears targets on a chdir or
+// workspace switch. A pin change leaves the open question standing.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if !p.HandleContextChangedDefault(ev) {
-		return nil
-	}
-	p.Reset()
-	p.addresses = nil
-	return nil
+	return p.ReactToContext(ev, nil, func() {
+		p.question++
+		p.Reset()
+		p.addresses = nil
+	})
 }
