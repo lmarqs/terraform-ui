@@ -125,8 +125,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "ctrl+w", "right", "left":
 		f.plugin.listPanel.HandleKey(keyMsg)
 	case "ctrl+p":
-		f.plugin.pinnedOnly = !f.plugin.pinnedOnly
-		f.plugin.SetFilter(f.plugin.filter)
+		f.plugin.togglePinnedOnly()
 	case "!":
 		if f.plugin.PinnedCount() > 0 {
 			f.plugin.stack.Push(f.plugin.buildActionFrame(true))
@@ -288,8 +287,7 @@ func (f *planFilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			f.plugin.listPanel.HandleKey(keyMsg)
 			return f, nil
 		case "ctrl+p":
-			f.plugin.pinnedOnly = !f.plugin.pinnedOnly
-			f.plugin.SetFilter(f.plugin.filter)
+			f.plugin.togglePinnedOnly()
 			return f, nil
 		}
 	}

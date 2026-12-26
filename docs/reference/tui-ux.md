@@ -249,7 +249,7 @@ The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes with
 ### Error States
 
 - Floating modal overlay with error detail (not inline text that might be missed)
-- Hints: `^r retry` + `Esc back` (+ `u force-unlock` if applicable)
+- Hints: by view, see [Hint bar rules](#hint-bar-rules); a lock error adds `u force-unlock` to the actions bar
 - Error message is the raw terraform output — don't sanitize or summarize
 
 ### Other Transitions
@@ -580,10 +580,21 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
 - Shows only UI/navigation keys from `HintSet` vocabulary
 - Does NOT show `↑↓ navigate` (scroll indicators teach this implicitly)
 - MUST be state-aware: return different hints per plugin status
-- Loading state: only `Esc back`
-- Error state: `^r retry` + `Esc back` (+ contextual unlock hint)
 - Done state: full UI navigation set for that plugin
-- Never show keys that don't work in the current state: no `Enter`, `Space`, `[` or `]` without a row or module to act on, no pin keys while a `state rm` or `state mv` runs, and no `q quit` in standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every hinted key in each state of plan, state and outputs
+- Loading and error states, where `q` reads `q home` in the full TUI and `q quit` standalone:
+
+  | View | Loading | Error |
+  |------|---------|-------|
+  | plan | The log's keys (`^c cancel`), or `q` once `q` closed the log | `^r retry`, `q`; no `^r` for a plan read from stdin, which cannot be read again |
+  | state, outputs, workspaces, validate, import | `q` | `^r retry`, `q` |
+  | risk, phantom, blast radius | `Esc back` | `^r retry`, `Esc back`; no `^r` for an invalid risk threshold |
+  | taint, untaint | `Esc back` | `^r retry`, `Esc back` |
+  | force-unlock | `Esc back`, `q` | `^r retry`, `Esc back`, `q` |
+  | apply | The log's keys | `Esc cancel`, `l log`; `^r retry` except for a saved plan file |
+  | init | The log's keys | `Enter back`, `Esc back` |
+
+  An open filter over a list that loads again keeps only its `Esc`
+- Never show keys that don't work in the current state: no `Enter`, `Space`, `[` or `]` without a row or module to act on, no pin keys while a `state rm` or `state mv` runs, and no `q quit` in standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every hinted key in each state of plan, state and outputs, and checks that it does what its hint says
 
 ### Inline hint rules
 - ONLY for plugin-specific keys with no `HintSet` equivalent
@@ -747,7 +758,7 @@ Activate → Form (home state)
 |-----|-----------|----------|
 | `ctrl+c` | force quit | emergency exit |
 | `ctrl+h` | backspace | input (emacs convention) |
-| `ctrl+p` | pinned filter toggle | view mode |
+| `ctrl+p` | pinned filter toggle | view mode (only when pins > 0) |
 | `ctrl+r` | refresh / retry | reload data |
 | `ctrl+s` | screen capture | debug (hidden) |
 | `ctrl+t` | tree/flat toggle | view mode |

@@ -166,7 +166,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
 	e.ReactToContext(ev, func() {
 		if e.pinnedOnly {
-			e.endPinnedOnlyWithoutPins()
+			e.pinnedOnly = e.HasPins()
 			e.SetFilter(e.filter)
 		}
 	}, func() {
@@ -176,12 +176,14 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return load
 }
 
-// endPinnedOnlyWithoutPins leaves the pinned-only view once nothing is pinned,
-// where it would hide every row.
-func (e *Plugin) endPinnedOnlyWithoutPins() {
+// togglePinnedOnly turns the pinned-only view on or off. Without a pin that view
+// would hide every row, so it stays off.
+func (e *Plugin) togglePinnedOnly() {
 	if !e.HasPins() {
-		e.pinnedOnly = false
+		return
 	}
+	e.pinnedOnly = !e.pinnedOnly
+	e.SetFilter(e.filter)
 }
 
 // invalidate drops the list, which the next entry loads again. With the filter
@@ -321,8 +323,6 @@ func (e *Plugin) Refresh() tea.Cmd {
 // also drops the result of a load, which may have arrived already: the next entry
 // shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
-	if e.cancelFn != nil {
-		e.cancelFn()
 	e.cancelInflight()
 	if e.status != sdk.StatusLoading || e.mutating {
 		return
@@ -337,6 +337,8 @@ func (e *Plugin) Cancel() {
 }
 
 func (e *Plugin) cancelInflight() {
+	if e.cancelFn != nil {
+		e.cancelFn()
 		e.cancelFn = nil
 	}
 }
@@ -411,7 +413,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			e.status = sdk.StatusDone
 			e.resources = msg.Resources
-			e.endPinnedOnlyWithoutPins()
 			e.SetFilter(e.filter)
 			e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
 			return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }

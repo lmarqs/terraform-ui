@@ -407,7 +407,8 @@ func TestListFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
 }
 
 func TestListFrame_WhenCtrlPPressed_ShouldTogglePinnedOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	h.Ctx.Pins = []string{"a"}
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -1545,7 +1546,8 @@ func TestPlanFilterFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
 }
 
 func TestPlanFilterFrame_WhenCtrlPPressed_ShouldTogglePinnedOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	h.Ctx.Pins = []string{"a"}
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -2813,5 +2815,19 @@ func TestFilterFrame_WhenSpacePressedWithNoResults_ShouldReturnNil(t *testing.T)
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd != nil {
 		t.Error("space in filter with no results: cmd != nil, want nil")
+	}
+}
+
+func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}},
+		{Resource: sdk.Resource{Address: "aws_instance.b"}},
+	})
+	p.MoveDown()
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+
+	if p.pinnedOnly || p.SelectedChange().Resource.Address != "aws_instance.b" {
+		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedChange().Resource.Address)
 	}
 }

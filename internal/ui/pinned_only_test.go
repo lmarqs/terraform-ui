@@ -65,20 +65,39 @@ func TestApp_GivenPinnedOnly_WhenTheLastPinGoes_ShouldListEveryRowAfterTheNextLo
 	}
 }
 
-// ctrl+p works without pins too, and then Home has no pin to clear.
-func TestApp_GivenPinnedOnlyWithoutPins_WhenLoadedAgain_ShouldListEveryRow(t *testing.T) {
+// Without a pin, the pinned-only view would hide every row, also from a cached view
+// that Home and back opens again without a load.
+func TestApp_GivenNothingPinned_WhenCtrlPPressed_ShouldKeepEveryRow(t *testing.T) {
 	for _, v := range []viewCase{planView, stateView} {
-		t.Run(v.id, func(t *testing.T) {
-			d, p := newListApp(t, v, false)
-			d.press(tea.KeyCtrlP)
+		for _, standalone := range []bool{false, true} {
+			for _, filter := range []string{"", "/a"} {
+				t.Run(fmt.Sprintf("%s/filter=%s/standalone=%t", v.id, filter, standalone), func(t *testing.T) {
+					d, p := newListApp(t, v, standalone)
+					for _, r := range filter {
+						d.key(r)
+					}
+					d.press(tea.KeyDown)
+					before := d.app.View()
 
-			d.key('q')
-			d.send(v.loaded)
+					d.press(tea.KeyCtrlP)
 
-			if view := p.View(120, 24); strings.Contains(view, "[pinned]") || !strings.Contains(view, "aws_instance.web") {
-				t.Errorf("view = %q, want every row and no pinned-only mark", view)
+					if after := d.app.View(); after != before {
+						t.Errorf("ctrl+p changed the screen to\n%s\nfrom\n%s", after, before)
+					}
+					if standalone {
+						return
+					}
+					if filter != "" {
+						d.press(tea.KeyEsc)
+					}
+					d.key('q')
+					d.open(v.id)
+					if view := p.View(120, 24); strings.Contains(view, "[pinned]") || !strings.Contains(view, "aws_instance.web") || !strings.Contains(view, "aws_s3_bucket.data") {
+						t.Errorf("view = %q after Home and back, want every row", view)
+					}
+				})
 			}
-		})
+		}
 	}
 }
 
