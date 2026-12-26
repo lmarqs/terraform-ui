@@ -53,7 +53,9 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 
 func (p *Plugin) confirm() tea.Cmd {
 	request := sdk.InputConfirmFitting(p.question, func() tea.Cmd { return p.Start() })
-	if !p.input.Batch {
+	if p.input.Batch {
+		request = p.FollowPins(request, p.addresses)
+	} else {
 		request.Reword = nil
 	}
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }

@@ -974,6 +974,9 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	prev := a.holder.current
 	a.holder.current = next
 	a.startupPins = nil
+	// Before any plugin reacts: taint and untaint drop the addresses their
+	// question is worded from.
+	a.fitInput()
 	// A plan's own unpin must leave that plan current: its assessment still
 	// lands and its deferred apply still starts.
 	if reason != sdk.ContextPinsPruned {
@@ -1188,14 +1191,15 @@ func (a App) commandMatches() []string {
 	return matches
 }
 
-// fitInput words an open question for the current screen, or closes it unanswered
-// when none can stand there.
+// fitInput words an open question for the current screen and Context, or closes it
+// unanswered when it cannot stand.
 func (a *App) fitInput() {
-	if a.input.reword() {
+	closed := a.input.reword()
+	if closed == "" {
 		return
 	}
 	a.input.close()
-	a.commandError = "Question closed, nothing changed: it no longer fits the terminal"
+	a.commandError = "Question closed, nothing changed: " + closed
 }
 
 // fallbackWidth and fallbackHeight stand in for a terminal that reports no

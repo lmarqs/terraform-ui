@@ -29,7 +29,10 @@ func (e *Plugin) mutate(running string, run func(ctx context.Context, read uint6
 	return tea.Batch(func() tea.Msg { return run(ctx, read) }, e.timer.Start())
 }
 
-func (e *Plugin) requestMove(address string) tea.Cmd {
+// requestMove asks for the destination of address. followed holds the pinned
+// targets of a move asked from the palette: its confirmation closes with them. The
+// text prompt stays open, since closing it would send the typing on as keys.
+func (e *Plugin) requestMove(address string, followed ...string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	return func() tea.Msg {
@@ -39,22 +42,24 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 					return nil
 				}
 				return func() tea.Msg {
-					return sdk.RequestInputMsg{
-						Request: sdk.InputConfirm(
-							fmt.Sprintf("Move %s → %s?", address, dest),
-							func() tea.Cmd {
-								return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
-									err := svc.StateMove(ctx, address, dest)
-									if err != nil {
-										log.Debug("state.move.error", "source", address, "dest", dest, "error", err.Error())
-										return StateListMsg{Err: err, read: read}
-									}
-									log.Debug("state.move.success", "source", address, "dest", dest)
-									return StateMovedMsg{Source: address, Dest: dest, read: read}
-								})
-							},
-						),
+					request := sdk.InputConfirm(
+						fmt.Sprintf("Move %s → %s?", address, dest),
+						func() tea.Cmd {
+							return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
+								err := svc.StateMove(ctx, address, dest)
+								if err != nil {
+									log.Debug("state.move.error", "source", address, "dest", dest, "error", err.Error())
+									return StateListMsg{Err: err, read: read}
+								}
+								log.Debug("state.move.success", "source", address, "dest", dest)
+								return StateMovedMsg{Source: address, Dest: dest, read: read}
+							})
+						},
+					)
+					if len(followed) > 0 {
+						request = e.FollowPins(request, followed)
 					}
+					return sdk.RequestInputMsg{Request: request}
 				}
 			}),
 		}
@@ -182,6 +187,7 @@ func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
 			return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
 		})
 	})
+	request = e.FollowPins(request, addresses)
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
@@ -227,7 +233,7 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Label:    "move",
 			Disabled: multiTarget,
 			Handler: func() tea.Cmd {
-				return e.requestMove(address)
+				return e.requestMove(address, address)
 			},
 		},
 		{

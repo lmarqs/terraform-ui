@@ -796,6 +796,7 @@ Activate → Form (home state)
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
+- A question about the pins closes, changes nothing and says so when the pins change, as when a finished plan prunes one. A question about the row under the cursor stays open. So does a free text prompt, such as the palette's move destination; the confirmation after it closes instead.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`
 - `Space` always means pin — never overloaded

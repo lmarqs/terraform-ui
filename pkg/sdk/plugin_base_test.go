@@ -262,3 +262,35 @@ func TestPluginBase_ResolvePins_ReadsTheActiveContext(t *testing.T) {
 		t.Errorf("unlisted = %q, want the pin that selects nothing", unlisted)
 	}
 }
+
+func TestFollowPins_WhenReworded_ShouldCloseOnceThePinsNoLongerStand(t *testing.T) {
+	const changed = "the pinned resources are different now"
+	worded := sdk.InputConfirm("Taint 2?", func() tea.Cmd { return nil })
+	worded.Reword = func() (string, string) { return "Taint two? (y/n)", "it no longer fits the terminal" }
+	plain := sdk.InputConfirm("Taint 2?", func() tea.Cmd { return nil })
+	for _, tc := range []struct {
+		name           string
+		request        sdk.InputRequest
+		targets        []string
+		later          sdk.Pins
+		prompt, closed string
+	}{
+		{"the same pins", plain, []string{"a.b[0]", "a.c"}, sdk.Pins{"a.b", "a.c"}, "Taint 2? (y/n)", ""},
+		{"the request's own wording", worded, []string{"a.c"}, sdk.Pins{"a.b", "a.c"}, "Taint two? (y/n)", "it no longer fits the terminal"},
+		{"a pin less", worded, []string{"a.c"}, sdk.Pins{"a.c"}, "Taint 2? (y/n)", changed},
+		{"a target no pin selects", plain, []string{"a.gone"}, sdk.Pins{"a.b", "a.c"}, "Taint 2? (y/n)", changed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := &sdk.Context{Pins: sdk.Pins{"a.b", "a.c"}}
+			b := sdk.NewPluginBase("id", "Name", "Description")
+			b.InitBase(&sdk.PluginDeps{Context: func() *sdk.Context { return ctx }})
+			request := b.FollowPins(tc.request, tc.targets)
+
+			ctx = ctx.WithPins(tc.later)
+
+			if prompt, closed := request.Reword(); prompt != tc.prompt || closed != tc.closed {
+				t.Errorf("Reword() = %q, %q, want %q, %q", prompt, closed, tc.prompt, tc.closed)
+			}
+		})
+	}
+}

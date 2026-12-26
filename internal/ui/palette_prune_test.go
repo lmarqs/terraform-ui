@@ -27,6 +27,12 @@ const (
 // so its completion prunes every other one.
 func newPrunedPinApp(t *testing.T, pins ...string) *stateActionsApp {
 	t.Helper()
+	return newPlannedPinApp(t, []string{keptAddress}, pins...)
+}
+
+// newPlannedPinApp is a session whose plan changes exactly the changed addresses.
+func newPlannedPinApp(t *testing.T, changed []string, pins ...string) *stateActionsApp {
+	t.Helper()
 	s := &stateActionsApp{}
 	record := func(_ context.Context, address string) error {
 		s.passed = append(s.passed, address)
@@ -34,14 +40,19 @@ func newPrunedPinApp(t *testing.T, pins ...string) *stateActionsApp {
 	}
 	svc := &sdktest.MockService{
 		PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{ToUpdate: 1, Changes: []sdk.PlanChange{
-				{Resource: sdk.Resource{Address: keptAddress}, Action: sdk.ActionUpdate},
-			}}, nil
+			summary := &sdk.PlanSummary{ToUpdate: len(changed)}
+			for _, address := range changed {
+				summary.Changes = append(summary.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionUpdate})
+			}
+			return summary, nil
 		},
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return []sdk.Resource{{Address: keptAddress}, {Address: prunedAddress}}, nil
 		},
 		StateRmFn: record,
+		StateMoveFn: func(ctx context.Context, source, _ string) error {
+			return record(ctx, source)
+		},
 		TaintFn:   record,
 		UntaintFn: record,
 	}

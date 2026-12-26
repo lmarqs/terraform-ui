@@ -146,8 +146,12 @@ func TestInputConfirmFitting_WhenReworded_ShouldAskTheQuestionAgain(t *testing.T
 		t.Errorf("request = %+v, want the question as a confirmation", req)
 	}
 
-	text, fits = "Taint 3?", false
-	if prompt, ok := req.Reword(); prompt != "Taint 3? (y/n)" || ok {
-		t.Errorf("Reword() = %q, %v, want the new text and that it does not fit", prompt, ok)
+	text = "Taint 3?"
+	if prompt, closed := req.Reword(); prompt != "Taint 3? (y/n)" || closed != "" {
+		t.Errorf("Reword() = %q, %q, want the new text and an open question", prompt, closed)
+	}
+	fits = false
+	if prompt, closed := req.Reword(); prompt != "Taint 3? (y/n)" || closed != "it no longer fits the terminal" {
+		t.Errorf("Reword() = %q, %q, want the new text and that it does not fit", prompt, closed)
 	}
 }

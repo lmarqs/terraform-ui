@@ -910,3 +910,16 @@ func TestRemovesOneAtMost(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestMove_GivenPinnedTargets_WhenThePinsChange_ShouldCloseTheConfirmation(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, nil)
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+	prompt := p.requestMove("aws_instance.web", "aws_instance.web")().(sdk.RequestInputMsg)
+	confirm := prompt.Request.Callback("aws_instance.new")().(sdk.RequestInputMsg).Request
+
+	h.Ctx = h.Ctx.WithPins(nil)
+
+	if _, closed := confirm.Reword(); closed != "the pinned resources are different now" {
+		t.Errorf("closed = %q, want the changed pins", closed)
+	}
+}
