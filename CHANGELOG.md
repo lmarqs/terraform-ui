@@ -1,3 +1,13 @@
+## [1.40.1](https://github.com/lmarqs/terraform-ui/compare/v1.40.0...v1.40.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **init:** report the last finished run, not the screen ([59814c1](https://github.com/lmarqs/terraform-ui/commit/59814c197acd903c876827cb6da5549929dfa4ea))
+* **init:** run init in a headless run without flags ([cb24235](https://github.com/lmarqs/terraform-ui/commit/cb242352f3020f063128df2c25352befccda3e04))
+* **output:** report a failed terraform output on stderr and exit 1 ([a5df4d3](https://github.com/lmarqs/terraform-ui/commit/a5df4d3e25364f4026fdcb3be6fc628bb2d1b4bb))
+* **ui:** hint Esc on analysis views that cover a view ([2c0d6e4](https://github.com/lmarqs/terraform-ui/commit/2c0d6e446884ed2b49018d8ca5db0c42b09c8c03))
+
 # [1.40.0](https://github.com/lmarqs/terraform-ui/compare/v1.39.0...v1.40.0) (2026-12-26)
 
 
