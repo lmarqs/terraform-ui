@@ -68,8 +68,8 @@ A recording holds what you type: the frames show it, and `recording.tape` lists 
 a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and
 the `:` command line. State Browser, Plan and Outputs still log the text of their filter, and State Browser
 the destination of a `state mv`.
-tfui creates the recording's files readable only by you (0600) and the directories it creates with mode 0700. It sets
-0600 on files it overwrites; an existing directory keeps its mode.
+tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
+It creates missing directories with mode 0700; an existing directory keeps its mode.
 
 Frames can be stitched into GIFs using `demo/stitch.sh` (converts to asciicast, renders via `agg` or `vhs`).
 
