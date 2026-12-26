@@ -1,3 +1,13 @@
+## [1.41.1](https://github.com/lmarqs/terraform-ui/compare/v1.41.0...v1.41.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **plan:** show the new plan before a asks to apply it ([fb55852](https://github.com/lmarqs/terraform-ui/commit/fb5585238106361715a7c09536ac648930e69836))
+* **plan:** word the review notice so that it holds for any replan ([5126f5d](https://github.com/lmarqs/terraform-ui/commit/5126f5d6a39cc4f46b8a1de98ea46cab8465ff77))
+* **state:** count instances only while the list shows them ([2e3dc86](https://github.com/lmarqs/terraform-ui/commit/2e3dc8636640413a97a304559a2a8db9ca78f121))
+* **state:** name every instance a delete without an instance key removes ([704f224](https://github.com/lmarqs/terraform-ui/commit/704f224564b85a126f9c276b22d42b5a2a43cfeb))
+
 # [1.41.0](https://github.com/lmarqs/terraform-ui/compare/v1.40.1...v1.41.0) (2026-12-26)
 
 
