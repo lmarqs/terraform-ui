@@ -224,3 +224,30 @@ func waitReturns(r *Runs) bool {
 		return false
 	}
 }
+
+func TestRuns_WhenKillableInterrupted_ShouldCancelOnlyKillableCallsTrackedBeforeAndAfter(t *testing.T) {
+	r := NewRuns()
+	ordinaryBefore, doneA := r.Track(context.Background())
+	defer doneA()
+	killableBefore, doneB := r.TrackKillable(context.Background())
+	defer doneB()
+
+	r.InterruptKillable()
+
+	ordinaryAfter, doneC := r.Track(context.Background())
+	defer doneC()
+	killableAfter, doneD := r.TrackKillable(context.Background())
+	defer doneD()
+	if killableBefore.Err() == nil || killableAfter.Err() == nil {
+		t.Errorf("killable contexts = %v before and %v after, want both cancelled", killableBefore.Err(), killableAfter.Err())
+	}
+	if ordinaryBefore.Err() != nil || ordinaryAfter.Err() != nil {
+		t.Errorf("ordinary contexts = %v before and %v after, want both live", ordinaryBefore.Err(), ordinaryAfter.Err())
+	}
+
+	r.Interrupt()
+
+	if ordinaryBefore.Err() == nil || ordinaryAfter.Err() == nil {
+		t.Error("Interrupt left an ordinary call running")
+	}
+}

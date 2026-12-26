@@ -12,13 +12,20 @@ type Runs struct {
 	idle        *sync.Cond
 	outstanding int
 	nextID      int
-	cancels     map[int]context.CancelFunc
+	tracked     map[int]trackedRun
 	interrupted bool
+	// killableInterrupted is interrupted for the killable calls alone.
+	killableInterrupted bool
+}
+
+type trackedRun struct {
+	cancel   context.CancelFunc
+	killable bool
 }
 
 // NewRuns creates an empty tracker.
 func NewRuns() *Runs {
-	r := &Runs{cancels: make(map[int]context.CancelFunc)}
+	r := &Runs{tracked: make(map[int]trackedRun)}
 	r.idle = sync.NewCond(&r.mu)
 	return r
 }
@@ -27,14 +34,24 @@ func NewRuns() *Runs {
 // is, or when Interrupt runs (immediately, if it already has). The caller
 // must call done when the call returns.
 func (r *Runs) Track(ctx context.Context) (context.Context, func()) {
+	return r.track(ctx, false)
+}
+
+// TrackKillable is Track for a call that kills terraform when it outlasts a
+// grace period after its context is cancelled. InterruptKillable reaches it too.
+func (r *Runs) TrackKillable(ctx context.Context) (context.Context, func()) {
+	return r.track(ctx, true)
+}
+
+func (r *Runs) track(ctx context.Context, killable bool) (context.Context, func()) {
 	tracked, cancel := context.WithCancel(ctx)
 
 	r.mu.Lock()
 	id := r.nextID
 	r.nextID++
 	r.outstanding++
-	r.cancels[id] = cancel
-	if r.interrupted {
+	r.tracked[id] = trackedRun{cancel: cancel, killable: killable}
+	if r.interrupted || killable && r.killableInterrupted {
 		cancel()
 	}
 	r.mu.Unlock()
@@ -44,7 +61,7 @@ func (r *Runs) Track(ctx context.Context) (context.Context, func()) {
 		once.Do(func() {
 			cancel()
 			r.mu.Lock()
-			delete(r.cancels, id)
+			delete(r.tracked, id)
 			r.outstanding--
 			if r.outstanding == 0 {
 				r.idle.Broadcast()
@@ -59,8 +76,23 @@ func (r *Runs) Interrupt() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.interrupted = true
-	for _, cancel := range r.cancels {
-		cancel()
+	for _, run := range r.tracked {
+		run.cancel()
+	}
+}
+
+// InterruptKillable is Interrupt for the TrackKillable calls alone. It is for a
+// signal that terraform received without tfui: the other calls must not get a
+// second interrupt, but only a cancelled context starts a killable call's grace
+// period.
+func (r *Runs) InterruptKillable() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.killableInterrupted = true
+	for _, run := range r.tracked {
+		if run.killable {
+			run.cancel()
+		}
 	}
 }
 

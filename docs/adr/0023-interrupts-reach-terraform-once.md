@@ -43,7 +43,9 @@ The full analysis, with the measurements, requirements and every option weighed,
   evaluation ends, which may be never (`file()` on a FIFO). The exec service interrupts it, kills it after 10 seconds
   and reaps it, so leaving Console or quitting never waits longer for it. Console writes no state, so the kill loses
   only the release of the state lock, which can stay behind in a remote backend until `force-unlock` removes it.
-- tfui forwards the first signal only when terraform runs in its own process group, which terraform-exec arranges on
+  Where terraform shares tfui's process group, the first signal still cancels Console, to start those 10 seconds.
+  Console may then receive a second interrupt, which it ignores like the first; no other command does.
+- Except to Console, tfui forwards the first signal only when terraform runs in its own process group, which terraform-exec arranges on
   Linux only. Elsewhere terraform shares tfui's process group and already receives the terminal's Ctrl+C; forwarding
   it as well would be terraform's second interrupt, which exits it immediately. A CI cancel on macOS that signals
   tfui alone therefore leaves terraform uninterrupted until a second signal, and that forced exit leaves terraform

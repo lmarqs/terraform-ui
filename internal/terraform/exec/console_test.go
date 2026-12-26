@@ -171,9 +171,9 @@ func TestExecServiceConsole_WhenTerraformIgnoresTheInterrupt_ShouldKillReapAndFr
 trap '' INT
 echo $$ > pid.tmp && mv pid.tmp pid
 exec sleep 30`)
-	svc.consoleGrace = 50 * time.Millisecond
-	// A chdir switch hands Console a WithDir copy.
-	svc = svc.WithDir(dir).(*ExecService)
+	grace := ConsoleGrace
+	ConsoleGrace = 50 * time.Millisecond
+	t.Cleanup(func() { ConsoleGrace = grace })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := startConsole(ctx, svc, "1")

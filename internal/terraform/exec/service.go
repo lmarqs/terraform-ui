@@ -20,20 +20,19 @@ import (
 
 const planFileName = "tfplan.out"
 
-// defaultConsoleGrace is how long a cancelled console may take to stop before
-// it is killed (ADR-0023).
-const defaultConsoleGrace = 10 * time.Second
+// ConsoleGrace is how long a cancelled console may take to stop before it is
+// killed (ADR-0023). Tests shorten it.
+var ConsoleGrace = 10 * time.Second
 
 // ExecService implements the Service interface using hashicorp/terraform-exec
 // to shell out to the terraform (or tofu) binary.
 type ExecService struct {
-	workingDir   string
-	binaryPath   string
-	statePath    string
-	cache        *terraform.ServiceCache
-	dirLock      *DirLock
-	runs         *Runs
-	consoleGrace time.Duration
+	workingDir string
+	binaryPath string
+	statePath  string
+	cache      *terraform.ServiceCache
+	dirLock    *DirLock
+	runs       *Runs
 }
 
 // NewExecService creates an ExecService with the given cache.
@@ -42,25 +41,23 @@ func NewExecService(workingDir, binaryPath string, cache *terraform.ServiceCache
 		cache = terraform.NewServiceCache()
 	}
 	return &ExecService{
-		workingDir:   workingDir,
-		binaryPath:   binaryPath,
-		cache:        cache,
-		dirLock:      NewDirLock(),
-		runs:         NewRuns(),
-		consoleGrace: defaultConsoleGrace,
+		workingDir: workingDir,
+		binaryPath: binaryPath,
+		cache:      cache,
+		dirLock:    NewDirLock(),
+		runs:       NewRuns(),
 	}
 }
 
 // WithDir returns a new ExecService scoped to the given working directory.
 func (s *ExecService) WithDir(dir string) sdk.Service {
 	return &ExecService{
-		workingDir:   dir,
-		binaryPath:   s.binaryPath,
-		statePath:    s.statePath,
-		cache:        terraform.NewServiceCache(),
-		dirLock:      s.dirLock,
-		runs:         s.runs,
-		consoleGrace: s.consoleGrace,
+		workingDir: dir,
+		binaryPath: s.binaryPath,
+		statePath:  s.statePath,
+		cache:      terraform.NewServiceCache(),
+		dirLock:    s.dirLock,
+		runs:       s.runs,
 	}
 }
 
@@ -423,7 +420,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 // Console evaluates one expression with terraform console. Cancelling ctx
 // interrupts terraform, and kills it after the grace period.
 func (s *ExecService) Console(ctx context.Context, expression string) (string, error) {
-	ctx, done := s.runs.Track(ctx)
+	ctx, done := s.runs.TrackKillable(ctx)
 	defer done()
 	if err := s.dirLock.AcquireContext(ctx, s.workingDir); err != nil {
 		return "", fmt.Errorf("terraform console: %w", err)
@@ -446,7 +443,7 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	// the evaluation ends, which may be never; it writes no state, so unlike
 	// newTerraform's commands it is killed after WaitDelay.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = s.consoleGrace
+	cmd.WaitDelay = ConsoleGrace
 	setOwnProcessGroup(cmd)
 
 	if err := cmd.Run(); err != nil {

@@ -87,6 +87,8 @@ func (h *interruptHarness) snapshot() []string {
 
 func (h *interruptHarness) Interrupt() { h.record("interrupt") }
 
+func (h *interruptHarness) InterruptKillable() { h.record("interruptKillable") }
+
 func (h *interruptHarness) Running() bool { return h.running }
 
 func (h *interruptHarness) Wait() {
@@ -185,7 +187,7 @@ func (h *interruptHarness) firstSignal(t *testing.T, sig os.Signal) {
 	awaitInterrupt(t, h.endRunCalls, "endRun after first signal")
 }
 
-func TestInterruptGuard_FirstSignal_ShouldInterruptOnlyWithOwnProcessGroupAndEndRun(t *testing.T) {
+func TestInterruptGuard_FirstSignal_ShouldInterruptAllOnlyWithOwnProcessGroupAndEndRun(t *testing.T) {
 	tests := []struct {
 		name            string
 		sig             os.Signal
@@ -193,9 +195,9 @@ func TestInterruptGuard_FirstSignal_ShouldInterruptOnlyWithOwnProcessGroupAndEnd
 		want            []string
 	}{
 		{"SIGINT with own process group", syscall.SIGINT, true, []string{"interrupt", "endRun"}},
-		{"SIGINT without own process group", syscall.SIGINT, false, []string{"endRun"}},
+		{"SIGINT without own process group", syscall.SIGINT, false, []string{"interruptKillable", "endRun"}},
 		{"SIGTERM with own process group", syscall.SIGTERM, true, []string{"interrupt", "endRun"}},
-		{"SIGTERM without own process group", syscall.SIGTERM, false, []string{"endRun"}},
+		{"SIGTERM without own process group", syscall.SIGTERM, false, []string{"interruptKillable", "endRun"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -93,7 +93,8 @@ in `docs/reference/cli-io-contract.md#risk-command-v1`.
 
 Interrupts: tfui owns SIGINT/SIGTERM (`cmd/tfui/interrupt.go`). The first signal interrupts terraform once, waits for
 it with no timeout, runs plugin `Shutdown`, writes no stdout and exits 130/143; a second signal exits at once with
-`terraform was stopped without finishing` on stderr, still running `Shutdown` (ADR-0023).
+`terraform was stopped without finishing` on stderr, still running `Shutdown`. Only a Console evaluation has a
+timeout: tfui kills it if it has not stopped 10 seconds after the interrupt (ADR-0023).
 
 ## Config (`tfui.hcl`)
 
