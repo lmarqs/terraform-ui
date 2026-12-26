@@ -494,3 +494,42 @@ func TestActivate_GivenRequestAlreadyPending_ShouldPreserveSingleRequest(t *test
 		t.Fatalf("repeated activation invalidated first request: requests %d plans %d, view %q", len(h.AssessmentRequests), len(svc.PlanCalls), p.View(100, 30))
 	}
 }
+
+// Esc only queues DeactivateMsg, so the host's result can land before the App
+// handles it.
+func TestUpdate_GivenEscWhileHostPlans_ShouldIgnoreTheLateResultAndPlanAgainOnReopen(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		beforeDeactivation bool
+	}{
+		{"result before the deactivation", true},
+		{"result after the deactivation", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h := newLifecyclePlugin(t, &sdktest.MockService{})
+			h.AssessmentEvent = sdk.RiskAssessedEvent{Summary: lifecycleSummary("aws_instance.late"), Assessment: classifiedAs("aws_instance.late", sdk.RiskLow, "Late classification.")}
+			late := p.Activate(Input{})
+
+			_, leave := p.Update(escKey)
+			if tc.beforeDeactivation {
+				runLifecycleCmd(p, late)
+			}
+			if _, ok := leave().(sdk.DeactivateMsg); !ok {
+				t.Fatal("Esc while the host plans did not request deactivation")
+			}
+			p.Cancel() // as the App does when it handles DeactivateMsg
+			if !tc.beforeDeactivation {
+				runLifecycleCmd(p, late)
+			}
+
+			if view := ansi.Strip(p.View(120, 40)); p.Status() != sdk.StatusError || view != "risk unavailable: cancelled" {
+				t.Fatalf("status=%v view=%q; want the cancellation kept after a late host result", p.Status(), view)
+			}
+			h.AssessmentRequests = nil
+			runLifecycleCmd(p, p.Activate(Input{}))
+			if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
+				t.Fatalf("reopen requests = %v; want one nil-summary request, since the cancelled plan is not retained", h.AssessmentRequests)
+			}
+		})
+	}
+}

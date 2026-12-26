@@ -20,6 +20,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		case "ctrl+r":
 			return f, f.plugin.retry()
 		case "esc":
+			// The App cancels too, but only once it handles the message: a result
+			// delivered before that would keep the abandoned plan.
+			f.plugin.Cancel()
 			return f, func() tea.Msg { return sdk.DeactivateMsg{} }
 		default:
 			f.plugin.handleKey(key)

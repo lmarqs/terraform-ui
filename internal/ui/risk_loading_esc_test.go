@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/plugins/phantom"
 )
 
 // Esc while a plugin loads its assessment goes home and cancels that plugin's
@@ -50,5 +54,49 @@ func TestEsc_GivenPendingAssessment_ShouldGoHomeAndCancelTheRequest(t *testing.T
 				t.Fatalf("request ran after Esc and produced %+v, want a cancelled assessment", event)
 			}
 		})
+	}
+}
+
+// Phantom is already idle when the App handles the deactivation its Esc queued,
+// and the host's terraform plan must be cancelled all the same.
+func TestEsc_GivenPhantomsHostPlanRunning_ShouldGoHomeAndCancelThePlan(t *testing.T) {
+	svc, started := blockingPlanService()
+	blockingPlan := svc.PlanFn
+	svc.PlanFn = func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		// Unblocks the plan when the test ends without Esc having cancelled it.
+		context.AfterFunc(t.Context(), cancel)
+		return blockingPlan(ctx, opts)
+	}
+	registry := plugin.NewRegistry()
+	registry.RegisterFactory("phantom", phantom.New, plugin.PluginMeta{})
+	registry.Build(svc, nil)
+	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
+	app.Init()
+	model, cmd := app.Update(sdk.NavigateMsg{PluginID: "phantom"})
+	app = model.(App)
+	opened := app.ActivePlugin().(*phantom.Plugin)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		flatten(cmd)
+	}()
+	t.Cleanup(func() { <-finished })
+	planCtx := <-started
+	if !opened.Busy() {
+		t.Fatal("setup: Phantom is not waiting for its host plan")
+	}
+
+	model, cmd = app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	app = model.(App)
+	drainPolicyAppCommand(&app, cmd)
+
+	if app.ActivePlugin() != nil {
+		t.Fatalf("Esc while loading left %s active, want home", app.ActivePlugin().ID())
+	}
+	select {
+	case <-planCtx.Done():
+	case <-time.After(5 * time.Second):
+		t.Error("Esc left Phantom's terraform plan running")
 	}
 }

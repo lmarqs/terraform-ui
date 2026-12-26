@@ -373,3 +373,40 @@ func TestHints_ShouldFollowTheStatus(t *testing.T) {
 		}
 	}
 }
+
+// Esc only queues DeactivateMsg, so the host's result can land before the App
+// handles it.
+func TestUpdate_GivenEscWhileHostPlans_ShouldIgnoreTheLateResultAndPlanAgainOnReopen(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		beforeDeactivation bool
+	}{
+		{"result before the deactivation", true},
+		{"result after the deactivation", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h, late := pending(t)
+
+			_, leave := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			if tc.beforeDeactivation {
+				runCmd(p, late)
+			}
+			if _, ok := leave().(sdk.DeactivateMsg); !ok {
+				t.Fatal("Esc while the host plans did not request deactivation")
+			}
+			p.Cancel() // as the App does when it handles DeactivateMsg
+			if !tc.beforeDeactivation {
+				runCmd(p, late)
+			}
+
+			if p.Status() != sdk.StatusIdle || p.PhantomCount() != 0 {
+				t.Fatalf("status=%v phantoms=%d; want idle with the late host result ignored", p.Status(), p.PhantomCount())
+			}
+			requests := h.PlanRequests
+			runCmd(p, p.Activate())
+			if h.PlanRequests != requests+1 || p.Status() != sdk.StatusDone {
+				t.Fatalf("plan requests = %d (was %d), status = %v; want the reopen to plan again and finish", h.PlanRequests, requests, p.Status())
+			}
+		})
+	}
+}

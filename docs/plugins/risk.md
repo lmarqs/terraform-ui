@@ -48,10 +48,13 @@ gutter appears when the list exceeds the viewport.
 | `←` / `→` | Scroll horizontally when wrapping is off | Inspection |
 | `Ctrl+w` | Toggle wrapping | Inspection |
 | `Ctrl+r` | Request the assessment again for the same plan | Plan failed or assessment unusable (not an invalid `-risk-threshold`, which a retry cannot change) |
-| `Esc` | Close inspection; leave Risk from the list | Inspection or list |
+| `Esc` | Close inspection; leave Risk from the list, cancelling a request still loading | Inspection or list |
 | `q` | Close inspection first; from the list, return Home (quit in standalone mode) | Inspection or list |
 
 ### Assessment states
+
+While Risk loads, `Esc` cancels the request and goes Home. A result that arrives after it is ignored, so the next
+`R` requests again. `q` leaves without cancelling.
 
 A complete nonempty assessment shows its maximum level and groups the classified mutations. An explicit
 `none` is a policy classification, not a safety guarantee. With no eligible mutations, the view instead shows
