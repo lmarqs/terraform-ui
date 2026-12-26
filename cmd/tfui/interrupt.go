@@ -201,10 +201,12 @@ func (g *interruptGuard) Late() os.Signal {
 
 // Finish runs once the program or headless driver returned. Without a prior
 // signal it interrupts terraform; if terraform still runs, it says so on
-// stderr and waits for it. It returns the first signal received, or nil, and
-// cutShort when the run ended without a signal while terraform still ran: a
-// quit cancelled terraform, so the run must not report the plugin's result.
-func (g *interruptGuard) Finish() (sig os.Signal, cutShort bool) {
+// stderr and waits for it. resultDropped says that a quit ended the run before
+// it took terraform's result, although terraform may have ended since. Finish
+// returns the first signal received, or nil, and cutShort when the run ended
+// without a signal while terraform still ran or its result was dropped: the run
+// must not report the plugin's result.
+func (g *interruptGuard) Finish(resultDropped bool) (sig os.Signal, cutShort bool) {
 	g.mu.Lock()
 	g.finishing = true
 	received := g.received
@@ -222,7 +224,7 @@ func (g *interruptGuard) Finish() (sig os.Signal, cutShort bool) {
 	g.mu.Lock()
 	g.finished = true
 	received = g.received // a hangup while tfui waited
-	cutShort = received == nil && running
+	cutShort = received == nil && (running || resultDropped)
 	if cutShort {
 		g.received = os.Interrupt // the run exits as for SIGINT, and a hangup must not change that
 	}

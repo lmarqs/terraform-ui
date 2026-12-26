@@ -295,7 +295,7 @@ func TestInterruptGuard_SignalWhileFinishWaits_ShouldForceExit(t *testing.T) {
 			finished := make(chan struct{})
 			go func() {
 				defer close(finished)
-				h.guard.Finish()
+				h.guard.Finish(false)
 			}()
 			awaitInterrupt(t, h.waitStarted, "Wait to start")
 
@@ -342,7 +342,7 @@ func TestInterruptGuard_HangupWhileTerraformStops_ShouldKeepWaiting(t *testing.T
 			}
 			finished := make(chan result, 1)
 			go func() {
-				sig, cutShort := h.guard.Finish()
+				sig, cutShort := h.guard.Finish(false)
 				finished <- result{sig, cutShort}
 			}()
 			awaitInterrupt(t, h.waitStarted, "Wait to start")
@@ -419,14 +419,17 @@ func TestInterruptGuard_Finish_WithoutSignal_ShouldInterruptAndWaitOnlyWhenRunni
 	tests := []struct {
 		name         string
 		running      bool
+		dropped      bool
 		want         []string
 		wantStderr   string
 		wantCutShort bool
 	}{
-		{"nothing running", false, []string{"interrupt"}, "", false},
+		{"nothing running", false, false, []string{"interrupt"}, "", false},
+		{"terraform finished, its result dropped", false, true, []string{"interrupt"}, "", true},
 		{
 			"terraform running",
 			true,
+			false,
 			[]string{"interrupt", "stderr:" + waitingNotice, "wait"},
 			waitingNotice,
 			true,
@@ -436,7 +439,7 @@ func TestInterruptGuard_Finish_WithoutSignal_ShouldInterruptAndWaitOnlyWhenRunni
 		t.Run(tt.name, func(t *testing.T) {
 			h := newInterruptHarness(t, true, tt.running, false)
 
-			got, cutShort := h.guard.Finish()
+			got, cutShort := h.guard.Finish(tt.dropped)
 
 			if got != nil {
 				t.Errorf("Finish() signal = %v, want nil", got)
@@ -481,7 +484,7 @@ func TestInterruptGuard_Finish_AfterSignal_ShouldReturnSignalWithoutSecondInterr
 			h := newInterruptHarness(t, true, tt.running, false)
 			h.firstSignal(t, tt.sig)
 
-			got, cutShort := h.guard.Finish()
+			got, cutShort := h.guard.Finish(false)
 
 			if got != tt.sig {
 				t.Errorf("Finish() signal = %v, want %v", got, tt.sig)
@@ -538,7 +541,7 @@ func TestInterruptGuard_SignalAfterFinish_ShouldShutdownThenExitWithoutNote(t *t
 			if tt.first != nil {
 				h.firstSignal(t, tt.first)
 			}
-			h.guard.Finish()
+			h.guard.Finish(false)
 
 			h.signals <- tt.sig
 
@@ -572,7 +575,7 @@ func TestInterruptGuard_HangupAfterTheExitCodeWasChosen_ShouldKeepIt(t *testing.
 			if tt.first != nil {
 				h.firstSignal(t, tt.first)
 			}
-			sig, cutShort := h.guard.Finish()
+			sig, cutShort := h.guard.Finish(false)
 			if sig != tt.first || cutShort != tt.running {
 				t.Fatalf("Finish() = (%v, %v), want (%v, %v)", sig, cutShort, tt.first, tt.running)
 			}
@@ -602,7 +605,7 @@ func TestInterruptGuard_SignalDuringShutdown_ShouldExitAfterShutdownWithoutRunni
 	h := newInterruptHarness(t, true, false, false)
 	h.shutdownBlock = make(chan struct{})
 	h.shutdownStarted = make(chan struct{})
-	h.guard.Finish()
+	h.guard.Finish(false)
 	shutdownDone := make(chan struct{})
 	go func() {
 		defer close(shutdownDone)
@@ -656,7 +659,7 @@ func TestInterruptGuard_SignalPendingWhenStopRuns_ShouldExitBeforeStopReturns(t 
 		t.Run(tt.name, func(t *testing.T) {
 			h := newInterruptHarness(t, true, false, false)
 			h.heldGate = make(chan struct{})
-			h.guard.Finish()
+			h.guard.Finish(false)
 			h.signals <- tt.sig
 			awaitInterrupt(t, h.heldChecks, "watcher to take the signal")
 
@@ -718,7 +721,7 @@ func TestInterruptGuard_SignalAfterStop_ShouldBeReportedLateWithoutClosingTheCha
 			if tt.watch {
 				guard.Watch(func() {})
 			}
-			guard.Finish()
+			guard.Finish(false)
 			guard.stop()
 
 			if sig := guard.Late(); sig != nil {
@@ -780,7 +783,7 @@ func TestStartInterruptGuard_AfterShutdown_ShouldStillCatchSIGINT(t *testing.T) 
 
 	guard, shutdown := startInterruptGuard(nil, io.Discard, func() {})
 	guard.Watch(func() {})
-	guard.Finish()
+	guard.Finish(false)
 	shutdown()
 
 	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {

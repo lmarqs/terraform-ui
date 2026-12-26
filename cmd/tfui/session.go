@@ -69,7 +69,7 @@ func (s *Session) runApp() error {
 	defer shutdown()
 	app := s.buildApp(svc, registry)
 	_, err = s.present(app, tape, guard)
-	sig, cutShort := guard.Finish()
+	sig, cutShort := guard.Finish(false)
 	if cutShort {
 		sig = os.Interrupt
 	}
@@ -270,15 +270,23 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
 	s.guard = guard
 	defer shutdown()
+	activated := false
 	standalone := &ui.StandaloneConfig{
 		PluginID: pluginID,
 		EntryID:  entryID,
-		Activate: activate,
+		Activate: func(entry sdk.Plugin) tea.Cmd {
+			activated = true
+			return activate(entry)
+		},
 	}
 	app := ui.NewApp(s.cfg, svc, registry, s.rootCfg, standalone)
 
-	runErr := s.runStandalone(app, registry, pluginID, tape, guard)
-	sig, cutShort := guard.Finish()
+	watch := &resultWatch{pending: func() bool {
+		return !activated || resultPending(registry, pluginID, entryID)
+	}}
+
+	runErr := s.runStandalone(app, registry, pluginID, tape, guard, watch)
+	sig, cutShort := guard.Finish(!s.silentStderr && watch.dropped())
 	if sig == nil && runErr != nil {
 		return runErr
 	}
@@ -296,9 +304,10 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 // runStandalone runs the verb's App headlessly (silent stderr) or under a
 // BubbleTea program on stderr, until the verb finishes or a signal ends it.
 func (s *Session) runStandalone(app ui.App, registry *plugin.Registry, pluginID string,
-	tape []macro.Command, guard *interruptGuard) error {
+	tape []macro.Command, guard *interruptGuard, watch *resultWatch) error {
 	if !s.silentStderr {
-		opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithOutput(s.effects.Stderr), tea.WithoutSignalHandler()}
+		opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithOutput(s.effects.Stderr), tea.WithoutSignalHandler(),
+			tea.WithFilter(watch.observe)}
 		if s.macro.RecordDir != "" {
 			rec := macro.NewRecorder(app, s.macro.RecordDir, 80, 24)
 			_, err := runGuarded(tea.NewProgram(rec, opts...), guard)

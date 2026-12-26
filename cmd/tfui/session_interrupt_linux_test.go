@@ -225,7 +225,7 @@ while [ ! -e release ]; do sleep 0.02; done
 			awaitInterrupt(t, ended, "the run to end")
 			finished := make(chan os.Signal, 1)
 			go func() {
-				sig, _ := guard.Finish()
+				sig, _ := guard.Finish(false)
 				finished <- sig
 			}()
 
