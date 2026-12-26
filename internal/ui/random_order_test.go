@@ -223,7 +223,7 @@ func (s *session) nextKey() string {
 		return pick([]string{"enter", "esc", "s"})
 	case s.app.capturesKeys():
 		return pick([]string{"d", "y", "enter", "esc", "down", " "})
-	case s.frame() == "confirm" || view == "apply" || view == "taint" || view == "import" || view == "forceunlock":
+	case s.frame() == "confirm" || view == "apply" || view == "taint" || view == "untaint" || view == "import" || view == "forceunlock":
 		key = pick([]string{"y", "y", "y", "n", "esc", "p", "ctrl+r", ":state"})
 	case s.frame() == "actions":
 		return pick([]string{"d", "t", "m", "a", "esc"})

@@ -16,7 +16,6 @@ import (
 	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 )
 
 const (
@@ -60,7 +59,7 @@ func openEffectsPlan(t *testing.T, doc string) *effectsPlanApp {
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{})
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
-	registry.RegisterFactory("untaint", tfuiuntaint.New, plugin.PluginMeta{})
+	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	s := &effectsPlanApp{svc: svc}
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)

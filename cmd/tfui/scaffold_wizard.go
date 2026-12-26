@@ -117,10 +117,10 @@ func (w *scaffoldWizard) updateReview(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (w *scaffoldWizard) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "y", "enter":
+	case "y", "Y":
 		w.state = scaffoldDone
 		return w, tea.Quit
-	case "n", "esc":
+	case "n", "N", "esc":
 		w.state = scaffoldReview
 	case "q", "ctrl+c":
 		w.state = scaffoldAborted
@@ -195,7 +195,7 @@ func (w *scaffoldWizard) viewConfirm() string {
 
 	b.WriteString("Preview (tfui.hcl):\n\n")
 	b.WriteString(w.preview)
-	b.WriteString("\nWrite this file? (y/n)")
+	b.WriteString("\nWrite this file? (y/n)\n\ny write · n back · q abort")
 
 	return b.String()
 }

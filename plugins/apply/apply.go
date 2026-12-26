@@ -10,6 +10,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -99,11 +101,6 @@ func (e *Plugin) Hints() []sdk.KeyHint {
 	}
 
 	switch e.status {
-	case sdk.StatusIdle:
-		if e.planFile == "" {
-			return sdk.HintSetQuit.Hints()
-		}
-		return (sdk.HintSetConfirm | sdk.HintSetQuit).Hints()
 	case sdk.StatusLoading:
 		return sdk.HintSetCancel.Hints()
 	case StatusConfirming:
@@ -177,6 +174,7 @@ func (e *Plugin) RequestApply() tea.Cmd {
 	if e.planFile == "" {
 		return nil
 	}
+	e.stack.Reset()
 	e.lastStream = nil
 	e.confirmed = false
 	e.errMsg = ""
@@ -192,8 +190,12 @@ func (e *Plugin) AutoApply() tea.Cmd {
 	return tea.Batch(e.runApply(), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation and an unanswered
+// confirmation. A result on screen stays.
 func (e *Plugin) Cancel() {
+	if e.status == StatusConfirming {
+		e.Abort()
+	}
 	if e.cancelFn != nil {
 		e.cancelFn()
 		e.cancelFn = nil
@@ -208,10 +210,14 @@ func (e *Plugin) Confirm() tea.Cmd {
 	return tea.Batch(e.runApply(), e.timer.Start())
 }
 
-// Abort resets confirmation state without cancelling in-flight operations.
+// Abort drops the request being confirmed without cancelling in-flight
+// operations. Plan can delete its plan file from then on, so only a new request
+// may open the confirmation again.
 func (e *Plugin) Abort() {
 	e.status = sdk.StatusIdle
 	e.confirmed = false
+	e.planFile = ""
+	e.input = Input{}
 }
 
 func (e *Plugin) runApply() tea.Cmd {
@@ -308,10 +314,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func (e *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	switch e.status {
-	case sdk.StatusIdle:
-		if msg.String() == "enter" {
-			return e.RequestApply()
-		}
 	case StatusConfirming:
 		switch msg.String() {
 		case "y", "Y":
@@ -376,11 +378,73 @@ func (e *Plugin) View(width, height int) string {
 	}
 }
 
-func (e *Plugin) renderConfirmation(_, _ int) string {
+func (e *Plugin) renderConfirmation(width, height int) string {
 	header := sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?")
-	detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
 	prompt := sdk.StyleKey.Render("[y]es") + " / " + sdk.StyleFaint.Render("[n]o")
-	return header + "\n" + detail + "\n\n" + prompt
+	if e.input.Plan == nil {
+		detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
+		return header + "\n" + detail + "\n\n" + prompt
+	}
+
+	summary := e.input.Plan.SummaryLine()
+	if e.input.Targeted {
+		summary += " " + sdk.StyleUpdate.Render("[targeted]")
+	}
+	return strings.Join(ui.FitRows(slices.Concat(
+		wrapRows(width, header),
+		e.confirmationDetails(summary, width, height-len(wrapRows(width, header, prompt))),
+		wrapRows(width, prompt),
+	), height), "\n")
+}
+
+// confirmationDetails returns what stands between the question and its answer keys.
+// The confirmation cannot scroll, so in a short view the counts, which Plan showed,
+// go before the last address that fits, and the risk stays.
+func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
+	var risk []string
+	if e.input.Risk != "" {
+		risk = wrapRows(width, e.input.Risk)
+	}
+	about := append(wrapRows(width, summary), risk...)
+
+	var section []string
+	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
+		section = destroyedSection(destroyed, width, room-len(about))
+		if section == nil {
+			section = destroyedSection(destroyed, width, room-len(risk))
+		}
+		if section == nil {
+			section = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
+		}
+	}
+
+	if len(about)+len(section) > room {
+		about = risk
+	}
+	if len(about)+len(section) > room {
+		section = nil
+	}
+	if len(about)+len(section) < room {
+		section = append(section, "")
+	}
+	return append(about, section...)
+}
+
+// destroyedInstances labels the instances plan deletes or replaces. A deposed
+// object carries its key: the live object at its address stays.
+func destroyedInstances(plan *sdk.PlanSummary) []string {
+	var labels []string
+	for _, change := range plan.Changes {
+		switch change.Action {
+		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
+			label := change.Resource.Address
+			if change.Resource.Deposed != "" {
+				label += " (deposed " + change.Resource.Deposed + ")"
+			}
+			labels = append(labels, label)
+		}
+	}
+	return labels
 }
 
 // Stderr reports the apply outcome. Apply deliberately emits no stdout —

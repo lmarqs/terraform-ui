@@ -8,18 +8,58 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// Plugin implements the standalone taint verb. The confirm prelude is its own;
-// the run/result/render lifecycle is delegated to the embedded ActionRunner.
+// verb is what differs between taint and untaint.
+type verb struct {
+	id, name, description string
+	action                sdk.BatchAction
+	running, done, failed string
+	call                  func(sdk.Service, context.Context, string) error
+}
+
+var taint = verb{
+	id:          "taint",
+	name:        "Taint",
+	description: "Mark resources for recreation on next apply",
+	action:      sdk.BatchTaint,
+	running:     "Tainting",
+	done:        "Tainted",
+	failed:      "Taint failed",
+	call:        sdk.Service.Taint,
+}
+
+var untaint = verb{
+	id:          "untaint",
+	name:        "Untaint",
+	description: "Remove taint mark from resources",
+	action:      sdk.BatchUntaint,
+	running:     "Untainting",
+	done:        "Untainted",
+	failed:      "Untaint failed",
+	call:        sdk.Service.Untaint,
+}
+
+// Plugin implements the standalone taint and untaint verbs. The confirm prelude
+// is its own; the run/result/render lifecycle is delegated to the embedded
+// ActionRunner.
 type Plugin struct {
 	sdk.PluginBase
 	sdk.ActionRunner
+	verb      verb
 	input     Input
 	addresses []string
+	// question numbers the confirmation in force: the App may still hold the
+	// prompt of an earlier one, whose answer must run nothing.
+	question int
 }
 
 // New creates a new taint plugin.
-func New(svc sdk.Service) sdk.Plugin {
-	p := &Plugin{PluginBase: sdk.NewPluginBase("taint", "Taint", "Mark resources for recreation on next apply")}
+func New(svc sdk.Service) sdk.Plugin { return newPlugin(taint, svc) }
+
+// NewUntaint creates a new untaint plugin.
+func NewUntaint(svc sdk.Service) sdk.Plugin { return newPlugin(untaint, svc) }
+
+func newPlugin(v verb, svc sdk.Service) *Plugin {
+	p := &Plugin{PluginBase: sdk.NewPluginBase(v.id, v.name, v.description), verb: v}
 	p.Svc = svc
 	return p
 }
@@ -32,13 +72,14 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	return nil
 }
 
-// Activate stores the typed input, arms the runner with the taint spec, and
+// Activate stores the typed input, arms the runner with the verb's spec, and
 // requests confirmation. Returns immediately if already running or if there is
-// nothing to taint.
+// nothing to act on.
 func (p *Plugin) Activate(input Input) tea.Cmd {
 	if p.Busy() {
 		return nil
 	}
+	p.question++
 	p.input = input
 	p.addresses = input.Addrs
 	if len(p.addresses) == 0 {
@@ -52,33 +93,40 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	request := sdk.InputConfirmFitting(p.question, func() tea.Cmd { return p.Start() })
+	addresses, marked := p.addresses, p.input.MarkedPinned
+	wording := func() (prompt string, ok bool) {
+		subject, names, ok := p.Screen().ConfirmOperands(p.verb.action, addresses, marked, "")
+		prompt = p.verb.action.Question(subject)
+		if names != "" {
+			prompt += "\n" + names
+		}
+		return prompt, ok
+	}
+	asked := p.question
+	request := sdk.InputConfirmFitting(wording, func() tea.Cmd {
+		if asked != p.question {
+			return nil
+		}
+		return p.Start()
+	})
 	if p.input.Batch {
-		request = p.FollowPins(request, p.addresses)
+		request = p.FollowPins(request, addresses)
 	} else {
 		request.Reword = nil
 	}
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
-func (p *Plugin) question() (prompt string, ok bool) {
-	subject, names, ok := p.Screen().ConfirmOperands(sdk.BatchTaint, p.addresses, p.input.MarkedPinned, "")
-	prompt = sdk.BatchTaint.Question(subject)
-	if names != "" {
-		prompt += "\n" + names
-	}
-	return prompt, ok
-}
-
 func (p *Plugin) spec() sdk.ActionSpec {
 	addrs := p.addresses
 	svc := p.Svc
+	v := p.verb
 	return sdk.ActionSpec{
-		Name: "taint",
+		Name: v.id,
 		Run: func(ctx context.Context) ([]string, error) {
 			var done []string
 			for _, addr := range addrs {
-				if err := svc.Taint(ctx, addr); err != nil {
+				if err := v.call(svc, ctx, addr); err != nil {
 					return done, fmt.Errorf("%s: %w", addr, err)
 				}
 				done = append(done, addr)
@@ -87,11 +135,11 @@ func (p *Plugin) spec() sdk.ActionSpec {
 		},
 		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
 		Operands:   len(addrs),
-		Changed:    "tainted",
+		Changed:    v.action.Changed,
 		Idle:       "Waiting for confirmation...",
-		Running:    func() string { return "Tainting " + label(addrs) },
-		Done:       doneLabel,
-		ErrorLabel: "Taint failed",
+		Running:    func() string { return v.running + " " + label(addrs) },
+		Done:       v.doneLabel,
+		ErrorLabel: v.failed,
 		OfferPlan:  p.input.OfferPlan,
 	}
 }
@@ -103,11 +151,11 @@ func label(addrs []string) string {
 	return addrs[0]
 }
 
-func doneLabel(done []string) string {
+func (v verb) doneLabel(done []string) string {
 	if len(done) == 1 {
-		return "✓ Tainted " + done[0]
+		return "✓ " + v.done + " " + done[0]
 	}
-	return fmt.Sprintf("✓ Tainted %d resources", len(done))
+	return fmt.Sprintf("✓ %s %d resources", v.done, len(done))
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
@@ -122,12 +170,13 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }
 
-// HandleContextChanged resets the runner and clears targets on a context switch.
+// HandleContextChanged resets the runner and clears targets on a chdir or
+// workspace switch. The App closes a batch question that the pins no longer match
+// (see FollowPins).
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if !p.HandleContextChangedDefault(ev) {
-		return nil
-	}
-	p.Reset()
-	p.addresses = nil
-	return nil
+	return p.ReactToContext(ev, nil, func() {
+		p.question++
+		p.Reset()
+		p.addresses = nil
+	})
 }

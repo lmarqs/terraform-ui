@@ -16,7 +16,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 )
 
 func openPlanListing(t *testing.T, listed []string, pins ...string) *stateActionsApp {
@@ -48,7 +47,7 @@ func openPlanListingWithPlanError(t *testing.T, planErr func() error, listed []s
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
-	registry.RegisterFactory("untaint", tfuiuntaint.New, plugin.PluginMeta{})
+	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())

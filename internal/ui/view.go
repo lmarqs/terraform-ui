@@ -59,26 +59,26 @@ var homeHints = []sdk.KeyHint{
 	{Key: "q", Description: "quit"},
 }
 
-// renderStatusBar renders the bottom row: a command error, the input prompt,
-// the active plugin's hints, or idleHints when no plugin is active (nothing
-// when idleHints is nil).
+// renderStatusBar renders the bottom row: the input prompt, a command error, the
+// active plugin's hints, or idleHints when no plugin is active (nothing when
+// idleHints is nil). The prompt stays under a command error, since it still takes
+// the keys.
 func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 	switch {
-	case a.commandError != "":
-		return lipgloss.NewStyle().
-			Background(sdk.ColorBg).
-			Foreground(sdk.ColorDanger).
-			Padding(0, 1).
-			Width(a.width).
-			Render(a.commandError)
 	case a.input.isOpen():
-		return lipgloss.NewStyle().
+		prompt := lipgloss.NewStyle().
 			Background(sdk.ColorBg).
 			Foreground(sdk.ColorText).
 			Bold(true).
 			Padding(0, 1).
 			Width(a.width).
 			Render(a.input.view())
+		if a.commandError != "" {
+			return a.renderCommandError() + "\n" + prompt
+		}
+		return prompt
+	case a.commandError != "":
+		return a.renderCommandError()
 	case a.activePlugin != nil:
 		if hints := a.pluginHints(); hints != nil {
 			return a.statusBar.RenderHints(hints, a.width)
@@ -88,6 +88,15 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 		return a.statusBar.RenderHints(idleHints, a.width)
 	}
 	return ""
+}
+
+func (a App) renderCommandError() string {
+	return lipgloss.NewStyle().
+		Background(sdk.ColorBg).
+		Foreground(sdk.ColorDanger).
+		Padding(0, 1).
+		Width(a.width).
+		Render(a.commandError)
 }
 
 // renderOverlay renders the active overlay centered over the screen, above

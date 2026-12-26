@@ -15,7 +15,6 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 )
 
 const lockRefusal = `Error: Error acquiring the state lock
@@ -73,7 +72,7 @@ func TestStateBatch_GivenOneSuccessThenARefusal_ShouldReportItAndReplan(t *testi
 				registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 				registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 				registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
-				registry.RegisterFactory("untaint", tfuiuntaint.New, plugin.PluginMeta{})
+				registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 				registry.Build(svc, nil)
 				s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: []string{"aws_instance.web"}}, svc, registry, nil)
 				drainPolicyAppCommand(&s.app, s.app.Init())

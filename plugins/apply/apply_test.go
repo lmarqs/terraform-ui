@@ -248,17 +248,6 @@ func TestUpdate_WhenTimerTickWhileStopped_ShouldReturnNilCmd(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenEnterInIdleWithPlanFile_ShouldTransitionToConfirming(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.SetPlanFile("/tmp/staged.tfplan")
-	p.status = sdk.StatusIdle
-
-	p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if p.status != StatusConfirming {
-		t.Errorf("after enter in idle: status = %v, want StatusConfirming", p.status)
-	}
-}
-
 func TestUpdate_WhenEnterInIdleWithoutPlanFile_ShouldStayIdle(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.status = sdk.StatusIdle
@@ -314,25 +303,6 @@ func TestUpdate_WhenEnterInConfirming_ShouldWaitForY(t *testing.T) {
 	}
 	if p.status != sdk.StatusLoading {
 		t.Errorf("after y: status = %v, want sdk.StatusLoading", p.status)
-	}
-}
-
-func TestUpdate_WhenEnterTwiceFromIdleWithPlanFile_ShouldStayConfirming(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
-	p.SetPlanFile("tfplan")
-
-	p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if !p.IsConfirming() {
-		t.Fatalf("after first enter: status = %v, want StatusConfirming", p.status)
-	}
-
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd != nil {
-		t.Error("after second enter: cmd != nil, want nil")
-	}
-	if !p.IsConfirming() {
-		t.Errorf("after second enter: status = %v, want StatusConfirming", p.status)
 	}
 }
 
@@ -670,29 +640,6 @@ func TestBusy_GivenStatus_ShouldReturnTrueOnlyWhenLoading(t *testing.T) {
 	p.status = sdk.StatusDone
 	if p.Busy() {
 		t.Error("Busy() = true in done, want false")
-	}
-}
-
-func TestHints_WhenIdleWithPlanFile_ShouldReturnConfirmAndQuit(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.SetPlanFile("/tmp/staged.tfplan")
-	p.status = sdk.StatusIdle
-
-	hints := p.Hints()
-	hasQ, hasEnter := false, false
-	for _, h := range hints {
-		if h.Key == "q" {
-			hasQ = true
-		}
-		if h.Key == "Enter" {
-			hasEnter = true
-		}
-	}
-	if !hasQ {
-		t.Error("Hints() in idle missing 'q quit'")
-	}
-	if !hasEnter {
-		t.Error("Hints() in idle missing 'Enter confirm'")
 	}
 }
 
@@ -1707,5 +1654,80 @@ func TestRequestApply_WhenAPreviousApplyStreamed_ShouldNotOfferItsLog(t *testing
 		if h.Key == "l" {
 			t.Errorf("Hints() = %v, want no l on confirmation", p.Hints())
 		}
+	}
+}
+
+func TestApplyPlan_GivenThePreviousLogOpen_ShouldShowTheConfirmationAndTakeItsKeys(t *testing.T) {
+	for _, result := range []ApplyResultMsg{{}, {Err: errors.New("apply failed")}} {
+		t.Run(fmt.Sprintf("err=%v", result.Err), func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.ApplyPlan("/tmp/first.tfplan", Input{})
+			drainBatchUntilApplyResult(t, p.Confirm())
+			p.Update(result)
+			p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+			if p.stack.IsEmpty() {
+				t.Fatal("setup: l did not open the log")
+			}
+
+			p.ApplyPlan("/tmp/second.tfplan", Input{})
+
+			if view := p.View(80, 24); !strings.Contains(view, "Are you sure you want to apply these changes?") {
+				t.Errorf("view should show the confirmation, got:\n%s", view)
+			}
+			p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
+			if !p.Busy() {
+				t.Error("y on the confirmation should start the apply")
+			}
+		})
+	}
+}
+
+// Plan can delete the plan file once the confirmation closes, so nothing of the
+// request may stay. A result that ended a run stays on screen.
+func TestCancel_GivenEachStatus_ShouldDropOnlyAnUnansweredRequest(t *testing.T) {
+	input := Input{Plan: planDeleting(1, "r"), Risk: "Overall risk: HIGH", Targeted: true}
+	tests := []struct {
+		name     string
+		arrange  func(t *testing.T, p *Plugin)
+		want     sdk.Status
+		planFile string
+	}{
+		{"confirming", func(*testing.T, *Plugin) {}, sdk.StatusIdle, ""},
+		{"running", func(_ *testing.T, p *Plugin) { p.Confirm() }, sdk.StatusLoading, "/tmp/reviewed.tfplan"},
+		{"done", func(t *testing.T, p *Plugin) {
+			drainBatchUntilApplyResult(t, p.Confirm())
+			p.Update(ApplyResultMsg{})
+		}, sdk.StatusDone, ""},
+		{"failed", func(t *testing.T, p *Plugin) {
+			drainBatchUntilApplyResult(t, p.Confirm())
+			p.Update(ApplyResultMsg{Err: errors.New("apply failed")})
+		}, sdk.StatusError, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.ApplyPlan("/tmp/reviewed.tfplan", input)
+			tt.arrange(t, p)
+			log, view := p.lastStream, p.View(80, 24)
+
+			p.Cancel()
+
+			if p.Status() != tt.want || p.PlanFile() != tt.planFile {
+				t.Errorf("Status() = %v, PlanFile() = %q; want %v, %q", p.Status(), p.PlanFile(), tt.want, tt.planFile)
+			}
+			if tt.want == sdk.StatusIdle {
+				if p.input.Plan != nil || p.input.Risk != "" || p.input.Targeted {
+					t.Errorf("input = %+v, want none", p.input)
+				}
+				return
+			}
+			if p.lastStream != log || p.View(80, 24) != view {
+				t.Errorf("Cancel changed the view from\n%s\nto\n%s", view, p.View(80, 24))
+			}
+		})
 	}
 }

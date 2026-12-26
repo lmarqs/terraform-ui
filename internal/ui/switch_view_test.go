@@ -61,6 +61,7 @@ func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *ap
 		{"blastradius", tfuiblastradius.New, plugin.PluginMeta{Keybinding: "B", MenuVisible: true, Nav: plugin.NavSwitch}},
 		{"chdir", tfuichdir.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"taint", tfuitaint.New, plugin.PluginMeta{Nav: plugin.NavPush}},
+		{"untaint", tfuitaint.NewUntaint, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"import", tfuiimport.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"forceunlock", tfuiforceunlock.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 	} {
@@ -1020,5 +1021,72 @@ func TestSwitchView_GivenAFailedStateList_WhenStateIsOpenedAgainUnderRisk_Should
 	d.expect(t, "state")
 	if view := d.screen(); !strings.Contains(view, web) {
 		t.Errorf("screen =\n%s\nwant the list", view)
+	}
+}
+
+// Apply's confirmation and the Taint and Untaint verbs are steps of a workflow, which
+// an analysis view must neither cover nor end.
+func TestSwitchView_GivenAConfirmationOrItsResult_WhenAnAnalysisKeyIsPressed_ShouldDoNothing(t *testing.T) {
+	for _, step := range []struct {
+		view, from, key, answer string
+		calls                   func(svc *sdktest.MockService) int
+	}{
+		{"apply", "plan", "a", "", func(svc *sdktest.MockService) int { return len(svc.ApplyCalls) }},
+		{"taint", "state", "t", "", func(svc *sdktest.MockService) int { return len(svc.TaintCalls) }},
+		{"untaint", "state", "T", "", func(svc *sdktest.MockService) int { return len(svc.UntaintCalls) }},
+		{"apply", "plan", "a", "y", nil},
+		{"taint", "state", "t", "y", nil},
+		{"untaint", "state", "T", "y", nil},
+	} {
+		for key, analysis := range analysisViews {
+			t.Run(step.view+step.answer+"/"+analysis, func(t *testing.T) {
+				svc := listService()
+				plans := planCounter(svc)
+				d := newRoutedApp(t, svc, "")
+				d.visit(step.from)
+				d.drain(d.key([]rune(step.key)[0]))
+				if step.answer != "" {
+					d.drain(d.key('y'))
+				}
+				d.expect(t, step.view)
+				before, planned := d.screen(), *plans
+
+				d.drain(d.key(key))
+
+				d.expect(t, step.view)
+				if d.screen() != before || *plans != planned {
+					t.Errorf("%d plans ran, screen =\n%s\nwant none and\n%s", *plans-planned, d.screen(), before)
+				}
+				if step.calls != nil {
+					d.drain(d.key('y'))
+					if got := step.calls(svc); got != 1 {
+						t.Errorf("y ran %d operations, want the one it was asked about", got)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestSwitchView_GivenApplysConfirmation_WhenAnAnalysisViewOpensByCommand_ShouldForgetTheReviewedPlan(t *testing.T) {
+	for _, analysis := range analysisViews {
+		t.Run(analysis, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			d.drain(d.key('a'))
+			d.expect(t, "apply")
+
+			d.visit(analysis)
+			d.expect(t, analysis)
+			d.drain(d.press(tea.KeyEsc))
+			d.expect(t, "")
+			d.visit("apply")
+			d.drain(d.key('y'))
+
+			if len(svc.ApplyCalls) != 0 {
+				t.Errorf("applies = %+v, want none after leaving the confirmation", svc.ApplyCalls)
+			}
+		})
 	}
 }

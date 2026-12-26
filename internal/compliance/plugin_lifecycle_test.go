@@ -46,7 +46,6 @@ import (
 	"github.com/lmarqs/terraform-ui/plugins/risk"
 	"github.com/lmarqs/terraform-ui/plugins/state"
 	"github.com/lmarqs/terraform-ui/plugins/taint"
-	"github.com/lmarqs/terraform-ui/plugins/untaint"
 	"github.com/lmarqs/terraform-ui/plugins/validate"
 	"github.com/lmarqs/terraform-ui/plugins/version"
 	"github.com/lmarqs/terraform-ui/plugins/workspace"
@@ -70,7 +69,7 @@ func allPlugins() []sdk.Plugin {
 		risk.New(nopSvc),
 		state.New(nopSvc),
 		taint.New(nopSvc),
-		untaint.New(nopSvc),
+		taint.NewUntaint(nopSvc),
 		validate.New(nopSvc),
 		version.New(nopSvc),
 		workspace.New(nopSvc),

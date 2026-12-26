@@ -15,7 +15,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/plugins/taint"
-	"github.com/lmarqs/terraform-ui/plugins/untaint"
 )
 
 // A standalone verb has no list that could show an address its question leaves out.
@@ -33,7 +32,7 @@ func TestStandaloneTaintAndUntaint_ShouldNameEveryAddressInFullBeforeY(t *testin
 			return p.(*taint.Plugin).Activate(taint.Input{Addrs: addrs})
 		},
 		"untaint": func(p sdk.Plugin, addrs []string) tea.Cmd {
-			return p.(*untaint.Plugin).Activate(untaint.Input{Addrs: addrs})
+			return p.(*taint.Plugin).Activate(taint.Input{Addrs: addrs})
 		},
 	}
 	for verb, activate := range verbs {

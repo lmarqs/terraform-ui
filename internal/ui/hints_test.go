@@ -195,7 +195,7 @@ func (k pressedKey) edits() bool {
 }
 
 func (k pressedKey) asks(prompt string) bool {
-	return k.d.app.input.isOpen() && k.d.app.input.view() == prompt+"█"
+	return k.d.app.input.isOpen() && strings.ReplaceAll(k.d.app.input.view(), "\u00a0", " ") == prompt+"█"
 }
 
 func (k pressedKey) moves() bool { return len(k.targets) == 1 && k.asks("Move to: "+k.targets[0]) }

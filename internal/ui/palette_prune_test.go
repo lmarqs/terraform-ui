@@ -14,7 +14,6 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 )
 
 const (
@@ -60,7 +59,7 @@ func newPlannedPinApp(t *testing.T, changed []string, pins ...string) *stateActi
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
-	registry.RegisterFactory("untaint", tfuiuntaint.New, plugin.PluginMeta{})
+	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())

@@ -30,7 +30,6 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 	tfuivalidate "github.com/lmarqs/terraform-ui/plugins/validate"
 	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 )
@@ -4208,9 +4207,9 @@ func TestApp_Update_WhenStandaloneVerbDone_ShouldOfferNoPlanAndIgnoreP(t *testin
 		},
 		{
 			name:    "untaint",
-			factory: func(s terraform.Service) plugin.Plugin { return tfuiuntaint.New(s) },
+			factory: func(s terraform.Service) plugin.Plugin { return tfuitaint.NewUntaint(s) },
 			activate: func(p sdk.Plugin) tea.Cmd {
-				return p.(*tfuiuntaint.Plugin).Activate(tfuiuntaint.Input{Addrs: []string{"aws_instance.a"}, AutoConfirm: true})
+				return p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{"aws_instance.a"}, AutoConfirm: true})
 			},
 		},
 		{
@@ -4267,7 +4266,7 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 		request tea.Msg
 	}{
 		{"taint", func(s terraform.Service) plugin.Plugin { return tfuitaint.New(s) }, sdk.TaintRequestMsg{Addresses: []string{"aws_instance.a"}}},
-		{"untaint", func(s terraform.Service) plugin.Plugin { return tfuiuntaint.New(s) }, sdk.UntaintRequestMsg{Addresses: []string{"aws_instance.a"}}},
+		{"untaint", func(s terraform.Service) plugin.Plugin { return tfuitaint.NewUntaint(s) }, sdk.UntaintRequestMsg{Addresses: []string{"aws_instance.a"}}},
 		{"import", func(s terraform.Service) plugin.Plugin { return tfuiimport.New(s) }, sdk.ImportRequestMsg{Address: "aws_instance.a"}},
 	}
 	for _, tt := range tests {
@@ -4374,7 +4373,7 @@ func TestApp_Update_WhenReceivingUntaintRequestMsg_ShouldActivateUntaintPlugin(t
 		return &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
 	}, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
 	registry.RegisterFactory("untaint", func(s terraform.Service) plugin.Plugin {
-		return tfuiuntaint.New(s)
+		return tfuitaint.NewUntaint(s)
 	}, plugin.PluginMeta{Nav: plugin.NavPush})
 	registry.Build(svc, nil)
 
@@ -6188,7 +6187,7 @@ func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) p
 		return &mockPlugin{id: "context", name: "Context"}
 	}, plugin.PluginMeta{})
 	for target, factory := range map[string]func(terraform.Service) plugin.Plugin{
-		"apply": tfuiapply.New, "taint": tfuitaint.New, "untaint": tfuiuntaint.New, "import": tfuiimport.New, "forceunlock": tfuiforceunlock.New,
+		"apply": tfuiapply.New, "taint": tfuitaint.New, "untaint": tfuitaint.NewUntaint, "import": tfuiimport.New, "forceunlock": tfuiforceunlock.New,
 	} {
 		registry.RegisterFactory(target, factory, plugin.PluginMeta{Nav: plugin.NavPush})
 	}

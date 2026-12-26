@@ -14,7 +14,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 )
 
 // stateActionsApp opens State on a session started with the root -target pins and
@@ -60,7 +59,7 @@ func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pin
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
-	registry.RegisterFactory("untaint", tfuiuntaint.New, plugin.PluginMeta{})
+	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())

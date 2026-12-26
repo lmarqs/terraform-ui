@@ -28,7 +28,6 @@ import (
 	tfuirisk "github.com/lmarqs/terraform-ui/plugins/risk"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
-	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 	tfuivalidate "github.com/lmarqs/terraform-ui/plugins/validate"
 	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 )
@@ -462,24 +461,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.TaintRequestMsg:
-		if p, ok := a.registry.ByID("taint"); ok {
-			taintPlugin := p.(*tfuitaint.Plugin)
-			a.navStack = append(a.navStack, a.activePlugin)
-			a.activePlugin = p
-			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "taint", "targets", len(msg.Addresses))
-			return a, taintPlugin.Activate(tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
-		}
-		return a, nil
+		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
+		return a, cmd
 
 	case sdk.UntaintRequestMsg:
-		if p, ok := a.registry.ByID("untaint"); ok {
-			untaintPlugin := p.(*tfuiuntaint.Plugin)
-			a.navStack = append(a.navStack, a.activePlugin)
-			a.activePlugin = p
-			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "untaint", "targets", len(msg.Addresses))
-			return a, untaintPlugin.Activate(tfuiuntaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
-		}
-		return a, nil
+		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
+		return a, cmd
 
 	case sdk.ActionRefusedMsg:
 		a.commandError = msg.Reason
@@ -502,6 +489,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			logging.Logger().Debug("apply.stale_plan", "plan", msg.PlanFile)
 			return a, nil
 		}
+		if !a.requireIdle("apply") {
+			return a, nil
+		}
 		if p, ok := a.registry.ByID("apply"); ok {
 			a.navStack = append(a.navStack, a.activePlugin)
 			a.activePlugin = p
@@ -509,6 +499,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				AutoApprove: msg.AutoApprove,
 				Lock:        msg.Lock,
 				LockTimeout: msg.LockTimeout,
+				Plan:        msg.Plan,
+				Risk:        msg.Risk,
+				Targeted:    msg.Targeted,
 			})
 			logging.Logger().Debug("view.transition", "from", "plan", "to", "apply",
 				"plan", msg.PlanFile, "auto_approve", msg.AutoApprove)
@@ -1365,6 +1358,19 @@ func usableDimension(reported, fallback int) int {
 		return fallback
 	}
 	return reported
+}
+
+// openTaint pushes the taint or untaint plugin and activates it with input.
+func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
+	p, ok := a.registry.ByID(id)
+	if !ok {
+		return nil
+	}
+	taintPlugin := p.(*tfuitaint.Plugin)
+	a.navStack = append(a.navStack, a.activePlugin)
+	a.activePlugin = p
+	logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", id, "targets", len(input.Addrs))
+	return taintPlugin.Activate(input)
 }
 
 func activeViewID(navStack []sdk.Plugin) string {

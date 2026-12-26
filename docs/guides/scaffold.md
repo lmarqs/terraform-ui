@@ -41,7 +41,7 @@ In a terminal, scaffold asks three things in turn:
 1. **Select terraform binary:** the detected binary is preselected; move with `j`/`k`, confirm with `Enter`.
 2. **Detected members:** every detected directory starts ticked; `Space` toggles the one under the cursor,
    `Enter` confirms.
-3. **Preview:** shows the file; `y` or `Enter` writes it, `n` or `Esc` goes back to the members.
+3. **Preview:** shows the file; `y` writes it, `n` or `Esc` goes back to the members.
 
 `Esc` in the first two steps, or `q` in any, aborts without writing. With `-yes`, or when stdin is not a terminal, scaffold skips the questions and keeps
 everything it detected.
