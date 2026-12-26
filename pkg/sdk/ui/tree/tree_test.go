@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 type testItem struct{ addr string }
@@ -1683,5 +1685,51 @@ func TestShowsAll_ShouldCountOnlyAddressesWithTheirOwnRow(t *testing.T) {
 	}
 	if tree.ShowsAll([]string{"aws_x.gone"}) {
 		t.Error("an address no item has counts as shown")
+	}
+}
+
+func leaves(n int) []Item {
+	items := make([]Item, n)
+	for i := range items {
+		items[i] = testItem{fmt.Sprintf("aws_s3_bucket.b%02d", i)}
+	}
+	return items
+}
+
+func TestTree_Move_WhenPaging_ShouldStopAtTheEnds(t *testing.T) {
+	tests := []struct {
+		name  string
+		count int
+		moves []ui.Move
+		want  int
+	}{
+		{"a page down", 20, []ui.Move{ui.MovePageDown}, 8},
+		{"past the last row", 10, []ui.Move{ui.MovePageDown, ui.MovePageDown}, 9},
+		{"past the first row", 10, []ui.Move{ui.MovePageDown, ui.MovePageUp, ui.MovePageUp}, 0},
+		{"no rows", 0, []ui.Move{ui.MovePageDown, ui.MoveEnd}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tr := New(leaves(tt.count))
+			for _, m := range tt.moves {
+				tr.Move(m, 8)
+			}
+			if tr.Cursor() != tt.want {
+				t.Errorf("Cursor() = %d, want %d", tr.Cursor(), tt.want)
+			}
+		})
+	}
+}
+
+func TestTree_MoveTo_GivenPosition_ShouldClampToVisibleRows(t *testing.T) {
+	tests := []struct{ count, pos, want int }{
+		{5, 3, 3}, {5, 9, 4}, {5, -1, 0}, {0, 2, 0},
+	}
+	for _, tt := range tests {
+		tr := New(leaves(tt.count))
+		tr.MoveTo(tt.pos)
+		if tr.Cursor() != tt.want {
+			t.Errorf("MoveTo(%d) of %d rows: Cursor() = %d, want %d", tt.pos, tt.count, tr.Cursor(), tt.want)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"math"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -27,12 +28,13 @@ func ContentWidth(width int, hasGutter bool) int {
 // Vertical navigation (which rows exist, the cursor) stays with the tree or list that
 // understands the data structure. Callers either window the rows themselves and call
 // Render, or pass every row to RenderWindow, which picks the window from the offset it
-// returned last frame; the caller stores that offset. ScrollBlock moves the window inside
+// returned last frame; the caller stores that offset. MoveInBlock moves the window inside
 // a cursor block taller than it.
 type ContentPanel struct {
 	hScroll  int
 	wrapMode bool
 	block    blockScroll
+	page     int
 
 	// SelectedStyle applies cursor highlighting. If nil, uses default.
 	SelectedStyle func(s string, width int) string
@@ -81,6 +83,7 @@ type blockScroll struct {
 	cursor int // the cursor the scroll belongs to; another cursor starts at the block's top
 	into   int
 	max    int  // the block's height minus the window's, or 0 when the block fits
+	height int  // the window's height
 	jumped bool // ScrollBlockTo set into for the next frame, whatever its cursor
 }
 
@@ -144,6 +147,34 @@ func (p *ContentPanel) ScrollBlockTo(line int) {
 	p.block.into, p.block.jumped = max(0, line), true
 }
 
+// MoveInBlock moves the next RenderWindow inside the cursor's block when the block drawn
+// last frame is taller than the window. It returns false when the caller must move the
+// cursor: the block has no more lines that way, or m jumps to an end of the list.
+func (p *ContentPanel) MoveInBlock(m Move) bool {
+	switch m {
+	case MoveUp:
+		return p.ScrollBlock(-1)
+	case MoveDown:
+		return p.ScrollBlock(1)
+	case MovePageUp, MovePageDown:
+		into := min(p.block.into, p.block.max)
+		p.block.into = m.Apply(into, p.block.max+1, p.block.height)
+		return p.block.into != into
+	case MoveStart:
+		p.ScrollBlockTo(0)
+	case MoveEnd:
+		p.ScrollBlockTo(math.MaxInt)
+	}
+	return false
+}
+
+// Page returns how many rows the last Render or RenderWindow drew in full, which is how far
+// a page moves. A wrapped row cut by the window's edge does not count, so that the next
+// page still shows it.
+func (p *ContentPanel) Page() int {
+	return p.page
+}
+
 // Render draws rows the caller windowed itself, with no row selected.
 func (p *ContentPanel) Render(params RenderParams) string {
 	return p.renderSlice(params, -1)
@@ -153,6 +184,7 @@ func (p *ContentPanel) Render(params RenderParams) string {
 // With wrap on the caller scrolls by rows, so the gutter counts rows: narrowing the
 // content for wrapped lines would push lines past where the caller can scroll.
 func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
+	p.page = 0
 	if len(params.Rows) == 0 || params.Height <= 0 {
 		return ""
 	}
@@ -162,7 +194,9 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 
 	var lines []string
 	if p.wrapMode {
-		lines, _ = p.wrapRows(params.Rows, -1, contentWidth)
+		var starts []int
+		lines, starts = p.wrapRows(params.Rows, -1, contentWidth)
+		p.page = fullRows(starts, 0, params.Height)
 	} else {
 		for i, row := range params.Rows {
 			row = expandTabs(row)
@@ -177,6 +211,7 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 
 			lines = append(lines, line)
 		}
+		p.page = min(len(lines), params.Height)
 	}
 	lines = lines[:min(len(lines), params.Height)]
 
@@ -202,6 +237,7 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 	rows, height := params.Rows, params.Height
 	if height <= 0 {
+		p.page = 0
 		return "", params.ScrollOffset
 	}
 	if params.Cursor != p.block.cursor && !p.block.jumped {
@@ -240,6 +276,7 @@ func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string
 		start, end = starts[start], starts[end]
 	}
 	offset := p.scrollTo(starts[min(max(0, top), len(rows))], start, end, height, len(lines))
+	p.page = fullRows(starts, offset, height)
 	visible := lines[offset:min(len(lines), offset+height)]
 	if hasGutter {
 		visible = RenderScrollGutter(visible, ScrollGutterOpts{
@@ -282,11 +319,23 @@ func (p *ContentPanel) wrapRows(rows []string, cursor, width int) ([]string, []i
 	return lines, append(starts, len(lines))
 }
 
+// fullRows counts the rows whose every line is within the window of height lines at offset.
+// starts is what wrapRows returned.
+func fullRows(starts []int, offset, height int) int {
+	count := 0
+	for i, start := range starts[:len(starts)-1] {
+		if start >= offset && starts[i+1] <= offset+height {
+			count++
+		}
+	}
+	return count
+}
+
 // scrollTo returns the offset nearest to offset that shows the span [start, end) within
 // height units of total. A span taller than height shows from start, moved down as far as
 // ScrollBlock asked; scrollTo records the span's overflow for ScrollBlock.
 func (p *ContentPanel) scrollTo(offset, start, end, height, total int) int {
-	p.block.max = 0
+	p.block.max, p.block.height = 0, height
 	if start >= 0 {
 		p.block.max = max(0, end-start-height)
 	}

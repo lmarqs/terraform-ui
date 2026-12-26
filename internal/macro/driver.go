@@ -41,10 +41,13 @@ func (d *Driver) SendKey(key string) {
 	d.SendMsg(msg)
 }
 
-// SendMsg sends an arbitrary message and processes all resulting commands.
+// SendMsg sends an arbitrary message, draws a frame as BubbleTea does after every update,
+// and processes all resulting commands. The frame matters even though its text is dropped:
+// a page movement counts the rows last drawn.
 func (d *Driver) SendMsg(msg tea.Msg) {
 	var cmd tea.Cmd
 	d.model, cmd = d.model.Update(msg)
+	d.model.View()
 	d.processCmd(cmd)
 }
 
@@ -123,6 +126,14 @@ func keyToMsg(key string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyLeft}
 	case "right":
 		return tea.KeyMsg{Type: tea.KeyRight}
+	case "pgup":
+		return tea.KeyMsg{Type: tea.KeyPgUp}
+	case "pgdown":
+		return tea.KeyMsg{Type: tea.KeyPgDown}
+	case "home":
+		return tea.KeyMsg{Type: tea.KeyHome}
+	case "end":
+		return tea.KeyMsg{Type: tea.KeyEnd}
 	case "space":
 		return tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
 	case "ctrl+c":

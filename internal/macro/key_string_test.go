@@ -12,6 +12,7 @@ func TestKeyToString_WhenValidKey_ShouldRoundTrip(t *testing.T) {
 		"/", ":", "!", "~",
 		"enter", "esc", "tab", "backspace",
 		"up", "down", "left", "right",
+		"pgup", "pgdown", "home", "end",
 		"space",
 		"ctrl+c", "ctrl+r", "ctrl+w", "ctrl+t", "ctrl+s",
 	}

@@ -3,6 +3,7 @@ package init
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -1134,5 +1135,38 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil})
 	if cmd != nil {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
+	}
+}
+
+func TestResultFrame_WhenInitIsRunning_ShouldScrollItsLogOnMovementKeysOnly(t *testing.T) {
+	tests := []struct {
+		name string
+		key  tea.KeyMsg
+		want string // the first log line under the elapsed header
+	}{
+		{"k", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("k")}, "line 15"},
+		{"pgup", tea.KeyMsg{Type: tea.KeyPgUp}, "line 12"},
+		{"home", tea.KeyMsg{Type: tea.KeyHome}, "line 00"},
+		{"ctrl+c", tea.KeyMsg{Type: tea.KeyCtrlC}, "line 16"},
+		{"esc", tea.KeyMsg{Type: tea.KeyEsc}, "line 16"},
+		{"another letter", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")}, "line 16"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.Activate(Input{})
+			p.run()
+			for i := range 20 {
+				p.Update(sdkframes.StreamLineMsg{Stream: p.ch, Line: fmt.Sprintf("line %02d", i)})
+			}
+			p.View(80, 5)
+
+			p.stack.Update(tt.key)
+
+			lines := strings.Split(p.View(80, 5), "\n")
+			if len(lines) != 5 || !strings.HasPrefix(lines[1], tt.want) {
+				t.Errorf("log should start at %q, got:\n%s", tt.want, strings.Join(lines, "\n"))
+			}
+		})
 	}
 }

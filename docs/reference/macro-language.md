@@ -133,7 +133,7 @@ key ctrl+t
 key /
 ```
 
-**Supported special keys:** `enter`, `esc`, `tab`, `backspace`, `up`, `down`, `left`, `right`, `space`, `ctrl+c`, `ctrl+r`, `ctrl+w`, `ctrl+t`, `ctrl+s`
+**Supported special keys:** `enter`, `esc`, `tab`, `backspace`, `up`, `down`, `left`, `right`, `pgup`, `pgdown`, `home`, `end`, `space`, `ctrl+c`, `ctrl+r`, `ctrl+w`, `ctrl+t`, `ctrl+s`
 
 **Single characters:** any single printable character (`a`–`z`, `0`–`9`, punctuation)
 

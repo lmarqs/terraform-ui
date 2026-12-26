@@ -3,6 +3,8 @@ package tree
 import (
 	"sort"
 	"strings"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // PinState represents the pin/selection state of a node.
@@ -238,25 +240,20 @@ func leafLabel(address string, splitFn func(string) []string) string {
 
 // Navigation
 
-func (t *Tree) MoveUp() {
-	if t.cursor > 0 {
-		t.cursor--
-	}
+// Move moves the cursor within the visible rows; page is how many rows a page takes.
+func (t *Tree) Move(m ui.Move, page int) {
+	t.cursor = m.Apply(t.cursor, len(t.flattened), page)
 }
 
-func (t *Tree) MoveDown() {
-	if t.cursor < len(t.flattened)-1 {
-		t.cursor++
-	}
+// MoveTo puts the cursor on the visible row at pos, or on the nearest one.
+func (t *Tree) MoveTo(pos int) {
+	t.cursor = ui.MoveNone.Apply(pos, len(t.flattened), 1)
 }
 
-func (t *Tree) MoveToStart() { t.cursor = 0 }
-
-func (t *Tree) MoveToEnd() {
-	if len(t.flattened) > 0 {
-		t.cursor = len(t.flattened) - 1
-	}
-}
+func (t *Tree) MoveUp()      { t.Move(ui.MoveUp, 1) }
+func (t *Tree) MoveDown()    { t.Move(ui.MoveDown, 1) }
+func (t *Tree) MoveToStart() { t.Move(ui.MoveStart, 1) }
+func (t *Tree) MoveToEnd()   { t.Move(ui.MoveEnd, 1) }
 
 // Expand/Collapse
 

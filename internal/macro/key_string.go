@@ -20,6 +20,14 @@ func KeyToString(msg tea.KeyMsg) string {
 		return "left"
 	case tea.KeyRight:
 		return "right"
+	case tea.KeyPgUp:
+		return "pgup"
+	case tea.KeyPgDown:
+		return "pgdown"
+	case tea.KeyHome:
+		return "home"
+	case tea.KeyEnd:
+		return "end"
 	case tea.KeySpace:
 		return "space"
 	case tea.KeyCtrlC:

@@ -1,6 +1,7 @@
 package frames
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -214,8 +215,8 @@ func TestInspectFrame_WhenGoToBottomPressed_ShouldScrollToEnd(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("G should not produce cmd")
 	}
-	if f.ScrollY() != 10 {
-		t.Fatalf("expected scroll 10 after 'G', got %d", f.ScrollY())
+	if f.ScrollY() != 9 {
+		t.Fatalf("expected scroll 9 after 'G', got %d", f.ScrollY())
 	}
 }
 
@@ -272,8 +273,8 @@ func TestInspectFrame_WhenScrollExceedsMax_ShouldClampToMaxScroll(t *testing.T) 
 	f := NewInspectFrame(InspectOpts{Content: content})
 
 	f.Update(keyMsg("G"))
-	if f.ScrollY() != 3 {
-		t.Fatalf("expected scroll 3 after G, got %d", f.ScrollY())
+	if f.ScrollY() != 2 {
+		t.Fatalf("expected scroll 2 after G, got %d", f.ScrollY())
 	}
 
 	view := f.View(80, 5)
@@ -324,5 +325,44 @@ func TestInspectFrame_GivenWrapOnAndRowsFittingHeight_ShouldShowEveryRowStart(t 
 
 	if got, want := f.View(8, 2), "12345678\nsecond-l"; got != want {
 		t.Fatalf("View = %q, want %q: a view that scrolls by rows must keep every row reachable", got, want)
+	}
+}
+
+func TestInspectFrame_WhenMovementKeyPressed_ShouldScrollByTheRowsLastDrawn(t *testing.T) {
+	content := strings.Repeat("line\n", 29) + "line"
+	tests := []struct {
+		name    string
+		heights []int // the frames drawn before the last key
+		keys    []string
+		want    int
+	}{
+		{"j", []int{5}, []string{"j"}, 1},
+		{"k", []int{5}, []string{"j", "j", "k"}, 1},
+		{"pgdown", []int{5}, []string{"pgdown"}, 5},
+		{"pgdown twice", []int{5}, []string{"pgdown", "pgdown"}, 10},
+		{"pgdown stops at the last page", []int{20}, []string{"pgdown"}, 10},
+		{"pgup", []int{5}, []string{"end", "pgup"}, 20},
+		{"pgup stops at the first line", []int{5}, []string{"j", "pgup"}, 0},
+		{"home", []int{5}, []string{"end", "home"}, 0},
+		{"end", []int{5}, []string{"end"}, 25},
+		{"pgdown after a shorter frame", []int{20, 5}, []string{"pgdown"}, 5},
+		{"pgdown after a taller frame", []int{5, 12}, []string{"pgdown"}, 12},
+		{"end after a shorter frame", []int{20, 5}, []string{"end"}, 25},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := NewInspectFrame(InspectOpts{Content: content})
+			for _, height := range tt.heights {
+				f.View(80, height)
+			}
+			last := tt.heights[len(tt.heights)-1]
+			for _, key := range tt.keys {
+				f.Update(keyMsg(key))
+				f.View(80, last)
+			}
+			if f.ScrollY() != tt.want {
+				t.Errorf("ScrollY() = %d, want %d", f.ScrollY(), tt.want)
+			}
+		})
 	}
 }

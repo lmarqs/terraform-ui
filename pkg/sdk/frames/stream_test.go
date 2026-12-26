@@ -1,10 +1,12 @@
 package frames
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -502,5 +504,120 @@ func TestStreamFrame_NonKeyMsgPassthrough(t *testing.T) {
 	}
 	if cmd != nil {
 		t.Fatal("non-key, non-stream msg should not produce cmd")
+	}
+}
+
+// followedLog is a running stream of 20 numbered lines, drawn once at height 5.
+func followedLog() (*StreamFrame, func(line string)) {
+	_, ch := NewLineWriter()
+	sf := NewStreamFrame("terraform test", ch, func() {})
+	arrive := func(line string) { sf.Update(StreamLineMsg{Stream: ch, Line: line}) }
+	for i := range 20 {
+		arrive(fmt.Sprintf("line %02d", i))
+	}
+	sf.View(80, 5)
+	return sf, arrive
+}
+
+func firstLine(view string) string {
+	return strings.TrimRight(strings.SplitN(ansi.Strip(view), "\n", 2)[0], " │┃▲▼")
+}
+
+func TestStreamFrame_WhenMovedUpWhileFollowing_ShouldHoldTheViewAsLinesArrive(t *testing.T) {
+	for key, want := range map[string]string{
+		"k": "line 14", "up": "line 14", "pgup": "line 10", "g": "line 00", "home": "line 00",
+	} {
+		t.Run(key, func(t *testing.T) {
+			sf, arrive := followedLog()
+
+			sf.Update(keyMsg(key))
+			if got := firstLine(sf.View(80, 5)); got != want {
+				t.Fatalf("first line after %s = %q, want %q", key, got, want)
+			}
+			arrive("late")
+			if got := firstLine(sf.View(80, 5)); got != want {
+				t.Errorf("first line after a new line arrived = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestStreamFrame_WhenMovedToTheEnd_ShouldFollowTheLogAgain(t *testing.T) {
+	for _, key := range []string{"G", "end"} {
+		t.Run(key, func(t *testing.T) {
+			sf, arrive := followedLog()
+			sf.Update(keyMsg("g"))
+			sf.View(80, 5)
+
+			sf.Update(keyMsg(key))
+			sf.View(80, 5)
+			arrive("late")
+
+			if view := sf.View(80, 5); !strings.Contains(view, "late") {
+				t.Errorf("%s should follow the log, got:\n%s", key, view)
+			}
+		})
+	}
+}
+
+func TestStreamFrame_WhenMovedDown_ShouldLeaveFollowingAsItIs(t *testing.T) {
+	for _, key := range []string{"j", "down", "pgdown"} {
+		t.Run(key+" while following", func(t *testing.T) {
+			sf, arrive := followedLog()
+
+			sf.Update(keyMsg(key))
+			sf.View(80, 5)
+			arrive("late")
+
+			if view := sf.View(80, 5); !strings.Contains(view, "late") {
+				t.Errorf("%s should keep following the log, got:\n%s", key, view)
+			}
+		})
+		t.Run(key+" while not following", func(t *testing.T) {
+			sf, arrive := followedLog()
+			sf.Update(keyMsg("k"))
+			sf.View(80, 5)
+
+			sf.Update(keyMsg(key))
+			sf.View(80, 5)
+			arrive("late")
+
+			if view := sf.View(80, 5); strings.Contains(view, "late") {
+				t.Errorf("%s should not start following the log, got:\n%s", key, view)
+			}
+		})
+	}
+}
+
+func TestStreamFrame_WhenPagingUnderAnElapsedHeader_ShouldNotCountTheHeader(t *testing.T) {
+	sf, _ := followedLog()
+	sf.WithElapsed(func() string { return "3s" })
+	sf.Update(keyMsg("g"))
+	sf.View(80, 5)
+
+	sf.Update(keyMsg("pgdown"))
+
+	if log := strings.SplitN(sf.View(80, 5), "\n", 2)[1]; firstLine(log) != "line 04" {
+		t.Errorf("first log line = %q, want %q: four rows are drawn under the header", firstLine(log), "line 04")
+	}
+}
+
+func TestStreamFrame_WhenForceCancelIsAsked_ShouldNotScrollTheLogBehindIt(t *testing.T) {
+	for _, key := range []string{"k", "pgup", "home"} {
+		t.Run(key, func(t *testing.T) {
+			sf, _ := followedLog()
+			sf.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+			sf.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+
+			sf.Update(keyMsg(key))
+			if view := sf.View(80, 5); !strings.Contains(view, "Force cancel?") {
+				t.Fatalf("%s should leave the question open, got:\n%s", key, view)
+			}
+			sf.Update(keyMsg("n"))
+
+			if got := firstLine(sf.View(80, 5)); got != "line 15" {
+				t.Errorf("first line = %q, want %q: the log should still follow its end", got, "line 15")
+			}
+		})
 	}
 }

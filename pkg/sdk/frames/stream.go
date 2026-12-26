@@ -88,8 +88,8 @@ func WaitForLine(ch <-chan string) tea.Cmd {
 }
 
 // StreamFrame renders streaming terraform output as a scrollable log.
-// It auto-scrolls to the bottom while the command is running; manual scroll
-// disables auto-scroll until the user presses G.
+// It auto-scrolls to the bottom while the command is running; any upward movement
+// stops auto-scroll until the user moves to the end.
 //
 // A cancelled run can still send messages after the next run opened its own frame,
 // so the frame ignores those of another stream.
@@ -196,22 +196,14 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 }
 
 func (f *StreamFrame) handleScroll(msg tea.KeyMsg) {
-	switch msg.String() {
-	case "up", "k":
-		if f.scrollY > 0 {
-			f.scrollY--
-		}
+	move := ui.MoveFor(msg)
+	switch move {
+	case ui.MoveUp, ui.MovePageUp, ui.MoveStart:
 		f.autoScroll = false
-	case "down", "j":
-		f.scrollY++
-		f.autoScroll = false
-	case "G":
-		f.scrollY = len(f.lines)
+	case ui.MoveEnd:
 		f.autoScroll = true
-	case "g":
-		f.scrollY = 0
-		f.autoScroll = false
 	}
+	f.scrollY = move.Apply(f.scrollY, len(f.lines), f.panel.Page())
 }
 
 func (f *StreamFrame) View(width, height int) string {

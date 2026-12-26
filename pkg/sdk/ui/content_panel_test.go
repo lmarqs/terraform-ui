@@ -1095,3 +1095,159 @@ func TestContentPanel_ScrollBlockTo_GivenAJump_ShouldShowTheLineEvenForANewCurso
 		})
 	}
 }
+
+func TestContentPanel_Page_GivenLastFrame_ShouldCountRowsDrawnInFull(t *testing.T) {
+	ten := make([]string, 10)
+	for i := range ten {
+		ten[i] = "row"
+	}
+	render := func(params ui.RenderParams) func(*ui.ContentPanel) {
+		return func(p *ui.ContentPanel) { p.Render(params) }
+	}
+	window := func(params ui.RenderWindowParams) func(*ui.ContentPanel) {
+		return func(p *ui.ContentPanel) { p.RenderWindow(params) }
+	}
+	tests := []struct {
+		name string
+		wrap bool
+		draw func(*ui.ContentPanel)
+		want int
+	}{
+		{"nothing drawn yet", false, func(*ui.ContentPanel) {}, 0},
+		{"Render of a full window", false, render(ui.RenderParams{Rows: ten[:4], Width: 20, Height: 4, TotalItems: 10}), 4},
+		{"Render of more rows than fit", false, render(ui.RenderParams{Rows: ten, Width: 20, Height: 4, TotalItems: 10}), 4},
+		{"Render of a short list", false, render(ui.RenderParams{Rows: ten[:2], Width: 20, Height: 4, TotalItems: 2}), 2},
+		{"Render of no rows", false, render(ui.RenderParams{Width: 20, Height: 4}), 0},
+		{"Render without height", false, render(ui.RenderParams{Rows: ten, Width: 20, TotalItems: 10}), 0},
+		{"Render wrapped with the last row cut", true, render(ui.RenderParams{Rows: threeLineRows("abc"), Width: 10, Height: 7, TotalItems: 3}), 2},
+		{"RenderWindow", false, window(ui.RenderWindowParams{Rows: ten, Width: 20, Height: 6}), 6},
+		{"RenderWindow of no rows", false, window(ui.RenderWindowParams{Width: 20, Height: 6}), 0},
+		{"RenderWindow without height", false, window(ui.RenderWindowParams{Rows: ten, Width: 20}), 0},
+		{"RenderWindow wrapped with the last row cut", true, window(ui.RenderWindowParams{Rows: threeLineRows("abcd"), Width: 12, Height: 7}), 2},
+		{"RenderWindow wrapped with the first row cut", true, window(ui.RenderWindowParams{Rows: threeLineRows("abcd"), Width: 12, Height: 7, Cursor: 3}), 2},
+		{"RenderWindow wrapped inside one row", true, window(ui.RenderWindowParams{Rows: threeLineRows("abcd"), Width: 12, Height: 2}), 0},
+		{"RenderWindow wrapped of no rows", true, window(ui.RenderWindowParams{Width: 12, Height: 2}), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			panel := ui.NewContentPanel()
+			if tt.wrap {
+				panel = wrapPanel()
+			}
+			tt.draw(panel)
+			if got := panel.Page(); got != tt.want {
+				t.Errorf("Page() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContentPanel_Page_WhenNextFrameDrawsNothing_ShouldForgetTheLastOne(t *testing.T) {
+	rows := []string{"a", "b", "c"}
+	tests := []struct {
+		name string
+		draw func(*ui.ContentPanel)
+	}{
+		{"Render of no rows", func(p *ui.ContentPanel) { p.Render(ui.RenderParams{Width: 10, Height: 3}) }},
+		{"RenderWindow without height", func(p *ui.ContentPanel) { p.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: 10}) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			panel := ui.NewContentPanel()
+			panel.Render(ui.RenderParams{Rows: rows, Width: 10, Height: 3, TotalItems: 3})
+
+			tt.draw(panel)
+
+			if got := panel.Page(); got != 0 {
+				t.Errorf("Page() = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestContentPanel_MoveInBlock_GivenBlockTallerThanWindow_ShouldScrollInsideItFirst(t *testing.T) {
+	detail := []string{"head", "d0", "d1", "d2", "d3", "d4", "d5", "next"}
+	type step struct {
+		move      ui.Move
+		wantMoved bool
+		wantTop   string
+	}
+	steps := func(first, second, third, last string) []step {
+		return []step{
+			{ui.MovePageUp, false, first},
+			{ui.MoveUp, false, first},
+			{ui.MoveNone, false, first},
+			{ui.MoveDown, true, second},
+			{ui.MoveUp, true, first},
+			{ui.MovePageDown, true, third},
+			{ui.MovePageDown, true, last},
+			{ui.MovePageDown, false, last},
+			{ui.MoveDown, false, last},
+			{ui.MovePageUp, true, second},
+			{ui.MovePageUp, true, first},
+			{ui.MoveEnd, false, last},
+			{ui.MoveStart, false, first},
+		}
+	}
+	tests := []struct {
+		name      string
+		wrap      bool
+		rows      []string
+		cursorEnd int
+		steps     []step
+	}{
+		{"wrap off pages by rows", false, detail, 7, steps("head", "d0", "d2", "d3")},
+		{
+			"wrap on pages by wrapped lines", true,
+			[]string{"aaaaaaaaaabbbbbbbbbbcccccccccc", "ddddddddddeeeeeeeeeeffffffffffgggggggggg", "z"}, 2,
+			steps("aaa", "bbb", "ddd", "eee"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			panel := ui.NewContentPanel()
+			if tt.wrap {
+				panel = wrapPanel()
+			}
+			panel.SelectedStyle = func(s string, _ int) string { return s }
+			params := ui.RenderWindowParams{Rows: tt.rows, Width: 12, Height: 3, CursorEnd: tt.cursorEnd}
+			_, params.ScrollOffset = panel.RenderWindow(params)
+
+			for i, s := range tt.steps {
+				if got := panel.MoveInBlock(s.move); got != s.wantMoved {
+					t.Fatalf("step %d: MoveInBlock(%d) = %v, want %v", i, s.move, got, s.wantMoved)
+				}
+				var output string
+				output, params.ScrollOffset = panel.RenderWindow(params)
+				if !strings.HasPrefix(ansi.Strip(output), s.wantTop) {
+					t.Fatalf("step %d: window should start at %q:\n%s", i, s.wantTop, output)
+				}
+			}
+		})
+	}
+}
+
+func TestContentPanel_MoveInBlock_GivenBlockThatFits_ShouldLeaveEveryMoveToTheCaller(t *testing.T) {
+	panel := ui.NewContentPanel()
+	panel.RenderWindow(ui.RenderWindowParams{Rows: []string{"a", "b", "c", "d"}, Width: 10, Height: 2})
+
+	for move := ui.MoveNone; move <= ui.MoveEnd; move++ {
+		if panel.MoveInBlock(move) {
+			t.Errorf("MoveInBlock(%d) = true, want false: nothing in the block is hidden", move)
+		}
+	}
+}
+
+func TestContentPanel_MoveInBlock_WhenPagingBeforeAJumpIsDrawn_ShouldStayInTheBlock(t *testing.T) {
+	panel := ui.NewContentPanel()
+	params := ui.RenderWindowParams{Rows: []string{"a", "a1", "a2", "a3", "b"}, Width: 10, Height: 2, CursorEnd: 4}
+	panel.RenderWindow(params)
+	panel.MoveInBlock(ui.MoveEnd)
+
+	if panel.MoveInBlock(ui.MovePageDown) {
+		t.Error("MoveInBlock(MovePageDown) at the block's end = true, want false")
+	}
+	if output, _ := panel.RenderWindow(params); !strings.HasPrefix(output, "a2") {
+		t.Errorf("window = %q, want the block's last page", output)
+	}
+}

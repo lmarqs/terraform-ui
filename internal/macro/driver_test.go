@@ -259,6 +259,10 @@ func TestKeyToMsg_WhenValidKey_ShouldReturnCorrectType(t *testing.T) {
 		{"down", tea.KeyDown},
 		{"left", tea.KeyLeft},
 		{"right", tea.KeyRight},
+		{"pgup", tea.KeyPgUp},
+		{"pgdown", tea.KeyPgDown},
+		{"home", tea.KeyHome},
+		{"end", tea.KeyEnd},
 		{"space", tea.KeySpace},
 		{"ctrl+c", tea.KeyCtrlC},
 		{"ctrl+w", tea.KeyCtrlW},
@@ -325,3 +329,37 @@ func (m *nilCmdModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *nilCmdModel) View() string { return m.content }
+
+type commandDoneMsg struct{}
+
+type drawLogModel struct{ log *[]string }
+
+func (m drawLogModel) Init() tea.Cmd { return nil }
+
+func (m drawLogModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	*m.log = append(*m.log, "update")
+	if _, isKey := msg.(tea.KeyMsg); !isKey {
+		return m, nil
+	}
+	return m, func() tea.Msg {
+		*m.log = append(*m.log, "command")
+		return commandDoneMsg{}
+	}
+}
+
+func (m drawLogModel) View() string {
+	*m.log = append(*m.log, "view")
+	return ""
+}
+
+func TestDriver_WhenMessageSent_ShouldDrawAFrameBeforeItsCommandRuns(t *testing.T) {
+	var log []string
+	d := NewDriver(drawLogModel{log: &log}, 80, 24)
+
+	d.SendKey("j")
+
+	want := "update view command update view"
+	if got := strings.Join(log, " "); got != want {
+		t.Errorf("calls = %q, want %q", got, want)
+	}
+}

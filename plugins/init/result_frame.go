@@ -48,6 +48,10 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
 
 	case tea.KeyMsg:
+		if f.status == sdk.StatusLoading && ui.MoveFor(msg) != ui.MoveNone {
+			_, cmd := f.stream.Update(msg)
+			return f, cmd
+		}
 		if f.status == sdk.StatusError {
 			switch msg.String() {
 			case "esc", "enter":

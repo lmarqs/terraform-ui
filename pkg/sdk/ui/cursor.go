@@ -22,31 +22,22 @@ func (c *Cursor) Pos() int {
 	return c.pos
 }
 
-// MoveUp decrements the cursor position, clamping at 0.
-func (c *Cursor) MoveUp() {
-	if c.pos > 0 {
-		c.pos--
-	}
+// Move moves the cursor within the items; page is how many rows a page takes.
+func (c *Cursor) Move(m Move, page int) {
+	c.pos = m.Apply(c.pos, c.count, page)
 }
 
-// MoveDown increments the cursor position, clamping at count-1.
-func (c *Cursor) MoveDown() {
-	if c.count > 0 && c.pos < c.count-1 {
-		c.pos++
-	}
-}
+// MoveUp moves the cursor to the previous item, stopping at the first.
+func (c *Cursor) MoveUp() { c.Move(MoveUp, 1) }
 
-// MoveToStart moves the cursor to position 0.
-func (c *Cursor) MoveToStart() {
-	c.pos = 0
-}
+// MoveDown moves the cursor to the next item, stopping at the last.
+func (c *Cursor) MoveDown() { c.Move(MoveDown, 1) }
+
+// MoveToStart moves the cursor to the first item.
+func (c *Cursor) MoveToStart() { c.Move(MoveStart, 1) }
 
 // MoveToEnd moves the cursor to the last item.
-func (c *Cursor) MoveToEnd() {
-	if c.count > 0 {
-		c.pos = c.count - 1
-	}
-}
+func (c *Cursor) MoveToEnd() { c.Move(MoveEnd, 1) }
 
 // VisibleWindow calculates the visible range [start, end) for a given viewport height.
 // The cursor is kept within the visible window.

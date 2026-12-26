@@ -59,37 +59,25 @@ func (f *InspectFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
-	switch keyMsg.String() {
-	case "esc":
+	if keyMsg.String() == "esc" {
 		return nil, nil
-	case "up":
-		if f.scrollY > 0 {
-			f.scrollY--
-		}
-		return f, nil
-	case "down":
-		f.scrollY++
-		return f, nil
-	case "g":
-		f.scrollY = 0
-		return f, nil
-	case "G":
-		f.scrollY = len(f.lines)
-		return f, nil
-	default:
-		if f.panel.HandleKey(keyMsg) {
-			return f, nil
-		}
-		for _, action := range f.Actions {
-			if keyMsg.String() == action.Key {
-				if action.Handler != nil {
-					return f, action.Handler()
-				}
-				return f, nil
-			}
-		}
+	}
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+		f.scrollY = move.Apply(f.scrollY, len(f.lines), f.panel.Page())
 		return f, nil
 	}
+	if f.panel.HandleKey(keyMsg) {
+		return f, nil
+	}
+	for _, action := range f.Actions {
+		if keyMsg.String() == action.Key {
+			if action.Handler != nil {
+				return f, action.Handler()
+			}
+			return f, nil
+		}
+	}
+	return f, nil
 }
 
 func (f *InspectFrame) View(width, height int) string {

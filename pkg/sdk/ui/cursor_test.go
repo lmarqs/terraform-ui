@@ -147,3 +147,29 @@ func TestCursor_ZeroCount(t *testing.T) {
 		t.Errorf("Pos() on zero-count = %d, want 0", c.Pos())
 	}
 }
+
+func TestCursor_Move_WhenPaging_ShouldStopAtTheEnds(t *testing.T) {
+	tests := []struct {
+		name  string
+		count int
+		moves []Move
+		want  int
+	}{
+		{"a page down", 20, []Move{MovePageDown}, 8},
+		{"past the last row", 10, []Move{MovePageDown, MovePageDown}, 9},
+		{"past the first row", 10, []Move{MovePageDown, MovePageUp, MovePageUp}, 0},
+		{"no rows", 0, []Move{MovePageDown, MoveEnd}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := NewCursor()
+			c.SetCount(tt.count)
+			for _, m := range tt.moves {
+				c.Move(m, 8)
+			}
+			if c.Pos() != tt.want {
+				t.Errorf("Pos() = %d, want %d", c.Pos(), tt.want)
+			}
+		})
+	}
+}
