@@ -18,9 +18,9 @@ audience: "Users who want to check an expression's value against their state wit
 
 Evaluate terraform expressions inside the TUI. Each expression you enter runs in its own `terraform console` call, with the configured terraform binary against the current chdir, so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error, from its heading down.
 
-A result longer than the screen shows its end. `PgUp` and `PgDn` scroll the whole history, the prompt stays on screen, and the next result scrolls into view.
+A result longer than the screen shows its end. `PgUp` and `PgDn` scroll the whole history, the prompt stays on screen, and the next result scrolls into view. A tab shows as 4 spaces, and a control character as its symbol, such as `␛` for escape, so output cannot disturb the screen.
 
-Leaving Console with `Esc`, or quitting tfui, cancels a running evaluation. tfui interrupts terraform and, if it has not stopped after 10 seconds, kills it. `terraform console` holds the state lock while it evaluates, so a killed one can leave a lock behind, in a remote backend too: later commands then report the lock and its ID, and [Force Unlock](forceunlock.md) removes it. Check first that nobody else holds it.
+Leaving Console with `Esc`, or quitting tfui, cancels a running evaluation. tfui interrupts terraform and, if it has not stopped after 10 seconds, kills it. Pressing `Ctrl+C` again while tfui waits kills it at once. `terraform console` holds the state lock while it evaluates, so a killed one can leave a lock behind, in a remote backend too: later commands then report the lock and its ID, and [Force Unlock](forceunlock.md) removes it. Check first that nobody else holds it.
 
 Under `-macro`, Console records `terraform console </dev/null`, without the expression, and shows no result.
 

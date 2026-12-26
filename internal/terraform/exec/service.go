@@ -420,7 +420,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 // Console evaluates one expression with terraform console. Cancelling ctx
 // interrupts terraform, and kills it after the grace period.
 func (s *ExecService) Console(ctx context.Context, expression string) (string, error) {
-	ctx, done := s.runs.TrackKillable(ctx)
+	ctx, startKillable, done := s.runs.TrackKillable(ctx)
 	defer done()
 	if err := s.dirLock.AcquireContext(ctx, s.workingDir); err != nil {
 		return "", fmt.Errorf("terraform console: %w", err)
@@ -446,7 +446,11 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	cmd.WaitDelay = ConsoleGrace
 	setOwnProcessGroup(cmd)
 
-	if err := cmd.Run(); err != nil {
+	err := startKillable(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
+	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "console", "error", err.Error(), "duration", time.Since(start).String())
 		if detail := strings.TrimSpace(stderr.String()); detail != "" {
 			return "", fmt.Errorf("terraform console:\n%s", detail)

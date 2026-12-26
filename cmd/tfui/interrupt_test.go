@@ -56,10 +56,11 @@ type interruptHarness struct {
 	events []string
 	stderr bytes.Buffer
 
-	running      bool
-	terminalHeld atomic.Bool
-	heldChecks   chan struct{}
-	heldGate     chan struct{}
+	running       bool
+	othersRunning bool
+	terminalHeld  atomic.Bool
+	heldChecks    chan struct{}
+	heldGate      chan struct{}
 
 	shutdownBlock   chan struct{}
 	shutdownStarted chan struct{}
@@ -88,6 +89,11 @@ func (h *interruptHarness) snapshot() []string {
 func (h *interruptHarness) Interrupt() { h.record("interrupt") }
 
 func (h *interruptHarness) InterruptKillable() { h.record("interruptKillable") }
+
+func (h *interruptHarness) KillKillable() bool {
+	h.record("killKillable")
+	return h.othersRunning
+}
 
 func (h *interruptHarness) Running() bool { return h.running }
 
@@ -262,7 +268,7 @@ func TestInterruptGuard_SecondSignal_ShouldNoteShutdownThenExit(t *testing.T) {
 			if got := awaitInterrupt(t, h.exitCalls, "forced exit"); got != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", got, tt.wantCode)
 			}
-			want := []string{"interrupt", "endRun", "stderr:" + forcedExitNote, "shutdown", tt.wantExit}
+			want := []string{"interrupt", "endRun", "killKillable", "stderr:" + forcedExitNote, "shutdown", tt.wantExit}
 			if got := h.snapshot(); !reflect.DeepEqual(got, want) {
 				t.Errorf("events = %v, want %v", got, want)
 			}
@@ -297,7 +303,7 @@ func TestInterruptGuard_SignalWhileFinishWaits_ShouldForceExit(t *testing.T) {
 			}
 			want := []string{
 				"interrupt", "stderr:" + waitingNotice, "wait",
-				"stderr:" + forcedExitNote, "shutdown", tt.wantExit,
+				"killKillable", "stderr:" + forcedExitNote, "shutdown", tt.wantExit,
 			}
 			if got := h.snapshot(); !reflect.DeepEqual(got, want) {
 				t.Errorf("events = %v, want %v", got, want)
@@ -484,7 +490,7 @@ func TestInterruptGuard_ShutdownAfterForcedExit_ShouldNotRunShutdownAgain(t *tes
 
 	h.guard.shutdownOnce()
 
-	want := []string{"interrupt", "endRun", "stderr:" + forcedExitNote, "shutdown", "exit:130"}
+	want := []string{"interrupt", "endRun", "killKillable", "stderr:" + forcedExitNote, "shutdown", "exit:130"}
 	if got := h.snapshot(); !reflect.DeepEqual(got, want) {
 		t.Errorf("events = %v, want %v", got, want)
 	}
@@ -642,5 +648,33 @@ func TestStartInterruptGuard_AfterShutdown_ShouldStillCatchSIGINT(t *testing.T) 
 			t.Fatal("the guard did not catch a SIGINT sent after shutdown")
 		case <-time.After(5 * time.Millisecond):
 		}
+	}
+}
+
+func TestInterruptGuard_ForcedExit_ShouldSayWhetherTerraformStopped(t *testing.T) {
+	const leftRunning = "tfui stopped without waiting for terraform, which may still be running\n"
+	tests := []struct {
+		name            string
+		ownProcessGroup bool
+		othersRunning   bool
+		want            string
+	}{
+		{"Console alone, shared process group", false, false, forcedExitNote},
+		{"an ordinary command, shared process group", false, true, leftRunning},
+		{"an ordinary command, own process group", true, true, forcedExitNote},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newInterruptHarness(t, tt.ownProcessGroup, true, false)
+			h.othersRunning = tt.othersRunning
+			h.firstSignal(t, syscall.SIGINT)
+
+			h.signals <- syscall.SIGINT
+
+			awaitInterrupt(t, h.exitCalls, "forced exit")
+			if got := h.stderrText(); got != tt.want {
+				t.Errorf("stderr = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

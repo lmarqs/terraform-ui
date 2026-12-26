@@ -13,14 +13,16 @@ import (
 )
 
 const (
-	forcedExitMessage = "terraform was stopped without finishing\n"
-	waitingMessage    = "Waiting for terraform to stop… (Ctrl+C again to force)\n"
+	forcedExitMessage  = "terraform was stopped without finishing\n"
+	leftRunningMessage = "tfui stopped without waiting for terraform, which may still be running\n"
+	waitingMessage     = "Waiting for terraform to stop… (Ctrl+C again to force)\n"
 )
 
 // terraformRuns is what the guard needs from exec.Runs.
 type terraformRuns interface {
 	Interrupt()
 	InterruptKillable()
+	KillKillable() bool
 	Wait()
 	Running() bool
 }
@@ -95,8 +97,7 @@ func (g *interruptGuard) Watch(endRun func()) {
 					}
 					endRun()
 				case signalWhileTerraformMayRun:
-					_, _ = io.WriteString(g.stderr, forcedExitMessage)
-					g.exitBy(sig)
+					g.forceExit(sig)
 					return
 				case signalAfterTerraform:
 					g.exitBy(sig)
@@ -131,6 +132,18 @@ func (g *interruptGuard) record(sig os.Signal) signalState {
 func (g *interruptGuard) exitBy(sig os.Signal) {
 	g.shutdownOnce()
 	g.exit(interruptExitCode(sig))
+}
+
+// forceExit exits without waiting for terraform. It first kills the killable
+// calls: exiting drops their kill timers, and where terraform shares tfui's
+// process group nothing else would end them. There, other calls run on.
+func (g *interruptGuard) forceExit(sig os.Signal) {
+	message := forcedExitMessage
+	if othersRunning := g.runs.KillKillable(); othersRunning && !g.ownProcessGroup {
+		message = leftRunningMessage
+	}
+	_, _ = io.WriteString(g.stderr, message)
+	g.exitBy(sig)
 }
 
 // shutdownOnce runs plugin cleanup the first time it is called; a concurrent
@@ -203,6 +216,7 @@ type noTerraformRuns struct{}
 
 func (noTerraformRuns) Interrupt()         {}
 func (noTerraformRuns) InterruptKillable() {}
+func (noTerraformRuns) KillKillable() bool { return false }
 func (noTerraformRuns) Wait()              {}
 func (noTerraformRuns) Running() bool      { return false }
 
@@ -221,6 +235,9 @@ var notifySignals = signal.Notify
 // platforms where terraform shares tfui's process group.
 var terraformHasOwnProcessGroup = tfexec.TerraformHasOwnProcessGroup
 
+// exitProcess ends tfui on a forced exit. Tests replace it.
+var exitProcess = os.Exit
+
 // startInterruptGuard makes tfui the owner of SIGINT and SIGTERM for one run.
 // The returned shutdown runs plugin cleanup unless a signal already ran it and
 // ends the watcher; a run defers it. The signals are never given back: the
@@ -230,6 +247,6 @@ func startInterruptGuard(svc sdk.Service, stderr io.Writer, cleanup func()) (*in
 	signals := make(chan os.Signal, 2)
 	notifySignals(signals, os.Interrupt, syscall.SIGTERM)
 	guard := newInterruptGuard(terraformRunsOf(svc), signals, terraformHasOwnProcessGroup,
-		editor.HoldsTerminal, stderr, cleanup, os.Exit)
+		editor.HoldsTerminal, stderr, cleanup, exitProcess)
 	return guard, guard.stop
 }

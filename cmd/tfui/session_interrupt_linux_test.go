@@ -58,6 +58,94 @@ func waitForFile(t *testing.T, path string) string {
 	return ""
 }
 
+// consoleIgnoringInterrupts is a fake terraform that only answers console, with
+// an evaluation that only a kill ends. It writes its process ID to the file pid.
+const consoleIgnoringInterrupts = `[ "$1" = console ] || exit 1
+trap '' INT
+echo $$ > pid.tmp && mv pid.tmp pid
+exec sleep 30`
+
+// evaluateInConsole runs the TUI on a terminal, starts an evaluation in Console
+// and returns once terraform runs, with its process ID.
+func evaluateInConsole(t *testing.T, dir, binary string, stderr io.Writer) (<-chan error, int) {
+	t.Helper()
+	controller, terminal := openPTY(t)
+	screen := &lockedBuffer{}
+	go func() { _, _ = io.Copy(screen, controller) }()
+	stdout := os.Stdout
+	os.Stdout = terminal
+	t.Cleanup(func() { os.Stdout = stdout })
+	cfg := config.Config{Dir: dir}
+	cfg.Terraform.Bin = binary
+	session := &Session{cfg: cfg, effects: Effects{Stdin: terminal, Stdout: io.Discard, Stderr: stderr}}
+	done := make(chan error, 1)
+	go func() { done <- session.runApp() }()
+
+	waitFor(t, screen, "Console")
+	for _, key := range []string{"~", "1", "\r"} {
+		if _, err := controller.WriteString(key); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	pid, err := strconv.Atoi(waitForFile(t, filepath.Join(dir, "pid")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	return done, pid
+}
+
+func TestRunApp_WhenSignalledTwiceWhileConsoleIgnoresTheInterrupt_ShouldKillItBeforeExiting(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		second          os.Signal
+		ownProcessGroup bool
+		wantCode        int
+	}{
+		{"SIGINT, shared process group", syscall.SIGINT, false, 130},
+		{"SIGTERM, shared process group", syscall.SIGTERM, false, 143},
+		{"SIGINT, own process group", syscall.SIGINT, true, 130},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			registered := holdSignals(t, tc.ownProcessGroup)
+			tfexec.ConsoleGrace = time.Minute // only the forced exit can end the evaluation
+			exit := exitProcess
+			t.Cleanup(func() { exitProcess = exit })
+			exited := make(chan int, 1)
+			exitProcess = func(code int) { exited <- code }
+			dir := t.TempDir()
+			stderr := &lockedBuffer{}
+			done, pid := evaluateInConsole(t, dir, fakeTerraform(t, dir, consoleIgnoringInterrupts), stderr)
+			signals := <-registered
+
+			signals <- syscall.SIGINT
+			waitFor(t, stderr, "Waiting for terraform to stop")
+			signals <- tc.second
+
+			select {
+			case code := <-exited:
+				if code != tc.wantCode {
+					t.Errorf("exit code = %d, want %d", code, tc.wantCode)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the second signal did not end tfui")
+			}
+			select {
+			case <-done: // Console returned, so its process was reaped
+			case <-time.After(5 * time.Second):
+				t.Fatal("terraform console outlived the forced exit, holding the state lock")
+			}
+			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+				t.Errorf("terraform (pid %d) is still running or was not reaped: %v", pid, err)
+			}
+			if !strings.Contains(stderr.String(), forcedExitNote) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), forcedExitNote)
+			}
+		})
+	}
+}
+
 func TestRunApp_WhenSignalledWhileConsoleIgnoresTheInterrupt_ShouldKillItAndExitWithTheSignalsCode(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
@@ -72,35 +160,8 @@ func TestRunApp_WhenSignalledWhileConsoleIgnoresTheInterrupt_ShouldKillItAndExit
 		t.Run(tc.name, func(t *testing.T) {
 			registered := holdSignals(t, tc.ownProcessGroup)
 			dir := t.TempDir()
-			pidFile := filepath.Join(dir, "pid")
-			binary := fakeTerraform(t, dir, `[ "$1" = console ] || exit 1
-trap '' INT
-echo $$ > pid.tmp && mv pid.tmp pid
-exec sleep 30`)
-			controller, terminal := openPTY(t)
-			screen := &lockedBuffer{}
-			go func() { _, _ = io.Copy(screen, controller) }()
-			stdout := os.Stdout
-			os.Stdout = terminal
-			t.Cleanup(func() { os.Stdout = stdout })
-			cfg := config.Config{Dir: dir}
-			cfg.Terraform.Bin = binary
-			session := &Session{cfg: cfg, effects: Effects{Stdin: terminal, Stdout: io.Discard, Stderr: io.Discard}}
-			done := make(chan error, 1)
-			go func() { done <- session.runApp() }()
-
-			waitFor(t, screen, "Console")
-			for _, key := range []string{"~", "1", "\r"} {
-				if _, err := controller.WriteString(key); err != nil {
-					t.Fatal(err)
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-			pid, err := strconv.Atoi(waitForFile(t, pidFile))
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			binary := fakeTerraform(t, dir, consoleIgnoringInterrupts)
+			done, pid := evaluateInConsole(t, dir, binary, io.Discard)
 
 			(<-registered) <- tc.sig
 

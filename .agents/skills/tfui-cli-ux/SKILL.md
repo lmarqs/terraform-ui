@@ -93,9 +93,10 @@ in `docs/reference/cli-io-contract.md#risk-command-v1`.
 
 Interrupts: tfui owns SIGINT/SIGTERM (`cmd/tfui/interrupt.go`). The first signal interrupts terraform once, waits for
 it with no timeout, runs plugin `Shutdown`, writes no stdout and exits 130/143; a second signal exits at once with
-`terraform was stopped without finishing` on stderr, still running `Shutdown`. Outside Linux terraform shares tfui's
-process group and already gets the terminal's Ctrl+C, so tfui does not forward the signal. A Console evaluation is the
-exception to both rules: tfui always interrupts it, and kills it if it has not stopped 10 seconds later (ADR-0023).
+a note on stderr that says whether terraform was stopped, still running `Shutdown`. Outside Linux terraform shares
+tfui's process group and already gets the terminal's Ctrl+C, so tfui does not forward the signal, and a forced exit can
+leave terraform running. A Console evaluation is the exception: tfui always interrupts it, kills it if it has not
+stopped 10 seconds later, and kills it at once on a forced exit (ADR-0023).
 
 ## Config (`tfui.hcl`)
 
