@@ -506,6 +506,12 @@ for the next frame even when the cursor moves: `g` passes 0 and `G` passes `math
 item's last line. A caller that uses either method windows with `RenderWindow`, never `Render`. Validate and Output use it
 ([#170](https://github.com/lmarqs/terraform-ui/issues/170)).
 
+**A list draws no more rows than the pane has.** `ui.HeightBudget(total, deductions...)` takes `total`, the lines from
+the list's first row to the bottom of the pane, and the lines drawn under the list. The caller subtracts what is above
+the list, such as the filter line, from `total` itself. A list keeps three rows at the cost of what is under it, never
+more than `total`, so the cursor never reaches a row that is not drawn. The Plan and State list and detail views also
+cut their content with `ui.ClipHeight`, so a standalone run, which draws no frame, does not lose its top rows.
+
 **The plugin owns:**
 
 - domain-aware traversal: collapse state, pin filtering, fuzzy scoring
@@ -570,7 +576,7 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
 - Blank line separator between scrollable content and actions bar
 - Styled as two-tone button chips: bold white key on purple (`#bd93f9`), label on muted purple (`#644e84`), single space between buttons
 - Left-aligned (matches content indent)
-- Static per frame — content does NOT change based on cursor position
+- Static per frame — content does NOT change based on cursor position, except that Plan leaves out `e`, `t` and `T` on an output change, which is not a resource
 - Not rendered when plugin has no terraform actions (output, validate, version, etc.)
 - `!` batch appears only when pins > 0
 - Hidden while a filter is open, because the filter takes those keys as text
@@ -790,6 +796,7 @@ Activate → Form (home state)
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this.
+- A delete, move, taint or untaint question about the pins closes, changes nothing and says so when the pins change, as when a finished plan prunes one. A question about the row under the cursor stays open. So does a free text prompt, such as the palette's move destination; the confirmation after it closes instead.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`
 - `Space` always means pin — never overloaded

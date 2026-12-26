@@ -23,9 +23,15 @@ type ActionSpec struct {
 	// many addresses, accumulating partial success) or call once (import,
 	// force-unlock) — the runner does not care which.
 	Run func(ctx context.Context) ([]string, error)
-	// OnSuccess lists the events emitted when Run succeeds (e.g.
-	// PlanInvalidatedEvent, StateRefreshedEvent).
+	// OnSuccess lists the events emitted when Run succeeds, also when it fails
+	// after some addresses completed (e.g. PlanInvalidatedEvent,
+	// StateRefreshedEvent).
 	OnSuccess []tea.Msg
+	// Operands is how many addresses a Run that loops works through, and Changed
+	// what it does to each, e.g. "tainted". They word a partial failure; a Run
+	// that never returns completed addresses with an error may omit them.
+	Operands int
+	Changed  string
 
 	// The remaining fields drive the runner's default View/Hints. Plugins that
 	// render their own (forceunlock) may leave them zero.
@@ -72,6 +78,7 @@ type ActionRunner struct {
 	spec     ActionSpec
 	done     []string
 	errMsg   string
+	partial  string // PartialResult of a failed run
 	cancelFn context.CancelFunc
 }
 
@@ -101,6 +108,7 @@ func (a *ActionRunner) Start() tea.Cmd {
 	a.status = StatusLoading
 	a.done = nil
 	a.errMsg = ""
+	a.partial = ""
 
 	spec := a.spec
 	log := a.log
@@ -132,12 +140,26 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 		if m.err != nil {
 			a.status = StatusError
 			a.errMsg = m.err.Error()
+			a.partial = PartialResult(len(m.done), a.spec.Operands, a.spec.Changed)
+			if len(m.done) > 0 {
+				return true, a.successCmd()
+			}
 			return true, nil
 		}
 		a.status = StatusDone
 		return true, a.successCmd()
 	}
 	return false, nil
+}
+
+// PartialResult is the line shown above the error of a batch that stopped after
+// changing done of its operands, e.g. "1 of 2 untainted". It is empty when the
+// batch changed none.
+func PartialResult(done, operands int, changed string) string {
+	if done == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d of %d %s\n", done, operands, changed)
 }
 
 func (a *ActionRunner) successCmd() tea.Cmd {
@@ -200,7 +222,7 @@ func (a *ActionRunner) View() string {
 		return StyleSuccess.Render(a.spec.Done(a.done)) +
 			"\n" + StyleFaint.Render("Duration: "+a.timer.FormatElapsed())
 	case StatusError:
-		return StyleError.Render("✗ " + a.spec.ErrorLabel + ": " + a.errMsg)
+		return a.partial + StyleError.Render("✗ "+a.spec.ErrorLabel+": "+a.errMsg)
 	}
 	return StyleFaintItalic.Render(a.spec.Idle) // idle / pre-run placeholder
 }
@@ -234,6 +256,7 @@ func (a *ActionRunner) Reset() {
 	a.status = StatusIdle
 	a.done = nil
 	a.errMsg = ""
+	a.partial = ""
 	a.timer.Stop()
 }
 
@@ -249,7 +272,8 @@ func (a *ActionRunner) Ready() bool { return a.status == StatusDone }
 func (a *ActionRunner) Status() Status { return a.status }
 
 // Stderr reports the action outcome for headless callers on the status
-// channel: the spec's Done message on success, the failure message on error.
+// channel: the spec's Done message on success, the failure message on error,
+// after the count of a partial failure.
 // Promoted to satisfy sdk.StderrEmitter.
 func (a *ActionRunner) Stderr() []byte {
 	switch a.status {
@@ -259,7 +283,7 @@ func (a *ActionRunner) Stderr() []byte {
 		}
 		return []byte(a.spec.Done(a.done) + "\n")
 	case StatusError:
-		return []byte(a.errMsg + "\n")
+		return []byte(a.partial + a.errMsg + "\n")
 	default:
 		return nil
 	}

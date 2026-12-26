@@ -63,11 +63,11 @@ var homeHints = []sdk.KeyHint{
 // renderStatusBar renders the bottom rows: the input prompt under any command
 // error, a command error, the active plugin's hints, or idleHints when no plugin
 // is active (nothing when idleHints is nil). A prompt takes as many rows as it
-// needs, up to height; anything else takes one row, except a wrapped error.
-func (a App) renderStatusBar(idleHints []sdk.KeyHint, height int) string {
+// needs, up to sdk.Screen.PromptRows; anything else takes one row, except a wrapped error.
+func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 	switch {
 	case a.input.isOpen():
-		return a.renderPrompt(height)
+		return a.renderPrompt()
 	case a.commandError != "":
 		return a.renderCommandError()
 	case a.activePlugin != nil:
@@ -92,7 +92,7 @@ func (a App) renderCommandError() string {
 
 // renderPrompt keeps the prompt drawn under a command error, since it still
 // takes the keys.
-func (a App) renderPrompt(height int) string {
+func (a App) renderPrompt() string {
 	style := lipgloss.NewStyle().
 		Background(sdk.ColorBg).
 		Foreground(sdk.ColorText).
@@ -104,7 +104,7 @@ func (a App) renderPrompt(height int) string {
 	if a.commandError != "" {
 		rows = strings.Split(a.renderCommandError(), "\n")
 	}
-	fitted := sdkui.FitRows(promptRows, height-len(rows))
+	fitted := sdkui.FitRows(promptRows, a.holder.screen.PromptRows()-len(rows))
 	if len(fitted) < len(promptRows) {
 		// FitRows adds its "…" row unstyled.
 		elision := len(fitted) - 2
@@ -155,8 +155,9 @@ func (a App) View() string {
 		commandBarHeight = 3
 	}
 	rowsBelowHeader := a.height - headerHeight - commandBarHeight - borderChrome
-	statusBar := a.renderStatusBar(homeHints, rowsBelowHeader-1)
+	statusBar := a.renderStatusBar(homeHints)
 	contentHeight := rowsBelowHeader - lipgloss.Height(statusBar)
+	promptTakesFrame := a.input.isOpen() && contentHeight < 1
 	if a.clipsContent(statusBar) {
 		// lipgloss treats MaxHeight(0) as no limit.
 		contentHeight = max(contentHeight, 1)
@@ -198,7 +199,11 @@ func (a App) View() string {
 	if a.commandMode {
 		parts = append(parts, a.commandBar.Render(a.commandInput, a.commandMatches(), a.width))
 	}
-	parts = append(parts, bordered)
+	if !promptTakesFrame {
+		parts = append(parts, bordered)
+	} else if gap := rowsBelowHeader + borderChrome - lipgloss.Height(statusBar); gap > 0 {
+		parts = append(parts, strings.Repeat("\n", gap-1))
+	}
 	parts = append(parts, statusBar)
 	return strings.Join(parts, "\n")
 }
@@ -207,7 +212,7 @@ func (a App) viewStandalone() string {
 	headerHeight := 1
 	padding := 2 // blank row after header + blank row before footer
 	rowsForContentAndFooter := a.height - headerHeight - padding
-	statusBar := a.renderStatusBar(nil, rowsForContentAndFooter-1)
+	statusBar := a.renderStatusBar(nil)
 	contentHeight := rowsForContentAndFooter - lipgloss.Height(statusBar)
 	if a.clipsContent(statusBar) {
 		contentHeight = max(contentHeight, 1)

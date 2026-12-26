@@ -420,6 +420,23 @@ func (t *Tree) CursorItem() Item {
 
 func (t *Tree) Nodes() []*Node { return t.flattened }
 
+// ShowsAll reports whether every address has a row of its own: not one that the
+// items lack, nor one inside a collapsed branch.
+func (t *Tree) ShowsAll(addresses []string) bool {
+	rows := make(map[string]bool, len(t.flattened))
+	for _, n := range t.flattened {
+		if n.Kind == KindLeaf {
+			rows[n.Address()] = true
+		}
+	}
+	for _, address := range addresses {
+		if !rows[address] {
+			return false
+		}
+	}
+	return true
+}
+
 // SplitTerraform splits a terraform address into hierarchical segments.
 // "module.vpc.module.subnets.aws_subnet.private[0]" ->
 //

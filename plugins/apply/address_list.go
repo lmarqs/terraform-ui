@@ -1,4 +1,4 @@
-package sdk
+package apply
 
 import (
 	"fmt"
@@ -7,9 +7,9 @@ import (
 
 const addressListLimit = 10
 
-// AddressList renders addresses for a prompt: one per line, indented. Past ten it
+// addressList renders addresses one per line, indented. Past ten it
 // counts the rest instead of listing them.
-func AddressList(addresses []string) string {
+func addressList(addresses []string) string {
 	listed := addresses[:min(len(addresses), addressListLimit)]
 	list := "  " + strings.Join(listed, "\n  ")
 	if rest := len(addresses) - len(listed); rest > 0 {

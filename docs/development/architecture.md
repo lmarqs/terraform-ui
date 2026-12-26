@@ -146,6 +146,7 @@ Plugins are:
 | `Context` | `func() *Context` returning the current snapshot |
 | `Pin` | Toggles a group of pin addresses; triggers a Context replacement |
 | `ClearPins` | Removes every pin |
+| `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
 | `RequestPlan` | Asks the host to plan the active Context with Plan's default targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
 
@@ -189,9 +190,10 @@ App drops one whose Context was replaced since, so a late completion cannot rest
 left. Request IDs grow with every host request, so the ID also orders the plan
 against invalidations and other plans: the App drops a completion issued before the last `PlanInvalidatedEvent` or
 Context change, or older than the last completion it dispatched. Before dispatching a current one, the App unpins the
-addresses the plan no longer changes; that pin change lands first, so plugins that reset on it keep the plan, and it
-is the plan's own, so the App still treats the plan as current. Plan's `ApplyRequestMsg` carries the same ID, and the
-App starts Apply only while that plan is current.
+addresses the plan no longer changes (a pin on a resource without its instance key counts as changed while one of its
+instances changes); that pin change lands first, so plugins that reset on it keep the plan, and it is the plan's own,
+so the App still treats the plan as current. Plan's `ApplyRequestMsg` carries the same ID, and the App starts Apply
+only while that plan is current.
 
 ### Risk assessment
 
@@ -268,6 +270,8 @@ in state and plan (`TaintRequestMsg`, `UntaintRequestMsg`, `ImportRequestMsg`) o
 | Taint, Untaint | `PlanInvalidatedEvent` |
 | Import | `StateRefreshedEvent`, `PlanInvalidatedEvent` |
 | ForceUnlock | `LockClearedEvent`, `PlanInvalidatedEvent` |
+
+State deletes and moves resources itself, outside action mode, and emits `PlanInvalidatedEvent` too.
 
 ### Overlays, Input and Frames
 
@@ -363,6 +367,7 @@ ContextSwitchRequestMsg{Chdir, Workspace}     (emitted by the chdir and workspac
         → VarFiles, Vars, Parallelism, Lock, LockTimeout
       ExtraArgs from the CLI -- passthrough
       Pins empty: a switch ends the targeting selection
+  → the startup member pick adds the root -target pins; no later switch does
   → replaceContext(next, reason)              → ContextChangedEvent{Prev, Next, Reason}
 ```
 

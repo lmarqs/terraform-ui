@@ -31,6 +31,14 @@ func NewActionFrame(title string, actions []Action) *ActionFrame {
 	}
 }
 
+// CloseActions pops an action palette off the top of stack. A palette keeps the
+// targets it opened with, so it must not outlive a change to them.
+func CloseActions(stack *sdk.Stack) {
+	if _, ok := stack.Peek().(*ActionFrame); ok {
+		stack.Pop()
+	}
+}
+
 func (f *ActionFrame) ID() string { return "actions" }
 
 func (f *ActionFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {

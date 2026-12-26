@@ -24,7 +24,7 @@ Marks resources for recreation on the next apply, like `terraform taint`. When i
 
 ## Interactive (TUI)
 
-Taint has no key on Home. Press `t` in State or Plan to taint the resource under the cursor, or press `!` → `t` to taint every pinned resource.
+Taint has no key on Home. Press `t` in State or Plan to taint the resource under the cursor, or press `!` → `t` to taint every pinned resource; a pin without its instance key covers each listed instance.
 
 ### Keybindings
 
@@ -42,8 +42,8 @@ Taint has no key on Home. Press `t` in State or Plan to taint the resource under
 Idle → Confirming → Loading → Done/Error
 ```
 
-1. tfui asks "Taint \<address\>? (will recreate on next apply)". A batch confirmation lists the addresses, at most 10, then `… and N more`.
-2. On `y`, it runs `terraform taint` for each address in turn.
+1. tfui asks "Taint \<address\>? (will recreate on next apply)", or "Taint 30 resources? (will recreate on next apply)" for a batch. Standalone `tfui taint` names every address in full. A batch from State or Plan names every address when the whole question fits the terminal. A larger batch names as many as fit and counts the rest, as in "and 12 more, marked as pinned in the list"; a filter or a collapsed module must not hide those rows, but you may have to scroll to them. Pins that match nothing in the list are named first; when they do not all fit in full, or the terminal is too small for the question, it changes nothing and says so. So does a batch whose question would count or cut a resource in a terminal of fewer than 9 rows, too short to show the list. If you resize the terminal while a batch question is open, the question adapts; when it no longer fits, it closes and changes nothing. A batch question also closes, changes nothing and says so when the pins change, as when a finished plan prunes one; a question about the row under the cursor stays open.
+2. On `y`, it runs `terraform taint` for each address in turn and stops at the first error. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 tainted", and the plan is marked stale.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 
 ## Command Line (CLI)

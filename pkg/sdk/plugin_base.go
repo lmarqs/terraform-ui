@@ -3,6 +3,7 @@ package sdk
 import (
 	"io"
 	"log/slog"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -39,6 +40,8 @@ type PluginBase struct {
 	Log *slog.Logger
 	// GetCtx returns the live immutable Context snapshot. Set by InitBase.
 	GetCtx func() *Context
+	// Screen returns the current size of the terminal. Set by InitBase.
+	Screen func() Screen
 	// PinFn toggles a group of resource addresses. Set by InitBase.
 	PinFn func(...string) tea.Cmd
 	// ClearPinsFn removes every pin. Set by InitBase.
@@ -52,6 +55,7 @@ func NewPluginBase(id, name, description string) PluginBase {
 		id:          id,
 		name:        name,
 		description: description,
+		Screen:      func() Screen { return DefaultScreen },
 		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }
@@ -71,6 +75,9 @@ func (b *PluginBase) InitBase(deps *PluginDeps) {
 	b.Svc = deps.Service
 	if deps.Logger != nil {
 		b.Log = deps.Logger
+	}
+	if deps.Screen != nil {
+		b.Screen = deps.Screen
 	}
 	b.GetCtx = deps.Context
 	b.PinFn = deps.Pin
@@ -132,6 +139,12 @@ func (b *PluginBase) PinnedAddresses() []string {
 	return []string(b.GetCtx().Pins)
 }
 
+// ResolvePins returns the listed addresses that the active Context's pins
+// select, and the pins that select none of them (see Pins.Resolve).
+func (b *PluginBase) ResolvePins(listed []string) (selected []string, unlisted Pins) {
+	return b.GetCtx().Pins.Resolve(listed)
+}
+
 // PinnedCount satisfies sdk.Pinnable. Returns 0 when GetCtx is unset
 // (e.g., before Init).
 func (b *PluginBase) PinnedCount() int {
@@ -149,7 +162,7 @@ func (b *PluginBase) HasPins() bool {
 	return b.GetCtx().Pins.HasAny()
 }
 
-// IsPinned reports whether the supplied address is currently pinned.
+// IsPinned reports whether a pin selects the supplied address.
 func (b *PluginBase) IsPinned(address string) bool {
 	if b.GetCtx == nil {
 		return false
@@ -167,4 +180,24 @@ func (b *PluginBase) PinnedLookup() func(address string) bool {
 		return nil
 	}
 	return b.GetCtx().Pins.Lookup()
+}
+
+// FollowPins returns request as one that closes when the pins change. targets are
+// the addresses it acts on, which the pins have to keep selecting: a request
+// travels as a message, so a pin can go before this call takes its copy of them.
+func (b *PluginBase) FollowPins(request InputRequest, targets []string) InputRequest {
+	pins := slices.Clone(b.PinnedAddresses())
+	prompt, reword := request.Prompt, request.Reword
+	request.Reword = func() (string, string) {
+		selected := b.PinnedLookup()
+		unselected := func(target string) bool { return !selected(target) }
+		if !slices.Equal(b.PinnedAddresses(), pins) || slices.ContainsFunc(targets, unselected) {
+			return prompt, "the pinned resources are different now"
+		}
+		if reword == nil {
+			return prompt, ""
+		}
+		return reword()
+	}
+	return request
 }

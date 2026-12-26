@@ -597,3 +597,19 @@ func TestTruncate_GivenString_ShouldRespectMaxLength(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyze_GivenForgetMoveAndImport_ShouldCountAsWithoutThem(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+
+	p.Analyze(&sdk.PlanSummary{Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionForget},
+		{Resource: sdk.Resource{Address: "b"}, Action: sdk.ActionUpdate, IsPhantom: true},
+		{Resource: sdk.Resource{Address: "c"}, Action: sdk.ActionMove},
+		{Resource: sdk.Resource{Address: "d"}, Action: sdk.ActionUpdate},
+		{Resource: sdk.Resource{Address: "e"}, Action: sdk.ActionImport},
+	}})
+
+	if p.TotalCount() != 2 || p.RealCount() != 1 || p.PhantomCount() != 1 {
+		t.Errorf("total, real, phantom = %d, %d, %d; want 2, 1, 1", p.TotalCount(), p.RealCount(), p.PhantomCount())
+	}
+}

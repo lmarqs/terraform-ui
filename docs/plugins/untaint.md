@@ -24,7 +24,7 @@ Removes the taint mark from resources so the next apply no longer recreates them
 
 ## Interactive (TUI)
 
-Untaint has no key on Home. Press `T` in State or Plan to untaint the resource under the cursor, or press `!` → `T` to untaint every pinned resource.
+Untaint has no key on Home. Press `T` in State or Plan to untaint the resource under the cursor, or press `!` → `T` to untaint every pinned resource; a pin without its instance key covers each listed instance.
 
 ### Keybindings
 
@@ -42,8 +42,8 @@ Untaint has no key on Home. Press `T` in State or Plan to untaint the resource u
 Idle → Confirming → Loading → Done/Error
 ```
 
-1. tfui asks "Untaint \<address\>?". A batch confirmation lists the addresses, at most 10, then `… and N more`.
-2. On `y`, it runs `terraform untaint` for each address in turn.
+1. tfui asks "Untaint \<address\>?", or "Untaint 30 resources?" for a batch. Standalone `tfui untaint` names every address in full. A batch from State or Plan names every address when the whole question fits the terminal. A larger batch names as many as fit and counts the rest, as in "and 12 more, marked as pinned in the list"; a filter or a collapsed module must not hide those rows, but you may have to scroll to them. Pins that match nothing in the list are named first; when they do not all fit in full, or the terminal is too small for the question, it changes nothing and says so. So does a batch whose question would count or cut a resource in a terminal of fewer than 9 rows, too short to show the list. If you resize the terminal while a batch question is open, the question adapts; when it no longer fits, it closes and changes nothing. A batch question also closes, changes nothing and says so when the pins change, as when a finished plan prunes one; a question about the row under the cursor stays open.
+2. On `y`, it runs `terraform untaint` for each address in turn and stops at the first error. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 untainted", and the plan is marked stale.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 
 ## Command Line (CLI)

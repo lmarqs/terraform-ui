@@ -395,7 +395,7 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 	}
 	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
 		lines = append(lines, "Destroys or replaces:")
-		lines = append(lines, strings.Split(sdk.AddressList(destroyed), "\n")...)
+		lines = append(lines, strings.Split(addressList(destroyed), "\n")...)
 	}
 	lines = append(lines, "", prompt)
 

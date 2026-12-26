@@ -1,4 +1,4 @@
-package sdk
+package apply
 
 import (
 	"fmt"
@@ -30,8 +30,8 @@ func TestAddressList_GivenMoreThanTen_ShouldCountTheRest(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(fmt.Sprint(tt.count), func(t *testing.T) {
-			if got := AddressList(numberedAddresses(tt.count)); got != tt.want {
-				t.Errorf("AddressList(%d addresses) = %q, want %q", tt.count, got, tt.want)
+			if got := addressList(numberedAddresses(tt.count)); got != tt.want {
+				t.Errorf("addressList(%d addresses) = %q, want %q", tt.count, got, tt.want)
 			}
 		})
 	}

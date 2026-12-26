@@ -11,26 +11,27 @@ import (
 // verb is what differs between taint and untaint.
 type verb struct {
 	id, name, description string
-	promptSuffix          string
+	action                sdk.BatchAction
 	running, done, failed string
 	call                  func(sdk.Service, context.Context, string) error
 }
 
 var taint = verb{
-	id:           "taint",
-	name:         "Taint",
-	description:  "Mark resources for recreation on next apply",
-	promptSuffix: " (will recreate on next apply)",
-	running:      "Tainting",
-	done:         "Tainted",
-	failed:       "Taint failed",
-	call:         sdk.Service.Taint,
+	id:          "taint",
+	name:        "Taint",
+	description: "Mark resources for recreation on next apply",
+	action:      sdk.BatchTaint,
+	running:     "Tainting",
+	done:        "Tainted",
+	failed:      "Taint failed",
+	call:        sdk.Service.Taint,
 }
 
 var untaint = verb{
 	id:          "untaint",
 	name:        "Untaint",
 	description: "Remove taint mark from resources",
+	action:      sdk.BatchUntaint,
 	running:     "Untainting",
 	done:        "Untainted",
 	failed:      "Untaint failed",
@@ -92,20 +93,28 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	prompt := fmt.Sprintf("%s %s?%s", p.verb.name, p.addresses[0], p.verb.promptSuffix)
-	if len(p.addresses) > 1 {
-		prompt = fmt.Sprintf("%s %d resources?%s\n%s", p.verb.name, len(p.addresses), p.verb.promptSuffix, sdk.AddressList(p.addresses))
+	addresses, marked := p.addresses, p.input.MarkedPinned
+	wording := func() (prompt string, ok bool) {
+		subject, names, ok := p.Screen().ConfirmOperands(p.verb.action, addresses, marked, "")
+		prompt = p.verb.action.Question(subject)
+		if names != "" {
+			prompt += "\n" + names
+		}
+		return prompt, ok
 	}
 	asked := p.question
-	onYes := func() tea.Cmd {
+	request := sdk.InputConfirmFitting(wording, func() tea.Cmd {
 		if asked != p.question {
 			return nil
 		}
 		return p.Start()
+	})
+	if p.input.Batch {
+		request = p.FollowPins(request, addresses)
+	} else {
+		request.Reword = nil
 	}
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{Request: sdk.InputConfirm(prompt, onYes)}
-	}
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
 func (p *Plugin) spec() sdk.ActionSpec {
@@ -125,6 +134,8 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			return done, nil
 		},
 		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
+		Operands:   len(addrs),
+		Changed:    v.action.Changed,
 		Idle:       "Waiting for confirmation...",
 		Running:    func() string { return v.running + " " + label(addrs) },
 		Done:       v.doneLabel,
@@ -160,7 +171,8 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }
 
 // HandleContextChanged resets the runner and clears targets on a chdir or
-// workspace switch. A pin change leaves the open question standing.
+// workspace switch. The App closes a batch question that the pins no longer match
+// (see FollowPins).
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return p.ReactToContext(ev, nil, func() {
 		p.question++

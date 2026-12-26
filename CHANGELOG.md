@@ -1,3 +1,75 @@
+# [1.38.0](https://github.com/lmarqs/terraform-ui/compare/v1.37.2...v1.38.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** exit 2 from tfui plan for forget, move, import and output changes ([cc7a9c1](https://github.com/lmarqs/terraform-ui/commit/cc7a9c19f9576b3e9ffbdf6adaadb9d1e1cebab1))
+* **plan:** keep an import ID on one row ([eab484b](https://github.com/lmarqs/terraform-ui/commit/eab484bffe0b20c48da49a21ccd7da49f2e7eaad))
+* **plan:** keep the risk badge on rows with a note, and resource actions off outputs ([cdc2d2f](https://github.com/lmarqs/terraform-ui/commit/cdc2d2f1e5cb4e9c17d75256b4d4a2a46c95754d))
+* **plan:** keep the summary, the action bar and the outputs on screen ([6ef995e](https://github.com/lmarqs/terraform-ui/commit/6ef995edcda787e15e353184759be950750599d7))
+* **plan:** show forget, move, import and output changes before apply ([1c72e4b](https://github.com/lmarqs/terraform-ui/commit/1c72e4b9e3cc10ac9ebed63fd380557df5f06b32))
+* **plan:** use markers the filter accepts for move and import ([4e2bdfd](https://github.com/lmarqs/terraform-ui/commit/4e2bdfd79c67b0882954dae2bf0c3fa4b53fc390))
+
+
+### Features
+
+* **plan:** read forget, move, import and output changes from the plan ([143bdb9](https://github.com/lmarqs/terraform-ui/commit/143bdb9d5c546f6c716a56d616a3df0e2365d671))
+
+## [1.37.2](https://github.com/lmarqs/terraform-ui/compare/v1.37.1...v1.37.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **state:** copy the pins of a palette move while the App handles the key ([325ba80](https://github.com/lmarqs/terraform-ui/commit/325ba8033f29c3dd714e5837c76fd493ca8ca84c))
+* **state:** mark the plan stale after a successful move ([10d2b99](https://github.com/lmarqs/terraform-ui/commit/10d2b99512d237b2cf8d133d08cd8beeb22d64f5))
+* **ui:** close a question about the pins when the pins change ([f276255](https://github.com/lmarqs/terraform-ui/commit/f27625588fd20c75862c11004387938c17f92cfe))
+
+## [1.37.1](https://github.com/lmarqs/terraform-ui/compare/v1.37.0...v1.37.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **plan:** close the batch palette when the pins change ([3f48135](https://github.com/lmarqs/terraform-ui/commit/3f48135dad9f4cd6752b69b79234027e80c025e2))
+* **plan:** keep reading the terraform log after the plan result ([d74c20f](https://github.com/lmarqs/terraform-ui/commit/d74c20fad8169ad0aba907dd182b9c120f44bcf8))
+* **sdk:** measure each batch question with its own wording ([6cade45](https://github.com/lmarqs/terraform-ui/commit/6cade45b300df82a863316e23b395d4884761384))
+* **ui:** scroll lists by the rows a short pane shows ([a90b01b](https://github.com/lmarqs/terraform-ui/commit/a90b01b60b623321eac7896fdc4f7f0b34493a60))
+
+# [1.37.0](https://github.com/lmarqs/terraform-ui/compare/v1.36.4...v1.37.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** quote the plan command that a rejected -target suggests ([4468b8e](https://github.com/lmarqs/terraform-ui/commit/4468b8e86718adf860cb64613fc98477c42a553b))
+* fit a batch confirmation to the real terminal size ([5fbb303](https://github.com/lmarqs/terraform-ui/commit/5fbb3037ab30395ac2245643354da549cab3e96e))
+* name every resource of a batch that fits the screen ([238dfd1](https://github.com/lmarqs/terraform-ui/commit/238dfd1e80836081101fe22e0ebc63b1eca57438))
+* offer no batch while the list is off the screen ([a3870aa](https://github.com/lmarqs/terraform-ui/commit/a3870aafc518b15bb0313ca261ea34e707aa0b4a))
+* **plan:** label a plan as targeted only when its targets made it ([19bcd2e](https://github.com/lmarqs/terraform-ui/commit/19bcd2ed3604a1c69b951fca8b297dba45e3e3b9))
+* **sdk:** report a batch that failed midway and mark its plan stale ([043ab23](https://github.com/lmarqs/terraform-ui/commit/043ab23c8f4f92d11a9cc32b3a83e9bd0fd8bd28))
+* **state:** act on exactly the instances a pin without its key selects ([8909048](https://github.com/lmarqs/terraform-ui/commit/89090484d2aae01b9288ebe11392d01027983d58))
+* **state:** keep batch confirmations on an 80x24 screen ([66b55a2](https://github.com/lmarqs/terraform-ui/commit/66b55a20cb53f5b5974d6791f587c525e18cfb4b))
+* **state:** mark the plan stale after a delete ([0ed6fdc](https://github.com/lmarqs/terraform-ui/commit/0ed6fdccd3946bbbac02557b1e0a89f86d29f170))
+* **state:** refuse a batch when the prompt would cut an unlisted pin ([a30ce08](https://github.com/lmarqs/terraform-ui/commit/a30ce0856c378bdb870d8b0a36a94e29d1f580ce))
+* **state:** show every operand of a batch before asking to confirm it ([2736cd6](https://github.com/lmarqs/terraform-ui/commit/2736cd6cfb13fb3a5f30b6021a531defaaa65097))
+* **taint:** name every address of a standalone taint or untaint ([99bde4a](https://github.com/lmarqs/terraform-ui/commit/99bde4a3aceb2d9c5f4cfb88efe69bf82daf6ad2))
+* **ui:** keep a resource pin while a plan changes its instances ([d3848f2](https://github.com/lmarqs/terraform-ui/commit/d3848f223d22d069c59dba86a1fa2252eb76c21c))
+
+
+### Features
+
+* **cli:** start the TUI with root -target addresses pinned ([71e3d28](https://github.com/lmarqs/terraform-ui/commit/71e3d2898750beec3aece0b99c0e21dfdfd0fbce))
+
+
+### Performance Improvements
+
+* **ui:** look pins up in one set when a plan prunes them ([7183b16](https://github.com/lmarqs/terraform-ui/commit/7183b16603bed61a7a49da951b971d14643e1c43))
+
+## [1.36.4](https://github.com/lmarqs/terraform-ui/compare/v1.36.3...v1.36.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **macro:** keep recordings and screenshots readable by the user alone ([5a884a1](https://github.com/lmarqs/terraform-ui/commit/5a884a10dd9710b982aefb0b86042430e504b61b))
+
 ## [1.36.3](https://github.com/lmarqs/terraform-ui/compare/v1.36.2...v1.36.3) (2026-12-26)
 
 

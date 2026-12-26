@@ -62,9 +62,39 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 
 ### Targeted plans
 
-A plan that ran with targets (pins, `-target` or the configured `targets`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; only a plan of the whole configuration says the infrastructure is up to date.
+A plan that ran with targets (pins, `-target` or the configured `targets`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
+
+A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]` or the targeted message, even when it was itself made with `-target`: tfui does not read the scope of a loaded plan.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
+
+A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. When their confirmation cannot name every resource in the current terminal and a filter or a collapsed module hides one, the first `t` or `T` drops the filter, expands the tree and asks nothing; repeat it to get the confirmation. When the pins that match no change in the list do not all fit in the confirmation in full, `t` and `T` change nothing and say so, with the first names, or in a terminal under 9 rows only that it is too small. After a failed or cancelled plan the list is not on the screen, so `t` and `T` ask only when the confirmation names every resource in full, and otherwise change nothing and say so. In a terminal too small for the question they change nothing either, nor do they when the question would count or cut a resource and the terminal has fewer than 9 rows, too few to show the list. A resize that leaves no room for an open question closes it. A taint or untaint question from the `!` palette also closes, changes nothing and says so when the pins change, as when a finished plan prunes one; a question about the row under the cursor stays open. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
+
+The `!` palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. Open it again to act on the pins that are left.
+
+### Forgets, moves, imports and outputs
+
+`a` and `A` apply the whole saved plan, so the list also shows what it does besides creating, updating, deleting and replacing resources:
+
+| Marker | Change | The row says |
+|--------|--------|--------------|
+| `.` | Forget: the object stays and is not destroyed | `(will no longer be managed by Terraform)` |
+| `~.` | Move to another address | `(moved from <address>)` |
+| `+.` | Import into the state | `(imported from <id>)` |
+
+The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts it first; the details have the whole address or ID. A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
+
+The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on an output, the actions bar leaves out `edit`, `taint` and `untaint`.
+
+In a short terminal the list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
+
+A pin becomes a `-target` of the next plan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
+
+| Row | `-target` | `taint` and `untaint` |
+|-----|-----------|-----------------------|
+| Forget | Accepted | Accepted; a tainted resource is still only forgotten |
+| Move | The new address alone fails, and Terraform's error names the old address to add as a target | Fail with "No such resource instance": the state still has the old address |
+| Import | Accepted | Fail with "No such resource instance" |
 
 ### Filter by action
 
@@ -76,6 +106,9 @@ When the whole filter text is one of these symbols, the list keeps only the chan
 | `~` | updates |
 | `-` | deletes |
 | `-/+` | replacements, both delete-then-create and create-then-delete |
+| `.` | forgets |
+| `~.` | moves |
+| `+.` | imports |
 
 Any other text is a fuzzy match on the resource address, so `+aws` or `-/` search addresses. The action filter combines with `Ctrl+p` (pinned only) and with tree view.
 
@@ -128,7 +161,7 @@ Replacements count under "change". The `Risk:` line shows the highest risk among
 
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, and moves and imports with no other change count, although the tree view on stdout does not list them.
 
 ## Equivalence
 

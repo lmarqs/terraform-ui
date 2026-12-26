@@ -29,6 +29,9 @@ type PluginDeps struct {
 	// non-nil after the first ContextChangedEvent; before that, returns a
 	// minimal bootstrap snapshot derived from Service.
 	Context func() *Context
+	// Screen returns the current size of the terminal, for a prompt that has to fit
+	// it. View gets the size of the plugin's own area as arguments.
+	Screen func() Screen
 	// RequestAssessment asks the host to assess summary against the policy the
 	// active Context selects; a nil summary makes the host run the plan first.
 	// It returns the request's ID at once; the result arrives as a

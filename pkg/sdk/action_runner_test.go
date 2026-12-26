@@ -651,3 +651,39 @@ func TestActionRunner_ExitCode_ShouldReflectFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAndEmitSuccessEvents(t *testing.T) {
+	refusal := errors.New("web[1]: refused")
+	spec := taintLikeSpec(func(context.Context) ([]string, error) { return []string{"web[0]"}, refusal })
+	spec.Operands, spec.Changed = 2, "tainted"
+	a := newRunner(spec)
+	a.Start()
+
+	_, cmd := a.Update(actionResultMsg{done: []string{"web[0]"}, err: refusal})
+
+	if cmd == nil {
+		t.Fatal("a partial failure emitted no event")
+	}
+	if _, ok := cmd().(PlanInvalidatedEvent); !ok {
+		t.Error("a partial failure should emit the spec's success events")
+	}
+	if a.Status() != StatusError || a.ExitCode() != 1 {
+		t.Errorf("status = %v, exit code = %d, want an error", a.Status(), a.ExitCode())
+	}
+	if view := a.View(); !strings.HasPrefix(view, "1 of 2 tainted\n") || !strings.Contains(view, "Taint failed: web[1]: refused") {
+		t.Errorf("View() = %q, want the count above the unchanged error", view)
+	}
+	if got, want := string(a.Stderr()), "1 of 2 tainted\nweb[1]: refused\n"; got != want {
+		t.Errorf("Stderr() = %q, want %q", got, want)
+	}
+
+	a.Start()
+	_, cmd = a.Update(actionResultMsg{err: refusal})
+
+	if cmd != nil {
+		t.Error("a retry that changed nothing emitted an event")
+	}
+	if got, want := string(a.Stderr()), "web[1]: refused\n"; got != want {
+		t.Errorf("Stderr() after the retry = %q, want %q", got, want)
+	}
+}

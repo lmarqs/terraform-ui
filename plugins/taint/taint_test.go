@@ -266,12 +266,12 @@ func TestPlugin_Confirm(t *testing.T) {
 			}
 		})
 
-		t.Run("more than ten addresses are counted past the tenth", func(t *testing.T) {
+		t.Run("without a list to point to, every one of twelve addresses is named", func(t *testing.T) {
 			addrs := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
 			p, _ := v.newTestPlugin(&sdktest.MockService{})
 			req := p.Activate(Input{Addrs: addrs})().(sdk.RequestInputMsg)
 			want := strings.Replace(v.manyPrompt, "3 resources", "12 resources", 1)
-			want = strings.Replace(want, "  c (y/n)", "  c\n  d\n  e\n  f\n  g\n  h\n  i\n  j\n  … and 2 more (y/n)", 1)
+			want = strings.Replace(want, "  c (y/n)", "  c\n  d\n  e\n  f\n  g\n  h\n  i\n  j\n  k\n  l (y/n)", 1)
 			if req.Request.Prompt != want {
 				t.Errorf("prompt = %q, want %q", req.Request.Prompt, want)
 			}
@@ -534,6 +534,20 @@ func TestPlugin_Confirm_GivenAPinsOnlyChange_ShouldStillRunTheQuestion(t *testin
 					t.Errorf("Stderr() = %q, want %q", got, want)
 				}
 			})
+		}
+	})
+}
+
+func TestPlugin_GivenABatchQuestion_WhenThePinsChange_ShouldCloseIt(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p, h := v.newTestPlugin(&sdktest.MockService{})
+		h.Ctx.Pins = sdk.Pins{"a", "b"}
+		req := p.Activate(Input{Addrs: []string{"a", "b"}, Batch: true})().(sdk.RequestInputMsg).Request
+
+		h.Ctx = h.Ctx.WithPins(sdk.Pins{"a"})
+
+		if _, closed := req.Reword(); closed != "the pinned resources are different now" {
+			t.Errorf("closed = %q, want the changed pins", closed)
 		}
 	})
 }

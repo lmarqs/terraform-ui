@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -2715,5 +2716,139 @@ func TestUpdate_WhenJOrKInFilter_ShouldTypeIntoFilter(t *testing.T) {
 	}
 	if p.Selected() != 0 {
 		t.Errorf("selected = %d, want 0", p.Selected())
+	}
+}
+
+func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *testing.T) {
+	for subcommand, changed := range map[string]string{"rm": "removed", "taint": "tainted", "untaint": "untainted"} {
+		t.Run(subcommand, func(t *testing.T) {
+			refuse := func(_ context.Context, address string) error {
+				if address == "b" {
+					return errors.New("refused")
+				}
+				return nil
+			}
+			svc := &sdktest.MockService{StateRmFn: refuse, TaintFn: refuse, UntaintFn: refuse}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+
+			p.Update(p.Activate(Input{Subcommand: subcommand, Targets: []string{"a", "b", "c"}})())
+
+			if got, want := string(p.Stderr()), "1 of 3 "+changed+"\nrefused\n"; got != want {
+				t.Errorf("Stderr() = %q, want %q", got, want)
+			}
+			if p.ExitCode() != 1 {
+				t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
+			}
+		})
+	}
+}
+
+func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalidation(t *testing.T) {
+	p, _ := newTestPluginWithHarness([]sdk.Resource{{Address: "a"}, {Address: "b"}})
+
+	_, cmd := p.Update(StateListMsg{Err: errors.New("refused"), partial: "1 of 2 removed\n"})
+	event, ok := cmd().(sdk.PlanInvalidatedEvent)
+	if !ok {
+		t.Fatal("a delete that failed midway should invalidate the plan")
+	}
+	p.HandlePlanInvalidated(event)
+
+	if view := p.View(80, 20); !strings.HasPrefix(view, "1 of 2 removed\n") || !strings.Contains(view, "Error: refused") {
+		t.Errorf("view after the invalidation = %q, want the count and the error", view)
+	}
+
+	p.Update(StateListMsg{Err: errors.New("cannot read the state")})
+
+	if view := p.View(80, 20); strings.Contains(view, "removed") {
+		t.Errorf("a later error still shows the old count: %q", view)
+	}
+}
+
+// Terraform changed the state whether or not anything superseded the delete here.
+func TestDelete_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T) {
+	refuseSecond := func(_ context.Context, address string) error {
+		if address == "b" {
+			return errors.New("refused")
+		}
+		return nil
+	}
+	switched := func(p *Plugin) {
+		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+	}
+	for _, tc := range []struct {
+		name      string
+		rm        func(context.Context, string) error
+		supersede func(*Plugin)
+		status    sdk.Status
+	}{
+		{"done", nil, func(*Plugin) {}, sdk.StatusLoading},
+		{"done, superseded", nil, switched, sdk.StatusLoading},
+		{"failed midway", refuseSecond, func(*Plugin) {}, sdk.StatusError},
+		{"failed midway, superseded", refuseSecond, switched, sdk.StatusLoading},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTrackingPlugin(&sdktest.MockService{StateRmFn: tc.rm}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
+			end := answer(p.batchDelete([]string{"a", "b"}, nil, nil), "y")
+			tc.supersede(p)
+
+			_, cmd := p.Update(firstResult(end))
+
+			if !emits[sdk.PlanInvalidatedEvent](cmd) {
+				t.Fatal("no PlanInvalidatedEvent: Plan would keep the plan made before the delete")
+			}
+			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != tc.status {
+				t.Errorf("status after the delete's own invalidation = %v, want %v", p.Status(), tc.status)
+			}
+			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != sdk.StatusIdle {
+				t.Errorf("status after another invalidation = %v, want the list dropped", p.Status())
+			}
+		})
+	}
+}
+
+func TestMove_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T) {
+	for name, supersede := range map[string]func(*Plugin){
+		"done": func(*Plugin) {},
+		"done, superseded": func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
+			end := answer(answer(p.requestMove("a", false), "b"), "y")
+			supersede(p)
+
+			_, cmd := p.Update(firstResult(end))
+
+			if !emits[sdk.PlanInvalidatedEvent](cmd) {
+				t.Fatal("no PlanInvalidatedEvent: Plan would keep the plan made before the move")
+			}
+			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != sdk.StatusLoading {
+				t.Errorf("status after the move's own invalidation = %v, want its reload kept", p.Status())
+			}
+		})
+	}
+}
+
+func emits[M tea.Msg](cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		return slices.ContainsFunc(batch, emits[M])
+	}
+	_, ok := msg.(M)
+	return ok
+}
+
+func TestHandlePlanInvalidated_GivenTheListArrivedFirst_ShouldAnnounceItAgain(t *testing.T) {
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
+	p.Update(StateDeletedMsg{Address: "a"})
+	p.Update(StateListMsg{})
+
+	if !emits[sdk.StateRefreshedEvent](p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})) || p.Status() != sdk.StatusDone {
+		t.Errorf("status = %v without a StateRefreshedEvent; the App would keep marking the new list stale", p.Status())
 	}
 }

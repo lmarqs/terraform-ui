@@ -2280,7 +2280,7 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 		{"refreshed", func(p *Plugin) { p.Refresh(); p.Update(list) }, sdk.StatusDone},
 		{"mutation failed", func(p *Plugin) { p.Update(StateListMsg{Err: errors.New("state rm failed")}) }, sdk.StatusError},
 		{"removal running", func(p *Plugin) { confirm(t, p.requestDelete("aws_instance.web")) }, sdk.StatusLoading},
-		{"batch removal running", func(p *Plugin) { confirm(t, p.batchDelete([]string{"aws_instance.web"})) }, sdk.StatusLoading},
+		{"batch removal running", func(p *Plugin) { confirm(t, p.batchDelete([]string{"aws_instance.web"}, nil, nil)) }, sdk.StatusLoading},
 	}
 	for _, tt := range tests {
 		for _, err := range []error{nil, context.Canceled} {
@@ -2349,10 +2349,10 @@ func TestListFrame_Bang_GivenNoPins_ShouldNotOpenThePalette(t *testing.T) {
 var mutations = map[string]func(p *Plugin) tea.Cmd{
 	"remove": func(p *Plugin) tea.Cmd { return answer(p.requestDelete("aws_instance.web"), "y") },
 	"batch remove": func(p *Plugin) tea.Cmd {
-		return answer(p.batchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}), "y")
+		return answer(p.batchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}, nil, nil), "y")
 	},
 	"move": func(p *Plugin) tea.Cmd {
-		return answer(answer(p.requestMove("aws_instance.web"), "aws_instance.new"), "y")
+		return answer(answer(p.requestMove("aws_instance.web", false), "aws_instance.new"), "y")
 	},
 }
 

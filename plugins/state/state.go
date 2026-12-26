@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
@@ -16,6 +17,7 @@ type StateListMsg struct {
 	Resources []sdk.Resource
 	Err       error
 	read      uint64 // numbers the load, or the failed mutation, that produced the message
+	partial   string // the sdk.PartialResult of a delete that failed midway
 }
 
 // ResourceDetailMsg is sent when resource detail loads.
@@ -48,7 +50,8 @@ type StateEditMsg struct {
 // cliRmDoneMsg signals that a CLI-driven `state rm` finished. Err is set on
 // the first failure encountered while iterating targets.
 type cliRmDoneMsg struct {
-	Err error
+	Err     error
+	partial string
 }
 
 // resourceItem wraps sdk.Resource to implement tree.Item.
@@ -78,7 +81,9 @@ type Plugin struct {
 	mutation     uint64 // the latest mutation's number in reads
 	running      string // says what the running mutation does
 	stale        bool   // a mutation ended after the list was loaded
+	invalidating bool   // the plan invalidation of State's own delete or move is on the way
 	errMsg       string
+	partial      string // the line above errMsg when a batch failed midway
 	lockInfo     *sdk.StateLock
 	viewWidth    int
 	listPanel    *ui.ContentPanel
@@ -145,9 +150,25 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	return nil
 }
 
-// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. State's own delete
+// or move already loads the list again, or shows how far it got before it failed;
+// neither may be dropped here.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	if e.invalidating {
+		e.invalidating = false
+		if e.status == sdk.StatusDone {
+			// The new list arrived first, and the App marks it stale only now.
+			return func() tea.Msg { return sdk.StateRefreshedEvent{} }
+		}
+		return nil
+	}
 	return e.invalidate()
+}
+
+// invalidatePlan tells the other plugins that a delete or move changed the state.
+func (e *Plugin) invalidatePlan() tea.Cmd {
+	e.invalidating = true
+	return func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
 }
 
 // HandleLockCleared implements sdk.LockClearedHandler.
@@ -165,6 +186,7 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
 	e.ReactToContext(ev, func() {
+		frames.CloseActions(e.stack)
 		if e.pinnedOnly {
 			e.pinnedOnly = e.HasPins()
 			e.SetFilter(e.filter)
@@ -209,6 +231,7 @@ func (e *Plugin) reset() {
 	e.filtered = nil
 	e.tree = tree.New(nil)
 	e.errMsg = ""
+	e.partial = ""
 	e.detail = ""
 	e.detailAddr = ""
 	e.fuzzy.SetItems(nil)
@@ -225,15 +248,15 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 	case "":
 		// fall through to interactive browser
 	case "rm":
-		return e.runCLIPerTarget("rm", input.Targets, func(ctx context.Context, addr string) error {
+		return e.runCLIPerTarget("rm", "removed", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.StateRm(ctx, addr)
 		})
 	case "taint":
-		return e.runCLIPerTarget("taint", input.Targets, func(ctx context.Context, addr string) error {
+		return e.runCLIPerTarget("taint", "tainted", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.Taint(ctx, addr)
 		})
 	case "untaint":
-		return e.runCLIPerTarget("untaint", input.Targets, func(ctx context.Context, addr string) error {
+		return e.runCLIPerTarget("untaint", "untainted", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.Untaint(ctx, addr)
 		})
 	case "mv":
@@ -261,8 +284,9 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 }
 
 // runCLIPerTarget runs op for each address in addresses. The first error
-// short-circuits the loop and is reported through cliRmDoneMsg.
-func (e *Plugin) runCLIPerTarget(name string, addresses []string, op func(context.Context, string) error) tea.Cmd {
+// short-circuits the loop and is reported through cliRmDoneMsg, with how many
+// addresses were changed before it.
+func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op func(context.Context, string) error) tea.Cmd {
 	if len(addresses) == 0 {
 		e.status = sdk.StatusError
 		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
@@ -275,10 +299,10 @@ func (e *Plugin) runCLIPerTarget(name string, addresses []string, op func(contex
 	e.status = sdk.StatusLoading
 	log := e.Log
 	return func() tea.Msg {
-		for _, addr := range addresses {
+		for i, addr := range addresses {
 			if err := op(ctx, addr); err != nil {
 				log.Debug("state."+name+".error", "address", addr, "error", err.Error())
-				return cliRmDoneMsg{Err: err}
+				return cliRmDoneMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), changed)}
 			}
 			log.Debug("state."+name+".success", "address", addr)
 		}
@@ -395,36 +419,43 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 	case StateListMsg:
 		if superseded, load := e.settle(msg.read); superseded {
+			if msg.partial != "" {
+				load = tea.Batch(load, e.invalidatePlan())
+			}
 			return e, load
 		}
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
+			e.partial = msg.partial
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
 			e.Log.Debug("state.load.error", "error", msg.Err.Error())
 			// A mutation can fail with a sub-frame open or a load pending; neither may
 			// cover its error.
 			e.reads++
 			e.stack.Clear()
+			var cmds []tea.Cmd
 			if e.lockInfo != nil {
-				return e, func() tea.Msg { return sdk.LockDetectedEvent{Lock: e.lockInfo} }
+				cmds = append(cmds, func() tea.Msg { return sdk.LockDetectedEvent{Lock: e.lockInfo} })
 			}
-		} else {
-			e.status = sdk.StatusDone
-			e.resources = msg.Resources
-			e.SetFilter(e.filter)
-			e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
-			return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }
+			if e.partial != "" {
+				cmds = append(cmds, e.invalidatePlan())
+			}
+			return e, tea.Batch(cmds...)
 		}
-		return e, nil
+		e.status = sdk.StatusDone
+		e.resources = msg.Resources
+		e.SetFilter(e.filter)
+		e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
+		return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }
 
 	case StateDeletedMsg:
 		if superseded, load := e.settle(msg.read); superseded {
-			return e, load
+			return e, tea.Batch(load, e.invalidatePlan())
 		}
 		e.Log.Debug("state.deleted", "address", msg.Address)
-		return e, e.Refresh()
+		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
 
 	case cliRmDoneMsg:
 		e.mutating = false
@@ -432,6 +463,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if msg.Err != nil {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
+			e.partial = msg.partial
 			return e, nil
 		}
 		e.status = sdk.StatusDone
@@ -439,10 +471,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 	case StateMovedMsg:
 		if superseded, load := e.settle(msg.read); superseded {
-			return e, load
+			return e, tea.Batch(load, e.invalidatePlan())
 		}
 		e.Log.Debug("state.moved", "source", msg.Source, "dest", msg.Dest)
-		return e, e.Refresh()
+		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
 
 	case ResourceDetailMsg:
 		if msg.read != e.reads {
@@ -660,12 +692,12 @@ func (e *Plugin) renderBody(width, height int) string {
 	case sdk.StatusError:
 		if e.lockInfo != nil {
 			actions := []ui.ActionChip{{Key: "u", Label: "force-unlock"}}
-			return sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
+			return e.partial + sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
 		}
-		return sdk.StyleError.Render("Error: " + e.errMsg)
+		return e.partial + sdk.StyleError.Render("Error: "+e.errMsg)
 
 	case sdk.StatusDone:
-		return e.renderResources(width, height)
+		return ui.ClipHeight(e.renderResources(width, height), height)
 
 	default:
 		return ""
@@ -727,10 +759,10 @@ func (e *Plugin) renderResources(width, height int) string {
 	actions := e.listActions()
 
 	filterHeight := 0
-	if e.Filtering() || e.filter != "" {
+	if e.Filtering() || e.filter != "" || e.pinnedOnly {
 		filterHeight = 2
 	}
-	maxVisible := ui.HeightBudget(height, filterHeight, ui.ActionsBarHeight)
+	maxVisible := ui.HeightBudget(height-filterHeight, ui.ActionsBarHeight)
 
 	var rows []string
 	if e.treeMode {
@@ -819,7 +851,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 	actions := e.detailActions()
 
 	headerLines := 2
-	maxLines := ui.HeightBudget(height, headerLines, ui.ActionsBarHeight)
+	maxLines := ui.HeightBudget(height-headerLines, ui.ActionsBarHeight)
 
 	lines := strings.Split(e.detail, "\n")
 
@@ -859,7 +891,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 		taintIndicator = " " + sdk.StyleUpdate.Render("[tainted]")
 	}
 
-	return address + taintIndicator + pinIndicator + scrollInfo + "\n\n" + detail + ui.RenderActionsBar(actions, width)
+	return ui.ClipHeight(address+taintIndicator+pinIndicator+scrollInfo+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
 }
 
 // --- Context actions ---
@@ -922,7 +954,7 @@ func (e *Plugin) Stdout() ([]byte, error) {
 // CLI-driven state subcommand, or nil when the run succeeded.
 func (e *Plugin) Stderr() []byte {
 	if e.status == sdk.StatusError && e.errMsg != "" {
-		return []byte(e.errMsg + "\n")
+		return []byte(e.partial + e.errMsg + "\n")
 	}
 	return nil
 }

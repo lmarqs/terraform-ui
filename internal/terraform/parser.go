@@ -37,4 +37,7 @@ const (
 	ActionDeleteThenCreate = sdk.ActionDeleteThenCreate
 	ActionCreateThenDelete = sdk.ActionCreateThenDelete
 	ActionNoOp             = sdk.ActionNoOp
+	ActionForget           = sdk.ActionForget
+	ActionMove             = sdk.ActionMove
+	ActionImport           = sdk.ActionImport
 )
