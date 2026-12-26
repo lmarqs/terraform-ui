@@ -105,7 +105,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "e":
 		change := f.plugin.SelectedChange()
 		if change != nil {
-			return f, func() tea.Msg { return PlanEditMsg{Address: change.Resource.Address} }
+			return f, func() tea.Msg { return sdk.EditRequestMsg{Addresses: []string{change.Resource.Address}} }
 		}
 	case "u":
 		if f.plugin.status == sdk.StatusError && f.plugin.lockInfo != nil {
@@ -245,7 +245,7 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case " ":
 		return f, f.plugin.togglePin(f.plugin.detailAddr)
 	case "e":
-		return f, func() tea.Msg { return PlanEditMsg{Address: f.plugin.detailAddr} }
+		return f, func() tea.Msg { return sdk.EditRequestMsg{Addresses: []string{f.plugin.detailAddr}} }
 	}
 	return f, nil
 }

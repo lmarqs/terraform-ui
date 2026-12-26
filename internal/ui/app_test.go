@@ -1712,25 +1712,6 @@ func setupAppWithOverlay(overlay sdk.Overlay) App {
 	return app
 }
 
-func setupAppWithSourceIndex(t *testing.T) App {
-	t.Helper()
-	dir := t.TempDir()
-
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.RegisterFactory("state", func(_ terraform.Service) plugin.Plugin {
-		return &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
-	}, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
-	registry.Build(nil, nil)
-
-	app := NewApp(cfg, svc, registry, nil)
-	return app
-}
-
 // --- Tests for Update branches ---
 
 func TestApp_Update_WhenReceivingPlanCompletedEvent_ShouldDispatchToBus(t *testing.T) {
@@ -1804,49 +1785,54 @@ func TestApp_Update_WhenReceivingRequestInputMsg_ShouldSetupInputState(t *testin
 	_ = callbackCalled
 }
 
-func TestApp_Update_WhenReceivingStateEditMsg_ShouldHandleNilSourceIndex(t *testing.T) {
-	app := setupTestApp()
-	app.sourceIndex = nil
-
-	model, cmd := app.Update(tfuistate.StateEditMsg{Address: "aws_instance.foo"})
-	_ = model.(App)
-	if cmd != nil {
-		t.Error("StateEditMsg with nil sourceIndex should return nil cmd")
-	}
+func TestApp_GivenEditRequest_ShouldOpenEveryKnownSource(t *testing.T) {
+	dir := t.TempDir()
+	tfContent := `resource "aws_instance" "web" {
+  ami = "abc"
 }
 
-func TestApp_Update_WhenReceivingStateEditMsgWithAddresses_ShouldLookupMultiple(t *testing.T) {
-	app := setupAppWithSourceIndex(t)
-
-	model, cmd := app.Update(tfuistate.StateEditMsg{Addresses: []string{"aws_instance.foo", "aws_instance.bar"}})
-	_ = model.(App)
-	// No matches in the source index, so should return nil
-	if cmd != nil {
-		t.Error("StateEditMsg with no matching addresses should return nil cmd")
-	}
+resource "aws_instance" "api" {
+  ami = "def"
 }
-
-func TestApp_Update_WhenReceivingStateEditMsgWithSingleAddress_ShouldLookup(t *testing.T) {
-	app := setupAppWithSourceIndex(t)
-
-	model, cmd := app.Update(tfuistate.StateEditMsg{Address: "aws_instance.foo"})
-	_ = model.(App)
-	// No match in the source index, so should return nil
-	if cmd != nil {
-		t.Error("StateEditMsg with no matching address should return nil cmd")
+`
+	if err := writeTestFile(dir+"/main.tf", tfContent); err != nil {
+		t.Fatalf("failed to write test tf file: %v", err)
 	}
-}
 
-func TestApp_Update_WhenReceivingStateEditMsgWithMatchingAddresses(t *testing.T) {
-	app := setupAppWithSourceIndex(t)
-	// Manually add a location to the source index
-	app.sourceIndex.Lookup("fake") // just confirm it doesn't panic
+	tests := []struct {
+		name          string
+		noSourceIndex bool
+		addresses     []string
+		wantCmd       bool
+	}{
+		{name: "no source index", noSourceIndex: true, addresses: []string{"aws_instance.web"}},
+		{name: "one known address", addresses: []string{"aws_instance.web"}, wantCmd: true},
+		{name: "one unknown address", addresses: []string{"aws_instance.nonexistent"}},
+		{name: "several known addresses", addresses: []string{"aws_instance.web", "aws_instance.api"}, wantCmd: true},
+		{name: "several with one unknown", addresses: []string{"aws_instance.web", "aws_instance.nonexistent"}, wantCmd: true},
+		{name: "several unknown addresses", addresses: []string{"aws_instance.foo", "aws_instance.bar"}},
+		{name: "no addresses", addresses: []string{}},
+	}
 
-	model, cmd := app.Update(tfuistate.StateEditMsg{Addresses: []string{}})
-	_ = model.(App)
-	// Empty addresses slice with single Address also empty → falls to single lookup
-	if cmd != nil {
-		t.Error("StateEditMsg with empty addresses should return nil cmd")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			registry := plugin.NewRegistry()
+			registry.Build(nil, nil)
+			cfg := config.Config{Dir: dir, Terraform: config.TerraformConfig{Bin: "terraform"}}
+			app := NewApp(cfg, &sdktest.MockService{}, registry, nil)
+			if app.sourceIndex == nil {
+				t.Fatal("sourceIndex should not be nil")
+			}
+			if tt.noSourceIndex {
+				app.sourceIndex = nil
+			}
+
+			_, cmd := app.Update(sdk.EditRequestMsg{Addresses: tt.addresses})
+
+			if got := cmd != nil; got != tt.wantCmd {
+				t.Errorf("Update(EditRequestMsg%v) returned a cmd = %v, want %v", tt.addresses, got, tt.wantCmd)
+			}
+		})
 	}
 }
 
@@ -3504,128 +3490,6 @@ func TestApp_BestCommandMatch_WhenMatchesByName_ShouldReturnID(t *testing.T) {
 	}
 }
 
-// --- StateEditMsg with matching addresses in source index ---
-
-func TestApp_Update_WhenStateEditMsgWithMatchingAddress(t *testing.T) {
-	dir := t.TempDir()
-
-	// Write a tf file with a resource block
-	tfContent := `resource "aws_instance" "web" {
-  ami = "abc"
-}
-`
-	err := writeTestFile(dir+"/main.tf", tfContent)
-	if err != nil {
-		t.Fatalf("failed to write test tf file: %v", err)
-	}
-
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-	app := NewApp(cfg, svc, registry, nil)
-
-	// The source index should now contain aws_instance.web
-	if app.sourceIndex == nil {
-		t.Fatal("sourceIndex should not be nil")
-	}
-
-	// This should find the address and try to open editor (returns ExecProcess cmd)
-	_, cmd := app.Update(tfuistate.StateEditMsg{Address: "aws_instance.web"})
-	if cmd == nil {
-		t.Error("StateEditMsg with matching address should return editor cmd")
-	}
-}
-
-func TestApp_Update_WhenStateEditMsgWithMatchingMultipleAddresses(t *testing.T) {
-	dir := t.TempDir()
-
-	tfContent := `resource "aws_instance" "web" {
-  ami = "abc"
-}
-
-resource "aws_instance" "api" {
-  ami = "def"
-}
-`
-	err := writeTestFile(dir+"/main.tf", tfContent)
-	if err != nil {
-		t.Fatalf("failed to write test tf file: %v", err)
-	}
-
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-	app := NewApp(cfg, svc, registry, nil)
-
-	_, cmd := app.Update(tfuistate.StateEditMsg{Addresses: []string{"aws_instance.web", "aws_instance.api"}})
-	if cmd == nil {
-		t.Error("StateEditMsg with multiple matching addresses should return editor cmd")
-	}
-}
-
-func TestApp_Update_WhenStateEditMsgAddressesPartialMatch(t *testing.T) {
-	dir := t.TempDir()
-
-	tfContent := `resource "aws_instance" "web" {
-  ami = "abc"
-}
-`
-	err := writeTestFile(dir+"/main.tf", tfContent)
-	if err != nil {
-		t.Fatalf("failed to write test tf file: %v", err)
-	}
-
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-	app := NewApp(cfg, svc, registry, nil)
-
-	// One matches, one doesn't
-	_, cmd := app.Update(tfuistate.StateEditMsg{Addresses: []string{"aws_instance.web", "aws_instance.nonexistent"}})
-	if cmd == nil {
-		t.Error("StateEditMsg with at least one matching address should return editor cmd")
-	}
-}
-
-func TestApp_Update_WhenStateEditMsgAddressesNoneMatch(t *testing.T) {
-	dir := t.TempDir()
-
-	tfContent := `resource "aws_instance" "web" {
-  ami = "abc"
-}
-`
-	err := writeTestFile(dir+"/main.tf", tfContent)
-	if err != nil {
-		t.Fatalf("failed to write test tf file: %v", err)
-	}
-
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-	app := NewApp(cfg, svc, registry, nil)
-
-	_, cmd := app.Update(tfuistate.StateEditMsg{Addresses: []string{"aws_s3_bucket.nonexistent"}})
-	if cmd != nil {
-		t.Error("StateEditMsg with no matching addresses should return nil cmd")
-	}
-}
-
 // --- Test for updateHome enter when key not in registry ---
 
 func TestApp_HandleKey_WhenHomeEnterKeyNotInRegistry_ShouldReturnNil(t *testing.T) {
@@ -4584,53 +4448,6 @@ func TestApp_Update_WhenReceivingApplyRequestMsgNoApplyPlugin_ShouldReturnNil(t 
 	_, cmd := app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "/tmp/x.tfplan"})
 	if cmd != nil {
 		t.Error("ApplyRequestMsg without apply plugin should return nil cmd")
-	}
-}
-
-// --- Tests for PlanEditMsg ---
-
-func TestApp_Update_WhenReceivingPlanEditMsgNilSourceIndex_ShouldReturnNil(t *testing.T) {
-	app := setupTestApp()
-	app.sourceIndex = nil
-
-	_, cmd := app.Update(tfuiplan.PlanEditMsg{Address: "aws_instance.foo"})
-	if cmd != nil {
-		t.Error("PlanEditMsg with nil sourceIndex should return nil cmd")
-	}
-}
-
-func TestApp_Update_WhenReceivingPlanEditMsgNoMatch_ShouldReturnNil(t *testing.T) {
-	app := setupAppWithSourceIndex(t)
-
-	_, cmd := app.Update(tfuiplan.PlanEditMsg{Address: "aws_instance.nonexistent"})
-	if cmd != nil {
-		t.Error("PlanEditMsg with no matching address should return nil cmd")
-	}
-}
-
-func TestApp_Update_WhenReceivingPlanEditMsgWithMatch_ShouldReturnEditorCmd(t *testing.T) {
-	dir := t.TempDir()
-
-	tfContent := `resource "aws_instance" "web" {
-  ami = "abc"
-}
-`
-	if err := writeTestFile(dir+"/main.tf", tfContent); err != nil {
-		t.Fatalf("failed to write test tf file: %v", err)
-	}
-
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-	app := NewApp(cfg, svc, registry, nil)
-
-	_, cmd := app.Update(tfuiplan.PlanEditMsg{Address: "aws_instance.web"})
-	if cmd == nil {
-		t.Error("PlanEditMsg with matching address should return editor cmd")
 	}
 }
 

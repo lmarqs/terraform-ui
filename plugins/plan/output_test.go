@@ -2,6 +2,7 @@ package plan
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -308,7 +309,7 @@ func TestDetailFrame_WhenSpacePressed_ShouldTogglePin(t *testing.T) {
 	}
 }
 
-func TestDetailFrame_WhenEPressed_ShouldEmitPlanEditMsg(t *testing.T) {
+func TestDetailFrame_WhenEPressed_ShouldEmitEditRequestMsg(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
@@ -325,12 +326,12 @@ func TestDetailFrame_WhenEPressed_ShouldEmitPlanEditMsg(t *testing.T) {
 		t.Fatal("e in detail should return cmd")
 	}
 	msg := cmd()
-	editMsg, ok := msg.(PlanEditMsg)
+	editMsg, ok := msg.(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("cmd() = %T, want PlanEditMsg", msg)
+		t.Fatalf("cmd() = %T, want EditRequestMsg", msg)
 	}
-	if editMsg.Address != "a" {
-		t.Errorf("PlanEditMsg.Address = %q, want %q", editMsg.Address, "a")
+	if !slices.Equal(editMsg.Addresses, []string{"a"}) {
+		t.Errorf("EditRequestMsg.Addresses = %v, want [%s]", editMsg.Addresses, "a")
 	}
 }
 
@@ -528,12 +529,12 @@ func TestListFrame_WhenEPressedDone_ShouldEmitEditMsg(t *testing.T) {
 		t.Fatal("e key should return cmd")
 	}
 	msg := cmd()
-	editMsg, ok := msg.(PlanEditMsg)
+	editMsg, ok := msg.(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("cmd() = %T, want PlanEditMsg", msg)
+		t.Fatalf("cmd() = %T, want EditRequestMsg", msg)
 	}
-	if editMsg.Address != "aws_instance.web" {
-		t.Errorf("PlanEditMsg.Address = %q, want %q", editMsg.Address, "aws_instance.web")
+	if !slices.Equal(editMsg.Addresses, []string{"aws_instance.web"}) {
+		t.Errorf("EditRequestMsg.Addresses = %v, want [%s]", editMsg.Addresses, "aws_instance.web")
 	}
 }
 

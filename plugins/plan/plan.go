@@ -1086,11 +1086,6 @@ func (e *Plugin) renderOverallRisk() string {
 	}
 }
 
-// PlanEditMsg signals the app to open $EDITOR at the resource's source file.
-type PlanEditMsg struct {
-	Address string
-}
-
 // ApplyRequestMsg signals the app to apply the plan artifact produced by the
 // most recent plan run. PlanFile is the path to the saved plan; AutoApprove
 // short-circuits the confirmation prompt when true. Lock and LockTimeout are

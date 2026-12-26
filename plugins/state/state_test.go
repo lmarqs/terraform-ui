@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1888,7 +1889,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 	})
 }
 
-func TestRequestEdit_ShouldProduceStateEditMsg(t *testing.T) {
+func TestRequestEdit_ShouldProduceEditRequestMsg(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
@@ -1898,12 +1899,12 @@ func TestRequestEdit_ShouldProduceStateEditMsg(t *testing.T) {
 		t.Fatal("requestEdit returned nil cmd")
 	}
 	msg := cmd()
-	editMsg, ok := msg.(StateEditMsg)
+	editMsg, ok := msg.(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("expected StateEditMsg, got %T", msg)
+		t.Fatalf("expected EditRequestMsg, got %T", msg)
 	}
-	if editMsg.Address != "aws_instance.web" {
-		t.Errorf("expected Address 'aws_instance.web', got %q", editMsg.Address)
+	if !slices.Equal(editMsg.Addresses, []string{"aws_instance.web"}) {
+		t.Errorf("expected Addresses [aws_instance.web], got %v", editMsg.Addresses)
 	}
 }
 

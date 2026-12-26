@@ -597,19 +597,19 @@ func TestUpdate_WhenStateMovedMsg_ShouldTriggerRefresh(t *testing.T) {
 	}
 }
 
-func TestRequestEditMultiple_ShouldProduceStateEditMsgWithAddresses(t *testing.T) {
+func TestRequestEdit_GivenSeveralAddresses_ShouldProduceEditRequestMsgWithAll(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, _ := newTrackingPlugin(svc, nil)
 
 	addresses := []string{"aws_instance.a", "aws_instance.b", "aws_instance.c"}
-	cmd := p.requestEditMultiple(addresses)
+	cmd := p.requestEdit(addresses...)
 	if cmd == nil {
 		t.Fatal("expected non-nil cmd")
 	}
 	msg := cmd()
-	editMsg, ok := msg.(StateEditMsg)
+	editMsg, ok := msg.(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("expected StateEditMsg, got %T", msg)
+		t.Fatalf("expected EditRequestMsg, got %T", msg)
 	}
 	if len(editMsg.Addresses) != 3 {
 		t.Errorf("expected 3 addresses, got %d", len(editMsg.Addresses))
@@ -637,9 +637,9 @@ func TestBuildActionFrame_EditHandler_MultiTarget(t *testing.T) {
 		t.Fatal("expected non-nil cmd from multi-target edit handler")
 	}
 	msg := cmd()
-	editMsg, ok := msg.(StateEditMsg)
+	editMsg, ok := msg.(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("expected StateEditMsg, got %T", msg)
+		t.Fatalf("expected EditRequestMsg, got %T", msg)
 	}
 	if len(editMsg.Addresses) != 2 {
 		t.Errorf("expected 2 addresses in multi-target edit, got %d", len(editMsg.Addresses))

@@ -153,7 +153,7 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Label: "edit",
 			Handler: func() tea.Cmd {
 				if multiTarget {
-					return e.requestEditMultiple(targets)
+					return e.requestEdit(targets...)
 				}
 				return e.requestEdit(address)
 			},
@@ -186,14 +186,8 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 	}
 }
 
-func (e *Plugin) requestEdit(address string) tea.Cmd {
+func (e *Plugin) requestEdit(addresses ...string) tea.Cmd {
 	return func() tea.Msg {
-		return StateEditMsg{Address: address}
-	}
-}
-
-func (e *Plugin) requestEditMultiple(addresses []string) tea.Cmd {
-	return func() tea.Msg {
-		return StateEditMsg{Addresses: addresses}
+		return sdk.EditRequestMsg{Addresses: addresses}
 	}
 }

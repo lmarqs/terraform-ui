@@ -34,6 +34,12 @@ type PinToggleRequestMsg struct {
 // Plugins emit this via PluginDeps.ClearPins.
 type PinClearRequestMsg struct{}
 
+// EditRequestMsg asks the App to open $EDITOR at the source of a set of
+// addresses. The browsers emit it; only the App holds the source index.
+type EditRequestMsg struct {
+	Addresses []string
+}
+
 // TaintRequestMsg asks the App to activate the taint plugin against a set of
 // addresses. The browsers emit it; only the App knows whether the plugin is
 // registered and how to push it onto the nav stack.

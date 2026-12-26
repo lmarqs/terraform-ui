@@ -1234,15 +1234,12 @@ func TestListFrame_WhenEKeyOnBranchRow_ShouldRequestEditForModulePath(t *testing
 	if cmd == nil {
 		t.Fatal("'e' on a module row: cmd = nil, want an edit request")
 	}
-	msg, ok := cmd().(StateEditMsg)
+	msg, ok := cmd().(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("msg = %T, want StateEditMsg", cmd())
+		t.Fatalf("msg = %T, want EditRequestMsg", cmd())
 	}
-	if msg.Address != "module.vpc" {
-		t.Errorf("StateEditMsg.Address = %q, want %q", msg.Address, "module.vpc")
-	}
-	if msg.Addresses != nil {
-		t.Errorf("StateEditMsg.Addresses = %v, want nil", msg.Addresses)
+	if !slices.Equal(msg.Addresses, []string{"module.vpc"}) {
+		t.Errorf("EditRequestMsg.Addresses = %v, want [module.vpc]", msg.Addresses)
 	}
 }
 
@@ -1267,12 +1264,12 @@ func TestListFrame_WhenEKeyOnLeafRow_ShouldRequestEditForThatAddress(t *testing.
 	if cmd == nil {
 		t.Fatal("'e' on a leaf row: cmd = nil, want an edit request")
 	}
-	msg, ok := cmd().(StateEditMsg)
+	msg, ok := cmd().(sdk.EditRequestMsg)
 	if !ok {
-		t.Fatalf("msg = %T, want StateEditMsg", cmd())
+		t.Fatalf("msg = %T, want EditRequestMsg", cmd())
 	}
-	if msg.Address != "module.vpc.aws_subnet.private[0]" {
-		t.Errorf("StateEditMsg.Address = %q, want %q", msg.Address, "module.vpc.aws_subnet.private[0]")
+	if !slices.Equal(msg.Addresses, []string{"module.vpc.aws_subnet.private[0]"}) {
+		t.Errorf("EditRequestMsg.Addresses = %v, want [module.vpc.aws_subnet.private[0]]", msg.Addresses)
 	}
 }
 

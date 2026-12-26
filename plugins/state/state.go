@@ -39,12 +39,6 @@ type StateMovedMsg struct {
 	read   uint64 // numbers the mutation, as in StateListMsg
 }
 
-// StateEditMsg requests the editor to open for this resource.
-type StateEditMsg struct {
-	Address   string
-	Addresses []string // if set, open multiple files
-}
-
 // cliRmDoneMsg signals that a CLI-driven `state rm` finished. Err is set on
 // the first failure encountered while iterating targets.
 type cliRmDoneMsg struct {
