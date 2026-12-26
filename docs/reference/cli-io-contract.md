@@ -223,10 +223,12 @@ the terminal closed, terraform got the SIGHUP too and has already ended, without
 
 Quitting the TUI while terraform runs interrupts terraform the same way and writes
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui
-treats it as SIGINT: no stdout, the plugin's stderr, exit 130. A quit after terraform has finished keeps the run's own
-output and exit code. While an editor opened from the TUI holds the terminal, tfui ignores SIGINT and SIGTERM, so a
-Ctrl+C there is the editor's; after a SIGHUP, the run ends once the editor has. A macro run starts no terraform
-process and never waits: the first signal stops its tape before the next command, or inside a `sleep` or `wait`.
+treats it as SIGINT: no stdout, the plugin's stderr, exit 130. The same holds when a quit drops
+the result a plugin verb waited for, even if terraform finished while the TUI closed. A quit after tfui took the result
+keeps the run's own output and exit code, and a quit that leaves or declines a confirmation cuts nothing short. While an
+editor opened from the TUI holds the terminal, tfui ignores SIGINT and SIGTERM, so a Ctrl+C there is the editor's; after
+a SIGHUP, the run ends once the editor has. A macro run starts no terraform process and never waits: the first signal
+stops its tape before the next command, or inside a `sleep` or `wait`.
 
 ## Plan tree view
 
