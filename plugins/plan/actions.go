@@ -39,15 +39,15 @@ func changedAddresses(changes []sdk.PlanChange) []string {
 
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list. Without a finished plan no list is on the screen.
-func (e *Plugin) requestBatch(changed string, targets, marked []string, request func(shown []string) tea.Msg) tea.Cmd {
-	if e.status != sdk.StatusDone && !e.Screen().ConfirmNamesAll(targets, "") {
-		reason := fmt.Sprintf("Nothing %s: the list is not shown, and a confirmation in this terminal cannot name every resource in full", changed)
+func (e *Plugin) requestBatch(action sdk.BatchAction, targets, marked []string, request func(shown []string) tea.Msg) tea.Cmd {
+	if e.status != sdk.StatusDone && !e.Screen().ConfirmNamesAll(action, targets, "") {
+		reason := fmt.Sprintf("Nothing %s: the list is not shown, and a confirmation in this terminal cannot name every resource in full", action.Changed)
 		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
 	}
-	if refusal := e.Screen().RefuseBatch(changed, targets, marked, ""); refusal != nil {
+	if refusal := e.Screen().RefuseBatch(action, targets, marked, ""); refusal != nil {
 		return refusal
 	}
-	if e.showHiddenTargets(targets, marked) {
+	if e.showHiddenTargets(action, targets, marked) {
 		return nil
 	}
 	msg := request(e.shown(marked))
@@ -66,8 +66,8 @@ func (e *Plugin) shown(marked []string) []string {
 // showHiddenTargets gives every pinned change its own row and reports true when
 // the confirmation cannot name every target and the list hides one of them. The
 // request then ends there, so the user sees what the next one acts on.
-func (e *Plugin) showHiddenTargets(targets, marked []string) bool {
-	if e.Screen().ConfirmNamesAll(targets, "") || e.tree.ShowsAll(marked) {
+func (e *Plugin) showHiddenTargets(action sdk.BatchAction, targets, marked []string) bool {
+	if e.Screen().ConfirmNamesAll(action, targets, "") || e.tree.ShowsAll(marked) {
 		return false
 	}
 	e.Log.Debug("plan.batch.show_hidden")
@@ -111,7 +111,7 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch("tainted", targets, marked, func(shown []string) tea.Msg {
+				return e.requestBatch(sdk.BatchTaint, targets, marked, func(shown []string) tea.Msg {
 					return sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
 				})
 			},
@@ -120,7 +120,7 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch("untainted", targets, marked, func(shown []string) tea.Msg {
+				return e.requestBatch(sdk.BatchUntaint, targets, marked, func(shown []string) tea.Msg {
 					return sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
 				})
 			},

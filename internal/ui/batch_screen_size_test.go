@@ -192,3 +192,50 @@ func TestBatchConfirmation_WhenAResizeOvertakesTheQuestion_ShouldOpenItForTheNew
 	assertAsks(t, s, "d", listed, 6)
 	assertPasses(t, s, listed)
 }
+
+// Taint's question takes two rows at 40 columns and the others one, which decides
+// whether all 11 names fit under it.
+func TestBatchConfirmation_ShouldMeasureTheWordingOfItsOwnAction(t *testing.T) {
+	listed := instances("r.w", 11)
+	named := map[string]int{"d": 11, "t": 8, "T": 11}
+	for _, filter := range []string{"", "other"} {
+		for _, tc := range batchCases() {
+			open := func(t *testing.T) *stateActionsApp {
+				s := tc.open(t, append(slices.Clone(listed), "r.other"), listed...)
+				if filter != "" {
+					filterList(s, filter)
+				}
+				return s
+			}
+			hidesFirst := filter != "" && named[tc.key] < len(listed)
+			t.Run("opened small/filter="+filter+"/"+tc.name, func(t *testing.T) {
+				s := open(t)
+				s.resize(40, 16)
+				s.press("!" + tc.key)
+				if hidesFirst {
+					if view := s.screen(); strings.Contains(view, "(y/n)") {
+						t.Fatalf("asked while the list hides operands:\n%s", view)
+					}
+					s.press("!" + tc.key)
+				}
+				assertAsks(t, s, tc.key, listed, named[tc.key])
+				assertPasses(t, s, listed)
+			})
+			t.Run("resized/filter="+filter+"/"+tc.name, func(t *testing.T) {
+				s := open(t)
+				s.press("!" + tc.key)
+				assertAsks(t, s, tc.key, listed, 11)
+				s.resize(40, 16)
+				if hidesFirst {
+					if view := s.screen(); strings.Contains(view, "(y/n)") || !strings.Contains(view, "nothing changed") {
+						t.Errorf("want the question closed:\n%s", view)
+					}
+					assertPasses(t, s, nil)
+					return
+				}
+				assertAsks(t, s, tc.key, listed, named[tc.key])
+				assertPasses(t, s, listed)
+			})
+		}
+	}
+}

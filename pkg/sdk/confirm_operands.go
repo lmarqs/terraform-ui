@@ -21,6 +21,21 @@ const (
 	listChrome = headerAndFooter + 2 + 2
 )
 
+// BatchAction words the messages of an action on several resources.
+type BatchAction struct {
+	Changed  string // what the action does to them, e.g. "tainted"
+	question string
+}
+
+var (
+	BatchTaint   = BatchAction{Changed: "tainted", question: "Taint %s? (will recreate on next apply)"}
+	BatchUntaint = BatchAction{Changed: "untainted", question: "Untaint %s?"}
+	BatchRemove  = BatchAction{Changed: "removed", question: "Remove %s from state?"}
+)
+
+// Question asks for the confirmation of the action on subject.
+func (a BatchAction) Question(subject string) string { return fmt.Sprintf(a.question, subject) }
+
 // Screen is the size of the terminal in cells. A confirmation cannot scroll, so its
 // methods word one that fits.
 type Screen struct{ Width, Height int }
@@ -41,9 +56,8 @@ func (s Screen) fits(text string) bool {
 
 func (s Screen) hasListRoom() bool { return s.Height > listChrome }
 
-// confirmFits measures the confirmation with the longest wording any action gives it.
-func (s Screen) confirmFits(skipped, subject string, names []string) bool {
-	question := "Taint " + subject + "? (will recreate on next apply)"
+func (s Screen) confirmFits(action BatchAction, skipped, subject string, names []string) bool {
+	question := action.Question(subject)
 	if skipped != "" {
 		question = skipped + "\n" + question
 	}
@@ -82,11 +96,11 @@ func countResources(addresses []string) string {
 // ConfirmNamesAll reports whether ConfirmOperands names every address whole. When
 // it does not, the list the user came from has to show them. skipped is the
 // ConfirmSkipped text that the confirmation starts with.
-func (s Screen) ConfirmNamesAll(addresses []string, skipped string) bool {
+func (s Screen) ConfirmNamesAll(action BatchAction, addresses []string, skipped string) bool {
 	if len(addresses) == 1 {
-		return s.confirmFits(skipped, addresses[0], nil)
+		return s.confirmFits(action, skipped, addresses[0], nil)
 	}
-	return s.confirmFits(skipped, countResources(addresses), indented(addresses))
+	return s.confirmFits(action, skipped, countResources(addresses), indented(addresses))
 }
 
 // ConfirmOperands words the operands of a confirmation: subject goes into its
@@ -98,50 +112,49 @@ func (s Screen) ConfirmNamesAll(addresses []string, skipped string) bool {
 // Without marked ones no list can show the rest, so it names every operand in full.
 // ok reports whether the confirmation fits, names every operand that is not marked,
 // and, when it counts or cuts a marked one, leaves room for the list to show it.
-func (s Screen) ConfirmOperands(addresses, marked []string, skipped string) (subject, names string, ok bool) {
+func (s Screen) ConfirmOperands(action BatchAction, addresses, marked []string, skipped string) (subject, names string, ok bool) {
 	if len(addresses) == 1 {
 		subject = addresses[0]
-		pointsToList := len(marked) > 0 && !s.ConfirmNamesAll(addresses, skipped)
+		pointsToList := len(marked) > 0 && !s.ConfirmNamesAll(action, addresses, skipped)
 		if pointsToList {
 			subject = cutAddress(subject)
 		}
-		return subject, "", s.confirmFits(skipped, subject, nil) && (!pointsToList || s.hasListRoom())
+		return subject, "", s.confirmFits(action, skipped, subject, nil) && (!pointsToList || s.hasListRoom())
 	}
 	subject = countResources(addresses)
 	if len(marked) == 0 {
-		return subject, strings.Join(indented(addresses), "\n"), s.ConfirmNamesAll(addresses, skipped)
+		return subject, strings.Join(indented(addresses), "\n"), s.ConfirmNamesAll(action, addresses, skipped)
 	}
 	unlistedFirst := slices.Concat(addresses[len(marked):], marked)
-	lines := s.operandLines(unlistedFirst, skipped)
+	lines := s.operandLines(action, unlistedFirst, skipped)
 	pointsToList := !slices.Equal(lines, indented(unlistedFirst))
-	ok = len(lines) > len(addresses)-len(marked) && s.confirmFits(skipped, subject, lines) &&
+	ok = len(lines) > len(addresses)-len(marked) && s.confirmFits(action, skipped, subject, lines) &&
 		(!pointsToList || s.hasListRoom())
 	return subject, strings.Join(lines, "\n"), ok
 }
 
-func (s Screen) operandLines(addresses []string, skipped string) []string {
+func (s Screen) operandLines(action BatchAction, addresses []string, skipped string) []string {
 	return linesThatFit(indented(addresses), "  and %d more, marked as pinned in the list", func(lines []string) bool {
-		return s.confirmFits(skipped, countResources(addresses), lines)
+		return s.confirmFits(action, skipped, countResources(addresses), lines)
 	})
 }
 
 // RefuseBatch answers a batch whose confirmation does not fit the screen, or would
 // leave out or cut an unlisted operand, which the user could see nowhere in full.
-// It is nil for a batch that can go on. changed is what the batch would have done,
-// e.g. "untainted"; the other arguments are those of ConfirmOperands.
-func (s Screen) RefuseBatch(changed string, addresses, marked []string, skipped string) tea.Cmd {
-	if _, _, ok := s.ConfirmOperands(addresses, marked, skipped); ok {
+// It is nil for a batch that can go on. The arguments are those of ConfirmOperands.
+func (s Screen) RefuseBatch(action BatchAction, addresses, marked []string, skipped string) tea.Cmd {
+	if _, _, ok := s.ConfirmOperands(action, addresses, marked, skipped); ok {
 		return nil
 	}
 	unlisted := addresses[len(marked):]
 	if len(unlisted) == 0 || len(marked) > 0 && !s.hasListRoom() {
-		return refuse(fmt.Sprintf("Nothing %s: the terminal is too small for the confirmation", changed))
+		return refuse(fmt.Sprintf("Nothing %s: the terminal is too small for the confirmation", action.Changed))
 	}
 	pins := fmt.Sprintf("%d pins match", len(unlisted))
 	if len(unlisted) == 1 {
 		pins = "1 pin matches"
 	}
-	reason := fmt.Sprintf("Nothing %s: %s nothing in the list, and a confirmation in this terminal cannot name every one in full\n", changed, pins)
+	reason := fmt.Sprintf("Nothing %s: %s nothing in the list, and a confirmation in this terminal cannot name every one in full\n", action.Changed, pins)
 	cut := make([]string, len(unlisted))
 	for i, address := range unlisted {
 		cut[i] = "  " + cutAddress(address)

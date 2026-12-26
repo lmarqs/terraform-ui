@@ -60,8 +60,8 @@ func (p *Plugin) confirm() tea.Cmd {
 }
 
 func (p *Plugin) question() (prompt string, ok bool) {
-	subject, names, ok := p.Screen().ConfirmOperands(p.addresses, p.input.MarkedPinned, "")
-	prompt = "Taint " + subject + "? (will recreate on next apply)"
+	subject, names, ok := p.Screen().ConfirmOperands(sdk.BatchTaint, p.addresses, p.input.MarkedPinned, "")
+	prompt = sdk.BatchTaint.Question(subject)
 	if names != "" {
 		prompt += "\n" + names
 	}
