@@ -87,7 +87,7 @@ type App struct {
 	homeView      views.HomeView
 
 	activePlugin    sdk.Plugin   // nil = home screen
-	visits          uint64       // counts the views opened and returned to; see visit
+	turn            uint64       // counts what ends earlier requests; see origin
 	navStack        []sdk.Plugin // LIFO stack of return destinations; empty = no history
 	activeOverlay   sdk.Overlay
 	activeChdir     sdk.Chdir     // tracks last known active chdir for header updates
@@ -215,16 +215,20 @@ func (a App) loadWorkspace() tea.Msg {
 // --- Update ---
 
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	wasBusy := isBusy(a.activePlugin)
 	model, cmd := a.update(msg)
 	app := model.(App)
-	return app, forVisit(app.visit(), cmd)
+	if !wasBusy && isBusy(app.activePlugin) {
+		app.turn++
+	}
+	return app, forOrigin(app.origin(), cmd)
 }
 
 func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case visitRequestMsg:
-		if msg.visit != a.visit() {
-			logging.Logger().Debug("view.request.late", "from", msg.visit.view, "type", fmt.Sprintf("%T", msg.request))
+	case originRequestMsg:
+		if msg.origin != a.origin() {
+			logging.Logger().Debug("view.request.late", "from", msg.origin.view, "type", fmt.Sprintf("%T", msg.request))
 			return a, nil
 		}
 		return a.update(msg.request)
@@ -417,6 +421,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.RequestInputMsg:
+		a.turn++
 		a.input.open(msg.Request)
 		return a, nil
 
@@ -664,7 +669,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					return a, nil
 				}
 			}
-			if busy, ok := a.activePlugin.(sdk.Busy); ok && busy.Busy() {
+			if isBusy(a.activePlugin) {
 				// Don't cancel plugins holding a terraform lock
 			} else {
 				a.cancelPlugin(a.activePlugin)
@@ -768,7 +773,7 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	}
 	a.leaveFor(nav)
 	a.activePlugin = p
-	a.visits++
+	a.turn++
 	logging.Logger().Debug("plugin.activate", "id", p.ID())
 	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
 	return a.activate(p)
@@ -795,8 +800,8 @@ func (a *App) leaveFor(nav plugin.NavBehavior) {
 }
 
 // requirePickerSettled refuses reason while a Home menu picker loads its list,
-// which carries no request number: under another view it could arrive after a
-// Context switch and show the old directory's workspaces.
+// whose result still counts after a Context switch: under another view it could
+// arrive then and show the old directory's workspaces.
 func (a *App) requirePickerSettled(reason string) bool {
 	if !a.inMenuView() || a.navOf(a.activePlugin) != plugin.NavPush {
 		return true
@@ -846,7 +851,7 @@ func (a *App) dropNavStack() {
 }
 
 func (a *App) navigateBack() {
-	a.visits++
+	a.turn++
 	from := ""
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()
@@ -1170,7 +1175,7 @@ func (a *App) requireIdle(reason string) bool {
 // busyPlugin returns a plugin that holds the directory, or nil.
 func (a *App) busyPlugin() sdk.Plugin {
 	for _, p := range a.registry.All() {
-		if busy, ok := p.(sdk.Busy); ok && busy.Busy() {
+		if isBusy(p) {
 			return p
 		}
 	}

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -40,6 +41,16 @@ func (d *appDriver) deliver(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		d.drain(d.send(msg))
 	}
+}
+
+// waits are the ways a key's command can lose to the next key: it has yet to run, or
+// what it returned has yet to arrive.
+var waits = map[string]func(d *appDriver, cmd tea.Cmd) (arrive func()){
+	"yet to run": func(d *appDriver, cmd tea.Cmd) func() { return func() { d.drain(cmd) } },
+	"yet to arrive": func(d *appDriver, cmd tea.Cmd) func() {
+		msgs := results(cmd)
+		return func() { d.deliver(msgs...) }
+	},
 }
 
 func (d *appDriver) answer(text string) tea.Cmd {
@@ -426,5 +437,126 @@ func TestKeyOrder_GivenAnImportIDEntered_WhenTheUserLeavesFirst_ShouldNotAskToCo
 	d.expect(t, "")
 	if d.app.input.isOpen() {
 		t.Errorf("the prompt %q opened on Home", d.app.input.prompt)
+	}
+}
+
+// openDetails shows the details of the row under the cursor.
+func (d *appDriver) openDetails(t *testing.T, address string) {
+	t.Helper()
+	d.drain(d.press(tea.KeyEnter))
+	if view := d.screen(); !strings.Contains(view, address) || strings.Contains(view, "/2") {
+		t.Fatalf("setup: screen =\n%s\nwant the details of %s", view, address)
+	}
+}
+
+// detailRequests are the keys of the details that make a request, by view.
+var detailRequests = map[string]string{"plan": "e", "state": "etTnmd"}
+
+func TestKeyOrder_GivenAKeyInDetails_WhenOtherDetailsOpenBeforeItRuns_ShouldTargetTheOneItWasPressedOn(t *testing.T) {
+	for view, keys := range detailRequests {
+		for _, key := range keys {
+			t.Run(view+"/"+string(key), func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit(view)
+				d.openDetails(t, web)
+
+				cmd := d.key(key)
+				d.press(tea.KeyEsc)
+				d.key('j')
+				d.openDetails(t, "aws_s3_bucket.data")
+
+				var got string
+				switch msg := requested(cmd()).(type) {
+				case sdk.EditRequestMsg:
+					got = strings.Join(msg.Addresses, " ")
+				case sdk.TaintRequestMsg:
+					got = strings.Join(msg.Addresses, " ")
+				case sdk.UntaintRequestMsg:
+					got = strings.Join(msg.Addresses, " ")
+				case sdk.ImportRequestMsg:
+					got = msg.Address
+				case sdk.RequestInputMsg:
+					got = msg.Request.Prompt + msg.Request.Default
+				}
+				if !strings.Contains(got, web) {
+					t.Errorf("%c targets %q, want %s", key, got, web)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenAKeyInDetails_WhenTheDetailsCloseFirst_ShouldDropItsRequest(t *testing.T) {
+	leave := map[string]func(t *testing.T, d *appDriver){
+		"list": func(_ *testing.T, d *appDriver) { d.press(tea.KeyEsc); d.key('j') },
+		"other details": func(t *testing.T, d *appDriver) {
+			d.press(tea.KeyEsc)
+			d.key('j')
+			d.openDetails(t, "aws_s3_bucket.data")
+		},
+		"same details": func(t *testing.T, d *appDriver) { d.press(tea.KeyEsc); d.openDetails(t, web) },
+	}
+	for view, keys := range detailRequests {
+		for _, key := range keys {
+			if key == 'e' {
+				continue // shows nothing; see the next test
+			}
+			for next, move := range leave {
+				for wait, hold := range waits {
+					t.Run(view+"/"+string(key)+"/"+next+"/"+wait, func(t *testing.T) {
+						d := newRoutedApp(t, listService(), "")
+						d.visit(view)
+						d.openDetails(t, web)
+
+						arrive := hold(d, d.key(key))
+						move(t, d)
+						before := d.screen()
+						arrive()
+
+						d.expect(t, view)
+						if d.app.input.isOpen() || d.screen() != before {
+							t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestKeyOrder_GivenEInDetails_WhenTheDetailsCloseFirst_ShouldNotOpenTheEditor(t *testing.T) {
+	for view := range detailRequests {
+		for _, closed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/closed=%t", view, closed), func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.app.sourceIndex = indexSources(t)
+				d.visit(view)
+				d.openDetails(t, web)
+
+				edit := d.key('e')
+				if closed {
+					d.press(tea.KeyEsc)
+				}
+
+				if opened := d.follow(edit) != nil; opened == closed {
+					t.Errorf("editor opened = %t, want %t", opened, !closed)
+				}
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenTwoPromptsAsked_WhenTheFirstOpens_ShouldKeepIt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+
+	first := d.key('d')
+	d.key('j')
+	second := d.key('d')
+	d.drain(first)
+	d.drain(second)
+
+	if !strings.Contains(d.app.input.prompt, web) {
+		t.Errorf("prompt = %q, want the one that opened first", d.app.input.prompt)
 	}
 }

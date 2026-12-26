@@ -6317,9 +6317,9 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 	return msg
 }
 
-// requested returns the request a view made, without the visit the App ties it to.
+// requested returns the request a view made, without the origin the App ties it to.
 func requested(msg tea.Msg) tea.Msg {
-	if tied, ok := msg.(visitRequestMsg); ok {
+	if tied, ok := msg.(originRequestMsg); ok {
 		return tied.request
 	}
 	return msg

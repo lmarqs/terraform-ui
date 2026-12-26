@@ -262,6 +262,7 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	address := f.plugin.detailAddr
 	switch keyMsg.String() {
 	case "esc":
 		f.plugin.detail = ""
@@ -279,19 +280,19 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			f.plugin.detailScroll = 0
 		}
 	case " ":
-		return f, f.plugin.togglePin(f.plugin.detailAddr)
+		return f, f.plugin.togglePin(address)
 	case "d":
-		return f, f.plugin.requestDelete(f.plugin.detailAddr)
+		return f, f.plugin.requestDelete(address)
 	case "e":
-		return f, f.plugin.requestEdit(f.plugin.detailAddr)
+		return f, f.plugin.requestEdit(address)
 	case "m":
-		return f, f.plugin.requestMove(f.plugin.detailAddr)
+		return f, f.plugin.requestMove(address)
 	case "t":
-		return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{f.plugin.detailAddr}} }
+		return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{address}} }
 	case "T":
-		return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{f.plugin.detailAddr}} }
+		return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{address}} }
 	case "n":
-		return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: f.plugin.detailAddr} }
+		return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: address} }
 	}
 	return f, nil
 }

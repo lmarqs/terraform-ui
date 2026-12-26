@@ -263,7 +263,8 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case " ":
 		return f, f.plugin.togglePin(f.plugin.detailAddr)
 	case "e":
-		return f, func() tea.Msg { return sdk.EditRequestMsg{Addresses: []string{f.plugin.detailAddr}} }
+		address := f.plugin.detailAddr
+		return f, func() tea.Msg { return sdk.EditRequestMsg{Addresses: []string{address}} }
 	}
 	return f, nil
 }
