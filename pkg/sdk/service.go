@@ -131,6 +131,12 @@ type Service interface {
 	WithDir(dir string) Service
 }
 
+// CommandRecorder is an optional interface of a Service that records terraform
+// commands instead of running them, as in a dry run or a macro.
+type CommandRecorder interface {
+	Commands() []Command
+}
+
 // PlanSnapshotter is implemented by a Service that can hold a plan which cannot
 // be read again, such as one seeded from stdin with -plan -.
 type PlanSnapshotter interface {

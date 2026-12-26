@@ -146,3 +146,56 @@ func TestDryRunConsole_GivenASmallScreen_ShouldShowThatNothingRanFirst(t *testin
 		})
 	}
 }
+
+// With seven rows or fewer the prompt is all that Console shows.
+func TestRecordedConsole_GivenRoomForThePromptOnly_ShouldSayThatNothingIsEvaluated(t *testing.T) {
+	sessions := map[string]Session{"dry run": {dryRun: true}, "macro": {macro: MacroSpec{TapeURI: "unused"}}}
+	for name, session := range sessions {
+		for _, tt := range []struct {
+			width, height int
+			empty, typed  string // the prompt before and after the user types
+		}{
+			{40, 7, "not evaluated > █", "not evaluated > …ce.web.instance_type█"},
+			{40, 5, "not evaluated > █", "not evaluated > …ce.web.instance_type█"},
+			{22, 7, "not run > █", "not run > …nce_type█"},
+			{9, 7, "off>█", "off>…e█"},
+		} {
+			t.Run(fmt.Sprintf("%s, %dx%d", name, tt.width, tt.height), func(t *testing.T) {
+				session := session
+				session.cfg = config.Config{Dir: t.TempDir(), PreloadedData: true}
+				svc, recorder, err := session.buildService()
+				if err != nil {
+					t.Fatal(err)
+				}
+				driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), tt.width, tt.height)
+				driver.Init()
+				requirePrompt := func(moment, want string) {
+					t.Helper()
+					if got := consoleRow(driver.View()); got != want {
+						t.Errorf("%s the prompt is %q, want %q", moment, got, want)
+					}
+				}
+
+				driver.SendKey("~")
+				requirePrompt("before a submission", tt.empty)
+				for _, key := range "aws_instance.web.instance_type" {
+					driver.SendKey(string(key))
+				}
+				requirePrompt("with an expression", tt.typed)
+				driver.SendKey("enter")
+				requirePrompt("after a submission", tt.empty)
+
+				if commands := recorder.Commands(); len(commands) != 1 || commands[0].Verb != "console" {
+					t.Errorf("recorded = %v, want the one console command", commands)
+				}
+			})
+		}
+	}
+}
+
+// consoleRow returns the one row inside Console's frame.
+func consoleRow(view string) string {
+	_, row, _ := strings.Cut(view, "┐\n")
+	row, _, _ = strings.Cut(row, "\n")
+	return strings.TrimSpace(strings.Trim(strings.TrimSpace(row), "│"))
+}

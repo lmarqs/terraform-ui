@@ -320,11 +320,29 @@ func (p *Plugin) renderREPL(width, height int) string {
 		body += "\n"
 	}
 
-	inputPrefix := sdk.StyleKey.Render("> ")
-	if p.status == StatusEvaluating {
-		return body + ui.WrapStyled(inputPrefix+sdk.StyleFaintItalic.Render("evaluating..."), width)[0]
+	prompt, evaluates := p.prompt(width)
+	if evaluates && p.status == StatusEvaluating {
+		return body + ui.WrapStyled(sdk.StyleKey.Render(prompt)+sdk.StyleFaintItalic.Render("evaluating..."), width)[0]
 	}
-	return body + inputPrefix + inputTail(p.input, width-3) + "█"
+	return body + sdk.StyleKey.Render(prompt) + inputTail(p.input, width-len(prompt)-1) + "█"
+}
+
+// prompt returns the prompt for width, and whether expressions are evaluated. When the
+// service only records commands, the prompt says so, because a small screen has no room
+// for the note in the history. It gets shorter where the width would leave too little
+// room for the end of the expression and the cursor.
+func (p *Plugin) prompt(width int) (text string, evaluates bool) {
+	_, recordsOnly := p.Svc.(sdk.CommandRecorder)
+	switch {
+	case !recordsOnly:
+		return "> ", true
+	case width >= 22:
+		return "not evaluated > ", false
+	case width >= 16:
+		return "not run > ", false
+	default:
+		return "off>", false
+	}
 }
 
 // inputTail returns the end of input that fits in width cells, so the cursor

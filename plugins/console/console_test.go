@@ -471,6 +471,32 @@ func TestView_WhenNothingRan_ShouldSaySoInsteadOfShowingAResultOrAnError(t *test
 	}
 }
 
+type recordingService struct{ sdktest.MockService }
+
+func (*recordingService) Commands() []sdk.Command { return nil }
+
+func TestView_WhenTheServiceOnlyRecords_ShouldLabelThePromptWithinAnyWidth(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusDone, StatusEvaluating} {
+		for _, input := range []string{"", "1", strings.Repeat("a", 60)} {
+			svc := &recordingService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.Activate()
+			p.status, p.input = status, input
+			for width := 6; width <= 60; width++ {
+				view := p.View(width, 1)
+				label, _, _ := strings.Cut(view, ">")
+				if !slices.Contains([]string{"not evaluated ", "not run ", "off"}, label) {
+					t.Errorf("width %d: the prompt %q does not say that nothing is evaluated", width, view)
+				}
+				if got := lipgloss.Width(view); got > width || !strings.HasSuffix(view, "█") {
+					t.Errorf("width %d: the prompt %q is %d cells wide, want the cursor on screen", width, view, got)
+				}
+			}
+		}
+	}
+}
+
 func TestView_WhenEvaluatingOnANarrowScreen_ShouldKeepThePromptWithinTheWidth(t *testing.T) {
 	p := newTestPlugin()
 	p.Activate()

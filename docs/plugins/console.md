@@ -22,7 +22,7 @@ A result longer than the screen shows its end. `PgUp` and `PgDn` scroll the whol
 
 Leaving Console with `Esc`, or quitting tfui, cancels a running evaluation. tfui interrupts terraform and, if it has not stopped after 10 seconds, kills it. Pressing `Ctrl+C` again while tfui waits kills it at once. `terraform console` holds the state lock while it evaluates, so a killed one can leave a lock behind, in a remote backend too: later commands then report the lock and its ID, and [Force Unlock](forceunlock.md) removes it. Check first that nobody else holds it.
 
-Under `-dry-run` and `-macro` no terraform runs: Console records `terraform console </dev/null`, without the expression, and shows `Not evaluated: this session only records terraform commands.` in place of a result.
+Under `-dry-run` and `-macro` no terraform runs: Console records `terraform console </dev/null`, without the expression, and shows `Not evaluated: this session only records terraform commands.` in place of a result. The prompt says so too, as `not evaluated > `, or as `not run > ` or `off>` on a narrow screen.
 
 ## Screenshot
 
