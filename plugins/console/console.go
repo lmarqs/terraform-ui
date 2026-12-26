@@ -83,8 +83,12 @@ func (p *Plugin) CapturesKeys() bool {
 func (p *Plugin) Hints() []sdk.KeyHint {
 	switch p.status {
 	case sdk.StatusDone, StatusEvaluating:
+		enter := "evaluate"
+		if p.recordsOnly() {
+			enter = "record"
+		}
 		return []sdk.KeyHint{
-			{Key: "Enter", Description: "evaluate"},
+			{Key: "Enter", Description: enter},
 			{Key: "↑↓", Description: "history"},
 			{Key: "PgUp/PgDn", Description: "scroll"},
 			{Key: "^U", Description: "clear"},
@@ -327,14 +331,19 @@ func (p *Plugin) renderREPL(width, height int) string {
 	return body + sdk.StyleKey.Render(prompt) + inputTail(p.input, width-len(prompt)-1) + "█"
 }
 
+// recordsOnly reports whether the service records commands instead of running them.
+func (p *Plugin) recordsOnly() bool {
+	_, ok := p.Svc.(sdk.CommandRecorder)
+	return ok
+}
+
 // prompt returns the prompt for width, and whether expressions are evaluated. When the
 // service only records commands, the prompt says so, because a small screen has no room
 // for the note in the history. It gets shorter where the width would leave too little
 // room for the end of the expression and the cursor.
 func (p *Plugin) prompt(width int) (text string, evaluates bool) {
-	_, recordsOnly := p.Svc.(sdk.CommandRecorder)
 	switch {
-	case !recordsOnly:
+	case !p.recordsOnly():
 		return "> ", true
 	case width >= 22:
 		return "not evaluated > ", false

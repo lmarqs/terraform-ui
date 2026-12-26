@@ -683,6 +683,28 @@ func TestHints_WhenStatusEvaluating_ShouldReturnREPLHints(t *testing.T) {
 	}
 }
 
+func TestHints_GivenTheServiceEvaluatesOrOnlyRecords_ShouldNameWhatEnterDoes(t *testing.T) {
+	cases := []struct {
+		name string
+		svc  sdk.Service
+		want string
+	}{
+		{"evaluates", &sdktest.MockService{}, "evaluate"},
+		{"only records", &recordingService{}, "record"},
+	}
+	for _, tc := range cases {
+		for _, status := range []sdk.Status{sdk.StatusDone, StatusEvaluating} {
+			p := New(tc.svc).(*Plugin)
+			p.Init(sdktest.NewDeps(tc.svc).Deps)
+			p.status = status
+
+			if got, want := p.Hints()[0], (sdk.KeyHint{Key: "Enter", Description: tc.want}); got != want {
+				t.Errorf("%s, status %v: Hints()[0] = %+v, want %+v", tc.name, status, got, want)
+			}
+		}
+	}
+}
+
 func TestHints_WhenStatusError_ShouldReturnBackHints(t *testing.T) {
 	p := newTestPlugin()
 	p.status = sdk.StatusError
