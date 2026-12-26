@@ -100,11 +100,6 @@ func (e *Plugin) Hints() []sdk.KeyHint {
 	}
 
 	switch e.status {
-	case sdk.StatusIdle:
-		if e.planFile == "" {
-			return sdk.HintSetQuit.Hints()
-		}
-		return (sdk.HintSetConfirm | sdk.HintSetQuit).Hints()
 	case sdk.StatusLoading:
 		return sdk.HintSetCancel.Hints()
 	case StatusConfirming:
@@ -194,8 +189,12 @@ func (e *Plugin) AutoApply() tea.Cmd {
 	return tea.Batch(e.runApply(), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation and an unanswered
+// confirmation. A result on screen stays.
 func (e *Plugin) Cancel() {
+	if e.status == StatusConfirming {
+		e.Abort()
+	}
 	if e.cancelFn != nil {
 		e.cancelFn()
 		e.cancelFn = nil
@@ -210,10 +209,14 @@ func (e *Plugin) Confirm() tea.Cmd {
 	return tea.Batch(e.runApply(), e.timer.Start())
 }
 
-// Abort resets confirmation state without cancelling in-flight operations.
+// Abort drops the request being confirmed without cancelling in-flight
+// operations. Plan can delete its plan file from then on, so only a new request
+// may open the confirmation again.
 func (e *Plugin) Abort() {
 	e.status = sdk.StatusIdle
 	e.confirmed = false
+	e.planFile = ""
+	e.input = Input{}
 }
 
 func (e *Plugin) runApply() tea.Cmd {
@@ -310,10 +313,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func (e *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	switch e.status {
-	case sdk.StatusIdle:
-		if msg.String() == "enter" {
-			return e.RequestApply()
-		}
 	case StatusConfirming:
 		switch msg.String() {
 		case "y", "Y":

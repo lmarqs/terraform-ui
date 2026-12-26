@@ -55,7 +55,8 @@ Destroys or replaces:
 
 - The counts, the `[targeted]` mark and the risk are those of the Plan view. When you ask to apply before the risk assessment ends, the line says `Risk not assessed yet` and stays so.
 - `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key after the address, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
-- On a short terminal the last details give way to `…`; the question, the counts and `[y]es / [n]o` stay.
+- On a short terminal the last details give way first, to `…`; the question and `[y]es / [n]o` stay.
+- Leaving the confirmation, with `n`, `Esc`, `q` or by opening another view, ends the request. Press `a` in Plan to ask again.
 
 While another operation runs, such as a replan, Apply does not open and the status bar says which one.
 
@@ -63,7 +64,6 @@ While another operation runs, such as a replan, Apply does not open and the stat
 
 | Key | Action | When |
 |-----|--------|------|
-| `Enter` | Ask for confirmation again after `n` | Idle, with a reviewed plan |
 | `y` / `Y` | Confirm and execute | Confirming |
 | `n` / `N` / `Esc` | Cancel and return to Plan | Confirming |
 | `l` | Show the terraform log | Done, Error |

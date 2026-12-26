@@ -12,6 +12,7 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/riskassess"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
@@ -200,7 +201,7 @@ func newConfirmApp(t *testing.T, standalone bool) (d *appDriver, assessed tea.Ms
 	svc := newMockService("default", nil)
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p"})
-	registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{Keybinding: "a", Nav: plugin.NavPush})
+	registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{Keybinding: "a"})
 	registry.Build(svc, nil)
 	var sc *StandaloneConfig
 	if standalone {
@@ -222,6 +223,22 @@ func newConfirmApp(t *testing.T, standalone bool) (d *appDriver, assessed tea.Ms
 		t.Fatalf("setup: active plugin = %v, want Plan running its plan", p)
 	}
 
+	for _, msg := range flatten(d.send(tfuiplan.PlanResultMsg{Summary: databaseDeletion()})) {
+		if _, ok := msg.(riskassess.Result); ok {
+			assessed = msg
+			continue
+		}
+		deliver(&d.app, msg)
+	}
+	if assessed == nil {
+		t.Fatal("setup: Plan requested no assessment")
+	}
+	return d, assessed
+}
+
+// databaseDeletion returns a plan that deletes aws_db_instance.database and
+// updates aws_sqs_queue.jobs, with the evidence that assesses it.
+func databaseDeletion() *sdk.PlanSummary {
 	summary := reviewedRiskSummary()
 	summary.ToUpdate, summary.ToDelete = 1, 1
 	summary.Changes = []sdk.PlanChange{
@@ -234,18 +251,7 @@ func newConfirmApp(t *testing.T, standalone bool) (d *appDriver, assessed tea.Ms
 	input.Resource.Address, input.Resource.Type, input.Resource.Name = "aws_sqs_queue.jobs", "aws_sqs_queue", "jobs"
 	input.Change.Actions = queue.Actions
 	summary.PolicyEvidence.Resources = append(summary.PolicyEvidence.Resources, queue)
-
-	for _, msg := range flatten(d.send(tfuiplan.PlanResultMsg{Summary: summary})) {
-		if _, ok := msg.(riskassess.Result); ok {
-			assessed = msg
-			continue
-		}
-		deliver(&d.app, msg)
-	}
-	if assessed == nil {
-		t.Fatal("setup: Plan requested no assessment")
-	}
-	return d, assessed
+	return summary
 }
 
 // rowWith returns the row of the view that holds text, without its margins.
@@ -342,5 +348,80 @@ func assertBlockedApply(t *testing.T, d *appDriver, busy string) {
 	}
 	if want := "(blocked: apply)"; !strings.Contains(view, want) {
 		t.Errorf("view should show %q:\n%s", want, view)
+	}
+}
+
+// Leaving the confirmation ends the request: Plan can replace the plan it showed,
+// so Apply must ask again only for a plan that Plan hands over anew.
+func TestApplyConfirmation_WhenTheUserLeavesIt_ShouldForgetTheReviewedPlan(t *testing.T) {
+	leave := map[string]func(d *appDriver){
+		"q":     func(d *appDriver) { deliver(&d.app, flatten(d.key('q'))...) },
+		"n":     func(d *appDriver) { d.follow(d.key('n')) },
+		"esc":   func(d *appDriver) { d.follow(d.press(tea.KeyEsc)) },
+		":plan": func(d *appDriver) { d.open("plan") },
+	}
+	for name, leave := range leave {
+		t.Run(name, func(t *testing.T) {
+			d, _ := newConfirmApp(t, false)
+			d.follow(d.key('a'))
+			assertDrawn(t, d.app, "aws_db_instance.database", "[y]es / [n]o")
+
+			leave(d)
+			d.goHome()
+			d.key('a')
+			assertIdleApply(t, d)
+
+			d.goHome()
+			d.key('p')
+			d.press(tea.KeyCtrlR)
+			replanned := &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "aws_instance.replanned"}, Action: sdk.ActionDelete},
+			}}
+			deliver(&d.app, flatten(d.send(tfuiplan.PlanResultMsg{Summary: replanned}))...)
+			d.goHome()
+			d.key('a')
+			assertIdleApply(t, d)
+
+			d.goHome()
+			d.key('p')
+			request := firstResult(d.key('a')).(tfuiplan.ApplyRequestMsg)
+			d.send(request)
+			assertDrawn(t, d.app, "aws_instance.replanned", "[y]es / [n]o")
+			firstResult(d.key('y'))
+			calls := d.app.holder.current.Service.(*sdktest.MockService).ApplyCalls
+			if len(calls) != 1 || calls[0].PlanFile != request.PlanFile {
+				t.Errorf("applies = %+v, want one of the new plan file %q", calls, request.PlanFile)
+			}
+		})
+	}
+}
+
+func (d *appDriver) goHome() {
+	if d.app.ActivePlugin() != nil {
+		deliver(&d.app, flatten(d.key('q'))...)
+	}
+}
+
+// assertIdleApply checks that Apply is open without a plan and that no key starts
+// or offers one.
+func assertIdleApply(t *testing.T, d *appDriver) {
+	t.Helper()
+	p, ok := d.app.ActivePlugin().(*tfuiapply.Plugin)
+	if !ok {
+		t.Fatalf("active plugin = %v, want Apply", d.app.ActivePlugin())
+	}
+	if p.Status() != sdk.StatusIdle {
+		t.Errorf("Status() = %v, want idle", p.Status())
+	}
+	if hints := p.Hints(); len(hints) != 1 || hints[0].Key != "q" {
+		t.Errorf("Hints() = %v, want only q", hints)
+	}
+	d.press(tea.KeyEnter)
+	d.key('y')
+	if p.Status() != sdk.StatusIdle {
+		t.Errorf("Status() = %v after Enter and y, want idle", p.Status())
+	}
+	if view := ansi.Strip(d.app.View()); strings.Contains(view, "Are you sure") || strings.Contains(view, "aws_") {
+		t.Errorf("Apply still shows a plan:\n%s", view)
 	}
 }
