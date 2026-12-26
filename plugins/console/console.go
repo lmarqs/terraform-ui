@@ -317,7 +317,16 @@ func (p *Plugin) renderREPL(width, height int) string {
 	if p.status == StatusEvaluating {
 		return body + inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
 	}
-	return body + inputPrefix + p.input + "█"
+	return body + inputPrefix + inputTail(p.input, width-3) + "█"
+}
+
+// inputTail returns the end of input that fits in width cells, so the cursor
+// after it stays on the prompt's one row. Typed input is ASCII.
+func inputTail(input string, width int) string {
+	if len(input) <= width {
+		return input
+	}
+	return "…" + input[len(input)-max(0, width-1):]
 }
 
 // wrapHistory wraps the entries that p.wrapped does not hold yet at width.
@@ -333,9 +342,9 @@ func (p *Plugin) wrapHistory(width int) {
 // add appends entry. It shows an error from its heading, and a result from its end.
 func (w *wrappedHistory) add(entry replEntry) {
 	w.entries++
-	w.lines = append(w.lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+entry.Expr, w.width)...)
+	w.lines = append(w.lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+ui.VisibleText(entry.Expr), w.width)...)
 	if entry.Error != "" {
-		errorLines := strings.Split("Error: "+entry.Error, "\n")
+		errorLines := strings.Split("Error: "+ui.VisibleText(entry.Error), "\n")
 		heading := headingLine(errorLines)
 		for i, line := range errorLines {
 			if i == heading {
@@ -349,7 +358,7 @@ func (w *wrappedHistory) add(entry replEntry) {
 		return
 	}
 	if entry.Result != "" {
-		for _, line := range strings.Split(entry.Result, "\n") {
+		for _, line := range strings.Split(ui.VisibleText(entry.Result), "\n") {
 			w.lines = append(w.lines, ui.WrapStyled(line, w.width)...)
 		}
 	}

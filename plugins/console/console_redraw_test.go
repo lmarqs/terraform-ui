@@ -58,6 +58,18 @@ func TestView_WhenTheWidthChanges_ShouldWrapTheHistoryAgain(t *testing.T) {
 	}
 }
 
+func TestView_WhenTheInputIsWiderThanTheScreen_ShouldShowItsEndOnOneRow(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.input = strings.Repeat("a", 60) + "END"
+
+	view := p.View(20, 10)
+
+	if want := "> …" + strings.Repeat("a", 13) + "END█"; view != want {
+		t.Errorf("View() = %q, want %q", view, want)
+	}
+}
+
 func BenchmarkView_LongLine(b *testing.B) {
 	result := strings.Repeat("a", 250_000)
 	b.Run("first", func(b *testing.B) {

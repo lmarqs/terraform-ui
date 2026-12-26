@@ -4,58 +4,159 @@ import (
 	"fmt"
 	"math/rand"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 )
 
-// wrapByTruncating is the definition of WrapStyled's output: cut a line off the
-// front until the rest fits. It copies the rest for every line.
-func wrapByTruncating(s string, width int) []string {
-	if ansi.StringWidth(s) <= width {
-		return []string{s}
-	}
-	var result []string
-	for ansi.StringWidth(s) > width {
-		prefix := ansi.Truncate(s, width, "")
-		cut := ansi.StringWidth(prefix)
-		if cut == 0 {
-			s = truncateLeft(s, 1)
+var sgrPattern = regexp.MustCompile("\x1b\\[[0-9;:]*m")
+
+// styledCell is a character with the style a terminal draws it in.
+type styledCell struct{ text, style string }
+
+// draw reads rows as a terminal does and returns their visible characters, with
+// the style left open at the end. It knows bold, the red and blue colors, their
+// resets, and the full reset.
+func draw(t *testing.T, s string) (cells []styledCell, open string) {
+	t.Helper()
+	bold, color := "", ""
+	for s != "" {
+		if seq := sgrPattern.FindString(s); seq != "" && strings.HasPrefix(s, seq) {
+			for _, param := range strings.Split(seq[2:len(seq)-1], ";") {
+				switch param {
+				case "", "0":
+					bold, color = "", ""
+				case "1":
+					bold = "bold"
+				case "22":
+					bold = ""
+				case "31", "34":
+					color = param
+				case "39":
+					color = ""
+				default:
+					t.Fatalf("unknown style %q", seq)
+				}
+			}
+			s = s[len(seq):]
 			continue
 		}
-		result = append(result, prefix)
-		s = truncateLeft(s, cut)
+		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s, -1)
+		cells = append(cells, styledCell{cluster, bold + color})
+		s = rest
 	}
-	if ansi.StringWidth(s) > 0 {
-		result = append(result, s)
-	}
-	return result
+	return cells, bold + color
 }
 
-func TestWrapStyled_GivenAnyText_ShouldMatchCuttingLinesOffTheFront(t *testing.T) {
+func TestWrapStyled_GivenAnyText_ShouldFitTheWidthAndKeepEveryCharacterInItsStyle(t *testing.T) {
 	alphabets := map[string][]string{
-		"plain":     {"a", "b", " ", "é", "界", flag, family, accentedA, "\u200b"},
-		"styled":    {"a", "b", " ", "界", flag, accentedA, redOn, styleReset, "\x1b[1;38;5;212m"},
-		"controls":  {"a", "b", "界", "\t", "\r", "\x7f", "\x00", redOn, styleReset},
-		"malformed": {"a", "5", "界", "\x1b", "\x1b[", "\x1b[?25l", "\x1b(B", "\x1b]8;;http://x\x07", "\x1b\\", "\xff", "\u0301", "m", ";"},
+		"plain":  {"a", "b", " ", "é", "界", flag, family},
+		"tabs":   {"a", "界", "\t"},
+		"styled": {"a", "b", "界", flag, "\t", redOn, "\x1b[34m", "\x1b[1m", "\x1b[1;31m", "\x1b[22m", "\x1b[39m", "\x1b[m", styleReset},
 	}
 	for name, alphabet := range alphabets {
 		t.Run(name, func(t *testing.T) {
 			random := rand.New(rand.NewSource(1))
 			for range 20000 {
 				var text strings.Builder
-				for range random.Intn(30) {
+				for range random.Intn(40) {
 					text.WriteString(alphabet[random.Intn(len(alphabet))])
 				}
-				width := 1 + random.Intn(12)
-				want := wrapByTruncating(text.String(), width)
-				if got := WrapStyled(text.String(), width); !reflect.DeepEqual(got, want) {
-					t.Fatalf("WrapStyled(%q, %d) =\n%q\nwant\n%q", text.String(), width, got, want)
+				width := 2 + random.Intn(12)
+				want, _ := draw(t, strings.ReplaceAll(text.String(), "\t", "    "))
+
+				var got []styledCell
+				for _, row := range WrapStyled(text.String(), width) {
+					cells, open := draw(t, row)
+					if w := ansi.StringWidth(row); w > width || strings.Contains(row, "\t") {
+						t.Fatalf("WrapStyled(%q, %d) has the row %q, %d cells wide", text.String(), width, row, w)
+					}
+					if open != "" {
+						t.Fatalf("WrapStyled(%q, %d) leaves a style open after %q", text.String(), width, row)
+					}
+					got = append(got, cells...)
+				}
+
+				if len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {
+					t.Fatalf("WrapStyled(%q, %d) draws\n%q\nwant\n%q", text.String(), width, got, want)
 				}
 			}
 		})
+	}
+}
+
+func TestWrapStyled_GivenAStyleAcrossABreak_ShouldReopenOnlyWhatIsActive(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"256 colors", "\x1b[38;5;212mab", "\x1b[38;5;212mb\x1b[0m"},
+		{"true color background", "\x1b[48;2;1;2;3mab", "\x1b[48;2;1;2;3mb\x1b[0m"},
+		{"colon parameters", "\x1b[38:5:212mab", "\x1b[38:5:212mb\x1b[0m"},
+		{"a cut-off color", "\x1b[38;5mab", "\x1b[38;5mb\x1b[0m"},
+		{"replaced colors", "\x1b[31m\x1b[92m\x1b[44m\x1b[103mab", "\x1b[92;103mb\x1b[0m"},
+		{"attributes", "\x1b[2;3;4;7;9mab", "\x1b[2;3;4;7;9mb\x1b[0m"},
+		{"attributes turned off", "\x1b[1;2;3;4m\x1b[22;23mab", "\x1b[4mb\x1b[0m"},
+		{"an unknown parameter", "\x1b[1;999mab", "\x1b[1mb\x1b[0m"},
+		{"a closed style", "\x1b[31ma\x1b[0mb", "b"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rows := WrapStyled(tt.in, 1)
+			if len(rows) != 2 || rows[1] != tt.want {
+				t.Errorf("WrapStyled(%q, 1) = %q, want the second row %q", tt.in, rows, tt.want)
+			}
+		})
+	}
+}
+
+func TestWrapStyled_GivenOtherControls_ShouldLeaveThemOut(t *testing.T) {
+	for _, control := range []string{"\r", "\a", "\x00", "\x7f", "\x1b[2J", "\x1b[3A", "\x1b[?25l", "\x1b(B", "\x1b]0;title\a", "\x1b]8;;http://x\x1b\\", "\x9b2J", "\x1b[>4m"} {
+		if got := WrapStyled("ab"+control+"cd", 3); !reflect.DeepEqual(got, []string{"abc", "d"}) {
+			t.Errorf("WrapStyled with %q = %q, want only the text", control, got)
+		}
+	}
+	if got := WrapStyled("a\x1bé", 9); !reflect.DeepEqual(got, []string{"aé"}) {
+		t.Errorf("text after a broken escape sequence = %q, want it kept", got)
+	}
+}
+
+func TestWrapStyled_GivenNothingToDraw_ShouldReturnOneEmptyRow(t *testing.T) {
+	for _, in := range []string{"", "\r"} {
+		if got := WrapStyled(in, 5); !reflect.DeepEqual(got, []string{""}) {
+			t.Errorf("WrapStyled(%q) = %q, want one empty row", in, got)
+		}
+	}
+}
+
+func TestVisibleText_ShouldShowControlsWithoutLettingThemAct(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"tab", "a\tb", "a    b"},
+		{"line endings", "a\r\nb\n", "a\nb\n"},
+		{"carriage return", "ab\rc", "ab␍c"},
+		{"escape sequence", "\x1b[2J", "␛[2J"},
+		{"delete", "a\x7f", "a␡"},
+		{"C1 control", "a\u009b2J", "a\ufffd2J"},
+		{"invalid UTF-8", "a\x9b", "a\ufffd"},
+		{"wide text", "界" + flag, "界" + flag},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := VisibleText(tt.in); got != tt.want {
+				t.Errorf("VisibleText(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContentPanel_GivenTabs_ShouldKeepRowsWithinTheWidth(t *testing.T) {
+	panel := NewContentPanel()
+
+	got := panel.Render(RenderParams{Rows: []string{"a\tb\tc"}, Width: 7, Height: 1, TotalItems: 1})
+
+	if got != "a    b " {
+		t.Errorf("Render = %q, want the tabs drawn as 4 spaces and cut at 7 cells", got)
 	}
 }
 
@@ -67,28 +168,33 @@ func allocatedBy(f func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
-// Copying the rest of the text for every line made the cost grow with the
+// A row that copies anything from the later rows makes the cost grow with the
 // square of the length: 16 times for 4 times the text.
 func TestWrapStyled_WhenTheTextIsFourTimesLonger_ShouldAllocateAboutFourTimesMore(t *testing.T) {
-	for name, style := range map[string]string{"plain": "%s", "styled": redOn + "%s" + styleReset} {
+	for name, unit := range map[string]string{
+		"plain":         "aaaa",
+		"tabs":          "a\t",
+		"closed styles": redOn + "a" + styleReset,
+		"open styles":   redOn + "a\x1b[1m",
+		"controls":      "a\x07",
+	} {
 		t.Run(name, func(t *testing.T) {
-			text := func(size int) string { return fmt.Sprintf(style, strings.Repeat("a", size)) }
-			short, long := text(10_000), text(40_000)
+			short, long := strings.Repeat(unit, 5_000), strings.Repeat(unit, 20_000)
 
 			small := allocatedBy(func() { WrapStyled(short, 80) })
 			large := allocatedBy(func() { WrapStyled(long, 80) })
 
 			if large > 8*small {
-				t.Errorf("allocated %d bytes for 10 KB and %d for 40 KB, want about 4 times", small, large)
+				t.Errorf("allocated %d bytes for a text and %d for 4 times as much, want about 4 times", small, large)
 			}
 		})
 	}
 }
 
 func BenchmarkWrapStyled(b *testing.B) {
-	for _, size := range []int{25_000, 250_000} {
-		b.Run(fmt.Sprintf("%dKB", size/1000), func(b *testing.B) {
-			text := strings.Repeat("a", size)
+	for name, unit := range map[string]string{"plain": "aa", "tabs": "a\t", "styled": redOn + "a" + styleReset} {
+		b.Run(fmt.Sprintf("%s250KB", name), func(b *testing.B) {
+			text := strings.Repeat(unit, 250_000/len(unit))
 			for b.Loop() {
 				WrapStyled(text, 96)
 			}

@@ -165,6 +165,7 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 		lines, _ = p.wrapRows(params.Rows, -1, contentWidth)
 	} else {
 		for i, row := range params.Rows {
+			row = expandTabs(row)
 			// The offset is shared by every row; a row shorter than it shows its tail, so the
 			// cursor never lands on a blank line.
 			offset := min(p.hScroll, ansi.StringWidth(row)-contentWidth)
@@ -339,28 +340,34 @@ func truncateLeft(s string, n int) string {
 	if n <= 0 {
 		return s
 	}
-	if n >= ansi.StringWidth(ansi.Strip(s)) {
+
+	stripped := ansi.Strip(s)
+	totalWidth := ansi.StringWidth(stripped)
+	if n >= totalWidth {
 		return ""
 	}
-	return s[skipCells(s, n):]
-}
 
-// skipCells returns the offset just after the first n cells of s, reading no further.
-func skipCells(s string, n int) int {
+	var result strings.Builder
 	visibleCount := 0
 	i := 0
 	inEscape := false
 
-	for i < len(s) && visibleCount < n {
+	for i < len(s) {
 		b := s[i]
 
 		if b == 0x1b {
 			inEscape = true
+			if visibleCount >= n {
+				result.WriteByte(b)
+			}
 			i++
 			continue
 		}
 
 		if inEscape {
+			if visibleCount >= n {
+				result.WriteByte(b)
+			}
 			if b != '[' && b != ';' && (b < '0' || b > '9') {
 				inEscape = false
 			}
@@ -370,9 +377,12 @@ func skipCells(s string, n int) int {
 
 		// Walk grapheme clusters, as ansi.Truncate does, so a flag or ZWJ sequence is never split.
 		cluster, _, width, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
+		if visibleCount >= n {
+			result.WriteString(cluster)
+		}
 		visibleCount += width
 		i += len(cluster)
 	}
 
-	return i
+	return result.String()
 }
