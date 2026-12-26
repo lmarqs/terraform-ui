@@ -168,7 +168,7 @@ func TestPlugin_WhenPinnedCountWithPins_ShouldReturnCount(t *testing.T) {
 }
 
 func TestPlugin_WhenRequestAutoApply_ShouldEmitApplyRequestMsgWithAutoApprove(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}})
 	p.planFile = sdk.NewTempPlanFile("/tmp/auto.tfplan")
 	cmd := p.requestAutoApply()
 	if cmd == nil {
@@ -496,6 +496,7 @@ func TestListFrame_WhenBigAPressed_ShouldRequestAutoApply(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
+	p.SetFilter("")
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
 	if cmd == nil {

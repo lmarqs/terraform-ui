@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -589,25 +588,20 @@ func (e *Plugin) sourceChanges() []sdk.PlanChange {
 	return result
 }
 
-// showEveryChange leaves the pinned-only view and drops the text filter.
+// showEveryChange leaves the pinned-only view, drops the filter and expands the
+// tree, so no change stays behind a collapsed group.
 func (e *Plugin) showEveryChange() {
 	e.pinnedOnly = false
 	e.SetFilter("")
+	if e.treeMode {
+		e.tree.ExpandAll()
+	}
 }
 
-// pinnedOnlyHidesChanges reports whether the pinned-only view leaves out a
-// change of the plan. A change that only the text filter leaves out does not count.
-func (e *Plugin) pinnedOnlyHidesChanges() bool {
-	if !e.pinnedOnly || e.summary == nil {
-		return false
-	}
-	listed := make(map[sdk.InstanceKey]bool, len(e.filtered))
-	for _, c := range e.filtered {
-		listed[c.Resource.InstanceKey()] = true
-	}
-	return slices.ContainsFunc(e.summary.Changes, func(c sdk.PlanChange) bool {
-		return !e.IsPinned(c.Resource.Address) && !listed[c.Resource.InstanceKey()]
-	})
+// listHidesChanges reports whether the list leaves out a change of the plan. The
+// list only ever drops changes, so counting covers every filter, whatever its rule.
+func (e *Plugin) listHidesChanges() bool {
+	return len(e.filtered) < len(e.summary.Changes)
 }
 
 func (e *Plugin) SetFilter(filter string) {
@@ -1158,8 +1152,8 @@ func plainActionSymbol(action sdk.Action) string {
 // the apply until the replan succeeds — Plan owns all planning (CONTEXT.md,
 // ADR-0019). requestAutoApply replans the same way but drops the apply, so the
 // user reviews the new plan first. Either request on a fresh plan only shows the
-// changes the pinned-only view hides, if any: apply runs all of them, and its
-// confirmation does not list them.
+// changes the list hides, if any: apply runs all of them, and its confirmation
+// does not list them.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
@@ -1176,7 +1170,11 @@ func (e *Plugin) canApplySavedPlan() bool {
 
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
 	if e.canApplySavedPlan() {
-		if e.pinnedOnlyHidesChanges() {
+		// The palette also opens on a clean plan and before a result is in.
+		if _, total := e.Count(); e.status != sdk.StatusDone || total == 0 {
+			return nil
+		}
+		if e.listHidesChanges() {
 			e.Log.Debug("plan.apply.show_hidden")
 			e.showEveryChange()
 			return nil

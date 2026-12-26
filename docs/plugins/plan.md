@@ -48,8 +48,8 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
-| `a` | Apply. On a stale plan it replans first, then confirms. If the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
-| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan without applying; press `A` again on that plan. If the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation, or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
+| `a` | Apply. On a stale plan it replans first, then confirms. If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
+| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan without applying; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation, or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
 | `t` | Taint -- navigates to taint plugin | List |
 | `T` | Untaint -- navigates to untaint plugin | List |
 | `e` | Edit in $EDITOR | List & detail |
@@ -77,6 +77,8 @@ When the whole filter text is one of these symbols, the list keeps only the chan
 | `-/+` | replacements, both delete-then-create and create-then-delete |
 
 Any other text is a fuzzy match on the resource address, so `+aws` or `-/` search addresses. The action filter combines with `Ctrl+p` (pinned only) and with tree view.
+
+A filter narrows the list, not the apply: `a` and `A` first drop a filter that hides changes, as the keybindings above say. A collapsed tree group hides nothing in this sense, because its row counts the changes in it.
 
 ### Flow
 

@@ -957,6 +957,7 @@ func TestRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
+	p.SetFilter("")
 
 	cmd := p.requestApply()
 	if cmd == nil {
@@ -1803,6 +1804,7 @@ func TestPlugin_WhenRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
+	p.SetFilter("")
 
 	cmd := p.requestApply()
 	if cmd == nil {
@@ -2215,6 +2217,7 @@ func TestListFrame_WhenAPressedWithResults_ShouldRequestApply(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
+	p.SetFilter("")
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	if cmd == nil {

@@ -340,6 +340,60 @@ func TestApplyRequestMsg_GivenPinnedOnlyViewReopenedAfterPrune_ShouldShowHiddenC
 	}
 }
 
+// A filter kept with Esc hides a deletion the saved plan makes. The plan stays
+// current after a prune, so A must show the deletion before applying it.
+func TestApplyRequestMsg_GivenAFilterHidesADeletion_ShouldShowItThenApplyTheReviewedPlanFile(t *testing.T) {
+	const deletion = "aws_iam_role.dependency"
+	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate},
+		{Resource: sdk.Resource{Address: deletion}, Action: sdk.ActionDelete},
+	}}
+	for _, tc := range []struct {
+		name string
+		pins []string
+		keys string
+	}{
+		{"action filter after a prune", []string{"aws_s3_bucket.logs", prunedPin}, "/~"},
+		{"address filter after a prune", []string{"aws_s3_bucket.logs", prunedPin}, "/bucket"},
+		{"action filter without pins", nil, "/~"},
+		{"address filter without pins", nil, "/bucket"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, msgs := newReviewedPlanApp(t, tc.pins, summary)
+			completion, _ := splitCompletion(t, msgs)
+			deliver(&app, msgs...)
+			for _, key := range tc.keys {
+				model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+				app = model.(App)
+			}
+			model, _ := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			app = model.(App)
+			if view := app.ActivePlugin().View(120, 40); strings.Contains(view, deletion) || !strings.Contains(view, "aws_s3_bucket.logs") {
+				t.Fatalf("setup: want only the update listed:\n%s", view)
+			}
+
+			model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
+			app = model.(App)
+			deliver(&app, flatten(cmd)...)
+			if applyStarted(&app) {
+				t.Fatal("the first A applied a deletion the filter hid")
+			}
+			if view := app.ActivePlugin().View(120, 40); !strings.Contains(view, deletion) {
+				t.Fatalf("the first A did not show the deletion:\n%s", view)
+			}
+
+			req := press(t, &app, 'A')
+			if req.PlanFile != completion.PlanFile || !req.AutoApprove {
+				t.Fatalf("second A requested %+v, want an auto-approved apply of %s", req, completion.PlanFile)
+			}
+			deliver(&app, req)
+			if !applyStarted(&app) {
+				t.Fatal("the second A did not start Apply")
+			}
+		})
+	}
+}
+
 // newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
 // unpinned every pin.
 func newFullyPrunedPlanApp(t *testing.T) App {

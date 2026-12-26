@@ -26,7 +26,10 @@ func (e *Plugin) applyScope() string {
 		return "apply plans again first"
 	}
 	_, total := e.Count()
-	if total == 1 {
+	switch total {
+	case 0:
+		return "nothing to apply"
+	case 1:
 		return "apply runs the whole plan: 1 change"
 	}
 	return fmt.Sprintf("apply runs the whole plan: %d changes", total)

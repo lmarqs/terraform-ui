@@ -1,11 +1,13 @@
 package plan
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
@@ -248,30 +250,73 @@ func assertAppliesSavedPlan(t *testing.T, p *Plugin, cmd tea.Cmd, autoApprove bo
 }
 
 // Apply runs the whole saved plan and its confirmation does not list the
-// changes, so a request made while the pinned-only view hides some shows them
-// first.
-func TestApplyRequest_GivenPinnedOnlyViewHidesAChange_ShouldShowItFirstThenApplyTheSavedPlan(t *testing.T) {
-	for _, keys := range []string{"A", "a", "!A", "!a"} {
-		t.Run(keys, func(t *testing.T) {
-			p := newPartlyHiddenPlan(t, true)
-			planFile := p.planFile
+// changes, so a request made while the list leaves some out shows them first.
+func TestApplyRequest_GivenTheListLeavesOutAChange_ShouldShowItFirstThenApplyTheSavedPlan(t *testing.T) {
+	const hidden = "module.db.aws_iam_role.dependency"
+	for _, tc := range []struct {
+		name string
+		hide []tea.KeyMsg
+	}{
+		{"pinned only", []tea.KeyMsg{{Type: tea.KeyCtrlP}}},
+		{"action filter", filterKeys("~")},
+		{"address filter", filterKeys("instance")},
+		{"filter without matches", filterKeys("+")},
+		{"pinned only and filter", append([]tea.KeyMsg{{Type: tea.KeyCtrlP}}, filterKeys("instance.a")...)},
+	} {
+		for _, treeMode := range []bool{false, true} {
+			for _, keys := range []string{"A", "a", "!A", "!a"} {
+				t.Run(fmt.Sprintf("%s tree=%v %s", tc.name, treeMode, keys), func(t *testing.T) {
+					p, h := newPlanPluginWithChanges([]sdk.PlanChange{
+						{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionUpdate},
+						{Resource: sdk.Resource{Address: "aws_instance.b"}, Action: sdk.ActionUpdate},
+						{Resource: sdk.Resource{Address: hidden}, Action: sdk.ActionDelete},
+					})
+					h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
+					if treeMode {
+						p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+					}
+					for _, key := range tc.hide {
+						p.stack.Update(key)
+					}
+					if strings.Contains(p.View(120, 40), "dependency") {
+						t.Fatalf("setup: the list shows %s", hidden)
+					}
+					planFile := p.planFile
 
-			if cmd := pressKeys(p, keys); cmd != nil {
-				t.Fatalf("the first request returned %T, want nothing applied", cmd())
-			}
-			if view := p.View(120, 40); !strings.Contains(view, "aws_iam_role.dependency") || strings.Contains(view, "[pinned]") {
-				t.Fatalf("the first request did not show every change:\n%s", view)
-			}
+					if cmd := pressKeys(p, keys); cmd != nil {
+						t.Fatalf("the first request returned %T, want nothing applied", cmd())
+					}
+					view := p.View(120, 40)
+					for _, want := range []string{"dependency", "instance"} {
+						if !strings.Contains(view, want) {
+							t.Fatalf("the first request did not show %q:\n%s", want, view)
+						}
+					}
+					if strings.Contains(view, "[pinned]") || strings.Contains(view, "ᗊ") {
+						t.Fatalf("the first request left a filter on:\n%s", view)
+					}
 
-			assertAppliesSavedPlan(t, p, pressKeys(p, keys), strings.HasSuffix(keys, "A"))
-			if p.planFile != planFile {
-				t.Fatal("the plan file changed between the two requests")
+					assertAppliesSavedPlan(t, p, pressKeys(p, keys), strings.HasSuffix(keys, "A"))
+					if p.planFile != planFile {
+						t.Fatal("the plan file changed between the two requests")
+					}
+				})
 			}
-		})
+		}
 	}
 }
 
-func TestApplyRequest_GivenNothingHiddenByThePinnedOnlyView_ShouldApplyAtOnce(t *testing.T) {
+// filterKeys types query in the filter prompt and closes it with Esc, which
+// keeps the filter.
+func filterKeys(query string) []tea.KeyMsg {
+	keys := []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{'/'}}}
+	for _, r := range query {
+		keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	return append(keys, tea.KeyMsg{Type: tea.KeyEsc})
+}
+
+func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		setup func(*testing.T) *Plugin
@@ -283,9 +328,17 @@ func TestApplyRequest_GivenNothingHiddenByThePinnedOnlyView_ShouldApplyAtOnce(t 
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 			return p
 		}},
-		{"text filter", func(t *testing.T) *Plugin {
+		{"filter that matches every change", func(t *testing.T) *Plugin {
 			p := newPartlyHiddenPlan(t, false)
-			p.SetFilter("instance.a")
+			for _, key := range filterKeys("~") {
+				p.stack.Update(key)
+			}
+			return p
+		}},
+		{"collapsed tree group", func(*testing.T) *Plugin {
+			p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "module.db.aws_instance.a"}}})
+			h.Ctx.Pins = []string{"module.db.aws_instance.a"}
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
 			return p
 		}},
 	} {
@@ -298,10 +351,48 @@ func TestApplyRequest_GivenNothingHiddenByThePinnedOnlyView_ShouldApplyAtOnce(t 
 	}
 }
 
+// The palette opens on any plan that has pins, for taint and untaint. Its apply
+// must refuse what the list keys refuse.
+func TestApplyRequest_GivenNoReviewedChanges_ShouldNotApplyFromThePalette(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T) *Plugin
+	}{
+		{"clean plan", func(*testing.T) *Plugin {
+			p, h := newPlanPluginWithChanges(nil)
+			h.Ctx.Pins = []string{"aws_instance.a"}
+			return p
+		}},
+		{"result not in yet", func(t *testing.T) *Plugin {
+			p := newPartlyHiddenPlan(t, false)
+			p.stale = true
+			p.Activate(Input{})
+			p.stack.Update(frames.StreamDoneMsg{})
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			return p
+		}},
+	} {
+		for _, keys := range []string{"!A", "!a"} {
+			t.Run(tc.name+" "+keys, func(t *testing.T) {
+				p := tc.setup(t)
+				p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+				if id := p.stack.Peek().ID(); id != "actions" {
+					t.Fatalf("setup: frame %q is open, want the palette", id)
+				}
+				if cmd := pressKeys(p, keys[1:]); cmd != nil {
+					t.Fatalf("the palette returned %T, want nothing applied", cmd())
+				}
+			})
+		}
+	}
+}
+
 func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	current := newPartlyHiddenPlan(t, true)
 	stale := newPartlyHiddenPlan(t, false)
 	stale.stale = true
+	clean, h := newPlanPluginWithChanges(nil)
+	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
 	single, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
 	h.Ctx.Pins = []string{"aws_instance.a"}
 	for _, tc := range []struct {
@@ -311,6 +402,7 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	}{
 		{"current plan", current, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
 		{"single change", single, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
+		{"clean plan", clean, []string{"2 pinned resources", "nothing to apply"}},
 		{"stale plan", stale, []string{"2 pinned resources", "apply plans again first"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
