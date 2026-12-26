@@ -352,8 +352,8 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 	}
 }
 
-// The palette opens on any plan that has pins, for taint and untaint. It offers
-// apply only where the list keys apply.
+// The palette opens on any finished plan that has pins, for taint and untaint. It
+// offers apply only where the list keys apply.
 func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUntaint(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -362,19 +362,6 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 		{"clean plan", func(*testing.T) *Plugin {
 			p, h := newPlanPluginWithChanges(nil)
 			h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
-			return p
-		}},
-		{"failed plan", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
-			p.Update(PlanResultMsg{Err: errors.New("boom")})
-			return p
-		}},
-		{"result not in yet", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
-			p.stale = true
-			p.Activate(Input{})
-			p.stack.Update(frames.StreamDoneMsg{})
-			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 			return p
 		}},
 	} {
@@ -405,6 +392,42 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 				case sdk.UntaintRequestMsg:
 				default:
 					t.Fatalf("%q returned %T, want taint or untaint", key, msg)
+				}
+			}
+		})
+	}
+}
+
+// The pins still select the changes of the plan before, which no row shows.
+func TestPlanPalette_GivenNoFinishedPlan_ShouldNotOpen(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(*testing.T) *Plugin
+	}{
+		{"no plan yet", func(*testing.T) *Plugin {
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
+			h.Ctx.Pins = []string{"aws_instance.a"}
+			return p
+		}},
+		{"failed plan", func(t *testing.T) *Plugin {
+			p := newPartlyHiddenPlan(t, false)
+			p.Update(PlanResultMsg{Err: errors.New("boom")})
+			return p
+		}},
+		{"result not in yet", func(t *testing.T) *Plugin {
+			p := newPartlyHiddenPlan(t, false)
+			p.stale = true
+			p.Activate(Input{})
+			p.stack.Update(frames.StreamDoneMsg{})
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			return p
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := tc.setup(t)
+			for _, keys := range []string{"!t", "!T"} {
+				if cmd := pressKeys(p, keys); cmd != nil || p.stack.Peek().ID() != "list" {
+					t.Errorf("%q acted, or left frame %q open", keys, p.stack.Peek().ID())
 				}
 			}
 		})

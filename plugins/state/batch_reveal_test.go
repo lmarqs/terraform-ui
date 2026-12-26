@@ -76,3 +76,23 @@ func TestStatePalette_GivenMoreUnlistedPinsThanAPromptNames_ShouldRefuse(t *test
 		}
 	}
 }
+
+func TestListFrame_GivenALoadingScreen_ShouldIgnoreTheKeysThatActOnRows(t *testing.T) {
+	p, h := newTestPluginWithHarness(nil)
+	h.Ctx.Pins = sdk.Pins{"aws_x.a"}
+	p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "aws_x.a"}}})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	for _, key := range "i demtTn!" {
+		if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); cmd != nil || p.stack.Peek().ID() != "list" {
+			t.Errorf("%q acted while the list is off the screen", key)
+		}
+	}
+	p.reset()
+	if cmd := pressBatch(p, 't'); cmd != nil {
+		t.Errorf("the palette answered %#v before the list was loaded", cmd)
+	}
+	if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd == nil {
+		t.Error("esc no longer leaves the loading screen")
+	}
+}

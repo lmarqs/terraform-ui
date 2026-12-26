@@ -21,6 +21,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if f.plugin.status != sdk.StatusDone && f.plugin.status != sdk.StatusError && actsOnRow(keyMsg.String()) {
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
@@ -147,6 +151,16 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 	}
 	return f, nil
+}
+
+// actsOnRow reports whether key targets the cursor row or the pinned rows, which
+// a loading screen hides.
+func actsOnRow(key string) bool {
+	switch key {
+	case "enter", "i", " ", "d", "e", "m", "t", "T", "n", "!":
+		return true
+	}
+	return false
 }
 
 func (f *listFrame) View(width, height int) string {

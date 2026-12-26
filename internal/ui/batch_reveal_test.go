@@ -22,6 +22,11 @@ import (
 
 func openPlanListing(t *testing.T, listed []string, pins ...string) *stateActionsApp {
 	t.Helper()
+	return openPlanListingWithPlanError(t, func() error { return nil }, listed, pins...)
+}
+
+func openPlanListingWithPlanError(t *testing.T, planErr func() error, listed []string, pins ...string) *stateActionsApp {
+	t.Helper()
 	s := &stateActionsApp{}
 	record := func(_ context.Context, address string) error {
 		s.passed = append(s.passed, address)
@@ -29,6 +34,9 @@ func openPlanListing(t *testing.T, listed []string, pins ...string) *stateAction
 	}
 	svc := &sdktest.MockService{
 		PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+			if err := planErr(); err != nil {
+				return nil, err
+			}
 			summary := &sdk.PlanSummary{ToUpdate: len(listed)}
 			for _, address := range listed {
 				summary.Changes = append(summary.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionUpdate})
@@ -223,6 +231,63 @@ func TestStatePalette_GivenAnErrorScreen_ShouldReloadTheListBeforeItAsks(t *test
 			s.press("!" + tc.key + "y")
 			if !slices.Equal(s.passed, listed) {
 				t.Errorf("passed to terraform = %q, want %q", s.passed, listed)
+			}
+		})
+	}
+}
+
+// Plan's error screen shows no list either, and a failed plan has none to go back to.
+func TestPlanPalette_GivenAFailedRefresh_ShouldOfferNothing(t *testing.T) {
+	for name, refresh := range map[string]func(s *stateActionsApp){
+		"ctrl+r": func(s *stateActionsApp) { s.send(tea.KeyMsg{Type: tea.KeyCtrlR}) },
+		"coming back to a stale plan": func(s *stateActionsApp) {
+			s.send(sdk.PlanInvalidatedEvent{})
+			s.send(sdk.NavigateMsg{PluginID: "plan"})
+		},
+	} {
+		for _, count := range []int{2, 7} {
+			for _, key := range []string{"t", "T"} {
+				t.Run(fmt.Sprintf("%s/%d/%s", name, count, key), func(t *testing.T) {
+					var planErr error
+					s := openPlanListingWithPlanError(t, func() error { return planErr }, instances("terraform_data.web", count), "terraform_data.web")
+					planErr = errors.New("refresh refused")
+					refresh(s)
+					if screen := s.screen(); !strings.Contains(screen, "refresh refused") {
+						t.Fatalf("no error screen:\n%s", screen)
+					}
+
+					s.press("!" + key)
+					if screen := s.screen(); strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "refresh refused") {
+						t.Errorf("the error screen gave way to a batch:\n%s", screen)
+					}
+					s.press("y")
+					if len(s.passed) != 0 {
+						t.Errorf("passed to terraform = %q, want nothing", s.passed)
+					}
+				})
+			}
+		}
+	}
+}
+
+// While State loads a resource's detail, the list is off the screen.
+func TestStatePalette_GivenALoadingScreen_ShouldOfferNothing(t *testing.T) {
+	for _, tc := range batchCases()[:3] {
+		t.Run(tc.name, func(t *testing.T) {
+			s := tc.open(t, instances("terraform_data.web", 7), "terraform_data.web")
+			model, _ := s.app.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			s.app = model.(App)
+			if screen := s.screen(); !strings.Contains(screen, "Loading terraform_data.web[10]") {
+				t.Fatalf("no loading screen:\n%s", screen)
+			}
+
+			s.press("!" + tc.key)
+			if screen := s.screen(); strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "Loading") {
+				t.Errorf("the loading screen gave way to a batch:\n%s", screen)
+			}
+			s.press("y")
+			if len(s.passed) != 0 {
+				t.Errorf("passed to terraform = %q, want nothing", s.passed)
 			}
 		})
 	}

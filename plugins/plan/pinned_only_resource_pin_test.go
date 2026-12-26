@@ -166,15 +166,3 @@ func TestPlanPalette_GivenMorePinsWithoutAChangeThanAPromptNames_ShouldRefuse(t 
 		}
 	}
 }
-
-func TestPlanPalette_GivenNoPlanYet_ShouldTaintThePinAsWritten(t *testing.T) {
-	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-	taint := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})().(sdk.TaintRequestMsg)
-
-	if want := []string{"aws_instance.web"}; !slices.Equal(taint.Addresses, want) {
-		t.Errorf("taint addresses = %q, want %q", taint.Addresses, want)
-	}
-}
