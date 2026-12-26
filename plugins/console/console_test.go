@@ -449,6 +449,28 @@ func TestView_WhenDone_ShouldReturnNonEmpty(t *testing.T) {
 	}
 }
 
+func TestView_WhenNothingRan_ShouldSaySoInsteadOfShowingAResultOrAnError(t *testing.T) {
+	svc := &sdktest.MockService{ConsoleFn: func(context.Context, string) (string, error) { return "", sdk.ErrNotRun }}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Activate()
+	p.Update(p.Evaluate("1+1")())
+
+	view := p.View(30, 10)
+
+	if text := strings.ReplaceAll(view, "\n", ""); !strings.Contains(text, "> 1+1Not evaluated: this session only records terraform commands.") {
+		t.Errorf("View() = %q, want the note that nothing ran", view)
+	}
+	if strings.Contains(view, "Error") {
+		t.Errorf("View() = %q shows an error", view)
+	}
+	for _, line := range strings.Split(view, "\n") {
+		if w := lipgloss.Width(line); w > 30 {
+			t.Errorf("line %q is %d cells wide, want at most 30", line, w)
+		}
+	}
+}
+
 func TestView_WhenEvaluatingOnANarrowScreen_ShouldKeepThePromptWithinTheWidth(t *testing.T) {
 	p := newTestPlugin()
 	p.Activate()

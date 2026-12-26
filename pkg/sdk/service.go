@@ -117,7 +117,7 @@ type Service interface {
 	ForceUnlock(ctx context.Context, lockID string) error
 
 	// Console evaluates one expression with terraform console and returns what
-	// terraform printed.
+	// terraform printed, or ErrNotRun.
 	Console(ctx context.Context, expression string) (string, error)
 
 	// Version returns the terraform binary version and provider selections.

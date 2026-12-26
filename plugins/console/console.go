@@ -2,6 +2,7 @@ package console
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -12,11 +13,14 @@ import (
 
 const StatusEvaluating = sdk.Status(10)
 
+const notRunNote = "Not evaluated: this session only records terraform commands."
+
 // replEntry holds a single expression and its result.
 type replEntry struct {
 	Expr   string
 	Result string
 	Error  string
+	NotRun bool // the session records commands, so there is no result
 }
 
 // wrappedHistory is the history as View draws it. Entries only get appended, so
@@ -146,9 +150,12 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		p.status = sdk.StatusDone
 		entry := replEntry{Expr: msg.Expr}
-		if msg.Err != nil {
+		switch {
+		case errors.Is(msg.Err, sdk.ErrNotRun):
+			entry.NotRun = true
+		case msg.Err != nil:
 			entry.Error = msg.Err.Error()
-		} else {
+		default:
 			entry.Result = strings.TrimSpace(msg.Output)
 		}
 		p.history = append(p.history, entry)
@@ -356,6 +363,11 @@ func (w *wrappedHistory) add(entry replEntry) {
 		}
 		w.lines = append(w.lines, "")
 		return
+	}
+	if entry.NotRun {
+		for _, line := range ui.WrapStyled(notRunNote, w.width) {
+			w.lines = append(w.lines, sdk.StyleFaintItalic.Render(line))
+		}
 	}
 	if entry.Result != "" {
 		for _, line := range strings.Split(ui.VisibleText(entry.Result), "\n") {

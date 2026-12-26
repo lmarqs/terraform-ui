@@ -2,11 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
 
@@ -86,34 +91,28 @@ func TestDryRunFlag_GivenPassthroughArgs_ShouldWarnOnlyOnALiveRun(t *testing.T) 
 	}
 }
 
-// Console runs terraform itself, outside the service, so a dry run leaves it out.
-func TestBuildRegistry_GivenDryRun_ShouldLeaveConsoleOut(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		dryRun      bool
-		wantConsole bool
-	}{
-		{name: "live run", wantConsole: true},
-		{name: "dry run", dryRun: true, wantConsole: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			enabled := true
-			plugins := map[string]config.PluginConfig{"console": {Enabled: &enabled}}
-			session := &Session{cfg: config.Config{Dir: t.TempDir(), Plugins: plugins}, dryRun: tc.dryRun}
-			svc, _, err := session.buildService()
-			if err != nil {
-				t.Fatal(err)
-			}
-			registry := session.buildRegistry(svc)
-			if _, ok := registry.ByID("console"); ok != tc.wantConsole {
-				t.Errorf("console registered = %v, want %v", ok, tc.wantConsole)
-			}
-			if _, ok := registry.ByID("plan"); !ok {
-				t.Error("plan must stay registered")
-			}
-			if !*plugins["console"].Enabled {
-				t.Error("buildRegistry changed the session's plugin config")
-			}
-		})
+func TestRecordedConsole_GivenDryRun_ShouldStartNoTerraform(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	binary := filepath.Join(dir, "terraform")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\n: > '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	session := &Session{cfg: config.Config{Dir: dir, Terraform: config.TerraformConfig{Bin: binary}}, dryRun: true}
+	svc, recorder, err := session.buildService()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = svc.Console(context.Background(), "1+1")
+
+	if !errors.Is(err, sdk.ErrNotRun) {
+		t.Errorf("Console() error = %v, want ErrNotRun", err)
+	}
+	if commands := recorder.Commands(); len(commands) != 1 || commands[0].Verb != "console" {
+		t.Errorf("recorded = %v, want the one console command", commands)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the dry run started terraform")
 	}
 }

@@ -43,8 +43,8 @@ tfui -dry-run                  # Full TUI that records terraform commands instea
 | `-dry-run` | `false` | Record terraform commands instead of running them; print them to stdout on exit |
 
 `-dry-run` runs the same interactive TUI against the recording service that `-macro` uses, so no terraform command
-runs and no state changes. A dry run leaves Console out of the menu. Editing a resource's source (`e`) still opens
-your configured editor. The TUI renders on stderr, so stderr must be a terminal (tfui exits 1 otherwise), and on exit
+runs and no state changes. Console records its command and says that the expression was not evaluated. Editing a
+resource's source (`e`) still opens your configured editor. The TUI renders on stderr, so stderr must be a terminal (tfui exits 1 otherwise), and on exit
 stdout gets the recorded commands, one per line, or a JSON array with `-json`. A signal ends the run with no stdout, as
 it does for every command.
 
