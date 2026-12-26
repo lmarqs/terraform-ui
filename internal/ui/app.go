@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -935,9 +934,15 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	if !current.Pins.HasAny() {
 		return nil
 	}
+	planned := make(map[string]bool, 2*len(summary.Changes))
+	for _, c := range summary.Changes {
+		planned[c.Resource.Address] = true
+		// terraform reads a target without the instance key as every instance.
+		planned[withoutInstanceKey(c.Resource.Address)] = true
+	}
 	var stale []string
 	for _, pin := range current.Pins {
-		if !slices.ContainsFunc(summary.Changes, func(c sdk.PlanChange) bool { return selects(pin, c.Resource.Address) }) {
+		if !planned[pin] {
 			stale = append(stale, pin)
 		}
 	}
@@ -950,11 +955,20 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	return a.bus.Dispatch(unpin())
 }
 
-// selects reports whether pin, read as terraform -target reads it, selects
-// address: the address itself, or an instance of it when pin omits the key.
-func selects(pin, address string) bool {
-	rest, ok := strings.CutPrefix(address, pin)
-	return ok && (rest == "" || rest[0] == '[')
+// withoutInstanceKey returns address without its resource's instance key, or
+// address itself when it has none. The keys of its modules stay.
+func withoutInstanceKey(address string) string {
+	open := -1
+	if key, ok := strings.CutSuffix(address, `"]`); ok {
+		// Terraform escapes a quote inside a key, so the last bare `["` opens it.
+		open = strings.LastIndex(key, `["`)
+	} else if key, ok := strings.CutSuffix(address, "]"); ok {
+		open = strings.LastIndex(key, "[")
+	}
+	if open < 0 {
+		return address
+	}
+	return address[:open]
 }
 
 // viewAwaitingPlan returns the active plugin while it loads a result that a

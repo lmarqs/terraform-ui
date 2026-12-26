@@ -15,6 +15,11 @@ func TestPlanCompletedEvent_GivenAPin_ShouldKeepItOnlyWhileItSelectsAChange(t *t
 		"aws_instance.web[0]",
 		`aws_s3_bucket.logs["k"]`,
 		"aws_instance.webserver",
+		`aws_sqs_queue.jobs["a[0]"]`,
+		`aws_sns_topic.alerts["["]`,
+		`aws_iam_role.app["say [\"hi\"]"]`,
+		`module.app["blue"].aws_lambda_function.fn[1]`,
+		"malformed]",
 	} {
 		summary.Changes = append(summary.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: addr}})
 	}
@@ -26,6 +31,13 @@ func TestPlanCompletedEvent_GivenAPin_ShouldKeepItOnlyWhileItSelectsAChange(t *t
 		{"aws_s3_bucket.logs", true},
 		{"aws_instance.webserver", true},
 		{`module.app["blue"].aws_instance.api`, true},
+		{"aws_sqs_queue.jobs", true},
+		{`aws_sqs_queue.jobs["a[0]"]`, true},
+		{"aws_sns_topic.alerts", true},
+		{"aws_iam_role.app", true},
+		{`module.app["blue"].aws_lambda_function.fn`, true},
+		{"module.app.aws_lambda_function.fn", false},
+		{"malformed]", true},
 		{"aws_instance.webs", false},
 		{"aws_instance.db", false},
 	}
