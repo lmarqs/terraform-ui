@@ -1291,3 +1291,57 @@ func TestExitCode_WhenValidateRunFailed_ShouldReturnOne(t *testing.T) {
 		t.Errorf("ExitCode() on failed run = %d, want 1", code)
 	}
 }
+
+// abandoned returns a plugin whose first validation the user or the App abandoned
+// with leave, and that validation's result.
+func abandoned(t *testing.T, input Input, leave func(p *Plugin)) (*Plugin, tea.Msg) {
+	t.Helper()
+	svc := &sdktest.MockService{
+		ValidateFn: func(context.Context) ([]sdk.Diagnostic, error) {
+			return []sdk.Diagnostic{{Severity: "error", Summary: "abandoned"}}, nil
+		},
+		ValidateJSONFn: func(context.Context) ([]byte, error) { return []byte("abandoned"), nil },
+	}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	result := p.Activate(input)().(tea.BatchMsg)[0]()
+	leave(p)
+	return p, result
+}
+
+func TestUpdate_GivenAnAbandonedValidation_WhenItsResultArrives_ShouldDropIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		leave      func(p *Plugin)
+		wantStatus sdk.Status
+	}{
+		"context change": {func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}, Reason: sdk.ContextSwitched})
+		}, sdk.StatusIdle},
+		"cancel":           {(*Plugin).Cancel, sdk.StatusIdle},
+		"cancel and entry": {func(p *Plugin) { p.Cancel(); p.Activate(p.input) }, sdk.StatusLoading},
+		"refresh":          {func(p *Plugin) { p.Refresh() }, sdk.StatusLoading},
+	} {
+		for _, json := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/json=%t", name, json), func(t *testing.T) {
+				p, result := abandoned(t, Input{JSON: json}, tc.leave)
+
+				p.Update(result)
+
+				if p.Status() != tc.wantStatus || p.Diagnostics() != nil || p.jsonBytes != nil {
+					t.Errorf("status = %v, diagnostics = %v, json = %q; want %v and no result", p.Status(), p.Diagnostics(), p.jsonBytes, tc.wantStatus)
+				}
+			})
+		}
+	}
+}
+
+func TestCancel_GivenAFinishedValidation_ShouldKeepItsDiagnostics(t *testing.T) {
+	p, result := abandoned(t, Input{}, func(*Plugin) {})
+	p.Update(result)
+
+	p.Cancel()
+
+	if p.Status() != sdk.StatusDone || len(p.Diagnostics()) != 1 {
+		t.Errorf("status = %v with %d diagnostics, want the result kept", p.Status(), len(p.Diagnostics()))
+	}
+}

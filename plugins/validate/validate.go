@@ -15,17 +15,22 @@ import (
 type ValidateResultMsg struct {
 	Diagnostics []sdk.Diagnostic
 	Err         error
+	read        uint64 // numbers the run that produced the message
 }
 
 // validateJSONMsg carries raw bytes from terraform validate -json.
 type validateJSONMsg struct {
 	Data []byte
 	Err  error
+	read uint64 // numbers the run, as in ValidateResultMsg
 }
 
 // Plugin implements the terraform validate feature.
 type Plugin struct {
 	sdk.PluginBase
+	// reads counts what supersedes a run's result: a reset, a cancel or a newer run.
+	// A result numbered before the last one changes nothing on screen.
+	reads       uint64
 	expander    *ui.ExpandSet
 	panel       *ui.ContentPanel
 	offset      int
@@ -101,6 +106,8 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 
 // reset clears all plugin state to initial values.
 func (p *Plugin) reset() {
+	p.reads++
+	p.timer.Stop()
 	p.status = sdk.StatusIdle
 	p.diagnostics = nil
 	p.jsonBytes = nil
@@ -124,19 +131,24 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 
 // Refresh re-runs terraform validate.
 func (p *Plugin) Refresh() tea.Cmd {
+	p.reset()
 	p.status = sdk.StatusLoading
-	p.diagnostics = nil
-	p.jsonBytes = nil
-	p.errMsg = ""
-	p.selected = 0
-	p.offset = 0
-	p.panel.ResetScroll()
-	p.expander.CollapseAll()
 	return tea.Batch(p.runValidate(), p.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation. The user left the view, so it
+// also drops the result of a run, which may have arrived already, and the next
+// entry validates again.
 func (p *Plugin) Cancel() {
+	p.cancelInflight()
+	if p.status == sdk.StatusLoading {
+		p.reads++
+		p.timer.Stop()
+		p.status = sdk.StatusIdle
+	}
+}
+
+func (p *Plugin) cancelInflight() {
 	if p.cancelFn != nil {
 		p.cancelFn()
 		p.cancelFn = nil
@@ -144,22 +156,24 @@ func (p *Plugin) Cancel() {
 }
 
 func (p *Plugin) runValidate() tea.Cmd {
-	p.Cancel()
+	p.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn = cancel
 	svc := p.Svc
+	p.reads++
+	read := p.reads
 	if p.input.JSON {
 		// Passthrough: capture terraform validate -json bytes verbatim.
 		// Stdout returns the bytes; the parsed diagnostics tree stays empty.
 		// ExitCode falls back to 0 because there are no parsed diagnostics.
 		return func() tea.Msg {
 			data, err := svc.ValidateJSON(ctx)
-			return validateJSONMsg{Data: data, Err: err}
+			return validateJSONMsg{Data: data, Err: err, read: read}
 		}
 	}
 	return func() tea.Msg {
 		diags, err := svc.Validate(ctx)
-		return ValidateResultMsg{Diagnostics: diags, Err: err}
+		return ValidateResultMsg{Diagnostics: diags, Err: err, read: read}
 	}
 }
 
@@ -170,6 +184,9 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, p.timer.Tick()
 
 	case validateJSONMsg:
+		if msg.read != 0 && msg.read != p.reads {
+			return p, nil
+		}
 		p.timer.Stop()
 		if msg.Err != nil {
 			p.status = sdk.StatusError
@@ -183,6 +200,9 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, nil
 
 	case ValidateResultMsg:
+		if msg.read != 0 && msg.read != p.reads {
+			return p, nil
+		}
 		p.timer.Stop()
 		if msg.Err != nil {
 			p.status = sdk.StatusError

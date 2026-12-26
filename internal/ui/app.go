@@ -808,13 +808,18 @@ func (a App) resume(p sdk.Plugin) tea.Cmd {
 	return nil
 }
 
-// dropNavStack discards the views to return to, and cancels them: one that an
-// analysis view covered may still load. The active plugin can be among them, and
-// its caller decides whether to cancel it.
+// dropNavStack discards the views to return to. One that an analysis view covered
+// may still load, or have details or a confirmation open that the next entry must
+// not find, so each is cancelled and left on its root frame. The active plugin can
+// be among them, and its caller decides whether to cancel it.
 func (a *App) dropNavStack() {
 	for _, p := range a.navStack {
-		if p != nil && p != a.activePlugin {
-			a.cancelPlugin(p)
+		if p == nil || p == a.activePlugin {
+			continue
+		}
+		a.cancelPlugin(p)
+		if s, ok := p.(sdk.Stackable); ok {
+			s.Stack().Clear()
 		}
 	}
 	a.navStack = nil

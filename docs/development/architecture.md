@@ -245,7 +245,8 @@ The app keeps the active plugin and a `navStack` of plugins to return to
 - `navigateBack()` pops `navStack`, or returns home when it is empty. `DeactivateMsg` then activates the view it
   returns to, except after a `NavSwitch` view: `resume` activates that view only if a Context switch reset it, and
   restarts the clock of one that still loads.
-- `dropNavStack()` cancels the views it discards, since a covered view may still load.
+- `dropNavStack()` cancels the views it discards and clears their frame stacks to the root, since a covered view may
+  still load or have details or a confirmation open.
 - `popIfPushed(cmd)` pops a `NavPush` plugin after an event it raised, such as a context switch.
 - Workflow transitions push at runtime regardless of metadata: `ApplyRequestMsg` from plan pushes plan and activates
   apply.

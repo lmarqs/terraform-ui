@@ -121,7 +121,7 @@ An analysis view covers the view it was opened from and leaves it as it is, a lo
 
 - `Esc` returns to that view without running terraform again, with its pins, details and form fields. If the workspace or chdir changed meanwhile, the view loads again.
 - `R`, `P` or `B` in another analysis view replaces it over the same view. In its own view the key does nothing.
-- `q`, `C` or a command that opens another view leaves both, and cancels what the covered view was loading.
+- `q`, `C` or a command that opens another view leaves both. It cancels what the covered view was loading and closes its sub-views, such as details or a confirmation, so the next entry starts on its main view.
 - The keys do nothing in views the menu does not list, such as Apply's confirmation. While a plugin runs terraform, or the workspace picker loads or switches, the status bar says why the view does not open.
 
 Every other key, and the layer it belongs to: §16.
@@ -251,7 +251,7 @@ Transitions are always user-initiated:
 - `Error → Loading`: user presses `ctrl+r` to retry
 - `Done → Loading`: user presses `ctrl+r` to refresh
 
-Leaving state or outputs while a list or details load abandons the request, unless an analysis view only covers them, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none. A running plan goes on in the background after `q`.
+Leaving state, outputs or validate while a list, details or diagnostics load abandons the request, unless an analysis view only covers them, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none; validate runs again. A running plan goes on in the background after `q`.
 
 The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes without the user asking.
 

@@ -555,7 +555,7 @@ func TestSwitchView_GivenRiskAlsoOnTheReturnStack_WhenQPressed_ShouldLeaveItsHos
 }
 
 func TestSwitchView_GivenTheContextSwitchedUnderRisk_WhenTheUserReturns_ShouldLoadTheView(t *testing.T) {
-	for _, id := range []string{"plan", "state", "init", "context"} {
+	for _, id := range []string{"plan", "state", "validate", "init", "context"} {
 		t.Run(id, func(t *testing.T) {
 			address := "aws_instance.default"
 			svc := listService()
@@ -563,8 +563,11 @@ func TestSwitchView_GivenTheContextSwitchedUnderRisk_WhenTheUserReturns_ShouldLo
 			svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 				return resources(address), nil
 			}
+			svc.ValidateFn = func(context.Context) ([]sdk.Diagnostic, error) {
+				return []sdk.Diagnostic{{Severity: "error", Summary: address}}, nil
+			}
 			svc.WorkspaceSelectFn = func(context.Context, string) error { address = "aws_instance.staging"; return nil }
-			want := map[string]string{"plan": "aws_instance.staging", "state": "aws_instance.staging", "init": "Run terraform init", "context": "staging"}[id]
+			want := map[string]string{"plan": "aws_instance.staging", "state": "aws_instance.staging", "validate": "aws_instance.staging", "init": "Run terraform init", "context": "staging"}[id]
 			d := newRoutedApp(t, svc, "")
 			d.visit(id)
 			d.drain(d.key('R'))
@@ -579,6 +582,124 @@ func TestSwitchView_GivenTheContextSwitchedUnderRisk_WhenTheUserReturns_ShouldLo
 			view := ansi.Strip(d.app.activePlugin.View(120, 24))
 			if !strings.Contains(view, want) || strings.Contains(view, "aws_instance.default") {
 				t.Errorf("view =\n%s\nwant %q", view, want)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenAValidationUnderRisk_WhenTheContextSwitchesBeforeItEnds_ShouldShowOnlyTheNewOne(t *testing.T) {
+	for _, arrives := range []string{"before esc", "while the new one runs", "after the new one"} {
+		t.Run(arrives, func(t *testing.T) {
+			svc := listService()
+			summary := "old directory"
+			svc.ValidateFn = func(context.Context) ([]sdk.Diagnostic, error) {
+				return []sdk.Diagnostic{{Severity: "error", Summary: summary}}, nil
+			}
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan") // Risk reuses this plan, so it holds no lock
+			old := firstResult(d.open("validate"))
+			summary = "new directory"
+			d.key('R')
+			d.expect(t, "risk")
+			d.visit("workspace")
+			d.key('j')
+			d.drain(d.press(tea.KeyEnter))
+			d.expect(t, "risk")
+
+			if arrives == "before esc" {
+				d.send(old)
+			}
+			entry := d.follow(d.press(tea.KeyEsc))
+			d.expect(t, "validate")
+			if arrives == "while the new one runs" {
+				d.send(old)
+			}
+			d.drain(entry)
+			if arrives == "after the new one" {
+				d.send(old)
+			}
+
+			if screen := d.screen(); !strings.Contains(screen, "new directory") || strings.Contains(screen, "old directory") {
+				t.Errorf("screen =\n%s\nwant only the new directory's diagnostics", screen)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenAValidationUnderRisk_WhenTheUserLeavesRiskAndReturns_ShouldValidateAgain(t *testing.T) {
+	for exit, leave := range map[string]func(d *appDriver){
+		"q":      func(d *appDriver) { d.key('q') },
+		"C":      func(d *appDriver) { d.key('C') },
+		":state": func(d *appDriver) { d.open("state") },
+	} {
+		t.Run(exit, func(t *testing.T) {
+			svc := listService()
+			svc.ValidateFn = func(ctx context.Context) ([]sdk.Diagnostic, error) {
+				return []sdk.Diagnostic{{Severity: "error", Summary: "Missing argument"}}, ctx.Err()
+			}
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan") // Risk reuses this plan, so it holds no lock
+			abandoned := d.open("validate")
+			d.key('R')
+			d.expect(t, "risk")
+
+			leave(d)
+			entry := d.open("validate")
+			d.follow(abandoned)
+			d.drain(entry)
+
+			d.expect(t, "validate")
+			if screen := d.screen(); !strings.Contains(screen, "Missing argument") {
+				t.Errorf("screen =\n%s\nwant the diagnostics of a new run", screen)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenDetailsThatArrivedUnderRisk_WhenTheUserLeavesRisk_ShouldOpenStateOnItsList(t *testing.T) {
+	for exit, leave := range leaveCovered {
+		t.Run(exit, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("plan") // Risk reuses this plan, so it holds no lock
+			d.visit("state")
+			details := d.press(tea.KeyEnter)
+			d.key('R')
+			d.expect(t, "risk")
+			d.follow(details)
+
+			leave(d)
+			d.visit("state")
+
+			d.expect(t, "state")
+			if screen := d.screen(); strings.Contains(screen, "requested details") || !strings.Contains(screen, "aws_s3_bucket.data") {
+				t.Errorf("screen =\n%s\nwant the list", screen)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenADeleteConfirmationUnderRisk_WhenTheUserLeavesRisk_ShouldDisarmIt(t *testing.T) {
+	for exit, leave := range leaveCovered {
+		t.Run(exit, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan") // Risk reuses this plan, so it holds no lock
+			d.visit("workspace")
+			d.key('j')
+			d.key('d')
+			if depth := d.app.activePlugin.(sdk.Stackable).Stack().Depth(); depth != 2 {
+				t.Fatalf("setup: stack depth = %d, want the confirmation open", depth)
+			}
+			d.key('R')
+			d.expect(t, "risk")
+
+			leave(d)
+			d.visit("workspace")
+			d.expect(t, "workspace")
+			d.drain(d.key('y'))
+
+			if got := svc.WorkspaceDeleteCalls; len(got) != 0 {
+				t.Errorf("y deleted %v from a list that shows no confirmation", got)
 			}
 		})
 	}
