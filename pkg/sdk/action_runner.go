@@ -108,7 +108,8 @@ func (a *ActionRunner) Start() tea.Cmd {
 		func() tea.Msg {
 			done, err := spec.Run(ctx)
 			if err != nil {
-				log.Debug(spec.Name+".error", "error", err.Error())
+				// The text can quote what the user typed; the plugin shows it.
+				log.Debug(spec.Name + ".error")
 			} else {
 				log.Debug(spec.Name+".success", "count", len(done))
 			}

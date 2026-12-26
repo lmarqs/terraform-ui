@@ -87,6 +87,21 @@ func newRunner(spec ActionSpec) *ActionRunner {
 	return a
 }
 
+// Import and Force Unlock run on values the user typed, which their errors quote.
+func TestActionRunner_WhenTheActionFails_ShouldLogItWithoutTheErrorText(t *testing.T) {
+	var log strings.Builder
+	a := &ActionRunner{}
+	a.InitRunner(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	spec := taintLikeSpec(func(context.Context) ([]string, error) { return nil, errors.New("no such id: s3cr3t") })
+	a.Arm(spec)
+
+	runResult(t, a.Start())
+
+	if !strings.Contains(log.String(), spec.Name+".error") || strings.Contains(log.String(), "s3cr3t") {
+		t.Errorf("log = %q, want the failure without its text", log.String())
+	}
+}
+
 func TestActionRunner_WhenArmed_ShouldBeIdle(t *testing.T) {
 	a := newRunner(taintLikeSpec(func(context.Context) ([]string, error) { return nil, nil }))
 	if a.Status() != StatusIdle {

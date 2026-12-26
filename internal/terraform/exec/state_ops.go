@@ -61,7 +61,10 @@ func (s *ExecService) StateRm(ctx context.Context, address string) error {
 	if s.statePath != "" {
 		rmOpts = append(rmOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
-	if err := tf.StateRm(ctx, address, rmOpts...); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.StateRm(ctx, address, rmOpts...)
+	})
+	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "state rm", "error", err.Error(), "duration", time.Since(start).String())
 		return fmt.Errorf("removing %q from state: %w", address, err)
 	}
@@ -77,7 +80,7 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "state mv", "dir", s.workingDir, "source", source, "dest", dest)
+	logging.Logger().Debug("terraform.exec", "cmd", "state mv", "dir", s.workingDir, "source", source)
 	start := time.Now()
 
 	tf, err := s.newTerraform()
@@ -89,8 +92,11 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 	if s.statePath != "" {
 		mvOpts = append(mvOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
-	if err := tf.StateMv(ctx, source, dest, mvOpts...); err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "state mv", "error", err.Error(), "duration", time.Since(start).String())
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.StateMv(ctx, source, dest, mvOpts...)
+	})
+	if err != nil {
+		logging.Logger().Debug("terraform.result", "cmd", "state mv", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("moving %q to %q: %w", source, dest, err)
 	}
 
@@ -105,7 +111,7 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "import", "dir", s.workingDir, "address", address, "id", id)
+	logging.Logger().Debug("terraform.exec", "cmd", "import", "dir", s.workingDir)
 	start := time.Now()
 
 	tf, err := s.newTerraform()
@@ -117,8 +123,11 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 	if s.statePath != "" {
 		importOpts = append(importOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
-	if err := tf.Import(ctx, address, id, importOpts...); err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "import", "error", err.Error(), "duration", time.Since(start).String())
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.Import(ctx, address, id, importOpts...)
+	})
+	if err != nil {
+		logging.Logger().Debug("terraform.result", "cmd", "import", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("importing %q with id %q: %w", address, id, err)
 	}
 
@@ -147,7 +156,10 @@ func (s *ExecService) Taint(ctx context.Context, address string) error {
 	if s.statePath != "" {
 		taintOpts = append(taintOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
-	if err := tf.Taint(ctx, address, taintOpts...); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.Taint(ctx, address, taintOpts...)
+	})
+	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "taint", "error", err.Error(), "duration", time.Since(start).String())
 		return fmt.Errorf("tainting %q: %w", address, err)
 	}
@@ -176,7 +188,10 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 	if s.statePath != "" {
 		untaintOpts = append(untaintOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
-	if err := tf.Untaint(ctx, address, untaintOpts...); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.Untaint(ctx, address, untaintOpts...)
+	})
+	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "untaint", "error", err.Error(), "duration", time.Since(start).String())
 		return fmt.Errorf("untainting %q: %w", address, err)
 	}

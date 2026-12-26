@@ -19,7 +19,12 @@ func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("getting workspace: %w", err)
 	}
 
-	workspace, err := tf.WorkspaceShow(ctx)
+	var workspace string
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		var err error
+		workspace, err = tf.WorkspaceShow(ctx)
+		return err
+	})
 	if err != nil {
 		return "", fmt.Errorf("getting current workspace: %w", err)
 	}
@@ -38,7 +43,13 @@ func (s *ExecService) WorkspaceList(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
 
-	workspaces, current, err := tf.WorkspaceList(ctx)
+	var workspaces []string
+	var current string
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		var err error
+		workspaces, current, err = tf.WorkspaceList(ctx)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
 	}
@@ -69,7 +80,10 @@ func (s *ExecService) WorkspaceSelect(ctx context.Context, name string) error {
 		return fmt.Errorf("selecting workspace: %w", err)
 	}
 
-	if err := tf.WorkspaceSelect(ctx, name); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.WorkspaceSelect(ctx, name)
+	})
+	if err != nil {
 		return fmt.Errorf("selecting workspace %q: %w", name, err)
 	}
 	s.cache.InvalidateAll()
@@ -99,7 +113,10 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string, opts sdk.Wo
 		tfOpts = append(tfOpts, tfexec.LockTimeout(string(opts.LockTimeout)))
 	}
 
-	if err := tf.WorkspaceNew(ctx, name, tfOpts...); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.WorkspaceNew(ctx, name, tfOpts...)
+	})
+	if err != nil {
 		return fmt.Errorf("creating workspace %q: %w", name, err)
 	}
 	return nil
@@ -131,7 +148,10 @@ func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk
 		tfOpts = append(tfOpts, tfexec.LockTimeout(string(opts.LockTimeout)))
 	}
 
-	if err := tf.WorkspaceDelete(ctx, name, tfOpts...); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.WorkspaceDelete(ctx, name, tfOpts...)
+	})
+	if err != nil {
 		return fmt.Errorf("deleting workspace %q: %w", name, err)
 	}
 	return nil

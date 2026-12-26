@@ -1511,12 +1511,34 @@ func TestHints_WhenErrorWithLastStream_ShouldIncludeLHint(t *testing.T) {
 	}
 }
 
+func TestUpdate_WhenTheLogOfAFailedApplyEndsDuringTheRetry_ShouldKeepTheRunningLogOpen(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Confirm()
+	failed := p.lastStream
+	p.Update(ApplyResultMsg{Err: errors.New("failed")})
+	oldWriter, oldCh := frames.NewLineWriter()
+	oldWriter.Close()
+	p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	if p.lastStream == failed {
+		t.Fatal("setup: the retry did not open its own log")
+	}
+
+	p.Update(frames.WaitForLine(oldCh)())
+	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+	if p.stack.Peek() != p.lastStream {
+		t.Error("the end of the first run's log closed the log of the retry")
+	}
+}
+
 func TestUpdate_WhenStreamLineMsgArrives_ShouldRouteToStack(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	lw, ch := frames.NewLineWriter()
 	p.stack.Push(frames.NewStreamFrame("test", ch, nil))
 
-	_, cmd := p.Update(frames.StreamLineMsg{Line: "hello"})
+	_, cmd := p.Update(frames.StreamLineMsg{Stream: ch, Line: "hello"})
 	if cmd == nil {
 		t.Fatal("Update(StreamLineMsg) with StreamFrame on stack should return non-nil cmd")
 	}

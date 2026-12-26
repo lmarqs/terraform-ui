@@ -373,7 +373,7 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 			p := newPartlyHiddenPlan(t, false)
 			p.stale = true
 			p.Activate(Input{})
-			p.stack.Update(frames.StreamDoneMsg{})
+			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 			return p
 		}},

@@ -111,7 +111,7 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 | `C` | Context dashboard (plugin switch) |
 | `Esc` | Exit sub-state (filter, detail, overlay) |
 | `ctrl+c` | Force quit; a running terraform is interrupted and tfui waits for it to stop (`ctrl+c` again forces) |
-| `ctrl+s` | Screen capture to debug log (hidden) |
+| `ctrl+s` | Write the active view's name to the debug log (hidden) |
 
 An open filter takes every key except `ctrl+c` and `ctrl+s`.
 
@@ -760,7 +760,7 @@ Activate → Form (home state)
 | `ctrl+h` | backspace | input (emacs convention) |
 | `ctrl+p` | pinned filter toggle | view mode (only when pins > 0) |
 | `ctrl+r` | refresh / retry | reload data |
-| `ctrl+s` | screen capture | debug (hidden) |
+| `ctrl+s` | log the active view's name | debug (hidden) |
 | `ctrl+t` | tree/flat toggle | view mode |
 | `ctrl+u` | unpin all | pin management |
 | `ctrl+w` | line wrap toggle | view mode |

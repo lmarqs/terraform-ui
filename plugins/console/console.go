@@ -2,6 +2,7 @@ package console
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -12,11 +13,14 @@ import (
 
 const StatusEvaluating = sdk.Status(10)
 
+const notRunNote = "Not evaluated: this session only records terraform commands."
+
 // replEntry holds a single expression and its result.
 type replEntry struct {
 	Expr   string
 	Result string
 	Error  string
+	NotRun bool // the session records commands, so there is no result
 }
 
 // wrappedHistory is the history as View draws it. Entries only get appended, so
@@ -146,9 +150,12 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		p.status = sdk.StatusDone
 		entry := replEntry{Expr: msg.Expr}
-		if msg.Err != nil {
+		switch {
+		case errors.Is(msg.Err, sdk.ErrNotRun):
+			entry.NotRun = true
+		case msg.Err != nil:
 			entry.Error = msg.Err.Error()
-		} else {
+		default:
 			entry.Result = strings.TrimSpace(msg.Output)
 		}
 		p.history = append(p.history, entry)
@@ -313,11 +320,29 @@ func (p *Plugin) renderREPL(width, height int) string {
 		body += "\n"
 	}
 
-	inputPrefix := sdk.StyleKey.Render("> ")
-	if p.status == StatusEvaluating {
-		return body + inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
+	prompt, evaluates := p.prompt(width)
+	if evaluates && p.status == StatusEvaluating {
+		return body + ui.WrapStyled(sdk.StyleKey.Render(prompt)+sdk.StyleFaintItalic.Render("evaluating..."), width)[0]
 	}
-	return body + inputPrefix + inputTail(p.input, width-3) + "█"
+	return body + sdk.StyleKey.Render(prompt) + inputTail(p.input, width-len(prompt)-1) + "█"
+}
+
+// prompt returns the prompt for width, and whether expressions are evaluated. When the
+// service only records commands, the prompt says so, because a small screen has no room
+// for the note in the history. It gets shorter where the width would leave too little
+// room for the end of the expression and the cursor.
+func (p *Plugin) prompt(width int) (text string, evaluates bool) {
+	_, recordsOnly := p.Svc.(sdk.CommandRecorder)
+	switch {
+	case !recordsOnly:
+		return "> ", true
+	case width >= 22:
+		return "not evaluated > ", false
+	case width >= 16:
+		return "not run > ", false
+	default:
+		return "off>", false
+	}
 }
 
 // inputTail returns the end of input that fits in width cells, so the cursor
@@ -339,7 +364,8 @@ func (p *Plugin) wrapHistory(width int) {
 	}
 }
 
-// add appends entry. It shows an error from its heading, and a result from its end.
+// add appends entry. It shows an error from its heading, the note that nothing ran from
+// its start, and a result from its end.
 func (w *wrappedHistory) add(entry replEntry) {
 	w.entries++
 	w.lines = append(w.lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+ui.VisibleText(entry.Expr), w.width)...)
@@ -353,6 +379,14 @@ func (w *wrappedHistory) add(entry replEntry) {
 			for _, wrapped := range ui.WrapStyled(line, w.width) {
 				w.lines = append(w.lines, sdk.StyleError.Render(wrapped))
 			}
+		}
+		w.lines = append(w.lines, "")
+		return
+	}
+	if entry.NotRun {
+		w.latest = len(w.lines)
+		for _, line := range ui.WrapStyled(notRunNote, w.width) {
+			w.lines = append(w.lines, sdk.StyleFaintItalic.Render(line))
 		}
 		w.lines = append(w.lines, "")
 		return
