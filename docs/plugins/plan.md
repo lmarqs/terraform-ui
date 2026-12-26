@@ -72,6 +72,28 @@ A pin that names a resource without its instance key (`aws_instance.web`) select
 
 The `!` palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. Open it again to act on the pins that are left.
 
+### Forgets, moves, imports and outputs
+
+`a` and `A` apply the whole saved plan, so the list also shows what it does besides creating, updating, deleting and replacing resources:
+
+| Marker | Change | The row says |
+|--------|--------|--------------|
+| `.` | Forget: the object stays and is not destroyed | `(will no longer be managed by Terraform)` |
+| `~.` | Move to another address | `(moved from <address>)` |
+| `+.` | Import into the state | `(imported from <id>)` |
+
+A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported is a move.
+
+The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view keeps them listed unless it leaves out every resource change.
+
+A pin becomes a `-target` of the next plan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
+
+| Row | `-target` | `taint` and `untaint` |
+|-----|-----------|-----------------------|
+| Forget | Accepted | Accepted; a tainted resource is still only forgotten |
+| Move | The new address alone fails, and Terraform's error names the old address to add as a target | Fail with "No such resource instance": the state still has the old address |
+| Import | Accepted | Fail with "No such resource instance" |
+
 ### Filter by action
 
 When the whole filter text is one of these symbols, the list keeps only the changes of that action:
@@ -82,6 +104,9 @@ When the whole filter text is one of these symbols, the list keeps only the chan
 | `~` | updates |
 | `-` | deletes |
 | `-/+` | replacements, both delete-then-create and create-then-delete |
+| `.` | forgets |
+| `~.` | moves |
+| `+.` | imports |
 
 Any other text is a fuzzy match on the resource address, so `+aws` or `-/` search addresses. The action filter combines with `Ctrl+p` (pinned only) and with tree view.
 
@@ -134,7 +159,7 @@ Replacements count under "change". The `Risk:` line shows the highest risk among
 
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, moves, imports and output changes count, although the tree view on stdout does not list them.
 
 ## Equivalence
 
