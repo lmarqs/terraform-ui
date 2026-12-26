@@ -17,7 +17,7 @@ func (e *Plugin) mutate(running string, run func(ctx context.Context, read uint6
 	if e.mutating {
 		return nil
 	}
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	e.reads++

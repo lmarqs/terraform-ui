@@ -266,7 +266,7 @@ func (e *Plugin) runCLIPerTarget(name string, addresses []string, op func(contex
 		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
 		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	e.mutating = true
@@ -291,7 +291,7 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 		e.errMsg = "state mv requires source and destination addresses"
 		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	e.mutating = true
@@ -317,16 +317,32 @@ func (e *Plugin) Refresh() tea.Cmd {
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation. The user left the view, so it
+// also drops the result of a load, which may have arrived already: the next entry
+// shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
 	if e.cancelFn != nil {
 		e.cancelFn()
+	e.cancelInflight()
+	if e.status != sdk.StatusLoading || e.mutating {
+		return
+	}
+	e.reads++
+	e.timer.Stop()
+	e.errMsg = ""
+	e.status = sdk.StatusIdle
+	if len(e.resources) > 0 {
+		e.status = sdk.StatusDone
+	}
+}
+
+func (e *Plugin) cancelInflight() {
 		e.cancelFn = nil
 	}
 }
 
 func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	svc := e.Svc
@@ -339,7 +355,7 @@ func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
 }
 
 func (e *Plugin) loadDetail(address string) tea.Cmd {
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	svc := e.Svc

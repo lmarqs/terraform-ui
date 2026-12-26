@@ -242,6 +242,8 @@ Transitions are always user-initiated:
 - `Error → Loading`: user presses `ctrl+r` to retry
 - `Done → Loading`: user presses `ctrl+r` to refresh
 
+Leaving state or outputs while a list or details load abandons the request, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none. A running plan goes on in the background after `q`.
+
 The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes without the user asking.
 
 ### Error States

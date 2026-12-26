@@ -1595,3 +1595,16 @@ func TestHandleContextChanged_GivenFilterOpen_ShouldFilterTheNewOutputs(t *testi
 		t.Errorf("CapturesKeys() = %t, Filter() = %q, outputs = %d of %d; want the filter kept over the new outputs", p.CapturesKeys(), p.Filter(), p.OutputCount(), p.TotalCount())
 	}
 }
+
+func TestCancel_GivenOutputsLoading_ShouldLoadAgainOnTheNextEntry(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Activate(Input{})
+
+	p.Cancel()
+
+	if p.Status() != sdk.StatusIdle || p.Activate(Input{}) == nil {
+		t.Errorf("status = %v, want the next entry to load", p.Status())
+	}
+}

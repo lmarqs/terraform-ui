@@ -147,8 +147,19 @@ func (p *Plugin) Refresh() tea.Cmd {
 	return tea.Batch(p.loadOutputs(), p.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation. The user left the view, so it
+// also drops the result of a load, which may have arrived already, and the next
+// entry loads again.
 func (p *Plugin) Cancel() {
+	p.cancelInflight()
+	if p.status == sdk.StatusLoading {
+		p.reads++
+		p.timer.Stop()
+		p.status = sdk.StatusIdle
+	}
+}
+
+func (p *Plugin) cancelInflight() {
 	if p.cancelFn != nil {
 		p.cancelFn()
 		p.cancelFn = nil
@@ -156,7 +167,7 @@ func (p *Plugin) Cancel() {
 }
 
 func (p *Plugin) loadOutputs() tea.Cmd {
-	p.Cancel()
+	p.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn = cancel
 	svc := p.Svc
