@@ -49,9 +49,9 @@ func TestTruncateLeft_GivenNExceedingWidth_ShouldReturnEmpty(t *testing.T) {
 }
 
 func TestWrapStyled_GivenWidthNarrowerThanAWideCharacter_ShouldDropItAndTerminate(t *testing.T) {
-	got := wrapStyled("界a", 1)
+	got := WrapStyled("界a", 1)
 	if len(got) != 1 || got[0] != "a" {
-		t.Errorf("wrapStyled = %q, want [\"a\"]", got)
+		t.Errorf("WrapStyled = %q, want [\"a\"]", got)
 	}
 }
 
@@ -79,14 +79,14 @@ func TestWrapStyled_GivenMultiCodePointGrapheme_ShouldKeepItWholeAndNotRepeatFra
 		{"ShouldKeepRegionalIndicatorPairWhole", flag + "X", 2, []string{flag, "X"}},
 		{"ShouldKeepZWJSequenceWhole", family + "X", 2, []string{family, "X"}},
 		{"ShouldKeepCombiningMarkWithItsBase", accentedA + "b", 1, []string{accentedA, "b"}},
-		{"ShouldKeepGraphemeWholeInStyledString", redOn + flag + "X" + styleReset, 2, []string{redOn + flag + styleReset, "X" + styleReset}},
-		{"ShouldKeepCombiningMarkWithItsBaseInStyledString", redOn + accentedA + "b" + styleReset, 1, []string{redOn + accentedA + styleReset, "b" + styleReset}},
+		{"ShouldKeepGraphemeWholeInStyledString", redOn + flag + "X" + styleReset, 2, []string{redOn + flag + styleReset, redOn + "X" + styleReset}},
+		{"ShouldKeepCombiningMarkWithItsBaseInStyledString", redOn + accentedA + "b" + styleReset, 1, []string{redOn + accentedA + styleReset, redOn + "b" + styleReset}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := wrapStyled(tt.in, tt.width)
+			got := WrapStyled(tt.in, tt.width)
 			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("wrapStyled(%q, %d) = %q, want %q", tt.in, tt.width, got, tt.want)
+				t.Errorf("WrapStyled(%q, %d) = %q, want %q", tt.in, tt.width, got, tt.want)
 			}
 		})
 	}

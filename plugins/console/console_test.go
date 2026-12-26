@@ -1,10 +1,13 @@
 package console
 
 import (
+	"context"
 	"errors"
-	"os"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -46,15 +49,12 @@ func TestPlugin_Lifecycle(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenActivated_ShouldSetDoneStatusAndBinaryPath(t *testing.T) {
+func TestPlugin_WhenActivated_ShouldSetDoneStatus(t *testing.T) {
 	p := newTestPlugin()
 	p.Activate()
 
 	if p.status != sdk.StatusDone {
 		t.Errorf("status = %v, want sdk.StatusDone", p.status)
-	}
-	if p.binaryPath == "" {
-		t.Error("binaryPath should be set after Activate")
 	}
 	if !p.Ready() {
 		t.Error("Ready() = false after Activate, want true")
@@ -71,27 +71,9 @@ func TestPlugin_WhenActivatedWithoutChdirGuard_ShouldProceedToDone(t *testing.T)
 	}
 }
 
-func TestPlugin_WhenInitWithProjectDir_ShouldUseProjectDir(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	h.Ctx.WorkingDir = "/my/project"
-	p.Init(h.Deps)
-
-	p.Activate()
-
-	if p.status != sdk.StatusDone {
-		t.Errorf("status = %v, want sdk.StatusDone", p.status)
-	}
-	if p.dir != "/my/project" {
-		t.Errorf("dir = %q, want %q", p.dir, "/my/project")
-	}
-}
-
 func TestUpdate_WhenTypingCharacters_ShouldAppendToInput(t *testing.T) {
 	p := newTestPlugin()
 	p.status = sdk.StatusDone
-	p.binaryPath = "terraform"
 
 	// Type characters
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
@@ -131,7 +113,6 @@ func TestUpdate_WhenBackspacePressed_ShouldRemoveLastCharacter(t *testing.T) {
 func TestUpdate_WhenEnterWithInput_ShouldStartEvaluation(t *testing.T) {
 	p := newTestPlugin()
 	p.status = sdk.StatusDone
-	p.binaryPath = "terraform"
 	p.input = "local.env"
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -214,13 +195,33 @@ func TestUpdate_WhenEscPressed_ShouldEmitDeactivateMsg(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenEscDuringEvaluating_ShouldReturnNil(t *testing.T) {
+func TestUpdate_WhenEscDuringEvaluating_ShouldEmitDeactivateMsg(t *testing.T) {
 	p := newTestPlugin()
 	p.status = StatusEvaluating
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if cmd != nil {
-		t.Error("esc during evaluating: cmd != nil, want nil")
+	if cmd == nil {
+		t.Fatal("esc during evaluating: cmd = nil, want DeactivateMsg cmd")
+	}
+	if msg := cmd(); msg != (sdk.DeactivateMsg{}) {
+		t.Errorf("esc cmd returned %T, want DeactivateMsg", msg)
+	}
+}
+
+func TestHandleContextChanged_WhenEvaluating_ShouldDropTheResultAndAcceptInput(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.input = "1"
+	_, evaluation := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}})
+	p.Update(evaluation())
+
+	if p.HistoryLen() != 0 {
+		t.Errorf("history has %d entries, want none from the previous context", p.HistoryLen())
+	}
+	if p.Status() != sdk.StatusDone {
+		t.Errorf("status = %v, want sdk.StatusDone", p.Status())
 	}
 }
 
@@ -285,7 +286,6 @@ func TestUpdate_WhenReplResultError_ShouldAddErrorToHistory(t *testing.T) {
 func TestUpdate_WhenUpDownKeys_ShouldNavigateHistory(t *testing.T) {
 	p := newTestPlugin()
 	p.status = sdk.StatusDone
-	p.binaryPath = "terraform"
 	p.pastInputs = []string{"expr1", "expr2", "expr3"}
 	p.input = "current"
 
@@ -538,8 +538,6 @@ func TestGetters_WhenFieldsSet_ShouldReturnCorrectValues(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.input = "test"
 	p.historyIdx = 2
-	p.dir = "/a/b"
-	p.binaryPath = "/usr/bin/terraform"
 	p.errMsg = "oops"
 	p.pastInputs = []string{"x", "y"}
 
@@ -552,12 +550,6 @@ func TestGetters_WhenFieldsSet_ShouldReturnCorrectValues(t *testing.T) {
 	if p.HistoryIdx() != 2 {
 		t.Errorf("HistoryIdx() = %d, want 2", p.HistoryIdx())
 	}
-	if p.Dir() != "/a/b" {
-		t.Errorf("Dir() = %q, want %q", p.Dir(), "/a/b")
-	}
-	if p.BinaryPath() != "/usr/bin/terraform" {
-		t.Errorf("BinaryPath() = %q, want %q", p.BinaryPath(), "/usr/bin/terraform")
-	}
 	if p.ErrMsg() != "oops" {
 		t.Errorf("ErrMsg() = %q, want %q", p.ErrMsg(), "oops")
 	}
@@ -566,15 +558,7 @@ func TestGetters_WhenFieldsSet_ShouldReturnCorrectValues(t *testing.T) {
 	}
 }
 
-func TestSetBinaryPath_WhenCalled_ShouldUpdatePath(t *testing.T) {
-	p := newTestPlugin()
-	p.SetBinaryPath("/custom/terraform")
-	if p.binaryPath != "/custom/terraform" {
-		t.Errorf("binaryPath = %q, want %q", p.binaryPath, "/custom/terraform")
-	}
-}
-
-func TestHandleContextChanged_WhenCalled_ShouldResetStateAndUpdateDir(t *testing.T) {
+func TestHandleContextChanged_WhenCalled_ShouldResetState(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
@@ -585,15 +569,11 @@ func TestHandleContextChanged_WhenCalled_ShouldResetStateAndUpdateDir(t *testing
 	p.history = []replEntry{{Expr: "old", Result: "stale"}}
 	p.pastInputs = []string{"old"}
 
-	// HandleContextChanged updates the working dir and resets history.
 	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{
 		WorkingDir: "/new/ctx",
 		Service:    svc,
 	}})
 
-	if p.dir != "/new/ctx" {
-		t.Errorf("dir = %q, want %q", p.dir, "/new/ctx")
-	}
 	if len(p.history) != 0 {
 		t.Errorf("history should be reset on context change, got %d entries", len(p.history))
 	}
@@ -607,8 +587,8 @@ func TestHints_WhenStatusDone_ShouldReturnREPLHints(t *testing.T) {
 	p.status = sdk.StatusDone
 
 	hints := p.Hints()
-	if len(hints) != 4 {
-		t.Fatalf("Hints() returned %d hints, want 4", len(hints))
+	if len(hints) != 5 {
+		t.Fatalf("Hints() returned %d hints, want 5", len(hints))
 	}
 	if hints[0].Key != "Enter" || hints[0].Description != "evaluate" {
 		t.Errorf("hints[0] = {%q, %q}, want {\"Enter\", \"evaluate\"}", hints[0].Key, hints[0].Description)
@@ -616,11 +596,14 @@ func TestHints_WhenStatusDone_ShouldReturnREPLHints(t *testing.T) {
 	if hints[1].Key != "↑↓" || hints[1].Description != "history" {
 		t.Errorf("hints[1] = {%q, %q}, want {\"↑↓\", \"history\"}", hints[1].Key, hints[1].Description)
 	}
-	if hints[2].Key != "^U" || hints[2].Description != "clear" {
-		t.Errorf("hints[2] = {%q, %q}, want {\"^U\", \"clear\"}", hints[2].Key, hints[2].Description)
+	if hints[2].Key != "PgUp/PgDn" || hints[2].Description != "scroll" {
+		t.Errorf("hints[2] = {%q, %q}, want {\"PgUp/PgDn\", \"scroll\"}", hints[2].Key, hints[2].Description)
 	}
-	if hints[3].Key != "esc" || hints[3].Description != "back" {
-		t.Errorf("hints[3] = {%q, %q}, want {\"esc\", \"back\"}", hints[3].Key, hints[3].Description)
+	if hints[3].Key != "^U" || hints[3].Description != "clear" {
+		t.Errorf("hints[3] = {%q, %q}, want {\"^U\", \"clear\"}", hints[3].Key, hints[3].Description)
+	}
+	if hints[4].Key != "esc" || hints[4].Description != "back" {
+		t.Errorf("hints[4] = {%q, %q}, want {\"esc\", \"back\"}", hints[4].Key, hints[4].Description)
 	}
 }
 
@@ -629,8 +612,8 @@ func TestHints_WhenStatusEvaluating_ShouldReturnREPLHints(t *testing.T) {
 	p.status = StatusEvaluating
 
 	hints := p.Hints()
-	if len(hints) != 4 {
-		t.Fatalf("Hints() returned %d hints, want 4", len(hints))
+	if len(hints) != 5 {
+		t.Fatalf("Hints() returned %d hints, want 5", len(hints))
 	}
 	if hints[0].Key != "Enter" {
 		t.Errorf("hints[0].Key = %q, want \"Enter\"", hints[0].Key)
@@ -659,85 +642,6 @@ func TestHints_WhenStatusIdle_ShouldReturnBackHints(t *testing.T) {
 	expected := (sdk.HintSetQuit).Hints()
 	if len(hints) != len(expected) {
 		t.Fatalf("Hints() returned %d hints, want %d", len(hints), len(expected))
-	}
-}
-
-func TestEvaluate_WhenBinaryExists_ShouldReturnCmd(t *testing.T) {
-	dir := t.TempDir()
-	scriptPath := dir + "/faketerraform"
-	script := "#!/bin/sh\ncat\n"
-	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	p := newTestPlugin()
-	p.binaryPath = scriptPath
-	p.dir = dir
-
-	cmd := p.Evaluate("hello world")
-	if cmd == nil {
-		t.Fatal("Evaluate() returned nil cmd")
-	}
-
-	msg := cmd()
-	result, ok := msg.(ReplResultMsg)
-	if !ok {
-		t.Fatalf("cmd() returned %T, want ReplResultMsg", msg)
-	}
-	if result.Expr != "hello world" {
-		t.Errorf("result.Expr = %q, want %q", result.Expr, "hello world")
-	}
-	if result.Err != nil {
-		t.Errorf("result.Err = %v, want nil", result.Err)
-	}
-	if strings.TrimSpace(result.Output) != "hello world" {
-		t.Errorf("result.Output = %q, want %q", strings.TrimSpace(result.Output), "hello world")
-	}
-}
-
-func TestEvaluate_WhenBinaryNotFound_ShouldReturnError(t *testing.T) {
-	p := newTestPlugin()
-	p.binaryPath = "/nonexistent/binary/path"
-	p.dir = t.TempDir()
-
-	cmd := p.Evaluate("test")
-	if cmd == nil {
-		t.Fatal("Evaluate() returned nil cmd")
-	}
-
-	msg := cmd()
-	result, ok := msg.(ReplResultMsg)
-	if !ok {
-		t.Fatalf("cmd() returned %T, want ReplResultMsg", msg)
-	}
-	if result.Expr != "test" {
-		t.Errorf("result.Expr = %q, want %q", result.Expr, "test")
-	}
-	if result.Err == nil {
-		t.Error("result.Err = nil, want error for nonexistent binary")
-	}
-}
-
-func TestDetectBinary_WhenTofuOnPath_ShouldReturnTofu(t *testing.T) {
-	dir := t.TempDir()
-	tofuPath := dir + "/tofu"
-	if err := os.WriteFile(tofuPath, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-
-	result := detectBinary()
-	if result != "tofu" {
-		t.Errorf("detectBinary() = %q, want %q", result, "tofu")
-	}
-}
-
-func TestDetectBinary_WhenTofuNotOnPath_ShouldReturnTerraform(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-
-	result := detectBinary()
-	if result != "terraform" {
-		t.Errorf("detectBinary() = %q, want %q", result, "terraform")
 	}
 }
 
@@ -904,12 +808,267 @@ func TestPlugin_WhenQKeyWithEmptyInputNotEvaluating_ShouldDeactivate(t *testing.
 func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.dir = "/keep"
+	p.history = []replEntry{{Expr: "kept"}}
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil})
 	if cmd != nil {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
 	}
-	if p.dir != "/keep" {
-		t.Errorf("dir mutated on nil Next, got %q", p.dir)
+	if len(p.history) != 1 {
+		t.Errorf("history = %v, want it kept on nil Next", p.history)
+	}
+}
+
+func TestEvaluate_WhenServiceAnswers_ShouldCarryItsResult(t *testing.T) {
+	failure := errors.New("terraform console:\nError: nope")
+	tests := []struct {
+		name string
+		out  string
+		err  error
+	}{
+		{"output", "2\n", nil},
+		{"error", "", failure},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &sdktest.MockService{ConsoleFn: func(context.Context, string) (string, error) {
+				return tt.out, tt.err
+			}}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+
+			msg := p.Evaluate("1+1")()
+
+			if want := (ReplResultMsg{Expr: "1+1", Output: tt.out, Err: tt.err}); msg != want {
+				t.Errorf("Evaluate() msg = %#v, want %#v", msg, want)
+			}
+			if !slices.Equal(svc.ConsoleCalls, []string{"1+1"}) {
+				t.Errorf("ConsoleCalls = %v, want [1+1]", svc.ConsoleCalls)
+			}
+		})
+	}
+}
+
+// startEvaluation runs an evaluation that lasts until its context is cancelled
+// and returns that context.
+func startEvaluation(t *testing.T, p *Plugin, svc *sdktest.MockService) context.Context {
+	t.Helper()
+	started := make(chan context.Context, 1)
+	svc.ConsoleFn = func(ctx context.Context, _ string) (string, error) {
+		started <- ctx
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	cmd := p.Evaluate("1+1")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		cmd()
+	}()
+	t.Cleanup(func() {
+		p.Cancel()
+		<-done
+	})
+	select {
+	case ctx := <-started:
+		return ctx
+	case <-time.After(2 * time.Second):
+		t.Fatal("evaluation did not reach the service")
+		return nil
+	}
+}
+
+func TestPlugin_WhenStopped_ShouldCancelTheEvaluationInFlight(t *testing.T) {
+	tests := []struct {
+		name string
+		stop func(p *Plugin)
+	}{
+		{"Cancel", func(p *Plugin) { p.Cancel() }},
+		{"Shutdown", func(p *Plugin) { p.Shutdown() }},
+		{"the next evaluation", func(p *Plugin) { p.Evaluate("2+2") }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			tt.stop(p) // nothing in flight
+			ctx := startEvaluation(t, p, svc)
+
+			tt.stop(p)
+
+			if !errors.Is(ctx.Err(), context.Canceled) {
+				t.Errorf("evaluation context error = %v, want context.Canceled", ctx.Err())
+			}
+		})
+	}
+}
+
+func TestEvaluate_WhenContextChanged_ShouldCallTheNewService(t *testing.T) {
+	old, next := &sdktest.MockService{}, &sdktest.MockService{}
+	p := New(old).(*Plugin)
+	p.Init(sdktest.NewDeps(old).Deps)
+
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/next", Service: next}})
+	p.Evaluate("1+1")()
+
+	if len(old.ConsoleCalls) != 0 || !slices.Equal(next.ConsoleCalls, []string{"1+1"}) {
+		t.Errorf("calls: old = %v, new = %v; want only the new service called", old.ConsoleCalls, next.ConsoleCalls)
+	}
+}
+
+func TestView_WhenErrorHasManyLines_ShouldKeepTheInputLineOnScreen(t *testing.T) {
+	tests := []struct {
+		name  string
+		lines []string
+		want  []string
+	}{
+		{"short error shows every line", []string{"first", "second", "third"}, []string{"Error: first", "second", "third"}},
+		{"long error keeps its start", []string{"first", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "last"}, []string{"Error: first", "l2", "l3"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestPlugin()
+			p.Activate()
+			p.input = "typed"
+			p.Update(ReplResultMsg{Expr: "bad", Err: errors.New(strings.Join(tt.lines, "\n"))})
+
+			view := p.View(80, 10)
+
+			rows := strings.Split(view, "\n")
+			if len(rows) > 10 {
+				t.Errorf("View() has %d lines, want at most 10:\n%s", len(rows), view)
+			}
+			if !strings.Contains(rows[len(rows)-1], "typed") {
+				t.Errorf("last line = %q, want the input line", rows[len(rows)-1])
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(view, want) {
+					t.Errorf("View() misses %q:\n%s", want, view)
+				}
+			}
+		})
+	}
+}
+
+func numberedLines(prefix string, count int) string {
+	lines := make([]string, count)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("%s%02d.", prefix, i+1)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func press(p *Plugin, keys ...tea.KeyType) {
+	for _, key := range keys {
+		p.Update(tea.KeyMsg{Type: key})
+	}
+}
+
+func TestView_WhenPagingThroughTheHistory_ShouldReachEveryLineAndStopAtTheEnds(t *testing.T) {
+	const height = 8
+	p := newTestPlugin()
+	p.Activate()
+	p.Update(ReplResultMsg{Expr: "local.many", Output: numberedLines("r", 40)})
+
+	bottom := p.View(80, height)
+	if !strings.Contains(bottom, "r40.") {
+		t.Fatalf("a new result is not in view:\n%s", bottom)
+	}
+	seen := bottom
+	for range 10 {
+		press(p, tea.KeyPgUp)
+		seen += p.View(80, height)
+	}
+	for i := 1; i <= 40; i++ {
+		if line := fmt.Sprintf("r%02d.", i); !strings.Contains(seen, line) {
+			t.Errorf("paging up never showed %s", line)
+		}
+	}
+	top := p.View(80, height)
+	if !strings.Contains(top, "> local.many") {
+		t.Errorf("paging up did not end at the first line:\n%s", top)
+	}
+
+	press(p, tea.KeyPgDown)
+	if view := p.View(80, height); view == top {
+		t.Error("one page down from the top moved nothing: paging up went past it")
+	}
+	for range 10 {
+		press(p, tea.KeyPgDown)
+	}
+	if view := p.View(80, height); view != bottom {
+		t.Errorf("paging down ended at\n%s\nwant\n%s", view, bottom)
+	}
+	press(p, tea.KeyPgUp)
+	if view := p.View(80, height); view == bottom {
+		t.Error("one page up from the bottom moved nothing: paging down went past it")
+	}
+}
+
+func TestView_WhenAResultArrivesWhileScrolledUp_ShouldShowIt(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.Update(ReplResultMsg{Expr: "a", Output: numberedLines("r", 40)})
+	p.View(80, 8)
+	press(p, tea.KeyPgUp, tea.KeyPgUp)
+
+	p.Update(ReplResultMsg{Expr: "b", Output: "fresh"})
+
+	if view := p.View(80, 8); !strings.Contains(view, "fresh") {
+		t.Errorf("the new result is out of view:\n%s", view)
+	}
+}
+
+func TestUpdate_WhenPaging_ShouldKeepTheInputAndItsRecall(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.pastInputs = []string{"one", "two"}
+	p.input = "typed"
+	press(p, tea.KeyUp)
+
+	press(p, tea.KeyPgUp, tea.KeyPgDown)
+
+	if p.input != "two" || p.historyIdx != 1 {
+		t.Errorf("input = %q, recall index = %d; paging changed them", p.input, p.historyIdx)
+	}
+	press(p, tea.KeyDown)
+	if p.input != "typed" {
+		t.Errorf("input = %q, want the draft back", p.input)
+	}
+}
+
+func TestView_WhenALineIsWiderThanTheScreen_ShouldWrapItSoItsEndIsReachable(t *testing.T) {
+	for _, msg := range []ReplResultMsg{
+		{Expr: "x", Output: strings.Repeat("a", 100) + "END"},
+		{Expr: "x", Err: errors.New(strings.Repeat("a", 100) + "END")},
+		{Expr: strings.Repeat("a", 100) + "END", Output: "1"},
+	} {
+		p := newTestPlugin()
+		p.Activate()
+		p.Update(msg)
+
+		if view := p.View(40, 12); !strings.Contains(view, "END") {
+			t.Errorf("the end of a long line is cut off:\n%s", view)
+		}
+	}
+}
+
+func TestView_WhenAWarningPrecedesTheError_ShouldStartAtTheErrorHeading(t *testing.T) {
+	warning := numberedLines("│ warning", 12)
+	for _, heading := range []string{"Error: Error acquiring the state lock", "│ Error: Reference to undeclared input variable"} {
+		p := newTestPlugin()
+		p.Activate()
+		p.Update(ReplResultMsg{Expr: "x", Err: errors.New("terraform console:\n" + warning + "\n" + heading + "\n" + numberedLines("detail", 12))})
+
+		if view := p.View(80, 8); !strings.HasPrefix(view, heading) {
+			t.Errorf("View() does not start at %q:\n%s", heading, view)
+		}
+		press(p, tea.KeyPgUp)
+		if view := p.View(80, 8); !strings.Contains(view, "warning12.") {
+			t.Errorf("the warning above the heading is out of reach:\n%s", view)
+		}
 	}
 }

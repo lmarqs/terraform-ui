@@ -7,7 +7,38 @@ linters:
     - errcheck
     - staticcheck
     - unused
+    - depguard
   settings:
+    depguard:
+      rules:
+        plugins:
+          files:
+            - ${base-path}/plugins/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lmarqs/terraform-ui/internal
+              desc: expose what the plugin needs in pkg/sdk and let internal/ implement it (ADR-0021)
+            - pkg: github.com/lmarqs/terraform-ui/cmd
+              desc: take parsed input through the plugin's Input and Activate, which cmd/tfui calls (ADR-0021)
+            - pkg: github.com/lmarqs/terraform-ui/plugins
+              desc: talk to another plugin through pkg/sdk events or request messages (ADR-0021)
+            - pkg: github.com/spf13/cobra
+              desc: put the command and its flags in cmd/tfui and pass the plugin a typed Input (ADR-0021)
+            - pkg: os/exec
+              desc: add the operation to sdk.Service and run the process in internal/ (ADR-0021)
+        pkg:
+          files:
+            - ${base-path}/pkg/**
+            - "!$test"
+          deny:
+            - pkg: github.com/lmarqs/terraform-ui/internal
+              desc: declare the interface in pkg/sdk and let internal/ implement it (ADR-0021)
+            - pkg: github.com/lmarqs/terraform-ui/cmd
+              desc: have cmd/tfui pass the value or implementation in (ADR-0021)
+            - pkg: github.com/lmarqs/terraform-ui/plugins
+              desc: move the shared type into pkg/sdk, or reach the plugin through events (ADR-0021)
+            - pkg: github.com/spf13/cobra
+              desc: keep CLI wiring in cmd/tfui and accept typed values here (ADR-0021)
     importas:
       no-unaliased: false
       alias:

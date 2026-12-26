@@ -320,6 +320,10 @@ func (s *contextSpyService) ForceUnlock(ctx context.Context, _ string) error {
 	s.recordCtx(ctx)
 	return nil
 }
+func (s *contextSpyService) Console(ctx context.Context, _ string) (string, error) {
+	s.recordCtx(ctx)
+	return "", nil
+}
 func (s *contextSpyService) Version(ctx context.Context) (*sdk.VersionInfo, error) {
 	s.recordCtx(ctx)
 	return nil, nil

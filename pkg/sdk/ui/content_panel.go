@@ -165,6 +165,7 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 		lines, _ = p.wrapRows(params.Rows, -1, contentWidth)
 	} else {
 		for i, row := range params.Rows {
+			row = expandTabs(row)
 			// The offset is shared by every row; a row shorter than it shows its tail, so the
 			// cursor never lands on a blank line.
 			offset := min(p.hScroll, ansi.StringWidth(row)-contentWidth)
@@ -271,7 +272,7 @@ func (p *ContentPanel) wrapRows(rows []string, cursor, width int) ([]string, []i
 	var lines []string
 	starts := make([]int, 0, len(rows)+1)
 	for i, row := range rows {
-		wrapped := wrapStyled(row, width)
+		wrapped := WrapStyled(row, width)
 		if i == cursor {
 			wrapped[0] = p.applySelected(wrapped[0], width)
 		}
@@ -302,34 +303,6 @@ func (p *ContentPanel) scrollTo(offset, start, end, height, total int) int {
 		}
 	}
 	return max(0, min(offset, total-height))
-}
-
-// wrapStyled breaks a styled string into multiple lines of at most width visible characters.
-func wrapStyled(s string, width int) []string {
-	if width <= 0 {
-		return []string{s}
-	}
-	visWidth := ansi.StringWidth(s)
-	if visWidth <= width {
-		return []string{s}
-	}
-	var result []string
-	for ansi.StringWidth(s) > width {
-		prefix := ansi.Truncate(s, width, "")
-		// A wide character that does not fit stays out of the prefix, so cut where the prefix ends.
-		cut := ansi.StringWidth(prefix)
-		if cut == 0 {
-			// The first character is wider than the line: drop it, as truncateStyled does.
-			s = truncateLeft(s, 1)
-			continue
-		}
-		result = append(result, prefix)
-		s = truncateLeft(s, cut)
-	}
-	if ansi.StringWidth(s) > 0 {
-		result = append(result, s)
-	}
-	return result
 }
 
 func (p *ContentPanel) applySelected(s string, width int) string {

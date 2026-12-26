@@ -1,12 +1,13 @@
 package console
 
 import (
+	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 const StatusEvaluating = sdk.Status(10)
@@ -18,11 +19,22 @@ type replEntry struct {
 	Error  string
 }
 
+// wrappedHistory is the history as View draws it. Entries only get appended, so
+// it stays valid until the width changes or the history is cleared.
+type wrappedHistory struct {
+	width   int
+	entries int // how many history entries lines holds
+	lines   []string
+	latest  int // the line to show first for the latest entry
+}
+
 // ReplResultMsg is sent when an expression evaluation completes.
 type ReplResultMsg struct {
 	Expr   string
 	Output string
 	Err    error
+
+	evaluation int
 }
 
 // Plugin implements the terraform console REPL feature.
@@ -32,12 +44,17 @@ type Plugin struct {
 	history    []replEntry
 	input      string
 	historyIdx int // -1 means current input, 0+ means recalling from history
-	scrollY    int
-	dir        string
-	binaryPath string
+	panel      *ui.ContentPanel
+	wrapped    wrappedHistory
+	scrollY    int  // the first history line on screen
+	showLatest bool // View keeps the latest entry in view, until the user pages
+	page       int  // the history rows View last drew
+	maxScroll  int  // the scrollY that shows the end of the history
 	errMsg     string
 	pastInputs []string // previous expressions for up/down recall
 	savedInput string   // saved current input when browsing history
+	cancelFn   context.CancelFunc
+	evaluation int // the evaluation whose result is awaited; Cancel moves past it
 }
 
 // New creates a new REPL plugin.
@@ -45,6 +62,7 @@ func New(svc sdk.Service) sdk.Plugin {
 	p := &Plugin{
 		PluginBase: sdk.NewPluginBase("console", "Console", "Terraform console (REPL)"),
 		historyIdx: -1,
+		panel:      ui.NewContentPanel(),
 	}
 	p.Svc = svc
 	return p
@@ -64,6 +82,7 @@ func (p *Plugin) Hints() []sdk.KeyHint {
 		return []sdk.KeyHint{
 			{Key: "Enter", Description: "evaluate"},
 			{Key: "↑↓", Description: "history"},
+			{Key: "PgUp/PgDn", Description: "scroll"},
 			{Key: "^U", Description: "clear"},
 			{Key: "esc", Description: "back"},
 		}
@@ -79,16 +98,9 @@ func (p *Plugin) Configure(cfg map[string]interface{}) error {
 	return nil
 }
 
-// Init wires the plugin to its shared dependencies. The boot-time WorkingDir
-// is read from deps.Context(); subsequent chdir changes arrive via
-// ContextChangedEvent.
+// Init wires the plugin to its shared dependencies.
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
-	if deps.Context != nil {
-		if ctx := deps.Context(); ctx != nil {
-			p.dir = ctx.WorkingDir
-		}
-	}
 	p.status = sdk.StatusIdle
 	p.reset()
 	return nil
@@ -99,7 +111,10 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
-	p.dir = ev.Next.WorkingDir
+	p.Cancel()
+	if p.status == StatusEvaluating {
+		p.status = sdk.StatusDone
+	}
 	p.reset()
 	return nil
 }
@@ -107,9 +122,10 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 // reset clears repl-specific state.
 func (p *Plugin) reset() {
 	p.history = nil
+	p.wrapped = wrappedHistory{}
 	p.input = ""
 	p.historyIdx = -1
-	p.scrollY = 0
+	p.showLatest = true
 	p.errMsg = ""
 	p.pastInputs = nil
 	p.savedInput = ""
@@ -117,11 +133,6 @@ func (p *Plugin) reset() {
 
 // Activate is called when the user navigates to this plugin.
 func (p *Plugin) Activate() tea.Cmd {
-	// Detect terraform binary if not already set
-	if p.binaryPath == "" {
-		p.binaryPath = detectBinary()
-	}
-
 	p.status = sdk.StatusDone
 	return nil
 }
@@ -130,6 +141,9 @@ func (p *Plugin) Activate() tea.Cmd {
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ReplResultMsg:
+		if msg.evaluation != p.evaluation {
+			return p, nil
+		}
 		p.status = sdk.StatusDone
 		entry := replEntry{Expr: msg.Expr}
 		if msg.Err != nil {
@@ -138,8 +152,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			entry.Result = strings.TrimSpace(msg.Output)
 		}
 		p.history = append(p.history, entry)
-		// Auto-scroll to bottom
-		p.scrollY = len(p.history)
+		p.showLatest = true
 		return p, nil
 
 	case tea.KeyMsg:
@@ -152,9 +165,6 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
-		if p.status == StatusEvaluating {
-			return nil
-		}
 		return func() tea.Msg { return sdk.DeactivateMsg{} }
 
 	case "q":
@@ -184,6 +194,14 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 		p.savedInput = ""
 		p.status = StatusEvaluating
 		return p.evaluate(expr)
+
+	case "pgup":
+		p.scrollTo(p.scrollY - p.page)
+		return nil
+
+	case "pgdown":
+		p.scrollTo(p.scrollY + p.page)
+		return nil
 
 	case "up":
 		if len(p.pastInputs) == 0 {
@@ -228,16 +246,32 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 }
 
+func (p *Plugin) scrollTo(line int) {
+	p.showLatest = false
+	p.scrollY = max(0, min(line, p.maxScroll))
+}
+
+// Cancel aborts any in-flight terraform operation and disowns its result,
+// which can still arrive after the user left and reopened Console.
+func (p *Plugin) Cancel() {
+	if p.cancelFn != nil {
+		p.cancelFn()
+		p.cancelFn = nil
+		p.evaluation++
+	}
+}
+
+func (p *Plugin) Shutdown() { p.Cancel() }
+
 // evaluate runs the expression through terraform console.
 func (p *Plugin) evaluate(expr string) tea.Cmd {
-	dir := p.dir
-	binary := p.binaryPath
+	p.Cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	p.cancelFn = cancel
+	svc, evaluation := p.Svc, p.evaluation
 	return func() tea.Msg {
-		cmd := exec.Command(binary, "console")
-		cmd.Dir = dir
-		cmd.Stdin = strings.NewReader(expr + "\n")
-		out, err := cmd.Output()
-		return ReplResultMsg{Expr: expr, Output: string(out), Err: err}
+		out, err := svc.Console(ctx, expr)
+		return ReplResultMsg{Expr: expr, Output: out, Err: err, evaluation: evaluation}
 	}
 }
 
@@ -259,58 +293,88 @@ func (p *Plugin) View(width, height int) string {
 }
 
 func (p *Plugin) renderREPL(width, height int) string {
-	// Reserve lines for: input(1) + blank(1) + hint(1)
-	headerLines := 3
-	maxHistoryLines := height - headerLines
-	if maxHistoryLines < 3 {
-		maxHistoryLines = 3
+	p.page = max(0, height-1) // the input line takes the last row
+	p.wrapHistory(ui.ContentWidth(width, true))
+	lines := p.wrapped.lines
+	p.maxScroll = max(0, len(lines)-p.page)
+	if p.showLatest {
+		p.scrollY = p.wrapped.latest
+	}
+	p.scrollY = min(p.scrollY, p.maxScroll)
+
+	body := p.panel.Render(ui.RenderParams{
+		Rows:         lines[p.scrollY:min(len(lines), p.scrollY+p.page)],
+		Width:        width,
+		Height:       p.page,
+		TotalItems:   len(lines),
+		ScrollOffset: p.scrollY,
+	})
+	if body != "" {
+		body += "\n"
 	}
 
-	// Build history lines
-	var histLines []string
-	for _, entry := range p.history {
-		prompt := sdk.StyleKey.Render("> ") + entry.Expr
-		histLines = append(histLines, prompt)
-		if entry.Error != "" {
-			histLines = append(histLines, sdk.StyleError.Render("Error: "+entry.Error))
-		} else if entry.Result != "" {
-			resultLines := strings.Split(entry.Result, "\n")
-			histLines = append(histLines, resultLines...)
-		}
-		histLines = append(histLines, "")
-	}
-
-	// Handle scrolling
-	visible := histLines
-	if len(histLines) > maxHistoryLines {
-		start := len(histLines) - maxHistoryLines
-		visible = histLines[start:]
-	}
-
-	var b strings.Builder
-	for _, line := range visible {
-		b.WriteString(line)
-		b.WriteString("\n")
-	}
-
-	// Input line
 	inputPrefix := sdk.StyleKey.Render("> ")
-	cursor := "█" // block cursor
-	inputLine := inputPrefix + p.input + cursor
-
 	if p.status == StatusEvaluating {
-		inputLine = inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
+		return body + inputPrefix + sdk.StyleFaintItalic.Render("evaluating...")
 	}
-
-	return b.String() + inputLine
+	return body + inputPrefix + inputTail(p.input, width-3) + "█"
 }
 
-// detectBinary finds the terraform/tofu binary on PATH.
-func detectBinary() string {
-	if _, err := exec.LookPath("tofu"); err == nil {
-		return "tofu"
+// inputTail returns the end of input that fits in width cells, so the cursor
+// after it stays on the prompt's one row. Typed input is ASCII.
+func inputTail(input string, width int) string {
+	if len(input) <= width {
+		return input
 	}
-	return "terraform"
+	return "…" + input[len(input)-max(0, width-1):]
+}
+
+// wrapHistory wraps the entries that p.wrapped does not hold yet at width.
+func (p *Plugin) wrapHistory(width int) {
+	if p.wrapped.width != width {
+		p.wrapped = wrappedHistory{width: width}
+	}
+	for _, entry := range p.history[p.wrapped.entries:] {
+		p.wrapped.add(entry)
+	}
+}
+
+// add appends entry. It shows an error from its heading, and a result from its end.
+func (w *wrappedHistory) add(entry replEntry) {
+	w.entries++
+	w.lines = append(w.lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+ui.VisibleText(entry.Expr), w.width)...)
+	if entry.Error != "" {
+		errorLines := strings.Split("Error: "+ui.VisibleText(entry.Error), "\n")
+		heading := headingLine(errorLines)
+		for i, line := range errorLines {
+			if i == heading {
+				w.latest = len(w.lines)
+			}
+			for _, wrapped := range ui.WrapStyled(line, w.width) {
+				w.lines = append(w.lines, sdk.StyleError.Render(wrapped))
+			}
+		}
+		w.lines = append(w.lines, "")
+		return
+	}
+	if entry.Result != "" {
+		for _, line := range strings.Split(ui.VisibleText(entry.Result), "\n") {
+			w.lines = append(w.lines, ui.WrapStyled(line, w.width)...)
+		}
+	}
+	w.lines = append(w.lines, "")
+	w.latest = len(w.lines)
+}
+
+// headingLine returns the index of terraform's own error heading, which can
+// follow tfui's prefix on the first line and terraform's warnings.
+func headingLine(errorLines []string) int {
+	for i, line := range errorLines[1:] {
+		if strings.HasPrefix(strings.TrimPrefix(line, "│ "), "Error: ") {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // Exported getters for testing.
@@ -320,12 +384,7 @@ func (p *Plugin) Input() string        { return p.input }
 func (p *Plugin) History() []replEntry { return p.history }
 func (p *Plugin) HistoryIdx() int      { return p.historyIdx }
 func (p *Plugin) PastInputs() []string { return p.pastInputs }
-func (p *Plugin) Dir() string          { return p.dir }
-func (p *Plugin) BinaryPath() string   { return p.binaryPath }
 func (p *Plugin) ErrMsg() string       { return p.errMsg }
-
-// SetBinaryPath allows tests to override the binary path.
-func (p *Plugin) SetBinaryPath(path string) { p.binaryPath = path }
 
 // HistoryEntry returns the entry at the given index for testing.
 func (p *Plugin) HistoryEntry(i int) (expr, result, errStr string) {
