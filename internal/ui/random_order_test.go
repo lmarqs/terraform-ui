@@ -77,7 +77,6 @@ type keystroke struct {
 	view, frame    string
 	dir, workspace string
 	target         string // the address or workspace the key acts on
-	pins           []string
 	screen         string
 	retries        bool // the view shows a failure that ctrl+r runs again
 }
@@ -274,7 +273,6 @@ func (s *session) seen(key string) keystroke {
 		key: key, view: s.view(), frame: s.frame(), screen: s.drawn,
 		dir: ctx.Chdir.String(), workspace: ctx.Workspace.String(),
 	}
-	p.pins = ctx.Pins
 	if view, ok := s.app.activePlugin.(sdk.Statusable); ok {
 		p.retries = view.Status() == sdk.StatusError
 	}
@@ -467,9 +465,7 @@ func (s *session) terraform(ctx context.Context, op, dir, target string) error {
 	if retried && s.confirmed[op] != target {
 		s.fail("ctrl+r ran %s on %s after y confirmed %s", op, target, s.confirmed[op])
 	}
-	// A batch asks about the number of pinned resources and does not name them.
-	batch := slices.Contains(from.pins, target) && strings.Contains(from.screen, fmt.Sprintf("Remove %d resources", len(from.pins)))
-	if !retried && !batch && !strings.Contains(from.screen, target) {
+	if !retried && !strings.Contains(from.screen, target) {
 		s.fail("%s ran on %s, which was not on the screen for %q:\n%s", op, target, from.key, from.screen)
 	}
 	switch op {
@@ -503,7 +499,11 @@ func (s *session) service(dir string) *sdktest.MockService {
 			if err := s.terraform(ctx, "plan", dir, ""); err != nil {
 				return nil, err
 			}
-			return changes(resourcesOf()...), nil
+			planned := resourcesOf()
+			if s.rng.IntN(3) == 0 {
+				planned = planned[:1] // the plan prunes a pin on the other resource
+			}
+			return changes(planned...), nil
 		},
 		ApplyFn: func(ctx context.Context, _ sdk.ApplyOptions) error { return s.terraform(ctx, "apply", dir, "") },
 		InitFn:  func(ctx context.Context, _ sdk.InitOptions) error { return s.terraform(ctx, "init", dir, "") },
