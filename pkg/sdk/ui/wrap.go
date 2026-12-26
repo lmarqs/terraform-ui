@@ -215,7 +215,8 @@ func colonSGR(field string) (code int, parameter string) {
 		return 24, "24"
 	case code == 4 && len(parts) == 2 && value <= 5:
 		return code, field
-	case isSGRColor(code) && sgrColorValues[value] > 0 && len(parts) >= 2+sgrColorValues[value]:
+	case isSGRColor(code) && value == 5 && len(parts) == 3,
+		isSGRColor(code) && value == 2 && (len(parts) == 5 || len(parts) == 6): // 6 with a color space
 		return code, field
 	}
 	return sgrUnknown, ""
