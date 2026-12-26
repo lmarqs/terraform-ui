@@ -2921,9 +2921,8 @@ func TestHandleContextChanged_WhenOnlyPinsChangeWithPinnedOnly_ShouldRefilter(t 
 }
 
 // The App's unpin of addresses the plan no longer changes leaves the plan and its
-// assessment current, held or pending; only the pinned-only rows follow the new
-// pin set.
-func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAndRefilter(t *testing.T) {
+// assessment current, held or pending, and shows every change of that plan.
+func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAndShowEveryChange(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		held *sdk.PolicyAssessment
@@ -2942,10 +2941,10 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 				},
 				ToCreate: 2,
 			}
-			h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}
-			p.SetFilter("")
-			if len(p.filtered) != 2 {
-				t.Fatalf("precondition: pinned-only view should show 2 rows, got %d", len(p.filtered))
+			h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.unchanged"}
+			p.SetFilter("bucket.a")
+			if len(p.filtered) != 1 {
+				t.Fatalf("precondition: the filtered pinned-only view should show 1 row, got %d", len(p.filtered))
 			}
 			if tc.held != nil {
 				p.setAssessment(tc.held)
@@ -2954,7 +2953,7 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 
 			h.Ctx.Pins = []string{"aws_s3_bucket.a"}
 			p.HandleContextChanged(sdk.ContextChangedEvent{
-				Prev:   &sdk.Context{Pins: []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}},
+				Prev:   &sdk.Context{Pins: []string{"aws_s3_bucket.a", "aws_s3_bucket.unchanged"}},
 				Next:   &sdk.Context{Pins: []string{"aws_s3_bucket.a"}},
 				Reason: sdk.ContextPinsPruned,
 			})
@@ -2968,8 +2967,44 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 			if p.assessing != (tc.held == nil) {
 				t.Errorf("assessing = %v after the plan's own prune, want %v", p.assessing, tc.held == nil)
 			}
-			if len(p.filtered) != 1 || p.filtered[0].Resource.Address != "aws_s3_bucket.a" {
-				t.Errorf("pinned-only rows = %v, want only aws_s3_bucket.a", p.filtered)
+			if p.pinnedOnly || p.filter != "" || len(p.filtered) != 2 {
+				t.Errorf("pinnedOnly=%v filter=%q rows=%v, want every change without a filter", p.pinnedOnly, p.filter, p.filtered)
+			}
+		})
+	}
+}
+
+// Pins the plan ran with can be gone from the screen, so a plan with targets
+// names its scope itself.
+func TestView_GivenPlanWithChanges_ShouldLabelATargetedRun(t *testing.T) {
+	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionUpdate}}, ToUpdate: 1}
+	for _, tc := range []struct {
+		name   string
+		pins   []string
+		input  Input
+		left   []string
+		filter string
+		want   bool
+	}{
+		{"every pin pruned", []string{"aws_s3_bucket.gone"}, Input{}, nil, "", true},
+		{"pin left", []string{"aws_s3_bucket.a"}, Input{}, []string{"aws_s3_bucket.a"}, "", true},
+		{"-target flag", nil, Input{Targets: []string{"aws_s3_bucket.a"}}, nil, "", true},
+		{"filter hides every change", []string{"aws_s3_bucket.gone"}, Input{}, nil, "nomatch", true},
+		{"whole infrastructure", nil, Input{}, nil, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
+			defer p.Shutdown()
+			h.Ctx.Pins = tc.pins
+			p.Activate(tc.input)
+			p.Update(PlanResultMsg{Summary: summary})
+			h.Ctx.Pins = tc.left
+			p.SetFilter(tc.filter)
+
+			view := p.View(120, 40)
+
+			if got := strings.Contains(view, "[targeted]"); got != tc.want {
+				t.Fatalf("[targeted] shown = %v, want %v:\n%s", got, tc.want, view)
 			}
 		})
 	}

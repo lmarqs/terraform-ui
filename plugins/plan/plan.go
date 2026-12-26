@@ -184,14 +184,21 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // change; on chdir or workspace changes the plugin fully resets.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return e.ReactToContext(ev, func() {
+		if ev.Reason == sdk.ContextPinsPruned {
+			// The plan stays current, so A applies all of it. Its changes can lie
+			// outside the pins, such as a target's dependency, and the pinned-only
+			// view would hide them.
+			if e.pinnedOnly {
+				e.pinnedOnly = false
+				e.SetFilter("")
+			}
+			return
+		}
 		// In pinned-only view the filtered slice is derived from the pin set,
 		// so re-run the filter to drop newly-unpinned rows (and admit newly-
 		// pinned ones). Flat/full view reads pins live and needs no refilter.
 		if e.pinnedOnly {
 			e.SetFilter(e.filter)
-		}
-		if ev.Reason == sdk.ContextPinsPruned {
-			return
 		}
 		// The host drops results requested before a pin toggle.
 		e.assessing = false
@@ -834,7 +841,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 
 	if len(e.filtered) == 0 {
-		noChanges := sdk.StyleFaintItalic.Render("No matching changes.")
+		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
 		}
@@ -895,7 +902,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	})
 	e.listOffset = offset
 
-	summary := e.summary.SummaryLine()
+	summary := e.summary.SummaryLine() + e.targetedLabel()
 	riskLine := e.renderOverallRisk()
 
 	content := filterLine + treeContent + "\n\n" + summary
@@ -904,6 +911,15 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 	content += ui.RenderActionsBar(actions, width)
 	return content
+}
+
+// targetedLabel marks a plan that covers only its targets; for any other plan it
+// is empty.
+func (e *Plugin) targetedLabel() string {
+	if !e.targeted {
+		return ""
+	}
+	return " " + sdk.StyleUpdate.Render("[targeted]")
 }
 
 func (e *Plugin) buildFlatRows() []string {

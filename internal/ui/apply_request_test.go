@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -248,6 +249,56 @@ func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldReplan(t *testing.T) {
 			if app.ActivePlugin() != sdk.Plugin(plan) || !plan.Busy() {
 				t.Fatal("Plan reopened on the targeted plan, want a replan")
 			}
+		})
+	}
+}
+
+// Targeting an unchanged resource also plans its changing dependency. A applies
+// the whole plan file, so the prune of the unchanged pin must not leave that
+// dependency hidden behind the pinned-only view.
+func TestPrune_GivenPinnedOnlyView_ShouldShowEveryChangeAppliedByA(t *testing.T) {
+	const dependency = "aws_iam_role.dependency"
+	change := func(address string) sdk.PlanChange {
+		return sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionUpdate}
+	}
+	for _, tc := range []struct {
+		name string
+		kept []string
+	}{
+		{"every pin pruned", nil},
+		{"one pin left", []string{"aws_s3_bucket.logs"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pins := append([]string{prunedPin}, tc.kept...)
+			before := &sdk.PlanSummary{}
+			for _, pin := range pins {
+				before.Changes = append(before.Changes, change(pin))
+			}
+			app, msgs := newReviewedPlanApp(t, pins, before)
+			deliver(&app, msgs...)
+			for _, key := range []tea.KeyType{tea.KeyCtrlP, tea.KeyCtrlR} {
+				model, _ := app.Update(tea.KeyMsg{Type: key})
+				app = model.(App)
+			}
+			after := &sdk.PlanSummary{Changes: []sdk.PlanChange{change(dependency)}}
+			for _, pin := range tc.kept {
+				after.Changes = append(after.Changes, change(pin))
+			}
+
+			model, cmd := app.Update(tfuiplan.PlanResultMsg{Summary: after})
+			app = model.(App)
+			deliver(&app, flatten(cmd)...)
+
+			if app.holder.current.Pins.Contains(prunedPin) {
+				t.Fatalf("setup: the replan kept the pin it does not change: %v", app.holder.current.Pins)
+			}
+			view := app.ActivePlugin().View(120, 40)
+			for _, c := range after.Changes {
+				if !strings.Contains(view, c.Resource.Address) {
+					t.Errorf("%s is hidden, and A would apply it:\n%s", c.Resource.Address, view)
+				}
+			}
+			press(t, &app, 'A')
 		})
 	}
 }

@@ -59,9 +59,11 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `u` | Force-unlock | Locked error |
 | `Esc` / `q` | Back to home | Always |
 
-### Targeted plans with no changes
+### Targeted plans
 
-A plan that ran with targets (pins, `-target` or the configured `targets`) and found nothing to change says "No changes to the targeted resources. Other resources may have changes." Only a plan of the whole configuration says the infrastructure is up to date.
+A plan that ran with targets (pins, `-target` or the configured `targets`) shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes."; only a plan of the whole configuration says the infrastructure is up to date.
+
+Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 
 ### Filter by action
 
@@ -82,8 +84,8 @@ Any other text is a fuzzy match on the resource address, so `+aws` or `-/` searc
 Home ──p──→ Plan (loading) ──→ Plan (results)
                                   │
                                   ├── Enter → expand diffs
-                                  ├── Space → pin for apply
-                                  ├── a → Apply (pinned resources or all)
+                                  ├── Space → pin for the next plan
+                                  ├── a → Apply (the reviewed plan file)
                                   └── q → Home
 ```
 
