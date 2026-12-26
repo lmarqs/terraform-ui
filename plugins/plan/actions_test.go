@@ -436,3 +436,71 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 		})
 	}
 }
+
+func newPinnedPlan(t *testing.T) *Plugin {
+	t.Helper()
+	p, h := newPlanPluginWithChanges([]sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}},
+		{Resource: sdk.Resource{Address: "aws_instance.b"}},
+	})
+	h.Ctx.Pins = []string{"aws_instance.b"}
+	return p
+}
+
+func TestBuildActionFrame_GivenOnePinAwayFromTheCursor_ShouldNameThePin(t *testing.T) {
+	p := newPinnedPlan(t)
+
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	if view := p.View(100, 20); !strings.Contains(view, "aws_instance.b") || strings.Contains(view, "aws_instance.a") {
+		t.Errorf("palette = %q, want the pin it acts on as the title", view)
+	}
+}
+
+func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
+	for name, key := range map[string]tea.KeyMsg{
+		"details": {Type: tea.KeyEnter},
+		"palette": {Type: tea.KeyRunes, Runes: []rune{'!'}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPinnedPlan(t)
+			pressKey(t, p, key)
+			if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {
+				t.Errorf("CursorPosition() = (%d, %d), want none", cursor, total)
+			}
+			pressKey(t, p, tea.KeyMsg{Type: tea.KeyEsc})
+			if cursor, total := p.CursorPosition(); cursor != 1 || total != 2 {
+				t.Errorf("back in the list: CursorPosition() = (%d, %d), want (1, 2)", cursor, total)
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenPinnedOnly_WhenReplanned_ShouldListOnlyPins(t *testing.T) {
+	p := newPinnedPlan(t)
+	summary := p.summary
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+	p.Refresh()
+
+	p.Update(PlanResultMsg{Summary: summary})
+
+	view := p.View(100, 20)
+	if !strings.Contains(view, "[pinned]") || strings.Contains(view, "aws_instance.a") || !strings.Contains(view, "aws_instance.b") {
+		t.Errorf("view = %q, want the pinned change alone", view)
+	}
+}
+
+// The prune drops the filter's text, so an input left open would type on from
+// text that is no longer drawn.
+func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldCloseTheFilter(t *testing.T) {
+	p := newPinnedPlan(t)
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
+
+	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
+
+	if p.CapturesKeys() || p.Filter() != "" {
+		t.Errorf("CapturesKeys() = %t, Filter() = %q; want the filter closed", p.CapturesKeys(), p.Filter())
+	}
+}

@@ -490,9 +490,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.assessment = nil
 			e.rows = nil
 			if msg.Summary != nil {
-				e.filtered = e.summary.Changes
-				e.fuzzy.SetItems(e.summary.Changes)
-				e.rebuildTree()
+				e.SetFilter(e.filter)
 			}
 			// Pop the StreamFrame and restore the list frame so the tree is shown.
 			e.showList()
@@ -599,8 +597,12 @@ func (e *Plugin) sourceChanges() []sdk.PlanChange {
 }
 
 // showEveryChange leaves the pinned-only view, drops the filter and expands the
-// tree, so no change stays behind a collapsed group.
+// tree, so no change stays behind a collapsed group. An open filter input closes:
+// it would type on from the text dropped here.
 func (e *Plugin) showEveryChange() {
+	if e.Filtering() {
+		e.stack.Pop()
+	}
 	e.pinnedOnly = false
 	e.SetFilter("")
 	if e.treeMode {
@@ -783,11 +785,18 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
 
 // --- View ---
 
+// listOnTop reports whether the list, with or without its filter, is the view on
+// screen instead of a frame that covers it.
+func (e *Plugin) listOnTop() bool {
+	top := e.stack.Peek()
+	return top == nil || top.ID() == "list" || top.ID() == "filter"
+}
+
 func (e *Plugin) View(width, height int) string {
 	e.viewWidth = width
 
-	if top := e.stack.Peek(); top != nil && top.ID() != "list" && top.ID() != "filter" {
-		return top.View(width, height)
+	if !e.listOnTop() {
+		return e.stack.Peek().View(width, height)
 	}
 
 	switch e.status {
@@ -813,7 +822,7 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
-	if e.status != sdk.StatusDone || e.summary == nil || len(e.summary.Changes) == 0 {
+	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || len(e.summary.Changes) == 0 {
 		return 0, 0
 	}
 	return e.tree.Cursor() + 1, e.tree.VisibleCount()
