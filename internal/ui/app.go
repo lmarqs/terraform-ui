@@ -54,6 +54,7 @@ func (c StandaloneConfig) entryID() string {
 // shared indirection through a holder makes the live read trivially correct.
 type contextHolder struct {
 	current *sdk.Context
+	screen  sdk.Screen
 }
 
 type App struct {
@@ -129,7 +130,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
-		holder:        &contextHolder{},
+		holder:        &contextHolder{screen: sdk.DefaultScreen},
 		risk:          riskassess.New(cfg),
 		bus:           bus,
 		sourceIndex:   sourceIndex,
@@ -169,6 +170,7 @@ func (a App) Init() tea.Cmd {
 		Logger:  logging.Logger(),
 		Service: a.holder.current.Service,
 		Context: func() *sdk.Context { return holder.current },
+		Screen:  func() sdk.Screen { return holder.screen },
 		Pin: func(addresses ...string) tea.Cmd {
 			return func() tea.Msg { return sdk.PinToggleRequestMsg{Addresses: addresses} }
 		},
@@ -405,6 +407,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sdk.RequestInputMsg:
 		a.input.open(msg.Request)
+		a.fitInput()
 		return a, nil
 
 	case tfuistate.StateEditMsg:
@@ -455,7 +458,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.navStack = append(a.navStack, a.activePlugin)
 			a.activePlugin = p
 			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "taint", "targets", len(msg.Addresses))
-			return a, taintPlugin.Activate(tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, OfferPlan: true})
+			return a, taintPlugin.Activate(tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
 		}
 		return a, nil
 
@@ -465,7 +468,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.navStack = append(a.navStack, a.activePlugin)
 			a.activePlugin = p
 			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "untaint", "targets", len(msg.Addresses))
-			return a, untaintPlugin.Activate(tfuiuntaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, OfferPlan: true})
+			return a, untaintPlugin.Activate(tfuiuntaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
 		}
 		return a, nil
 
@@ -510,6 +513,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		a.width = usableDimension(msg.Width, fallbackWidth)
 		a.height = usableDimension(msg.Height, fallbackHeight)
+		a.holder.screen = sdk.Screen{Width: a.width, Height: a.height}
+		a.fitInput()
 		return a, nil
 	}
 
@@ -1194,6 +1199,16 @@ func (a App) commandMatches() []string {
 		}
 	}
 	return matches
+}
+
+// fitInput words an open question for the current screen, or closes it unanswered
+// when none can stand there.
+func (a *App) fitInput() {
+	if a.input.reword() {
+		return
+	}
+	a.input.close()
+	a.commandError = "Question closed, nothing changed: it no longer fits the terminal"
 }
 
 // fallbackWidth and fallbackHeight stand in for a terminal that reports no

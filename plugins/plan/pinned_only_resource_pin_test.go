@@ -106,7 +106,7 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 		marked []string
 	}{
 		{"several instances", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "", []string{"aws_instance.web[0]", "aws_instance.web[1]"}},
-		{"an instance the filter hides", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "web[0]", []string{"aws_instance.web[0]", "aws_instance.web[1]"}},
+		{"an instance the filter hides", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "web[0]", nil},
 		{"one instance", sdk.Pins{"aws_instance.db"}, []string{"aws_instance.db[3]"}, "aws_instance.db[3]", "", []string{"aws_instance.db[3]"}},
 		{"pin with no change", sdk.Pins{"aws_instance.gone"}, []string{"aws_instance.gone"}, "aws_instance.gone", "", nil},
 	} {

@@ -59,3 +59,14 @@ func TestStatePalette_GivenMoreUnlistedPinsThanAPromptNames_ShouldRefuse(t *test
 		}
 	}
 }
+
+func TestStatePalette_GivenAFilterThatHidesATarget_ShouldNotPointToTheList(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_x.a"}, {Address: "aws_x.b"}})
+	h.Ctx.Pins = sdk.Pins{"aws_x.a", "aws_x.b"}
+	for filter, marked := range map[string][]string{"": {"aws_x.a", "aws_x.b"}, "aws_x.a": nil} {
+		p.SetFilter(filter)
+		if msg := pressBatch(p, 't').(sdk.TaintRequestMsg); !slices.Equal(msg.MarkedPinned, marked) || !msg.Batch || len(msg.Addresses) != 2 {
+			t.Errorf("filter %q: request = %+v, want MarkedPinned %q", filter, msg, marked)
+		}
+	}
+}

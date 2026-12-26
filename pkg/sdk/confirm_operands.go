@@ -10,31 +10,39 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A confirmation cannot scroll, so all of it has to fit an 80x24 screen: 78 cells
-// between the padding of the status bar, and 24 rows less the App's header (3) and
-// footer (1).
 const (
-	confirmWidth = 78
-	confirmRows  = 20
-
 	maxSkippedNames = 2
 	cutWidth        = 110
+
+	statusBarPadding = 2
+	headerAndFooter  = 4
 )
 
-// fitsScreen wraps text as the status bar does. The width counts too: lipgloss lets
-// a long word of wide characters run past it, where the terminal cuts it off.
-func fitsScreen(text string) bool {
-	width, rows := lipgloss.Size(lipgloss.NewStyle().Width(confirmWidth).Render(text))
-	return width <= confirmWidth && rows <= confirmRows
+// Screen is the size of the terminal in cells. A confirmation cannot scroll, so its
+// methods word one that fits.
+type Screen struct{ Width, Height int }
+
+// DefaultScreen stands in for a terminal that has not reported its size.
+var DefaultScreen = Screen{Width: 80, Height: 24}
+
+// fits wraps text as the status bar does. The width counts too: lipgloss lets a
+// long word of wide characters run past it, where the terminal cuts it off.
+func (s Screen) fits(text string) bool {
+	limit := s.Width - statusBarPadding
+	if limit < 1 {
+		return false
+	}
+	width, rows := lipgloss.Size(lipgloss.NewStyle().Width(limit).Render(text))
+	return width <= limit && rows <= s.Height-headerAndFooter
 }
 
 // confirmFits measures the confirmation with the longest wording any action gives it.
-func confirmFits(skipped, subject string, names []string) bool {
+func (s Screen) confirmFits(skipped, subject string, names []string) bool {
 	question := "Taint " + subject + "? (will recreate on next apply)"
 	if skipped != "" {
 		question = skipped + "\n" + question
 	}
-	return fitsScreen(strings.Join(append([]string{question}, names...), "\n") + " (y/n) █")
+	return s.fits(strings.Join(append([]string{question}, names...), "\n") + " (y/n) █")
 }
 
 // linesThatFit returns all the lines, or as many of the first ones as fit together
@@ -69,11 +77,11 @@ func countResources(addresses []string) string {
 // ConfirmNamesAll reports whether ConfirmOperands names every address whole. When
 // it does not, the list the user came from has to show them. skipped is the
 // ConfirmSkipped text that the confirmation starts with.
-func ConfirmNamesAll(addresses []string, skipped string) bool {
+func (s Screen) ConfirmNamesAll(addresses []string, skipped string) bool {
 	if len(addresses) == 1 {
-		return confirmFits(skipped, addresses[0], nil)
+		return s.confirmFits(skipped, addresses[0], nil)
 	}
-	return confirmFits(skipped, countResources(addresses), indented(addresses))
+	return s.confirmFits(skipped, countResources(addresses), indented(addresses))
 }
 
 // ConfirmOperands words the operands of a confirmation: subject goes into its
@@ -83,51 +91,59 @@ func ConfirmNamesAll(addresses []string, skipped string) bool {
 // holds the leading addresses, which the list the user came from shows as pinned
 // rows; the others are named first, because the user can find them nowhere else.
 // Without marked ones no list can show the rest, so it names every operand in full.
-func ConfirmOperands(addresses, marked []string, skipped string) (subject, names string) {
+// ok reports whether the confirmation fits and names every operand that is not marked.
+func (s Screen) ConfirmOperands(addresses, marked []string, skipped string) (subject, names string, ok bool) {
 	if len(addresses) == 1 {
-		if len(marked) == 0 || ConfirmNamesAll(addresses, skipped) {
-			return addresses[0], ""
+		subject = addresses[0]
+		if len(marked) > 0 && !s.ConfirmNamesAll(addresses, skipped) {
+			subject = cutAddress(subject)
 		}
-		return cutAddress(addresses[0]), ""
+		return subject, "", s.confirmFits(skipped, subject, nil)
 	}
-	lines := indented(addresses)
-	if len(marked) > 0 {
-		lines = operandLines(addresses, marked, skipped)
+	subject = countResources(addresses)
+	if len(marked) == 0 {
+		return subject, strings.Join(indented(addresses), "\n"), s.ConfirmNamesAll(addresses, skipped)
 	}
-	return countResources(addresses), strings.Join(lines, "\n")
+	lines := s.operandLines(addresses, marked, skipped)
+	ok = len(lines) > len(addresses)-len(marked) && s.confirmFits(skipped, subject, lines)
+	return subject, strings.Join(lines, "\n"), ok
 }
 
-func operandLines(addresses, marked []string, skipped string) []string {
+func (s Screen) operandLines(addresses, marked []string, skipped string) []string {
 	unlistedFirst := slices.Concat(addresses[len(marked):], marked)
 	return linesThatFit(indented(unlistedFirst), "  and %d more, marked as pinned in the list", func(lines []string) bool {
-		return confirmFits(skipped, countResources(addresses), lines)
+		return s.confirmFits(skipped, countResources(addresses), lines)
 	})
 }
 
-// RefuseUnlisted answers a batch with an unlisted operand that its confirmation
-// would leave out or cut: the user could see that one nowhere in full. It is nil
-// for a batch that can go on. changed is what the batch would have done, e.g.
-// "untainted"; the other arguments are those of ConfirmOperands.
-func RefuseUnlisted(changed string, addresses, marked []string, skipped string) tea.Cmd {
-	unlisted := addresses[len(marked):]
-	if len(unlisted) == 0 || ConfirmNamesAll(addresses, skipped) {
+// RefuseBatch answers a batch whose confirmation does not fit the screen, or would
+// leave out or cut an unlisted operand, which the user could see nowhere in full.
+// It is nil for a batch that can go on. changed is what the batch would have done,
+// e.g. "untainted"; the other arguments are those of ConfirmOperands.
+func (s Screen) RefuseBatch(changed string, addresses, marked []string, skipped string) tea.Cmd {
+	if _, _, ok := s.ConfirmOperands(addresses, marked, skipped); ok {
 		return nil
 	}
-	if len(marked) > 0 && len(operandLines(addresses, marked, skipped)) > len(unlisted) {
-		return nil
+	unlisted := addresses[len(marked):]
+	if len(unlisted) == 0 {
+		return refuse(fmt.Sprintf("Nothing %s: the terminal is too small for the confirmation", changed))
 	}
 	pins := fmt.Sprintf("%d pins match", len(unlisted))
 	if len(unlisted) == 1 {
 		pins = "1 pin matches"
 	}
-	reason := fmt.Sprintf("Nothing %s: %s nothing in the list, and a confirmation that fits 80x24 cannot name every one in full\n", changed, pins)
+	reason := fmt.Sprintf("Nothing %s: %s nothing in the list, and a confirmation in this terminal cannot name every one in full\n", changed, pins)
 	cut := make([]string, len(unlisted))
 	for i, address := range unlisted {
 		cut[i] = "  " + cutAddress(address)
 	}
 	reason += strings.Join(linesThatFit(cut, "  and %d more", func(lines []string) bool {
-		return fitsScreen(reason + strings.Join(lines, "\n"))
+		return s.fits(reason + strings.Join(lines, "\n"))
 	}), "\n")
+	return refuse(reason)
+}
+
+func refuse(reason string) tea.Cmd {
 	return func() tea.Msg { return ActionRefusedMsg{Reason: reason} }
 }
 

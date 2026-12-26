@@ -52,16 +52,20 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	subject, names := sdk.ConfirmOperands(p.addresses, p.input.MarkedPinned, "")
-	prompt := "Untaint " + subject + "?"
+	request := sdk.InputConfirmFitting(p.question, func() tea.Cmd { return p.Start() })
+	if !p.input.Batch {
+		request.Reword = nil
+	}
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
+}
+
+func (p *Plugin) question() (prompt string, ok bool) {
+	subject, names, ok := p.Screen().ConfirmOperands(p.addresses, p.input.MarkedPinned, "")
+	prompt = "Untaint " + subject + "?"
 	if names != "" {
 		prompt += "\n" + names
 	}
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(prompt, func() tea.Cmd { return p.Start() }),
-		}
-	}
+	return prompt, ok
 }
 
 func (p *Plugin) spec() sdk.ActionSpec {

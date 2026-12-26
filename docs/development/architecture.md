@@ -147,6 +147,7 @@ Plugins are:
 | `Context` | `func() *Context` returning the current snapshot |
 | `Pin` | Toggles a group of pin addresses; triggers a Context replacement |
 | `ClearPins` | Removes every pin |
+| `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
 | `RequestPlan` | Asks the host to plan the active Context with Plan's default targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
 

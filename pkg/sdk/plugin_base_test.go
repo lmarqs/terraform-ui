@@ -40,12 +40,19 @@ func TestPluginBase_InitBase_AssignsAllDeps(t *testing.T) {
 		Logger:    logger,
 		Service:   svc,
 		Context:   func() *sdk.Context { return ctx },
+		Screen:    func() sdk.Screen { return sdk.Screen{Width: 45, Height: 14} },
 		Pin:       func(...string) tea.Cmd { pinCalls++; return nil },
 		ClearPins: func() tea.Cmd { clearCalls++; return nil },
 	}
 
+	if got := b.Screen(); got != sdk.DefaultScreen {
+		t.Errorf("Screen() before Init = %v, want %v", got, sdk.DefaultScreen)
+	}
 	b.InitBase(deps)
 
+	if got := b.Screen(); got != (sdk.Screen{Width: 45, Height: 14}) {
+		t.Errorf("Screen() = %v, want the one from deps", got)
+	}
 	if b.Svc != svc {
 		t.Errorf("Svc not assigned; got %#v", b.Svc)
 	}

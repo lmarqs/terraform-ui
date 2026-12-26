@@ -93,13 +93,13 @@ func (e *Plugin) deletePinned() tea.Cmd {
 		return func() tea.Msg { return StateListMsg{Err: err} }
 	}
 	note := skippedNote(skipped)
-	if refusal := sdk.RefuseUnlisted("removed", addresses, marked, note); refusal != nil {
+	if refusal := e.Screen().RefuseBatch("removed", addresses, marked, note); refusal != nil {
 		return refusal
 	}
 	if e.showHiddenTargets(addresses, marked, note) {
 		return nil
 	}
-	return e.batchDelete(addresses, marked, skipped)
+	return e.batchDelete(addresses, e.shown(marked), skipped)
 }
 
 func (e *Plugin) listedAddresses() []string {
@@ -112,21 +112,31 @@ func (e *Plugin) listedAddresses() []string {
 
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list.
-func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
-	if refusal := sdk.RefuseUnlisted(changed, targets, marked, ""); refusal != nil {
+func (e *Plugin) requestBatch(changed string, targets, marked []string, request func(shown []string) tea.Msg) tea.Cmd {
+	if refusal := e.Screen().RefuseBatch(changed, targets, marked, ""); refusal != nil {
 		return refusal
 	}
 	if e.showHiddenTargets(targets, marked, "") {
 		return nil
 	}
-	return func() tea.Msg { return request }
+	msg := request(e.shown(marked))
+	return func() tea.Msg { return msg }
+}
+
+// shown returns the marked addresses when the list has a row for each, so that a
+// confirmation may point to it, and none otherwise.
+func (e *Plugin) shown(marked []string) []string {
+	if e.tree.ShowsAll(marked) {
+		return marked
+	}
+	return nil
 }
 
 // showHiddenTargets gives every pinned resource its own row and reports true when
 // the confirmation cannot name every target and the list hides one of them. The
 // request then ends there, so the user sees what the next one acts on.
 func (e *Plugin) showHiddenTargets(targets, marked []string, skipped string) bool {
-	if sdk.ConfirmNamesAll(targets, skipped) || e.tree.ShowsAll(marked) {
+	if e.Screen().ConfirmNamesAll(targets, skipped) || e.tree.ShowsAll(marked) {
 		return false
 	}
 	e.Log.Debug("state.batch.show_hidden")
@@ -148,33 +158,31 @@ func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	note := skippedNote(skipped)
-	subject, names := sdk.ConfirmOperands(addresses, marked, note)
-	prompt := "Remove " + subject + " from state?"
-	if note != "" {
-		prompt = note + "\n" + prompt
-	}
-	if names != "" {
-		prompt += "\n" + names
-	}
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(
-				prompt,
-				func() tea.Cmd {
-					return e.mutate(fmt.Sprintf("Removing %s from state", subject), func(ctx context.Context, read uint64) tea.Msg {
-						for i, addr := range addresses {
-							if err := svc.StateRm(ctx, addr); err != nil {
-								log.Debug("state.rm.error", "address", addr, "error", err.Error())
-								return StateListMsg{Err: err, read: read, partial: sdk.PartialResult(i, len(addresses), "removed")}
-							}
-						}
-						log.Debug("state.rm.batch.success", "count", len(addresses))
-						return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
-					})
-				},
-			),
+	subject, _, _ := e.Screen().ConfirmOperands(addresses, marked, note)
+	question := func() (prompt string, ok bool) {
+		subject, names, ok := e.Screen().ConfirmOperands(addresses, marked, note)
+		prompt = "Remove " + subject + " from state?"
+		if note != "" {
+			prompt = note + "\n" + prompt
 		}
+		if names != "" {
+			prompt += "\n" + names
+		}
+		return prompt, ok
 	}
+	request := sdk.InputConfirmFitting(question, func() tea.Cmd {
+		return e.mutate(fmt.Sprintf("Removing %s from state", subject), func(ctx context.Context, read uint64) tea.Msg {
+			for i, addr := range addresses {
+				if err := svc.StateRm(ctx, addr); err != nil {
+					log.Debug("state.rm.error", "address", addr, "error", err.Error())
+					return StateListMsg{Err: err, read: read, partial: sdk.PartialResult(i, len(addresses), "removed")}
+				}
+			}
+			log.Debug("state.rm.batch.success", "count", len(addresses))
+			return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
+		})
+	})
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
 // actionTargets returns the addresses to act on: the listed resources the pins
@@ -226,14 +234,18 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch("tainted", targets, marked, sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: marked})
+				return e.requestBatch("tainted", targets, marked, func(shown []string) tea.Msg {
+					return sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
+				})
 			},
 		},
 		{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch("untainted", targets, marked, sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: marked})
+				return e.requestBatch("untainted", targets, marked, func(shown []string) tea.Msg {
+					return sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
+				})
 			},
 		},
 		{

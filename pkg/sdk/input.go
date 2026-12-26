@@ -20,6 +20,10 @@ type InputRequest struct {
 	Options  []string // for select mode
 	Default  string   // pre-filled value
 	Callback func(answer string) tea.Cmd
+	// Reword words the prompt for the current screen; ok is false when none can
+	// stand there. The App calls it when it opens the prompt and after each resize,
+	// and drops the request when it is not ok. Nil keeps Prompt as it is.
+	Reword func() (prompt string, ok bool)
 }
 
 // InputResponseMsg is sent back to the plugin with the user's answer.
@@ -42,6 +46,18 @@ func InputConfirm(prompt string, onYes func() tea.Cmd) InputRequest {
 			return nil
 		},
 	}
+}
+
+// InputConfirmFitting is InputConfirm for a question that has to fit the screen: the
+// App asks question for the text again whenever the size changes.
+func InputConfirmFitting(question func() (prompt string, ok bool), onYes func() tea.Cmd) InputRequest {
+	prompt, _ := question()
+	req := InputConfirm(prompt, onYes)
+	req.Reword = func() (string, bool) {
+		prompt, ok := question()
+		return InputConfirm(prompt, onYes).Prompt, ok
+	}
+	return req
 }
 
 // InputText creates a free text InputRequest.

@@ -12,11 +12,15 @@ import (
 
 var smallScreen = tea.WindowSizeMsg{Width: 80, Height: 24}
 
-// screen is what a terminal of smallScreen shows: bubbletea drops the lines that
-// do not fit from the top of the view.
+// screen is what the terminal shows: bubbletea drops the lines that do not fit from
+// the top of the view, and cuts each at the right edge.
 func (s *stateActionsApp) screen() string {
 	lines := strings.Split(ansi.Strip(s.app.View()), "\n")
-	return strings.Join(lines[max(0, len(lines)-smallScreen.Height):], "\n")
+	lines = lines[max(0, len(lines)-s.app.height):]
+	for i, line := range lines {
+		lines[i] = ansi.Truncate(line, s.app.width, "")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // instances numbers them from 10, so their text order is their numeric order.

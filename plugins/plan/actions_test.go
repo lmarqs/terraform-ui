@@ -452,7 +452,7 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResourc
 				if refusedTaint == tc.asks || refusedUntaint == tc.asks {
 					t.Fatalf("refused = %v and %v, want asks = %v", refusedTaint, refusedUntaint, tc.asks)
 				}
-				const why = ": the list is not shown, and a confirmation that fits 80x24 cannot name every resource in full"
+				const why = ": the list is not shown, and a confirmation in this terminal cannot name every resource in full"
 				if !tc.asks && (taint.Reason != "Nothing tainted"+why || untaint.Reason != "Nothing untainted"+why) {
 					t.Errorf("reasons = %q and %q", taint.Reason, untaint.Reason)
 				}
