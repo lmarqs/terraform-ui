@@ -87,8 +87,8 @@ func TestPlanEffects_GivenAPlanWithOnlyOneEffect_ShouldShowAndApplyIt(t *testing
 		want []string
 	}{
 		{"forget", effectsDoc([]string{forgetResource}), []string{". terraform_data.gone (will no longer be managed by Terraform)", "1 to forget"}},
-		{"move", effectsDoc([]string{moveResource}), []string{"-> terraform_data.renamed (moved from terraform_data.old)", "1 to move"}},
-		{"import", effectsDoc([]string{importResource}), []string{"<- terraform_data.adopted (imported from abc-123)", "1 to import"}},
+		{"move", effectsDoc([]string{moveResource}), []string{"~. terraform_data.renamed (moved from terraform_data.old)", "1 to move"}},
+		{"import", effectsDoc([]string{importResource}), []string{"+. terraform_data.adopted (imported from abc-123)", "1 to import"}},
 		{"output", effectsDoc(nil, plainOutput), []string{"Changes to Outputs:", "+ endpoint", "1 output to change"}},
 	} {
 		for _, keys := range []string{"ay", "A"} {
@@ -126,8 +126,8 @@ func TestPlanEffects_GivenAMixedPlan_ShouldShowEveryRowAndCount(t *testing.T) {
 		"+ terraform_data.new",
 		"~ terraform_data.web",
 		". terraform_data.gone (will no longer be managed by Terraform)",
-		"-> terraform_data.renamed (moved from terraform_data.old)",
-		"<- terraform_data.adopted (imported from abc-123)",
+		"~. terraform_data.renamed (moved from terraform_data.old)",
+		"+. terraform_data.adopted (imported from abc-123)",
 		"Changes to Outputs:",
 		"  + endpoint",
 		"  ~ password",
@@ -250,6 +250,20 @@ func TestPlanEffects_GivenMoreOutputsThanRows_ShouldReachEveryOne(t *testing.T) 
 			if screen := s.screen(); !strings.Contains(screen, "out_39") || !strings.Contains(screen, fmt.Sprintf("[%d/%d]", total, total)) {
 				t.Errorf("want the cursor on the last output:\n%s", screen)
 			}
+
+			assertFirstOutput := func(keys string) {
+				t.Helper()
+				s.press(keys)
+				if screen := s.screen(); !strings.Contains(screen, "Changes to Outputs:") || !strings.Contains(screen, "out_00") {
+					t.Errorf("want the heading over the first output after %q:\n%s", keys, screen)
+				}
+			}
+			assertFirstOutput(strings.Repeat("k", len(outputs)-1))
+			// With a resource row, g goes to that row instead.
+			if len(tc.resources) == 0 {
+				s.press("G")
+				assertFirstOutput("g")
+			}
 		})
 	}
 }
@@ -298,5 +312,57 @@ func TestPlanEffects_GivenAForgetRow_ShouldTaintThroughTerraform(t *testing.T) {
 
 	if !slices.Equal(s.svc.TaintCalls, []string{"terraform_data.gone"}) {
 		t.Errorf("tainted %v, want the forgotten resource", s.svc.TaintCalls)
+	}
+}
+
+func TestPlanEffects_GivenAnActionMarkerTypedInTheFilter_ShouldShowOnlyThatAction(t *testing.T) {
+	rows := map[string]string{
+		".":  ". terraform_data.gone",
+		"~.": "~. terraform_data.renamed",
+		"+.": "+. terraform_data.adopted",
+	}
+	for marker, row := range rows {
+		t.Run(marker, func(t *testing.T) {
+			s := openEffectsPlan(t, effectsDoc([]string{createResource, updateResource, forgetResource, moveResource, importResource}))
+
+			s.press("/" + marker)
+
+			screen := s.screen()
+			for _, name := range []string{"new", "web", "gone", "renamed", "adopted"} {
+				address := "terraform_data." + name
+				if want := strings.HasSuffix(row, " "+address); strings.Contains(screen, address) != want {
+					t.Errorf("want only the row %q:\n%s", row, screen)
+				}
+			}
+			if !strings.Contains(screen, row) {
+				t.Errorf("want the row %q:\n%s", row, screen)
+			}
+		})
+	}
+}
+
+func TestPlanEffects_GivenTheFilterOpenOnAnOutput_ShouldActOnNothing(t *testing.T) {
+	s := openEffectsPlan(t, effectsDoc([]string{updateResource}, plainOutput))
+	s.press("/")
+	s.send(tea.KeyMsg{Type: tea.KeyDown})
+	before := s.screen()
+	if !strings.Contains(before, "[2/2]") {
+		t.Fatalf("setup: want the cursor on the output:\n%s", before)
+	}
+
+	for _, key := range []tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune{' '}}, {Type: tea.KeyEnter}} {
+		s.send(key)
+		if after := s.screen(); after != before {
+			t.Errorf("%q did something:\n%s", key.String(), after)
+		}
+	}
+	// t is filter text.
+	s.press("t")
+
+	if screen := s.screen(); !strings.Contains(screen, "/ t█") || strings.Contains(screen, "(y/n)") {
+		t.Errorf("want only the filter to take t:\n%s", screen)
+	}
+	if len(s.svc.TaintCalls) != 0 || s.app.holder.current.Pins.Count() != 0 {
+		t.Errorf("taint = %v, pins = %d, want nothing", s.svc.TaintCalls, s.app.holder.current.Pins.Count())
 	}
 }

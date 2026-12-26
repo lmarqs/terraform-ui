@@ -18,9 +18,9 @@ func ActionSymbol(action Action) string {
 	case ActionForget:
 		return StyleUpdate.Render(".") // terraform's own marker
 	case ActionMove:
-		return StyleKey.Render("->")
+		return StyleKey.Render("~.")
 	case ActionImport:
-		return StyleKey.Render("<-")
+		return StyleKey.Render("+.")
 	default:
 		return " "
 	}

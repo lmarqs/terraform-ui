@@ -707,7 +707,7 @@ func (e *Plugin) SetFilter(filter string) {
 // which plainActionSymbol groups under one symbol.
 func isActionFilter(filter string) bool {
 	switch filter {
-	case "+", "~", "-", "-/+", ".", "->", "<-":
+	case "+", "~", "-", "-/+", ".", "~.", "+.":
 		return true
 	}
 	return false
@@ -1009,6 +1009,10 @@ func (e *Plugin) renderResults(width, height int) string {
 
 	rows = e.appendOutputRows(rows)
 
+	if e.outputCursor == 1 {
+		// The window scrolls only to the cursor: bring back the heading above it.
+		e.listOffset = min(e.listOffset, e.cursorRow(rows)-1)
+	}
 	treeContent, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
 		Width:        width,
@@ -1254,9 +1258,9 @@ func plainActionSymbol(action sdk.Action) string {
 	case sdk.ActionForget:
 		return "."
 	case sdk.ActionMove:
-		return "->"
+		return "~."
 	case sdk.ActionImport:
-		return "<-"
+		return "+."
 	default:
 		return " "
 	}

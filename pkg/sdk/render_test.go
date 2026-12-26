@@ -15,8 +15,8 @@ func TestActionSymbol_WhenCalled_ShouldReturnStyledSymbol(t *testing.T) {
 		{"ShouldReturnReplaceSymForCreateThenDelete", ActionCreateThenDelete, "+/-"},
 		{"ShouldReturnArrowForRead", ActionRead, "<="},
 		{"ShouldReturnDotForForget", ActionForget, "."},
-		{"ShouldReturnArrowForMove", ActionMove, "->"},
-		{"ShouldReturnBackArrowForImport", ActionImport, "<-"},
+		{"ShouldReturnTildeDotForMove", ActionMove, "~."},
+		{"ShouldReturnPlusDotForImport", ActionImport, "+."},
 		{"ShouldReturnSpaceForNoOp", ActionNoOp, " "},
 		{"ShouldReturnSpaceForUnknown", Action("unknown"), " "},
 	}
