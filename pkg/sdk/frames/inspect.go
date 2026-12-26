@@ -62,10 +62,6 @@ func (f *InspectFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	if keyMsg.String() == "esc" {
 		return nil, nil
 	}
-	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
-		f.scrollY = move.Apply(f.scrollY, len(f.lines), f.panel.Page())
-		return f, nil
-	}
 	if f.panel.HandleKey(keyMsg) {
 		return f, nil
 	}
@@ -77,6 +73,9 @@ func (f *InspectFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 	}
+	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+		f.scrollY = f.panel.ScrollText(move, f.scrollY, len(f.lines))
+	}
 	return f, nil
 }
 
@@ -85,26 +84,9 @@ func (f *InspectFrame) View(width, height int) string {
 		height = 20
 	}
 
-	maxScroll := len(f.lines) - height
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
-	if f.scrollY > maxScroll {
-		f.scrollY = maxScroll
-	}
-
-	endIdx := f.scrollY + height
-	if endIdx > len(f.lines) {
-		endIdx = len(f.lines)
-	}
-
-	return f.panel.Render(ui.RenderParams{
-		Rows:         f.lines[f.scrollY:endIdx],
-		Width:        width,
-		Height:       height,
-		TotalItems:   len(f.lines),
-		ScrollOffset: f.scrollY,
-	})
+	content, top, _ := f.panel.RenderText(f.lines, width, height, f.scrollY)
+	f.scrollY = top
+	return content
 }
 
 func (f *InspectFrame) Hints() []sdk.KeyHint {

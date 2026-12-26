@@ -1,6 +1,7 @@
 package frames
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -319,12 +320,52 @@ func TestInspectFrame_WhenActionHandlerReturnsCmd_ShouldReturnCmd(t *testing.T) 
 // Verify InspectFrame satisfies the Frame interface at compile time.
 var _ sdk.Frame = (*InspectFrame)(nil)
 
-func TestInspectFrame_GivenWrapOnAndRowsFittingHeight_ShouldShowEveryRowStart(t *testing.T) {
+func TestInspectFrame_GivenWrapOnAndLinesPastHeight_ShouldReachTheLastLine(t *testing.T) {
 	f := NewInspectFrame(InspectOpts{Content: "12345678\nsecond-long"})
 	f.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
 
-	if got, want := f.View(8, 2), "12345678\nsecond-l"; got != want {
-		t.Fatalf("View = %q, want %q: a view that scrolls by rows must keep every row reachable", got, want)
+	if got, want := f.View(8, 2), "123456 ▲\n78     ▼"; got != want {
+		t.Errorf("first screen = %q, want %q", got, want)
+	}
+	f.Update(keyMsg("end"))
+	if got, want := f.View(8, 2), "second ▲\n-long  ▼"; got != want {
+		t.Errorf("last screen = %q, want %q", got, want)
+	}
+}
+
+func TestInspectFrame_WhenWrapIsToggled_ShouldKeepTheTopRow(t *testing.T) {
+	rows := make([]string, 12)
+	for i := range rows {
+		rows[i] = fmt.Sprintf("row%02d%s", i, strings.Repeat(".", 11))
+	}
+	f := NewInspectFrame(InspectOpts{Content: strings.Join(rows, "\n")})
+	f.View(12, 4)
+	for range 5 {
+		f.Update(keyMsg("down"))
+	}
+	for _, wrap := range []string{"on", "off"} {
+		f.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
+		if view := f.View(12, 4); !strings.HasPrefix(view, "row05") {
+			t.Errorf("wrap %s starts at another row:\n%s", wrap, view)
+		}
+	}
+}
+
+func TestInspectFrame_GivenAnActionOnAMovementKey_ShouldRunItInsteadOfMoving(t *testing.T) {
+	for _, key := range []string{"j", "k", "g", "G", "home", "end", "pgup", "pgdown"} {
+		t.Run(key, func(t *testing.T) {
+			ran := 0
+			f := NewInspectFrame(InspectOpts{
+				Content: strings.Repeat("line\n", 30),
+				Actions: []InspectAction{{Key: key, Label: "act", Handler: func() tea.Cmd { ran++; return nil }}},
+			})
+			f.View(80, 5)
+			f.Update(keyMsg("down"))
+			f.Update(keyMsg(key))
+			if ran != 1 || f.ScrollY() != 1 {
+				t.Errorf("ran = %d, ScrollY() = %d, want the action once and no movement", ran, f.ScrollY())
+			}
+		})
 	}
 }
 

@@ -112,32 +112,45 @@ func firstNumber(t *testing.T, pattern *regexp.Regexp, screen string) int {
 	return n
 }
 
+// sized is a list of one item per size, each of that many labelled rows.
+func sized(sizes ...int) [][]string {
+	items := make([][]string, len(sizes))
+	for i, size := range sizes {
+		for line := range size {
+			items[i] = append(items[i], rowLabel(i, line))
+		}
+	}
+	return items
+}
+
 // ones is a list of n items of one row each.
-func ones(n int) []int { return slices.Repeat([]int{1}, n) }
+func ones(n int) [][]string { return sized(slices.Repeat([]int{1}, n)...) }
 
 type movementView struct {
 	name string
-	// open shows the view on one item per size, each of that many labelled rows; a view
-	// whose items take one row shows one per size.
-	open     func(t *testing.T, sizes []int) movementApp
+	// open shows the view on items, each a list of its rows; a view whose items take one
+	// row shows the first of each.
+	open     func(t *testing.T, items [][]string) movementApp
 	position func(t *testing.T, m movementApp) int
 	isList   bool
+	wraps    bool
+	multiRow bool // every row of an item shows, not only its first
 }
 
 var movementViews = []movementView{
-	{"Plan list", openPlanList, counter, true},
-	{"Plan details", openPlanDetails, counter, false},
-	{"Plan log", openPlanLog, topRow, false},
-	{"State list", openStateList, counter, true},
-	{"State details", openLongStateDetails, counter, false},
-	{"Outputs", openOutputs, counter, true},
-	{"Workspaces", openWorkspaces, counter, true},
-	{"chdir picker", openChdirPicker, markedMember, true},
-	{"Risk list", openRiskList, counter, true},
-	{"Risk details", openRiskDetails, topRow, false},
-	{"Phantom", openPhantoms, counter, true},
-	{"Blast Radius", openBlastRadius, counter, true},
-	{"Validate", openValidate, openedDiagnostic, true},
+	{"Plan list", openPlanList, counter, true, true, false},
+	{"Plan details", openPlanDetails, counter, false, true, false},
+	{"Plan log", openPlanLog, topRow, false, false, false},
+	{"State list", openStateList, counter, true, true, false},
+	{"State details", openLongStateDetails, counter, false, true, false},
+	{"Outputs", openOutputs, counter, true, true, true},
+	{"Workspaces", openWorkspaces, counter, true, false, false},
+	{"chdir picker", openChdirPicker, markedMember, true, true, false},
+	{"Risk list", openRiskList, counter, true, true, false},
+	{"Risk details", openRiskDetails, topRow, false, true, false},
+	{"Phantom", openPhantoms, counter, true, true, true},
+	{"Blast Radius", openBlastRadius, counter, true, true, true},
+	{"Validate", openValidate, openedDiagnostic, true, true, true},
 }
 
 func openMovementView(t *testing.T, svc *sdktest.MockService, id string) movementApp {
@@ -181,34 +194,34 @@ func planService(t *testing.T, changes []resourceChange) *sdktest.MockService {
 }
 
 // attributes names a change's attributes after the item's rows below its first.
-func attributes(item, size int, value any) map[string]any {
+func attributes(item []string, value any) map[string]any {
 	values := map[string]any{}
-	for line := 1; line < size; line++ {
-		values[rowLabel(item, line)] = value
+	for _, row := range item[1:] {
+		values[row] = value
 	}
 	return values
 }
 
-func plannedRows(sizes []int) []resourceChange {
-	changes := make([]resourceChange, len(sizes))
-	for i, size := range sizes {
-		changes[i] = resourceChange{name: rowLabel(i, 0), after: attributes(i, size, "new")}
+func plannedRows(items [][]string) []resourceChange {
+	changes := make([]resourceChange, len(items))
+	for i, item := range items {
+		changes[i] = resourceChange{name: item[0], after: attributes(item, "new")}
 	}
 	return changes
 }
 
-func openPlanList(t *testing.T, sizes []int) movementApp {
-	return openMovementView(t, planService(t, plannedRows(sizes)), "plan")
+func openPlanList(t *testing.T, items [][]string) movementApp {
+	return openMovementView(t, planService(t, plannedRows(items)), "plan")
 }
 
-// openPlanWithOutputs lists half of the sizes as resource changes and the rest as outputs.
-func openPlanWithOutputs(t *testing.T, sizes []int) movementApp {
+// openPlanWithOutputs lists half of the items as resource changes and the rest as outputs.
+func openPlanWithOutputs(t *testing.T, items [][]string) movementApp {
 	summary := &sdk.PlanSummary{}
-	for i := range sizes {
-		if i < len(sizes)/2 {
-			summary.Changes = append(summary.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: rowLabel(i, 0)}, Action: sdk.ActionCreate})
+	for i, item := range items {
+		if i < len(items)/2 {
+			summary.Changes = append(summary.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: item[0]}, Action: sdk.ActionCreate})
 		} else {
-			summary.Outputs = append(summary.Outputs, sdk.OutputChange{Name: rowLabel(i, 0), Action: sdk.ActionCreate})
+			summary.Outputs = append(summary.Outputs, sdk.OutputChange{Name: item[0], Action: sdk.ActionCreate})
 		}
 	}
 	return openMovementView(t, &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
@@ -216,32 +229,32 @@ func openPlanWithOutputs(t *testing.T, sizes []int) movementApp {
 	}}, "plan")
 }
 
-// detailPlanService plans one change whose details have a labelled row per size: the
-// name, the old and the new value of each attribute.
-func detailPlanService(t *testing.T, sizes []int) *sdktest.MockService {
+// detailPlanService plans one change whose details have a row per item: the name, the old
+// and the new value of each attribute.
+func detailPlanService(t *testing.T, items [][]string) *sdktest.MockService {
 	change := resourceChange{name: "web", before: map[string]any{}, after: map[string]any{}}
-	for i := 0; i < len(sizes); i += 3 {
-		change.before[rowLabel(i, 0)], change.after[rowLabel(i, 0)] = rowLabel(i+1, 0), rowLabel(i+2, 0)
+	for i := 0; i+2 < len(items); i += 3 {
+		change.before[items[i][0]], change.after[items[i][0]] = items[i+1][0], items[i+2][0]
 	}
 	return planService(t, []resourceChange{change})
 }
 
-func openPlanDetails(t *testing.T, sizes []int) movementApp {
-	m := openMovementView(t, detailPlanService(t, sizes), "plan")
+func openPlanDetails(t *testing.T, items [][]string) movementApp {
+	m := openMovementView(t, detailPlanService(t, items), "plan")
 	m.tap(enterKey)
 	return m
 }
 
-func openRiskDetails(t *testing.T, sizes []int) movementApp {
-	m := openMovementView(t, detailPlanService(t, sizes), "risk")
+func openRiskDetails(t *testing.T, items [][]string) movementApp {
+	m := openMovementView(t, detailPlanService(t, items), "risk")
 	m.tap(enterKey)
 	return m
 }
 
-func openPlanLog(t *testing.T, sizes []int) movementApp {
+func openPlanLog(t *testing.T, items [][]string) movementApp {
 	m := openMovementView(t, &sdktest.MockService{PlanFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-		for i := range sizes {
-			_, _ = fmt.Fprintln(opts.Writer, rowLabel(i, 0))
+		for _, item := range items {
+			_, _ = fmt.Fprintln(opts.Writer, item[0])
 		}
 		return changes(web), nil
 	}}, "plan")
@@ -249,27 +262,27 @@ func openPlanLog(t *testing.T, sizes []int) movementApp {
 	return m
 }
 
-func stateRows(sizes []int) *sdktest.MockService {
+func stateRows(items [][]string) *sdktest.MockService {
 	return &sdktest.MockService{StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 		listed := []sdk.Resource{}
-		for i := range sizes {
-			listed = append(listed, sdk.Resource{Address: "terraform_data." + rowLabel(i, 0)})
+		for _, item := range items {
+			listed = append(listed, sdk.Resource{Address: "terraform_data." + item[0]})
 		}
 		return listed, nil
 	}}
 }
 
-func openStateList(t *testing.T, sizes []int) movementApp {
-	return openMovementView(t, stateRows(sizes), "state")
+func openStateList(t *testing.T, items [][]string) movementApp {
+	return openMovementView(t, stateRows(items), "state")
 }
 
-func openLongStateDetails(t *testing.T, sizes []int) movementApp {
+func openLongStateDetails(t *testing.T, items [][]string) movementApp {
 	m := openMovementView(t, &sdktest.MockService{
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) { return resources(web), nil },
 		ShowFn: func(context.Context, string) (string, error) {
-			lines := make([]string, len(sizes))
-			for i := range lines {
-				lines[i] = rowLabel(i, 0)
+			lines := make([]string, len(items))
+			for i, item := range items {
+				lines[i] = item[0]
 			}
 			return strings.Join(lines, "\n"), nil
 		},
@@ -278,36 +291,33 @@ func openLongStateDetails(t *testing.T, sizes []int) movementApp {
 	return m
 }
 
-func openOutputs(t *testing.T, sizes []int) movementApp {
+func openOutputs(t *testing.T, items [][]string) movementApp {
 	return openMovementView(t, &sdktest.MockService{OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) {
 		outputs := map[string]sdk.OutputValue{}
-		for i, size := range sizes {
-			lines := []string{"value"}
-			for line := 1; line < size; line++ {
-				lines = append(lines, rowLabel(i, line))
-			}
-			outputs[rowLabel(i, 0)] = sdk.OutputValue{Name: rowLabel(i, 0), Type: "string", Value: strings.Join(lines, "\n")}
+		for _, item := range items {
+			value := strings.Join(slices.Concat([]string{"value"}, item[1:]), "\n")
+			outputs[item[0]] = sdk.OutputValue{Name: item[0], Type: "string", Value: value}
 		}
 		return outputs, nil
 	}}, "output")
 }
 
-func openWorkspaces(t *testing.T, sizes []int) movementApp {
-	names := make([]string, len(sizes))
-	for i := range names {
-		names[i] = rowLabel(i, 0)
+func openWorkspaces(t *testing.T, items [][]string) movementApp {
+	names := make([]string, len(items))
+	for i, item := range items {
+		names[i] = item[0]
 	}
 	return openMovementView(t, &sdktest.MockService{
 		WorkspaceListFn: func(context.Context) ([]string, error) { return names, nil },
 	}, "workspace")
 }
 
-func openChdirPicker(t *testing.T, sizes []int) movementApp {
+func openChdirPicker(t *testing.T, items [][]string) movementApp {
 	svc := &sdktest.MockService{}
 	m := movementApp{newRoutedApp(t, svc, ""), svc}
-	members := make([]string, len(sizes))
-	for i := range members {
-		members[i] = rowLabel(i, 0)
+	members := make([]string, len(items))
+	for i, item := range items {
+		members[i] = item[0]
 	}
 	p, _ := m.app.registry.ByID("chdir")
 	p.(*tfuichdir.Plugin).SetMembers(members)
@@ -316,61 +326,59 @@ func openChdirPicker(t *testing.T, sizes []int) movementApp {
 	return m
 }
 
-func openRiskList(t *testing.T, sizes []int) movementApp {
-	return openMovementView(t, planService(t, plannedRows(sizes)), "risk")
+func openRiskList(t *testing.T, items [][]string) movementApp {
+	return openMovementView(t, planService(t, plannedRows(items)), "risk")
 }
 
 // openPhantoms lists updates whose attributes differ only in the order of a list.
-func openPhantoms(t *testing.T, sizes []int) movementApp {
-	planned := make([]resourceChange, len(sizes))
-	for i, size := range sizes {
-		before, after := attributes(i, size, []int{1, 2}), attributes(i, size, []int{2, 1})
+func openPhantoms(t *testing.T, items [][]string) movementApp {
+	planned := make([]resourceChange, len(items))
+	for i, item := range items {
+		before, after := attributes(item, []int{1, 2}), attributes(item, []int{2, 1})
 		before["policy"], after["policy"] = []int{1, 2}, []int{2, 1}
-		planned[i] = resourceChange{name: rowLabel(i, 0), before: before, after: after}
+		planned[i] = resourceChange{name: item[0], before: before, after: after}
 	}
 	m := openMovementView(t, planService(t, planned), "phantom")
-	m.expand(sizes)
+	m.expand(items)
 	return m
 }
 
-func openBlastRadius(t *testing.T, sizes []int) movementApp {
+func openBlastRadius(t *testing.T, items [][]string) movementApp {
 	var planned []resourceChange
-	for i, size := range sizes {
-		module := "module." + rowLabel(i, 0)
+	for _, item := range items {
+		module := "module." + item[0]
 		planned = append(planned, resourceChange{module: module, name: "first", after: map[string]any{}})
-		for line := 1; line < size; line++ {
-			planned = append(planned, resourceChange{module: module, name: rowLabel(i, line), after: map[string]any{}})
+		for _, row := range item[1:] {
+			planned = append(planned, resourceChange{module: module, name: row, after: map[string]any{}})
 		}
 	}
 	m := openMovementView(t, planService(t, planned), "blastradius")
-	m.expand(sizes)
+	// The view lists the largest module first.
+	m.expand(slices.SortedStableFunc(slices.Values(items), func(a, b []string) int { return len(b) - len(a) }))
 	return m
 }
 
-func openValidate(t *testing.T, sizes []int) movementApp {
+func openValidate(t *testing.T, items [][]string) movementApp {
 	m := openMovementView(t, &sdktest.MockService{ValidateFn: func(context.Context) ([]sdk.Diagnostic, error) {
-		diagnostics := make([]sdk.Diagnostic, len(sizes))
-		for i, size := range sizes {
-			lines := []string{fmt.Sprintf("selected %d", i)}
-			for line := 1; line < size; line++ {
-				lines = append(lines, rowLabel(i, line))
-			}
-			diagnostics[i] = sdk.Diagnostic{Severity: "error", Summary: rowLabel(i, 0), Detail: strings.Join(lines, "\n")}
+		diagnostics := make([]sdk.Diagnostic, len(items))
+		for i, item := range items {
+			detail := slices.Concat([]string{fmt.Sprintf("selected %d", i)}, item[1:])
+			diagnostics[i] = sdk.Diagnostic{Severity: "error", Summary: item[0], Detail: strings.Join(detail, "\n")}
 		}
 		return diagnostics, nil
 	}}, "validate")
-	m.expand(sizes)
+	m.expand(items)
 	return m
 }
 
 // expand opens every item of more than one row, from the last so that no open item is
 // in the cursor's way, and ends on the first item.
-func (m movementApp) expand(sizes []int) {
-	for range sizes {
+func (m movementApp) expand(items [][]string) {
+	for range items {
 		m.tap(runeKey('j'))
 	}
-	for _, size := range slices.Backward(sizes) {
-		if size > 1 {
+	for _, item := range slices.Backward(items) {
+		if len(item) > 1 {
 			m.tap(enterKey)
 		}
 		m.tap(runeKey('k'))
@@ -475,44 +483,38 @@ func filterable(view movementView) bool {
 // An item taller than the list takes the rows of the view's summary too, so the screen
 // after it holds fewer rows than the page that left it.
 func TestMovement_WhenPagingThroughAList_ShouldPassNoRowUnseen(t *testing.T) {
-	tallSecond := slices.Concat([]int{1, 60}, ones(50))
+	tallSecond := sized(slices.Concat([]int{1, 60}, slices.Repeat([]int{1}, 50))...)
 	cases := []struct {
 		name  string
-		open  func(t *testing.T, sizes []int) movementApp
-		sizes []int
-		// firstRowsOnly is for a view that does not scroll inside an item taller than it.
-		firstRowsOnly bool
+		open  func(t *testing.T, items [][]string) movementApp
+		items [][]string
 	}{
-		{"Plan with outputs", openPlanWithOutputs, ones(60), false},
-		{"Risk, three rows each", openRiskList, slices.Repeat([]int{3}, 30), false},
-		{"Phantom, expanded", openPhantoms, slices.Repeat([]int{3}, 20), false},
-		{"Phantom, one taller than the view", openPhantoms, tallSecond, true},
-		{"Blast Radius, expanded", openBlastRadius, slices.Repeat([]int{4}, 20), false},
-		{"Blast Radius, one taller than the view", openBlastRadius, slices.Concat([]int{60}, ones(50)), true},
-		{"Validate, expanded", openValidate, slices.Repeat([]int{4}, 20), false},
-		{"Validate, one taller than the view", openValidate, tallSecond, false},
-		{"Outputs, four rows each", openOutputs, slices.Repeat([]int{4}, 20), false},
-		{"Outputs, one taller than the view", openOutputs, tallSecond, false},
+		{"Plan with outputs", openPlanWithOutputs, ones(60)},
+		{"Risk, three rows each", openRiskList, sized(slices.Repeat([]int{3}, 30)...)},
+		{"Phantom, expanded", openPhantoms, sized(slices.Repeat([]int{3}, 20)...)},
+		{"Phantom, one taller than the view", openPhantoms, tallSecond},
+		{"Blast Radius, expanded", openBlastRadius, sized(slices.Repeat([]int{4}, 20)...)},
+		{"Blast Radius, one taller than the view", openBlastRadius, sized(slices.Concat([]int{60}, slices.Repeat([]int{1}, 50))...)},
+		{"Validate, expanded", openValidate, sized(slices.Repeat([]int{4}, 20)...)},
+		{"Validate, one taller than the view", openValidate, tallSecond},
+		{"Outputs, four rows each", openOutputs, sized(slices.Repeat([]int{4}, 20)...)},
+		{"Outputs, one taller than the view", openOutputs, tallSecond},
 	}
 	for _, view := range movementViews {
 		cases = append(cases, struct {
-			name          string
-			open          func(t *testing.T, sizes []int) movementApp
-			sizes         []int
-			firstRowsOnly bool
-		}{view.name, view.open, ones(90), false})
+			name  string
+			open  func(t *testing.T, items [][]string) movementApp
+			items [][]string
+		}{view.name, view.open, ones(90)})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			m := tc.open(t, tc.sizes)
+			m := tc.open(t, tc.items)
 			seen := m.pageToTheEnd(pageDownKey)
-			for item, size := range tc.sizes {
-				if tc.firstRowsOnly {
-					size = 1
-				}
-				for line := range size {
-					if !seen[rowLabel(item, line)] {
-						t.Errorf("no screen showed %s", rowLabel(item, line))
+			for i, item := range tc.items {
+				for line, label := range item {
+					if !seen[label] {
+						t.Errorf("no screen showed row %d of item %d", line, i)
 					}
 				}
 			}
@@ -696,5 +698,158 @@ func TestMovement_WhenTheListReloadsAfterAPage_ShouldKeepTheCursorAsAfterSteps(t
 				t.Errorf("after a page and a reload the cursor is at %d, want %d", got, want)
 			}
 		})
+	}
+}
+
+// cell names one place in the text of an item's row: a row of several cells is wider than
+// a terminal of 80 columns and wraps.
+func cell(item, row, column int) string { return fmt.Sprintf("r%02dl%02dc%03d", item, row, column) }
+
+var cellPattern = regexp.MustCompile(`r\d\dl\d\dc\d\d\d`)
+
+func wideRow(item, row, cells int) string {
+	var text strings.Builder
+	for column := range cells {
+		text.WriteString(cell(item, row, column))
+	}
+	return text.String()
+}
+
+// mixedItems are rows of one line at 80 columns, then from the 17th on of one or two, and
+// in the middle one item taller than the view: by its rows, and by wrapping its first.
+func mixedItems() [][]string {
+	const oneLine, twoLines, taller = 2, 12, 200
+	items := make([][]string, 60)
+	for i := range items {
+		cells := oneLine
+		if i >= 17 && i%4 != 0 {
+			cells = twoLines
+		}
+		items[i] = []string{wideRow(i, 0, cells)}
+	}
+	items[35][0] = wideRow(35, 0, taller)
+	for row := 1; row <= 20; row++ {
+		items[35] = append(items[35], wideRow(35, row, 1))
+	}
+	return items
+}
+
+// pageCells presses key until the screen stays the same, and returns the cells shown. An
+// unmoved cursor row can look the same once, so it takes three presses.
+func (m movementApp) pageCells(key tea.KeyMsg) map[string]bool {
+	seen := map[string]bool{}
+	for before, same := "", 0; same < 3; m.tap(key) {
+		screen := m.screen()
+		same++
+		if screen != before {
+			before, same = screen, 0
+		}
+		for _, shown := range cellPattern.FindAllString(screen, -1) {
+			seen[shown] = true
+		}
+	}
+	return seen
+}
+
+// unseenLines returns the first cell of each line that no screen showed. Wrapping can cut
+// one cell in two at a line's end, so only two missing in a row are a missing line.
+func unseenLines(items [][]string, seen map[string]bool, view movementView, wrapped bool) []string {
+	var missing []string
+	for _, item := range items {
+		if !view.multiRow {
+			item = item[:1]
+		}
+		for _, row := range item {
+			cells := cellPattern.FindAllString(row, -1)
+			if !wrapped {
+				cells = cells[:1]
+			}
+			for i, c := range cells {
+				if !seen[c] && (i == 0 || !seen[cells[i-1]]) {
+					missing = append(missing, c)
+				}
+			}
+		}
+	}
+	return missing
+}
+
+func TestMovement_WhenPagingFromEndToEnd_ShouldLeaveNoGapBetweenScreens(t *testing.T) {
+	views := append(slices.Clone(movementViews), movementView{name: "Plan with outputs", open: openPlanWithOutputs, wraps: true})
+	for _, view := range views {
+		for _, height := range []int{24, 12} {
+			for _, wrapped := range []bool{false, true} {
+				if wrapped && !view.wraps {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s/80x%d/wrap %v", view.name, height, wrapped), func(t *testing.T) {
+					items := mixedItems()
+					m := view.open(t, items)
+					m.drain(m.send(tea.WindowSizeMsg{Width: 80, Height: height}))
+					if wrapped {
+						m.tap(tea.KeyMsg{Type: tea.KeyCtrlW})
+					}
+
+					m.tap(homeKey)
+					if missing := unseenLines(items, m.pageCells(pageDownKey), view, wrapped); len(missing) > 0 {
+						t.Errorf("PgDn never shows %d places, from %s", len(missing), missing[0])
+					}
+					m.tap(endKey)
+					if missing := unseenLines(items, m.pageCells(pageUpKey), view, wrapped); len(missing) > 0 {
+						t.Errorf("PgUp never shows %d places, from %s", len(missing), missing[0])
+					}
+				})
+			}
+		}
+	}
+}
+
+// belowHeader is the screen without the header, which names each App's own directory.
+func belowHeader(m movementApp) string {
+	screen := m.screen()
+	return screen[strings.Index(screen, "Workspace:"):]
+}
+
+// Two Apps are on the same tall item, one scrolled inside it: each key must do the same.
+func TestMovement_WhenScrolledInsideATallItem_ShouldKeepWhatTheKeysActOn(t *testing.T) {
+	keys := map[string]tea.KeyMsg{"Enter": enterKey, "Space": {Type: tea.KeySpace, Runes: []rune{' '}}, "Esc": {Type: tea.KeyEsc}}
+	for _, view := range movementViews {
+		if !slices.Contains([]string{"Risk list", "Phantom", "Blast Radius"}, view.name) {
+			continue
+		}
+		for name, key := range keys {
+			t.Run(view.name+"/"+name, func(t *testing.T) {
+				onTallItem := func() movementApp {
+					m := view.open(t, mixedItems())
+					m.drain(m.send(tea.WindowSizeMsg{Width: 80, Height: 24}))
+					m.tap(tea.KeyMsg{Type: tea.KeyCtrlW}, homeKey)
+					middle := regexp.MustCompile(`r35l00c05\d`)
+					for range mixedItems() {
+						if middle.MatchString(m.screen()) {
+							return m
+						}
+						m.tap(runeKey('j'))
+					}
+					t.Fatalf("the tall item never fills the screen:\n%s", m.screen())
+					return m
+				}
+				still, scrolled := onTallItem(), onTallItem()
+				at, calls := counter(t, still), serviceCalls(scrolled.svc)
+
+				scrolled.tap(pageDownKey, runeKey('j'))
+				if got := counter(t, scrolled); got != at || strings.Contains(scrolled.screen(), cell(35, 0, 0)) {
+					t.Fatalf("the cursor is at %d, want %d with the item's first line above the screen:\n%s", got, at, scrolled.screen())
+				}
+
+				still.tap(key, homeKey)
+				scrolled.tap(key, homeKey)
+				if got, want := belowHeader(scrolled), belowHeader(still); got != want {
+					t.Errorf("%s acts on something else after a scroll:\n%s\nwant:\n%s", name, got, want)
+				}
+				if got := scrolled.app.holder.current.Pins; len(got) != 0 || serviceCalls(scrolled.svc) != calls {
+					t.Errorf("pins = %q, terraform calls = %s, want no pin and no new call", got, serviceCalls(scrolled.svc))
+				}
+			})
+		}
 	}
 }

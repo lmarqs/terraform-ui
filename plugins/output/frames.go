@@ -31,9 +31,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		case "/":
 			// no-op
 		case "down":
-			f.plugin.Move(ui.MoveDown)
+			f.plugin.step(ui.MoveDown)
 		case "up":
-			f.plugin.Move(ui.MoveUp)
+			f.plugin.step(ui.MoveUp)
 		case "backspace", "ctrl+h", "delete":
 			f.plugin.BackspaceFilter()
 		default:
@@ -45,9 +45,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	}
 
 	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
-		if !f.plugin.panel.MoveInBlock(move) {
-			f.plugin.Move(move)
-		}
+		f.plugin.Move(move)
 		return f, nil
 	}
 

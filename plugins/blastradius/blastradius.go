@@ -63,7 +63,6 @@ type Plugin struct {
 	panel       *ui.ContentPanel
 	offset      int
 	blocks      []ui.Block // the rows of each item, as last drawn
-	page        int        // how many rows a page takes
 }
 
 // New creates a new blast radius plugin.
@@ -164,9 +163,9 @@ func (e *Plugin) resetView() {
 	e.panel.ResetScroll()
 }
 
-// Move moves the selection. A page counts rows, since an expanded item takes several.
+// Move moves the selection, or scrolls inside a selected item taller than the view.
 func (e *Plugin) Move(m ui.Move) {
-	e.selected = m.ApplyBlocks(e.selected, len(e.modules), e.blocks, e.page)
+	e.selected = e.panel.Move(m, e.selected, len(e.modules), e.blocks)
 }
 
 // ToggleExpand toggles the expanded view for the selected module.
@@ -236,11 +235,8 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	if cursor.End-cursor.Start > listHeight {
 		listHeight, header = height, ""
 	}
-	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset})
+	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset, PageHeight: max(1, usualHeight)})
 	e.offset = offset
-	// The rows a tall item borrowed are gone once the cursor leaves it, so a page that
-	// counted them would pass items unseen.
-	e.page = min(e.panel.Page(), usualHeight)
 
 	lines := strings.Split(header+content, "\n")
 	return strings.Join(lines[:min(max(0, height), len(lines))], "\n")

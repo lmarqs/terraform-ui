@@ -203,7 +203,7 @@ func (f *StreamFrame) handleScroll(msg tea.KeyMsg) {
 	case ui.MoveEnd:
 		f.autoScroll = true
 	}
-	f.scrollY = move.Apply(f.scrollY, len(f.lines), f.panel.Page())
+	f.scrollY = f.panel.ScrollText(move, f.scrollY, len(f.lines))
 }
 
 func (f *StreamFrame) View(width, height int) string {
@@ -227,29 +227,8 @@ func (f *StreamFrame) View(width, height int) string {
 		f.scrollY = len(f.lines) - 1
 	}
 
-	maxScroll := len(f.lines) - logHeight
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
-	if f.scrollY > maxScroll {
-		f.scrollY = maxScroll
-	}
-	if f.scrollY < 0 {
-		f.scrollY = 0
-	}
-
-	end := f.scrollY + logHeight
-	if end > len(f.lines) {
-		end = len(f.lines)
-	}
-
-	body := f.panel.Render(ui.RenderParams{
-		Rows:         f.lines[f.scrollY:end],
-		Width:        width,
-		Height:       logHeight,
-		TotalItems:   len(f.lines),
-		ScrollOffset: f.scrollY,
-	})
+	body, top, _ := f.panel.RenderText(f.lines, width, logHeight, f.scrollY)
+	f.scrollY = top
 
 	switch {
 	case header == "":

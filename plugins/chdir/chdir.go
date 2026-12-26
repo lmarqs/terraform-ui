@@ -54,7 +54,7 @@ func (p *Plugin) Activate() tea.Cmd {
 		return p.selectAt(0)
 	}
 	p.stack.Reset()
-	p.stack.Push(&listFrame{plugin: p})
+	p.stack.Push(newListFrame(p))
 	return nil
 }
 

@@ -27,6 +27,9 @@ func (c *Cursor) Move(m Move, page int) {
 	c.pos = m.Apply(c.pos, c.count, page)
 }
 
+// MoveTo puts the cursor on the item at pos, or on the nearest one.
+func (c *Cursor) MoveTo(pos int) { c.pos = MoveNone.Apply(pos, c.count, 1) }
+
 // MoveUp moves the cursor to the previous item, stopping at the first.
 func (c *Cursor) MoveUp() { c.Move(MoveUp, 1) }
 

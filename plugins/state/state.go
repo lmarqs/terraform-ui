@@ -501,21 +501,21 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return e, nil
 }
 
-// Move moves the selection.
+// Move moves the selection, or scrolls inside a selected row that wraps taller than the view.
 func (e *Plugin) Move(m ui.Move) {
-	e.tree.Move(m, e.listPanel.Page())
+	e.tree.MoveTo(e.listPanel.Move(m, e.tree.Cursor(), e.tree.VisibleCount(), nil))
 }
 
 // scrollDetail moves the detail view; renderDetail stops it at the last full screen.
 func (e *Plugin) scrollDetail(m ui.Move) {
-	e.detailScroll = m.Apply(e.detailScroll, strings.Count(e.detail, "\n")+1, e.detailPanel.Page())
+	e.detailScroll = e.detailPanel.ScrollText(m, e.detailScroll, strings.Count(e.detail, "\n")+1)
 }
 
 func (e *Plugin) navigate(dir int) {
 	if dir > 0 {
-		e.Move(ui.MoveDown)
+		e.tree.MoveDown()
 	} else {
-		e.Move(ui.MoveUp)
+		e.tree.MoveUp()
 	}
 }
 
@@ -841,32 +841,12 @@ func (e *Plugin) renderDetail(width, height int) string {
 	headerLines := 2
 	maxLines := ui.HeightBudget(height-headerLines, ui.ActionsBarHeight)
 
-	lines := strings.Split(e.detail, "\n")
-
-	maxScroll := len(lines) - maxLines
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
-	if e.detailScroll > maxScroll {
-		e.detailScroll = maxScroll
-	}
-
-	endIdx := e.detailScroll + maxLines
-	if endIdx > len(lines) {
-		endIdx = len(lines)
-	}
-
-	detail := e.detailPanel.Render(ui.RenderParams{
-		Rows:         lines[e.detailScroll:endIdx],
-		Width:        width,
-		Height:       maxLines,
-		TotalItems:   len(lines),
-		ScrollOffset: e.detailScroll,
-	})
+	detail, top, last := e.detailPanel.RenderText(strings.Split(e.detail, "\n"), width, maxLines, e.detailScroll)
+	e.detailScroll = top
 
 	scrollInfo := ""
-	if maxScroll > 0 {
-		scrollInfo = sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", e.detailScroll+1, maxScroll+1))
+	if last > 0 {
+		scrollInfo = sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", top+1, last+1))
 	}
 
 	pinIndicator := ""

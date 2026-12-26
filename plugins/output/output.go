@@ -36,7 +36,6 @@ type Plugin struct {
 	panel     *ui.ContentPanel
 	offset    int
 	blocks    []ui.Block // the rows of each item, as last drawn
-	page      int        // how many rows a page takes
 	timer     ui.Timer
 	status    sdk.Status
 	outputs   []sdk.OutputValue
@@ -245,9 +244,14 @@ func sortedOutputs(m map[string]sdk.OutputValue) []sdk.OutputValue {
 	return result
 }
 
-// Move moves the selection. A page counts rows, since an item can take several.
+// Move moves the selection, or scrolls inside a selected item taller than the view.
 func (p *Plugin) Move(m ui.Move) {
-	p.selected = m.ApplyBlocks(p.selected, len(p.filtered), p.blocks, p.page)
+	p.selected = p.panel.Move(m, p.selected, len(p.filtered), p.blocks)
+}
+
+// step moves the selection by one output, without the scroll inside a tall one.
+func (p *Plugin) step(m ui.Move) {
+	p.selected = m.Apply(p.selected, len(p.filtered), 1)
 }
 
 // SetFilter filters outputs using fzf's FuzzyMatchV2 algorithm on the output name.
@@ -354,11 +358,8 @@ func (p *Plugin) renderOutputs(width, height int) string {
 	if cursor.End-cursor.Start > listHeight {
 		listHeight, footer = listHeight+2, ""
 	}
-	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: p.offset})
+	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: p.offset, PageHeight: max(1, usualHeight)})
 	p.offset = offset
-	// The rows a tall item borrowed are gone once the cursor leaves it, so a page that
-	// counted them would pass items unseen.
-	p.page = min(p.panel.Page(), usualHeight)
 
 	return filterLine + content + footer
 }

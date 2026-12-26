@@ -8,7 +8,16 @@ import (
 
 type listFrame struct {
 	plugin *Plugin
-	page   int // rows the picker last drew
+	panel  *ui.ContentPanel
+	offset int
+}
+
+// newListFrame returns the picker. It always wraps, so that a long path shows whole.
+func newListFrame(p *Plugin) *listFrame {
+	panel := ui.NewContentPanel()
+	panel.SelectedStyle = func(s string, _ int) string { return sdk.StyleSelected.Render(s) }
+	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	return &listFrame{plugin: p, panel: panel}
 }
 
 func (f *listFrame) ID() string { return "list" }
@@ -20,7 +29,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	}
 
 	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
-		f.plugin.cursor.Move(move, f.page)
+		f.plugin.cursor.MoveTo(f.panel.Move(move, f.plugin.cursor.Pos(), len(f.plugin.members), nil))
 		return f, nil
 	}
 
@@ -39,27 +48,21 @@ func (f *listFrame) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("No chdir members configured.")
 	}
 
-	lines := make([]string, 0, len(p.members))
-	start, end := p.cursor.VisibleWindow(height)
-	f.page = end - start
-
-	for i := start; i < end; i++ {
-		member := p.members[i]
-		if i == p.cursor.Pos() {
-			lines = append(lines, sdk.StyleSelected.Render("▸ "+member))
-		} else {
-			lines = append(lines, "  "+member)
-		}
+	rows := make([]string, len(p.members))
+	for i, member := range p.members {
+		rows[i] = "  " + member
 	}
+	rows[p.cursor.Pos()] = "▸ " + p.members[p.cursor.Pos()]
 
-	result := ""
-	for i, line := range lines {
-		if i > 0 {
-			result += "\n"
-		}
-		result += line
-	}
-	return result
+	content, offset := f.panel.RenderWindow(ui.RenderWindowParams{
+		Rows:         rows,
+		Width:        width,
+		Height:       height,
+		Cursor:       p.cursor.Pos(),
+		ScrollOffset: f.offset,
+	})
+	f.offset = offset
+	return content
 }
 
 func (f *listFrame) Hints() []sdk.KeyHint {

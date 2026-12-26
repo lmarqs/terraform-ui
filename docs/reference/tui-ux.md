@@ -142,9 +142,10 @@ The movement keys work the same in every list, details view and log:
 | `Home` / `End`, `g` / `G` | to the first / last row |
 
 - In a list they move the cursor; in a details view or a log they scroll. They stop at the first and the last row.
-- A page is the number of rows the view last drew in full, so it follows the terminal size and the rows a filter line takes. In a list whose items take several rows, a page moves by whole items, at least one, and passes none unseen while wrap is off.
-- In Outputs and Validate, `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view. Risk, Phantom Changes and Blast Radius show only the top of an item taller than the view.
-- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. An open question ignores them all. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
+- A page is the lines the view last had for its rows, so it follows the terminal size and the lines a filter takes. It never leaves a gap between the old screen and the new one, with wrap on or off: a list moves by the whole items that fit, at least one.
+- `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view, and the selection stays on it. `PgUp` enters such an item from below at its last line; the other keys enter it at its first, except `End` on the last item.
+- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. A y/n question ignores them all. A text prompt takes `g`, `G`, `j` and `k` as text and ignores the rest. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
+- An action that an inspect frame binds to one of these keys runs instead of the movement.
 - The hint bar of a list, details view or log does not show them (§13).
 
 A view maps a key with `ui.MoveFor` (`pkg/sdk/ui/move.go`) after its filter and before its own keys, so it never lists movement keys itself.
@@ -520,33 +521,35 @@ pre-windowed rows.
 - the scroll gutter when content overflows the viewport
 - cursor row highlighting with the caller's style
 - with `RenderWindow`, the cursor row's first line is drawn whenever the cursor is within the rows, until
-  `MoveInBlock` moves the window down a cursor block taller than the view, with wrap on or off
+  `Move` moves the window down a cursor block taller than the view, with wrap on or off
 - content width = total width minus the gutter budget
 
-**The panel has two input paths**, each with its own params type:
+**The panel has three input paths:**
 
 - `Render` takes `ui.RenderParams` and draws no cursor: the pre-windowed visible rows, the size, the total item count
   for the gutter thumb's proportion, and the window's offset in the full list for the gutter's position. With wrap on
-  it wraps within the slice and counts rows for the gutter, as a view that scrolls by rows needs. The Plan and State
-  detail views, the inspect view and the stream view use it.
+  it wraps within the slice and counts rows for the gutter. Console, which wraps its own history, uses it.
+- `RenderText` takes every row of a text without a cursor and the display line to start from, and returns the line it
+  started from and the last one that a scroll reaches. `ScrollText` says where a movement leads. When wrap or the width
+  changes, the row at the top stays there. The Plan and State detail views, the inspect view and the stream view use it.
 - `RenderWindow` takes `ui.RenderWindowParams`: every row, the cursor and `CursorEnd`, one past the cursor's block
   (such as a row and its detail rows), the size, and the offset it returned last frame. It picks the window, clips it
   and places the gutter thumb, in rows with wrap off and in wrapped lines with wrap on. The offset it returns is the
   window's top row in both modes, so a wrap toggle or a resize never reads it in the wrong unit. With wrap off its
   output equals windowing in the plugin and calling `Render`. Every list uses it: Plan, State, Workspace, Risk, Blast
-  Radius, Phantom, Validate and Output ([#159](https://github.com/lmarqs/terraform-ui/issues/159)).
+  Radius, Phantom, Validate, Output and the chdir picker ([#159](https://github.com/lmarqs/terraform-ui/issues/159)).
 
-**A cursor block taller than the window scrolls inside itself.** `MoveInBlock(move)` moves the next `RenderWindow`
-inside the cursor's block as measured last frame, by a line or a page: rows with wrap off, wrapped lines with wrap on.
-It returns false when the block has no more lines that way, so the plugin moves the cursor only then. A new cursor
-shows its block from the top, and `ResetScroll` clears the scroll. For a jump it also returns false, and sets the next
-frame to the first line of the first item or the last line of the last one. A caller windows with `RenderWindow`, never
-`Render`. Validate and Output use it ([#170](https://github.com/lmarqs/terraform-ui/issues/170)).
+**The panel measures every move.** `Move(move, pos, count, blocks)` returns the item a movement leads to in the list
+`RenderWindow` last drew. `blocks` holds one `ui.Block`, the rows of an item, per item, recorded while the plugin builds
+its rows; it is nil when every item takes one row. Only the panel knows how many lines a wrapped row takes, so a plugin
+never computes a page itself.
 
-**A page comes from the last frame.** `Page()` returns how many rows the last `Render` or `RenderWindow` drew in full.
-The plugin passes it to the move: `Move.Apply` for rows, or `Move.ApplyBlocks` for a list whose items take several,
-with one `ui.Block` per item, recorded while it builds the rows. A view that gives a tall item the rows of its summary
-leaves those rows out of the page, because the next frame does not have them.
+- A page counts display lines, and goes only as far as the new window still touches the old one. It moves by at least
+  one item.
+- While the cursor's item is taller than the window, `Move` scrolls inside it and returns the same item
+  ([#170](https://github.com/lmarqs/terraform-ui/issues/170)). `ResetScroll` clears that scroll.
+- A view that lends such an item the lines of its summary passes the usual height as `PageHeight`, because the next
+  frame may not have those lines.
 
 **A list draws no more rows than the pane has.** `ui.HeightBudget(total, deductions...)` takes `total`, the lines from
 the list's first row to the bottom of the pane, and the lines drawn under the list. The caller subtracts what is above

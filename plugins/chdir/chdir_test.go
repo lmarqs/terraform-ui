@@ -260,7 +260,7 @@ func TestPlugin_View_WhenMembersEmpty_ShouldRenderEmptyMessage(t *testing.T) {
 	p := New(nil).(*Plugin)
 	p.SetMembers([]string{})
 	p.stack = sdk.NewStack()
-	p.stack.Push(&listFrame{plugin: p})
+	p.stack.Push(newListFrame(p))
 	view := p.View(80, 24)
 	if view == "" {
 		t.Error("View() should show empty message when members is empty but frame is present")
@@ -293,7 +293,7 @@ func TestPlugin_Stackable(t *testing.T) {
 
 func TestListFrame_WhenCreated_ShouldHaveCorrectID(t *testing.T) {
 	p := New(nil).(*Plugin)
-	f := &listFrame{plugin: p}
+	f := newListFrame(p)
 	if f.ID() != "list" {
 		t.Errorf("ID() = %q, want list", f.ID())
 	}

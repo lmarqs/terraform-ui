@@ -179,9 +179,9 @@ func (e *Plugin) handleKey(msg tea.KeyMsg) {
 // navigable reports whether the list shows rows to move through and pan.
 func (e *Plugin) navigable() bool { return e.Ready() && len(e.items) > 0 }
 
-// Move moves the selection. A page counts rows, since an item can take several.
+// Move moves the selection, or scrolls inside a selected item taller than the view.
 func (e *Plugin) Move(m ui.Move) {
-	e.selected = m.ApplyBlocks(e.selected, len(e.items), e.blocks, e.panel.Page())
+	e.selected = e.panel.Move(m, e.selected, len(e.items), e.blocks)
 }
 
 func (e *Plugin) CursorPosition() (int, int) {

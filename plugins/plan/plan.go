@@ -583,26 +583,33 @@ func (e *Plugin) position() int {
 	return e.tree.Cursor()
 }
 
-// Move moves the cursor through the resource rows and the outputs after them. While it is
-// on an output, the tree's cursor rests on the last resource row.
+// Move moves the cursor through the resource rows and the outputs after them, or scrolls
+// inside a row that wraps taller than the view.
 func (e *Plugin) Move(m ui.Move) {
+	e.moveTo(e.listPanel.Move(m, e.position(), e.itemCount(), e.blocks))
+}
+
+func (e *Plugin) itemCount() int { return e.tree.VisibleCount() + len(e.listedOutputs()) }
+
+// moveTo puts the cursor on the item at pos. While it is on an output, the tree's cursor
+// rests on the last resource row.
+func (e *Plugin) moveTo(pos int) {
 	resources, outputs := e.tree.VisibleCount(), len(e.listedOutputs())
-	pos := m.ApplyBlocks(e.position(), resources+outputs, e.blocks, e.listPanel.Page())
 	e.tree.MoveTo(pos)
 	e.outputCursor = min(outputs, max(0, pos-resources+1))
 }
 
 // scrollDetail moves the detail view; renderDetail stops it at the last full screen.
 func (e *Plugin) scrollDetail(m ui.Move) {
-	e.detailScroll = m.Apply(e.detailScroll, strings.Count(e.detail, "\n")+1, e.detailPanel.Page())
+	e.detailScroll = e.detailPanel.ScrollText(m, e.detailScroll, strings.Count(e.detail, "\n")+1)
 }
 
 func (e *Plugin) navigate(dir int) {
+	step := ui.MoveUp
 	if dir > 0 {
-		e.Move(ui.MoveDown)
-	} else {
-		e.Move(ui.MoveUp)
+		step = ui.MoveDown
 	}
+	e.moveTo(step.Apply(e.position(), e.itemCount(), 1))
 }
 
 func (e *Plugin) panListRight() {
@@ -890,7 +897,7 @@ func (e *Plugin) CursorPosition() (int, int) {
 	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || e.summary.Empty() {
 		return 0, 0
 	}
-	return e.position() + 1, e.tree.VisibleCount() + len(e.listedOutputs())
+	return e.position() + 1, e.itemCount()
 }
 
 // listActions are the actions of the list. An open filter has none: it takes their
@@ -1074,20 +1081,12 @@ func (e *Plugin) renderDetail(width, height int) string {
 	}
 	layout := layoutPane(height, []string{header}, nil, barRows(e.detailActions(), width))
 
-	lines := strings.Split(e.detail, "\n")
-	maxScroll := max(len(lines)-layout.bodyRows, 0)
-	e.detailScroll = min(e.detailScroll, maxScroll)
-	if maxScroll > 0 {
-		layout.header[0] += sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", e.detailScroll+1, maxScroll+1))
+	detail, top, last := e.detailPanel.RenderText(strings.Split(e.detail, "\n"), width, layout.bodyRows, e.detailScroll)
+	e.detailScroll = top
+	if last > 0 {
+		layout.header[0] += sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", top+1, last+1))
 	}
-
-	return layout.render(e.detailPanel.Render(ui.RenderParams{
-		Rows:         lines[e.detailScroll:min(e.detailScroll+layout.bodyRows, len(lines))],
-		Width:        width,
-		Height:       layout.bodyRows,
-		TotalItems:   len(lines),
-		ScrollOffset: e.detailScroll,
-	}))
+	return layout.render(detail)
 }
 
 func (e *Plugin) renderOverallRisk() string {

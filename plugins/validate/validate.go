@@ -34,7 +34,6 @@ type Plugin struct {
 	panel       *ui.ContentPanel
 	offset      int
 	blocks      []ui.Block // the rows of each item, as last drawn
-	page        int        // how many rows a page takes
 	timer       ui.Timer
 	status      sdk.Status
 	diagnostics []sdk.Diagnostic
@@ -225,9 +224,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	if move := ui.MoveFor(msg); move != ui.MoveNone {
-		if !p.panel.MoveInBlock(move) {
-			p.Move(move)
-		}
+		p.Move(move)
 		return nil
 	}
 	switch msg.String() {
@@ -245,9 +242,9 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// Move moves the selection. A page counts rows, since an item can take several.
+// Move moves the selection, or scrolls inside a selected item taller than the view.
 func (p *Plugin) Move(m ui.Move) {
-	p.selected = m.ApplyBlocks(p.selected, len(p.diagnostics), p.blocks, p.page)
+	p.selected = p.panel.Move(m, p.selected, len(p.diagnostics), p.blocks)
 }
 
 // ToggleExpand toggles detail expansion for the selected diagnostic.
@@ -306,11 +303,8 @@ func (p *Plugin) renderResults(width, height int) string {
 	if cursor.End-cursor.Start > listHeight {
 		listHeight, footer = height, ""
 	}
-	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: p.offset})
+	content, offset := p.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: p.offset, PageHeight: max(1, usualHeight)})
 	p.offset = offset
-	// The rows a tall item borrowed are gone once the cursor leaves it, so a page that
-	// counted them would pass items unseen.
-	p.page = min(p.panel.Page(), usualHeight)
 
 	return content + footer
 }

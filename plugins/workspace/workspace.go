@@ -48,7 +48,7 @@ type Plugin struct {
 	workspaces []string
 	current    string
 	selected   int
-	page       int // rows the list last drew
+	page       int // the rows the list has room for
 	errMsg     string
 	loadingMsg string
 	cancelFn   context.CancelFunc
@@ -418,7 +418,7 @@ func (e *Plugin) renderWorkspaces(width, height int) string {
 		Height: maxVisible,
 		Cursor: e.selected,
 	})
-	e.page = panel.Page()
+	e.page = maxVisible
 	b.WriteString(content)
 	b.WriteByte('\n')
 
