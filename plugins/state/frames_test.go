@@ -1088,6 +1088,17 @@ func TestListFrame_Hints_WhenErrorWithLock_ShouldShowRetryAndBack(t *testing.T) 
 	}
 }
 
+func TestListFrame_Hints_WhenInvalidated_ShouldShowOnlyRefreshAndQuit(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	hints := p.Stack().Hints()
+
+	if want := (sdk.HintSetRefresh | sdk.HintSetQuit).Hints(); !slices.Equal(hints, want) {
+		t.Errorf("Hints() = %v, want %v", hints, want)
+	}
+}
+
 func TestListFrame_Hints_WhenLoading_ShouldShowBackOnly(t *testing.T) {
 	p := newTestPlugin(nil)
 	p.status = sdk.StatusLoading

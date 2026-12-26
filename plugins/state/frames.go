@@ -172,6 +172,8 @@ func (f *listFrame) View(width, height int) string {
 
 func (f *listFrame) Hints() []sdk.KeyHint {
 	switch f.plugin.status {
+	case sdk.StatusIdle:
+		return (sdk.HintSetRefresh | sdk.HintSetQuit).Hints()
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
