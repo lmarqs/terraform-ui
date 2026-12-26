@@ -47,7 +47,7 @@ func fakeTerraform(t *testing.T, dir, body string) string {
 
 func waitForFile(t *testing.T, path string) string {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(time.Minute) // a loaded machine can take seconds to start the fake binary
 	for time.Now().Before(deadline) {
 		if content, err := os.ReadFile(path); err == nil {
 			return strings.TrimSpace(string(content))

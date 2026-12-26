@@ -16,7 +16,10 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/logging"
 )
 
-const consoleTimeout = 5 * time.Second
+const (
+	consoleTimeout = 5 * time.Second
+	startTimeout   = time.Minute // a loaded machine can take seconds to start the fake binary
+)
 
 type consoleResult struct {
 	out string
@@ -59,7 +62,7 @@ func awaitConsole(t *testing.T, result <-chan consoleResult) consoleResult {
 
 func awaitFile(t *testing.T, path string) {
 	t.Helper()
-	deadline := time.Now().Add(consoleTimeout)
+	deadline := time.Now().Add(startTimeout)
 	for {
 		if _, err := os.Stat(path); err == nil {
 			return

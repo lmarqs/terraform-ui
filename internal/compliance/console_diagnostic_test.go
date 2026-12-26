@@ -30,7 +30,7 @@ Lock Info:
   Who:       user@host
   Version:   1.14.9
   Created:   2026-01-02 03:04:05.678901234 +0000 UTC
-  Info:      
+  Info:` + "      " + `
 
 
 Terraform acquires a state lock to protect the state from being written
