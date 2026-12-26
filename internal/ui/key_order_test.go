@@ -1,0 +1,215 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+)
+
+// A key's command runs on its own, so what it returns can reach the App before or
+// after the next key. These tests deliver it in both orders.
+
+// results runs cmd and returns every message it produced, clock ticks aside,
+// without delivering any.
+func results(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	switch msg := cmd().(type) {
+	case nil, sdkui.TimerTickMsg:
+		return nil
+	case tea.BatchMsg:
+		var msgs []tea.Msg
+		for _, sub := range msg {
+			msgs = append(msgs, results(sub)...)
+		}
+		return msgs
+	default:
+		return []tea.Msg{msg}
+	}
+}
+
+// deliver sends the messages in order, each with what follows from it.
+func (d *appDriver) deliver(msgs ...tea.Msg) {
+	for _, msg := range msgs {
+		d.drain(d.send(msg))
+	}
+}
+
+func (d *appDriver) answer(text string) tea.Cmd {
+	for _, r := range text {
+		d.key(r)
+	}
+	return d.press(tea.KeyEnter)
+}
+
+// pickerChanges start a terraform command in the workspace picker, whose cursor is
+// on staging.
+var pickerChanges = map[string]func(d *appDriver) tea.Cmd{
+	"enter": func(d *appDriver) tea.Cmd { return d.press(tea.KeyEnter) },
+	"s":     func(d *appDriver) tea.Cmd { return d.key('s') },
+	"n": func(d *appDriver) tea.Cmd {
+		d.follow(d.key('n'))
+		return d.answer("staging")
+	},
+	"d": func(d *appDriver) tea.Cmd {
+		d.key('d')
+		return d.key('y')
+	},
+}
+
+// opensPlan are the keys that would start a plan, from the picker or after leaving it.
+var opensPlan = map[string]func(d *appDriver) tea.Cmd{
+	"R":     func(d *appDriver) tea.Cmd { return d.key('R') },
+	":plan": func(d *appDriver) tea.Cmd { return d.open("plan") },
+	"q p": func(d *appDriver) tea.Cmd {
+		d.key('q')
+		return d.key('p')
+	},
+}
+
+func planCounter(svc *sdktest.MockService) *int {
+	plans := 0
+	plan := svc.PlanFn
+	svc.PlanFn = func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		plans++
+		return plan(ctx, opts)
+	}
+	return &plans
+}
+
+func TestKeyOrder_GivenAWorkspaceSwitch_WhenItsMessagesArriveInAnyOrder_ShouldNotPlanBeforeTheContextFollows(t *testing.T) {
+	for change, start := range pickerChanges {
+		if change == "d" {
+			continue // deletes the workspace, so no Context follows
+		}
+		for name, openPlan := range opensPlan {
+			for _, reverse := range []bool{false, true} {
+				t.Run(change+"/"+name+map[bool]string{true: "/reverse"}[reverse], func(t *testing.T) {
+					t.Parallel() // each first clock tick takes a second
+					svc := listService()
+					plans := planCounter(svc)
+					d := newRoutedApp(t, svc, "")
+					d.visit("workspace")
+					d.key('j')
+
+					switched := results(start(d))
+					var queued []tea.Msg
+					for _, msg := range switched {
+						queued = append(queued, results(d.send(msg))...)
+					}
+					if reverse {
+						for i, j := 0, len(queued)-1; i < j; i, j = i+1, j-1 {
+							queued[i], queued[j] = queued[j], queued[i]
+						}
+					}
+					for i, msg := range queued {
+						if d.app.holder.current == nil || d.app.holder.current.Workspace != "staging" {
+							d.drain(openPlan(d))
+							if *plans != 0 {
+								t.Fatalf("a plan ran before message %d, %T", i, msg)
+							}
+							if !strings.Contains(d.app.commandError, "workspace is running") {
+								t.Errorf("commandError = %q, want what runs", d.app.commandError)
+							}
+						}
+						d.deliver(msg)
+					}
+
+					if got := d.app.holder.current.Workspace.String(); got != "staging" {
+						t.Fatalf("Context workspace = %q, want the one terraform selected", got)
+					}
+					d.drain(openPlan(d))
+					if *plans != 1 {
+						t.Errorf("%d plans ran after the switch, want 1", *plans)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilItEnds(t *testing.T) {
+	for change, start := range pickerChanges {
+		for name, openPlan := range opensPlan {
+			for _, err := range []error{nil, errors.New("refused by the backend")} {
+				t.Run(change+"/"+name+map[bool]string{true: "/fails"}[err != nil], func(t *testing.T) {
+					svc := listService()
+					plans := planCounter(svc)
+					svc.WorkspaceSelectFn = func(ctx context.Context, _ string) error { return errors.Join(ctx.Err(), err) }
+					svc.WorkspaceNewFn = func(ctx context.Context, _ string, _ sdk.WorkspaceNewOptions) error {
+						return errors.Join(ctx.Err(), err)
+					}
+					svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error {
+						return errors.Join(ctx.Err(), err)
+					}
+					d := newRoutedApp(t, svc, "")
+					d.visit("workspace")
+					d.key('j')
+					running := start(d)
+
+					d.drain(d.press(tea.KeyEsc))
+					d.expect(t, "workspace")
+					d.drain(openPlan(d))
+
+					if *plans != 0 || !strings.Contains(d.app.commandError, "workspace is running") {
+						t.Fatalf("%d plans ran, commandError = %q; want none and what runs", *plans, d.app.commandError)
+					}
+					d.drain(running)
+					d.drain(openPlan(d))
+					if *plans != 1 {
+						t.Errorf("%d plans ran once the change ended, want 1", *plans)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestKeyOrder_GivenPinsAndAChangeTheUserLeft_WhenItFails_ShouldClearThePins(t *testing.T) {
+	svc := listService()
+	svc.WorkspaceSelectFn = func(context.Context, string) error { return errors.New("refused by the backend") }
+	d := newRoutedApp(t, svc, "")
+	d.visit("state")
+	d.pin(web)
+	d.visit("workspace")
+	d.key('j')
+	running := d.key('s')
+
+	d.drain(d.key('q'))
+	d.drain(running)
+
+	d.expect(t, "")
+	if d.app.holder.current.Pins.HasAny() {
+		t.Errorf("pins = %v on Home, want none", d.app.holder.current.Pins)
+	}
+}
+
+func TestKeyOrder_GivenPinsAndAPlanTheUserLeft_WhenItFails_ShouldClearThePins(t *testing.T) {
+	svc := listService()
+	d := newRoutedApp(t, svc, "")
+	d.visit("plan")
+	d.pin(web)
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return nil, errors.New("no credentials")
+	}
+	running := d.press(tea.KeyCtrlR)
+
+	d.drain(d.key('q')) // closes the log
+	d.drain(d.key('q'))
+	if !d.app.holder.current.Pins.HasAny() {
+		t.Fatal("setup: the busy guard let the pins go")
+	}
+	d.drain(running)
+
+	d.expect(t, "")
+	if d.app.holder.current.Pins.HasAny() {
+		t.Errorf("pins = %v on Home, want none", d.app.holder.current.Pins)
+	}
+}

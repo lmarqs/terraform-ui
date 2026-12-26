@@ -19,6 +19,8 @@ import (
 	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiblastradius "github.com/lmarqs/terraform-ui/plugins/blastradius"
 	tfuicontext "github.com/lmarqs/terraform-ui/plugins/context"
+	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
+	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuiinit "github.com/lmarqs/terraform-ui/plugins/init"
 	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
 	tfuiphantom "github.com/lmarqs/terraform-ui/plugins/phantom"
@@ -57,6 +59,8 @@ func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *ap
 		{"phantom", tfuiphantom.New, plugin.PluginMeta{Keybinding: "P", MenuVisible: true, Nav: plugin.NavSwitch}},
 		{"blastradius", tfuiblastradius.New, plugin.PluginMeta{Keybinding: "B", MenuVisible: true, Nav: plugin.NavSwitch}},
 		{"taint", tfuitaint.New, plugin.PluginMeta{Nav: plugin.NavPush}},
+		{"import", tfuiimport.New, plugin.PluginMeta{Nav: plugin.NavPush}},
+		{"forceunlock", tfuiforceunlock.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 	} {
 		registry.RegisterFactory(r.id, r.factory, r.meta)
 	}
@@ -371,7 +375,7 @@ func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldRefuseAn
 				}
 
 				d.expect(t, "workspace")
-				if got := d.app.commandError; !strings.Contains(got, "workspace is still loading") || !strings.Contains(got, "navigate:risk") {
+				if got := d.app.commandError; !strings.Contains(got, "workspace is running") || !strings.Contains(got, "navigate:risk") {
 					t.Errorf("commandError = %q, want what loads and what was blocked", got)
 				}
 				d.drain(selecting)
@@ -399,6 +403,35 @@ func TestSwitchView_GivenTheContextSwitchIsStillToCome_WhenRPressed_ShouldRefuse
 	if got := d.app.holder.current.Workspace.String(); got != "staging" {
 		t.Errorf("Context workspace = %q, want the one terraform selected", got)
 	}
+}
+
+func TestSwitchView_GivenTheWorkspaceListLoads_WhenRPressed_ShouldRefuseUntilItArrives(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	loading := d.key('w')
+
+	if cmd := d.key('R'); cmd != nil {
+		t.Errorf("the refused switch started %T", firstResult(cmd))
+	}
+
+	d.expect(t, "workspace")
+	if got := d.app.commandError; !strings.Contains(got, "workspace is still loading") {
+		t.Errorf("commandError = %q, want what loads", got)
+	}
+	d.drain(loading)
+	d.drain(d.key('R'))
+	d.expect(t, "risk")
+}
+
+func TestSwitchView_GivenRiskOverState_WhenWorkspaceOpensByCommand_ShouldKeepBothBelowIt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.visit("risk")
+	d.visit("workspace")
+
+	d.drain(d.press(tea.KeyEsc))
+	d.expect(t, "risk")
+	d.drain(d.press(tea.KeyEsc))
+	d.expect(t, "state")
 }
 
 func TestSwitchView_GivenTheWorkspacePickerIsIdle_WhenRPressed_ShouldReturnToIt(t *testing.T) {

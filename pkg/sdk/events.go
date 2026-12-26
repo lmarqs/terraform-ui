@@ -8,8 +8,8 @@ type Event interface {
 }
 
 // ContextSwitchRequestMsg is emitted by the chdir / workspace plugins to
-// request the App rebuild and replace the immutable Context. Both fields are
-// required — emitters read the current Context to populate the unchanged field.
+// request the App rebuild and replace the immutable Context. Chdir and Workspace
+// are required — emitters read the current Context to populate the unchanged field.
 //
 // The App owns path resolution: Chdir is the relative member path, joined with
 // the project root to produce the absolute path for terraform.
@@ -19,6 +19,10 @@ type Event interface {
 type ContextSwitchRequestMsg struct {
 	Chdir     Chdir     // relative member path (required)
 	Workspace Workspace // workspace name (required)
+	// Selected says that terraform is already on Workspace. The sender stays Busy
+	// from its terraform command until the Context changes, so nothing else runs,
+	// and the App follows without its busy-guard.
+	Selected bool
 }
 
 // PinToggleRequestMsg asks the App to toggle a group of pinned addresses on the

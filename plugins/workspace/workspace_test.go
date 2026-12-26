@@ -1532,3 +1532,36 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
 	}
 }
+
+func TestFrame_GivenAChangeRunning_WhenAListArrives_ShouldStillIgnoreEveryAction(t *testing.T) {
+	for name, list := range map[string]WorkspaceListMsg{
+		"list":  {Workspaces: []string{"default", "staging", "dev"}, Current: "default"},
+		"error": {Err: errors.New("canceled")},
+	} {
+		for _, key := range []tea.KeyMsg{
+			{Type: tea.KeyEnter}, {Type: tea.KeyEsc}, {Type: tea.KeyCtrlR},
+			{Type: tea.KeyRunes, Runes: []rune{'s'}}, {Type: tea.KeyRunes, Runes: []rune{'n'}}, {Type: tea.KeyRunes, Runes: []rune{'d'}},
+		} {
+			t.Run(name+"/"+key.String(), func(t *testing.T) {
+				var change context.Context
+				svc := mockSvc([]string{"default", "staging", "dev"}, "default")
+				svc.WorkspaceSelectFn = func(ctx context.Context, _ string) error { change = ctx; return nil }
+				p := New(svc).(*Plugin)
+				p.Init(sdktest.NewDeps(svc).Deps)
+				p.Update(WorkspaceListMsg{Workspaces: []string{"default", "staging", "dev"}, Current: "default"})
+				p.MoveDown()
+				p.SelectCurrent()().(tea.BatchMsg)[0]()
+				p.Update(list)
+				p.selected = 2
+
+				if cmd := p.Stack().Update(key); cmd != nil {
+					t.Error("the key returned a command")
+				}
+
+				if change.Err() != nil || !p.Busy() || p.Stack().Depth() != 1 {
+					t.Errorf("change = %v, Busy() = %t, %d frames; want the change to go on alone", change.Err(), p.Busy(), p.Stack().Depth())
+				}
+			})
+		}
+	}
+}

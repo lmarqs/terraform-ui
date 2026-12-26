@@ -282,8 +282,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Busy-guard: ADR-0016 forbids reentrant terraform calls; switching
 		// chdir/workspace while a plugin holds DirLock would either deadlock
 		// (ExecService rejects) or strand the running command pointing at the
-		// old context. Reject upfront with a uniform message.
-		if !a.requireIdle("context-switch") {
+		// old context. Reject upfront with a uniform message. A workspace that
+		// terraform already selected is the exception: refusing it would leave the
+		// App on the old one.
+		if !msg.Selected && !a.requireIdle("context-switch") {
 			return a, nil
 		}
 		chdir := msg.Chdir
@@ -524,6 +526,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Broadcast result messages to all plugins — each handles only its own types
+	wasBusy := a.busyPlugin() != nil
 	var cmds []tea.Cmd
 	for _, p := range a.registry.All() {
 		updated, cmd := p.Update(msg)
@@ -533,6 +536,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	}
+	if wasBusy {
+		cmds = append(cmds, a.clearPinsLeftAtHome())
 	}
 	return a, tea.Batch(cmds...)
 }
@@ -773,10 +779,9 @@ func (a *App) leaveFor(nav plugin.NavBehavior) {
 	}
 }
 
-// requirePickerSettled refuses reason while a Home menu picker still works. The
-// picker holds no lock the busy guard sees, but it may be about to ask for a
-// Context switch, which the guard would refuse after terraform made it if the
-// view that opens runs a plan.
+// requirePickerSettled refuses reason while a Home menu picker loads its list,
+// which carries no request number: under another view it could arrive after a
+// Context switch and show the old directory's workspaces.
 func (a *App) requirePickerSettled(reason string) bool {
 	if !a.inMenuView() || a.navOf(a.activePlugin) != plugin.NavPush {
 		return true
@@ -879,8 +884,8 @@ func (a *App) clearPins() tea.Cmd {
 	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
 }
 
-// clearPinsLeftAtHome clears the pins that goHome had to leave because a host plan
-// ran, once that plan has ended. A request cancelled earlier can end while another
+// clearPinsLeftAtHome clears the pins that goHome had to leave because terraform
+// ran, once it has ended. A request cancelled earlier can end while another
 // plan still runs, whose own end then clears them.
 func (a *App) clearPinsLeftAtHome() tea.Cmd {
 	if a.activePlugin != nil || a.busyPlugin() != nil {

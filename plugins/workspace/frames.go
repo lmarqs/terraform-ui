@@ -23,6 +23,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	switch keyMsg.String() {
 	case "esc":
+		if f.plugin.changing {
+			// The App cancels a plugin that deactivates.
+			return f, nil
+		}
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
 	case "j", "down":
 		if f.plugin.status == sdk.StatusDone {
@@ -33,17 +37,17 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			f.plugin.MoveUp()
 		}
 	case "enter":
-		if f.plugin.status != sdk.StatusDone {
+		if !f.plugin.idle() {
 			return f, nil
 		}
 		return f, f.plugin.SwitchToSelected()
 	case "s":
-		if f.plugin.status != sdk.StatusDone {
+		if !f.plugin.idle() {
 			return f, nil
 		}
 		return f, f.plugin.SelectCurrent()
 	case "n":
-		if f.plugin.status != sdk.StatusDone {
+		if !f.plugin.idle() {
 			return f, nil
 		}
 		p := f.plugin
@@ -58,7 +62,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			}
 		}
 	case "d":
-		if f.plugin.status != sdk.StatusDone {
+		if !f.plugin.idle() {
 			return f, nil
 		}
 		ws := f.plugin.SelectedWorkspace()
@@ -74,7 +78,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		f.plugin.stack.Push(confirm)
 		return f, nil
 	case "ctrl+r":
-		if f.plugin.status == sdk.StatusDone || f.plugin.status == sdk.StatusError {
+		if f.plugin.idle() || (f.plugin.status == sdk.StatusError && !f.plugin.changing) {
 			return f, f.plugin.Refresh()
 		}
 	}
