@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -496,5 +498,74 @@ func TestRunner_WhenCancelledBetweenCommands_ShouldRunNoLaterCommand(t *testing.
 	}
 	if d.ViewContains("keys") {
 		t.Errorf("view = %q, want no key sent after cancel", d.View())
+	}
+}
+
+func TestRunner_WhenScreenshotCommand_ShouldWriteAPrivateFile(t *testing.T) {
+	tests := []struct {
+		name     string
+		existing bool
+	}{
+		{name: "new file"},
+		{name: "existing file", existing: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "shot.txt")
+			if tt.existing {
+				if err := os.WriteFile(path, []byte("old content"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			runner := NewRunner(NewDriver(mockModel{content: "ready"}, 80, 24))
+
+			err := runner.Execute(context.Background(), []Command{{Type: CmdScreenshot, Args: []string{path}, Line: 1}})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertPerm(t, path, 0o600)
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "ready" {
+				t.Errorf("screenshot content = %q, want %q", data, "ready")
+			}
+		})
+	}
+}
+
+func TestRunner_WhenScreenshotTargetIsNotARegularFile_ShouldLeaveItsModeAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "fifo")
+	if err := syscall.Mkfifo(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Read and write, so that neither this open nor the screenshot's blocks.
+	fifo, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { fifo.Close() })
+	runner := NewRunner(NewDriver(mockModel{content: "ready"}, 80, 24))
+
+	err = runner.Execute(context.Background(), []Command{{Type: CmdScreenshot, Args: []string{path}, Line: 1}})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPerm(t, path, 0o644)
+	got := make([]byte, len("ready"))
+	if _, err := io.ReadFull(fifo, got); err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "ready" {
+		t.Errorf("read from fifo = %q, want %q", got, "ready")
 	}
 }

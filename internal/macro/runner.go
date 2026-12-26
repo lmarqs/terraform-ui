@@ -3,7 +3,6 @@ package macro
 import (
 	"context"
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -107,7 +106,7 @@ func (r *Runner) executeOne(ctx context.Context, cmd Command) error {
 
 	case CmdScreenshot:
 		path := cmd.Args[0]
-		if err := os.WriteFile(path, []byte(r.driver.View()), 0644); err != nil {
+		if err := writePrivateFile(path, []byte(r.driver.View())); err != nil {
 			return &RunError{Code: ExitAssertFail, Line: cmd.Line,
 				Message: fmt.Sprintf("screenshot write failed: %v", err)}
 		}

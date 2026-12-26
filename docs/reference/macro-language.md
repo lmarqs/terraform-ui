@@ -68,6 +68,8 @@ A recording holds what you type: the frames show it, and `recording.tape` lists 
 a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and
 the `:` command line. State Browser, Plan and Outputs still log the text of their filter, and State Browser
 the destination of a `state mv`.
+tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
+It creates missing directories with mode 0700; an existing directory keeps its mode.
 
 Frames can be stitched into GIFs using `demo/stitch.sh` (converts to asciicast, renders via `agg` or `vhs`).
 
@@ -168,7 +170,7 @@ assert view aws_instance
 
 ### `screenshot <path>`
 
-Write the current rendered view to a file, styling included as the terminal's color profile renders it: raw ANSI escape codes on a color terminal, plain text otherwise.
+Write the current rendered view to a file, styling included as the terminal's color profile renders it: raw ANSI escape codes on a color terminal, plain text otherwise. The file is readable only by you (0600), also when it already existed.
 
 ```tape
 screenshot /tmp/plan-output.txt
