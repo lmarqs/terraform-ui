@@ -190,6 +190,39 @@ func TestStateDelete_WhenTheScreenIsResized_ShouldRewordTheQuestionOrCloseIt(t *
 	sdiAssertPasses(t, s)
 }
 
+// A count points to the list, which Inspect covers, so there every name must fit.
+func TestStateDelete_GivenInspectCoversTheList_ShouldAskOnlyWhenItNamesEveryInstance(t *testing.T) {
+	listed := append([]string{sdiWeb}, instances(sdiWeb, 20)...)
+	every := append([]string{"Remove 21 resources from state?"}, listed...)
+	const refusal = "Nothing removed: the confirmation cannot name every instance here. Press Esc and delete from the list"
+
+	t.Run("too short", func(t *testing.T) {
+		s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 16}, listed)
+		s.press("id")
+		if view := s.screen(); strings.Contains(view, "(y/n)") || !strings.Contains(sdiSquash(view), sdiSquash(refusal)) {
+			t.Errorf("want a refusal that names the list:\n%s", view)
+		}
+		sdiAssertPasses(t, s)
+
+		s.send(tea.KeyMsg{Type: tea.KeyEsc})
+		s.press("d")
+		sdiAssertAsks(t, s, sdiTruncated(listed, 10)...)
+	})
+	t.Run("tall enough, then resized", func(t *testing.T) {
+		s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 50}, listed)
+		s.press("id")
+		sdiAssertAsks(t, s, every...)
+
+		s.resize(80, 40)
+		sdiAssertAsks(t, s, every...)
+		s.resize(80, 16)
+		if view := s.screen(); strings.Contains(view, "(y/n)") || !strings.Contains(view, "nothing changed") {
+			t.Errorf("want the question closed:\n%s", view)
+		}
+		sdiAssertPasses(t, s)
+	})
+}
+
 // terraform fails a state rm of an instance that an earlier one already removed.
 func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPassIt(t *testing.T) {
 	const db, other = "terraform_data.db", "terraform_data.other"
@@ -213,9 +246,17 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPass
 		{
 			name:     "unlisted instance",
 			pins:     []string{sdiWeb, sdiWeb + "[7]"},
-			question: []string{"Remove 3 resources from state?", sdiWeb + "[7]", sdiWeb, sdiWeb + "[0]"},
+			question: []string{"Remove 2 resources from state?", sdiWeb, sdiWeb + "[0]"},
 			passed:   []string{sdiWeb},
 			left:     []string{db, other},
+		},
+		{
+			name:     "failure beside an unlisted instance",
+			pins:     []string{sdiWeb, sdiWeb + "[7]", db},
+			refuse:   db,
+			question: []string{"Remove 3 resources from state?", sdiWeb, sdiWeb + "[0]", db},
+			passed:   []string{sdiWeb, db},
+			result:   "2 of 3 removed",
 		},
 		{
 			name:     "failure after a covered instance",

@@ -85,9 +85,12 @@ func (e *Plugin) deletePinned() tea.Cmd {
 	addresses := slices.Clone(marked)
 	var skipped []string
 	for _, pin := range unlisted {
-		if removesOneAtMost(pin) {
+		switch {
+		case sdk.Pins(marked).Contains(pin):
+			// The list has no such instance, and the call for its resource covers it.
+		case removesOneAtMost(pin):
 			addresses = append(addresses, pin)
-		} else {
+		default:
 			skipped = append(skipped, pin)
 		}
 	}
@@ -126,10 +129,10 @@ func (e *Plugin) requestBatch(action sdk.BatchAction, targets, marked []string, 
 	return func() tea.Msg { return msg }
 }
 
-// shown returns the marked addresses when the list has a row for each, so that a
-// confirmation may point to it, and none otherwise.
+// shown returns the marked addresses when the list has a row for each and Inspect
+// does not cover it, so that a confirmation may point to it, and none otherwise.
 func (e *Plugin) shown(marked []string) []string {
-	if e.tree.ShowsAll(marked) {
+	if !e.inspecting() && e.tree.ShowsAll(marked) {
 		return marked
 	}
 	return nil
@@ -148,6 +151,11 @@ func (e *Plugin) showHiddenTargets(action sdk.BatchAction, targets, marked []str
 		e.tree.ExpandAll()
 	}
 	return true
+}
+
+func (e *Plugin) inspecting() bool {
+	_, ok := e.stack.Peek().(*detailFrame)
+	return ok
 }
 
 func skippedNote(pins []string) string {
@@ -305,14 +313,17 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 	removed, _ := sdk.Pins{address}.Resolve(e.listedAddresses())
 	instances := slices.DeleteFunc(removed, func(a string) bool { return a == address })
 	if len(instances) > 0 {
-		addresses := slices.Concat(instances, []string{address})
+		addresses, marked := slices.Concat(instances, []string{address}), e.shown(instances)
+		tooSmall := "Nothing removed: the terminal is too small for the confirmation"
+		if e.inspecting() {
+			addresses = slices.Concat([]string{address}, instances)
+			tooSmall = "Nothing removed: the confirmation cannot name every instance here. Press Esc and delete from the list"
+		}
 		question := func() (prompt string, ok bool) {
-			return e.removeQuestion(sdk.RemoveInstances, addresses, instances, "")
+			return e.removeQuestion(sdk.RemoveInstances, addresses, marked, "")
 		}
 		if _, ok := question(); !ok {
-			return func() tea.Msg {
-				return sdk.ActionRefusedMsg{Reason: "Nothing removed: the terminal is too small for the confirmation"}
-			}
+			return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: tooSmall} }
 		}
 		request = sdk.InputConfirmFitting(question, remove)
 	}
