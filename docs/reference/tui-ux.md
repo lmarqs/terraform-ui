@@ -143,9 +143,9 @@ The movement keys work the same in every list, details view and log:
 
 - In a list they move the cursor; in a details view or a log they scroll. They stop at the first and the last row.
 - A page is the lines the view last had for its rows, so it follows the terminal size and the lines a filter takes. It never leaves a gap between the old screen and the new one, with wrap on or off: a list moves by the whole items that fit, at least one.
-- `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view, and the selection stays on it. `PgUp` enters such an item from below at its last line; the other keys enter it at its first, except `End` on the last item.
+- `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view, and the selection stays on it. Its first visible line is the one drawn as selected. `PgUp` enters such an item from below at its last line; the other keys enter it at its first, except `End` on the last item.
 - An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. A y/n question ignores them all. A text prompt takes `g`, `G`, `j` and `k` as text and ignores the rest. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
-- An action that an inspect frame binds to one of these keys runs instead of the movement.
+- An action that an inspect frame binds to `j`, `k`, `PgDn`, `PgUp`, `Home` or `End` runs instead of the movement. `↓`, `↑`, `g` and `G` always scroll.
 - The hint bar of a list, details view or log does not show them (§13).
 
 A view maps a key with `ui.MoveFor` (`pkg/sdk/ui/move.go`) after its filter and before its own keys, so it never lists movement keys itself.
@@ -393,7 +393,7 @@ For async pickers, the loading state follows §5 exactly:
   modules/rds
 ```
 
-- `▸` prefix on cursor item, rendered with `StyleSelected`
+- `▸` prefix on the first visible line of the cursor item, rendered with `StyleSelected`
 - Two-space indent on non-cursor items
 - Viewport windowed via `Cursor.VisibleWindow(height)`
 - No title inside the frame (the content border shows the parent plugin name)
@@ -547,13 +547,15 @@ never computes a page itself.
 - A page counts display lines, and goes only as far as the new window still touches the old one. It moves by at least
   one item.
 - While the cursor's item is taller than the window, `Move` scrolls inside it and returns the same item
-  ([#170](https://github.com/lmarqs/terraform-ui/issues/170)). `ResetScroll` clears that scroll.
+  ([#170](https://github.com/lmarqs/terraform-ui/issues/170)). `ResetScroll` clears that scroll and the
+  pan, `ResetItemScroll` only that scroll: a list calls it when it rebuilds, since another item can take the cursor's place.
 - A view that lends such an item the lines of its summary passes the usual height as `PageHeight`, because the next
   frame may not have those lines.
 
 **A list draws no more rows than the pane has.** `ui.HeightBudget(total, deductions...)` takes `total`, the lines from
 the list's first row to the bottom of the pane, and the lines drawn under the list. The caller subtracts what is above
-the list, such as the filter line, from `total` itself. A list keeps three rows at the cost of what is under it, never
+the list, such as the filter line, from `total` itself. That line takes one row: `ui.FitLine` cuts the start of a longer
+one, and the start of a long address in the Plan and State details, because the frame would wrap it and push rows out. A list keeps three rows at the cost of what is under it, never
 more than `total`, so the cursor never reaches a row that is not drawn. The Plan and State list and detail views also
 cut their content with `ui.ClipHeight`, so a standalone run, which draws no frame, does not lose its top rows.
 

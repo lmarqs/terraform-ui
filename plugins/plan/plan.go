@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
@@ -738,6 +739,7 @@ func (e *Plugin) rebuildTree() {
 		items[i] = changeItem{change: c}
 	}
 	e.listOffset = 0
+	e.listPanel.ResetItemScroll()
 	if e.treeMode {
 		e.tree = tree.New(items)
 	} else {
@@ -873,7 +875,7 @@ func (e *Plugin) View(width, height int) string {
 
 	switch e.status {
 	case sdk.StatusIdle:
-		return e.openFilterLine() + sdk.StyleFaintItalic.Render("Ready to plan.")
+		return e.openFilterLine(width) + sdk.StyleFaintItalic.Render("Ready to plan.")
 
 	case sdk.StatusLoading:
 		return sdk.StyleFaintItalic.Render("Running terraform plan... " + e.timer.FormatElapsed())
@@ -925,15 +927,15 @@ func (e *Plugin) listActions() []ui.ActionChip {
 }
 
 // openFilterLine renders the filter's input while it takes the keys, else "".
-func (e *Plugin) openFilterLine() string {
+func (e *Plugin) openFilterLine(width int) string {
 	if !e.Filtering() {
 		return ""
 	}
-	line := sdk.StyleKey.Render("/ ") + e.filter + "█"
+	after := "█"
 	if e.pinnedOnly {
-		line += " " + sdk.StyleSuccess.Render("[pinned]")
+		after += " " + sdk.StyleSuccess.Render("[pinned]")
 	}
-	return line + "\n\n"
+	return ui.FitLine(sdk.StyleKey.Render("/ "), e.filter, after, width) + "\n\n"
 }
 
 func (e *Plugin) renderResults(width, height int) string {
@@ -949,16 +951,16 @@ func (e *Plugin) renderResults(width, height int) string {
 		return content
 	}
 
-	filterLine := e.openFilterLine()
+	filterLine := e.openFilterLine(width)
 	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
-		parts := []string{}
+		var before, after string
 		if e.filter != "" {
-			parts = append(parts, sdk.StyleKey.Render("ᗊ: ")+e.filter)
+			before = sdk.StyleKey.Render("ᗊ: ")
 		}
 		if e.pinnedOnly {
-			parts = append(parts, sdk.StyleSuccess.Render("[pinned]"))
+			after = " " + sdk.StyleSuccess.Render("[pinned]")
 		}
-		filterLine = strings.Join(parts, " ") + "\n\n"
+		filterLine = strings.TrimPrefix(ui.FitLine(before, e.filter, after, width), " ") + "\n\n"
 	}
 
 	if e.noMatches() && len(e.listedOutputs()) == 0 {
@@ -1075,17 +1077,19 @@ func (e *Plugin) detailActions() []ui.ActionChip {
 
 func (e *Plugin) renderDetail(width, height int) string {
 	e.viewWidth = width
-	header := sdk.StyleKey.Render(e.detailAddr)
-	if e.IsPinned(e.detailAddr) {
-		header += " " + sdk.StyleSuccess.Render("[pinned]")
-	}
-	layout := layoutPane(height, []string{header}, nil, barRows(e.detailActions(), width))
+	layout := layoutPane(height, []string{e.detailAddr}, nil, barRows(e.detailActions(), width))
 
 	detail, top, last := e.detailPanel.RenderText(strings.Split(e.detail, "\n"), width, layout.bodyRows, e.detailScroll)
 	e.detailScroll = top
-	if last > 0 {
-		layout.header[0] += sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", top+1, last+1))
+
+	indicators := ""
+	if e.IsPinned(e.detailAddr) {
+		indicators = " " + sdk.StyleSuccess.Render("[pinned]")
 	}
+	if last > 0 {
+		indicators += sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", top+1, last+1))
+	}
+	layout.header[0] = sdk.StyleKey.Render(ui.FitLine("", e.detailAddr, "", width-ansi.StringWidth(indicators))) + indicators
 	return layout.render(detail)
 }
 

@@ -52,3 +52,26 @@ func TestClipHeight(t *testing.T) {
 		}
 	}
 }
+
+func TestFitLine(t *testing.T) {
+	tests := []struct {
+		name                string
+		before, text, after string
+		width               int
+		want                string
+	}{
+		{"fits", "/ ", "abc", "█", 6, "/ abc█"},
+		{"keeps the end of the text", "/ ", "abcdef", "█", 6, "/ …ef█"},
+		{"wide characters", "", "界界界", "", 5, "…界界"},
+		{"no room for the text", "ᗊ: ", "abcdef", " [pinned]", 6, "ᗊ: … ["},
+		{"no width", "/ ", "abc", "█", 0, ""},
+		{"negative width", "/ ", "abc", "█", -3, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ui.FitLine(tt.before, tt.text, tt.after, tt.width); got != tt.want {
+				t.Errorf("FitLine = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

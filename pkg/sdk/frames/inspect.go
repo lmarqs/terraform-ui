@@ -59,8 +59,13 @@ func (f *InspectFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
-	if keyMsg.String() == "esc" {
+	switch keyMsg.String() {
+	case "esc":
 		return nil, nil
+	case "up", "down", "g", "G":
+		// These always scroll; an action can take only the other movement keys.
+		f.scroll(keyMsg)
+		return f, nil
 	}
 	if f.panel.HandleKey(keyMsg) {
 		return f, nil
@@ -73,10 +78,14 @@ func (f *InspectFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 	}
-	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
+	f.scroll(keyMsg)
+	return f, nil
+}
+
+func (f *InspectFrame) scroll(key tea.KeyMsg) {
+	if move := ui.MoveFor(key); move != ui.MoveNone {
 		f.scrollY = f.panel.ScrollText(move, f.scrollY, len(f.lines))
 	}
-	return f, nil
 }
 
 func (f *InspectFrame) View(width, height int) string {

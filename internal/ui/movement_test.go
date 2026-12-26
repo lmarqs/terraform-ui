@@ -12,10 +12,13 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuichdir "github.com/lmarqs/terraform-ui/plugins/chdir"
+	"github.com/muesli/termenv"
 )
 
 var (
@@ -848,6 +851,156 @@ func TestMovement_WhenScrolledInsideATallItem_ShouldKeepWhatTheKeysActOn(t *test
 				}
 				if got := scrolled.app.holder.current.Pins; len(got) != 0 || serviceCalls(scrolled.svc) != calls {
 					t.Errorf("pins = %q, terraform calls = %s, want no pin and no new call", got, serviceCalls(scrolled.svc))
+				}
+			})
+		}
+	}
+}
+
+// selectedLines returns the lines of the screen drawn as selected, without their styles.
+func (m movementApp) selectedLines() []string {
+	cue, _, _ := strings.Cut(strings.TrimPrefix(sdk.StyleSelected.Render("x"), "\x1b["), "m")
+	background := cue[strings.LastIndex(cue, "48;"):]
+	var selected []string
+	for _, line := range strings.Split(m.app.View(), "\n") {
+		if strings.Contains(line, background) {
+			selected = append(selected, ansi.Strip(line))
+		}
+	}
+	return selected
+}
+
+func TestMovement_WhenScrollingThroughATallItem_ShouldAlwaysShowWhichItemIsSelected(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+
+	for _, view := range movementViews {
+		if !view.isList {
+			continue
+		}
+		for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 60, Height: 12}} {
+			for _, wrapped := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%dx%d/wrap %v", view.name, size.Width, size.Height, wrapped), func(t *testing.T) {
+					m := view.open(t, mixedItems())
+					m.drain(m.send(size))
+					if wrapped && view.wraps {
+						m.tap(tea.KeyMsg{Type: tea.KeyCtrlW})
+					}
+					m.tap(homeKey)
+					for _, key := range []tea.KeyMsg{pageDownKey, pageUpKey} {
+						for range 40 {
+							m.tap(key)
+							selected := m.selectedLines()
+							if len(selected) != 1 {
+								t.Fatalf("after %s %d lines are drawn as selected, want 1:\n%s", key, len(selected), ansi.Strip(m.app.View()))
+							}
+							if view.name == "chdir picker" && !strings.Contains(selected[0], "▸ ") {
+								t.Fatalf("after %s color alone marks the member: %q", key, selected[0])
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// tallNamed is one item that wraps taller than the view, whose first line starts with its name.
+func tallNamed(name string) []string { return []string{"start" + name + strings.Repeat(name, 300)} }
+
+func TestMovement_WhenAnotherItemTakesTheCursorsPlace_ShouldShowItsStart(t *testing.T) {
+	refresh := []tea.KeyMsg{{Type: tea.KeyCtrlR}}
+	filter := []tea.KeyMsg{runeKey('/'), runeKey('b'), runeKey('e'), runeKey('r'), {Type: tea.KeyEsc}}
+	for _, tc := range []struct {
+		view string
+		name string
+		keys []tea.KeyMsg
+	}{
+		{"State list", "refresh", refresh},
+		{"State list", "filter", filter},
+		{"Plan list", "filter", filter},
+		{"Outputs", "refresh", refresh},
+		{"Outputs", "filter", filter},
+		{"Validate", "refresh", refresh},
+	} {
+		t.Run(tc.view+"/"+tc.name, func(t *testing.T) {
+			view := movementViews[slices.IndexFunc(movementViews, func(v movementView) bool { return v.name == tc.view })]
+			items := [][]string{tallNamed("apple"), tallNamed("berry")}
+			m := view.open(t, items)
+			m.drain(m.send(tea.WindowSizeMsg{Width: 80, Height: 24}))
+			m.tap(tea.KeyMsg{Type: tea.KeyCtrlW}, homeKey, pageDownKey)
+			if strings.Contains(m.screen(), "startapple") {
+				t.Fatalf("want the first item scrolled:\n%s", m.screen())
+			}
+
+			if tc.name == "refresh" {
+				items[0] = tallNamed("berry")
+				items[1] = tallNamed("cherry")
+			}
+			m.tap(tc.keys...)
+
+			if screen := m.screen(); !strings.Contains(screen, "startberry") {
+				t.Errorf("the new item starts above the view:\n%s", screen)
+			}
+		})
+	}
+}
+
+func TestMovement_GivenALineAboveTheRowsThatIsWiderThanThePane_ShouldPassNoRowUnseen(t *testing.T) {
+	long := strings.Repeat("abcdefghij", 17)
+	labelled := ones(40)
+	for i := range labelled {
+		labelled[i][0] += long
+	}
+	filterWith := func(m movementApp) {
+		m.tap(runeKey('/'), tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(long)}, tea.KeyMsg{Type: tea.KeyEsc})
+	}
+	filtered := func(open func(*testing.T, [][]string) movementApp) func(*testing.T) movementApp {
+		return func(t *testing.T) movementApp {
+			m := open(t, labelled)
+			filterWith(m)
+			return m
+		}
+	}
+	for name, open := range map[string]func(*testing.T) movementApp{
+		"State filter":   filtered(openStateList),
+		"Plan filter":    filtered(openPlanList),
+		"Outputs filter": filtered(openOutputs),
+		"State details address": func(t *testing.T) movementApp {
+			m := openMovementView(t, &sdktest.MockService{
+				StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+					return []sdk.Resource{{Address: "terraform_data." + long}}, nil
+				},
+				ShowFn: func(context.Context, string) (string, error) {
+					return strings.Join(slices.Concat(ones(40)...), "\n"), nil
+				},
+			}, "state")
+			m.tap(enterKey)
+			return m
+		},
+		"Plan details address": func(t *testing.T) movementApp {
+			after := attributes(slices.Concat([]string{""}, slices.Concat(ones(40)...)), "new")
+			m := openMovementView(t, planService(t, []resourceChange{{name: long, after: after}}), "plan")
+			m.tap(enterKey)
+			return m
+		},
+	} {
+		for _, size := range []tea.WindowSizeMsg{{Width: 48, Height: 14}, {Width: 80, Height: 10}, {Width: 80, Height: 9}} {
+			t.Run(fmt.Sprintf("%s/%dx%d", name, size.Width, size.Height), func(t *testing.T) {
+				m := open(t)
+				m.drain(m.send(size))
+				for _, keys := range [][]tea.KeyMsg{{homeKey, pageDownKey}, {endKey, pageUpKey}} {
+					m.tap(keys[0])
+					seen := m.pageToTheEnd(keys[1])
+					for item := range labelled {
+						if !seen[rowLabel(item, 0)] {
+							t.Errorf("%s never shows %s", keys[1], rowLabel(item, 0))
+						}
+					}
+				}
+				if t.Failed() {
+					t.Logf("the last screen:\n%s", m.screen())
 				}
 			})
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
@@ -584,6 +585,7 @@ func (e *Plugin) rebuildTree() {
 		items[i] = resourceItem{resource: r}
 	}
 	e.listOffset = 0
+	e.listPanel.ResetItemScroll()
 	if e.treeMode {
 		e.tree = tree.New(items)
 	} else {
@@ -654,7 +656,8 @@ func (e *Plugin) View(width, height int) string {
 	if e.running == "" {
 		return e.renderBody(width, height)
 	}
-	status := sdk.StyleFaintItalic.Render(e.running + "... " + e.timer.FormatElapsed())
+	elapsed := "... " + e.timer.FormatElapsed()
+	status := sdk.StyleFaintItalic.Render(ansi.Truncate(e.running, max(0, width-len(elapsed)), "…") + elapsed)
 	return status + "\n\n" + e.renderBody(width, height-2)
 }
 
@@ -666,16 +669,16 @@ func (e *Plugin) renderBody(width, height int) string {
 	switch e.status {
 	case sdk.StatusIdle:
 		if e.running != "" {
-			return e.openFilterLine()
+			return e.openFilterLine(width)
 		}
-		return e.openFilterLine() + sdk.StyleFaintItalic.Render("Loading state...")
+		return e.openFilterLine(width) + sdk.StyleFaintItalic.Render("Loading state...")
 
 	case sdk.StatusLoading:
 		msg := "Loading terraform state..."
 		if e.errMsg != "" {
 			msg = e.errMsg
 		}
-		return e.openFilterLine() + sdk.StyleFaintItalic.Render(msg+" "+e.timer.FormatElapsed())
+		return e.openFilterLine(width) + sdk.StyleFaintItalic.Render(msg+" "+e.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		if e.lockInfo != nil {
@@ -713,30 +716,30 @@ func (e *Plugin) listActions() []ui.ActionChip {
 }
 
 // openFilterLine renders the filter's input while it takes the keys, else "".
-func (e *Plugin) openFilterLine() string {
+func (e *Plugin) openFilterLine(width int) string {
 	if !e.Filtering() {
 		return ""
 	}
-	line := sdk.StyleKey.Render("/ ") + e.filter + "█"
+	after := "█"
 	if e.pinnedOnly {
-		line += " " + sdk.StyleSuccess.Render("[pinned]")
+		after += " " + sdk.StyleSuccess.Render("[pinned]")
 	}
-	return line + "\n\n"
+	return ui.FitLine(sdk.StyleKey.Render("/ "), e.filter, after, width) + "\n\n"
 }
 
 func (e *Plugin) renderResources(width, height int) string {
 	e.viewWidth = width
 
-	filterLine := e.openFilterLine()
+	filterLine := e.openFilterLine(width)
 	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
-		parts := []string{}
+		var before, after string
 		if e.filter != "" {
-			parts = append(parts, sdk.StyleKey.Render("ᗊ: ")+e.filter)
+			before = sdk.StyleKey.Render("ᗊ: ")
 		}
 		if e.pinnedOnly {
-			parts = append(parts, sdk.StyleSuccess.Render("[pinned]"))
+			after = " " + sdk.StyleSuccess.Render("[pinned]")
 		}
-		filterLine = strings.Join(parts, " ") + "\n\n"
+		filterLine = strings.TrimPrefix(ui.FitLine(before, e.filter, after, width), " ") + "\n\n"
 	}
 
 	if len(e.filtered) == 0 {
@@ -834,7 +837,6 @@ func (e *Plugin) detailActions() []ui.ActionChip {
 
 func (e *Plugin) renderDetail(width, height int) string {
 	e.viewWidth = width
-	address := sdk.StyleKey.Render(e.detailAddr)
 
 	actions := e.detailActions()
 
@@ -859,7 +861,8 @@ func (e *Plugin) renderDetail(width, height int) string {
 		taintIndicator = " " + sdk.StyleUpdate.Render("[tainted]")
 	}
 
-	return ui.ClipHeight(address+taintIndicator+pinIndicator+scrollInfo+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
+	indicators := taintIndicator + pinIndicator + scrollInfo
+	return ui.ClipHeight(sdk.StyleKey.Render(ui.FitLine("", e.detailAddr, "", width-ansi.StringWidth(indicators)))+indicators+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
 }
 
 // --- Context actions ---

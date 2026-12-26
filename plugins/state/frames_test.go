@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
@@ -2690,5 +2691,16 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 
 	if p.pinnedOnly || p.SelectedResource().Address != "aws_s3_bucket.data" {
 		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedResource().Address)
+	}
+}
+
+func TestView_GivenMutationRunningInANarrowPane_ShouldKeepItsStatusOnOneLine(t *testing.T) {
+	p, run, _ := newMutatingPlugin(t, "remove", nil)
+	run()
+
+	first, _, _ := strings.Cut(ansi.Strip(p.View(24, 12)), "\n")
+
+	if want := "Removing aws_inst…... 0s"; first != want {
+		t.Errorf("status = %q, want %q", first, want)
 	}
 }

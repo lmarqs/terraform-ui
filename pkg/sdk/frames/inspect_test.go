@@ -351,19 +351,36 @@ func TestInspectFrame_WhenWrapIsToggled_ShouldKeepTheTopRow(t *testing.T) {
 	}
 }
 
-func TestInspectFrame_GivenAnActionOnAMovementKey_ShouldRunItInsteadOfMoving(t *testing.T) {
-	for _, key := range []string{"j", "k", "g", "G", "home", "end", "pgup", "pgdown"} {
-		t.Run(key, func(t *testing.T) {
+func TestInspectFrame_GivenAnActionOnAMovementKey_ShouldRunItExceptOnTheKeysThatAlwaysScroll(t *testing.T) {
+	tests := []struct {
+		key     string
+		wantRan int
+		wantY   int
+	}{
+		{"up", 0, 0},
+		{"down", 0, 2},
+		{"g", 0, 0},
+		{"G", 0, 26},
+		{"j", 1, 1},
+		{"k", 1, 1},
+		{"home", 1, 1},
+		{"end", 1, 1},
+		{"pgup", 1, 1},
+		{"pgdown", 1, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
 			ran := 0
 			f := NewInspectFrame(InspectOpts{
 				Content: strings.Repeat("line\n", 30),
-				Actions: []InspectAction{{Key: key, Label: "act", Handler: func() tea.Cmd { ran++; return nil }}},
+				Actions: []InspectAction{{Key: tt.key, Label: "act", Handler: func() tea.Cmd { ran++; return nil }}},
 			})
 			f.View(80, 5)
 			f.Update(keyMsg("down"))
-			f.Update(keyMsg(key))
-			if ran != 1 || f.ScrollY() != 1 {
-				t.Errorf("ran = %d, ScrollY() = %d, want the action once and no movement", ran, f.ScrollY())
+			f.Update(keyMsg(tt.key))
+			f.View(80, 5)
+			if ran != tt.wantRan || f.ScrollY() != tt.wantY {
+				t.Errorf("ran = %d, ScrollY() = %d, want %d and %d", ran, f.ScrollY(), tt.wantRan, tt.wantY)
 			}
 		})
 	}

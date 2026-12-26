@@ -306,7 +306,7 @@ func (p *Plugin) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("Loading outputs...")
 
 	case sdk.StatusLoading:
-		return p.openFilterLine() + sdk.StyleFaintItalic.Render("Loading terraform outputs... "+p.timer.FormatElapsed())
+		return p.openFilterLine(width) + sdk.StyleFaintItalic.Render("Loading terraform outputs... "+p.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		return sdk.StyleError.Render("Error: " + p.errMsg)
@@ -320,17 +320,17 @@ func (p *Plugin) View(width, height int) string {
 }
 
 // openFilterLine renders the filter's input while it takes the keys, else "".
-func (p *Plugin) openFilterLine() string {
+func (p *Plugin) openFilterLine(width int) string {
 	if !p.filtering {
 		return ""
 	}
-	return sdk.StyleKey.Render("/ ") + p.filter + "█\n\n"
+	return ui.FitLine(sdk.StyleKey.Render("/ "), p.filter, "█", width) + "\n\n"
 }
 
 func (p *Plugin) renderOutputs(width, height int) string {
-	filterLine := p.openFilterLine()
+	filterLine := p.openFilterLine(width)
 	if !p.filtering && p.filter != "" {
-		filterLine = sdk.StyleKey.Render("ᗊ: ") + p.filter + "\n\n"
+		filterLine = ui.FitLine(sdk.StyleKey.Render("ᗊ: "), p.filter, "", width) + "\n\n"
 	}
 
 	if len(p.filtered) == 0 {

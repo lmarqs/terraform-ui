@@ -1189,3 +1189,41 @@ func TestContentPanel_RenderText_ShouldScrollByLinesToTheEnd(t *testing.T) {
 		})
 	}
 }
+
+func TestContentPanel_RenderWindow_WhenSteppingThroughATallItem_ShouldSelectItsFirstVisibleLine(t *testing.T) {
+	for _, wrap := range []bool{false, true} {
+		panel := ui.NewContentPanel()
+		rows, lines := rowsNamed(6), 5
+		if wrap {
+			panel = wrapPanel()
+			rows, lines = threeLineRows("abz"), 6
+		}
+		panel.SelectedStyle = func(s string, _ int) string { return "[SEL]" + s }
+		last := len(rows) - 1
+		blocks := []ui.Block{{Start: 0, End: last}, {Start: last, End: last + 1}}
+		params := ui.RenderWindowParams{Rows: rows, Width: 12, Height: 2, CursorEnd: last}
+
+		for step := range lines - 1 {
+			output, offset := panel.RenderWindow(params)
+			if !strings.HasPrefix(output, "[SEL]") || strings.Count(output, "[SEL]") != 1 {
+				t.Errorf("wrap %v, step %d: only the first line should be selected:\n%s", wrap, step, output)
+			}
+			params.ScrollOffset = offset
+			panel.Move(ui.MoveDown, 0, 2, blocks)
+		}
+	}
+}
+
+func TestContentPanel_ResetItemScroll_ShouldKeepThePan(t *testing.T) {
+	panel := ui.NewContentPanel()
+	params := ui.RenderWindowParams{Rows: rowsNamed(8), Width: 10, Height: 2, CursorEnd: 8}
+	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+	panel.RenderWindow(params)
+	panel.Move(ui.MovePageDown, 0, 1, []ui.Block{{Start: 0, End: 8}})
+
+	panel.ResetItemScroll()
+
+	if output, _ := panel.RenderWindow(params); !strings.HasPrefix(output, "r00") || panel.HScroll() != 10 {
+		t.Errorf("window = %q, pan = %d, want the first row and the pan kept", output, panel.HScroll())
+	}
+}

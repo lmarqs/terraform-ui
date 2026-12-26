@@ -157,6 +157,12 @@ func (p *ContentPanel) HandleKey(msg tea.KeyMsg) bool {
 // filter change or reload).
 func (p *ContentPanel) ResetScroll() {
 	p.hScroll = 0
+	p.ResetItemScroll()
+}
+
+// ResetItemScroll makes the next RenderWindow show the cursor's item from its first line. A
+// list calls it when it rebuilds, since another item can take the cursor's place.
+func (p *ContentPanel) ResetItemScroll() {
 	p.block = blockScroll{}
 }
 
@@ -226,7 +232,7 @@ func (p *ContentPanel) itemAfter(m Move, pos, count int, blocks []Block) int {
 func (p *ContentPanel) RenderText(rows []string, width, height, offset int) (content string, top, last int) {
 	lines, drawn := rows, frameLines{rows: len(rows), page: height}
 	if p.wrapMode && len(rows) > 0 {
-		lines, drawn.starts = p.wrapToFit(rows, -1, width, height)
+		lines, drawn.starts = wrapToFit(rows, width, height)
 	}
 	if len(rows) > 0 && (p.text.starts != nil || drawn.starts != nil) {
 		row, into := p.text.rowAt(max(0, offset))
@@ -269,7 +275,7 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 
 	var lines []string
 	if p.wrapMode {
-		lines, _ = p.wrapRows(params.Rows[:min(len(params.Rows), params.Height)], -1, contentWidth)
+		lines, _ = wrapRows(params.Rows[:min(len(params.Rows), params.Height)], contentWidth)
 	} else {
 		for i, row := range params.Rows[:min(len(params.Rows), params.Height)] {
 			row = expandTabs(row)
@@ -301,11 +307,11 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 
 // RenderWindow renders a list from every row rather than a pre-windowed slice.
 // It scrolls from params.ScrollOffset only as far as needed to show the cursor's block, so
-// the cursor row's first line is drawn unless Move moved the window down a block taller
-// than it. With wrap on it measures in wrapped lines, so the window can start
-// partway through its top row, and the gutter thumb uses the same measure. The returned
-// offset is the index of the window's top row in both wrap modes; the caller keeps it for
-// the next frame.
+// the cursor row's first line is drawn, as selected, unless Move moved the window down a
+// block taller than it; then the window's first line is. With wrap on it measures in
+// wrapped lines, so the window can start partway through its top row, and the gutter thumb
+// uses the same measure. The returned offset is the index of the window's top row in both
+// wrap modes; the caller keeps it for the next frame.
 func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 	rows, height := params.Rows, params.Height
 	p.list = frameLines{rows: len(rows), page: height}
@@ -328,7 +334,7 @@ func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 			Height:       height,
 			TotalItems:   len(rows),
 			ScrollOffset: offset,
-		}, params.Cursor-offset), offset
+		}, selectedLine(start, offset)), offset
 	}
 
 	return p.renderWrapped(params, params.ScrollOffset)
@@ -339,15 +345,19 @@ func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 // the window.
 func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string, int) {
 	rows, height := params.Rows, params.Height
-	lines, starts := p.wrapToFit(rows, params.Cursor, params.Width, height)
+	lines, starts := wrapToFit(rows, params.Width, height)
 	p.list.starts = starts
 	start, end := blockRows(params.Cursor, params.CursorEnd, len(rows))
 	if start >= 0 {
 		start, end = starts[start], starts[end]
 	}
 	offset := p.scrollTo(starts[min(max(0, top), len(rows))], start, end, height, len(lines))
+	hasGutter := len(lines) > height
 	visible := lines[offset:min(len(lines), offset+height)]
-	if len(lines) > height {
+	if selected := selectedLine(start, offset); selected >= 0 {
+		visible[selected] = p.applySelected(visible[selected], ContentWidth(params.Width, hasGutter))
+	}
+	if hasGutter {
 		visible = RenderScrollGutter(visible, ScrollGutterOpts{
 			ViewOffset:     offset,
 			TotalItems:     len(lines),
@@ -359,6 +369,15 @@ func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string
 	return strings.Join(visible, "\n"), top
 }
 
+// selectedLine is the line of a window at offset that shows the cursor whose block begins
+// at start, or -1 without a cursor.
+func selectedLine(start, offset int) int {
+	if start < 0 {
+		return -1
+	}
+	return max(0, start-offset)
+}
+
 // blockRows returns the row span [start, end) of the cursor's block, with start -1 when
 // the cursor is outside the rows.
 func blockRows(cursor, cursorEnd, total int) (int, int) {
@@ -368,28 +387,23 @@ func blockRows(cursor, cursorEnd, total int) (int, int) {
 	return cursor, min(total, max(cursorEnd, cursor+1))
 }
 
-// wrapRows wraps every row to width and styles the cursor row's first line as selected.
-// It returns the lines and, for each row, the index of its first line, followed by the
-// line count.
-func (p *ContentPanel) wrapRows(rows []string, cursor, width int) ([]string, []int) {
+// wrapRows wraps every row to width. It returns the lines and, for each row, the index of
+// its first line, followed by the line count.
+func wrapRows(rows []string, width int) ([]string, []int) {
 	var lines []string
 	starts := make([]int, 0, len(rows)+1)
-	for i, row := range rows {
-		wrapped := WrapStyled(row, width)
-		if i == cursor {
-			wrapped[0] = p.applySelected(wrapped[0], width)
-		}
+	for _, row := range rows {
 		starts = append(starts, len(lines))
-		lines = append(lines, wrapped...)
+		lines = append(lines, WrapStyled(row, width)...)
 	}
 	return lines, append(starts, len(lines))
 }
 
 // wrapToFit is wrapRows at the width the gutter leaves when the lines pass height.
-func (p *ContentPanel) wrapToFit(rows []string, cursor, width, height int) ([]string, []int) {
-	lines, starts := p.wrapRows(rows, cursor, width)
+func wrapToFit(rows []string, width, height int) ([]string, []int) {
+	lines, starts := wrapRows(rows, width)
 	if len(lines) > height {
-		return p.wrapRows(rows, cursor, ContentWidth(width, true))
+		return wrapRows(rows, ContentWidth(width, true))
 	}
 	return lines, starts
 }
