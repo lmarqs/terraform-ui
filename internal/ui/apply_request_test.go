@@ -303,6 +303,43 @@ func TestPrune_GivenPinnedOnlyView_ShouldShowEveryChangeAppliedByA(t *testing.T)
 	}
 }
 
+// The pinned-only view reopened after a prune hides what the plan changes beyond
+// the pins left; the plan stays current, so A must show that before applying it.
+func TestApplyRequestMsg_GivenPinnedOnlyViewReopenedAfterPrune_ShouldShowHiddenChangeThenApplyTheReviewedPlanFile(t *testing.T) {
+	const dependency = "aws_iam_role.dependency"
+	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate},
+		{Resource: sdk.Resource{Address: dependency}, Action: sdk.ActionUpdate},
+	}}
+	app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", prunedPin}, summary)
+	completion, _ := splitCompletion(t, msgs)
+	deliver(&app, msgs...)
+	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	app = model.(App)
+	if view := app.ActivePlugin().View(120, 40); strings.Contains(view, dependency) {
+		t.Fatalf("setup: the pinned-only view shows the dependency:\n%s", view)
+	}
+
+	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
+	app = model.(App)
+	deliver(&app, flatten(cmd)...)
+	if applyStarted(&app) {
+		t.Fatal("the first A applied a change the view hid")
+	}
+	if view := app.ActivePlugin().View(120, 40); !strings.Contains(view, dependency) {
+		t.Fatalf("the first A did not show the dependency:\n%s", view)
+	}
+
+	req := press(t, &app, 'A')
+	if req.PlanFile != completion.PlanFile || !req.AutoApprove {
+		t.Fatalf("second A requested %+v, want an auto-approved apply of %s", req, completion.PlanFile)
+	}
+	deliver(&app, req)
+	if !applyStarted(&app) {
+		t.Fatal("the second A did not start Apply")
+	}
+}
+
 // newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
 // unpinned every pin.
 func newFullyPrunedPlanApp(t *testing.T) App {

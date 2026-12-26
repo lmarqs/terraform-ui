@@ -48,12 +48,12 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
-| `a` | Apply. On a stale plan it replans first, then confirms | List |
-| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan without applying; press `A` again on that plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation, or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
+| `a` | Apply. On a stale plan it replans first, then confirms. If the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
+| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan without applying; press `A` again on that plan. If the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation, or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
 | `t` | Taint -- navigates to taint plugin | List |
 | `T` | Untaint -- navigates to untaint plugin | List |
 | `e` | Edit in $EDITOR | List & detail |
-| `!` | Batch action palette (apply, auto-apply, taint, untaint) | List (when pins > 0) |
+| `!` | Batch action palette (apply, auto-apply, taint, untaint). Its title says what an apply covers | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
 | `ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
@@ -61,7 +61,7 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 
 ### Targeted plans
 
-A plan that ran with targets (pins, `-target` or the configured `targets`) shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes."; only a plan of the whole configuration says the infrastructure is up to date.
+A plan that ran with targets (pins, `-target` or the configured `targets`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; only a plan of the whole configuration says the infrastructure is up to date.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 

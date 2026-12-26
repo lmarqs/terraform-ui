@@ -19,6 +19,19 @@ func (e *Plugin) actionTargets() []string {
 	return nil
 }
 
+// applyScope says what an apply request covers: taint and untaint act on the
+// pins, an apply on the whole plan.
+func (e *Plugin) applyScope() string {
+	if !e.canApplySavedPlan() {
+		return "apply plans again first"
+	}
+	_, total := e.Count()
+	if total == 1 {
+		return "apply runs the whole plan: 1 change"
+	}
+	return fmt.Sprintf("apply runs the whole plan: %d changes", total)
+}
+
 func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 	pinCount := e.PinnedCount()
 	multiTarget := batch && pinCount > 1
@@ -33,6 +46,7 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 		}
 	}
 
+	title += "\n" + e.applyScope()
 	targets := e.actionTargets()
 
 	actions := []frames.Action{

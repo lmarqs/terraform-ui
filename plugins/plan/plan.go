@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,8 +190,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 			// outside the pins, such as a target's dependency, and the pinned-only
 			// view would hide them.
 			if e.pinnedOnly {
-				e.pinnedOnly = false
-				e.SetFilter("")
+				e.showEveryChange()
 			}
 			return
 		}
@@ -587,6 +587,27 @@ func (e *Plugin) sourceChanges() []sdk.PlanChange {
 		}
 	}
 	return result
+}
+
+// showEveryChange leaves the pinned-only view and drops the text filter.
+func (e *Plugin) showEveryChange() {
+	e.pinnedOnly = false
+	e.SetFilter("")
+}
+
+// pinnedOnlyHidesChanges reports whether the pinned-only view leaves out a
+// change of the plan. A change that only the text filter leaves out does not count.
+func (e *Plugin) pinnedOnlyHidesChanges() bool {
+	if !e.pinnedOnly || e.summary == nil {
+		return false
+	}
+	listed := make(map[sdk.InstanceKey]bool, len(e.filtered))
+	for _, c := range e.filtered {
+		listed[c.Resource.InstanceKey()] = true
+	}
+	return slices.ContainsFunc(e.summary.Changes, func(c sdk.PlanChange) bool {
+		return !e.IsPinned(c.Resource.Address) && !listed[c.Resource.InstanceKey()]
+	})
 }
 
 func (e *Plugin) SetFilter(filter string) {
@@ -1136,7 +1157,9 @@ func plainActionSymbol(action sdk.Action) string {
 // invalidated by a state-mutating op), it instead replans first and defers
 // the apply until the replan succeeds — Plan owns all planning (CONTEXT.md,
 // ADR-0019). requestAutoApply replans the same way but drops the apply, so the
-// user reviews the new plan first.
+// user reviews the new plan first. Either request on a fresh plan only shows the
+// changes the pinned-only view hides, if any: apply runs all of them, and its
+// confirmation does not list them.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
@@ -1145,8 +1168,19 @@ func (e *Plugin) requestAutoApply() tea.Cmd {
 	return e.applyOrReplan(true)
 }
 
+// canApplySavedPlan reports whether an apply request runs the saved plan file
+// instead of planning again.
+func (e *Plugin) canApplySavedPlan() bool {
+	return !e.stale && !e.planFile.IsZero()
+}
+
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
-	if !e.stale && !e.planFile.IsZero() {
+	if e.canApplySavedPlan() {
+		if e.pinnedOnlyHidesChanges() {
+			e.Log.Debug("plan.apply.show_hidden")
+			e.showEveryChange()
+			return nil
+		}
 		path := e.planFile.Path()
 		req := e.applyRequest(path, autoApprove)
 		return func() tea.Msg { return req }
