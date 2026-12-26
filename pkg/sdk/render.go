@@ -15,6 +15,12 @@ func ActionSymbol(action Action) string {
 		return StyleReplace.Render("-/+")
 	case ActionRead:
 		return StyleFaint.Render("<=")
+	case ActionForget:
+		return StyleUpdate.Render(".") // terraform's own marker
+	case ActionMove:
+		return StyleKey.Render("->")
+	case ActionImport:
+		return StyleKey.Render("<-")
 	default:
 		return " "
 	}

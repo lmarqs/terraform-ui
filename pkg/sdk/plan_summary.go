@@ -5,7 +5,14 @@ import (
 	"strings"
 )
 
-// PlanSummary holds the full set of resource changes from a terraform plan
+// OutputChange is a change to a root output value. It carries no value: an output
+// may be sensitive, and only its name and action are shown.
+type OutputChange struct {
+	Name   string
+	Action Action
+}
+
+// PlanSummary holds the resource and output changes from a terraform plan
 // along with aggregate counts by action type.
 type PlanSummary struct {
 	PolicyEvidence *PolicyEvidence
@@ -15,6 +22,10 @@ type PlanSummary struct {
 	ToDelete       int
 	ToReplace      int
 	ToRead         int
+	ToForget       int
+	ToMove         int
+	ToImport       int
+	Outputs        []OutputChange
 	// Preseeded marks a plan loaded with -plan instead of made by terraform for
 	// the request, so the request's options, such as its targets, say nothing
 	// about what it covers.
@@ -26,6 +37,9 @@ type PlanSummary struct {
 // returns a faint "Plan: no changes" when nothing will change.
 func (s *PlanSummary) SummaryLine() string {
 	parts := []string{}
+	if s.ToImport > 0 {
+		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d to import", s.ToImport)))
+	}
 	if s.ToCreate > 0 {
 		parts = append(parts, StyleCreate.Render(fmt.Sprintf("%d to add", s.ToCreate)))
 	}
@@ -37,6 +51,18 @@ func (s *PlanSummary) SummaryLine() string {
 	}
 	if s.ToReplace > 0 {
 		parts = append(parts, StyleReplace.Render(fmt.Sprintf("%d to replace", s.ToReplace)))
+	}
+	if s.ToMove > 0 {
+		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d to move", s.ToMove)))
+	}
+	if s.ToForget > 0 {
+		parts = append(parts, StyleUpdate.Render(fmt.Sprintf("%d to forget", s.ToForget)))
+	}
+	switch outputs := len(s.Outputs); {
+	case outputs == 1:
+		parts = append(parts, StyleKey.Render("1 output to change"))
+	case outputs > 1:
+		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d outputs to change", outputs)))
 	}
 	if len(parts) == 0 {
 		return StyleFaint.Render("Plan: no changes")
@@ -66,4 +92,23 @@ type PhantomResult struct {
 	PhantomCount     int
 	RealCount        int
 	PhantomAddresses []string
+}
+
+// Mutations is Changes without forget, move and import, which change which
+// objects terraform manages and under which address, not the objects.
+func (s *PlanSummary) Mutations() []PlanChange {
+	var mutations []PlanChange
+	for _, change := range s.Changes {
+		switch change.Action {
+		case ActionForget, ActionMove, ActionImport:
+		default:
+			mutations = append(mutations, change)
+		}
+	}
+	return mutations
+}
+
+// Empty reports that applying the plan changes no resource and no output.
+func (s *PlanSummary) Empty() bool {
+	return len(s.Changes) == 0 && len(s.Outputs) == 0
 }

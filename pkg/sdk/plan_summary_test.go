@@ -1,8 +1,11 @@
 package sdk
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestPlanSummary_SummaryLine_GivenActionCounts_ShouldRenderEachKind(t *testing.T) {
@@ -35,5 +38,59 @@ func TestPlanSummary_SummaryLine_GivenNoChanges_ShouldSayNoChanges(t *testing.T)
 
 	if line := s.SummaryLine(); !strings.Contains(line, "no changes") {
 		t.Errorf("SummaryLine() = %q, want 'no changes'", line)
+	}
+}
+
+func TestPlanSummary_SummaryLine_GivenEveryEffect_ShouldRenderInOrder(t *testing.T) {
+	s := &PlanSummary{
+		ToImport: 1, ToCreate: 2, ToUpdate: 3, ToDelete: 4, ToReplace: 5, ToMove: 6, ToForget: 7,
+		Outputs: []OutputChange{{Name: "a", Action: ActionCreate}},
+	}
+
+	want := "Plan: 1 to import, 2 to add, 3 to change, 4 to destroy, 5 to replace, 6 to move, 7 to forget, 1 output to change"
+	if got := ansi.Strip(s.SummaryLine()); got != want {
+		t.Errorf("SummaryLine() = %q, want %q", got, want)
+	}
+}
+
+func TestPlanSummary_SummaryLine_GivenOnlyOutputs_ShouldCountThem(t *testing.T) {
+	s := &PlanSummary{Outputs: []OutputChange{{Name: "a", Action: ActionCreate}, {Name: "b", Action: ActionDelete}}}
+
+	if got := ansi.Strip(s.SummaryLine()); got != "Plan: 2 outputs to change" {
+		t.Errorf("SummaryLine() = %q, want 'Plan: 2 outputs to change'", got)
+	}
+}
+
+func TestPlanSummary_Mutations_GivenEffects_ShouldLeaveOutForgetMoveAndImport(t *testing.T) {
+	s := &PlanSummary{}
+	for _, action := range []Action{ActionForget, ActionCreate, ActionMove, ActionUpdate, ActionImport, ActionDelete} {
+		s.Changes = append(s.Changes, PlanChange{Action: action})
+	}
+
+	want := []PlanChange{{Action: ActionCreate}, {Action: ActionUpdate}, {Action: ActionDelete}}
+	if got := s.Mutations(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Mutations() = %+v, want %+v", got, want)
+	}
+	if len(s.Changes) != 6 {
+		t.Errorf("len(Changes) = %d after Mutations(), want 6", len(s.Changes))
+	}
+}
+
+func TestPlanSummary_Empty_GivenChangesOrOutputs_ShouldReportThem(t *testing.T) {
+	tests := []struct {
+		name    string
+		summary PlanSummary
+		want    bool
+	}{
+		{"nothing", PlanSummary{ToRead: 1}, true},
+		{"a change", PlanSummary{Changes: []PlanChange{{Action: ActionForget}}}, false},
+		{"an output", PlanSummary{Outputs: []OutputChange{{Name: "a", Action: ActionCreate}}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.summary.Empty(); got != tt.want {
+				t.Errorf("Empty() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

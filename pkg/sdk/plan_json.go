@@ -12,7 +12,7 @@ func ActionFromStrings(actions []string) Action {
 	switch len(actions) {
 	case 1:
 		switch Action(actions[0]) {
-		case ActionCreate, ActionRead, ActionUpdate, ActionDelete, ActionNoOp:
+		case ActionCreate, ActionRead, ActionUpdate, ActionDelete, ActionNoOp, ActionForget:
 			return Action(actions[0])
 		}
 	case 2:
@@ -39,7 +39,7 @@ type planJSONDocument struct {
 }
 
 // PlanJSONChangeCount counts the resource changes a plan summary would list in
-// raw `terraform show -json` bytes: no-ops and data reads are not changes.
+// raw `terraform show -json` bytes: no-ops, data reads and forgets are not counted.
 //
 // The error must not be treated as "no changes" — an unreadable document means
 // the count is unknown, which is a different answer from zero.
@@ -55,7 +55,7 @@ func PlanJSONChangeCount(data []byte) (int, error) {
 			continue
 		}
 		switch ActionFromStrings(rc.Change.Actions) {
-		case ActionNoOp, ActionRead:
+		case ActionNoOp, ActionRead, ActionForget:
 		default:
 			count++
 		}

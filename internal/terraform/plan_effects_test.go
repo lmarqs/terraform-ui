@@ -1,0 +1,159 @@
+package terraform
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+)
+
+func effectsResource(extra, change string) string {
+	return `{"address":"terraform_data.web","mode":"managed","type":"terraform_data","name":"web","provider_name":"terraform.io/builtin/terraform",` + extra + `"change":` + change + `}`
+}
+
+func effectsPlan(resource string) string {
+	return `{"format_version":"1.2","resource_changes":[` + resource + `]}`
+}
+
+func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
+	const same = `"before":{"input":"a"},"after":{"input":"a"},"after_unknown":{}`
+	const differs = `"before":{"input":"a"},"after":{"input":"b"},"after_unknown":{}`
+	const moved = `"previous_address":"terraform_data.old",`
+	type counts struct{ update, forget, move, imports int }
+	tests := []struct {
+		name     string
+		resource string
+		action   sdk.Action
+		previous string
+		importID string
+		diffs    int
+		counts   counts
+	}{
+		{
+			name:     "forget has no attribute diffs",
+			resource: effectsResource("", `{"actions":["forget"],"before":{"input":"a"},"after":null,"after_unknown":{}}`),
+			action:   sdk.ActionForget,
+			counts:   counts{forget: 1},
+		},
+		{
+			name:     "pure move",
+			resource: effectsResource(moved, `{"actions":["no-op"],`+same+`}`),
+			action:   sdk.ActionMove,
+			previous: "terraform_data.old",
+			counts:   counts{move: 1},
+		},
+		{
+			name:     "pure import by id",
+			resource: effectsResource("", `{"actions":["no-op"],`+same+`,"importing":{"id":"abc-123"}}`),
+			action:   sdk.ActionImport,
+			importID: "abc-123",
+			counts:   counts{imports: 1},
+		},
+		{
+			name:     "pure import by identity",
+			resource: effectsResource("", `{"actions":["no-op"],`+same+`,"importing":{"identity":{"region":"eu","name":"web"}}}`),
+			action:   sdk.ActionImport,
+			importID: `{"name":"web","region":"eu"}`,
+			counts:   counts{imports: 1},
+		},
+		{
+			name:     "pure import with an unknown id",
+			resource: effectsResource("", `{"actions":["no-op"],`+same+`,"importing":{"unknown":true}}`),
+			action:   sdk.ActionImport,
+			importID: "(known after apply)",
+			counts:   counts{imports: 1},
+		},
+		{
+			name:     "move wins over import",
+			resource: effectsResource(moved, `{"actions":["no-op"],`+same+`,"importing":{"id":"abc-123"}}`),
+			action:   sdk.ActionMove,
+			previous: "terraform_data.old",
+			importID: "abc-123",
+			counts:   counts{move: 1},
+		},
+		{
+			name:     "update that moves",
+			resource: effectsResource(moved, `{"actions":["update"],`+differs+`}`),
+			action:   sdk.ActionUpdate,
+			previous: "terraform_data.old",
+			diffs:    1,
+			counts:   counts{update: 1},
+		},
+		{
+			name:     "update that imports",
+			resource: effectsResource("", `{"actions":["update"],`+differs+`,"importing":{"id":"abc-123"}}`),
+			action:   sdk.ActionUpdate,
+			importID: "abc-123",
+			diffs:    1,
+			counts:   counts{update: 1},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			summary, err := LoadPlan([]byte(effectsPlan(tt.resource)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(summary.Changes) != 1 {
+				t.Fatalf("changes = %d, want 1", len(summary.Changes))
+			}
+			change := summary.Changes[0]
+			if change.Action != tt.action || change.PreviousAddress != tt.previous || change.ImportID != tt.importID {
+				t.Errorf("change = %q, previous %q, import %q; want %q, %q, %q",
+					change.Action, change.PreviousAddress, change.ImportID, tt.action, tt.previous, tt.importID)
+			}
+			if len(change.AttributeDiffs) != tt.diffs {
+				t.Errorf("diffs = %+v, want %d", change.AttributeDiffs, tt.diffs)
+			}
+			got := counts{summary.ToUpdate, summary.ToForget, summary.ToMove, summary.ToImport}
+			if got != tt.counts {
+				t.Errorf("counts = %+v, want %+v", got, tt.counts)
+			}
+		})
+	}
+}
+
+func TestLoadPlan_GivenDataRead_ShouldOnlyCountIt(t *testing.T) {
+	summary, err := LoadPlan([]byte(effectsPlan(effectsResource("", `{"actions":["read"],"before":null,"after":{},"after_unknown":{}}`))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.ToRead != 1 || len(summary.Changes) != 0 {
+		t.Errorf("ToRead = %d, changes = %+v; want 1 and none", summary.ToRead, summary.Changes)
+	}
+}
+
+func TestLoadPlan_GivenOutputChanges_ShouldListThemByNameWithoutValues(t *testing.T) {
+	output := func(action, before, after string, sensitive bool) string {
+		return fmt.Sprintf(`{"actions":[%q],"before":%s,"after":%s,"after_unknown":false,"before_sensitive":%t,"after_sensitive":%t}`,
+			action, before, after, sensitive, sensitive)
+	}
+	source := `{"format_version":"1.2","output_changes":{` +
+		`"url":` + output("update", `"a"`, `"b"`, false) + `,` +
+		`"token":` + output("create", `null`, `"hunter2"`, true) + `,` +
+		`"legacy":` + output("delete", `"a"`, `null`, false) + `,` +
+		`"same":` + output("no-op", `"a"`, `"a"`, false) + `,` +
+		`"missing":null}}`
+
+	summary, err := LoadPlan([]byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []sdk.OutputChange{
+		{Name: "legacy", Action: sdk.ActionDelete},
+		{Name: "token", Action: sdk.ActionCreate},
+		{Name: "url", Action: sdk.ActionUpdate},
+	}
+	if !reflect.DeepEqual(summary.Outputs, want) {
+		t.Errorf("Outputs = %+v, want %+v", summary.Outputs, want)
+	}
+	if strings.Contains(fmt.Sprintf("%+v", summary.Outputs), "hunter2") {
+		t.Errorf("Outputs = %+v, must not hold a value", summary.Outputs)
+	}
+	if len(summary.Changes) != 0 || summary.Empty() {
+		t.Errorf("changes = %+v, Empty() = %v; want no changes in a non-empty plan", summary.Changes, summary.Empty())
+	}
+}

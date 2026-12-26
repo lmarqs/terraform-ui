@@ -66,15 +66,10 @@ func policyActions(change map[string]any) ([]string, sdk.ErrorCode) {
 	for i, value := range values {
 		actions[i], _ = value.(string)
 	}
-	if sdk.ActionFromStrings(actions) == sdk.ActionNoOp && (len(actions) != 1 || (actions[0] != "no-op" && !isForget(actions))) {
+	if sdk.ActionFromStrings(actions) == sdk.ActionNoOp && (len(actions) != 1 || actions[0] != "no-op") {
 		return nil, sdk.ErrorInputInvalid
 	}
 	return actions, ""
-}
-
-// ActionFromStrings maps forget to no-op, so forget is recognised by its raw action string.
-func isForget(actions []string) bool {
-	return len(actions) == 1 && actions[0] == "forget"
 }
 
 func policyResourceEvidence(resource map[string]any) (sdk.PolicyResourceEvidence, sdk.ErrorCode) {
@@ -92,13 +87,13 @@ func policyResourceEvidence(resource map[string]any) (sdk.PolicyResourceEvidence
 	row.Actions = actions
 	previous, _ := resource["previous_address"].(string)
 	action := sdk.ActionFromStrings(actions)
-	if action == sdk.ActionNoOp || action == sdk.ActionRead {
+	if action == sdk.ActionNoOp || action == sdk.ActionRead || action == sdk.ActionForget {
 		switch {
 		case previous != "":
 			row.Exclusion = sdk.ExclusionPureMove
 		case change["importing"] != nil:
 			row.Exclusion = sdk.ExclusionPureImport
-		case isForget(actions):
+		case action == sdk.ActionForget:
 			row.Exclusion = sdk.ExclusionForget
 		case action == sdk.ActionRead:
 			row.Exclusion = sdk.ExclusionRead

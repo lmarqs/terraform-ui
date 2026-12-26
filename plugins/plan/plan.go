@@ -1144,7 +1144,7 @@ func (e *Plugin) Stdout() ([]byte, error) {
 	}
 
 	var b strings.Builder
-	for _, change := range e.summary.Changes {
+	for _, change := range e.summary.Mutations() {
 		sym := plainActionSymbol(change.Action)
 		fmt.Fprintf(&b, "%s %s\n", sym, change.Resource.Address)
 	}
@@ -1182,7 +1182,7 @@ func (e *Plugin) ExitCode() int {
 		}
 		return 0
 	}
-	if e.summary != nil && len(e.summary.Changes) > 0 {
+	if e.summary != nil && len(e.summary.Mutations()) > 0 {
 		return 2
 	}
 	return 0

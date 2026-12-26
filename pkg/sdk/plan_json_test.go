@@ -15,7 +15,8 @@ func TestActionFromStrings_GivenTerraformActions_ShouldMapToAction(t *testing.T)
 		{"no-op", []string{"no-op"}, ActionNoOp},
 		{"delete before create", []string{"delete", "create"}, ActionDeleteThenCreate},
 		{"create before destroy", []string{"create", "delete"}, ActionCreateThenDelete},
-		{"unrecognized action", []string{"forget"}, ActionNoOp},
+		{"forget", []string{"forget"}, ActionForget},
+		{"unrecognized action", []string{"remove"}, ActionNoOp},
 		{"unrecognized pair", []string{"create", "update"}, ActionNoOp},
 		{"empty", nil, ActionNoOp},
 	}
@@ -56,6 +57,11 @@ func TestPlanJSONChangeCount_GivenPlanDocument_ShouldCountRealChanges(t *testing
 				{"address":"b","change":{"actions":["delete"]}}
 			]}`,
 			want: 1,
+		},
+		{
+			name: "forget does not count",
+			data: `{"resource_changes":[{"address":"a","change":{"actions":["forget"]}}]}`,
+			want: 0,
 		},
 		{
 			name: "entry without a change object is skipped",

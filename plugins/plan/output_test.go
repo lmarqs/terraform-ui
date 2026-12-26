@@ -2831,3 +2831,50 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedChange().Resource.Address)
 	}
 }
+
+func TestPlugin_GivenForgetMoveAndImport_ShouldReportAsWithoutThem(t *testing.T) {
+	effects := []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "gone"}, Action: sdk.ActionForget},
+		{Resource: sdk.Resource{Address: "moved"}, Action: sdk.ActionMove},
+		{Resource: sdk.Resource{Address: "imported"}, Action: sdk.ActionImport},
+	}
+	tests := []struct {
+		name    string
+		changes []sdk.PlanChange
+		stdout  string
+		code    int
+	}{
+		{
+			name:   "only effects",
+			stdout: "\nPlan: 0 to add, 0 to change, 0 to destroy.\n",
+		},
+		{
+			name:    "beside a create",
+			changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "new"}, Action: sdk.ActionCreate}},
+			stdout:  "+ new\n\nPlan: 1 to add, 0 to change, 0 to destroy.\n",
+			code:    2,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.summary = &sdk.PlanSummary{
+				Changes:  append(effects, tt.changes...),
+				Outputs:  []sdk.OutputChange{{Name: "url", Action: sdk.ActionUpdate}},
+				ToCreate: len(tt.changes),
+				ToForget: 1, ToMove: 1, ToImport: 1,
+			}
+
+			out, err := p.Stdout()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(out) != tt.stdout {
+				t.Errorf("Stdout() = %q, want %q", out, tt.stdout)
+			}
+			if code := p.ExitCode(); code != tt.code {
+				t.Errorf("ExitCode() = %d, want %d", code, tt.code)
+			}
+		})
+	}
+}
