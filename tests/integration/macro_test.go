@@ -277,6 +277,13 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "import aws_instance.web i-123",
 		},
 		{
+			name:     "demo import tape completes the import",
+			tapeFile: filepath.Join(projectRoot, "demo", "tapes", "import.tape"),
+			args:     []string{"-plan", filepath.Join(projectRoot, "demo", "fixtures", "plan-large.json"), "-state", filepath.Join(projectRoot, "demo", "fixtures", "state-large.json")},
+			wantExit: 0,
+			wantCmd:  "import module.compute.aws_iam_role.app i-123456",
+		},
+		{
 			name:     "state move outputs state mv command",
 			tapeFile: tape("state_move.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},

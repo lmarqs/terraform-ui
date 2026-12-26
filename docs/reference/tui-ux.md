@@ -774,7 +774,7 @@ Activate → Form (home state)
 ### Rules
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
-- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this. Elsewhere `Enter` inspects or selects.
+- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
