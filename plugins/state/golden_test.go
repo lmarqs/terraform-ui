@@ -85,7 +85,7 @@ func TestView_Given_FilterActive_ShouldRender_FilterInput(t *testing.T) {
 	}
 	p.rebuildTree()
 	p.filter = "s3"
-	p.filtering = true
+	p.stack.Push(&stateFilterFrame{plugin: p})
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -98,7 +98,6 @@ func TestView_Given_FilterInactive_ShouldRender_FilterLabel(t *testing.T) {
 	}
 	p.rebuildTree()
 	p.filter = "s3"
-	p.filtering = false
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 

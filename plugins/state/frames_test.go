@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -104,7 +105,7 @@ func TestStateFilterFrame_ExpandAll(t *testing.T) {
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
@@ -135,7 +136,7 @@ func TestStateFilterFrame_CollapseAll(t *testing.T) {
 
 	// Enter filter mode — this rebuilds tree and auto-expands since filter=""
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
@@ -405,7 +406,7 @@ func TestStateFilterFrame_PanRightLeft(t *testing.T) {
 	// Enter filter mode
 	f := &listFrame{plugin: p}
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
@@ -910,7 +911,7 @@ func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
 	if p.detailAddr != "" {
 		t.Error("expected detailAddr cleared after esc")
 	}
-	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: "reopened"})
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: "reopened", read: p.reads})
 	if p.detailScroll != 0 {
 		t.Error("expected detailScroll=0 on reopen after esc")
 	}
@@ -1005,7 +1006,6 @@ func TestStateFilterFrame_View_ShouldDelegateToInner(t *testing.T) {
 
 func TestStateFilterFrame_Update_WhenEscFromInner_ShouldClearFiltering(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.filtering = true
 
 	// Use the real flow via listFrame to push filter frame
 	f := &listFrame{plugin: p}
@@ -1013,7 +1013,7 @@ func TestStateFilterFrame_Update_WhenEscFromInner_ShouldClearFiltering(t *testin
 
 	// Now press esc in filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("expected filtering=false after esc from filter frame")
 	}
 }
@@ -1328,7 +1328,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeaf_ShouldInspect(t *testing.T) {
 
 	// Enter filter mode via /
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering=true after /")
 	}
 
@@ -1455,7 +1455,7 @@ func TestListFrame_Update_WhenFilterSelectOnBranch_ShouldToggle(t *testing.T) {
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering=true after /")
 	}
 
@@ -1659,7 +1659,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeafInTreeMode_ShouldInspect(t *test
 
 	// Enter filter mode — tree with single leaf, auto-expanded
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering=true after /")
 	}
 
@@ -2154,7 +2154,7 @@ func openDetails(t *testing.T, detail string) *Plugin {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}})
-	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: detail})
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: detail, read: p.reads})
 	return p
 }
 
@@ -2181,6 +2181,7 @@ func TestView_GivenDetailsClearedFromStack_ShouldDrawList(t *testing.T) {
 func TestView_GivenActionMenuOpen_ShouldDrawMenu(t *testing.T) {
 	p := openDetails(t, `{"id": "i-123"}`)
 	p.Stack().Clear()
+	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 
@@ -2215,7 +2216,7 @@ func TestUpdate_GivenScrolledDetailsCleared_WhenAnotherOpens_ShouldStartAtTop(t 
 	p.Update(tea.KeyMsg{Type: tea.KeyRight})
 	p.Stack().Clear()
 
-	p.Update(ResourceDetailMsg{Address: "aws_s3_bucket.data", Detail: "first line\n" + long})
+	p.Update(ResourceDetailMsg{Address: "aws_s3_bucket.data", Detail: "first line\n" + long, read: p.reads})
 
 	if view := p.View(80, 20); !strings.Contains(view, "first line") {
 		t.Errorf("view = %q, want the first line of the new details", view)
@@ -2260,5 +2261,86 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) {
+	list := StateListMsg{Resources: []sdk.Resource{{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"}}}
+	tests := []struct {
+		name      string
+		supersede func(p *Plugin)
+		want      sdk.Status
+	}{
+		{"plan invalidated", func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }, sdk.StatusIdle},
+		{"lock cleared", func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) }, sdk.StatusIdle},
+		{"context switched", func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+		}, sdk.StatusIdle},
+		{"refreshed", func(p *Plugin) { p.Refresh(); p.Update(list) }, sdk.StatusDone},
+		{"mutation failed", func(p *Plugin) { p.Update(StateListMsg{Err: errors.New("state rm failed")}) }, sdk.StatusError},
+		{"removal running", func(p *Plugin) { confirm(t, p.requestDelete("aws_instance.web")) }, sdk.StatusLoading},
+		{"batch removal running", func(p *Plugin) { confirm(t, p.batchDelete([]string{"aws_instance.web"})) }, sdk.StatusLoading},
+	}
+	for _, tt := range tests {
+		for _, err := range []error{nil, context.Canceled} {
+			t.Run(fmt.Sprintf("%s/err=%v", tt.name, err), func(t *testing.T) {
+				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, string) (string, error) { return "old detail", err }}
+				p.InspectSelected()
+				late := p.loadDetail("aws_instance.web")
+				tt.supersede(p)
+
+				p.Update(late())
+
+				if p.Status() != tt.want || p.Stack().Depth() != 1 {
+					t.Errorf("status = %v, stack depth = %d; want status %v with the list frame alone", p.Status(), p.Stack().Depth(), tt.want)
+				}
+			})
+		}
+	}
+}
+
+func confirm(t *testing.T, request tea.Cmd) {
+	t.Helper()
+	if request().(sdk.RequestInputMsg).Request.Callback("y") == nil {
+		t.Fatal("setup: confirming starts nothing")
+	}
+}
+
+func TestActivate_GivenDetailsArrivedAfterInvalidation_ShouldReload(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	late := p.loadDetail("aws_instance.web")
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	p.Update(late())
+
+	cmd := p.Activate(Input{})
+
+	if cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Errorf("cmd = %v, status = %v; want State to load again", cmd != nil, p.Status())
+	}
+}
+
+func TestUpdate_GivenListLoading_WhenContextSwitched_ShouldDropTheOldList(t *testing.T) {
+	p := newTestPlugin(nil)
+	p.Svc = &sdktest.MockService{StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+		return []sdk.Resource{{Address: "aws_instance.old_workspace"}}, nil
+	}}
+	late := p.loadState()
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+
+	p.Update(late())
+
+	if p.Status() != sdk.StatusIdle || p.TotalCount() != 0 {
+		t.Errorf("status = %v with %d resources; want idle, so the next entry loads the new context", p.Status(), p.TotalCount())
+	}
+}
+
+func TestListFrame_Bang_GivenNoPins_ShouldNotOpenThePalette(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	if p.Stack().Depth() != 1 {
+		t.Errorf("top frame = %q, want the list: the palette acts on pins", p.Stack().Peek().ID())
 	}
 }

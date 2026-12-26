@@ -6349,6 +6349,42 @@ func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) p
 	return model.(App), fp
 }
 
+// A details load that a reload superseded must not reach the reloaded list: it
+// used to cover the open filter, and q then left the filter drawn without the keys.
+func TestApp_GivenStateReloadedWhileDetailsLoad_WhenTheyArrive_ShouldKeepTheFilterInCharge(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
+			tc := filterPluginCases[1]
+			app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+			send := func(msg tea.Msg) tea.Cmd {
+				model, cmd := app.Update(msg)
+				app = model.(App)
+				return cmd
+			}
+			inspect := send(tea.KeyMsg{Type: tea.KeyEnter})().(tea.BatchMsg)
+			send(sdk.PlanInvalidatedEvent{})
+			send(tea.KeyMsg{Type: tea.KeyCtrlR})
+			send(tfuistate.StateListMsg{Resources: []sdk.Resource{{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"}}})
+			send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+			late, ok := inspect[0]().(tfuistate.ResourceDetailMsg)
+			if !ok {
+				t.Fatal("setup: the inspect command loads no details")
+			}
+			send(late)
+
+			for _, key := range "qd" {
+				if cmd := send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); cmd != nil {
+					t.Errorf("typing %q in the filter ran a command: %#v", key, cmd())
+				}
+			}
+			if view := app.activePlugin.View(80, 20); !strings.Contains(view, "/ qd█") || p.Filter() != "qd" {
+				t.Errorf("Filter() = %q, view = %q; want both to hold qd", p.Filter(), view)
+			}
+		})
+	}
+}
+
 func TestHandleKey_GivenPluginFilterOpen_ShouldTypeGlobalKeys(t *testing.T) {
 	for _, tc := range filterPluginCases {
 		for _, standalone := range []bool{false, true} {

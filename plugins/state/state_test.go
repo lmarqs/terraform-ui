@@ -196,7 +196,7 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 	pp := p.(*Plugin)
 	pp.status = sdk.StatusDone
 
-	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: `{"id": "i-123"}`, Err: nil})
+	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: `{"id": "i-123"}`, read: pp.reads})
 	if cmd != nil {
 		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
 	}
@@ -226,7 +226,7 @@ func TestUpdate_WhenResourceDetailError_ShouldStayInDone(t *testing.T) {
 	pp := p.(*Plugin)
 	pp.status = sdk.StatusDone
 
-	result, cmd := p.Update(ResourceDetailMsg{Address: "x", Detail: "", Err: errors.New("not found")})
+	result, cmd := p.Update(ResourceDetailMsg{Address: "x", Detail: "", Err: errors.New("not found"), read: pp.reads})
 	if cmd != nil {
 		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
 	}
@@ -403,7 +403,7 @@ func TestUpdate_WhenTypingInFilter_ShouldAppendToFilter(t *testing.T) {
 
 	// Enter filter mode with /, then type
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("after '/': expected filtering mode")
 	}
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
@@ -1447,7 +1447,7 @@ func TestUpdate_WhenSlashActivatesFilter_ShouldSetFilteringTrue(t *testing.T) {
 
 	// Activate filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Error("after /: filtering = false, want true")
 	}
 }
@@ -1948,7 +1948,6 @@ func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
 	p.filtered = p.resources
 	p.rebuildTree()
 	p.status = sdk.StatusDone
-	p.filtering = true
 
 	// Push a filter frame onto the stack
 	p.stack.Push(&stateFilterFrame{plugin: p, inner: nil})
@@ -1963,7 +1962,7 @@ func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
 	if p.stack.Depth() >= depthBefore {
 		t.Errorf("expected filter frame to be popped, depth before=%d after=%d", depthBefore, p.stack.Depth())
 	}
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("expected filtering=false after InspectSelected")
 	}
 }

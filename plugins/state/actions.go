@@ -9,6 +9,17 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
+// startMutation cancels and supersedes any pending load, so its result cannot
+// replace the view while the mutation runs.
+func (e *Plugin) startMutation() context.Context {
+	e.Cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	e.cancelFn = cancel
+	e.mutating = true
+	e.reads++
+	return ctx
+}
+
 func (e *Plugin) requestMove(address string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
@@ -23,10 +34,7 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 						Request: sdk.InputConfirm(
 							fmt.Sprintf("Move %s → %s?", address, dest),
 							func() tea.Cmd {
-								e.Cancel()
-								ctx, cancel := context.WithCancel(context.Background())
-								e.cancelFn = cancel
-								e.mutating = true
+								ctx := e.startMutation()
 								return func() tea.Msg {
 									err := svc.StateMove(ctx, address, dest)
 									if err != nil {
@@ -54,10 +62,7 @@ func (e *Plugin) batchDelete(addresses []string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %d resources from state?", len(addresses)),
 				func() tea.Cmd {
-					e.Cancel()
-					ctx, cancel := context.WithCancel(context.Background())
-					e.cancelFn = cancel
-					e.mutating = true
+					ctx := e.startMutation()
 					return func() tea.Msg {
 						for _, addr := range addresses {
 							if err := svc.StateRm(ctx, addr); err != nil {
@@ -162,10 +167,7 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %s from state?", address),
 				func() tea.Cmd {
-					e.Cancel()
-					ctx, cancel := context.WithCancel(context.Background())
-					e.cancelFn = cancel
-					e.mutating = true
+					ctx := e.startMutation()
 					return func() tea.Msg {
 						err := svc.StateRm(ctx, address)
 						if err != nil {

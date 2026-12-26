@@ -45,7 +45,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		if f.plugin.status != sdk.StatusDone {
 			return f, nil
 		}
-		f.plugin.filtering = true
 		f.plugin.filter = ""
 		f.plugin.filtered = f.plugin.resources
 		f.plugin.rebuildTree()
@@ -148,9 +147,8 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: r.Address} }
 		}
 	case "!":
-		targets := f.plugin.actionTargets()
-		if len(targets) > 0 {
-			f.plugin.stack.Push(f.plugin.buildActionFrame(targets[0], true))
+		if pins := f.plugin.PinnedAddresses(); len(pins) > 0 {
+			f.plugin.stack.Push(f.plugin.buildActionFrame(pins[0], true))
 		}
 	}
 	return f, nil
@@ -282,7 +280,6 @@ func (f *stateFilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	result, cmd := f.inner.Update(msg)
 	if result == nil {
-		f.plugin.filtering = false
 		return nil, cmd
 	}
 	return f, cmd

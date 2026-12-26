@@ -25,6 +25,7 @@ type ResourceDetailMsg struct {
 	Address string
 	Detail  string
 	Err     error
+	read    uint64 // numbers the load that produced the message
 }
 
 // StateDeletedMsg is sent when a resource is successfully removed from state.
@@ -60,7 +61,8 @@ func (r resourceItem) Address() string { return r.resource.Address }
 // Plugin implements the state browser feature.
 type Plugin struct {
 	sdk.PluginBase
-	// reads counts loads started; only the latest one's result is applied.
+	// reads counts what supersedes a load: a reset, a mutation or another load. A
+	// result numbered before the last one is dropped.
 	reads        uint64
 	stack        *sdk.Stack
 	fuzzy        *ui.FuzzyFilter[sdk.Resource]
@@ -72,7 +74,6 @@ type Plugin struct {
 	treeMode     bool
 	filterScores map[string]int
 	filter       string
-	filtering    bool
 	mutating     bool
 	errMsg       string
 	lockInfo     *sdk.StateLock
@@ -114,17 +115,20 @@ func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.mutating }
 func (e *Plugin) Selected() int      { return e.tree.Cursor() }
 func (e *Plugin) Filter() string     { return e.filter }
-func (e *Plugin) Filtering() bool    { return e.filtering }
 func (e *Plugin) ResourceCount() int { return len(e.filtered) }
 func (e *Plugin) TotalCount() int    { return len(e.resources) }
 func (e *Plugin) Count() (int, int)  { return len(e.filtered), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
 
-// CapturesKeys implements sdk.KeyCapturer.
-func (e *Plugin) CapturesKeys() bool {
-	_, filtering := e.stack.Peek().(*stateFilterFrame)
-	return filtering
+// Filtering reports whether the filter takes the keys. The view draws the filter's
+// input line from it too, so an input on screen always has the keys.
+func (e *Plugin) Filtering() bool {
+	_, ok := e.stack.Peek().(*stateFilterFrame)
+	return ok
 }
+
+// CapturesKeys implements sdk.KeyCapturer.
+func (e *Plugin) CapturesKeys() bool { return e.Filtering() }
 
 // Configure applies plugin-specific options from config.
 func (e *Plugin) Configure(cfg map[string]interface{}) error {
@@ -170,12 +174,13 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 
 // reset clears all plugin state to initial values.
 func (e *Plugin) reset() {
+	e.reads++
+	e.timer.Stop()
 	e.status = sdk.StatusIdle
 	e.resources = nil
 	e.filtered = nil
 	e.tree = tree.New(nil)
 	e.filter = ""
-	e.filtering = false
 	e.errMsg = ""
 	e.detail = ""
 	e.detailAddr = ""
@@ -302,9 +307,11 @@ func (e *Plugin) loadDetail(address string) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	svc := e.Svc
+	e.reads++
+	read := e.reads
 	return func() tea.Msg {
 		detail, err := svc.Show(ctx, address)
-		return ResourceDetailMsg{Address: address, Detail: detail, Err: err}
+		return ResourceDetailMsg{Address: address, Detail: detail, Err: err, read: read}
 	}
 }
 
@@ -325,8 +332,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
 			e.Log.Debug("state.load.error", "error", msg.Err.Error())
-			// a mutation can fail with the filter open, and the error replaces its line
-			e.filtering = false
+			// A mutation can fail with a sub-frame open or a load pending; neither may
+			// cover its error.
+			e.reads++
 			e.stack.Clear()
 			if e.lockInfo != nil {
 				return e, func() tea.Msg { return sdk.LockDetectedEvent{Lock: e.lockInfo} }
@@ -364,6 +372,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, e.Refresh()
 
 	case ResourceDetailMsg:
+		if msg.read != e.reads {
+			return e, nil
+		}
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.errMsg = msg.Err.Error()
@@ -530,8 +541,7 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 	}
 	e.Log.Debug("state.inspect.start", "address", r.Address)
 	e.status = sdk.StatusLoading
-	e.filtering = false
-	if e.stack.Peek() != nil && e.stack.Peek().ID() == "filter" {
+	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.errMsg = "Loading " + r.Address + "..."
@@ -594,7 +604,7 @@ func (e *Plugin) renderResources(width, height int) string {
 	e.viewWidth = width
 
 	filterLine := ""
-	if e.filtering {
+	if e.Filtering() {
 		filterLine = sdk.StyleKey.Render("/ ") + e.filter + "█"
 		if e.pinnedOnly {
 			filterLine += " " + sdk.StyleSuccess.Render("[pinned]")
@@ -619,7 +629,7 @@ func (e *Plugin) renderResources(width, height int) string {
 	actions := e.listActions()
 
 	filterHeight := 0
-	if e.filtering || e.filter != "" {
+	if e.Filtering() || e.filter != "" {
 		filterHeight = 2
 	}
 	maxVisible := ui.HeightBudget(height, filterHeight, ui.ActionsBarHeight)

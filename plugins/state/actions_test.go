@@ -467,9 +467,9 @@ func TestListFrame_WhenActionKeyPressed_ShouldPushActionFrame(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
 	p, h := newTestPluginWithHarness(resources)
-	_ = h
 
 	t.Run("ShouldPushActionFrameOnBang", func(t *testing.T) {
+		h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 		f := &listFrame{plugin: p}
 		f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 		if p.stack.Peek().ID() != "actions" {

@@ -18,7 +18,7 @@ func TestRenderResources_WhenFilteringWithPinnedOnly_ShouldShowBothIndicators(t 
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.filtering = true
+	p.stack.Push(&stateFilterFrame{plugin: p})
 	p.filter = "test"
 	p.pinnedOnly = true
 
@@ -37,7 +37,6 @@ func TestRenderResources_WhenFilterInactiveWithPinnedOnly_ShouldShowPinnedLabel(
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.filtering = false
 	p.pinnedOnly = true
 
 	view := p.View(80, 24)
@@ -372,7 +371,6 @@ func TestRenderResources_WhenPinnedOnlyWithoutFilter_ShouldNotAddFilterHeight(t 
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.filtering = false
 	p.filter = ""
 	p.pinnedOnly = true
 
