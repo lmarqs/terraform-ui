@@ -1,3 +1,26 @@
+# [1.36.0](https://github.com/lmarqs/terraform-ui/compare/v1.35.14...v1.36.0) (2026-12-26)
+
+
+### Features
+
+* **ui:** require y to confirm ([cb9c24a](https://github.com/lmarqs/terraform-ui/commit/cb9c24aeac523cacfd31838ab82a3fca90906606)), closes [#212](https://github.com/lmarqs/terraform-ui/issues/212)
+
+## [1.35.14](https://github.com/lmarqs/terraform-ui/compare/v1.35.13...v1.35.14) (2026-12-26)
+
+
+### Bug Fixes
+
+* **plan:** keep a plan current after its own pin prune ([ab7ec30](https://github.com/lmarqs/terraform-ui/commit/ab7ec30340dc51ad74cc6f25c326281146f8f5ef)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **plan:** offer apply in the palette only when the list does ([fd44cc8](https://github.com/lmarqs/terraform-ui/commit/fd44cc8bf352547fc3f8f2c0885a253b7e18dbb7)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **plan:** show every change a filter hides before applying ([01e8c9e](https://github.com/lmarqs/terraform-ui/commit/01e8c9ec64c25eddbf2fb13948b3b5e729dcffb6)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **plan:** show everything a pruned targeted plan applies ([c2717ea](https://github.com/lmarqs/terraform-ui/commit/c2717eab4ddb7c2a33c4364fafdce13ce64cd313)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **plan:** show hidden changes before an apply request runs ([3181579](https://github.com/lmarqs/terraform-ui/commit/31815795753aef279a8ec987f78859ca40ab86dd)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **plan:** show the scope of a clean targeted plan ([7b79948](https://github.com/lmarqs/terraform-ui/commit/7b799489da09d7be6ea5f3c0451e2bce77c05b09)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **ui:** clear the pins before home can reopen Plan ([1dd1476](https://github.com/lmarqs/terraform-ui/commit/1dd1476c54142d67a9dacb2d2f52ba6ae8b76f75)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **ui:** end a pruned plan's scope when the user leaves for home ([27edfec](https://github.com/lmarqs/terraform-ui/commit/27edfec3d90d07fc6a8370f564b3475d0c5b1adf)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **ui:** end the targeted plan when it completes after leaving for home ([954261d](https://github.com/lmarqs/terraform-ui/commit/954261d2eac88913876f8b032a1cbcd8e8c12e84)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+* **ui:** stay silent when a busy plugin meets a clear with nothing pinned ([5f3ee79](https://github.com/lmarqs/terraform-ui/commit/5f3ee791cf42b4ecb413304ab534be31df207562)), closes [#186](https://github.com/lmarqs/terraform-ui/issues/186)
+
 ## [1.35.13](https://github.com/lmarqs/terraform-ui/compare/v1.35.12...v1.35.13) (2026-12-26)
 
 

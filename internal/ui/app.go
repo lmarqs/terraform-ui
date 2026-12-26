@@ -97,11 +97,7 @@ type App struct {
 	commandInput    string
 	commandError    string
 
-	inputActive   bool
-	inputMode     sdk.InputRequestMode
-	inputPrompt   string
-	inputAnswer   string
-	inputCallback func(string) tea.Cmd
+	input inputPrompt
 }
 
 func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootCfg *config.RootConfig, standalone ...*StandaloneConfig) App {
@@ -401,11 +397,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.RequestInputMsg:
-		a.inputActive = true
-		a.inputMode = msg.Request.Mode
-		a.inputPrompt = msg.Request.Prompt
-		a.inputAnswer = msg.Request.Default
-		a.inputCallback = msg.Request.Callback
+		a.input.open(msg.Request)
 		return a, nil
 
 	case tfuistate.StateEditMsg:
@@ -581,58 +573,9 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// Input prompt mode
-	if a.inputActive {
-		switch a.inputMode {
-		case sdk.InputRequestBool:
-			// Confirmation mode: confirm on y/Y/enter, cancel on n/N/esc.
-			switch msg.String() {
-			case "y", "Y", "enter":
-				if a.inputCallback != nil {
-					cmd := a.inputCallback("y")
-					a.inputActive = false
-					a.inputMode = 0
-					a.inputPrompt = ""
-					a.inputAnswer = ""
-					a.inputCallback = nil
-					return a, cmd
-				}
-			case "n", "N", "esc":
-				a.inputActive = false
-				a.inputMode = 0
-				a.inputPrompt = ""
-				a.inputAnswer = ""
-				a.inputCallback = nil
-			}
-		default:
-			// Text/select mode: enter submits, esc cancels, everything else is input
-			switch msg.String() {
-			case "esc":
-				a.inputActive = false
-				a.inputMode = 0
-				a.inputPrompt = ""
-				a.inputAnswer = ""
-				a.inputCallback = nil
-			case "enter":
-				if a.inputCallback != nil {
-					cmd := a.inputCallback(a.inputAnswer)
-					a.inputActive = false
-					a.inputMode = 0
-					a.inputPrompt = ""
-					a.inputAnswer = ""
-					a.inputCallback = nil
-					return a, cmd
-				}
-			case "backspace", "ctrl+h":
-				if len(a.inputAnswer) > 0 {
-					a.inputAnswer = a.inputAnswer[:len(a.inputAnswer)-1]
-				}
-			default:
-				if len(msg.String()) == 1 && msg.String() >= " " {
-					a.inputAnswer += msg.String()
-				}
-			}
-		}
-		return a, nil
+	if a.input.isOpen() {
+		cmd := a.input.update(msg)
+		return a, cmd
 	}
 
 	// Command input mode

@@ -30,7 +30,7 @@ Taint has no key on Home. Press `t` in State or Plan to taint the resource under
 
 | Key | Action | When |
 |-----|--------|------|
-| `y` / `Y` / `Enter` | Confirm taint | Confirming |
+| `y` / `Y` | Confirm taint | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui taint`, which has no Plan) | Done |
 | `ctrl+r` | Retry | Error |

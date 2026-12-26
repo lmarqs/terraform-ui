@@ -294,20 +294,45 @@ func TestUpdate_WhenUpperYInConfirming_ShouldStartApply(t *testing.T) {
 	}
 }
 
-// Enter/Esc parity: Enter confirms the apply (yes), mirroring y/Y, while Esc
-// cancels (no).
-func TestUpdate_WhenEnterInConfirming_ShouldStartApply(t *testing.T) {
+func TestUpdate_WhenEnterInConfirming_ShouldWaitForY(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = StatusConfirming
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		t.Error("after enter in confirming: cmd != nil, want nil")
+	}
+	if !p.IsConfirming() {
+		t.Fatalf("after enter: status = %v, want StatusConfirming", p.status)
+	}
+
+	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 	if cmd == nil {
-		t.Error("after enter in confirming: cmd = nil, want non-nil (enter confirms like y)")
+		t.Error("after y: cmd = nil, want non-nil")
 	}
 	if p.status != sdk.StatusLoading {
-		t.Errorf("after enter: status = %v, want sdk.StatusLoading", p.status)
+		t.Errorf("after y: status = %v, want sdk.StatusLoading", p.status)
+	}
+}
+
+func TestUpdate_WhenEnterTwiceFromIdleWithPlanFile_ShouldStayConfirming(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+	p.SetPlanFile("tfplan")
+
+	p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !p.IsConfirming() {
+		t.Fatalf("after first enter: status = %v, want StatusConfirming", p.status)
+	}
+
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd != nil {
+		t.Error("after second enter: cmd != nil, want nil")
+	}
+	if !p.IsConfirming() {
+		t.Errorf("after second enter: status = %v, want StatusConfirming", p.status)
 	}
 }
 

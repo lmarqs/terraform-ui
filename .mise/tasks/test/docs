@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Test the docs site's scripts. Run when changing docs/assets/tour.js."
+
+exec node --test 'docs/_tests/*.test.js'

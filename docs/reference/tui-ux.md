@@ -656,7 +656,7 @@ Activate → Form (home state)
 - Results are transient feedback, not a destination
 - Success means the user's intent is satisfied — don't force them to dismiss a "done" screen
 - Error means the user needs to fix something — return them to the form with context preserved
-- `Enter` on error = "I've seen this, let me fix it" (acknowledge semantics, consistent with confirm)
+- `Enter` on error = "I've seen this, let me fix it" (acknowledge semantics)
 
 ### Choosing the archetype
 
@@ -756,7 +756,7 @@ Activate → Form (home state)
 | `[` | collapse all | tree action |
 | `]` | expand all | tree action |
 | `Space` | pin / unpin | pin toggle |
-| `Enter` | inspect / confirm | navigation |
+| `Enter` | inspect / select | navigation |
 | `Esc` | exit / cancel / pop | navigation |
 | `←` `→` | horizontal pan | scroll (when wrap off) |
 
@@ -766,11 +766,10 @@ Activate → Form (home state)
 |---------|-------|-----------|
 | `↓` | `j` | vim convention |
 | `↑` | `k` | vim convention |
-| `Enter` | `y`/`Y` | explicit "yes" in confirmations |
 
 ### Rules
 
-- `Enter` confirms: it inspects/selects, and answers **yes** in y/n confirmations. All confirmations share one key set — confirm = `y`/`Y`/`Enter`, cancel = `n`/`N`/`Esc` — honored uniformly by `ConfirmFrame`, `InputConfirm`, and the apply prompt.
+- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
 - Free keys should not be claimed without updating this map

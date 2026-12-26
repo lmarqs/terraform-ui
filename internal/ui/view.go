@@ -54,14 +54,14 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 			Padding(0, 1).
 			Width(a.width).
 			Render(a.commandError)
-	case a.inputActive:
+	case a.input.isOpen():
 		return lipgloss.NewStyle().
 			Background(sdk.ColorBg).
 			Foreground(sdk.ColorText).
 			Bold(true).
 			Padding(0, 1).
 			Width(a.width).
-			Render(a.inputPrompt + " " + a.inputAnswer + "█")
+			Render(a.input.view())
 	case a.activePlugin != nil:
 		if hints := activeHints(a.activePlugin); hints != nil {
 			if a.standalone == nil {
