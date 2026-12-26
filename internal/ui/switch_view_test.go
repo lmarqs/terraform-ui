@@ -409,21 +409,92 @@ func TestSwitchView_GivenTheContextSwitchIsStillToCome_WhenRPressed_ShouldRefuse
 	}
 }
 
-func TestSwitchView_GivenTheWorkspaceListLoads_WhenRPressed_ShouldRefuseUntilItArrives(t *testing.T) {
-	d := newRoutedApp(t, listService(), "")
-	loading := d.key('w')
+// pickerLoads leave the workspace picker loading its list, with no change under way.
+var pickerLoads = map[string]func(d *appDriver) tea.Cmd{
+	"first load": func(d *appDriver) tea.Cmd { return d.open("workspace") },
+	"ctrl+r": func(d *appDriver) tea.Cmd {
+		d.visit("workspace")
+		return d.press(tea.KeyCtrlR)
+	},
+	"after a delete": func(d *appDriver) tea.Cmd {
+		d.visit("workspace")
+		d.key('j')
+		return d.follow(pickerChanges["d"](d))
+	},
+}
 
-	if cmd := d.key('R'); cmd != nil {
-		t.Errorf("the refused switch started %T", firstResult(cmd))
-	}
+func TestSwitchView_GivenTheWorkspaceListLoads_WhenAnAnalysisViewCoversIt_ShouldFillThePickerBelow(t *testing.T) {
+	for load, start := range pickerLoads {
+		for key, analysis := range analysisViews {
+			for _, byCommand := range []bool{false, true} {
+				for _, late := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%s/command=%t/late=%t", load, analysis, byCommand, late), func(t *testing.T) {
+						svc := listService()
+						plans := planCounter(svc)
+						d := newRoutedApp(t, svc, "")
+						d.visit("plan") // the analysis views reuse this plan
+						loading := start(d)
 
-	d.expect(t, "workspace")
-	if got := d.app.commandError; !strings.Contains(got, "workspace is still loading") {
-		t.Errorf("commandError = %q, want what loads", got)
+						if byCommand {
+							d.visit(analysis)
+						} else {
+							d.drain(d.key(key))
+						}
+						d.expect(t, analysis)
+						covering := d.screen()
+						if !late {
+							d.drain(loading)
+							d.expect(t, analysis)
+							if d.screen() != covering {
+								t.Errorf("the list changed the screen to\n%s\nwant\n%s", d.screen(), covering)
+							}
+						}
+						back := d.follow(d.press(tea.KeyEsc))
+						if late {
+							d.drain(loading)
+						}
+						d.drain(back)
+
+						d.expect(t, "workspace")
+						if view := d.screen(); !strings.Contains(view, "Current:") || !strings.Contains(view, "staging") {
+							t.Errorf("screen =\n%s\nwant the list", view)
+						}
+						if *plans != 1 {
+							t.Errorf("%d plans ran, want only the first", *plans)
+						}
+						if got := d.app.holder.current.Workspace.String(); got != "default" {
+							t.Errorf("Context workspace = %q, want it unchanged", got)
+						}
+					})
+				}
+			}
+		}
 	}
-	d.drain(loading)
-	d.drain(d.key('R'))
-	d.expect(t, "risk")
+}
+
+// The list loads again after s or a creation, but the Context has yet to follow.
+func TestSwitchView_GivenTheListLoadsAfterAChange_WhenAnAnalysisViewIsOpened_ShouldRefuse(t *testing.T) {
+	for _, change := range []string{"s", "n"} {
+		for key, analysis := range analysisViews {
+			t.Run(change+"/"+analysis, func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("workspace")
+				d.key('j')
+				following := d.follow(pickerChanges[change](d))
+
+				d.drain(d.key(key))
+
+				d.expect(t, "workspace")
+				if got := d.app.commandError; !strings.Contains(got, "workspace is running") {
+					t.Errorf("commandError = %q, want what runs", got)
+				}
+				d.drain(following)
+				if got := d.app.holder.current.Workspace.String(); got != "staging" {
+					t.Errorf("Context workspace = %q, want the one terraform selected", got)
+				}
+			})
+		}
+	}
 }
 
 func TestSwitchView_GivenRiskOverState_WhenWorkspaceOpensByCommand_ShouldKeepBothBelowIt(t *testing.T) {

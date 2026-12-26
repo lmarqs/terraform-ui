@@ -779,9 +779,6 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 		return nil
 	}
 	nav := a.navOf(p)
-	if nav == plugin.NavSwitch && !a.requirePickerSettled("navigate:"+p.ID()) {
-		return nil
-	}
 	// The pins end before p activates, so Plan cannot plan with them.
 	ended := a.endStartupPick()
 	from := "home"
@@ -858,21 +855,6 @@ func (a *App) leaveFor(nav plugin.NavBehavior) {
 	if !overMenuView { // else one analysis view replaces another over the same view
 		a.dropNavStack()
 	}
-}
-
-// requirePickerSettled refuses reason while a Home menu picker loads its list: under
-// an analysis view that plans, terraform would still hold the directory lock for it.
-func (a *App) requirePickerSettled(reason string) bool {
-	if !a.inMenuView() || a.navOf(a.activePlugin) != plugin.NavPush {
-		return true
-	}
-	picker, ok := a.activePlugin.(sdk.Statusable)
-	if !ok || picker.Status() == sdk.StatusDone || picker.Status() == sdk.StatusError {
-		return true
-	}
-	a.commandError = fmt.Sprintf("%s is still loading (blocked: %s)", a.activePlugin.ID(), reason)
-	logging.Logger().Debug("picker.guard.reject", "reason", reason, "picker", a.activePlugin.ID())
-	return false
 }
 
 // resume returns the view that an analysis view covered to the screen. It stayed as

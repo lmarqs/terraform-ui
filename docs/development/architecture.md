@@ -241,8 +241,9 @@ The app keeps the active plugin and a `navStack` of plugins to return to
   for `NavPush` or drops the stack for `NavReplace`.
 - For `NavSwitch` (risk, phantom, blastradius), `navigateTo` pushes an active view that the Home menu lists without
   cancelling it, so a load in progress finishes. Over another `NavSwitch` view it cancels that view and keeps the
-  stack; from anywhere else it acts as `NavReplace`. It refuses while a menu picker (workspace) loads its list,
-  which holds the directory lock.
+  stack; from anywhere else it acts as `NavReplace`. That includes the
+  list of the workspace picker, whose result only fills the picker; a workspace change refuses through the busy-guard
+  until the Context has followed it.
 - If the target of `navigateTo` is already in `navStack`, whatever its behavior, `uncover` closes the views above it
   instead, so no view is in the return path twice. A target directly below a `NavSwitch` view goes through
   `reopen`: it is resumed as after `Esc`, but one that failed is activated, which runs it again. `Plan.Reopen` keeps the
