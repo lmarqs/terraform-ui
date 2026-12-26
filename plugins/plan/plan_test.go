@@ -2701,7 +2701,6 @@ func TestView_WhenFilterActive_ShouldShowListContent(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = true
 	p.stack.Push(&planFilterFrame{plugin: p, inner: nil})
 
 	view := p.View(80, 20)

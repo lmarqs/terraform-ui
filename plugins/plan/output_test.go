@@ -367,7 +367,7 @@ func TestListFrame_WhenFilterSlashPressed_ShouldPushFilterFrame(t *testing.T) {
 	if p.stack.Peek().ID() != "filter" {
 		t.Errorf("after /: top frame = %q, want filter", p.stack.Peek().ID())
 	}
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Error("filtering should be true")
 	}
 }
@@ -949,7 +949,7 @@ func TestPlugin_WhenInspectSelectedPopsFilterFrame(t *testing.T) {
 	if p.stack.Peek().ID() != "inspect" {
 		t.Errorf("inspectSelected should pop filter and push inspect, got %q", p.stack.Peek().ID())
 	}
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("inspectSelected should set filtering to false")
 	}
 }
@@ -1043,7 +1043,7 @@ func TestPlugin_WhenViewDoneWithFilterActive_ShouldShowFilterLine(t *testing.T) 
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = true
+	p.stack.Push(&planFilterFrame{plugin: p})
 	p.filter = "aws"
 
 	view := p.View(80, 24)
@@ -1063,7 +1063,7 @@ func TestPlugin_WhenViewDoneWithFilterAndPinnedOnly_ShouldShowBothIndicators(t *
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = true
+	p.stack.Push(&planFilterFrame{plugin: p})
 	p.pinnedOnly = true
 	p.filter = "web"
 
@@ -1084,7 +1084,6 @@ func TestPlugin_WhenViewDoneWithInactiveFilterText_ShouldShowFilterLabel(t *test
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.filtering = false
 	p.filter = "aws"
 
 	view := p.View(80, 24)
@@ -1103,7 +1102,7 @@ func TestPlugin_WhenViewDoneWithNoMatches_ShouldShowNoMatchingChanges(t *testing
 		ToCreate: 1,
 	}
 	p.filtered = nil
-	p.filtering = true
+	p.stack.Push(&planFilterFrame{plugin: p})
 	p.filter = "nonexistent"
 
 	view := p.View(80, 24)
@@ -1700,7 +1699,7 @@ func TestPlanFilterFrame_WhenEscPressed_ShouldPopAndClearFiltering(t *testing.T)
 	if p.stack.Peek().ID() != "list" {
 		t.Errorf("after esc: top frame = %q, want list", p.stack.Peek().ID())
 	}
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("esc should set filtering to false")
 	}
 }
@@ -2349,7 +2348,6 @@ func TestPlugin_WhenOutputTextWithCreateThenDelete_ShouldUseCorrectSymbol(t *tes
 func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldShowBothParts(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.filtering = false
 	p.filter = "aws"
 	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{
@@ -2374,7 +2372,6 @@ func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldSho
 func TestPlugin_WhenRenderResultsOnlyPinnedOnly_ShouldShowPinnedIndicator(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.filtering = false
 	p.filter = ""
 	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{

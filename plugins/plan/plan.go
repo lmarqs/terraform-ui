@@ -71,7 +71,6 @@ type Plugin struct {
 	treeMode     bool
 	filterScores map[string]int
 	filter       string
-	filtering    bool
 	errMsg       string
 	assessment   *sdk.PolicyAssessment
 	rows         sdk.AssessmentRows
@@ -140,13 +139,16 @@ func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.status == sdk.StatusLoading }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
 func (e *Plugin) Filter() string     { return e.filter }
-func (e *Plugin) Filtering() bool    { return e.filtering }
+
+// Filtering reports whether the filter takes the keys. The view draws the filter's
+// input line from it too, so an input on screen always has the keys.
+func (e *Plugin) Filtering() bool {
+	_, ok := e.stack.Peek().(*planFilterFrame)
+	return ok
+}
 
 // CapturesKeys implements sdk.KeyCapturer.
-func (e *Plugin) CapturesKeys() bool {
-	_, filtering := e.stack.Peek().(*planFilterFrame)
-	return filtering
-}
+func (e *Plugin) CapturesKeys() bool { return e.Filtering() }
 
 func (e *Plugin) Summary() *sdk.PlanSummary {
 	return e.summary
@@ -250,7 +252,6 @@ func (e *Plugin) reset() {
 	e.filtered = nil
 	e.tree = tree.New(nil)
 	e.filter = ""
-	e.filtering = false
 	e.filterScores = nil
 	e.errMsg = ""
 	e.lockInfo = nil
@@ -738,8 +739,7 @@ func (e *Plugin) inspectSelected() tea.Cmd {
 	e.detailAddr, e.detailDeposed = change.Resource.Address, change.Resource.Deposed
 	e.detailScroll = 0
 	e.detailPanel.ResetScroll()
-	e.filtering = false
-	if e.stack.Peek() != nil && e.stack.Peek().ID() == "filter" {
+	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.stack.Push(&detailFrame{plugin: e})
@@ -847,7 +847,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 
 	filterLine := ""
-	if e.filtering {
+	if e.Filtering() {
 		filterLine = sdk.StyleKey.Render("/ ") + e.filter + "█"
 		if e.pinnedOnly {
 			filterLine += " " + sdk.StyleSuccess.Render("[pinned]")
@@ -875,7 +875,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	actions := e.listActions()
 
 	filterHeight := 0
-	if e.filtering || e.filter != "" || e.pinnedOnly {
+	if e.Filtering() || e.filter != "" || e.pinnedOnly {
 		filterHeight = 2
 	}
 	summaryHeight := 3
@@ -1220,7 +1220,6 @@ func (e *Plugin) startReplan(reread bool) tea.Cmd {
 	e.errMsg = ""
 	e.lockInfo = nil
 	e.filter = ""
-	e.filtering = false
 	e.filterScores = nil
 	e.tree = tree.New(nil)
 	e.listPanel.ResetScroll()

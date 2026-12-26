@@ -44,7 +44,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		if f.plugin.status != sdk.StatusDone || f.plugin.summary == nil || len(f.plugin.summary.Changes) == 0 {
 			return f, nil
 		}
-		f.plugin.filtering = true
 		f.plugin.filter = ""
 		f.plugin.filtered = f.plugin.sourceChanges()
 		f.plugin.rebuildTree()
@@ -281,7 +280,6 @@ func (f *planFilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	result, cmd := f.inner.Update(msg)
 	if result == nil {
-		f.plugin.filtering = false
 		return nil, cmd
 	}
 	return f, cmd

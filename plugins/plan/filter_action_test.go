@@ -188,8 +188,8 @@ func TestPlugin_FilterFrame_WhenTypingActionSymbolKeyByKey_ShouldSwitchBetweenAc
 
 	// Esc leaves filter mode and keeps the filter applied, as for a fuzzy filter.
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if p.filtering || p.filter != "-" || !reflect.DeepEqual(filteredAddresses(p), []string{"aws_instance.web-3"}) {
-		t.Errorf("after esc: filtering = %v, filter = %q, filtered = %v, want the delete kept", p.filtering, p.filter, filteredAddresses(p))
+	if p.Filtering() || p.filter != "-" || !reflect.DeepEqual(filteredAddresses(p), []string{"aws_instance.web-3"}) {
+		t.Errorf("after esc: filtering = %v, filter = %q, filtered = %v, want the delete kept", p.Filtering(), p.filter, filteredAddresses(p))
 	}
 
 	key('/')
