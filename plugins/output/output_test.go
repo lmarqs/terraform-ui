@@ -1577,3 +1577,21 @@ func TestUpdate_GivenContextChanged_WhenTheOldLoadCompletes_ShouldStayIdle(t *te
 		t.Error("the timer should stop with the load it timed")
 	}
 }
+
+func TestHandleContextChanged_GivenFilterOpen_ShouldFilterTheNewOutputs(t *testing.T) {
+	svc := &sdktest.MockService{OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) {
+		return map[string]sdk.OutputValue{"new_url": {Name: "new_url", Value: "x"}, "zone": {Name: "zone", Value: "y"}}, nil
+	}}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.status = sdk.StatusDone
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+
+	load := p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+	p.Update(load().(tea.BatchMsg)[0]())
+
+	if !p.CapturesKeys() || p.Filter() != "u" || p.OutputCount() != 1 || p.TotalCount() != 2 {
+		t.Errorf("CapturesKeys() = %t, Filter() = %q, outputs = %d of %d; want the filter kept over the new outputs", p.CapturesKeys(), p.Filter(), p.OutputCount(), p.TotalCount())
+	}
+}

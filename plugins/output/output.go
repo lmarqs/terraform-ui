@@ -98,11 +98,16 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
+	if p.filtering {
+		// The user is in the list already, so no entry will load the new one.
+		return p.Refresh()
+	}
 	p.reset()
 	return nil
 }
 
-// reset clears all plugin state to initial values.
+// reset clears all plugin state to initial values, except a filter the user is
+// typing in: closing it would hand the next key to the App.
 func (p *Plugin) reset() {
 	p.reads++
 	p.timer.Stop()
@@ -110,8 +115,9 @@ func (p *Plugin) reset() {
 	p.outputs = nil
 	p.filtered = nil
 	p.jsonBytes = nil
-	p.filter = ""
-	p.filtering = false
+	if !p.filtering {
+		p.filter = ""
+	}
 	p.errMsg = ""
 	p.selected = 0
 	p.resetWindow()
@@ -198,11 +204,12 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if msg.Err != nil {
 			p.status = sdk.StatusError
 			p.errMsg = msg.Err.Error()
+			p.filtering = false
 			p.Log.Debug("output.load.error", "error", msg.Err.Error())
 		} else {
 			p.status = sdk.StatusDone
 			p.outputs = sortedOutputs(msg.Outputs)
-			p.filtered = p.outputs
+			p.SetFilter(p.filter)
 			p.Log.Debug("output.load.complete", "outputs", len(p.outputs))
 		}
 		return p, nil
@@ -303,7 +310,7 @@ func (p *Plugin) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("Loading outputs...")
 
 	case sdk.StatusLoading:
-		return sdk.StyleFaintItalic.Render("Loading terraform outputs... " + p.timer.FormatElapsed())
+		return p.openFilterLine() + sdk.StyleFaintItalic.Render("Loading terraform outputs... "+p.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		return sdk.StyleError.Render("Error: " + p.errMsg)
@@ -316,11 +323,17 @@ func (p *Plugin) View(width, height int) string {
 	}
 }
 
+// openFilterLine renders the filter's input while it takes the keys, else "".
+func (p *Plugin) openFilterLine() string {
+	if !p.filtering {
+		return ""
+	}
+	return sdk.StyleKey.Render("/ ") + p.filter + "█\n\n"
+}
+
 func (p *Plugin) renderOutputs(width, height int) string {
-	filterLine := ""
-	if p.filtering {
-		filterLine = sdk.StyleKey.Render("/ ") + p.filter + "█\n\n"
-	} else if p.filter != "" {
+	filterLine := p.openFilterLine()
+	if !p.filtering && p.filter != "" {
 		filterLine = sdk.StyleKey.Render("ᗊ: ") + p.filter + "\n\n"
 	}
 
