@@ -197,6 +197,8 @@ tfui owns SIGINT and SIGTERM in the TUI and in every plugin verb run, headless o
 `workspace` commands leave them to their default action: the signal ends tfui, and the shell reports 130 or 143. In the
 runs tfui owns, the first signal stops terraform gracefully: tfui interrupts each running terraform process once, ends
 the run, and waits for terraform to exit, with no timeout, so terraform can release the state lock and write its state.
+The one exception is a Console evaluation, which tfui kills if it has not stopped 10 seconds after the interrupt; that
+can leave the state lock behind.
 tfui then runs plugin cleanup and exits 130 for SIGINT or 143 for SIGTERM, whatever the plugin would have returned. It
 writes nothing to stdout after a signal. A second signal, or any signal while tfui waits, ends tfui at once: it writes
 `terraform was stopped without finishing` to stderr, runs plugin cleanup, and exits with the code of that signal. A

@@ -7,7 +7,9 @@ import (
 	osexec "os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -161,6 +163,69 @@ while :; do sleep 0.05; done`)
 	awaitConsole(t, result)
 	if _, err := os.Stat(filepath.Join(dir, "trapped")); err != nil {
 		t.Errorf("terraform did not receive SIGINT: %v", err)
+	}
+}
+
+func TestExecServiceConsole_WhenTerraformIgnoresTheInterrupt_ShouldKillReapAndFreeTheDirectory(t *testing.T) {
+	svc, dir := newConsoleService(t, `[ -e pid ] && { echo again; exit 0; }
+trap '' INT
+echo $$ > pid.tmp && mv pid.tmp pid
+exec sleep 30`)
+	svc.consoleGrace = 50 * time.Millisecond
+	// A chdir switch hands Console a WithDir copy.
+	svc = svc.WithDir(dir).(*ExecService)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := startConsole(ctx, svc, "1")
+	awaitFile(t, filepath.Join(dir, "pid"))
+
+	cancel()
+
+	if r := awaitConsole(t, result); r.err == nil {
+		t.Error("Console() error = nil after the kill")
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if child, err := os.FindProcess(pid); err == nil && child.Signal(syscall.Signal(0)) == nil {
+		t.Errorf("terraform (pid %d) is still running or was not reaped", pid)
+	}
+	if svc.Runs().Running() {
+		t.Error("the killed evaluation is still tracked, so quitting would wait for it")
+	}
+	if r := awaitConsole(t, startConsole(context.Background(), svc, "1")); r.err != nil || r.out != "again\n" {
+		t.Errorf("next Console() = %q, %v; want the directory usable again", r.out, r.err)
+	}
+}
+
+func TestExecServiceConsole_WhenCancelledWhileQueued_ShouldReturnWithoutStartingTerraform(t *testing.T) {
+	svc, dir := newConsoleService(t, `: > started`)
+	svc.dirLock.Acquire(dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := startConsole(ctx, svc, "1")
+	select {
+	case <-result:
+		t.Fatal("Console returned while the directory was locked")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	cancel()
+
+	if r := awaitConsole(t, result); !errors.Is(r.err, context.Canceled) {
+		t.Errorf("Console() error = %v, want context.Canceled", r.err)
+	}
+	svc.dirLock.Release(dir)
+	if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
+		t.Error("the cancelled evaluation started terraform")
+	}
+	if r := awaitConsole(t, startConsole(context.Background(), svc, "1")); r.err != nil {
+		t.Errorf("next Console() error = %v, want the directory usable", r.err)
 	}
 }
 

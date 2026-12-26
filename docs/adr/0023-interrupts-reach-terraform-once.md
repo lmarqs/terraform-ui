@@ -39,6 +39,10 @@ The full analysis, with the measurements, requirements and every option weighed,
   terraform must register too.
 - terraform-exec's 60-second kill after an interrupt is turned off (`SetWaitDelay(0)`). If terraform never stops,
   tfui waits until the user forces the exit or a CI job timeout ends it.
+- Console is the exception: `terraform console` with piped stdin ignores the interrupt and stops only when its
+  evaluation ends, which may be never (`file()` on a FIFO). The exec service interrupts it, kills it after 10 seconds
+  and reaps it, so leaving Console or quitting never waits longer for it. Console writes no state, so the kill loses
+  only the release of the state lock, which can stay behind in a remote backend until `force-unlock` removes it.
 - tfui forwards the first signal only when terraform runs in its own process group, which terraform-exec arranges on
   Linux only. Elsewhere terraform shares tfui's process group and already receives the terminal's Ctrl+C; forwarding
   it as well would be terraform's second interrupt, which exits it immediately. A CI cancel on macOS that signals
@@ -78,8 +82,8 @@ Rejected. On macOS one Ctrl+C would reach terraform twice and force its immediat
 
 ### A timeout on the wait
 
-Rejected. Any fixed bound, such as terraform-exec's 60 seconds, SIGKILLs a slow but healthy stop; the second signal
-is the way out.
+Rejected, except for Console (see Consequences). Any fixed bound, such as terraform-exec's 60 seconds, SIGKILLs a slow
+but healthy stop; the second signal is the way out.
 
 ### Pass terraform's exit code through after a signal
 
