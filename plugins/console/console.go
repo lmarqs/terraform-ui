@@ -1,8 +1,8 @@
 package console
 
 import (
+	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -33,11 +33,10 @@ type Plugin struct {
 	input      string
 	historyIdx int // -1 means current input, 0+ means recalling from history
 	scrollY    int
-	dir        string
-	binaryPath string
 	errMsg     string
 	pastInputs []string // previous expressions for up/down recall
 	savedInput string   // saved current input when browsing history
+	cancelFn   context.CancelFunc
 }
 
 // New creates a new REPL plugin.
@@ -79,16 +78,9 @@ func (p *Plugin) Configure(cfg map[string]interface{}) error {
 	return nil
 }
 
-// Init wires the plugin to its shared dependencies. The boot-time WorkingDir
-// is read from deps.Context(); subsequent chdir changes arrive via
-// ContextChangedEvent.
+// Init wires the plugin to its shared dependencies.
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
-	if deps.Context != nil {
-		if ctx := deps.Context(); ctx != nil {
-			p.dir = ctx.WorkingDir
-		}
-	}
 	p.status = sdk.StatusIdle
 	p.reset()
 	return nil
@@ -99,7 +91,6 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
-	p.dir = ev.Next.WorkingDir
 	p.reset()
 	return nil
 }
@@ -117,11 +108,6 @@ func (p *Plugin) reset() {
 
 // Activate is called when the user navigates to this plugin.
 func (p *Plugin) Activate() tea.Cmd {
-	// Detect terraform binary if not already set
-	if p.binaryPath == "" {
-		p.binaryPath = detectBinary()
-	}
-
 	p.status = sdk.StatusDone
 	return nil
 }
@@ -228,16 +214,25 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	}
 }
 
+// Cancel aborts any in-flight terraform operation.
+func (p *Plugin) Cancel() {
+	if p.cancelFn != nil {
+		p.cancelFn()
+		p.cancelFn = nil
+	}
+}
+
+func (p *Plugin) Shutdown() { p.Cancel() }
+
 // evaluate runs the expression through terraform console.
 func (p *Plugin) evaluate(expr string) tea.Cmd {
-	dir := p.dir
-	binary := p.binaryPath
+	p.Cancel()
+	ctx, cancel := context.WithCancel(context.Background())
+	p.cancelFn = cancel
+	svc := p.Svc
 	return func() tea.Msg {
-		cmd := exec.Command(binary, "console")
-		cmd.Dir = dir
-		cmd.Stdin = strings.NewReader(expr + "\n")
-		out, err := cmd.Output()
-		return ReplResultMsg{Expr: expr, Output: string(out), Err: err}
+		out, err := svc.Console(ctx, expr)
+		return ReplResultMsg{Expr: expr, Output: out, Err: err}
 	}
 }
 
@@ -272,7 +267,9 @@ func (p *Plugin) renderREPL(width, height int) string {
 		prompt := sdk.StyleKey.Render("> ") + entry.Expr
 		histLines = append(histLines, prompt)
 		if entry.Error != "" {
-			histLines = append(histLines, sdk.StyleError.Render("Error: "+entry.Error))
+			for _, line := range strings.Split("Error: "+entry.Error, "\n") {
+				histLines = append(histLines, sdk.StyleError.Render(line))
+			}
 		} else if entry.Result != "" {
 			resultLines := strings.Split(entry.Result, "\n")
 			histLines = append(histLines, resultLines...)
@@ -305,14 +302,6 @@ func (p *Plugin) renderREPL(width, height int) string {
 	return b.String() + inputLine
 }
 
-// detectBinary finds the terraform/tofu binary on PATH.
-func detectBinary() string {
-	if _, err := exec.LookPath("tofu"); err == nil {
-		return "tofu"
-	}
-	return "terraform"
-}
-
 // Exported getters for testing.
 
 func (p *Plugin) Status() sdk.Status   { return p.status }
@@ -320,12 +309,7 @@ func (p *Plugin) Input() string        { return p.input }
 func (p *Plugin) History() []replEntry { return p.history }
 func (p *Plugin) HistoryIdx() int      { return p.historyIdx }
 func (p *Plugin) PastInputs() []string { return p.pastInputs }
-func (p *Plugin) Dir() string          { return p.dir }
-func (p *Plugin) BinaryPath() string   { return p.binaryPath }
 func (p *Plugin) ErrMsg() string       { return p.errMsg }
-
-// SetBinaryPath allows tests to override the binary path.
-func (p *Plugin) SetBinaryPath(path string) { p.binaryPath = path }
 
 // HistoryEntry returns the entry at the given index for testing.
 func (p *Plugin) HistoryEntry(i int) (expr, result, errStr string) {

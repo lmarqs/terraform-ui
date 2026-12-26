@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -263,6 +264,7 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 		{"Refresh", func() { svc.Refresh(ctx) }, "terraform refresh"},
 		{"Init", func() { svc.Init(ctx, sdk.InitOptions{}) }, "terraform init"},
 		{"ForceUnlock", func() { svc.ForceUnlock(ctx, "abc-123") }, "terraform force-unlock -force abc-123"},
+		{"Console", func() { svc.Console(ctx, "var.secret") }, "terraform console"},
 	}
 
 	for i, tt := range operations {
@@ -276,6 +278,20 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 				t.Errorf("got %q, want %q", cmds[i].String(), tt.expected)
 			}
 		})
+	}
+}
+
+func TestMacroService_WhenConsole_ShouldRecordCommandWithoutExpressionAndReturnNothing(t *testing.T) {
+	svc := NewMacroService("terraform", nil, "/work")
+
+	out, err := svc.Console(context.Background(), "var.secret")
+
+	if out != "" || err != nil {
+		t.Errorf("Console() = (%q, %v), want empty and nil", out, err)
+	}
+	want := []sdk.Command{{Binary: "terraform", Dir: "/work", Verb: "console"}}
+	if got := svc.Commands(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Commands() = %#v, want %#v", got, want)
 	}
 }
 
@@ -567,10 +583,11 @@ func TestMacroService_MutationsNeverExecute(t *testing.T) {
 	svc.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{})
 	svc.Init(ctx, sdk.InitOptions{})
 	svc.ForceUnlock(ctx, "lock-id")
+	svc.Console(ctx, "1+1")
 
 	cmds := svc.Commands()
-	if len(cmds) != 11 {
-		t.Fatalf("expected 11 recorded commands, got %d", len(cmds))
+	if len(cmds) != 12 {
+		t.Fatalf("expected 12 recorded commands, got %d", len(cmds))
 	}
 
 	// State should still be readable (mutations don't modify cache)

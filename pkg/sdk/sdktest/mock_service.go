@@ -35,6 +35,7 @@ type MockService struct {
 	OutputJSONFn      func(ctx context.Context) ([]byte, error)
 	VersionJSONFn     func(ctx context.Context) ([]byte, error)
 	WithDirFn         func(dir string) sdk.Service
+	ConsoleFn         func(ctx context.Context, expression string) (string, error)
 
 	PlanCalls            []sdk.PlanOptions
 	ApplyCalls           []sdk.ApplyOptions
@@ -61,6 +62,7 @@ type MockService struct {
 	OutputJSONCalls      int
 	VersionJSONCalls     int
 	WithDirCalls         []string
+	ConsoleCalls         []string
 }
 
 func (m *MockService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
@@ -213,6 +215,14 @@ func (m *MockService) ForceUnlock(ctx context.Context, lockID string) error {
 		return m.ForceUnlockFn(ctx, lockID)
 	}
 	return nil
+}
+
+func (m *MockService) Console(ctx context.Context, expression string) (string, error) {
+	m.ConsoleCalls = append(m.ConsoleCalls, expression)
+	if m.ConsoleFn != nil {
+		return m.ConsoleFn(ctx, expression)
+	}
+	return "", nil
 }
 
 func (m *MockService) Version(ctx context.Context) (*sdk.VersionInfo, error) {

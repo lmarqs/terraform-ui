@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -409,6 +411,41 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 
 	logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "duration", time.Since(start).String())
 	return nil
+}
+
+// Console evaluates one expression with terraform console.
+func (s *ExecService) Console(ctx context.Context, expression string) (string, error) {
+	ctx, done := s.runs.Track(ctx)
+	defer done()
+	s.dirLock.Acquire(s.workingDir)
+	defer s.dirLock.Release(s.workingDir)
+	// Neither the expression nor terraform's stderr, which quotes it, is logged:
+	// an expression can hold a secret.
+	logging.Logger().Debug("terraform.exec", "cmd", "console", "dir", s.workingDir)
+	start := time.Now()
+
+	// tfexec has no console command.
+	cmd := exec.CommandContext(ctx, s.binaryPath, "console", "-no-color")
+	cmd.Dir = s.workingDir
+	cmd.Stdin = strings.NewReader(expression + "\n")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	// Console takes the state lock, which a SIGKILL would leave behind.
+	// WaitDelay stays 0, as in newTerraform.
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	setOwnProcessGroup(cmd)
+
+	if err := cmd.Run(); err != nil {
+		logging.Logger().Debug("terraform.result", "cmd", "console", "error", err.Error(), "duration", time.Since(start).String())
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return "", fmt.Errorf("terraform console:\n%s", detail)
+		}
+		return "", fmt.Errorf("terraform console: %w", err)
+	}
+
+	logging.Logger().Debug("terraform.result", "cmd", "console", "duration", time.Since(start).String())
+	return stdout.String(), nil
 }
 
 // runRawJSON invokes the terraform binary directly to capture raw `-json` byte

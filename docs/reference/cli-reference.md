@@ -43,10 +43,10 @@ tfui -dry-run                  # Full TUI that records terraform commands instea
 | `-dry-run` | `false` | Record terraform commands instead of running them; print them to stdout on exit |
 
 `-dry-run` runs the same interactive TUI against the recording service that `-macro` uses, so no terraform command
-runs and no state changes. The Console plugin runs `terraform console` itself, so a dry run leaves it out of the
-menu. Editing a resource's source (`e`) still opens your configured editor. The TUI renders on stderr, so stderr
-must be a terminal (tfui exits 1 otherwise), and on exit stdout gets the recorded commands, one per line, or a JSON
-array with `-json`. A signal ends the run with no stdout, as it does for every command.
+runs and no state changes. A dry run leaves Console out of the menu. Editing a resource's source (`e`) still opens
+your configured editor. The TUI renders on stderr, so stderr must be a terminal (tfui exits 1 otherwise), and on exit
+stdout gets the recorded commands, one per line, or a JSON array with `-json`. A signal ends the run with no stdout, as
+it does for every command.
 
 Reads come only from `-plan` and `-state`: without them the plan, the state, the outputs and the diagnostics are
 empty, which does not mean there is nothing to change.
@@ -338,6 +338,9 @@ Constraint: only one flag can use `-` (stdin) per invocation.
 Macros are command generators, never executors. They record what terraform would run and output commands to stdout.
 
 Every recorded command carries `-chdir=<dir>`, as [`tfui` with `-dry-run`](#tfui-no-command) describes.
+
+A recorded command has no stdin, so Console records `terraform console` without the expression. Piped to `sh`, that
+command reads the commands after it as expressions, so remove it first.
 
 `-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly with the macro service (recording commands without execution).
 

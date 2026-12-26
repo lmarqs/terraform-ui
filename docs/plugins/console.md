@@ -16,7 +16,9 @@ audience: "Users who want to check an expression's value against their state wit
 
 ## Overview
 
-Evaluate terraform expressions inside the TUI. Each expression you enter runs in its own `terraform console` call against the current chdir, so each `Enter` pays terraform's startup time.
+Evaluate terraform expressions inside the TUI. Each expression you enter runs in its own `terraform console` call, with the configured terraform binary against the current chdir, so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error.
+
+Under `-macro`, Console records `terraform console` without the expression and shows no result.
 
 ## Screenshot
 

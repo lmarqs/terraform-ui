@@ -252,6 +252,13 @@ func (r *MacroService) ForceUnlock(_ context.Context, lockID string) error {
 	return nil
 }
 
+// Console records `terraform console` without the expression: a recorded
+// command has no stdin, and the expression can hold a secret.
+func (r *MacroService) Console(_ context.Context, _ string) (string, error) {
+	r.record("console", nil, nil)
+	return "", nil
+}
+
 func (r *MacroService) WithDir(dir string) sdk.Service {
 	return &MacroService{
 		binary: r.binary,
