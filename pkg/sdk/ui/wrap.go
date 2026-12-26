@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -217,6 +218,10 @@ func colonSGR(field string) (code int, parameter string) {
 		return code, field
 	case isSGRColor(code) && value == 5 && len(parts) == 3,
 		isSGRColor(code) && value == 2 && (len(parts) == 5 || len(parts) == 6): // 6 with a color space
+		values := parts[len(parts)-sgrColorValues[value]:]
+		if slices.Contains(values, "") {
+			return sgrUnknown, ""
+		}
 		return code, field
 	}
 	return sgrUnknown, ""
