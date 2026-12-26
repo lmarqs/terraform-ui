@@ -1090,3 +1090,77 @@ func TestSwitchView_GivenApplysConfirmation_WhenAnAnalysisViewOpensByCommand_Sho
 		})
 	}
 }
+
+// assessableService is listService with a plan complete enough to assess.
+func assessableService() *sdktest.MockService {
+	const resource = `{"address":"terraform_data.new","mode":"managed","type":"terraform_data","name":"new","provider_name":"terraform.io/builtin/terraform","change":{"actions":["create"],"before":null,"after":{"input":"a"},"after_unknown":{}}}`
+	svc := listService()
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return terraform.LoadPlan([]byte(effectsDoc([]string{resource})))
+	}
+	return svc
+}
+
+// hintBar returns the screen's last row.
+func (d *appDriver) hintBar() string {
+	rows := strings.Split(strings.TrimRight(d.screen(), "\n"), "\n")
+	return rows[len(rows)-1]
+}
+
+func TestSwitchView_GivenALoadedAnalysisView_ShouldHintEscOnlyWhenItReturnsToAView(t *testing.T) {
+	for key, id := range analysisViews {
+		other := 'R'
+		if key == other {
+			other = 'P'
+		}
+		for _, tc := range []struct {
+			name, from string
+			keys       []rune
+		}{
+			{"over State", "state", []rune{key}},
+			{"replacing another over State", "state", []rune{other, key}},
+			{"from Home", "", []rune{key}},
+		} {
+			t.Run(id+"/"+tc.name, func(t *testing.T) {
+				d := newRoutedApp(t, assessableService(), "")
+				if tc.from != "" {
+					d.visit(tc.from)
+				}
+				for _, k := range tc.keys {
+					d.drain(d.key(k))
+				}
+				d.expect(t, id)
+
+				bar := d.hintBar()
+				back, home := strings.Index(bar, "Esc back"), strings.Index(bar, "q home")
+				switch {
+				case home < 0:
+					t.Errorf("hint bar = %q, want q home", bar)
+				case tc.from == "" && back >= 0:
+					t.Errorf("hint bar = %q, want no Esc back without a view to return to", bar)
+				case tc.from != "" && (back < 0 || back > home):
+					t.Errorf("hint bar = %q, want Esc back before q home", bar)
+				}
+
+				d.drain(d.press(tea.KeyEsc))
+				d.expect(t, tc.from)
+			})
+		}
+	}
+}
+
+func TestSwitchView_GivenRiskDetailsOverState_ShouldHintEscOnce(t *testing.T) {
+	d := newRoutedApp(t, assessableService(), "")
+	d.visit("state")
+	d.drain(d.key('R'))
+	list := d.screen()
+
+	d.drain(d.press(tea.KeyEnter))
+
+	if d.screen() == list {
+		t.Fatalf("setup: Enter opened no details; screen =\n%s", list)
+	}
+	if bar := d.hintBar(); strings.Count(bar, "Esc") != 1 || !strings.Contains(bar, "Esc back") {
+		t.Errorf("hint bar = %q, want Esc back once", bar)
+	}
+}

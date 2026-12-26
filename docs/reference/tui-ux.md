@@ -621,6 +621,7 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
   | init | The log's keys | `Enter back`, `Esc back` |
 
   An open filter over a list that loads again keeps only its `Esc`
+- Once loaded, risk, phantom and blast radius hint `Esc back` before `q home` when they cover a view; opened from Home they hint only `q home`
 - Never show keys that don't work in the current state: no `Enter`, `Space`, `[` or `]` without a row or module to act on, no pin keys while a `state rm` or `state mv` runs, and no `q quit` in standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every hinted key in each state of plan, state and outputs, and checks that it does what its hint says
 
 ### Inline hint rules

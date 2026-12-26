@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -44,12 +45,22 @@ func (a App) pluginHints() []sdk.KeyHint {
 	case hints == nil:
 		return nil
 	case a.standalone == nil:
-		return labelQAsHome(hints)
+		return labelQAsHome(a.hintBackToCovered(hints))
 	case a.busyPlugin() != nil:
 		// Standalone, q quits, which the busy guard refuses.
 		return slices.DeleteFunc(slices.Clone(hints), func(h sdk.KeyHint) bool { return h == sdk.HintQuit })
 	}
 	return hints
+}
+
+// hintBackToCovered adds Esc before q on an analysis view that covers a view: the
+// plugin does not know whether there is one to return to.
+func (a App) hintBackToCovered(hints []sdk.KeyHint) []sdk.KeyHint {
+	quit := slices.Index(hints, sdk.HintQuit)
+	if quit < 0 || len(a.navStack) == 0 || a.navOf(a.activePlugin) != plugin.NavSwitch {
+		return hints
+	}
+	return slices.Insert(slices.Clone(hints), quit, sdk.HintBack)
 }
 
 // homeHints are the status bar's hints on the home screen.
