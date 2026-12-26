@@ -65,7 +65,7 @@ func assertNotSubmitted(t *testing.T, cmd tea.Cmd, answers []string) {
 }
 
 func TestInputPrompt_WhenAnsweredYes_ShouldSubmitAndClose(t *testing.T) {
-	for _, key := range []string{"y", "Y", "enter"} {
+	for _, key := range []string{"y", "Y"} {
 		t.Run(key, func(t *testing.T) {
 			p, answers := openPrompt(sdk.InputRequestBool, "")
 
@@ -76,6 +76,24 @@ func TestInputPrompt_WhenAnsweredYes_ShouldSubmitAndClose(t *testing.T) {
 				t.Error("prompt should be closed")
 			}
 		})
+	}
+}
+
+func TestInputPrompt_GivenYesNo_WhenEnterThenY_ShouldSubmitOnceOnY(t *testing.T) {
+	p, answers := openPrompt(sdk.InputRequestBool, "")
+
+	cmd := p.update(keyPress("enter"))
+
+	assertNotSubmitted(t, cmd, *answers)
+	if !p.isOpen() {
+		t.Fatal("prompt should stay open after enter")
+	}
+
+	cmd = p.update(keyPress("y"))
+
+	assertSubmitted(t, cmd, *answers, "y")
+	if p.isOpen() {
+		t.Error("prompt should be closed")
 	}
 }
 

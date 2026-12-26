@@ -44,7 +44,7 @@ Press `a` in Plan after reviewing changes; if resources are pinned, apply target
 | Key | Action | When |
 |-----|--------|------|
 | `Enter` | Ask for confirmation again after `n` | Idle, with a reviewed plan |
-| `y` / `Y` / `Enter` | Confirm and execute | Confirming |
+| `y` / `Y` | Confirm and execute | Confirming |
 | `n` / `N` / `Esc` | Cancel and return to Plan | Confirming |
 | `l` | Show the terraform log | Done, Error |
 | `ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |

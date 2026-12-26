@@ -32,7 +32,7 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 	switch p.mode {
 	case sdk.InputRequestBool:
 		switch msg.String() {
-		case "y", "Y", "enter":
+		case "y", "Y":
 			return p.submit("y")
 		case "n", "N", "esc":
 			p.close()

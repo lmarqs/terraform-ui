@@ -8,7 +8,7 @@ import (
 )
 
 // ConfirmFrame displays a y/n confirmation prompt and consumes all input
-// except the confirm keys (y/Y/enter) and cancel keys (n/N/esc). This prevents
+// except the confirm keys (y/Y) and cancel keys (n/N/esc). This prevents
 // accidental actions while confirming.
 type ConfirmFrame struct {
 	Prompt string
@@ -34,7 +34,7 @@ func (f *ConfirmFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	}
 
 	switch keyMsg.String() {
-	case "y", "Y", "enter":
+	case "y", "Y":
 		if f.onYes != nil {
 			return nil, f.onYes()
 		}

@@ -31,7 +31,7 @@ Import has no key on Home. Press `n` in State to import with the address under t
 | Key | Action | When |
 |-----|--------|------|
 | `Enter` | Submit the address, then the ID; an empty answer cancels | Prompt |
-| `y` / `Y` / `Enter` | Confirm import | Confirming |
+| `y` / `Y` | Confirm import | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui import`, which has no Plan) | Done |
 | `ctrl+r` | Retry | Error |

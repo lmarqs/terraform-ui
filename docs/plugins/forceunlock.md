@@ -30,7 +30,7 @@ Press `u` on a lock error in State or Plan, or type `:forceunlock` in command mo
 
 | Key | Action | When |
 |-----|--------|------|
-| `y` / `Y` / `Enter` | Confirm unlock | Confirming |
+| `y` / `Y` | Confirm unlock | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `ctrl+r` | Retry | Error |
 | `q` / `Esc` | Back to previous plugin | Always |
