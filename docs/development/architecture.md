@@ -442,10 +442,12 @@ User presses 'space' on resources → deps.Pin(...) → Context replaced with th
   → the next plan runs with -target for each pin
   → except the unpin a completed plan causes (ContextPinsPruned): Plan stays current and keeps its assessment
 
-User presses 'a' (or 'A' to auto-approve) → Plan emits ApplyRequestMsg{PlanFile, Request, AutoApprove}
+User presses 'a' (or 'A' to auto-approve) → Plan emits ApplyRequestMsg{PlanFile, Request, AutoApprove, Plan, Risk, Targeted, …}:
+    the plan file with the plan's summary, risk line and targeted mark for the confirmation
   → App drops it if the plan went stale since (a pin change other than the plan's own unpin, an invalidation, or a newer plan completion)
+  → App refuses it with a command error while any plugin is busy
   → App pushes plan onto navStack and activates Apply with the plan file
-  → Apply shows the confirmation (skipped on AutoApprove)
+  → Apply shows the confirmation (skipped on AutoApprove); leaving it drops the request
 
 User confirms → terraform apply <planfile>
   → Shows elapsed time → success/error

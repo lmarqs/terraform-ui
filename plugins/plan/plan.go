@@ -1212,7 +1212,7 @@ func plainActionSymbol(action sdk.Action) string {
 // ADR-0019). requestAutoApply replans the same way but drops the apply, so the
 // user reviews the new plan first. Either request on a fresh plan only shows the
 // changes the list hides, if any: apply runs all of them, and its confirmation
-// does not list them.
+// lists only those it destroys or replaces, at most 10.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
