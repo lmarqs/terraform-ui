@@ -79,7 +79,7 @@ func (e *Plugin) deletePinned() tea.Cmd {
 		err := fmt.Errorf("nothing removed: %s matches no listed resource", strings.Join(skipped, ", "))
 		return func() tea.Msg { return StateListMsg{Err: err} }
 	}
-	if refusal := sdk.RefuseUnlisted("removed", addresses[len(marked):]); refusal != nil {
+	if refusal := sdk.RefuseUnlisted("removed", addresses[len(marked):], len(addresses)); refusal != nil {
 		return refusal
 	}
 	if cmd, hidden := e.showHiddenTargets(addresses, marked); hidden {
@@ -99,8 +99,10 @@ func (e *Plugin) listedAddresses() []string {
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list.
 func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
-	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):]); refusal != nil {
-		return refusal
+	if e.HasPins() {
+		if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
+			return refusal
+		}
 	}
 	if cmd, hidden := e.showHiddenTargets(targets, marked); hidden {
 		return cmd

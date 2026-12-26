@@ -276,3 +276,51 @@ func TestBatchConfirmation_GivenAsManyUnlistedPinsAsItNames_ShouldNameThemAll(t 
 		})
 	}
 }
+
+// A cut name can stand for two pins, and no row tells them apart.
+func TestBatchConfirmation_GivenAnUnlistedPinItWouldCut_ShouldRefuseTheBatch(t *testing.T) {
+	gone := func(key string, cells int) string {
+		pad := strings.Repeat("k", (cells-len(`terraform_data.gone[""]`)-len(key))/2)
+		return fmt.Sprintf(`terraform_data.gone["%s%s%s"]`, pad, key, pad)
+	}
+	const listed = "terraform_data.web[0]"
+	for _, batch := range []struct {
+		name    string
+		pins    []string
+		refusal string
+	}{
+		{"two that look the same once cut", []string{gone("one", 180), gone("two", 180)}, "2 pins match nothing in the list"},
+		{"one beside a listed pin", []string{listed, gone("one", 180)}, "1 pin matches nothing in the list"},
+		{"a single one over its longer limit", []string{gone("one", 700)}, "1 pin matches nothing in the list"},
+		{"a single one within its longer limit", []string{gone("one", 180)}, ""},
+	} {
+		for _, tc := range batchCases()[:3] {
+			t.Run(batch.name+"/"+tc.name, func(t *testing.T) {
+				s := tc.open(t, []string{listed}, batch.pins...)
+				s.press("!" + tc.key)
+				screen := s.screen()
+				if asked := strings.Contains(screen, "(y/n)"); asked != (batch.refusal == "") || !strings.Contains(screen, batch.refusal) {
+					t.Errorf("asked = %v, want the refusal %q:\n%s", asked, batch.refusal, screen)
+				}
+				s.press("y")
+				if want := batch.pins; batch.refusal == "" && !slices.Equal(s.passed, want) || batch.refusal != "" && len(s.passed) != 0 {
+					t.Errorf("passed to terraform = %q", s.passed)
+				}
+			})
+		}
+	}
+}
+
+// Without pins the palette acts on the cursor's row, which the list shows.
+func TestStatePalette_GivenNoPinsAndALongRow_ShouldAsk(t *testing.T) {
+	long := fmt.Sprintf(`terraform_data.web["%s"]`, strings.Repeat("k", 700))
+	for _, tc := range batchCases()[:3] {
+		t.Run(tc.name, func(t *testing.T) {
+			s := tc.open(t, []string{long})
+			s.press("!" + tc.key + "y")
+			if !slices.Equal(s.passed, []string{long}) {
+				t.Errorf("passed to terraform = %q, want the row under the cursor", s.passed)
+			}
+		})
+	}
+}

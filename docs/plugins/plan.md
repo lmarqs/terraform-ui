@@ -67,7 +67,7 @@ A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]`
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 
-A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. When their confirmation cannot name every resource and a filter or a collapsed module hides one, the first `t` or `T` drops the filter, expands the tree and asks nothing; repeat it to get the confirmation. With more than five pins that match no change in the list, `t` and `T` change nothing and say so, with the first names. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
+A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. When their confirmation cannot name every resource and a filter or a collapsed module hides one, the first `t` or `T` drops the filter, expands the tree and asks nothing; repeat it to get the confirmation. With more than five pins that match no change in the list, or one too long to show in full, `t` and `T` change nothing and say so, with the first names. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
 
 ### Filter by action
 

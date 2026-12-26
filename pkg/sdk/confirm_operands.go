@@ -73,16 +73,28 @@ func firstNames(addresses []string) []string {
 	return lines
 }
 
-// RefuseUnlisted answers a batch with more unlisted pins than a confirmation can
-// name: the user could not see the others anywhere. It is nil for a batch that can
-// go on. changed is what the batch would have done, e.g. "untainted".
-func RefuseUnlisted(changed string, unlisted []string) tea.Cmd {
+// RefuseUnlisted answers a batch with an unlisted pin that its confirmation would
+// leave out or cut: the user could see that pin nowhere in full. It is nil for a
+// batch that can go on. changed is what the batch would have done, e.g.
+// "untainted", and operands counts the whole batch, listed ones included.
+func RefuseUnlisted(changed string, unlisted []string, operands int) tea.Cmd {
+	limit := maxListedWidth
+	if operands == 1 {
+		limit = maxSubjectWidth
+	}
 	rest := len(unlisted) - maxConfirmedNames
-	if rest <= 0 {
+	if rest <= 0 && !slices.ContainsFunc(unlisted, func(a string) bool { return ansi.StringWidth(a) > limit }) {
 		return nil
 	}
-	reason := fmt.Sprintf("Nothing %s: %d pins match nothing in the list, more than the %d a confirmation can name\n%s\n  and %d more",
-		changed, len(unlisted), maxConfirmedNames, strings.Join(firstNames(unlisted), "\n"), rest)
+	pins := fmt.Sprintf("%d pins match", len(unlisted))
+	if len(unlisted) == 1 {
+		pins = "1 pin matches"
+	}
+	reason := fmt.Sprintf("Nothing %s: %s nothing in the list, and a confirmation cannot name every one in full\n%s",
+		changed, pins, strings.Join(firstNames(unlisted), "\n"))
+	if rest > 0 {
+		reason += fmt.Sprintf("\n  and %d more", rest)
+	}
 	return func() tea.Msg { return ActionRefusedMsg{Reason: reason} }
 }
 

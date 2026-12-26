@@ -40,7 +40,7 @@ func changedAddresses(changes []sdk.PlanChange) []string {
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list.
 func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
-	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):]); refusal != nil {
+	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
 		return refusal
 	}
 	if e.showHiddenTargets(targets, marked) {

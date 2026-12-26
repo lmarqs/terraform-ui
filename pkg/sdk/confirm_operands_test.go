@@ -62,11 +62,26 @@ func TestConfirmNamesAll(t *testing.T) {
 }
 
 func TestRefuseUnlisted(t *testing.T) {
-	if sdk.RefuseUnlisted("tainted", addresses(5)) != nil {
-		t.Error("refused a batch whose unlisted pins a confirmation can name")
+	wide := func(cells int) []string { return []string{strings.Repeat("w", cells)} }
+	for _, tc := range []struct {
+		name     string
+		unlisted []string
+		operands int
+		refused  bool
+	}{
+		{"none", nil, 9, false},
+		{"as many as it names", addresses(5), 9, false},
+		{"whole beside another operand", wide(110), 2, false},
+		{"cut beside another operand", wide(111), 2, true},
+		{"whole on its own", wide(600), 1, false},
+		{"cut on its own", wide(601), 1, true},
+	} {
+		if refused := sdk.RefuseUnlisted("tainted", tc.unlisted, tc.operands) != nil; refused != tc.refused {
+			t.Errorf("%s: refused = %v, want %v", tc.name, refused, tc.refused)
+		}
 	}
-	got := sdk.RefuseUnlisted("tainted", addresses(7))().(sdk.ActionRefusedMsg).Reason
-	want := "Nothing tainted: 7 pins match nothing in the list, more than the 5 a confirmation can name\n" +
+	got := sdk.RefuseUnlisted("tainted", addresses(7), 7)().(sdk.ActionRefusedMsg).Reason
+	want := "Nothing tainted: 7 pins match nothing in the list, and a confirmation cannot name every one in full\n" +
 		"  aws_x.w[0]\n  aws_x.w[1]\n  aws_x.w[2]\n  aws_x.w[3]\n  aws_x.w[4]\n  and 2 more"
 	if got != want {
 		t.Errorf("reason = %q, want %q", got, want)
