@@ -53,7 +53,7 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `t` | Taint -- navigates to taint plugin | List |
 | `T` | Untaint -- navigates to untaint plugin | List |
 | `e` | Edit in $EDITOR | List & detail |
-| `!` | Batch action palette (apply, auto-apply, taint, untaint). Its title says what an apply covers | List (when pins > 0) |
+| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers) | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
 | `ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |

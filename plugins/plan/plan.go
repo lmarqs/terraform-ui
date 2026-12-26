@@ -1162,6 +1162,12 @@ func (e *Plugin) requestAutoApply() tea.Cmd {
 	return e.applyOrReplan(true)
 }
 
+// offersApply reports whether the user can ask to apply: the latest run finished
+// and its plan has changes.
+func (e *Plugin) offersApply() bool {
+	return e.status == sdk.StatusDone && e.summary != nil && len(e.summary.Changes) > 0
+}
+
 // canApplySavedPlan reports whether an apply request runs the saved plan file
 // instead of planning again.
 func (e *Plugin) canApplySavedPlan() bool {
@@ -1170,10 +1176,6 @@ func (e *Plugin) canApplySavedPlan() bool {
 
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
 	if e.canApplySavedPlan() {
-		// The palette also opens on a clean plan and before a result is in.
-		if _, total := e.Count(); e.status != sdk.StatusDone || total == 0 {
-			return nil
-		}
 		if e.listHidesChanges() {
 			e.Log.Debug("plan.apply.show_hidden")
 			e.showEveryChange()

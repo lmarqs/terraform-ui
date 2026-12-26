@@ -26,10 +26,7 @@ func (e *Plugin) applyScope() string {
 		return "apply plans again first"
 	}
 	_, total := e.Count()
-	switch total {
-	case 0:
-		return "nothing to apply"
-	case 1:
+	if total == 1 {
 		return "apply runs the whole plan: 1 change"
 	}
 	return fmt.Sprintf("apply runs the whole plan: %d changes", total)
@@ -49,39 +46,32 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 		}
 	}
 
-	title += "\n" + e.applyScope()
 	targets := e.actionTargets()
 
-	actions := []frames.Action{
-		{
-			Key:   "a",
-			Label: "apply",
-			Handler: func() tea.Cmd {
-				return e.requestApply()
-			},
-		},
-		{
-			Key:   "A",
-			Label: "auto-apply",
-			Handler: func() tea.Cmd {
-				return e.requestAutoApply()
-			},
-		},
-		{
+	var actions []frames.Action
+	if e.offersApply() {
+		title += "\n" + e.applyScope()
+		actions = append(actions,
+			frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},
+			frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply},
+		)
+	}
+	actions = append(actions,
+		frames.Action{
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
 				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets} }
 			},
 		},
-		{
+		frames.Action{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
 				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets} }
 			},
 		},
-	}
+	)
 
 	return frames.NewActionFrame(title, actions)
 }
