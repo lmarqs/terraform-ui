@@ -1,3 +1,30 @@
+# [1.40.0](https://github.com/lmarqs/terraform-ui/compare/v1.39.0...v1.40.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** exit 130 when esc leaves a standalone view that still loads ([70acb9c](https://github.com/lmarqs/terraform-ui/commit/70acb9c913723377c450318b87c9b1dd569d8a86))
+* **init:** start terraform in the key that accepts it ([a8cf7eb](https://github.com/lmarqs/terraform-ui/commit/a8cf7eb0c86f4d953564c0ea67128657b12f4ac5)), closes [#215](https://github.com/lmarqs/terraform-ui/issues/215)
+* **init:** stay busy when q closes the log of a running init ([55f32cd](https://github.com/lmarqs/terraform-ui/commit/55f32cd8d4c0c13547f32f33292a933acf4716cc))
+* keep filter text and move destinations out of the debug log ([306f47a](https://github.com/lmarqs/terraform-ui/commit/306f47af5c64755ce9830b15295beb3e2e3213dc))
+* **sdk:** accept only the runner's own action result ([c31d32d](https://github.com/lmarqs/terraform-ui/commit/c31d32d5cc3f8e48a1df4aac01a98484c3de52ad))
+* **ui:** drop a late batch refusal after the user moved on ([12a462f](https://github.com/lmarqs/terraform-ui/commit/12a462f30e5a23036bff619d705c3138ef49cd31))
+* **ui:** drop a request whose view the user has left ([b86daf8](https://github.com/lmarqs/terraform-ui/commit/b86daf8aef35df4023bc8cb025d50ae492d4f980)), closes [#215](https://github.com/lmarqs/terraform-ui/issues/215)
+* **ui:** drop what a covered view leaves behind ([017a01f](https://github.com/lmarqs/terraform-ui/commit/017a01f1d5c8e44b41485a8fb00b7de199bfb4a9)), closes [#215](https://github.com/lmarqs/terraform-ui/issues/215)
+* **ui:** keep a covered view when a command opens it again ([26587bf](https://github.com/lmarqs/terraform-ui/commit/26587bfd9b452fb34fbc2013f368afa2fb8a816b))
+* **ui:** keep a key on the details it was pressed in ([476e66d](https://github.com/lmarqs/terraform-ui/commit/476e66d6cf74e97f0145387809ad71620ef30c72))
+* **ui:** keep late requests out of a new Context, prompt or view ([180dcbe](https://github.com/lmarqs/terraform-ui/commit/180dcbefe43354393a8b23da12ad7cec201816de))
+* **ui:** let an analysis view cover the workspace picker while it lists ([cce8188](https://github.com/lmarqs/terraform-ui/commit/cce818823e4e39b580384c0ec60ef47bb0d7662a))
+* **ui:** return to an analysis view that is already open below ([93bc7f4](https://github.com/lmarqs/terraform-ui/commit/93bc7f4abb5ecaa2329daa94c45669a3ccafb5de))
+* **workspace:** draw the delete question and drop cancelled lists ([f58daf1](https://github.com/lmarqs/terraform-ui/commit/f58daf1a408592b0a611b7590b426d0337f684b5))
+* **workspace:** hold other work until the Context follows terraform ([515547f](https://github.com/lmarqs/terraform-ui/commit/515547f63eab2fef1f296beb9edd6c31f2054abf)), closes [#215](https://github.com/lmarqs/terraform-ui/issues/215)
+* **workspace:** let only the latest operation report its end ([e3ed532](https://github.com/lmarqs/terraform-ui/commit/e3ed532e8d6675cae37b27043fe41e2b9a9a2665))
+
+
+### Features
+
+* **ui:** open Risk, Phantom and Blast Radius from any view ([11ec12d](https://github.com/lmarqs/terraform-ui/commit/11ec12d747e585832dcbb4afba98b730d4375f99)), closes [#215](https://github.com/lmarqs/terraform-ui/issues/215)
+
 # [1.39.0](https://github.com/lmarqs/terraform-ui/compare/v1.38.1...v1.39.0) (2026-12-26)
 
 
