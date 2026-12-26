@@ -15,17 +15,22 @@ import (
 type OutputResultMsg struct {
 	Outputs map[string]sdk.OutputValue
 	Err     error
+	// read numbers the load that produced the message.
+	read uint64
 }
 
 // outputJSONMsg carries raw bytes from terraform output -json.
 type outputJSONMsg struct {
 	Data []byte
 	Err  error
+	read uint64
 }
 
 // Plugin implements the terraform outputs viewer.
 type Plugin struct {
 	sdk.PluginBase
+	// reads counts loads and resets; a result from before the last one is dropped.
+	reads     uint64
 	stack     *sdk.Stack
 	fuzzy     *ui.FuzzyFilter[sdk.OutputValue]
 	panel     *ui.ContentPanel
@@ -99,6 +104,8 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 
 // reset clears all plugin state to initial values.
 func (p *Plugin) reset() {
+	p.reads++
+	p.timer.Stop()
 	p.status = sdk.StatusIdle
 	p.outputs = nil
 	p.filtered = nil
@@ -147,15 +154,17 @@ func (p *Plugin) loadOutputs() tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn = cancel
 	svc := p.Svc
+	p.reads++
+	read := p.reads
 	if p.input.JSON {
 		return func() tea.Msg {
 			data, err := svc.OutputJSON(ctx)
-			return outputJSONMsg{Data: data, Err: err}
+			return outputJSONMsg{Data: data, Err: err, read: read}
 		}
 	}
 	return func() tea.Msg {
 		outputs, err := svc.Output(ctx)
-		return OutputResultMsg{Outputs: outputs, Err: err}
+		return OutputResultMsg{Outputs: outputs, Err: err, read: read}
 	}
 }
 
@@ -166,6 +175,9 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, p.timer.Tick()
 
 	case outputJSONMsg:
+		if msg.read != 0 && msg.read != p.reads {
+			return p, nil
+		}
 		p.timer.Stop()
 		if msg.Err != nil {
 			p.status = sdk.StatusError
@@ -179,6 +191,9 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, nil
 
 	case OutputResultMsg:
+		if msg.read != 0 && msg.read != p.reads {
+			return p, nil
+		}
 		p.timer.Stop()
 		if msg.Err != nil {
 			p.status = sdk.StatusError

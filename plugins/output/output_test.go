@@ -1531,3 +1531,49 @@ func TestListFrame_GivenFilterOpen_WhenTextArrives_ShouldKeepWhatTypingKeeps(t *
 		})
 	}
 }
+
+func TestUpdate_GivenSupersededLoad_WhenItCompletes_ShouldKeepTheNewList(t *testing.T) {
+	for _, json := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%t", json), func(t *testing.T) {
+			svc := &sdktest.MockService{
+				OutputFn: func(ctx context.Context) (map[string]sdk.OutputValue, error) {
+					return sampleOutputs(), ctx.Err()
+				},
+				OutputJSONFn: func(ctx context.Context) ([]byte, error) { return []byte("{}"), ctx.Err() },
+			}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.input.JSON = json
+			superseded := p.loadOutputs()
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new", Service: svc}})
+			p.Update(p.loadOutputs()())
+			p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+			p.Update(superseded())
+
+			if p.Status() != sdk.StatusDone || !p.Filtering() {
+				t.Errorf("status = %v, Filtering() = %t; want the new list with its filter open", p.Status(), p.Filtering())
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenContextChanged_WhenTheOldLoadCompletes_ShouldStayIdle(t *testing.T) {
+	svc := &sdktest.MockService{
+		OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) { return sampleOutputs(), nil },
+	}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	old := p.loadOutputs()
+	p.timer.Start()
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new", Service: svc}})
+
+	p.Update(old())
+
+	if p.Status() != sdk.StatusIdle || p.TotalCount() != 0 {
+		t.Errorf("status = %v with %d outputs; want idle, so the next entry loads the new context", p.Status(), p.TotalCount())
+	}
+	if p.timer.Running() {
+		t.Error("the timer should stop with the load it timed")
+	}
+}
