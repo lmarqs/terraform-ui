@@ -400,7 +400,8 @@ change, new plan completion, explicit existing refresh, and Risk activation, rer
 selected modules. Compare snapshots before reusing a cached assessment. Risk activation after Plan with unchanged
 evidence/source reuses a usable assessment and performs no second Terraform plan; an unusable one (partial or
 unavailable) is evaluated again on the next request. Pin-only Context changes invalidate
-publication according to existing Context events; acquisition retains existing target/cache rules.
+publication according to existing Context events, except the unpin a completed plan causes; acquisition
+retains existing target/cache rules.
 
 | Event | Required result |
 | --- | --- |

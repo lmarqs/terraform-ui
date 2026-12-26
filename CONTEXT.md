@@ -138,7 +138,7 @@ Context ──→ Plan ──→ Apply
 ```
 
 - **Context** is owned by the app. Plugins are downstream consumers — they read from it, never write to it.
-- **Plugins derive state** from Context (pins, plan file, filtered views). When Context changes, all derived state is invalidated — full reset.
+- **Plugins derive state** from Context (pins, plan file, filtered views). When Context changes, all derived state is invalidated — full reset. The unpin a completed plan causes is the exception for Plan: that plan and its risk assessment stay current.
 - **Plan produces a plan file** as its output artifact. If pins exist, Plan runs a targeted plan (`terraform plan -target=X`). The plan file is only handed to Apply when it matches the user's current intent.
 - **Apply consumes the plan file**. It confirms and executes — never re-plans, never reads targets, never accesses shared options. Apply's sole input is the artifact Plan produced.
 - **Invalidation flows upstream**: a state-mutating operation (state rm, taint) signals "plan is stale" — it never modifies the parent's state directly.

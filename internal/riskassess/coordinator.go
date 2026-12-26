@@ -129,7 +129,7 @@ func (c *Coordinator) CancelPlans() {
 }
 
 // Advance cancels every request issued so far and makes their results stale,
-// for a Context change or a plan invalidation.
+// for a plan invalidation or a Context change other than a plan's own unpin.
 func (c *Coordinator) Advance() {
 	for requester := range c.requests {
 		c.Cancel(requester)

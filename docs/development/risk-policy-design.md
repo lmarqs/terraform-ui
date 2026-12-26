@@ -109,7 +109,7 @@ planning, evaluation and staleness. A plugin never imports OPA or reads a policy
 | Snapshot and compile | `internal/riskpolicy/source.go`, `evaluator.go`, `capabilities.go` | Reads the complete source once into an immutable snapshot with a digest, and compiles it against the allowlisted builtins. | R3, R7 |
 | Evaluator and validator | `internal/riskpolicy/evaluator.go`, `result.go` | Evaluates each eligible mutation alone and validates the result shape and reason paths. | R1, R2 |
 | Assessment coordinator | `internal/riskassess/coordinator.go` | Runs each request: load, compile, plan if needed, evaluate, cache, re-check the source. | R4, R5, R7 |
-| App routing | `internal/ui/app.go` | Starts requests, drops results from an earlier generation, and cancels on Context change or plan invalidation. | R7 |
+| App routing | `internal/ui/app.go` | Starts requests, drops results from an earlier generation, and cancels on plan invalidation or any Context change except the unpin a completed plan causes. | R7 |
 | SDK types | `pkg/sdk/policy_assessment.go`, `events.go` | `PolicyAssessment`, `AssessmentID`, `RiskAssessedEvent`; rows keyed by address and deposed key. | R2, R7 |
 | Consumers | `plugins/plan`, `risk`, `blastradius`, `phantom`; `cmd/tfui/risk_command.go` | Request an assessment and keep only the result carrying their pending ID; Risk also owns threshold comparison and the report. | R4, R8 |
 
@@ -153,8 +153,8 @@ A request runs in this order:
 5. Each eligible mutation is evaluated alone and its result validated.
 6. The coordinator resolves the source again; if it changed, the result becomes `source_changed`. Only a usable
    assessment is cached, so a retry after a failure evaluates again.
-7. The App dispatches the event only if no Context change or plan invalidation happened since the request
-   started, and each plugin keeps it only if it carries its pending ID.
+7. The App dispatches the event only if no plan invalidation or Context change, other than the unpin a completed plan
+   causes, happened since the request started, and each plugin keeps it only if it carries its pending ID.
 
 ```mermaid
 sequenceDiagram
@@ -187,7 +187,7 @@ sequenceDiagram
   alt Generation still current
     A-->>P: RiskAssessedEvent
     Note over P: Kept only if Request equals pending ID
-  else Context changed or plan invalidated
+  else Context changed (except by a completed plan's unpin) or plan invalidated
     Note over A: Result dropped
   end
 ```

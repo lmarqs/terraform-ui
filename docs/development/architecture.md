@@ -207,10 +207,10 @@ the request captures the active Context.
 nonzero and never reused, so a plugin records the ID of its pending request and keeps only the event carrying it.
 
 The App routes: it starts requests and drops a result whose request preceded a Context change or a plan invalidation,
-which also cancel every pending request. Each plugin holds at most one pending request: a new request cancels its
-previous one, and cancelling a plugin cancels its own request, both the plan the host runs for a nil summary and the
-policy evaluation, and no other plugin's. The App still dispatches a cancelled request's result; the requester ignores
-it by `AssessmentID`.
+which also cancel every pending request. The unpin a completed plan causes does neither. Each plugin holds at most
+one pending request: a new request cancels its previous one, and cancelling a plugin cancels its own request, both the
+plan the host runs for a nil summary and the policy evaluation, and no other plugin's. The App still dispatches a
+cancelled request's result; the requester ignores it by `AssessmentID`.
 
 A plugin that needs a plan and no risk, as Phantom does on a cold open, calls `PluginDeps.RequestPlan` instead. The
 same coordinator runs it with the same rules: one pending request per plugin, cancelled and made stale the same way,
