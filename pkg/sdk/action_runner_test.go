@@ -636,3 +636,19 @@ func TestActionRunner_ExitCode_ShouldReflectFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestActionRunner_GivenARunInProgress_WhenAnotherRunnerEnds_ShouldStayBusy(t *testing.T) {
+	spec := ActionSpec{Run: func(context.Context) ([]string, error) { return nil, nil }}
+	var other, runner ActionRunner
+	other.InitRunner(nil)
+	other.Arm(spec)
+	runner.InitRunner(nil)
+	runner.Arm(spec)
+	runner.Start()
+
+	handled, cmd := runner.Update(runResult(t, other.Start()))
+
+	if !handled || cmd != nil || !runner.Busy() {
+		t.Errorf("handled = %t, command = %t, Busy() = %t; want the result ignored", handled, cmd != nil, runner.Busy())
+	}
+}

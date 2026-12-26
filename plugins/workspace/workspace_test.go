@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1570,6 +1571,7 @@ func TestUpdate_GivenANewerChange_WhenAnEarlierOneEnds_ShouldIgnoreItsResult(t *
 	for name, fails := range map[string]error{"succeeds": nil, "fails": errors.New("context canceled")} {
 		t.Run(name, func(t *testing.T) {
 			svc := &sdktest.MockService{
+				WorkspaceListFn:   func(context.Context) ([]string, error) { return []string{"default"}, fails },
 				WorkspaceSelectFn: func(context.Context, string) error { return fails },
 				WorkspaceDeleteFn: func(context.Context, string, sdk.WorkspaceDeleteOptions) error { return fails },
 				WorkspaceNewFn:    func(context.Context, string, sdk.WorkspaceNewOptions) error { return fails },
@@ -1577,6 +1579,7 @@ func TestUpdate_GivenANewerChange_WhenAnEarlierOneEnds_ShouldIgnoreItsResult(t *
 			p := New(svc).(*Plugin)
 			p.Init(sdktest.NewDeps(svc).Deps)
 			for _, earlier := range []tea.Cmd{
+				p.loadWorkspaces(),
 				p.selectWorkspace("staging", false),
 				p.createWorkspace("staging"),
 				p.deleteWorkspace("staging")().(tea.BatchMsg)[0],
@@ -1593,5 +1596,21 @@ func TestUpdate_GivenANewerChange_WhenAnEarlierOneEnds_ShouldIgnoreItsResult(t *
 				}
 			}
 		})
+	}
+}
+
+func TestHints_GivenTheListShownBeforeAChangeEnds_ShouldOfferNoAction(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Update(WorkspaceListMsg{Workspaces: []string{"default", "staging"}, Current: "default"})
+	p.MoveDown()
+	p.changing = true
+
+	if hints := p.stack.Hints(); !slices.Equal(hints, sdk.HintSetQuit.Hints()) {
+		t.Errorf("Hints() = %v, want only quit", hints)
+	}
+	if actions := p.workspaceActions(); len(actions) != 0 {
+		t.Errorf("workspaceActions() = %v, want none", actions)
 	}
 }
