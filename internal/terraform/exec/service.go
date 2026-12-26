@@ -79,7 +79,12 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, err := tf.Show(ctx)
+	var state *tfjson.State
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		var err error
+		state, err = tf.Show(ctx)
+		return err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("reading terraform state: %w", err)
 	}
@@ -91,17 +96,8 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 	return state, nil
 }
 
-func (s *ExecService) newTerraform() (*tfexec.Terraform, error) {
-	tf, err := tfexec.NewTerraform(s.workingDir, s.binaryPath)
-	if err != nil {
-		return nil, fmt.Errorf("creating terraform instance: %w", err)
-	}
-	// With the default 60s WaitDelay terraform-exec SIGKILLs terraform after an
-	// interrupt; tfui waits for terraform to stop on its own instead.
-	if err := tf.SetWaitDelay(0); err != nil {
-		return nil, fmt.Errorf("creating terraform instance: %w", err)
-	}
-	return tf, nil
+func (s *ExecService) newTerraform() (*terraformCLI, error) {
+	return newTerraformCLI(s.workingDir, s.binaryPath)
 }
 
 // Plan runs terraform plan and returns the parsed changes.
@@ -129,13 +125,13 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 		planFilePath = filepath.Join(s.workingDir, planFileName)
 	}
 
-	if opts.Writer != nil {
-		tf.SetStdout(opts.Writer)
-		tf.SetStderr(opts.Writer)
-	}
+	tf.streamTo(opts.Writer)
 	planOpts := buildTfexecPlanOptions(opts, planFilePath)
 
-	_, err = tf.Plan(ctx, planOpts...)
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		_, err := tf.Plan(ctx, planOpts...)
+		return err
+	})
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "plan", "error", err.Error(), "duration", time.Since(start).String())
 		return nil, fmt.Errorf("running terraform plan: %w", err)
@@ -171,10 +167,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 		return fmt.Errorf("applying: %w", err)
 	}
 
-	if opts.Writer != nil {
-		tf.SetStdout(opts.Writer)
-		tf.SetStderr(opts.Writer)
-	}
+	tf.streamTo(opts.Writer)
 
 	var applyOpts []tfexec.ApplyOption
 	if opts.PlanFile != "" {
@@ -196,7 +189,9 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 		applyOpts = append(applyOpts, o)
 	}
 
-	err = tf.Apply(ctx, applyOpts...)
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.Apply(ctx, applyOpts...)
+	})
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "apply", "error", err.Error(), "duration", time.Since(start).String())
 		return fmt.Errorf("running terraform apply: %w", err)
@@ -220,7 +215,12 @@ func (s *ExecService) Validate(ctx context.Context) ([]sdk.Diagnostic, error) {
 		return nil, fmt.Errorf("validating: %w", err)
 	}
 
-	validateOutput, err := tf.Validate(ctx)
+	var validateOutput *tfjson.ValidateOutput
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		var err error
+		validateOutput, err = tf.Validate(ctx)
+		return err
+	})
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "validate", "error", err.Error(), "duration", time.Since(start).String())
 		return nil, fmt.Errorf("running terraform validate: %w", err)
@@ -260,7 +260,12 @@ func (s *ExecService) Output(ctx context.Context) (map[string]sdk.OutputValue, e
 		return nil, fmt.Errorf("getting output: %w", err)
 	}
 
-	outputs, err := tf.Output(ctx)
+	var outputs map[string]tfexec.OutputMeta
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		var err error
+		outputs, err = tf.Output(ctx)
+		return err
+	})
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "output", "error", err.Error(), "duration", time.Since(start).String())
 		return nil, fmt.Errorf("getting outputs: %w", err)
@@ -298,7 +303,10 @@ func (s *ExecService) Refresh(ctx context.Context) error {
 		return fmt.Errorf("refreshing state: %w", err)
 	}
 
-	if err := tf.Refresh(ctx); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.Refresh(ctx)
+	})
+	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "refresh", "error", err.Error(), "duration", time.Since(start).String())
 		return fmt.Errorf("refreshing state: %w", err)
 	}
@@ -322,10 +330,7 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 		return fmt.Errorf("initializing: %w", err)
 	}
 
-	if opts.Writer != nil {
-		tf.SetStdout(opts.Writer)
-		tf.SetStderr(opts.Writer)
-	}
+	tf.streamTo(opts.Writer)
 
 	var initOpts []tfexec.InitOption
 	if opts.Upgrade {
@@ -356,8 +361,11 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 		initOpts = append(initOpts, tfexec.PluginDir(dir))
 	}
 
-	if err := tf.Init(ctx, initOpts...); err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "init", "error", err.Error(), "duration", time.Since(start).String())
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.Init(ctx, initOpts...)
+	})
+	if err != nil {
+		logging.Logger().Debug("terraform.result", "cmd", "init", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("running terraform init: %w", err)
 	}
 
@@ -377,19 +385,23 @@ func (s *ExecService) Version(ctx context.Context) (*sdk.VersionInfo, error) {
 		return nil, fmt.Errorf("getting version: %w", err)
 	}
 
-	ver, provVersions, err := tf.Version(ctx, false)
+	info := &sdk.VersionInfo{}
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		terraformVersion, providers, err := tf.Version(ctx, false)
+		if err != nil {
+			return err
+		}
+		info.TerraformVersion = terraformVersion.String()
+		if len(providers) > 0 {
+			info.Providers = make(map[string]string, len(providers))
+		}
+		for name, version := range providers {
+			info.Providers[name] = version.String()
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("getting version: %w", err)
-	}
-
-	info := &sdk.VersionInfo{
-		TerraformVersion: ver.String(),
-	}
-	if len(provVersions) > 0 {
-		info.Providers = make(map[string]string, len(provVersions))
-		for k, v := range provVersions {
-			info.Providers[k] = v.String()
-		}
 	}
 	return info, nil
 }
@@ -400,7 +412,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "force-unlock", "dir", s.workingDir, "lockID", lockID)
+	logging.Logger().Debug("terraform.exec", "cmd", "force-unlock", "dir", s.workingDir)
 	start := time.Now()
 
 	tf, err := s.newTerraform()
@@ -408,8 +420,11 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 		return fmt.Errorf("force-unlocking: %w", err)
 	}
 
-	if err := tf.ForceUnlock(ctx, lockID); err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "error", err.Error(), "duration", time.Since(start).String())
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		return tf.ForceUnlock(ctx, lockID)
+	})
+	if err != nil {
+		logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("force-unlocking state (ID %s): %w", lockID, err)
 	}
 
@@ -464,6 +479,8 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 
 // runRawJSON invokes the terraform binary directly to capture raw `-json` byte
 // output. tfexec's typed wrappers parse responses; we want the bytes verbatim.
+// A cancel kills terraform at once instead of interrupting it: these commands
+// only read, and take no state lock.
 // Callers must pass a context from Runs.Track.
 func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, s.binaryPath, args...)
@@ -557,7 +574,11 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) ([]byt
 
 	planOpts := buildTfexecPlanOptions(opts, planFilePath)
 
-	if _, err := tf.Plan(ctx, planOpts...); err != nil {
+	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+		_, err := tf.Plan(ctx, planOpts...)
+		return err
+	})
+	if err != nil {
 		return nil, fmt.Errorf("running terraform plan: %w", err)
 	}
 

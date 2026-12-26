@@ -1,6 +1,8 @@
 package state
 
 import (
+	"slices"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -21,12 +23,19 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
-	if f.plugin.status != sdk.StatusDone && f.plugin.status != sdk.StatusError && actsOnRow(keyMsg.String()) {
+	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
+		return f, nil
+	}
+	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
 		return f, nil
 	}
 
 	switch keyMsg.String() {
 	case "esc":
+		if f.plugin.mutating {
+			// The App cancels a plugin that deactivates.
+			return f, nil
+		}
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
 	case "j", "down":
 		f.plugin.MoveDown()
@@ -42,9 +51,11 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 		return f, f.plugin.InspectSelected()
 	case "/":
-		f.plugin.filtering = true
+		if f.plugin.status != sdk.StatusDone {
+			return f, nil
+		}
 		f.plugin.filter = ""
-		f.plugin.filtered = f.plugin.resources
+		f.plugin.filtered = f.plugin.sourceResources()
 		f.plugin.rebuildTree()
 		f.plugin.stack.Push(&stateFilterFrame{
 			plugin: f.plugin,
@@ -88,8 +99,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "right", "left", "ctrl+w":
 		f.plugin.listPanel.HandleKey(keyMsg)
 	case "ctrl+p":
-		f.plugin.pinnedOnly = !f.plugin.pinnedOnly
-		f.plugin.SetFilter(f.plugin.filter)
+		f.plugin.togglePinnedOnly()
 	case "ctrl+u":
 		return f, f.plugin.clearAllPins()
 	case "ctrl+t":
@@ -145,19 +155,30 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: r.Address} }
 		}
 	case "!":
-		targets, _ := f.plugin.actionTargets()
-		if len(targets) > 0 {
+		if f.plugin.HasPins() {
+			targets, _ := f.plugin.actionTargets()
 			f.plugin.stack.Push(f.plugin.buildActionFrame(targets[0], true))
 		}
 	}
 	return f, nil
 }
 
-// actsOnRow reports whether key targets the cursor row or the pinned rows, which
-// a loading screen hides.
+// actsOnRow reports whether key targets the cursor row or the pinned rows. The
+// selection outlives a failed or running operation, whose view hides the rows.
 func actsOnRow(key string) bool {
 	switch key {
 	case "enter", "i", " ", "d", "e", "m", "t", "T", "n", "!":
+		return true
+	}
+	return false
+}
+
+// runsTerraform reports whether key starts a terraform command or leads to one,
+// besides inspect, which InspectSelected refuses itself so that Enter still folds
+// a module row.
+func runsTerraform(key string) bool {
+	switch key {
+	case "ctrl+r", "d", "m", "t", "T", "n", "!":
 		return true
 	}
 	return false
@@ -168,21 +189,43 @@ func (f *listFrame) View(width, height int) string {
 }
 
 func (f *listFrame) Hints() []sdk.KeyHint {
+	withheld := f.plugin.withheldHints()
 	switch f.plugin.status {
+	case sdk.StatusIdle:
+		return ((sdk.HintSetRefresh | sdk.HintSetQuit) &^ withheld).Hints()
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
 		return (sdk.HintSetRetry | sdk.HintSetQuit).Hints()
 	default:
-		set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
-		if f.plugin.treeMode {
-			set |= sdk.HintSetCollapse | sdk.HintSetExpand
-		}
+		set := f.plugin.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
 		if f.plugin.PinnedCount() > 0 {
 			set |= sdk.HintSetClearPins
 		}
-		return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode, WrapMode: f.plugin.listPanel.WrapMode(), PinnedFilter: f.plugin.pinnedOnly})
+		return (set &^ withheld).Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode, WrapMode: f.plugin.listPanel.WrapMode(), PinnedFilter: f.plugin.pinnedOnly})
 	}
+}
+
+// rowHints are the hints of the keys that act on the rows, or none without a row
+// on screen.
+func (e *Plugin) rowHints() sdk.HintSet {
+	if e.status != sdk.StatusDone || e.CursorNode() == nil {
+		return 0
+	}
+	set := sdk.HintSetInspect | sdk.HintSetPin
+	isModule := func(n *tree.Node) bool { return n.Kind == tree.KindBranch }
+	if e.treeMode && slices.ContainsFunc(e.tree.Nodes(), isModule) {
+		set |= sdk.HintSetCollapse | sdk.HintSetExpand
+	}
+	return set
+}
+
+// withheldHints are the hints of keys that State ignores or the App refuses while a mutation runs.
+func (e *Plugin) withheldHints() sdk.HintSet {
+	if !e.mutating {
+		return 0
+	}
+	return sdk.HintSetInspect | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
@@ -198,13 +241,14 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
+		return f, nil
+	}
+
 	switch keyMsg.String() {
 	case "esc":
-		f.plugin.status = sdk.StatusDone
 		f.plugin.detail = ""
 		f.plugin.detailAddr = ""
-		f.plugin.detailScroll = 0
-		f.plugin.detailPanel.ResetScroll()
 		return nil, nil
 	case "down":
 		f.plugin.detailScroll++
@@ -241,7 +285,7 @@ func (f *detailFrame) View(width, height int) string {
 
 func (f *detailFrame) Hints() []sdk.KeyHint {
 	set := sdk.HintSetWrap | sdk.HintSetPin | sdk.HintSetBack
-	return set.Hints(sdk.HintSetOpts{
+	return (set &^ f.plugin.withheldHints()).Hints(sdk.HintSetOpts{
 		WrapMode: f.plugin.detailPanel.WrapMode(),
 		Pinned:   f.plugin.IsPinned(f.plugin.detailAddr),
 	})
@@ -272,15 +316,13 @@ func (f *stateFilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			f.plugin.listPanel.HandleKey(keyMsg)
 			return f, nil
 		case "ctrl+p":
-			f.plugin.pinnedOnly = !f.plugin.pinnedOnly
-			f.plugin.SetFilter(f.plugin.filter)
+			f.plugin.togglePinnedOnly()
 			return f, nil
 		}
 	}
 
 	result, cmd := f.inner.Update(msg)
 	if result == nil {
-		f.plugin.filtering = false
 		return nil, cmd
 	}
 	return f, cmd
@@ -291,9 +333,6 @@ func (f *stateFilterFrame) View(width, height int) string {
 }
 
 func (f *stateFilterFrame) Hints() []sdk.KeyHint {
-	set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetBack
-	if f.plugin.treeMode {
-		set |= sdk.HintSetCollapse | sdk.HintSetExpand
-	}
-	return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
+	set := f.plugin.rowHints() | sdk.HintSetBack
+	return (set &^ f.plugin.withheldHints()).Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
 }

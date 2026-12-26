@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,14 +197,17 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 	pp := p.(*Plugin)
 	pp.status = sdk.StatusDone
 
-	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: `{"id": "i-123"}`, Err: nil})
+	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: `{"id": "i-123"}`, read: pp.reads})
 	if cmd != nil {
 		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
 	}
 
 	updated := result.(*Plugin)
-	if updated.status != StatusShowingDetail {
-		t.Errorf("status = %v, want StatusShowingDetail", updated.status)
+	if updated.status != sdk.StatusDone {
+		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
+	}
+	if top := updated.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("top frame = %q, want inspect", top)
 	}
 	if updated.detail != `{"id": "i-123"}` {
 		t.Errorf("detail = %q, want %q", updated.detail, `{"id": "i-123"}`)
@@ -212,7 +216,7 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 		t.Errorf("detailAddr = %q, want %q", updated.detailAddr, "aws_instance.web")
 	}
 	if !updated.Ready() {
-		t.Error("Ready() = false in StatusShowingDetail, want true")
+		t.Error("Ready() = false with details open, want true")
 	}
 }
 
@@ -223,7 +227,7 @@ func TestUpdate_WhenResourceDetailError_ShouldStayInDone(t *testing.T) {
 	pp := p.(*Plugin)
 	pp.status = sdk.StatusDone
 
-	result, cmd := p.Update(ResourceDetailMsg{Address: "x", Detail: "", Err: errors.New("not found")})
+	result, cmd := p.Update(ResourceDetailMsg{Address: "x", Detail: "", Err: errors.New("not found"), read: pp.reads})
 	if cmd != nil {
 		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
 	}
@@ -400,7 +404,7 @@ func TestUpdate_WhenTypingInFilter_ShouldAppendToFilter(t *testing.T) {
 
 	// Enter filter mode with /, then type
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("after '/': expected filtering mode")
 	}
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
@@ -438,11 +442,9 @@ func TestUpdate_WhenEscInDetailView_ShouldReturnToList(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "some detail"
 	p.detailAddr = "aws_instance.web"
-	// Push detail frame as ResourceDetailMsg would
-	p.stack.Push(&detailFrame{plugin: p})
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if p.status != sdk.StatusDone {
@@ -457,14 +459,14 @@ func TestUpdate_WhenQInDetailView_ShouldNotExitDetail(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "some detail"
 	p.detailAddr = "aws_instance.web"
 
-	// q no longer exits detail (only esc does), so status stays
+	// q is the app's key: the plugin leaves the details on top
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	if p.status != StatusShowingDetail {
-		t.Errorf("after q in detail: status = %v, want StatusShowingDetail (q handled by app)", p.status)
+	if top := p.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("after q in detail: top frame = %q, want inspect (q handled by app)", top)
 	}
 }
 
@@ -986,13 +988,13 @@ func TestView_WhenShowingDetail_ShouldReturnNonEmpty(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "i-123", "name": "web-server"}`
 
 	view := p.View(80, 24)
 	if view == "" {
-		t.Error("View(StatusShowingDetail) returned empty string")
+		t.Error("View(details open) returned empty string")
 	}
 }
 
@@ -1000,7 +1002,7 @@ func TestView_WhenShowingLongDetail_ShouldReturnNonEmpty(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	// Create a very long detail to test truncation
@@ -1012,7 +1014,7 @@ func TestView_WhenShowingLongDetail_ShouldReturnNonEmpty(t *testing.T) {
 
 	view := p.View(80, 10)
 	if view == "" {
-		t.Error("View(StatusShowingDetail, long) returned empty string")
+		t.Error("View(details open, long) returned empty string")
 	}
 }
 
@@ -1290,14 +1292,14 @@ func TestUpdate_WhenNonEscKeyInDetail_ShouldNotChangeState(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "data"
 	p.detailAddr = "addr"
 
 	// Non-esc/q keys should not change the state in detail mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if p.status != StatusShowingDetail {
-		t.Errorf("after j in detail: status = %v, want StatusShowingDetail", p.status)
+	if top := p.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("after j in detail: top frame = %q, want inspect", top)
 	}
 }
 
@@ -1446,7 +1448,7 @@ func TestUpdate_WhenSlashActivatesFilter_ShouldSetFilteringTrue(t *testing.T) {
 
 	// Activate filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Error("after /: filtering = false, want true")
 	}
 }
@@ -1651,7 +1653,7 @@ func TestView_WhenRenderingDetail_ShouldUseFullHeight(t *testing.T) {
 	}
 	p.detail = strings.Join(lines, "\n")
 	p.detailAddr = "aws_instance.web"
-	p.status = StatusShowingDetail
+	showDetail(p)
 
 	output := p.renderDetail(80, 20)
 	outputLines := strings.Split(output, "\n")
@@ -1833,7 +1835,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 		if execCmd == nil {
 			t.Fatal("expected non-nil cmd after confirmation")
 		}
-		result := execCmd()
+		result := firstResult(execCmd)
 		deleted, ok := result.(StateDeletedMsg)
 		if !ok {
 			t.Fatalf("expected StateDeletedMsg, got %T", result)
@@ -1853,7 +1855,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		listMsg, ok := result.(StateListMsg)
 		if !ok {
 			t.Fatalf("expected StateListMsg on error, got %T", result)
@@ -1883,7 +1885,7 @@ func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
 		if !p2.mutating {
 			t.Error("expected mutating=true after confirmation")
 		}
-		execCmd()
+		firstResult(execCmd)
 	})
 }
 
@@ -1906,7 +1908,7 @@ func TestRequestEdit_ShouldProduceStateEditMsg(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenStateDeletedMsg_ShouldInvalidateThePlanThenRefreshOnce(t *testing.T) {
+func TestUpdate_WhenStateDeletedMsg_ShouldRefresh(t *testing.T) {
 	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 		return []sdk.Resource{}, nil
 	}}
@@ -1916,18 +1918,11 @@ func TestUpdate_WhenStateDeletedMsg_ShouldInvalidateThePlanThenRefreshOnce(t *te
 	p.mutating = true
 
 	_, cmd := p.Update(StateDeletedMsg{Address: "aws_instance.web"})
+	if cmd == nil {
+		t.Error("expected non-nil cmd (refresh) after StateDeletedMsg")
+	}
 	if p.mutating {
 		t.Error("expected mutating=false after StateDeletedMsg")
-	}
-	event, ok := cmd().(sdk.PlanInvalidatedEvent)
-	if !ok {
-		t.Fatal("expected a PlanInvalidatedEvent after StateDeletedMsg")
-	}
-	if p.HandlePlanInvalidated(event) == nil || p.status != sdk.StatusLoading {
-		t.Errorf("status = %v, want the list reloading after the delete's own invalidation", p.status)
-	}
-	if p.HandlePlanInvalidated(event) != nil {
-		t.Error("an invalidation from elsewhere reloaded the list")
 	}
 }
 
@@ -1954,7 +1949,6 @@ func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
 	p.filtered = p.resources
 	p.rebuildTree()
 	p.status = sdk.StatusDone
-	p.filtering = true
 
 	// Push a filter frame onto the stack
 	p.stack.Push(&stateFilterFrame{plugin: p, inner: nil})
@@ -1969,7 +1963,7 @@ func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
 	if p.stack.Depth() >= depthBefore {
 		t.Errorf("expected filter frame to be popped, depth before=%d after=%d", depthBefore, p.stack.Depth())
 	}
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("expected filtering=false after InspectSelected")
 	}
 }
@@ -2768,5 +2762,69 @@ func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalida
 
 	if view := p.View(80, 20); strings.Contains(view, "removed") {
 		t.Errorf("a later error still shows the old count: %q", view)
+	}
+}
+
+// Terraform changed the state whether or not anything superseded the delete here.
+func TestDelete_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T) {
+	refuseSecond := func(_ context.Context, address string) error {
+		if address == "b" {
+			return errors.New("refused")
+		}
+		return nil
+	}
+	switched := func(p *Plugin) {
+		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+	}
+	for _, tc := range []struct {
+		name      string
+		rm        func(context.Context, string) error
+		supersede func(*Plugin)
+		status    sdk.Status
+	}{
+		{"done", nil, func(*Plugin) {}, sdk.StatusLoading},
+		{"done, superseded", nil, switched, sdk.StatusLoading},
+		{"failed midway", refuseSecond, func(*Plugin) {}, sdk.StatusError},
+		{"failed midway, superseded", refuseSecond, switched, sdk.StatusLoading},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTrackingPlugin(&sdktest.MockService{StateRmFn: tc.rm}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
+			end := answer(p.batchDelete([]string{"a", "b"}, nil, nil), "y")
+			tc.supersede(p)
+
+			_, cmd := p.Update(firstResult(end))
+
+			if !emits[sdk.PlanInvalidatedEvent](cmd) {
+				t.Fatal("no PlanInvalidatedEvent: Plan would keep the plan made before the delete")
+			}
+			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != tc.status {
+				t.Errorf("status after the delete's own invalidation = %v, want %v", p.Status(), tc.status)
+			}
+			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != sdk.StatusIdle {
+				t.Errorf("status after another invalidation = %v, want the list dropped", p.Status())
+			}
+		})
+	}
+}
+
+func emits[M tea.Msg](cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		return slices.ContainsFunc(batch, emits[M])
+	}
+	_, ok := msg.(M)
+	return ok
+}
+
+func TestHandlePlanInvalidated_GivenTheListArrivedFirst_ShouldAnnounceItAgain(t *testing.T) {
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
+	p.Update(StateDeletedMsg{Address: "a"})
+	p.Update(StateListMsg{})
+
+	if !emits[sdk.StateRefreshedEvent](p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})) || p.Status() != sdk.StatusDone {
+		t.Errorf("status = %v without a StateRefreshedEvent; the App would keep marking the new list stale", p.Status())
 	}
 }

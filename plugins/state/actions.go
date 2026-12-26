@@ -12,6 +12,23 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
+// mutate returns the command that runs a state mutation, or nil while another one
+// runs. It supersedes any pending load, so its result cannot replace the view
+// meanwhile. running says what it does, for the status line. run puts read, the
+// mutation's number, in the message it returns.
+func (e *Plugin) mutate(running string, run func(ctx context.Context, read uint64) tea.Msg) tea.Cmd {
+	if e.mutating {
+		return nil
+	}
+	e.cancelInflight()
+	ctx, cancel := context.WithCancel(context.Background())
+	e.cancelFn = cancel
+	e.reads++
+	e.mutating, e.mutation, e.running = true, e.reads, running
+	read := e.reads
+	return tea.Batch(func() tea.Msg { return run(ctx, read) }, e.timer.Start())
+}
+
 func (e *Plugin) requestMove(address string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
@@ -26,19 +43,15 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 						Request: sdk.InputConfirm(
 							fmt.Sprintf("Move %s → %s?", address, dest),
 							func() tea.Cmd {
-								e.Cancel()
-								ctx, cancel := context.WithCancel(context.Background())
-								e.cancelFn = cancel
-								e.mutating = true
-								return func() tea.Msg {
+								return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
 									err := svc.StateMove(ctx, address, dest)
 									if err != nil {
 										log.Debug("state.move.error", "source", address, "dest", dest, "error", err.Error())
-										return StateListMsg{Err: err}
+										return StateListMsg{Err: err, read: read}
 									}
 									log.Debug("state.move.success", "source", address, "dest", dest)
-									return StateMovedMsg{Source: address, Dest: dest}
-								}
+									return StateMovedMsg{Source: address, Dest: dest, read: read}
+								})
 							},
 						),
 					}
@@ -82,8 +95,8 @@ func (e *Plugin) deletePinned() tea.Cmd {
 	if refusal := sdk.RefuseUnlisted("removed", addresses[len(marked):], len(addresses)); refusal != nil {
 		return refusal
 	}
-	if cmd, hidden := e.showHiddenTargets(addresses, marked); hidden {
-		return cmd
+	if e.showHiddenTargets(addresses, marked) {
+		return nil
 	}
 	return e.batchDelete(addresses, marked, skipped)
 }
@@ -99,35 +112,28 @@ func (e *Plugin) listedAddresses() []string {
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list.
 func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
-	if e.HasPins() {
-		if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
-			return refusal
-		}
+	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
+		return refusal
 	}
-	if cmd, hidden := e.showHiddenTargets(targets, marked); hidden {
-		return cmd
+	if e.showHiddenTargets(targets, marked) {
+		return nil
 	}
 	return func() tea.Msg { return request }
 }
 
 // showHiddenTargets gives every pinned resource its own row and reports true when
 // the confirmation cannot name every target and the list hides one of them. The
-// request then ends there, so the user sees what the next one acts on. An error
-// screen hides the whole list, which comes back with a reload.
-func (e *Plugin) showHiddenTargets(targets, marked []string) (tea.Cmd, bool) {
-	failed := e.status == sdk.StatusError
-	if sdk.ConfirmNamesAll(targets) || !failed && e.tree.ShowsAll(marked) {
-		return nil, false
+// request then ends there, so the user sees what the next one acts on.
+func (e *Plugin) showHiddenTargets(targets, marked []string) bool {
+	if sdk.ConfirmNamesAll(targets) || e.tree.ShowsAll(marked) {
+		return false
 	}
 	e.Log.Debug("state.batch.show_hidden")
-	if failed {
-		return e.reload(), true
-	}
 	e.SetFilter("")
 	if e.treeMode {
 		e.tree.ExpandAll()
 	}
-	return nil, true
+	return true
 }
 
 func batchDeletePrompt(addresses, marked, skipped []string) string {
@@ -149,25 +155,22 @@ func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	prompt := batchDeletePrompt(addresses, marked, skipped)
+	subject, _ := sdk.ConfirmOperands(addresses, marked)
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(
 				prompt,
 				func() tea.Cmd {
-					e.Cancel()
-					ctx, cancel := context.WithCancel(context.Background())
-					e.cancelFn = cancel
-					e.mutating = true
-					return func() tea.Msg {
+					return e.mutate(fmt.Sprintf("Removing %s from state", subject), func(ctx context.Context, read uint64) tea.Msg {
 						for i, addr := range addresses {
 							if err := svc.StateRm(ctx, addr); err != nil {
 								log.Debug("state.rm.error", "address", addr, "error", err.Error())
-								return StateListMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), "removed")}
+								return StateListMsg{Err: err, read: read, partial: sdk.PartialResult(i, len(addresses), "removed")}
 							}
 						}
 						log.Debug("state.rm.batch.success", "count", len(addresses))
-						return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses))}
-					}
+						return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
+					})
 				},
 			),
 		}
@@ -264,19 +267,15 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 			Request: sdk.InputConfirm(
 				fmt.Sprintf("Remove %s from state?", address),
 				func() tea.Cmd {
-					e.Cancel()
-					ctx, cancel := context.WithCancel(context.Background())
-					e.cancelFn = cancel
-					e.mutating = true
-					return func() tea.Msg {
+					return e.mutate(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context, read uint64) tea.Msg {
 						err := svc.StateRm(ctx, address)
 						if err != nil {
 							log.Debug("state.rm.error", "address", address, "error", err.Error())
-							return StateListMsg{Err: err}
+							return StateListMsg{Err: err, read: read}
 						}
 						log.Debug("state.rm.success", "address", address)
-						return StateDeletedMsg{Address: address}
-					}
+						return StateDeletedMsg{Address: address, read: read}
+					})
 				},
 			),
 		}

@@ -107,7 +107,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 		if execCmd == nil {
 			t.Fatal("expected non-nil cmd after confirmation")
 		}
-		result := execCmd()
+		result := firstResult(execCmd)
 		if _, ok := result.(StateMovedMsg); !ok {
 			t.Fatalf("expected StateMovedMsg, got %T", result)
 		}
@@ -133,7 +133,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 		nextMsg := nextCmd()
 		confirmMsg := nextMsg.(sdk.RequestInputMsg)
 		execCmd := confirmMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		listMsg, ok := result.(StateListMsg)
 		if !ok {
 			t.Fatalf("expected StateListMsg on error, got %T", result)
@@ -167,7 +167,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		deleted, ok := result.(StateDeletedMsg)
 		if !ok {
 			t.Fatalf("expected StateDeletedMsg, got %T", result)
@@ -187,7 +187,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
-		result := execCmd()
+		result := firstResult(execCmd)
 		listMsg, ok := result.(StateListMsg)
 		if !ok {
 			t.Fatalf("expected StateListMsg on error, got %T", result)
@@ -468,9 +468,9 @@ func TestListFrame_WhenActionKeyPressed_ShouldPushActionFrame(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
 	p, h := newTestPluginWithHarness(resources)
-	_ = h
 
 	t.Run("ShouldPushActionFrameOnBang", func(t *testing.T) {
+		h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 		f := &listFrame{plugin: p}
 		f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 		if p.stack.Peek().ID() != "actions" {
@@ -545,7 +545,7 @@ func TestDetailFrame_WhenActionKeyPressed_ShouldTriggerAction(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
 	p, _ := newTestPluginWithHarness(resources)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "i-123"}`
 	p.rebuildTree()
@@ -868,7 +868,7 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 			if req.Request.Prompt != tc.prompt+" (y/n)" {
 				t.Errorf("prompt = %q, want %q and (y/n)", req.Request.Prompt, tc.prompt)
 			}
-			req.Request.Callback("y")()
+			firstResult(req.Request.Callback("y"))
 
 			if !slices.Equal(passed, tc.passed) {
 				t.Errorf("passed to state rm = %q, want %q", passed, tc.passed)

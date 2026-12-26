@@ -352,8 +352,8 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 	}
 }
 
-// The palette opens on any finished plan that has pins, for taint and untaint. It
-// offers apply only where the list keys apply.
+// The palette opens on any plan that has pins, for taint and untaint. It offers
+// apply only where the list keys apply.
 func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUntaint(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -362,6 +362,19 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 		{"clean plan", func(*testing.T) *Plugin {
 			p, h := newPlanPluginWithChanges(nil)
 			h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
+			return p
+		}},
+		{"failed plan", func(t *testing.T) *Plugin {
+			p := newPartlyHiddenPlan(t, false)
+			p.Update(PlanResultMsg{Err: errors.New("boom")})
+			return p
+		}},
+		{"result not in yet", func(t *testing.T) *Plugin {
+			p := newPartlyHiddenPlan(t, false)
+			p.stale = true
+			p.Activate(Input{})
+			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 			return p
 		}},
 	} {
@@ -398,39 +411,51 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 	}
 }
 
-// The pins still select the changes of the plan before, which no row shows.
-func TestPlanPalette_GivenNoFinishedPlan_ShouldNotOpen(t *testing.T) {
-	for _, tc := range []struct {
+// Only a finished plan has its list on the screen. An earlier one still resolves
+// the pins, so its rows must not stand in for a name in the confirmation.
+func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResource(t *testing.T) {
+	addresses := []string{"aws_x.a", "aws_x.b", "aws_x.c", "aws_x.d", "aws_x.e", "aws_x.f"}
+	var changes []sdk.PlanChange
+	for _, address := range addresses {
+		changes = append(changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}})
+	}
+	long := []string{"aws_x.a", "aws_x." + strings.Repeat("w", 120)}
+	for _, screen := range []struct {
 		name  string
-		setup func(*testing.T) *Plugin
+		leave func(p *Plugin)
 	}{
-		{"no plan yet", func(*testing.T) *Plugin {
-			p, h := newTestPluginWithHarness(&sdktest.MockService{})
-			h.Ctx.Pins = []string{"aws_instance.a"}
-			return p
-		}},
-		{"failed plan", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
-			p.Update(PlanResultMsg{Err: errors.New("boom")})
-			return p
-		}},
-		{"result not in yet", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
+		{"no plan yet", func(p *Plugin) { p.reset() }},
+		{"failed plan", func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }},
+		{"cancelled plan", func(p *Plugin) { p.stale = true; p.Activate(Input{}); p.Cancel() }},
+		{"result not in yet", func(p *Plugin) {
 			p.stale = true
 			p.Activate(Input{})
-			p.stack.Update(frames.StreamDoneMsg{})
+			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			return p
 		}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := tc.setup(t)
-			for _, keys := range []string{"!t", "!T"} {
-				if cmd := pressKeys(p, keys); cmd != nil || p.stack.Peek().ID() != "list" {
-					t.Errorf("%q acted, or left frame %q open", keys, p.stack.Peek().ID())
+		for _, tc := range []struct {
+			name string
+			pins []string
+			asks bool
+		}{{"a few", addresses[:5], true}, {"more than it names", addresses, false}, {"one it would cut", long, false}} {
+			t.Run(screen.name+"/"+tc.name, func(t *testing.T) {
+				p, h := newPlanPluginWithChanges(changes)
+				h.Ctx.Pins = tc.pins
+				screen.leave(p)
+
+				taint, refusedTaint := pressKeys(p, "!t")().(sdk.ActionRefusedMsg)
+				untaint, refusedUntaint := pressKeys(p, "!T")().(sdk.ActionRefusedMsg)
+
+				if refusedTaint == tc.asks || refusedUntaint == tc.asks {
+					t.Fatalf("refused = %v and %v, want asks = %v", refusedTaint, refusedUntaint, tc.asks)
 				}
-			}
-		})
+				const why = ": the list is not shown, and a confirmation cannot name every resource in full"
+				if !tc.asks && (taint.Reason != "Nothing tainted"+why || untaint.Reason != "Nothing untainted"+why) {
+					t.Errorf("reasons = %q and %q", taint.Reason, untaint.Reason)
+				}
+			})
+		}
 	}
 }
 
@@ -455,6 +480,76 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 				if !strings.Contains(view, want) {
 					t.Errorf("palette is missing %q:\n%s", want, view)
 				}
+			}
+		})
+	}
+}
+
+func newPinnedPlan(t *testing.T) *Plugin {
+	t.Helper()
+	p, h := newPlanPluginWithChanges([]sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}},
+		{Resource: sdk.Resource{Address: "aws_instance.b"}},
+	})
+	h.Ctx.Pins = []string{"aws_instance.b"}
+	return p
+}
+
+func TestBuildActionFrame_GivenOnePinAwayFromTheCursor_ShouldNameThePin(t *testing.T) {
+	p := newPinnedPlan(t)
+
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	if view := p.View(100, 20); !strings.Contains(view, "aws_instance.b") || strings.Contains(view, "aws_instance.a") {
+		t.Errorf("palette = %q, want the pin it acts on as the title", view)
+	}
+}
+
+func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
+	for name, key := range map[string]tea.KeyMsg{
+		"details": {Type: tea.KeyEnter},
+		"palette": {Type: tea.KeyRunes, Runes: []rune{'!'}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPinnedPlan(t)
+			pressKey(t, p, key)
+			if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {
+				t.Errorf("CursorPosition() = (%d, %d), want none", cursor, total)
+			}
+			pressKey(t, p, tea.KeyMsg{Type: tea.KeyEsc})
+			if cursor, total := p.CursorPosition(); cursor != 1 || total != 2 {
+				t.Errorf("back in the list: CursorPosition() = (%d, %d), want (1, 2)", cursor, total)
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenPinnedOnly_WhenReplanned_ShouldListOnlyPins(t *testing.T) {
+	p := newPinnedPlan(t)
+	summary := p.summary
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+	p.Refresh()
+
+	p.Update(PlanResultMsg{Summary: summary})
+
+	view := p.View(100, 20)
+	if !strings.Contains(view, "[pinned]") || strings.Contains(view, "aws_instance.a") || !strings.Contains(view, "aws_instance.b") {
+		t.Errorf("view = %q, want the pinned change alone", view)
+	}
+}
+
+func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldFilterEveryChange(t *testing.T) {
+	for _, treeMode := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tree=%t", treeMode), func(t *testing.T) {
+			p := newPinnedPlan(t)
+			p.treeMode = treeMode
+			pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+			pressKeys(p, "/aws")
+
+			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
+
+			if !p.CapturesKeys() || p.Filter() != "aws" || p.pinnedOnly || len(p.filtered) != 2 {
+				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.pinnedOnly, p.filtered)
 			}
 		})
 	}

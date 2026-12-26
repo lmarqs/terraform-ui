@@ -570,7 +570,9 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if a.activePlugin != nil {
 		activeView = a.activePlugin.ID()
 	}
-	logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
+	if !a.takesText() && !frames.IsTextInput(msg) {
+		logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
+	}
 
 	// Overlay captures all input when active
 	if a.activeOverlay != nil {
@@ -623,25 +625,12 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Key capture: plugin wants exclusive keyboard input
-	if a.activePlugin != nil {
-		if capturer, ok := a.activePlugin.(sdk.KeyCapturer); ok && capturer.CapturesKeys() {
-			switch msg.String() {
-			case "ctrl+c":
-				return a, tea.Quit
-			case "ctrl+s":
-				logging.Logger().Info("screen.capture", "content", a.View())
-				return a, nil
-			default:
-				updated, cmd := a.activePlugin.Update(msg)
-				a.activePlugin = updated
-				return a, cmd
-			}
-		}
+	// Global keys. A plugin capturing keys keeps all but ctrl+c and ctrl+s.
+	global := msg.String()
+	if a.capturesKeys() && global != "ctrl+c" && global != "ctrl+s" {
+		global = ""
 	}
-
-	// Global keys
-	switch msg.String() {
+	switch global {
 	case "ctrl+c":
 		return a, tea.Quit
 	case "C":
@@ -653,7 +642,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 	case "ctrl+s":
-		logging.Logger().Info("screen.capture", "content", a.View())
+		logging.Logger().Info("screen.capture", "view", activeView)
 		return a, nil
 	case ":":
 		if a.standalone != nil {
@@ -717,6 +706,17 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Home screen key handling
 	return a.updateHome(msg)
+}
+
+// takesText reports whether the next key goes to something the user types into.
+// That text can hold a secret, so it stays out of the debug log.
+func (a App) takesText() bool {
+	return a.activeOverlay != nil || a.input.isOpen() || a.commandMode || a.capturesKeys()
+}
+
+func (a App) capturesKeys() bool {
+	capturer, ok := a.activePlugin.(sdk.KeyCapturer)
+	return ok && capturer.CapturesKeys()
 }
 
 func (a App) updateHome(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -857,7 +857,6 @@ func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Wor
 	next = a.withResolvedConfig(next)
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", chdir,
-		"workspace", workspace,
 		"var_files", len(next.VarFiles),
 		"parallelism", next.Parallelism,
 	)
@@ -977,7 +976,8 @@ func (a *App) planCurrent(id sdk.AssessmentID) bool {
 // the reason so plugins react to intent, not to an inferred diff (#37).
 //
 // Every replacement is logged so every transition is observable in the debug
-// log: prev/next chdir, workspace, and target counts.
+// log: prev/next chdir and target counts, and whether the workspace changed. The
+// user may have typed the workspace's name, so it stays out of the log.
 func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) tea.Cmd {
 	prev := a.holder.current
 	a.holder.current = next
@@ -992,8 +992,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	logging.Logger().Debug("context.replaced",
 		"prev_chdir", contextChdir(prev),
 		"next_chdir", contextChdir(next),
-		"prev_workspace", contextWorkspace(prev),
-		"next_workspace", contextWorkspace(next),
+		"workspace_changed", contextWorkspace(prev) != contextWorkspace(next),
 		"prev_targets", contextTargetCount(prev),
 		"next_targets", contextTargetCount(next),
 		"reason", reason,

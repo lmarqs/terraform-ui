@@ -120,7 +120,7 @@ tfui workspace select production
 tfui workspace new staging
 ```
 
-Exit codes: `0` success, `1` error, `2` changes present (plan), `130` interrupted (SIGINT), `143` terminated (SIGTERM).
+Exit codes: `0` success, `1` error, `2` changes present (plan), `130` interrupted (SIGINT), `143` terminated (SIGTERM), `129` hung up (SIGHUP).
 
 ### Navigation
 

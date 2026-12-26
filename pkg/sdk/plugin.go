@@ -92,8 +92,9 @@ type NavigateMsg struct {
 }
 
 // KeyCapturer is an optional interface plugins implement to signal they need
-// exclusive keyboard input (e.g., terraform console REPL). When CapturesKeys()
-// returns true, the app routes all keys to the plugin except ctrl+c (quit).
+// exclusive keyboard input (an open filter, the terraform console REPL). While
+// CapturesKeys() returns true, the app routes every key to the plugin, through
+// its frame stack if it has one, except ctrl+c (quit) and ctrl+s (log the active view's name).
 type KeyCapturer interface {
 	CapturesKeys() bool
 }

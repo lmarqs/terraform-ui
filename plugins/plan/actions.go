@@ -38,8 +38,12 @@ func changedAddresses(changes []sdk.PlanChange) []string {
 }
 
 // requestBatch sends the request once the user can identify every target, in its
-// confirmation or in the list.
+// confirmation or in the list. Without a finished plan no list is on the screen.
 func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
+	if e.status != sdk.StatusDone && !sdk.ConfirmNamesAll(targets) {
+		reason := fmt.Sprintf("Nothing %s: the list is not shown, and a confirmation cannot name every resource in full", changed)
+		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
+	}
 	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
 		return refusal
 	}

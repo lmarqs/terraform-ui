@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,7 @@ import (
 type stateActionsApp struct {
 	app    App
 	passed []string
+	refuse string
 }
 
 func openStateWithPins(t *testing.T, pins ...string) *stateActionsApp {
@@ -38,6 +40,9 @@ func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pin
 	s := &stateActionsApp{}
 	record := func(_ context.Context, address string) error {
 		s.passed = append(s.passed, address)
+		if address == s.refuse {
+			return errors.New("refused by terraform")
+		}
 		return nil
 	}
 	svc := &sdktest.MockService{

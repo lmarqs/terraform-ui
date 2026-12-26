@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"slices"
+
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -17,6 +19,13 @@ func (f *listFrame) ID() string { return "list" }
 func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {
+		return f, nil
+	}
+
+	if f.plugin.status == sdk.StatusIdle && keyMsg.String() == "enter" {
+		return f, f.plugin.Activate(f.plugin.input)
+	}
+	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
 		return f, nil
 	}
 
@@ -37,7 +46,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 		return f, f.plugin.inspectSelected()
 	case "/":
-		f.plugin.filtering = true
+		if f.plugin.status != sdk.StatusDone || f.plugin.summary == nil || len(f.plugin.summary.Changes) == 0 {
+			return f, nil
+		}
 		f.plugin.filter = ""
 		f.plugin.filtered = f.plugin.sourceChanges()
 		f.plugin.rebuildTree()
@@ -82,25 +93,19 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, f.plugin.requestAutoApply()
 		}
 	case "t":
-		if f.plugin.status == sdk.StatusDone {
-			change := f.plugin.SelectedChange()
-			if change != nil {
-				return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{change.Resource.Address}} }
-			}
+		change := f.plugin.SelectedChange()
+		if change != nil {
+			return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{change.Resource.Address}} }
 		}
 	case "T":
-		if f.plugin.status == sdk.StatusDone {
-			change := f.plugin.SelectedChange()
-			if change != nil {
-				return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{change.Resource.Address}} }
-			}
+		change := f.plugin.SelectedChange()
+		if change != nil {
+			return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{change.Resource.Address}} }
 		}
 	case "e":
-		if f.plugin.status == sdk.StatusDone {
-			change := f.plugin.SelectedChange()
-			if change != nil {
-				return f, func() tea.Msg { return PlanEditMsg{Address: change.Resource.Address} }
-			}
+		change := f.plugin.SelectedChange()
+		if change != nil {
+			return f, func() tea.Msg { return PlanEditMsg{Address: change.Resource.Address} }
 		}
 	case "u":
 		if f.plugin.status == sdk.StatusError && f.plugin.lockInfo != nil {
@@ -120,10 +125,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "ctrl+w", "right", "left":
 		f.plugin.listPanel.HandleKey(keyMsg)
 	case "ctrl+p":
-		f.plugin.pinnedOnly = !f.plugin.pinnedOnly
-		f.plugin.SetFilter(f.plugin.filter)
+		f.plugin.togglePinnedOnly()
 	case "!":
-		if f.plugin.status == sdk.StatusDone && f.plugin.PinnedCount() > 0 {
+		if f.plugin.PinnedCount() > 0 {
 			f.plugin.stack.Push(f.plugin.buildActionFrame(true))
 		}
 	case "ctrl+u":
@@ -144,6 +148,17 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	return f, nil
 }
 
+// actsOnRow reports whether key targets the cursor row. The selection outlives
+// a failed or cancelled re-plan, whose view hides the rows. "!" targets the pins,
+// so its palette stays open to a failed plan.
+func actsOnRow(key string) bool {
+	switch key {
+	case "enter", "i", " ", "t", "T", "e":
+		return true
+	}
+	return false
+}
+
 func (f *listFrame) View(width, height int) string {
 	return f.plugin.View(width, height)
 }
@@ -155,7 +170,7 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	}
 	switch f.plugin.status {
 	case sdk.StatusIdle:
-		return (sdk.HintSetConfirm | sdk.HintSetQuit).Hints()
+		return []sdk.KeyHint{{Key: "Enter", Description: "plan"}, sdk.HintQuit}
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
@@ -168,10 +183,7 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 			}
 			return hints
 		}
-		set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
-		if f.plugin.treeMode {
-			set |= sdk.HintSetCollapse | sdk.HintSetExpand
-		}
+		set := f.plugin.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
 		if f.plugin.PinnedCount() > 0 {
 			set |= sdk.HintSetClearPins
 		}
@@ -183,6 +195,20 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	default:
 		return (sdk.HintSetQuit).Hints()
 	}
+}
+
+// rowHints are the hints of the keys that act on the rows, or none without a row
+// on screen.
+func (e *Plugin) rowHints() sdk.HintSet {
+	if e.status != sdk.StatusDone || e.CursorNode() == nil {
+		return 0
+	}
+	set := sdk.HintSetInspect | sdk.HintSetPin
+	isModule := func(n *tree.Node) bool { return n.Kind == tree.KindBranch }
+	if e.treeMode && slices.ContainsFunc(e.tree.Nodes(), isModule) {
+		set |= sdk.HintSetCollapse | sdk.HintSetExpand
+	}
+	return set
 }
 
 // detailFrame handles key routing for the plan change detail/inspect view.
@@ -261,15 +287,13 @@ func (f *planFilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			f.plugin.listPanel.HandleKey(keyMsg)
 			return f, nil
 		case "ctrl+p":
-			f.plugin.pinnedOnly = !f.plugin.pinnedOnly
-			f.plugin.SetFilter(f.plugin.filter)
+			f.plugin.togglePinnedOnly()
 			return f, nil
 		}
 	}
 
 	result, cmd := f.inner.Update(msg)
 	if result == nil {
-		f.plugin.filtering = false
 		return nil, cmd
 	}
 	return f, cmd
@@ -280,9 +304,6 @@ func (f *planFilterFrame) View(width, height int) string {
 }
 
 func (f *planFilterFrame) Hints() []sdk.KeyHint {
-	set := sdk.HintSetInspect | sdk.HintSetPin | sdk.HintSetBack
-	if f.plugin.treeMode {
-		set |= sdk.HintSetCollapse | sdk.HintSetExpand
-	}
+	set := f.plugin.rowHints() | sdk.HintSetBack
 	return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
 }

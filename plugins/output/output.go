@@ -15,17 +15,22 @@ import (
 type OutputResultMsg struct {
 	Outputs map[string]sdk.OutputValue
 	Err     error
+	// read numbers the load that produced the message.
+	read uint64
 }
 
 // outputJSONMsg carries raw bytes from terraform output -json.
 type outputJSONMsg struct {
 	Data []byte
 	Err  error
+	read uint64
 }
 
 // Plugin implements the terraform outputs viewer.
 type Plugin struct {
 	sdk.PluginBase
+	// reads counts loads and resets; a result from before the last one is dropped.
+	reads     uint64
 	stack     *sdk.Stack
 	fuzzy     *ui.FuzzyFilter[sdk.OutputValue]
 	panel     *ui.ContentPanel
@@ -73,6 +78,9 @@ func (p *Plugin) CursorPosition() (int, int) {
 }
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
 
+// CapturesKeys implements sdk.KeyCapturer.
+func (p *Plugin) CapturesKeys() bool { return p.filtering }
+
 // Configure applies plugin-specific options from config.
 func (p *Plugin) Configure(cfg map[string]interface{}) error {
 	return nil
@@ -90,18 +98,26 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
+	if p.filtering {
+		// The user is in the list already, so no entry will load the new one.
+		return p.Refresh()
+	}
 	p.reset()
 	return nil
 }
 
-// reset clears all plugin state to initial values.
+// reset clears all plugin state to initial values, except a filter the user is
+// typing in: closing it would hand the next key to the App.
 func (p *Plugin) reset() {
+	p.reads++
+	p.timer.Stop()
 	p.status = sdk.StatusIdle
 	p.outputs = nil
 	p.filtered = nil
 	p.jsonBytes = nil
-	p.filter = ""
-	p.filtering = false
+	if !p.filtering {
+		p.filter = ""
+	}
 	p.errMsg = ""
 	p.selected = 0
 	p.resetWindow()
@@ -131,8 +147,19 @@ func (p *Plugin) Refresh() tea.Cmd {
 	return tea.Batch(p.loadOutputs(), p.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation. The user left the view, so it
+// also drops the result of a load, which may have arrived already, and the next
+// entry loads again.
 func (p *Plugin) Cancel() {
+	p.cancelInflight()
+	if p.status == sdk.StatusLoading {
+		p.reads++
+		p.timer.Stop()
+		p.status = sdk.StatusIdle
+	}
+}
+
+func (p *Plugin) cancelInflight() {
 	if p.cancelFn != nil {
 		p.cancelFn()
 		p.cancelFn = nil
@@ -140,19 +167,21 @@ func (p *Plugin) Cancel() {
 }
 
 func (p *Plugin) loadOutputs() tea.Cmd {
-	p.Cancel()
+	p.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn = cancel
 	svc := p.Svc
+	p.reads++
+	read := p.reads
 	if p.input.JSON {
 		return func() tea.Msg {
 			data, err := svc.OutputJSON(ctx)
-			return outputJSONMsg{Data: data, Err: err}
+			return outputJSONMsg{Data: data, Err: err, read: read}
 		}
 	}
 	return func() tea.Msg {
 		outputs, err := svc.Output(ctx)
-		return OutputResultMsg{Outputs: outputs, Err: err}
+		return OutputResultMsg{Outputs: outputs, Err: err, read: read}
 	}
 }
 
@@ -163,6 +192,9 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, p.timer.Tick()
 
 	case outputJSONMsg:
+		if msg.read != 0 && msg.read != p.reads {
+			return p, nil
+		}
 		p.timer.Stop()
 		if msg.Err != nil {
 			p.status = sdk.StatusError
@@ -176,15 +208,19 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, nil
 
 	case OutputResultMsg:
+		if msg.read != 0 && msg.read != p.reads {
+			return p, nil
+		}
 		p.timer.Stop()
 		if msg.Err != nil {
 			p.status = sdk.StatusError
 			p.errMsg = msg.Err.Error()
+			p.filtering = false
 			p.Log.Debug("output.load.error", "error", msg.Err.Error())
 		} else {
 			p.status = sdk.StatusDone
 			p.outputs = sortedOutputs(msg.Outputs)
-			p.filtered = p.outputs
+			p.SetFilter(p.filter)
 			p.Log.Debug("output.load.complete", "outputs", len(p.outputs))
 		}
 		return p, nil
@@ -249,6 +285,20 @@ func (p *Plugin) AppendFilter(ch string) {
 	p.SetFilter(p.filter + ch)
 }
 
+// appendText adds the printable ASCII runes to the filter and applies it once.
+// "/" opens the filter and is never part of it.
+func (p *Plugin) appendText(runes []rune) {
+	var kept []rune
+	for _, r := range runes {
+		if r >= ' ' && r <= '~' && r != '/' {
+			kept = append(kept, r)
+		}
+	}
+	if len(kept) > 0 {
+		p.AppendFilter(string(kept))
+	}
+}
+
 // BackspaceFilter removes the last character from the filter.
 func (p *Plugin) BackspaceFilter() {
 	if len(p.filter) > 0 {
@@ -271,7 +321,7 @@ func (p *Plugin) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("Loading outputs...")
 
 	case sdk.StatusLoading:
-		return sdk.StyleFaintItalic.Render("Loading terraform outputs... " + p.timer.FormatElapsed())
+		return p.openFilterLine() + sdk.StyleFaintItalic.Render("Loading terraform outputs... "+p.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		return sdk.StyleError.Render("Error: " + p.errMsg)
@@ -284,11 +334,17 @@ func (p *Plugin) View(width, height int) string {
 	}
 }
 
+// openFilterLine renders the filter's input while it takes the keys, else "".
+func (p *Plugin) openFilterLine() string {
+	if !p.filtering {
+		return ""
+	}
+	return sdk.StyleKey.Render("/ ") + p.filter + "█\n\n"
+}
+
 func (p *Plugin) renderOutputs(width, height int) string {
-	filterLine := ""
-	if p.filtering {
-		filterLine = sdk.StyleKey.Render("/ ") + p.filter + "█\n\n"
-	} else if p.filter != "" {
+	filterLine := p.openFilterLine()
+	if !p.filtering && p.filter != "" {
 		filterLine = sdk.StyleKey.Render("ᗊ: ") + p.filter + "\n\n"
 	}
 

@@ -45,10 +45,10 @@ tfui -target aws_instance.web  # Full TUI with aws_instance.web already pinned
 | `-target` | | Start with this resource address pinned (repeatable, taken verbatim) |
 
 `-dry-run` runs the same interactive TUI against the recording service that `-macro` uses, so no terraform command
-runs and no state changes. A dry run leaves Console out of the menu. Editing a resource's source (`e`) still opens
-your configured editor. The TUI renders on stderr, so stderr must be a terminal (tfui exits 1 otherwise), and on exit
-stdout gets the recorded commands, one per line, or a JSON array with `-json`. A signal ends the run with no stdout, as
-it does for every command.
+runs and no state changes. Console records its command and says that the expression was not evaluated, in its prompt
+too. Editing a resource's source (`e`) still opens your configured editor. The TUI renders on stderr, so stderr must
+be a terminal (tfui exits 1 otherwise), and on exit stdout gets the recorded commands, one per line, or a JSON array
+with `-json`. A signal ends the run with no stdout, as it does for every command.
 
 Reads come only from `-plan` and `-state`: without them the plan, the state, the outputs and the diagnostics are
 empty, which does not mean there is nothing to change.
@@ -376,7 +376,7 @@ tfui -macro deploy.tape -plan ./plan.json            # inspect commands
 tfui -macro deploy.tape -plan ./plan.json | sh       # user opts in to execute
 ```
 
-`-record` is orthogonal to `-macro`. It captures ANSI frames + timing metadata to a directory, and enables debug logging (written as `session.log` in the same directory). Combined with `-macro`, it enables deterministic GIF generation from tapes. Without `-macro`, it records interactive sessions and generates a replayable tape.
+`-record` is orthogonal to `-macro`. It captures ANSI frames + timing metadata to a directory, and enables debug logging (written as `session.log` in the same directory). Combined with `-macro`, it enables deterministic GIF generation from tapes. Without `-macro`, it records interactive sessions and generates a replayable tape. The frames and the tape hold [what you type](macro-language.md#recording--record).
 
 See [Macro Language](macro-language.md) for the DSL reference and the macro [exit codes](macro-language.md#exit-codes).
 

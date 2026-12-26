@@ -1,7 +1,6 @@
 package state
 
 import (
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -48,24 +47,6 @@ func TestStatePalette_GivenTargetsInACollapsedModule_ShouldExpandItAndAskNothing
 	}
 }
 
-func TestStatePalette_GivenAnErrorScreen_ShouldReloadTheList(t *testing.T) {
-	resources, addresses := sixInAModule()
-	for _, key := range "dtT" {
-		p, h := newTrackingPlugin(&sdktest.MockService{}, resources)
-		h.Ctx.Pins = addresses
-		p.Update(StateListMsg{Err: errors.New("refused")})
-
-		pressBatch(p, key)
-
-		if p.status != sdk.StatusLoading {
-			t.Errorf("status after %c = %v, want the list loading", key, p.status)
-		}
-		if p.stack.Peek().ID() != "list" {
-			t.Errorf("%c left %q on top, want the list", key, p.stack.Peek().ID())
-		}
-	}
-}
-
 func TestStatePalette_GivenMoreUnlistedPinsThanAPromptNames_ShouldRefuse(t *testing.T) {
 	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_x.web[0]"}})
 	h.Ctx.Pins = slices.Concat(sdk.Pins{"aws_x.web[0]"}, sdk.Pins{"aws_y.a[0]", "aws_y.a[1]", "aws_y.a[2]", "aws_y.a[3]", "aws_y.a[4]", "aws_y.a[5]"})
@@ -74,25 +55,5 @@ func TestStatePalette_GivenMoreUnlistedPinsThanAPromptNames_ShouldRefuse(t *test
 		if want := "Nothing " + changed + ": 6 pins match nothing in the list"; !ok || !strings.HasPrefix(refused.Reason, want) {
 			t.Errorf("%c answered %+v, want %q", key, refused, want)
 		}
-	}
-}
-
-func TestListFrame_GivenALoadingScreen_ShouldIgnoreTheKeysThatActOnRows(t *testing.T) {
-	p, h := newTestPluginWithHarness(nil)
-	h.Ctx.Pins = sdk.Pins{"aws_x.a"}
-	p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "aws_x.a"}}})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
-
-	for _, key := range "i demtTn!" {
-		if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); cmd != nil || p.stack.Peek().ID() != "list" {
-			t.Errorf("%q acted while the list is off the screen", key)
-		}
-	}
-	p.reset()
-	if cmd := pressBatch(p, 't'); cmd != nil {
-		t.Errorf("the palette answered %#v before the list was loaded", cmd)
-	}
-	if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd == nil {
-		t.Error("esc no longer leaves the loading screen")
 	}
 }

@@ -40,9 +40,10 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `j` / `k` / `↑` / `↓` | Navigate up/down | List |
 | `g` / `G` | Jump to first/last change | List |
 | `Enter` / `i` | Expand/collapse a module, or inspect a change's attribute diffs | List |
+| `Enter` | Run the plan | "Ready to plan." |
 | `/` | Filter by address (fuzzy), or by action when the text is only an action symbol | List |
 | `Space` | Pin/unpin selected resource | List & detail |
-| `Ctrl+p` | Toggle pinned-only view | List |
+| `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
 | `Ctrl+u` | Clear all pins | List |
 | `Ctrl+t` | Toggle tree/flat view | List |
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
@@ -53,7 +54,7 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `t` | Taint -- navigates to taint plugin | List |
 | `T` | Untaint -- navigates to untaint plugin | List |
 | `e` | Edit in $EDITOR | List & detail |
-| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers) | List (when pins > 0 and the plan has finished; not while it runs or on its error screen) |
+| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers) | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
 | `ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
@@ -67,7 +68,7 @@ A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]`
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 
-A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. When their confirmation cannot name every resource and a filter or a collapsed module hides one, the first `t` or `T` drops the filter, expands the tree and asks nothing; repeat it to get the confirmation. With more than five pins that match no change in the list, or one too long to show in full, `t` and `T` change nothing and say so, with the first names. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
+A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. When their confirmation cannot name every resource and a filter or a collapsed module hides one, the first `t` or `T` drops the filter, expands the tree and asks nothing; repeat it to get the confirmation. With more than five pins that match no change in the list, or one too long to show in full, `t` and `T` change nothing and say so, with the first names. After a failed or cancelled plan the list is not on the screen, so `t` and `T` ask only when the confirmation names every resource in full, five at most, and otherwise change nothing and say so. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
 
 ### Filter by action
 

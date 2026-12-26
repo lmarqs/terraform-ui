@@ -117,7 +117,7 @@ type Service interface {
 	ForceUnlock(ctx context.Context, lockID string) error
 
 	// Console evaluates one expression with terraform console and returns what
-	// terraform printed.
+	// terraform printed, or ErrNotRun.
 	Console(ctx context.Context, expression string) (string, error)
 
 	// Version returns the terraform binary version and provider selections.
@@ -129,6 +129,12 @@ type Service interface {
 
 	// WithDir returns a new Service instance scoped to the given working directory.
 	WithDir(dir string) Service
+}
+
+// CommandRecorder is an optional interface of a Service that records terraform
+// commands instead of running them, as in a dry run or a macro.
+type CommandRecorder interface {
+	Commands() []Command
 }
 
 // PlanSnapshotter is implemented by a Service that can hold a plan which cannot

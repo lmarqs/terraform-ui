@@ -15,7 +15,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
-	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 	tfuiuntaint "github.com/lmarqs/terraform-ui/plugins/untaint"
 )
@@ -216,28 +215,9 @@ func TestBatchConfirmation_GivenAnUnlistedPin_ShouldNameItAheadOfTheListedOnes(t
 	}
 }
 
-// An error screen shows no list to point to.
-func TestStatePalette_GivenAnErrorScreen_ShouldReloadTheListBeforeItAsks(t *testing.T) {
-	listed := instances("terraform_data.web", 7)
-	for _, tc := range batchCases()[:3] {
-		t.Run(tc.name, func(t *testing.T) {
-			s := tc.open(t, listed, "terraform_data.web")
-			s.send(tfuistate.StateListMsg{Err: errors.New("refused")})
-
-			s.press("!" + tc.key)
-			if screen := s.screen(); strings.Contains(screen, "(y/n)") || strings.Count(screen, "[*]") != 7 {
-				t.Fatalf("want every pinned row and no question:\n%s", screen)
-			}
-			s.press("!" + tc.key + "y")
-			if !slices.Equal(s.passed, listed) {
-				t.Errorf("passed to terraform = %q, want %q", s.passed, listed)
-			}
-		})
-	}
-}
-
-// Plan's error screen shows no list either, and a failed plan has none to go back to.
-func TestPlanPalette_GivenAFailedRefresh_ShouldOfferNothing(t *testing.T) {
+// A failed plan leaves its palette open, but no list on the screen to point to.
+func TestPlanPalette_GivenAFailedRefresh_ShouldAskOnlyWhenItNamesEveryResource(t *testing.T) {
+	refused := map[string]string{"t": "Nothing tainted: the list is not shown", "T": "Nothing untainted: the list is not shown"}
 	for name, refresh := range map[string]func(s *stateActionsApp){
 		"ctrl+r": func(s *stateActionsApp) { s.send(tea.KeyMsg{Type: tea.KeyCtrlR}) },
 		"coming back to a stale plan": func(s *stateActionsApp) {
@@ -245,11 +225,12 @@ func TestPlanPalette_GivenAFailedRefresh_ShouldOfferNothing(t *testing.T) {
 			s.send(sdk.NavigateMsg{PluginID: "plan"})
 		},
 	} {
-		for _, count := range []int{2, 7} {
-			for _, key := range []string{"t", "T"} {
+		for _, count := range []int{2, 5, 6} {
+			for key, refusal := range refused {
 				t.Run(fmt.Sprintf("%s/%d/%s", name, count, key), func(t *testing.T) {
+					listed := instances("terraform_data.web", count)
 					var planErr error
-					s := openPlanListingWithPlanError(t, func() error { return planErr }, instances("terraform_data.web", count), "terraform_data.web")
+					s := openPlanListingWithPlanError(t, func() error { return planErr }, listed, listed...)
 					planErr = errors.New("refresh refused")
 					refresh(s)
 					if screen := s.screen(); !strings.Contains(screen, "refresh refused") {
@@ -257,39 +238,23 @@ func TestPlanPalette_GivenAFailedRefresh_ShouldOfferNothing(t *testing.T) {
 					}
 
 					s.press("!" + key)
-					if screen := s.screen(); strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "refresh refused") {
-						t.Errorf("the error screen gave way to a batch:\n%s", screen)
+					screen := s.screen()
+					want := append(slices.Clone(listed), "(y/n)")
+					if count > 5 {
+						want = []string{refusal, "refresh refused"}
+					}
+					for _, part := range want {
+						if !strings.Contains(screen, part) {
+							t.Errorf("screen lacks %q:\n%s", part, screen)
+						}
 					}
 					s.press("y")
-					if len(s.passed) != 0 {
-						t.Errorf("passed to terraform = %q, want nothing", s.passed)
+					if count > 5 && len(s.passed) != 0 || count <= 5 && !slices.Equal(s.passed, listed) {
+						t.Errorf("passed to terraform = %q", s.passed)
 					}
 				})
 			}
 		}
-	}
-}
-
-// While State loads a resource's detail, the list is off the screen.
-func TestStatePalette_GivenALoadingScreen_ShouldOfferNothing(t *testing.T) {
-	for _, tc := range batchCases()[:3] {
-		t.Run(tc.name, func(t *testing.T) {
-			s := tc.open(t, instances("terraform_data.web", 7), "terraform_data.web")
-			model, _ := s.app.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			s.app = model.(App)
-			if screen := s.screen(); !strings.Contains(screen, "Loading terraform_data.web[10]") {
-				t.Fatalf("no loading screen:\n%s", screen)
-			}
-
-			s.press("!" + tc.key)
-			if screen := s.screen(); strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "Loading") {
-				t.Errorf("the loading screen gave way to a batch:\n%s", screen)
-			}
-			s.press("y")
-			if len(s.passed) != 0 {
-				t.Errorf("passed to terraform = %q, want nothing", s.passed)
-			}
-		})
 	}
 }
 
@@ -376,15 +341,54 @@ func TestBatchConfirmation_GivenAnUnlistedPinItWouldCut_ShouldRefuseTheBatch(t *
 	}
 }
 
-// Without pins the palette acts on the cursor's row, which the list shows.
-func TestStatePalette_GivenNoPinsAndALongRow_ShouldAsk(t *testing.T) {
-	long := fmt.Sprintf(`terraform_data.web["%s"]`, strings.Repeat("k", 700))
-	for _, tc := range batchCases()[:3] {
-		t.Run(tc.name, func(t *testing.T) {
-			s := tc.open(t, []string{long})
-			s.press("!" + tc.key + "y")
-			if !slices.Equal(s.passed, []string{long}) {
-				t.Errorf("passed to terraform = %q, want the row under the cursor", s.passed)
+// The guards for a list off the screen and for a running rm also hold for the
+// batches of a pin that selects several rows.
+func TestStatePalette_GivenABatchFailedMidway_ShouldWaitForTheListAgain(t *testing.T) {
+	listed := instances("terraform_data.web", 7)
+	s := openStateListing(t, smallScreen, listed, "terraform_data.web")
+	s.refuse = listed[1]
+	s.press("!d" + "y")
+	if screen := s.screen(); !strings.Contains(screen, "1 of 7 removed") {
+		t.Fatalf("setup: the delete did not fail midway:\n%s", screen)
+	}
+	s.passed, s.refuse = nil, ""
+
+	for _, key := range []string{"d", "t", "T"} {
+		s.press("!" + key + "y")
+		if screen := s.screen(); !strings.Contains(screen, "1 of 7 removed") {
+			t.Errorf("%s left the error screen:\n%s", key, screen)
+		}
+	}
+	if len(s.passed) != 0 {
+		t.Errorf("passed to terraform = %q without a list on the screen", s.passed)
+	}
+
+	s.send(tea.KeyMsg{Type: tea.KeyCtrlR})
+	s.press("!t" + "y")
+	if !slices.Equal(s.passed, listed) {
+		t.Errorf("passed after a reload = %q, want %q", s.passed, listed)
+	}
+}
+
+func TestPinnedOnly_GivenAPinOnAWholeResource_ShouldEndWithThatPin(t *testing.T) {
+	listed := instances("terraform_data.web", 3)
+	for name, open := range map[string]func(*testing.T, []string, ...string) *stateActionsApp{
+		"state": func(t *testing.T, listed []string, pins ...string) *stateActionsApp {
+			return openStateListing(t, smallScreen, listed, pins...)
+		},
+		"plan": openPlanListing,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := open(t, append(slices.Clone(listed), "terraform_data.other"), "terraform_data.web")
+			s.send(tea.KeyMsg{Type: tea.KeyCtrlP})
+			if screen := s.screen(); strings.Contains(screen, "other") || !strings.Contains(screen, listed[2]) {
+				t.Fatalf("pinned-only does not show the pin's instances alone:\n%s", screen)
+			}
+
+			s.press("g ")
+
+			if screen := s.screen(); !strings.Contains(screen, "other") || strings.Contains(screen, "[pinned]") {
+				t.Errorf("pinned-only outlives its last pin:\n%s", screen)
 			}
 		})
 	}

@@ -94,7 +94,9 @@ func TestWrapStyled_GivenAStyleAcrossABreak_ShouldReopenOnlyWhatIsActive(t *test
 		{"256 colors", "\x1b[38;5;212mab", "\x1b[38;5;212mb\x1b[0m"},
 		{"true color background", "\x1b[48;2;1;2;3mab", "\x1b[48;2;1;2;3mb\x1b[0m"},
 		{"colon parameters", "\x1b[38:5:212mab", "\x1b[38:5:212mb\x1b[0m"},
-		{"a cut-off color", "\x1b[38;5mab", "\x1b[38;5mb\x1b[0m"},
+		{"a cut-off color", "\x1b[38;5mab", "b"},
+		{"a cut-off color before another", "\x1b[38;5m\x1b[44mab", "\x1b[44mb\x1b[0m"},
+		{"leading zeros", "\x1b[038;05;212mab", "\x1b[38;5;212mb\x1b[0m"},
 		{"replaced colors", "\x1b[31m\x1b[92m\x1b[44m\x1b[103mab", "\x1b[92;103mb\x1b[0m"},
 		{"attributes", "\x1b[2;3;4;7;9mab", "\x1b[2;3;4;7;9mb\x1b[0m"},
 		{"attributes turned off", "\x1b[1;2;3;4m\x1b[22;23mab", "\x1b[4mb\x1b[0m"},
@@ -106,6 +108,44 @@ func TestWrapStyled_GivenAStyleAcrossABreak_ShouldReopenOnlyWhatIsActive(t *test
 			rows := WrapStyled(tt.in, 1)
 			if len(rows) != 2 || rows[1] != tt.want {
 				t.Errorf("WrapStyled(%q, 1) = %q, want the second row %q", tt.in, rows, tt.want)
+			}
+		})
+	}
+}
+
+func TestWrapStyled_ShouldForwardOnlyTheStylesItTracks(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"frame", "\x1b[51ma", "a"},
+		{"unknown among known", "\x1b[1;51;31ma", "\x1b[1;31ma\x1b[0m"},
+		{"leading zeros", "\x1b[038;5;212ma", "\x1b[38;5;212ma\x1b[0m"},
+		{"empty color value", "\x1b[38;5;ma", "\x1b[38;5;0ma\x1b[0m"},
+		{"color out of range", "\x1b[38;5;300;1ma", "\x1b[1ma\x1b[0m"},
+		{"unknown kind of color", "\x1b[38;7;1ma", "a"},
+		{"color without a kind", "\x1b[38ma", "a"},
+		{"cut-off true color", "\x1b[48;2;1;2ma", "a"},
+		{"subparameter in a semicolon color", "\x1b[38;5:1;2ma", "a"},
+		{"colon color", "\x1b[38:2::1:2:3ma", "\x1b[38:2::1:2:3ma\x1b[0m"},
+		{"true color without a color space", "\x1b[38:2:1:2:3ma", "\x1b[38:2:1:2:3ma\x1b[0m"},
+		{"256-color with colons", "\x1b[38:5:212ma", "\x1b[38:5:212ma\x1b[0m"},
+		{"colon 256-color with a value too many", "\x1b[38:5:1:2ma", "a"},
+		{"colon true color with values too many", "\x1b[38:2:1:2:3:4:5ma", "a"},
+		{"colon color with an empty palette value", "\x1b[38:5:ma", "a"},
+		{"colon color with an empty color value", "\x1b[38:2::1::3ma", "a"},
+		{"colon color with an empty value and no color space", "\x1b[48:2:1::3ma", "a"},
+		{"cut-off colon color", "\x1b[38:5ma", "a"},
+		{"unknown kind of colon color", "\x1b[38:7:1ma", "a"},
+		{"colon color out of range", "\x1b[38:5:300ma", "a"},
+		{"curly underline", "\x1b[4:3ma", "\x1b[4:3ma\x1b[0m"},
+		{"underline turned off", "\x1b[4m\x1b[4:0ma", "\x1b[4m\x1b[24ma"},
+		{"unknown underline", "\x1b[4:9ma", "a"},
+		{"subparameter of a plain style", "\x1b[1:2ma", "a"},
+		{"number too large", "\x1b[99999999999999999999ma", "a"},
+		{"reset", "\x1b[1m\x1b[ma", "\x1b[1m\x1b[0ma"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := WrapStyled(tt.in, 5); len(got) != 1 || got[0] != tt.want {
+				t.Errorf("WrapStyled(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
 	}

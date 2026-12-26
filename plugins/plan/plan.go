@@ -71,7 +71,6 @@ type Plugin struct {
 	treeMode     bool
 	filterScores map[string]int
 	filter       string
-	filtering    bool
 	errMsg       string
 	assessment   *sdk.PolicyAssessment
 	rows         sdk.AssessmentRows
@@ -139,6 +138,18 @@ func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone && !e.a
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.status == sdk.StatusLoading }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
+func (e *Plugin) Filter() string     { return e.filter }
+
+// Filtering reports whether the filter takes the keys. The view draws the filter's
+// input line from it too, so an input on screen always has the keys.
+func (e *Plugin) Filtering() bool {
+	_, ok := e.stack.Peek().(*planFilterFrame)
+	return ok
+}
+
+// CapturesKeys implements sdk.KeyCapturer.
+func (e *Plugin) CapturesKeys() bool { return e.Filtering() }
+
 func (e *Plugin) Summary() *sdk.PlanSummary {
 	return e.summary
 }
@@ -197,6 +208,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		// so re-run the filter to drop newly-unpinned rows (and admit newly-
 		// pinned ones). Flat/full view reads pins live and needs no refilter.
 		if e.pinnedOnly {
+			e.pinnedOnly = e.HasPins()
 			e.SetFilter(e.filter)
 		}
 		// The host drops results requested before a pin toggle.
@@ -207,7 +219,20 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		// apply against it would surprise the user. The next `a` press will
 		// queue a fresh replan with the latest pins.
 		e.clearPendingApply()
-	}, e.reset)
+	}, func() {
+		e.pinnedOnly = false
+		e.reset()
+	})
+}
+
+// togglePinnedOnly turns the pinned-only view on or off. Without a pin that view
+// would hide every row, so it stays off.
+func (e *Plugin) togglePinnedOnly() {
+	if !e.HasPins() {
+		return
+	}
+	e.pinnedOnly = !e.pinnedOnly
+	e.SetFilter(e.filter)
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
@@ -223,8 +248,9 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	return nil
 }
 
-// reset clears all plugin state to initial values. Removes any stale plan
-// artifact from disk so subsequent runs start clean.
+// reset clears all plugin state to initial values, except a filter the user is
+// typing in: closing it would hand the next key to the App. Removes any stale
+// plan artifact from disk so subsequent runs start clean.
 func (e *Plugin) reset() {
 	e.cancelInflight()
 	e.assessment = nil
@@ -240,8 +266,6 @@ func (e *Plugin) reset() {
 	e.jsonChanges = 0
 	e.filtered = nil
 	e.tree = tree.New(nil)
-	e.filter = ""
-	e.filtering = false
 	e.filterScores = nil
 	e.errMsg = ""
 	e.lockInfo = nil
@@ -253,7 +277,10 @@ func (e *Plugin) reset() {
 	e.detailScroll = 0
 	e.detailPanel.ResetScroll()
 	e.fuzzy.SetItems(nil)
-	e.stack.Clear()
+	if !e.Filtering() {
+		e.filter = ""
+		e.stack.Clear()
+	}
 }
 
 // Activate stores the typed input and returns the initial command.
@@ -481,9 +508,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.rows = nil
 			if msg.Summary != nil {
 				e.targeted = e.targeted && !e.summary.Preseeded
-				e.filtered = e.summary.Changes
-				e.fuzzy.SetItems(e.summary.Changes)
-				e.rebuildTree()
+				e.SetFilter(e.filter)
 			}
 			// Pop the StreamFrame and restore the list frame so the tree is shown.
 			e.showList()
@@ -590,7 +615,8 @@ func (e *Plugin) sourceChanges() []sdk.PlanChange {
 }
 
 // showEveryChange leaves the pinned-only view, drops the filter and expands the
-// tree, so no change stays behind a collapsed group.
+// tree, so no change stays behind a collapsed group. A filter the user is typing
+// in stays, over every change.
 func (e *Plugin) showEveryChange() {
 	e.pinnedOnly = false
 	e.dropFilterAndExpand()
@@ -599,7 +625,10 @@ func (e *Plugin) showEveryChange() {
 // dropFilterAndExpand gives every change its own row, or every pinned change in
 // the pinned-only view.
 func (e *Plugin) dropFilterAndExpand() {
-	e.SetFilter("")
+	if !e.Filtering() {
+		e.filter = ""
+	}
+	e.SetFilter(e.filter)
 	if e.treeMode {
 		e.tree.ExpandAll()
 	}
@@ -736,8 +765,7 @@ func (e *Plugin) inspectSelected() tea.Cmd {
 	e.detailAddr, e.detailDeposed = change.Resource.Address, change.Resource.Deposed
 	e.detailScroll = 0
 	e.detailPanel.ResetScroll()
-	e.filtering = false
-	if e.stack.Peek() != nil && e.stack.Peek().ID() == "filter" {
+	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.stack.Push(&detailFrame{plugin: e})
@@ -781,16 +809,23 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
 
 // --- View ---
 
+// listOnTop reports whether the list, with or without its filter, is the view on
+// screen instead of a frame that covers it.
+func (e *Plugin) listOnTop() bool {
+	top := e.stack.Peek()
+	return top == nil || top.ID() == "list" || top.ID() == "filter"
+}
+
 func (e *Plugin) View(width, height int) string {
 	e.viewWidth = width
 
-	if top := e.stack.Peek(); top != nil && top.ID() != "list" && top.ID() != "filter" {
-		return top.View(width, height)
+	if !e.listOnTop() {
+		return e.stack.Peek().View(width, height)
 	}
 
 	switch e.status {
 	case sdk.StatusIdle:
-		return sdk.StyleFaintItalic.Render("Ready to plan.")
+		return e.openFilterLine() + sdk.StyleFaintItalic.Render("Ready to plan.")
 
 	case sdk.StatusLoading:
 		return sdk.StyleFaintItalic.Render("Running terraform plan... " + e.timer.FormatElapsed())
@@ -811,13 +846,18 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
-	if e.status != sdk.StatusDone || e.summary == nil || len(e.summary.Changes) == 0 {
+	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || len(e.summary.Changes) == 0 {
 		return 0, 0
 	}
 	return e.tree.Cursor() + 1, e.tree.VisibleCount()
 }
 
+// listActions are the actions of the list. An open filter has none: it takes their
+// keys as text.
 func (e *Plugin) listActions() []ui.ActionChip {
+	if e.Filtering() {
+		return nil
+	}
 	chips := []ui.ActionChip{
 		{Key: "e", Label: "edit"},
 		{Key: "t", Label: "taint"},
@@ -829,6 +869,18 @@ func (e *Plugin) listActions() []ui.ActionChip {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
 	return chips
+}
+
+// openFilterLine renders the filter's input while it takes the keys, else "".
+func (e *Plugin) openFilterLine() string {
+	if !e.Filtering() {
+		return ""
+	}
+	line := sdk.StyleKey.Render("/ ") + e.filter + "█"
+	if e.pinnedOnly {
+		line += " " + sdk.StyleSuccess.Render("[pinned]")
+	}
+	return line + "\n\n"
 }
 
 func (e *Plugin) renderResults(width, height int) string {
@@ -844,14 +896,8 @@ func (e *Plugin) renderResults(width, height int) string {
 		return content
 	}
 
-	filterLine := ""
-	if e.filtering {
-		filterLine = sdk.StyleKey.Render("/ ") + e.filter + "█"
-		if e.pinnedOnly {
-			filterLine += " " + sdk.StyleSuccess.Render("[pinned]")
-		}
-		filterLine += "\n\n"
-	} else if e.filter != "" || e.pinnedOnly {
+	filterLine := e.openFilterLine()
+	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
 		parts := []string{}
 		if e.filter != "" {
 			parts = append(parts, sdk.StyleKey.Render("ᗊ: ")+e.filter)
@@ -873,7 +919,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	actions := e.listActions()
 
 	filterHeight := 0
-	if e.filtering || e.filter != "" || e.pinnedOnly {
+	if e.Filtering() || e.filter != "" || e.pinnedOnly {
 		filterHeight = 2
 	}
 	summaryHeight := 3
@@ -1218,7 +1264,6 @@ func (e *Plugin) startReplan(reread bool) tea.Cmd {
 	e.errMsg = ""
 	e.lockInfo = nil
 	e.filter = ""
-	e.filtering = false
 	e.filterScores = nil
 	e.tree = tree.New(nil)
 	e.listPanel.ResetScroll()

@@ -1,0 +1,50 @@
+package exec
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/lmarqs/terraform-ui/internal/logging"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+)
+
+// These values come from input prompts, and terraform's errors quote them.
+func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.T) {
+	const typed = "s3cr3t"
+	for name, call := range map[string]func(context.Context, *ExecService) error{
+		"import":       func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a."+typed, typed) },
+		"state mv":     func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", typed) },
+		"force-unlock": func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, typed) },
+		"init": func(ctx context.Context, s *ExecService) error {
+			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logDir := t.TempDir()
+			logging.Init(true, "test", "", "", logDir)
+			t.Cleanup(func() { logging.Init(false, "", "", "", "") })
+			svc, _ := newConsoleService(t, `[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
+echo "Error: cannot use $*" >&2
+exit 1`)
+
+			err := call(context.Background(), svc)
+
+			if err == nil || !strings.Contains(err.Error(), typed) {
+				t.Fatalf("error = %v, want terraform's own for the user", err)
+			}
+			log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(log), `"error":"exit status 1"`) {
+				t.Errorf("log misses the failure: %s", log)
+			}
+			if strings.Contains(string(log), typed) {
+				t.Errorf("log holds what the user typed: %s", log)
+			}
+		})
+	}
+}

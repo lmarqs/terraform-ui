@@ -2,6 +2,8 @@ package state
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
@@ -103,7 +106,7 @@ func TestStateFilterFrame_ExpandAll(t *testing.T) {
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
@@ -134,7 +137,7 @@ func TestStateFilterFrame_CollapseAll(t *testing.T) {
 
 	// Enter filter mode — this rebuilds tree and auto-expands since filter=""
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
@@ -404,7 +407,7 @@ func TestStateFilterFrame_PanRightLeft(t *testing.T) {
 	// Enter filter mode
 	f := &listFrame{plugin: p}
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
@@ -740,7 +743,7 @@ func TestDetailFrame_ID_ShouldReturnInspect(t *testing.T) {
 
 func TestDetailFrame_Update_WhenDown_ShouldIncrementScroll(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = strings.Repeat("line\n", 50)
 	f := &detailFrame{plugin: p}
 
@@ -752,7 +755,7 @@ func TestDetailFrame_Update_WhenDown_ShouldIncrementScroll(t *testing.T) {
 
 func TestDetailFrame_Update_WhenUp_ShouldDecrementScroll(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = strings.Repeat("line\n", 50)
 	p.detailScroll = 5
 	f := &detailFrame{plugin: p}
@@ -765,7 +768,7 @@ func TestDetailFrame_Update_WhenUp_ShouldDecrementScroll(t *testing.T) {
 
 func TestDetailFrame_Update_WhenUpAtZero_ShouldStayAtZero(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailScroll = 0
 	f := &detailFrame{plugin: p}
 
@@ -777,7 +780,7 @@ func TestDetailFrame_Update_WhenUpAtZero_ShouldStayAtZero(t *testing.T) {
 
 func TestDetailFrame_Update_WhenRight_ShouldPanRight(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = strings.Repeat("x", 200)
 	p.viewWidth = 80
 	// default: wrap off
@@ -791,7 +794,7 @@ func TestDetailFrame_Update_WhenRight_ShouldPanRight(t *testing.T) {
 
 func TestDetailFrame_Update_WhenLeft_ShouldPanLeft(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	// Set hscroll to 20 via two right pans
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
@@ -806,7 +809,7 @@ func TestDetailFrame_Update_WhenLeft_ShouldPanLeft(t *testing.T) {
 
 func TestDetailFrame_Update_WhenRightWithWrap_ShouldNotPan(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
 	f := &detailFrame{plugin: p}
 
@@ -818,7 +821,7 @@ func TestDetailFrame_Update_WhenRightWithWrap_ShouldNotPan(t *testing.T) {
 
 func TestDetailFrame_Update_WhenLeftWithWrap_ShouldNotPan(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	// Set hscroll to 10 then toggle wrap on
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on, resets hscroll to 0
@@ -832,7 +835,7 @@ func TestDetailFrame_Update_WhenLeftWithWrap_ShouldNotPan(t *testing.T) {
 
 func TestDetailFrame_Update_WhenCtrlW_ShouldToggleWrap(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	// default: wrap off
 	p.detailScroll = 5
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
@@ -852,7 +855,7 @@ func TestDetailFrame_Update_WhenCtrlW_ShouldToggleWrap(t *testing.T) {
 
 func TestDetailFrame_Update_WhenSpace_ShouldTogglePin(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	p.rebuildTree()
@@ -864,7 +867,7 @@ func TestDetailFrame_Update_WhenSpace_ShouldTogglePin(t *testing.T) {
 
 func TestDetailFrame_Update_WhenDelete_ShouldRequestDelete(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	f := &detailFrame{plugin: p}
@@ -877,7 +880,7 @@ func TestDetailFrame_Update_WhenDelete_ShouldRequestDelete(t *testing.T) {
 
 func TestDetailFrame_Update_WhenEdit_ShouldRequestEdit(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -889,7 +892,7 @@ func TestDetailFrame_Update_WhenEdit_ShouldRequestEdit(t *testing.T) {
 
 func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "some detail"
 	p.detailAddr = "aws_instance.web"
 	p.detailScroll = 5
@@ -909,11 +912,12 @@ func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
 	if p.detailAddr != "" {
 		t.Error("expected detailAddr cleared after esc")
 	}
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: "reopened", read: p.reads})
 	if p.detailScroll != 0 {
-		t.Error("expected detailScroll=0 after esc")
+		t.Error("expected detailScroll=0 on reopen after esc")
 	}
 	if p.detailPanel.HScroll() != 0 {
-		t.Error("expected detailHScroll=0 after esc")
+		t.Error("expected detailHScroll=0 on reopen after esc")
 	}
 }
 
@@ -933,7 +937,7 @@ func TestDetailFrame_Update_WhenNonKeyMsg_ShouldReturnSelf(t *testing.T) {
 
 func TestDetailFrame_View_ShouldRenderDetail(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "123"}`
 	f := &detailFrame{plugin: p}
@@ -949,7 +953,7 @@ func TestDetailFrame_View_ShouldRenderDetail(t *testing.T) {
 
 func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	f := &detailFrame{plugin: p}
@@ -971,7 +975,7 @@ func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
 
 func TestDetailFrame_Hints_WhenPinned_ShouldReflectPinnedState(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	p.GetCtx().Pins = []string{"aws_instance.web"}
@@ -1003,7 +1007,6 @@ func TestStateFilterFrame_View_ShouldDelegateToInner(t *testing.T) {
 
 func TestStateFilterFrame_Update_WhenEscFromInner_ShouldClearFiltering(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.filtering = true
 
 	// Use the real flow via listFrame to push filter frame
 	f := &listFrame{plugin: p}
@@ -1011,7 +1014,7 @@ func TestStateFilterFrame_Update_WhenEscFromInner_ShouldClearFiltering(t *testin
 
 	// Now press esc in filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if p.filtering {
+	if p.Filtering() {
 		t.Error("expected filtering=false after esc from filter frame")
 	}
 }
@@ -1083,6 +1086,17 @@ func TestListFrame_Hints_WhenErrorWithLock_ShouldShowRetryAndBack(t *testing.T) 
 	}
 	if !foundBack {
 		t.Error("expected 'q' (back) in error state hints")
+	}
+}
+
+func TestListFrame_Hints_WhenInvalidated_ShouldShowOnlyRefreshAndQuit(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	hints := p.Stack().Hints()
+
+	if want := (sdk.HintSetRefresh | sdk.HintSetQuit).Hints(); !slices.Equal(hints, want) {
+		t.Errorf("Hints() = %v, want %v", hints, want)
 	}
 }
 
@@ -1315,7 +1329,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeaf_ShouldInspect(t *testing.T) {
 
 	// Enter filter mode via /
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering=true after /")
 	}
 
@@ -1442,7 +1456,7 @@ func TestListFrame_Update_WhenFilterSelectOnBranch_ShouldToggle(t *testing.T) {
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering=true after /")
 	}
 
@@ -1646,7 +1660,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeafInTreeMode_ShouldInspect(t *test
 
 	// Enter filter mode — tree with single leaf, auto-expanded
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("expected filtering=true after /")
 	}
 
@@ -1777,7 +1791,7 @@ func TestListFrame_Update_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) 
 
 func TestDetailFrame_Update_WhenMKey_ShouldRequestMove(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1789,7 +1803,7 @@ func TestDetailFrame_Update_WhenMKey_ShouldRequestMove(t *testing.T) {
 
 func TestDetailFrame_Update_WhenTKey_ShouldEmitTaintRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1801,7 +1815,7 @@ func TestDetailFrame_Update_WhenTKey_ShouldEmitTaintRequest(t *testing.T) {
 
 func TestDetailFrame_Update_WhenShiftTKey_ShouldEmitUntaintRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1813,7 +1827,7 @@ func TestDetailFrame_Update_WhenShiftTKey_ShouldEmitUntaintRequest(t *testing.T)
 
 func TestDetailFrame_Update_WhenNKey_ShouldEmitImportRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1825,7 +1839,7 @@ func TestDetailFrame_Update_WhenNKey_ShouldEmitImportRequest(t *testing.T) {
 
 func TestDetailFrame_Update_WhenUnrecognizedKey_ShouldReturnSelf(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	f := &detailFrame{plugin: p}
 
 	result, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
@@ -1888,7 +1902,7 @@ func TestListFrame_Update_WhenLeftKeyWithWrap_ShouldNotPan(t *testing.T) {
 
 func TestDetailFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1904,7 +1918,7 @@ func TestDetailFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing
 
 func TestDetailFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1920,7 +1934,7 @@ func TestDetailFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *
 
 func TestDetailFrame_WhenNKeyCmdExecuted_ShouldProduceImportRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -2075,5 +2089,628 @@ func TestStateFilterFrame_WhenTextArrivesAsOneEvent_ShouldApplyTheQueryOnce(t *t
 				t.Errorf("filtered = %v, want %v", got, tt.rows)
 			}
 		})
+	}
+}
+
+func TestListFrame_Slash_GivenNoLoadedList_ShouldNotOpenFilter(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusIdle, sdk.StatusLoading, sdk.StatusError} {
+		p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+		p.status = status
+
+		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+		if p.Filtering() || p.CapturesKeys() {
+			t.Errorf("status %v: / opened a filter that is not drawn", status)
+		}
+	}
+}
+
+func TestPlugin_CapturesKeys_GivenFilterOpen_WhenStateInvalidated_ShouldKeepTheFilter(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	if !p.CapturesKeys() {
+		t.Fatal("an open filter should capture keys")
+	}
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if !p.CapturesKeys() || p.Status() != sdk.StatusLoading {
+		t.Errorf("CapturesKeys() = %t, status = %v; want the filter kept over a reload", p.CapturesKeys(), p.Status())
+	}
+}
+
+func TestPlugin_Update_GivenFilterOpen_WhenMutationFails_ShouldShowTheErrorAndAllowRetry(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+	p.Update(StateListMsg{Err: errors.New("state rm failed")})
+
+	if p.CapturesKeys() || p.Filtering() {
+		t.Errorf("CapturesKeys() = %t, Filtering() = %t, want the filter closed", p.CapturesKeys(), p.Filtering())
+	}
+	if view := p.View(80, 24); !strings.Contains(view, "state rm failed") {
+		t.Errorf("View() should show the error, got %q", view)
+	}
+
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+
+	if cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Errorf("ctrl+r should retry: cmd = %v, status = %v", cmd, p.Status())
+	}
+}
+
+// showDetail puts the details on top, as a loaded ResourceDetailMsg does.
+func showDetail(p *Plugin) {
+	p.status = sdk.StatusDone
+	p.stack.Push(&detailFrame{plugin: p})
+}
+
+// openDetails loads two resources and opens the first one's details.
+func openDetails(t *testing.T, detail string) *Plugin {
+	t.Helper()
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Update(StateListMsg{Resources: []sdk.Resource{
+		{Address: "aws_instance.web", Type: "aws_instance"},
+		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
+	}})
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: detail, read: p.reads})
+	return p
+}
+
+func assertListDrawn(t *testing.T, view string) {
+	t.Helper()
+	for _, address := range []string{"aws_instance.web", "aws_s3_bucket.data"} {
+		if !strings.Contains(view, address) {
+			t.Errorf("view lacks %s, want the list, got %q", address, view)
+		}
+	}
+}
+
+func TestView_GivenDetailsClearedFromStack_ShouldDrawList(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+
+	p.Stack().Clear()
+
+	assertListDrawn(t, p.View(80, 20))
+	if !p.Ready() {
+		t.Error("Ready() = false after details are cleared, want true")
+	}
+}
+
+func TestView_GivenActionMenuOpen_ShouldDrawMenu(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+	p.Stack().Clear()
+	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	view := p.View(80, 20)
+	for _, label := range []string{"move", "import"} {
+		if !strings.Contains(view, label) {
+			t.Errorf("view lacks %q, want the action menu, got %q", label, view)
+		}
+	}
+}
+
+func TestUpdate_GivenDetailsOpen_WhenStateListFails_ShouldShowErrorAndAllowRetry(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+
+	p.Update(StateListMsg{Err: errors.New("state rm failed")})
+
+	if view := p.View(80, 20); !strings.Contains(view, "state rm failed") {
+		t.Errorf("view = %q, want the error", view)
+	}
+	if depth, top := p.Stack().Depth(), p.Stack().Peek().ID(); depth != 1 || top != "list" {
+		t.Errorf("stack depth = %d, top = %q, want only the list", depth, top)
+	}
+	if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR}); cmd == nil {
+		t.Error("expected ^r to retry")
+	}
+}
+
+func TestUpdate_GivenScrolledDetailsCleared_WhenAnotherOpens_ShouldStartAtTop(t *testing.T) {
+	long := strings.Repeat("old "+strings.Repeat("x", 200)+"\n", 50)
+	p := openDetails(t, long)
+	p.Update(tea.KeyMsg{Type: tea.KeyDown})
+	p.Update(tea.KeyMsg{Type: tea.KeyRight})
+	p.Stack().Clear()
+
+	p.Update(ResourceDetailMsg{Address: "aws_s3_bucket.data", Detail: "first line\n" + long, read: p.reads})
+
+	if view := p.View(80, 20); !strings.Contains(view, "first line") {
+		t.Errorf("view = %q, want the first line of the new details", view)
+	}
+}
+
+func TestView_GivenDetailsOpen_WhenPlanInvalidated_ShouldShowLoadingThenList(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if view := p.View(80, 20); !strings.Contains(view, "Loading state...") {
+		t.Errorf("view = %q, want the loading text", view)
+	}
+	p.Update(StateListMsg{Resources: []sdk.Resource{
+		{Address: "aws_instance.web", Type: "aws_instance"},
+		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
+	}})
+	assertListDrawn(t, p.View(80, 20))
+}
+
+func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
+	hide := map[string]func(p *Plugin){
+		"failed mutation": func(p *Plugin) { p.Update(StateListMsg{Err: errors.New("state rm failed")}) },
+		"loading details": func(p *Plugin) { p.InspectSelected() },
+	}
+	for name, hideList := range hide {
+		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "!"} {
+			t.Run(name+" "+key, func(t *testing.T) {
+				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+				hideList(p)
+				status := p.Status()
+
+				msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+				if key == "enter" {
+					msg = tea.KeyMsg{Type: tea.KeyEnter}
+				}
+				_, cmd := p.Update(msg)
+
+				if cmd != nil || p.Stack().Depth() != 1 || p.Status() != status {
+					t.Errorf("cmd = %v, stack depth = %d, status = %v; want nothing to happen", cmd != nil, p.Stack().Depth(), p.Status())
+				}
+			})
+		}
+	}
+}
+
+func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) {
+	list := StateListMsg{Resources: []sdk.Resource{{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"}}}
+	tests := []struct {
+		name      string
+		supersede func(p *Plugin)
+		want      sdk.Status
+	}{
+		{"plan invalidated", func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }, sdk.StatusIdle},
+		{"lock cleared", func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) }, sdk.StatusIdle},
+		{"context switched", func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+		}, sdk.StatusIdle},
+		{"refreshed", func(p *Plugin) { p.Refresh(); p.Update(list) }, sdk.StatusDone},
+		{"mutation failed", func(p *Plugin) { p.Update(StateListMsg{Err: errors.New("state rm failed")}) }, sdk.StatusError},
+		{"removal running", func(p *Plugin) { confirm(t, p.requestDelete("aws_instance.web")) }, sdk.StatusLoading},
+		{"batch removal running", func(p *Plugin) { confirm(t, p.batchDelete([]string{"aws_instance.web"}, nil, nil)) }, sdk.StatusLoading},
+	}
+	for _, tt := range tests {
+		for _, err := range []error{nil, context.Canceled} {
+			t.Run(fmt.Sprintf("%s/err=%v", tt.name, err), func(t *testing.T) {
+				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, string) (string, error) { return "old detail", err }}
+				p.InspectSelected()
+				late := p.loadDetail("aws_instance.web")
+				tt.supersede(p)
+
+				p.Update(late())
+
+				if p.Status() != tt.want || p.Stack().Depth() != 1 {
+					t.Errorf("status = %v, stack depth = %d; want status %v with the list frame alone", p.Status(), p.Stack().Depth(), tt.want)
+				}
+			})
+		}
+	}
+}
+
+func confirm(t *testing.T, request tea.Cmd) {
+	t.Helper()
+	if request().(sdk.RequestInputMsg).Request.Callback("y") == nil {
+		t.Fatal("setup: confirming starts nothing")
+	}
+}
+
+func TestActivate_GivenDetailsArrivedAfterInvalidation_ShouldReload(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+	late := p.loadDetail("aws_instance.web")
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	p.Update(late())
+
+	cmd := p.Activate(Input{})
+
+	if cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Errorf("cmd = %v, status = %v; want State to load again", cmd != nil, p.Status())
+	}
+}
+
+func TestUpdate_GivenListLoading_WhenContextSwitched_ShouldDropTheOldList(t *testing.T) {
+	p := newTestPlugin(nil)
+	p.Svc = &sdktest.MockService{StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+		return []sdk.Resource{{Address: "aws_instance.old_workspace"}}, nil
+	}}
+	late := p.loadState()
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+
+	p.Update(late())
+
+	if p.Status() != sdk.StatusIdle || p.TotalCount() != 0 {
+		t.Errorf("status = %v with %d resources; want idle, so the next entry loads the new context", p.Status(), p.TotalCount())
+	}
+}
+
+func TestListFrame_Bang_GivenNoPins_ShouldNotOpenThePalette(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	if p.Stack().Depth() != 1 {
+		t.Errorf("top frame = %q, want the list: the palette acts on pins", p.Stack().Peek().ID())
+	}
+}
+
+var mutations = map[string]func(p *Plugin) tea.Cmd{
+	"remove": func(p *Plugin) tea.Cmd { return answer(p.requestDelete("aws_instance.web"), "y") },
+	"batch remove": func(p *Plugin) tea.Cmd {
+		return answer(p.batchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}, nil, nil), "y")
+	},
+	"move": func(p *Plugin) tea.Cmd {
+		return answer(answer(p.requestMove("aws_instance.web"), "aws_instance.new"), "y")
+	},
+}
+
+func answer(request tea.Cmd, input string) tea.Cmd {
+	return request().(sdk.RequestInputMsg).Request.Callback(input)
+}
+
+// newMutatingPlugin returns a loaded State and the command of a mutation started
+// on it, which ends with err. ctx is the mutation's, once the command has run.
+func newMutatingPlugin(t *testing.T, name string, err error) (p *Plugin, run tea.Cmd, ctx *context.Context) {
+	t.Helper()
+	p = newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+	ctx = new(context.Context)
+	p.Svc = &sdktest.MockService{
+		StateRmFn:   func(c context.Context, _ string) error { *ctx = c; return err },
+		StateMoveFn: func(c context.Context, _, _ string) error { *ctx = c; return err },
+	}
+	mutation := mutations[name](p)
+	return p, func() tea.Msg { return firstResult(mutation) }, ctx
+}
+
+// firstResult runs the first command of a batch, which does the work; the timer's
+// tick follows it.
+func firstResult(cmd tea.Cmd) tea.Msg {
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		return batch[0]()
+	}
+	return msg
+}
+
+func keyMsg(key string) tea.KeyMsg {
+	switch key {
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "ctrl+r":
+		return tea.KeyMsg{Type: tea.KeyCtrlR}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
+}
+
+func TestKeys_GivenMutationRunning_ShouldStartNoOtherTerraformCommand(t *testing.T) {
+	views := map[string]struct {
+		open func(p *Plugin)
+		keys []string
+	}{
+		"list":    {func(*Plugin) {}, []string{"enter", "i", "ctrl+r", "d", "m", "t", "T", "n", "!"}},
+		"filter":  {func(p *Plugin) { p.Update(keyMsg("/")) }, []string{"enter"}},
+		"details": {func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) }, []string{"d", "m", "t", "T", "n"}},
+	}
+	for name := range mutations {
+		for viewName, view := range views {
+			for _, key := range view.keys {
+				t.Run(name+"/"+viewName+"/"+key, func(t *testing.T) {
+					p, run, ctx := newMutatingPlugin(t, name, nil)
+					p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+					run()
+					view.open(p)
+					depth := p.Stack().Depth()
+
+					_, cmd := p.Update(keyMsg(key))
+
+					if cmd != nil || p.Stack().Depth() != depth || p.Status() != sdk.StatusDone {
+						t.Errorf("cmd = %t, stack depth = %d, status = %v; want the key ignored", cmd != nil, p.Stack().Depth(), p.Status())
+					}
+					if (*ctx).Err() != nil || !p.Busy() {
+						t.Errorf("mutation context = %v, Busy() = %t; want it still running", (*ctx).Err(), p.Busy())
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestMutation_GivenAnotherRunning_WhenConfirmed_ShouldNotStart(t *testing.T) {
+	for name, start := range mutations {
+		t.Run(name, func(t *testing.T) {
+			p, run, ctx := newMutatingPlugin(t, "remove", nil)
+			run()
+
+			if start(p) != nil || (*ctx).Err() != nil {
+				t.Errorf("second mutation started or cancelled the first: context = %v", (*ctx).Err())
+			}
+		})
+	}
+}
+
+func TestHints_GivenMutationRunning_ShouldOfferOnlyWorkingKeys(t *testing.T) {
+	p, _, _ := newMutatingPlugin(t, "remove", nil)
+	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+
+	for _, chips := range [][]ui.ActionChip{p.listActions(), p.detailActions()} {
+		if want := []ui.ActionChip{{Key: "e", Label: "edit"}}; !slices.Equal(chips, want) {
+			t.Errorf("actions = %v, want %v", chips, want)
+		}
+	}
+	hints := p.Stack().Hints()
+	p.Update(keyMsg("/"))
+	hints = append(hints, p.Stack().Hints()...)
+	for _, unwanted := range []sdk.KeyHint{sdk.HintRefresh, sdk.HintInspect} {
+		if slices.Contains(hints, unwanted) {
+			t.Errorf("hints = %v, want no %v", hints, unwanted)
+		}
+	}
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	if hints := p.Stack().Hints(); slices.Contains(hints, sdk.HintRefresh) {
+		t.Errorf("hints after an invalidation = %v, want no refresh while the mutation runs", hints)
+	}
+}
+
+func TestMutation_GivenSuperseded_WhenItEnds_ShouldLoadAFreshList(t *testing.T) {
+	supersede := map[string]func(p *Plugin){
+		"plan invalidated": func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) },
+		"lock cleared":     func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) },
+		"context switched": func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+		},
+	}
+	for name := range mutations {
+		for cause, drop := range supersede {
+			for _, err := range []error{nil, errors.New("state failed")} {
+				t.Run(fmt.Sprintf("%s/%s/err=%v", name, cause, err), func(t *testing.T) {
+					p, run, ctx := newMutatingPlugin(t, name, err)
+					end := run()
+					drop(p)
+					if cmd := p.Activate(Input{}); cmd != nil || (*ctx).Err() != nil || !p.Busy() {
+						t.Fatalf("re-entry: load = %t, mutation context = %v, Busy() = %t; want it to wait for the mutation", cmd != nil, (*ctx).Err(), p.Busy())
+					}
+					fresh := recordLoads(p)
+
+					_, cmd := p.Update(end)
+
+					if p.Busy() || p.Status() != sdk.StatusLoading || strings.Contains(p.View(80, 20), "state failed") {
+						t.Fatalf("Busy() = %t, status = %v, view = %q; want a load without the old error", p.Busy(), p.Status(), p.View(80, 20))
+					}
+					p.Update(stateListMsgIn(t, cmd))
+					if !slices.Equal(*fresh, []bool{true}) || p.Status() != sdk.StatusDone {
+						t.Errorf("loads that skip the cache = %v, status = %v; want one fresh load", *fresh, p.Status())
+					}
+				})
+			}
+		}
+	}
+}
+
+func recordLoads(p *Plugin) *[]bool {
+	fresh := new([]bool)
+	p.Svc = &sdktest.MockService{StateListFn: func(_ context.Context, opts ...sdk.StateListOption) ([]sdk.Resource, error) {
+		*fresh = append(*fresh, sdk.ApplyStateListOptions(opts).ShouldSkipCache())
+		return nil, nil
+	}}
+	return fresh
+}
+
+// The list was loaded while the mutation ran, so it can lack its effect.
+func TestActivate_GivenListOlderThanAMutation_ShouldLoadAFreshList(t *testing.T) {
+	tests := map[string]func(p *Plugin){
+		"superseded, list reloaded meanwhile": func(p *Plugin) {
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+			p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "aws_instance.web"}}})
+		},
+		"failed": func(*Plugin) {},
+	}
+	for name, before := range tests {
+		t.Run(name, func(t *testing.T) {
+			p, run, _ := newMutatingPlugin(t, "batch remove", errors.New("state rm failed"))
+			before(p)
+			p.Update(run())
+			fresh := recordLoads(p)
+
+			cmd := p.Activate(Input{})
+			if cmd == nil {
+				t.Fatal("re-entry loads nothing")
+			}
+			p.Update(stateListMsgIn(t, cmd))
+
+			if !slices.Equal(*fresh, []bool{true}) {
+				t.Errorf("loads that skip the cache = %v, want one fresh load", *fresh)
+			}
+			if p.Activate(Input{}) != nil {
+				t.Error("a second entry loads the fresh list again")
+			}
+		})
+	}
+}
+
+func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+	p.Svc = &sdktest.MockService{}
+	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+	p.InspectSelected()
+	late := p.loadDetail("aws_instance.web")
+	p.Update(tea.KeyMsg{Type: tea.KeyDown})
+	p.Update(late())
+	if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {
+		t.Errorf("in the details of row 1: CursorPosition() = (%d, %d), want none", cursor, total)
+	}
+
+	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if cursor, total := p.CursorPosition(); cursor != 2 || total != 2 {
+		t.Errorf("back in the list: CursorPosition() = (%d, %d), want (2, 2)", cursor, total)
+	}
+	p.Update(keyMsg("!"))
+	if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {
+		t.Errorf("in the batch palette: CursorPosition() = (%d, %d), want none", cursor, total)
+	}
+}
+
+func TestPinnedOnly_ShouldListOnlyPinsWhereverItIsDrawn(t *testing.T) {
+	resources := []sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}}
+	for name, show := range map[string]func(p *Plugin){
+		"filter opened": func(p *Plugin) { p.Update(keyMsg("/")) },
+		"list reloaded": func(p *Plugin) { p.Refresh(); p.Update(StateListMsg{Resources: resources}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin(resources)
+			p.GetCtx().Pins = sdk.Pins{"aws_s3_bucket.data"}
+			p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+
+			show(p)
+
+			view := p.View(80, 20)
+			if !strings.Contains(view, "[pinned]") || strings.Contains(view, "aws_instance.web") || p.SelectedResource().Address != "aws_s3_bucket.data" {
+				t.Errorf("selected = %q, view = %q; want the pinned resource alone", p.SelectedResource().Address, view)
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenFailedMutationThenReset_WhenAnOldLoadLands_ShouldLoadNothing(t *testing.T) {
+	p, run, _ := newMutatingPlugin(t, "remove", errors.New("state rm failed"))
+	p.Update(run())
+	old := p.loadState()
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if _, cmd := p.Update(old()); cmd != nil || p.Status() != sdk.StatusIdle {
+		t.Errorf("cmd = %t, status = %v; want the old result dropped", cmd != nil, p.Status())
+	}
+}
+
+func TestView_GivenMutationRunning_ShouldSayWhatRuns(t *testing.T) {
+	running := map[string]string{
+		"remove":       "Removing aws_instance.web from state... 0s",
+		"batch remove": "Removing 2 resources from state... 0s",
+		"move":         "Moving aws_instance.web → aws_instance.new... 0s",
+	}
+	views := map[string]func(p *Plugin){
+		"list":        func(*Plugin) {},
+		"filter":      func(p *Plugin) { p.Update(keyMsg("/")) },
+		"details":     func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) },
+		"invalidated": func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) },
+		"invalidated under a filter": func(p *Plugin) {
+			p.Update(keyMsg("/"))
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+		},
+	}
+	for name, want := range running {
+		for viewName, open := range views {
+			t.Run(name+"/"+viewName, func(t *testing.T) {
+				p, run, ctx := newMutatingPlugin(t, name, nil)
+				end := run()
+				open(p)
+
+				view := p.View(80, 12)
+				if first, _, _ := strings.Cut(view, "\n"); !strings.Contains(first, want) || strings.Contains(view, "Loading") {
+					t.Errorf("view = %q, want it to start with %q", view, want)
+				}
+				if height := strings.Count(view, "\n") + 1; height > 12 {
+					t.Errorf("view takes %d lines of 12", height)
+				}
+				if (*ctx).Err() != nil {
+					t.Error("the mutation was cancelled")
+				}
+
+				p.Update(end)
+				if view := p.View(80, 12); strings.Contains(view, want) {
+					t.Errorf("view after the end = %q, want no status", view)
+				}
+			})
+		}
+	}
+}
+
+func TestTimer_GivenMutationRunning_ShouldTickUntilItEnds(t *testing.T) {
+	p, _, _ := newMutatingPlugin(t, "remove", nil)
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	if !p.timer.Running() {
+		t.Error("an invalidation stopped the running mutation's timer")
+	}
+	failed, run, _ := newMutatingPlugin(t, "remove", errors.New("state rm failed"))
+	failed.Update(run())
+	if failed.timer.Running() {
+		t.Error("the timer runs on after the mutation ended")
+	}
+}
+
+func TestEsc_GivenMutationRunning_ShouldOnlyCloseSubViews(t *testing.T) {
+	views := map[string]func(p *Plugin){
+		"list":    func(*Plugin) {},
+		"filter":  func(p *Plugin) { p.Update(keyMsg("/")) },
+		"details": func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) },
+		"palette": func(p *Plugin) { p.stack.Push(p.buildActionFrame("aws_instance.web", true)) },
+	}
+	for name := range mutations {
+		for viewName, open := range views {
+			t.Run(name+"/"+viewName, func(t *testing.T) {
+				p, run, ctx := newMutatingPlugin(t, name, nil)
+				run()
+				open(p)
+
+				for range 2 {
+					if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
+						t.Errorf("Esc returned %#v, want nothing", cmd())
+					}
+				}
+
+				if p.Stack().Depth() != 1 || (*ctx).Err() != nil || !p.Busy() {
+					t.Errorf("stack depth = %d, mutation context = %v, Busy() = %t; want the list and the mutation running", p.Stack().Depth(), (*ctx).Err(), p.Busy())
+				}
+			})
+		}
+	}
+}
+
+func TestCancel_GivenWorkRunning_ShouldDropOnlyALoad(t *testing.T) {
+	tests := []struct {
+		name  string
+		start func(p *Plugin)
+		want  sdk.Status
+	}{
+		{"details loading", func(p *Plugin) { p.InspectSelected() }, sdk.StatusDone},
+		{"list loading", func(p *Plugin) { p.Refresh() }, sdk.StatusIdle},
+		{"subcommand running", func(p *Plugin) {
+			p.Activate(Input{Subcommand: "rm", Targets: []string{"aws_instance.web"}})
+		}, sdk.StatusLoading},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+			tt.start(p)
+
+			p.Cancel()
+
+			if p.Status() != tt.want {
+				t.Errorf("status = %v, want %v", p.Status(), tt.want)
+			}
+		})
+	}
+}
+
+func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+	p.MoveDown()
+
+	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+
+	if p.pinnedOnly || p.SelectedResource().Address != "aws_s3_bucket.data" {
+		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedResource().Address)
 	}
 }

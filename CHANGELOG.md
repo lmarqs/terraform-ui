@@ -1,3 +1,59 @@
+## [1.36.3](https://github.com/lmarqs/terraform-ui/compare/v1.36.2...v1.36.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** interrupt terraform on a hangup sent to tfui alone ([d158cad](https://github.com/lmarqs/terraform-ui/commit/d158cad58c36a917f20ab73240a164861b24d6cb))
+* **cli:** keep the first signal's exit code when a hangup follows ([b9c4a57](https://github.com/lmarqs/terraform-ui/commit/b9c4a571a5210940da2c2b82e1213f9b08dd255c))
+* **cli:** let terraform stop when the terminal closes ([e879b76](https://github.com/lmarqs/terraform-ui/commit/e879b769e8ce68ec4debf29bd1736da62040a5c7))
+* **console:** keep the evaluating prompt within the screen ([93936c0](https://github.com/lmarqs/terraform-ui/commit/93936c0549392562e95e6f8dbfea00b8b46457b2))
+* **console:** offer Console in a dry run and say that nothing ran ([3e17c17](https://github.com/lmarqs/terraform-ui/commit/3e17c17acbe91d456bb466792f845ef41fa04eef))
+* **console:** say in the prompt that nothing is evaluated ([9780343](https://github.com/lmarqs/terraform-ui/commit/97803439187fcae3f1396648dd18c36d1d872ec1))
+* **console:** show that nothing ran on a small screen ([f7496cb](https://github.com/lmarqs/terraform-ui/commit/f7496cb12259df22e1da7e6494754108791a503a))
+* **exec:** survive a cancel while terraform starts ([53bb801](https://github.com/lmarqs/terraform-ui/commit/53bb8010a354a2fecc5614ed0c150a79058b9b56))
+* **plan:** keep a cancelled run from closing the next run's log ([b958f43](https://github.com/lmarqs/terraform-ui/commit/b958f430b47dc27595aeab39c888a49ddabeb705))
+* **ui:** drop colon colors with an empty value ([4bb021b](https://github.com/lmarqs/terraform-ui/commit/4bb021b959d01b7fefe6e9b69e61fc037ef4ddd2))
+* **ui:** drop colon colors with values too many ([87d3bd1](https://github.com/lmarqs/terraform-ui/commit/87d3bd1ce35eafde26d7c7150e18123cf2b5f4f0))
+* **ui:** forward only the styles that a wrapped line can track ([f34d1c9](https://github.com/lmarqs/terraform-ui/commit/f34d1c9af46aa01cd2122d31bda3388b330f5c47))
+* **ui:** keep a new workspace's name out of the debug log ([11cacca](https://github.com/lmarqs/terraform-ui/commit/11cacca6246403d5e0e61a2fbc365b253b263bf7))
+* **ui:** keep typed text out of the debug log ([381206b](https://github.com/lmarqs/terraform-ui/commit/381206ba04af03e41da0feb29ff6d98d0333d512))
+
+## [1.36.2](https://github.com/lmarqs/terraform-ui/compare/v1.36.1...v1.36.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* drop a load when the user leaves the view ([9fe92b0](https://github.com/lmarqs/terraform-ui/commit/9fe92b04b28719d7690b6ac0de33581f21da1e9a))
+* end the pinned-only view with the last pin ([8e3601b](https://github.com/lmarqs/terraform-ui/commit/8e3601b3a444de14deee6646c4e5a81b54dc691a))
+* hint only the keys that work ([b5d4d20](https://github.com/lmarqs/terraform-ui/commit/b5d4d20ae926676802860d922c34a1e4a30899c3))
+* keep every row when ctrl+p has no pin to show ([357560c](https://github.com/lmarqs/terraform-ui/commit/357560c82edccde0fda5ad46d18489b01ebebb21))
+* **output:** drop the result of a superseded load ([283176a](https://github.com/lmarqs/terraform-ui/commit/283176add69e1d2ab3a882ed3c13114d4f4a2445)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210)
+* **output:** keep the filter open over a new context ([d7b64e2](https://github.com/lmarqs/terraform-ui/commit/d7b64e24ec47daa0199000b1e4b1f8c50fe09196))
+* **plan:** keep the filter open when the list changes under it ([db05ed2](https://github.com/lmarqs/terraform-ui/commit/db05ed215560d567f365289d24749f28a0c0aa91))
+* **plan:** keep titles, counters and rows on what the keys act on ([ca1a660](https://github.com/lmarqs/terraform-ui/commit/ca1a66042d2cac9746e466a187189e82fea272f0))
+* **state:** drop results that a newer operation superseded ([53c08f9](https://github.com/lmarqs/terraform-ui/commit/53c08f903cbd4075a2198069f6f5dacd051c72dc)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210) [#211](https://github.com/lmarqs/terraform-ui/issues/211)
+* **state:** hint only the keys that work before a reload ([111fccf](https://github.com/lmarqs/terraform-ui/commit/111fccf29ba9083cb2bf31441a1b15509e82ee72)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210)
+* **state:** keep a running rm or mv, and the open filter, from closing ([a65098c](https://github.com/lmarqs/terraform-ui/commit/a65098c62bb68929a31cefeda05233deb00264d1))
+* **state:** let nothing cancel or outlive a running rm or mv ([a2acc84](https://github.com/lmarqs/terraform-ui/commit/a2acc84a028bbe66d3af663e6f0e681056c09bd6))
+* **state:** return to the list when q closes the details ([9c1af64](https://github.com/lmarqs/terraform-ui/commit/9c1af64e01b1f8e0e9fcbff1c7bc91e418a8cabd)), closes [#211](https://github.com/lmarqs/terraform-ui/issues/211)
+* **ui:** ignore row actions while the list is not drawn ([a7c5274](https://github.com/lmarqs/terraform-ui/commit/a7c52748ff9d986f29474fff94be579d9ee19804)), closes [#211](https://github.com/lmarqs/terraform-ui/issues/211)
+* **ui:** keep typed keys in the filter ([27334e7](https://github.com/lmarqs/terraform-ui/commit/27334e75982379355bb4b8322e45642c3d1792b0)), closes [#210](https://github.com/lmarqs/terraform-ui/issues/210)
+
+## [1.36.1](https://github.com/lmarqs/terraform-ui/compare/v1.36.0...v1.36.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **console:** bound the wait after a signal in a shared process group ([646e879](https://github.com/lmarqs/terraform-ui/commit/646e879cbcc7fab0cdf5778e6be9c2ea5c04d8c6))
+* **console:** keep redraws fast after a long single-line result ([20a2b9f](https://github.com/lmarqs/terraform-ui/commit/20a2b9f38ef84725944a2e3a5ce07bb58450396d))
+* **console:** keep tabs and control characters from breaking the frame ([52233a7](https://github.com/lmarqs/terraform-ui/commit/52233a77165cee910d38d200d2fc6ebd1e6f329b))
+* **console:** kill a running evaluation on a forced exit ([6e71b86](https://github.com/lmarqs/terraform-ui/commit/6e71b8696f54f74c1b5e601f5136ea757a147c30))
+* **console:** kill an evaluation that ignores the interrupt ([4ef2eae](https://github.com/lmarqs/terraform-ui/commit/4ef2eae3aeec769b724c29bc2650e53dc2de7810)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+* **console:** let Esc cancel a running evaluation and leave ([ea0f654](https://github.com/lmarqs/terraform-ui/commit/ea0f6549fdd37e136802f7e0e876879272188a41)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+* **console:** run expressions through the terraform service ([7aa0cb8](https://github.com/lmarqs/terraform-ui/commit/7aa0cb8606d8dc086d57185a478b001b4d50f944)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+* **console:** show an error from its heading and page the history ([f926a38](https://github.com/lmarqs/terraform-ui/commit/f926a38df73c302a63ff333fef950367fd5c5aa2))
+* **macro:** keep a recorded console from reading the commands after it ([fc6b810](https://github.com/lmarqs/terraform-ui/commit/fc6b810541a0c5c414ccd39f744860cee79f1771)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+
 # [1.36.0](https://github.com/lmarqs/terraform-ui/compare/v1.35.14...v1.36.0) (2026-12-26)
 
 

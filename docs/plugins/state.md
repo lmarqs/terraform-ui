@@ -52,7 +52,7 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `/` | Enter filter mode | List |
 | `Space` | Pin/unpin resource | List |
 | `Ctrl+t` | Toggle tree/flat mode | List |
-| `Ctrl+p` | Toggle pinned-only view | List |
+| `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
 | `Ctrl+u` | Clear all pins | List |
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
@@ -67,6 +67,10 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
 | `Esc` / `q` | Back / exit detail | Any |
+
+While a removal or move runs, the keys that start another terraform command do nothing: `Enter` on a resource, `ctrl+r`,
+`d`, `m`, `t`, `T`, `n` and `!`. Pins cannot change either: the app refuses `Space` and `Ctrl+u`. `Esc` still closes a filter or details but does not leave the list. The first line says
+what is running and for how long.
 
 ### Flow
 
@@ -87,7 +91,7 @@ Home ──s──→ State (list)
 
 The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The delete confirmation counts every address it passes to `terraform state rm`, names five of them, pins that match no listed resource first, and counts the rest, as in "and 25 more, marked as pinned in the list". A very long address is cut in the middle.
 
-When the confirmation cannot name every resource and a filter or a collapsed module hides one, the first `d`, `t` or `T` drops the filter, expands the tree and asks nothing. Open the palette again and repeat the key to get the confirmation. From an error screen, the first request reloads the list instead. While State loads, the palette and the keys that act on a row do nothing.
+When the confirmation cannot name every resource and a filter or a collapsed module hides one, the first `d`, `t` or `T` drops the filter, expands the tree and asks nothing. Open the palette again and repeat the key to get the confirmation.
 
 Delete stops at the first error; if it had already removed some, the result says how many above the error, as in "1 of 2 removed".
 

@@ -63,7 +63,7 @@ func (s *Session) runApp() error {
 	if err != nil {
 		return err
 	}
-	registry := s.buildRegistry(svc)
+	registry := buildRegistry(svc, s.cfg, s.rootCfg)
 	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
 	s.guard = guard
 	defer shutdown()
@@ -116,23 +116,6 @@ func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
 
 func (s *Session) recordsCommands() bool {
 	return s.macro.Active() || s.dryRun
-}
-
-// buildRegistry leaves Console out of a dry run's menu.
-func (s *Session) buildRegistry(svc sdk.Service) *plugin.Registry {
-	if !s.dryRun {
-		return buildRegistry(svc, s.cfg, s.rootCfg)
-	}
-	cfg := s.cfg
-	cfg.Plugins = make(map[string]config.PluginConfig, len(s.cfg.Plugins)+1)
-	for id, pc := range s.cfg.Plugins {
-		cfg.Plugins[id] = pc
-	}
-	disabled := false
-	console := cfg.Plugins["console"]
-	console.Enabled = &disabled
-	cfg.Plugins["console"] = console
-	return buildRegistry(svc, cfg, s.rootCfg)
 }
 
 func (s *Session) buildApp(svc sdk.Service, registry *plugin.Registry) ui.App {

@@ -1491,3 +1491,120 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
 	}
 }
+
+func TestListFrame_Slash_GivenNoLoadedOutputs_ShouldNotOpenFilter(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusIdle, sdk.StatusLoading, sdk.StatusError} {
+		p := New(&sdktest.MockService{}).(*Plugin)
+		p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+		p.status = status
+
+		p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+		if p.Filtering() || p.CapturesKeys() {
+			t.Errorf("status %v: / opened a filter that is not drawn", status)
+		}
+	}
+}
+
+func TestListFrame_GivenFilterOpen_WhenTextArrives_ShouldKeepWhatTypingKeeps(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "printable", text: "vpc id:", want: "vpc id:"},
+		{name: "unprintable and slash dropped", text: "a\n/\tbé\x7f", want: "ab"},
+		{name: "nothing kept", text: "\n\t", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+			p.Update(OutputResultMsg{Outputs: sampleOutputs()})
+			p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+			p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(tt.text), Paste: true})
+
+			if p.Filter() != tt.want {
+				t.Errorf("Filter() = %q, want %q", p.Filter(), tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenSupersededLoad_WhenItCompletes_ShouldKeepTheNewList(t *testing.T) {
+	for _, json := range []bool{false, true} {
+		t.Run(fmt.Sprintf("json=%t", json), func(t *testing.T) {
+			svc := &sdktest.MockService{
+				OutputFn: func(ctx context.Context) (map[string]sdk.OutputValue, error) {
+					return sampleOutputs(), ctx.Err()
+				},
+				OutputJSONFn: func(ctx context.Context) ([]byte, error) { return []byte("{}"), ctx.Err() },
+			}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.input.JSON = json
+			superseded := p.loadOutputs()
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new", Service: svc}})
+			p.Update(p.loadOutputs()())
+			p.Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+
+			p.Update(superseded())
+
+			if p.Status() != sdk.StatusDone || !p.Filtering() {
+				t.Errorf("status = %v, Filtering() = %t; want the new list with its filter open", p.Status(), p.Filtering())
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenContextChanged_WhenTheOldLoadCompletes_ShouldStayIdle(t *testing.T) {
+	svc := &sdktest.MockService{
+		OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) { return sampleOutputs(), nil },
+	}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	old := p.loadOutputs()
+	p.timer.Start()
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new", Service: svc}})
+
+	p.Update(old())
+
+	if p.Status() != sdk.StatusIdle || p.TotalCount() != 0 {
+		t.Errorf("status = %v with %d outputs; want idle, so the next entry loads the new context", p.Status(), p.TotalCount())
+	}
+	if p.timer.Running() {
+		t.Error("the timer should stop with the load it timed")
+	}
+}
+
+func TestHandleContextChanged_GivenFilterOpen_ShouldFilterTheNewOutputs(t *testing.T) {
+	svc := &sdktest.MockService{OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) {
+		return map[string]sdk.OutputValue{"new_url": {Name: "new_url", Value: "x"}, "zone": {Name: "zone", Value: "y"}}, nil
+	}}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.status = sdk.StatusDone
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
+
+	load := p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+	p.Update(load().(tea.BatchMsg)[0]())
+
+	if !p.CapturesKeys() || p.Filter() != "u" || p.OutputCount() != 1 || p.TotalCount() != 2 {
+		t.Errorf("CapturesKeys() = %t, Filter() = %q, outputs = %d of %d; want the filter kept over the new outputs", p.CapturesKeys(), p.Filter(), p.OutputCount(), p.TotalCount())
+	}
+}
+
+func TestCancel_GivenOutputsLoading_ShouldLoadAgainOnTheNextEntry(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Activate(Input{})
+
+	p.Cancel()
+
+	if p.Status() != sdk.StatusIdle || p.Activate(Input{}) == nil {
+		t.Errorf("status = %v, want the next entry to load", p.Status())
+	}
+}
