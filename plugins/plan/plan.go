@@ -195,6 +195,7 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // change; on chdir or workspace changes the plugin fully resets.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return e.ReactToContext(ev, func() {
+		frames.CloseActions(e.stack)
 		if ev.Reason == sdk.ContextPinsPruned {
 			// The plan stays current, so A applies all of it. Its changes can lie
 			// outside the pins, such as a target's dependency, and the pinned-only

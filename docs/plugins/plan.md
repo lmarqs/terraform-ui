@@ -70,6 +70,8 @@ Terraform also plans the dependencies of a target, and `a` and `A` apply the who
 
 A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. When their confirmation cannot name every resource in the current terminal and a filter or a collapsed module hides one, the first `t` or `T` drops the filter, expands the tree and asks nothing; repeat it to get the confirmation. When the pins that match no change in the list do not all fit in the confirmation in full, `t` and `T` change nothing and say so, with the first names. After a failed or cancelled plan the list is not on the screen, so `t` and `T` ask only when the confirmation names every resource in full, and otherwise change nothing and say so. In a terminal too small for the question they change nothing either, and a resize that leaves no room for an open question closes it. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
 
+The `!` palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. Open it again to act on the pins that are left.
+
 ### Filter by action
 
 When the whole filter text is one of these symbols, the list keeps only the changes of that action:
