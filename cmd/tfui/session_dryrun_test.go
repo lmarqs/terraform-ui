@@ -2,11 +2,20 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
+	"github.com/lmarqs/terraform-ui/internal/ui"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
 
@@ -86,34 +95,107 @@ func TestDryRunFlag_GivenPassthroughArgs_ShouldWarnOnlyOnALiveRun(t *testing.T) 
 	}
 }
 
-// Console runs terraform itself, outside the service, so a dry run leaves it out.
-func TestBuildRegistry_GivenDryRun_ShouldLeaveConsoleOut(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		dryRun      bool
-		wantConsole bool
-	}{
-		{name: "live run", wantConsole: true},
-		{name: "dry run", dryRun: true, wantConsole: false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			enabled := true
-			plugins := map[string]config.PluginConfig{"console": {Enabled: &enabled}}
-			session := &Session{cfg: config.Config{Dir: t.TempDir(), Plugins: plugins}, dryRun: tc.dryRun}
+func TestRecordedConsole_GivenDryRun_ShouldStartNoTerraform(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	binary := filepath.Join(dir, "terraform")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\n: > '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	session := &Session{cfg: config.Config{Dir: dir, Terraform: config.TerraformConfig{Bin: binary}}, dryRun: true}
+	svc, recorder, err := session.buildService()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = svc.Console(context.Background(), "1+1")
+
+	if !errors.Is(err, sdk.ErrNotRun) {
+		t.Errorf("Console() error = %v, want ErrNotRun", err)
+	}
+	if commands := recorder.Commands(); len(commands) != 1 || commands[0].Verb != "console" {
+		t.Errorf("recorded = %v, want the one console command", commands)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the dry run started terraform")
+	}
+}
+
+func TestDryRunConsole_GivenASmallScreen_ShouldShowThatNothingRanFirst(t *testing.T) {
+	for _, size := range []struct{ width, height int }{{40, 8}, {40, 9}, {40, 10}} {
+		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
+			session := &Session{cfg: config.Config{Dir: t.TempDir(), PreloadedData: true}, dryRun: true}
 			svc, _, err := session.buildService()
 			if err != nil {
 				t.Fatal(err)
 			}
-			registry := session.buildRegistry(svc)
-			if _, ok := registry.ByID("console"); ok != tc.wantConsole {
-				t.Errorf("console registered = %v, want %v", ok, tc.wantConsole)
+			driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), size.width, size.height)
+			driver.Init()
+
+			for _, key := range []string{"~", "1", "enter", "2", "enter"} {
+				driver.SendKey(key)
 			}
-			if _, ok := registry.ByID("plan"); !ok {
-				t.Error("plan must stay registered")
-			}
-			if !*plugins["console"].Enabled {
-				t.Error("buildRegistry changed the session's plugin config")
+
+			// The history starts below the frame's top border.
+			_, history, found := strings.Cut(driver.View(), "┌")
+			_, history, _ = strings.Cut(history, "\n")
+			first, _, _ := strings.Cut(history, "\n")
+			if !found || !strings.Contains(first, "Not evaluated") {
+				t.Errorf("first history row = %q, want the note:\n%s", first, driver.View())
 			}
 		})
 	}
+}
+
+// With seven rows or fewer the prompt is all that Console shows.
+func TestRecordedConsole_GivenRoomForThePromptOnly_ShouldSayThatNothingIsEvaluated(t *testing.T) {
+	sessions := map[string]Session{"dry run": {dryRun: true}, "macro": {macro: MacroSpec{TapeURI: "unused"}}}
+	for name, session := range sessions {
+		for _, tt := range []struct {
+			width, height int
+			empty, typed  string // the prompt before and after the user types
+		}{
+			{40, 7, "not evaluated > █", "not evaluated > …ce.web.instance_type█"},
+			{40, 5, "not evaluated > █", "not evaluated > …ce.web.instance_type█"},
+			{22, 7, "not run > █", "not run > …nce_type█"},
+			{9, 7, "off>█", "off>…e█"},
+		} {
+			t.Run(fmt.Sprintf("%s, %dx%d", name, tt.width, tt.height), func(t *testing.T) {
+				session := session
+				session.cfg = config.Config{Dir: t.TempDir(), PreloadedData: true}
+				svc, recorder, err := session.buildService()
+				if err != nil {
+					t.Fatal(err)
+				}
+				driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), tt.width, tt.height)
+				driver.Init()
+				requirePrompt := func(moment, want string) {
+					t.Helper()
+					if got := consoleRow(driver.View()); got != want {
+						t.Errorf("%s the prompt is %q, want %q", moment, got, want)
+					}
+				}
+
+				driver.SendKey("~")
+				requirePrompt("before a submission", tt.empty)
+				for _, key := range "aws_instance.web.instance_type" {
+					driver.SendKey(string(key))
+				}
+				requirePrompt("with an expression", tt.typed)
+				driver.SendKey("enter")
+				requirePrompt("after a submission", tt.empty)
+
+				if commands := recorder.Commands(); len(commands) != 1 || commands[0].Verb != "console" {
+					t.Errorf("recorded = %v, want the one console command", commands)
+				}
+			})
+		}
+	}
+}
+
+// consoleRow returns the one row inside Console's frame.
+func consoleRow(view string) string {
+	_, row, _ := strings.Cut(view, "┐\n")
+	row, _, _ = strings.Cut(row, "\n")
+	return strings.TrimSpace(strings.Trim(strings.TrimSpace(row), "│"))
 }

@@ -4,12 +4,15 @@ package terraform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // The commands reach sh one at a time, so whatever sh has not read yet is
@@ -22,7 +25,7 @@ func TestMacroService_WhenConsoleReplayedInAShell_ShouldLeaveTheNextCommandToThe
 		t.Fatal(err)
 	}
 	svc := NewMacroService(stub, nil, "")
-	if _, err := svc.Console(context.Background(), "var.secret"); err != nil {
+	if _, err := svc.Console(context.Background(), "var.secret"); !errors.Is(err, sdk.ErrNotRun) {
 		t.Fatal(err)
 	}
 	if err := svc.Taint(context.Background(), "aws_instance.web"); err != nil {

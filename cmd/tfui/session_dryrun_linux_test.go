@@ -113,13 +113,17 @@ func TestRunApp_GivenDryRun_ShouldRunTheProgramOnStderrAndPrintRecordedCommandsO
 			go func() { done <- session.runApp() }()
 
 			waitFor(t, screen, "Plan")
-			if strings.Contains(screen.String(), "Console") {
-				t.Error("home menu offers Console, which runs terraform itself")
-			}
 			if _, err := controller.Write([]byte("p")); err != nil {
 				t.Fatal(err)
 			}
 			waitFor(t, screen, "aws_instance.web")
+			for _, key := range []string{"q", "~", "1", "\r"} {
+				if _, err := controller.WriteString(key); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			waitFor(t, screen, "Not evaluated")
 			if _, err := controller.Write([]byte{0x03}); err != nil {
 				t.Fatal(err)
 			}
@@ -133,8 +137,9 @@ func TestRunApp_GivenDryRun_ShouldRunTheProgramOnStderrAndPrintRecordedCommandsO
 			}
 
 			commands := tc.commands(t, stdout.String())
-			if len(commands) != 1 || !strings.HasPrefix(commands[0], "terraform -chdir="+dir+" plan -out=") {
-				t.Errorf("recorded commands = %q, want the one terraform plan the p key ran", commands)
+			if len(commands) != 2 || !strings.HasPrefix(commands[0], "terraform -chdir="+dir+" plan -out=") ||
+				commands[1] != "terraform -chdir="+dir+" console </dev/null" {
+				t.Errorf("recorded commands = %q, want the plan and the console evaluation", commands)
 			}
 			if tc.record {
 				if _, err := os.Stat(filepath.Join(session.macro.RecordDir, "manifest.json")); err != nil {

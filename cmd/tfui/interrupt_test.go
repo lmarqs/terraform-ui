@@ -20,7 +20,7 @@ const (
 	interruptWait  = 2 * time.Second
 )
 
-// TestMain leaves SIGINT and SIGTERM with the runtime, so Ctrl+C ends the test
+// TestMain leaves the signals with the runtime, so Ctrl+C ends the test
 // binary. A test that sends itself a signal calls catchSignals.
 func TestMain(m *testing.M) {
 	notifySignals = func(chan<- os.Signal, ...os.Signal) {}
@@ -193,7 +193,7 @@ func (h *interruptHarness) firstSignal(t *testing.T, sig os.Signal) {
 	awaitInterrupt(t, h.endRunCalls, "endRun after first signal")
 }
 
-func TestInterruptGuard_FirstSignal_ShouldInterruptAllOnlyWithOwnProcessGroupAndEndRun(t *testing.T) {
+func TestInterruptGuard_FirstSignal_ShouldInterruptWhatTheTerminalDidNotAndEndRun(t *testing.T) {
 	tests := []struct {
 		name            string
 		sig             os.Signal
@@ -204,6 +204,8 @@ func TestInterruptGuard_FirstSignal_ShouldInterruptAllOnlyWithOwnProcessGroupAnd
 		{"SIGINT without own process group", syscall.SIGINT, false, []string{"interruptKillable", "endRun"}},
 		{"SIGTERM with own process group", syscall.SIGTERM, true, []string{"interrupt", "endRun"}},
 		{"SIGTERM without own process group", syscall.SIGTERM, false, []string{"interruptKillable", "endRun"}},
+		{"SIGHUP with own process group", syscall.SIGHUP, true, []string{"interrupt", "endRun"}},
+		{"SIGHUP without own process group", syscall.SIGHUP, false, []string{"interrupt", "endRun"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -257,6 +259,7 @@ func TestInterruptGuard_SecondSignal_ShouldNoteShutdownThenExit(t *testing.T) {
 		{"SIGINT exits 130", syscall.SIGINT, syscall.SIGINT, 130, "exit:130"},
 		{"SIGTERM exits 143", syscall.SIGTERM, syscall.SIGTERM, 143, "exit:143"},
 		{"SIGINT then SIGTERM exits 143", syscall.SIGINT, syscall.SIGTERM, 143, "exit:143"},
+		{"SIGHUP then SIGTERM exits 143", syscall.SIGHUP, syscall.SIGTERM, 143, "exit:143"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -310,6 +313,104 @@ func TestInterruptGuard_SignalWhileFinishWaits_ShouldForceExit(t *testing.T) {
 			}
 			h.releaseWait()
 			awaitInterrupt(t, finished, "Finish to return")
+		})
+	}
+}
+
+// Closing one terminal sends several SIGHUPs, and the TUI can end on the dead
+// terminal before the first one is read. Neither is a user forcing the exit.
+func TestInterruptGuard_HangupWhileTerraformStops_ShouldKeepWaiting(t *testing.T) {
+	tests := []struct {
+		name  string
+		first os.Signal
+		want  os.Signal
+		code  int
+	}{
+		{"after a hangup", syscall.SIGHUP, syscall.SIGHUP, 129},
+		{"after a SIGINT", syscall.SIGINT, syscall.SIGINT, 130},
+		{"after the TUI ended without a signal", nil, syscall.SIGHUP, 129},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newInterruptHarness(t, true, true, true)
+			if tt.first != nil {
+				h.firstSignal(t, tt.first)
+			}
+			type result struct {
+				sig      os.Signal
+				cutShort bool
+			}
+			finished := make(chan result, 1)
+			go func() {
+				sig, cutShort := h.guard.Finish()
+				finished <- result{sig, cutShort}
+			}()
+			awaitInterrupt(t, h.waitStarted, "Wait to start")
+
+			h.signals <- syscall.SIGHUP
+			h.signals <- syscall.SIGHUP
+
+			select {
+			case code := <-h.exitCalls:
+				t.Fatalf("exit(%d) while terraform still stops", code)
+			case <-time.After(50 * time.Millisecond):
+			}
+			h.releaseWait()
+			got := awaitInterrupt(t, finished, "Finish to return")
+			if got.sig != tt.want || got.cutShort || interruptExitCode(got.sig) != tt.code {
+				t.Errorf("Finish() = %v, cutShort %v; want %v, exit code %d", got.sig, got.cutShort, tt.want, tt.code)
+			}
+		})
+	}
+}
+
+// The terminal that an editor holds is gone as well.
+func TestInterruptGuard_HangupWhileTerminalHeldByEditor_ShouldEndTheRunWithoutBlockingTheWatcher(t *testing.T) {
+	h := newInterruptHarness(t, true, true, false)
+	h.terminalHeld.Store(true)
+	h.endRunCalls = make(chan struct{}) // the TUI cannot quit before the editor ends
+
+	h.signals <- syscall.SIGHUP
+	h.signals <- syscall.SIGINT
+
+	awaitInterrupt(t, h.heldChecks, "the editor's Ctrl+C to be read")
+	awaitInterrupt(t, h.endRunCalls, "endRun")
+	if got, want := h.snapshot(), []string{"interrupt", "endRun"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+}
+
+func TestStartInterruptGuard_ShouldTakeAHangupUnlessItIsIgnored(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		ignored bool
+	}{{"started in a terminal", false}, {"started with nohup", true}} {
+		t.Run(tt.name, func(t *testing.T) {
+			unignore := func() { // signal.Reset keeps a signal ignored
+				c := make(chan os.Signal, 1)
+				signal.Notify(c, syscall.SIGHUP)
+				signal.Stop(c)
+			}
+			unignore()
+			if tt.ignored {
+				signal.Ignore(syscall.SIGHUP)
+				t.Cleanup(unignore)
+			}
+			previous := notifySignals
+			t.Cleanup(func() { notifySignals = previous })
+			var taken []os.Signal
+			notifySignals = func(_ chan<- os.Signal, sig ...os.Signal) { taken = sig }
+
+			_, shutdown := startInterruptGuard(nil, io.Discard, func() {})
+			shutdown()
+
+			want := []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+			if tt.ignored {
+				want = want[:2]
+			}
+			if !reflect.DeepEqual(taken, want) {
+				t.Errorf("signals taken = %v, want %v", taken, want)
+			}
 		})
 	}
 }
@@ -403,6 +504,7 @@ func TestInterruptExitCode_ShouldMapSignalToConventionalCode(t *testing.T) {
 		{syscall.SIGINT, 130},
 		{os.Interrupt, 130},
 		{syscall.SIGTERM, 143},
+		{syscall.SIGHUP, 129},
 	}
 	for _, tt := range tests {
 		t.Run(tt.sig.String(), func(t *testing.T) {
@@ -423,6 +525,7 @@ func TestInterruptGuard_SignalAfterFinish_ShouldShutdownThenExitWithoutNote(t *t
 	}{
 		{"SIGINT, no prior signal", nil, syscall.SIGINT, 130, []string{"interrupt", "shutdown", "exit:130"}},
 		{"SIGTERM, no prior signal", nil, syscall.SIGTERM, 143, []string{"interrupt", "shutdown", "exit:143"}},
+		{"SIGHUP, no prior signal", nil, syscall.SIGHUP, 129, []string{"interrupt", "shutdown", "exit:129"}},
 		{
 			"SIGTERM after a first SIGINT",
 			syscall.SIGINT, syscall.SIGTERM, 143,
@@ -447,6 +550,49 @@ func TestInterruptGuard_SignalAfterFinish_ShouldShutdownThenExitWithoutNote(t *t
 			}
 			if got := h.stderrText(); got != "" {
 				t.Errorf("stderr = %q, want empty", got)
+			}
+		})
+	}
+}
+
+// The first signal, or the quit that cut terraform off, has chosen the exit code by then.
+func TestInterruptGuard_HangupAfterTheExitCodeWasChosen_ShouldKeepIt(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		first   os.Signal
+		running bool // without a signal, a quit cuts terraform off
+	}{
+		{"after a SIGINT", syscall.SIGINT, false},
+		{"after a SIGTERM", syscall.SIGTERM, false},
+		{"after a hangup", syscall.SIGHUP, false},
+		{"after a quit that cut terraform off", nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newInterruptHarness(t, true, tt.running, false)
+			if tt.first != nil {
+				h.firstSignal(t, tt.first)
+			}
+			sig, cutShort := h.guard.Finish()
+			if sig != tt.first || cutShort != tt.running {
+				t.Fatalf("Finish() = (%v, %v), want (%v, %v)", sig, cutShort, tt.first, tt.running)
+			}
+
+			h.signals <- syscall.SIGHUP
+
+			select {
+			case code := <-h.exitCalls:
+				t.Fatalf("the watcher exited with %d", code)
+			case <-time.After(50 * time.Millisecond):
+			}
+			h.guard.stop()
+			h.signals <- syscall.SIGHUP
+			if sig := h.guard.Late(); sig != nil {
+				t.Errorf("Late() = %v after a hangup, want nil", sig)
+			}
+			h.signals <- syscall.SIGHUP
+			h.signals <- syscall.SIGTERM
+			if sig := h.guard.Late(); sig != syscall.SIGTERM {
+				t.Errorf("Late() = %v, want the SIGTERM behind the hangup", sig)
 			}
 		})
 	}
@@ -562,6 +708,7 @@ func TestInterruptGuard_SignalAfterStop_ShouldBeReportedLateWithoutClosingTheCha
 		{"SIGINT after a watched run", syscall.SIGINT, true},
 		{"SIGTERM after a watched run", syscall.SIGTERM, true},
 		{"SIGINT after an unwatched run", syscall.SIGINT, false},
+		{"SIGHUP after a watched run", syscall.SIGHUP, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -598,6 +745,7 @@ func TestSession_ExitCode_WhenASignalArrivesAfterTheRunReturned_ShouldBeTheSigna
 		{"SIGINT over success", syscall.SIGINT, 0, 130},
 		{"SIGINT over a failed run", syscall.SIGINT, 1, 130},
 		{"SIGTERM over success", syscall.SIGTERM, 0, 143},
+		{"SIGHUP over success", syscall.SIGHUP, 0, 129},
 		{"no signal keeps the run's code", nil, 3, 3},
 	}
 	for _, tt := range tests {

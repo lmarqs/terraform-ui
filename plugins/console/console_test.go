@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
@@ -445,6 +446,68 @@ func TestView_WhenDone_ShouldReturnNonEmpty(t *testing.T) {
 	view := p.View(80, 24)
 	if view == "" {
 		t.Error("View(sdk.StatusDone) returned empty string")
+	}
+}
+
+func TestView_WhenNothingRan_ShouldSaySoInsteadOfShowingAResultOrAnError(t *testing.T) {
+	svc := &sdktest.MockService{ConsoleFn: func(context.Context, string) (string, error) { return "", sdk.ErrNotRun }}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Activate()
+	p.Update(p.Evaluate("1+1")())
+
+	view := p.View(30, 10)
+
+	if text := strings.ReplaceAll(view, "\n", ""); !strings.Contains(text, "> 1+1Not evaluated: this session only records terraform commands.") {
+		t.Errorf("View() = %q, want the note that nothing ran", view)
+	}
+	if strings.Contains(view, "Error") {
+		t.Errorf("View() = %q shows an error", view)
+	}
+	for _, line := range strings.Split(view, "\n") {
+		if w := lipgloss.Width(line); w > 30 {
+			t.Errorf("line %q is %d cells wide, want at most 30", line, w)
+		}
+	}
+}
+
+type recordingService struct{ sdktest.MockService }
+
+func (*recordingService) Commands() []sdk.Command { return nil }
+
+func TestView_WhenTheServiceOnlyRecords_ShouldLabelThePromptWithinAnyWidth(t *testing.T) {
+	for _, status := range []sdk.Status{sdk.StatusDone, StatusEvaluating} {
+		for _, input := range []string{"", "1", strings.Repeat("a", 60)} {
+			svc := &recordingService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.Activate()
+			p.status, p.input = status, input
+			for width := 6; width <= 60; width++ {
+				view := p.View(width, 1)
+				label, _, _ := strings.Cut(view, ">")
+				if !slices.Contains([]string{"not evaluated ", "not run ", "off"}, label) {
+					t.Errorf("width %d: the prompt %q does not say that nothing is evaluated", width, view)
+				}
+				if got := lipgloss.Width(view); got > width || !strings.HasSuffix(view, "█") {
+					t.Errorf("width %d: the prompt %q is %d cells wide, want the cursor on screen", width, view, got)
+				}
+			}
+		}
+	}
+}
+
+func TestView_WhenEvaluatingOnANarrowScreen_ShouldKeepThePromptWithinTheWidth(t *testing.T) {
+	p := newTestPlugin()
+	p.Activate()
+	p.status = StatusEvaluating
+	for width := 1; width <= 16; width++ {
+		if got := lipgloss.Width(p.View(width, 5)); got > width {
+			t.Errorf("the prompt is %d cells wide on a screen of %d", got, width)
+		}
+	}
+	if view := p.View(15, 5); view != "> evaluating..." {
+		t.Errorf("View(15) = %q, want the whole prompt", view)
 	}
 }
 
