@@ -87,6 +87,7 @@ type App struct {
 	homeView      views.HomeView
 
 	activePlugin    sdk.Plugin   // nil = home screen
+	visits          uint64       // counts the views opened and returned to; see visit
 	navStack        []sdk.Plugin // LIFO stack of return destinations; empty = no history
 	activeOverlay   sdk.Overlay
 	activeChdir     sdk.Chdir     // tracks last known active chdir for header updates
@@ -214,7 +215,20 @@ func (a App) loadWorkspace() tea.Msg {
 // --- Update ---
 
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := a.update(msg)
+	app := model.(App)
+	return app, forVisit(app.visit(), cmd)
+}
+
+func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case visitRequestMsg:
+		if msg.visit != a.visit() {
+			logging.Logger().Debug("view.request.late", "from", msg.visit.view, "type", fmt.Sprintf("%T", msg.request))
+			return a, nil
+		}
+		return a.update(msg.request)
+
 	case workspaceLoadedMsg:
 		a.activeWorkspace = msg.workspace
 		a.header = a.header.WithWorkspace(msg.workspace.String())
@@ -754,6 +768,7 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	}
 	a.leaveFor(nav)
 	a.activePlugin = p
+	a.visits++
 	logging.Logger().Debug("plugin.activate", "id", p.ID())
 	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
 	return a.activate(p)
@@ -831,6 +846,7 @@ func (a *App) dropNavStack() {
 }
 
 func (a *App) navigateBack() {
+	a.visits++
 	from := ""
 	if a.activePlugin != nil {
 		from = a.activePlugin.ID()

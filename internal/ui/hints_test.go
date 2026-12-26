@@ -336,8 +336,9 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 					filter := p.Filter()
 
 					if cmd := d.send(keyOf(t, hint)); cmd != nil {
-						k.result = firstResult(cmd)
-						k.next = d.send(k.result)
+						result := firstResult(cmd)
+						k.result = requested(result)
+						k.next = d.send(result)
 					}
 
 					if d.app.commandError != "" && d.app.activePlugin != nil {
@@ -470,7 +471,7 @@ func TestState_GivenDetailsOffTheCursor_WhenMoveOrImportPressed_ShouldTargetTheD
 			result := firstResult(d.key(key))
 			d.send(result)
 
-			if !outcome(pressedKey{d: d, targets: []string{web}, result: result}) {
+			if !outcome(pressedKey{d: d, targets: []string{web}, result: requested(result)}) {
 				t.Errorf("result %#v, screen\n%s\nwant %s as the target", result, d.screen(), web)
 			}
 		})

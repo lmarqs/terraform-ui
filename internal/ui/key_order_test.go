@@ -213,3 +213,135 @@ func TestKeyOrder_GivenPinsAndAPlanTheUserLeft_WhenItFails_ShouldClearThePins(t 
 		t.Errorf("pins = %v on Home, want none", d.app.holder.current.Pins)
 	}
 }
+
+// escapable are the views whose Esc asks the App to leave them.
+var escapable = []string{"risk", "phantom", "blastradius", "workspace"}
+
+func TestKeyOrder_GivenEsc_WhenAnotherViewOpensFirst_ShouldLeaveThatViewOpen(t *testing.T) {
+	next := map[string]struct {
+		press func(d *appDriver) tea.Cmd
+		want  string
+	}{
+		"R":      {func(d *appDriver) tea.Cmd { return d.key('R') }, "risk"},
+		"B":      {func(d *appDriver) tea.Cmd { return d.key('B') }, "blastradius"},
+		"C":      {func(d *appDriver) tea.Cmd { return d.key('C') }, "context"},
+		"q":      {func(d *appDriver) tea.Cmd { return d.key('q') }, ""},
+		":state": {func(d *appDriver) tea.Cmd { return d.open("state") }, "state"},
+	}
+	for _, view := range escapable {
+		for name, key := range next {
+			if key.want == view {
+				continue // its own key leaves the view as it is, and Esc then closes it
+			}
+			t.Run(view+"/"+name, func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("state")
+				d.visit(view)
+
+				esc := results(d.press(tea.KeyEsc))
+				d.drain(key.press(d))
+				d.expect(t, key.want)
+				d.deliver(esc...)
+
+				d.expect(t, key.want)
+			})
+			t.Run(view+"/"+name+"/esc first", func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("state")
+				d.visit(view)
+
+				d.drain(d.press(tea.KeyEsc))
+				d.expect(t, "state")
+				d.drain(key.press(d))
+
+				d.expect(t, key.want)
+			})
+		}
+	}
+}
+
+func TestKeyOrder_GivenEsc_WhenTheSameViewOpensAgainFirst_ShouldLeaveItOpen(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.visit("risk")
+
+	esc := results(d.press(tea.KeyEsc))
+	d.drain(d.key('B'))
+	d.drain(d.key('R'))
+	d.deliver(esc...)
+
+	d.expect(t, "risk")
+}
+
+func TestKeyOrder_GivenEscTwice_ShouldCloseOnlyTheViewThatGotIt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.visit("risk")
+
+	first, second := results(d.press(tea.KeyEsc)), results(d.press(tea.KeyEsc))
+	d.deliver(first...)
+	d.deliver(second...)
+
+	d.expect(t, "state")
+}
+
+func TestKeyOrder_GivenARequestFromState_WhenRiskOpensFirst_ShouldNotOpenOverIt(t *testing.T) {
+	for _, key := range []rune{'t', 'n', 'd', 'm'} {
+		t.Run(string(key), func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("state")
+
+			request := results(d.key(key))
+			if len(request) != 1 {
+				t.Fatalf("setup: %c returned %d messages", key, len(request))
+			}
+			d.key('R')
+			d.deliver(request...)
+
+			d.expect(t, "risk")
+			if d.app.input.isOpen() {
+				t.Errorf("the prompt %q opened over Risk", d.app.input.prompt)
+			}
+		})
+		t.Run(string(key)+"/request first", func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("state")
+
+			d.drain(d.key(key))
+			d.key('R')
+
+			if !d.app.input.isOpen() || d.app.activePlugin.ID() == "risk" {
+				t.Errorf("prompt open = %t over %s, want it to take the key", d.app.input.isOpen(), d.app.activePlugin.ID())
+			}
+		})
+	}
+}
+
+func TestKeyOrder_GivenTaintAskedTwice_WhenTheUserCancelsTheFirst_ShouldStayInState(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+
+	first, second := results(d.key('t')), results(d.key('t'))
+	d.deliver(first...)
+	d.expect(t, "taint")
+	d.press(tea.KeyEsc) // closes the prompt
+	d.drain(d.press(tea.KeyEsc))
+	d.expect(t, "state")
+	d.deliver(second...)
+
+	d.expect(t, "state")
+}
+
+func TestKeyOrder_GivenAPlanUnderReview_WhenRiskOpensBeforeApply_ShouldNotOpenApplyOverIt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("plan")
+
+	apply := results(d.key('a'))
+	if len(apply) != 1 {
+		t.Fatalf("setup: a returned %d messages", len(apply))
+	}
+	d.drain(d.key('R'))
+	d.deliver(apply...)
+
+	d.expect(t, "risk")
+}

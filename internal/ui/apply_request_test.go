@@ -38,7 +38,7 @@ func press(t *testing.T, app *App, key rune) tfuiplan.ApplyRequestMsg {
 	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
 	*app = model.(App)
 	for _, msg := range flatten(cmd) {
-		if req, ok := msg.(tfuiplan.ApplyRequestMsg); ok {
+		if req, ok := requested(msg).(tfuiplan.ApplyRequestMsg); ok {
 			return req
 		}
 	}
@@ -138,7 +138,7 @@ func TestApplyRequestMsg_GivenPlanWhoseCompletionPrunedAPin_ShouldApplyTheReview
 			}
 			var req *tfuiplan.ApplyRequestMsg
 			for _, msg := range flatten(cmd) {
-				if msg, ok := msg.(tfuiplan.ApplyRequestMsg); ok {
+				if msg, ok := requested(msg).(tfuiplan.ApplyRequestMsg); ok {
 					req = &msg
 				}
 			}
@@ -170,7 +170,7 @@ func TestApplyRequestMsg_GivenUserPinAfterPrune_ShouldReplanInsteadOfApplying(t 
 		t.Fatal("A did not replan after the user's pin change")
 	}
 	for _, msg := range flatten(cmd) {
-		if req, ok := msg.(tfuiplan.ApplyRequestMsg); ok {
+		if req, ok := requested(msg).(tfuiplan.ApplyRequestMsg); ok {
 			t.Fatalf("A requested apply of a stale plan: %+v", req)
 		}
 	}

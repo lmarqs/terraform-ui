@@ -4250,7 +4250,7 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 				if cmd == nil {
 					break
 				}
-				switch msg := cmd().(type) {
+				switch msg := requested(cmd()).(type) {
 				case sdk.RequestInputMsg:
 					answer := "y"
 					if msg.Request.Mode == sdk.InputRequestText {
@@ -6262,6 +6262,14 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 	msg := cmd()
 	if batch, ok := msg.(tea.BatchMsg); ok {
 		return firstResult(batch[0])
+	}
+	return msg
+}
+
+// requested returns the request a view made, without the visit the App ties it to.
+func requested(msg tea.Msg) tea.Msg {
+	if tied, ok := msg.(visitRequestMsg); ok {
+		return tied.request
 	}
 	return msg
 }
