@@ -2975,6 +2975,38 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 	}
 }
 
+// A targeted plan says nothing about the resources outside its targets, and the
+// App unpins the targets of a clean one, so the view must carry the scope.
+func TestView_GivenCleanTargetedPlan_ShouldNotClaimTheInfrastructureIsUpToDate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pins []string
+		want string
+	}{
+		{"targeted", []string{"aws_s3_bucket.a"}, "No changes to the targeted resources"},
+		{"whole infrastructure", nil, "Infrastructure is up-to-date"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
+			defer p.Shutdown()
+			h.Ctx.Pins = tc.pins
+			p.Activate(Input{})
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
+			h.Ctx.Pins = nil
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx, Reason: sdk.ContextPinsPruned})
+
+			view := p.View(120, 40)
+
+			if !strings.Contains(view, tc.want) {
+				t.Fatalf("view = %q, want %q", view, tc.want)
+			}
+			if tc.pins != nil && strings.Contains(view, "Infrastructure is up-to-date") {
+				t.Fatalf("a targeted plan claims the whole infrastructure: %q", view)
+			}
+		})
+	}
+}
+
 func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)

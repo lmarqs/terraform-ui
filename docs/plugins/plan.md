@@ -59,6 +59,10 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `u` | Force-unlock | Locked error |
 | `Esc` / `q` | Back to home | Always |
 
+### Targeted plans with no changes
+
+A plan that ran with targets (pins, `-target` or the configured `targets`) and found nothing to change says "No changes to the targeted resources. Other resources may have changes." Only a plan of the whole configuration says the infrastructure is up to date.
+
 ### Filter by action
 
 When the whole filter text is one of these symbols, the list keeps only the changes of that action:

@@ -90,6 +90,7 @@ type Plugin struct {
 	lastStream   *frames.StreamFrame // retained for L key re-display after success
 	streamCh     <-chan string       // stored so callers can batch WaitForLine separately
 	planFile     sdk.PlanFile        // plan artifact produced by the most recent run
+	targeted     bool                // the latest run had targets, which the pins no longer show once pruned
 	reviewed     sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request
 	// pendingApply records that the user pressed `a` against a stale plan;
 	// the apply intent is held until the in-flight replan succeeds. Cleared on
@@ -338,6 +339,7 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	// for the other, so the plan covers the union.
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	opts = opts.WithDefaultTargets(e.cfgTargets)
+	e.targeted = len(opts.Targets) > 0
 	// Locking is a single decision, not a union: an explicit flag replaces the
 	// value resolved from config, and its absence leaves that value alone.
 	opts.Lock = e.input.Lock.Or(opts.Lock)
@@ -802,7 +804,11 @@ func (e *Plugin) listActions() []ui.ActionChip {
 
 func (e *Plugin) renderResults(width, height int) string {
 	if e.summary == nil || len(e.summary.Changes) == 0 {
-		content := sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
+		verdict := "No changes. Infrastructure is up-to-date."
+		if e.targeted {
+			verdict = "No changes to the targeted resources. Other resources may have changes."
+		}
+		content := sdk.StyleSuccess.Render(verdict)
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			content += "\n" + e.renderOverallRisk()
 		}
