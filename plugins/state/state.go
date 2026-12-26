@@ -284,11 +284,17 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 
 // Refresh reloads the state.
 func (e *Plugin) Refresh() tea.Cmd {
-	e.reset()
-	e.status = sdk.StatusLoading
 	if e.stack != nil {
 		e.stack.Clear()
 	}
+	return e.reload()
+}
+
+// reload reads the state again and leaves the frame stack alone, for a frame that
+// closes itself.
+func (e *Plugin) reload() tea.Cmd {
+	e.reset()
+	e.status = sdk.StatusLoading
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
 

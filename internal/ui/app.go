@@ -469,6 +469,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case sdk.ActionRefusedMsg:
+		a.commandError = msg.Reason
+		return a, nil
+
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
 			importPlugin := p.(*tfuiimport.Plugin)

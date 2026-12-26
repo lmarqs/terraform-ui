@@ -22,14 +22,15 @@ func TestConfirmOperands(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		count          int
-		marked         bool
+		marked         []string
 		subject, names string
 	}{
-		{"one", 1, true, "aws_x.w[0]", ""},
-		{"two", 2, true, "2 resources", "  aws_x.w[0]\n  aws_x.w[1]"},
-		{"at the limit", 5, true, "5 resources", five},
-		{"over the limit", 6, false, "6 resources", five + "\n  and 1 more"},
-		{"over the limit, all marked", 30, true, "30 resources", five + "\n  and 25 more, marked as pinned in the list"},
+		{"one", 1, addresses(1), "aws_x.w[0]", ""},
+		{"two", 2, addresses(2), "2 resources", "  aws_x.w[0]\n  aws_x.w[1]"},
+		{"at the limit", 5, addresses(5), "5 resources", five},
+		{"no list to point to", 6, nil, "6 resources", five + "\n  and 1 more"},
+		{"over the limit, all marked", 30, addresses(30), "30 resources", five + "\n  and 25 more, marked as pinned in the list"},
+		{"unmarked ones first", 7, addresses(6), "7 resources", "  aws_x.w[6]\n  aws_x.w[0]\n  aws_x.w[1]\n  aws_x.w[2]\n  aws_x.w[3]\n  and 2 more, marked as pinned in the list"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			subject, names := sdk.ConfirmOperands(addresses(tc.count), tc.marked)
@@ -37,6 +38,38 @@ func TestConfirmOperands(t *testing.T) {
 				t.Errorf("ConfirmOperands() = %q, %q, want %q, %q", subject, names, tc.subject, tc.names)
 			}
 		})
+	}
+}
+
+func TestConfirmNamesAll(t *testing.T) {
+	wide := func(cells int) string { return strings.Repeat("w", cells) }
+	for _, tc := range []struct {
+		name      string
+		addresses []string
+		want      bool
+	}{
+		{"one that fits the question", []string{wide(600)}, true},
+		{"one that is cut", []string{wide(601)}, false},
+		{"as many as the prompt lists", addresses(5), true},
+		{"one more than it lists", addresses(6), false},
+		{"several that fit a line", []string{wide(110), "aws_x.w"}, true},
+		{"several with one that is cut", []string{wide(111), "aws_x.w"}, false},
+	} {
+		if got := sdk.ConfirmNamesAll(tc.addresses); got != tc.want {
+			t.Errorf("%s: ConfirmNamesAll() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestRefuseUnlisted(t *testing.T) {
+	if sdk.RefuseUnlisted("tainted", addresses(5)) != nil {
+		t.Error("refused a batch whose unlisted pins a confirmation can name")
+	}
+	got := sdk.RefuseUnlisted("tainted", addresses(7))().(sdk.ActionRefusedMsg).Reason
+	want := "Nothing tainted: 7 pins match nothing in the list, more than the 5 a confirmation can name\n" +
+		"  aws_x.w[0]\n  aws_x.w[1]\n  aws_x.w[2]\n  aws_x.w[3]\n  aws_x.w[4]\n  and 2 more"
+	if got != want {
+		t.Errorf("reason = %q, want %q", got, want)
 	}
 }
 
@@ -55,7 +88,7 @@ func TestConfirmSkipped(t *testing.T) {
 func TestConfirmOperands_GivenALongAddress_ShouldCutItsMiddle(t *testing.T) {
 	cut := func(count int, address string) string {
 		list := []string{address, "aws_x.other"}[:count]
-		subject, names := sdk.ConfirmOperands(list, false)
+		subject, names := sdk.ConfirmOperands(list, nil)
 		if count == 1 {
 			return subject
 		}

@@ -32,7 +32,7 @@ func TestActionTargets_WhenNoPins_ShouldReturnCursorAddress(t *testing.T) {
 	}
 	p, _ := newPlanPluginWithChanges(changes)
 
-	targets := p.actionTargets()
+	targets, _ := p.actionTargets()
 	if len(targets) != 1 || targets[0] != "aws_instance.a" {
 		t.Errorf("expected [aws_instance.a], got %v", targets)
 	}
@@ -47,7 +47,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	p, h := newPlanPluginWithChanges(changes)
 	h.Ctx.Pins = []string{"aws_instance.b", "aws_instance.c"}
 
-	targets := p.actionTargets()
+	targets, _ := p.actionTargets()
 	if len(targets) != 2 {
 		t.Errorf("expected 2 pinned targets, got %d", len(targets))
 	}
@@ -56,7 +56,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 func TestActionTargets_WhenEmptyList_ShouldReturnNil(t *testing.T) {
 	p, _ := newPlanPluginWithChanges(nil)
 
-	targets := p.actionTargets()
+	targets, _ := p.actionTargets()
 	if targets != nil {
 		t.Errorf("expected nil targets for empty list, got %v", targets)
 	}

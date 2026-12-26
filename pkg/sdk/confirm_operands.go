@@ -2,8 +2,10 @@ package sdk
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -18,26 +20,70 @@ const (
 	maxSubjectWidth   = 600
 )
 
+// ConfirmNamesAll reports whether ConfirmOperands names every address whole. When
+// it does not, the list the user came from has to show them.
+func ConfirmNamesAll(addresses []string) bool {
+	if len(addresses) == 1 {
+		return ansi.StringWidth(addresses[0]) <= maxSubjectWidth
+	}
+	return len(addresses) <= maxConfirmedNames &&
+		!slices.ContainsFunc(addresses, func(a string) bool { return ansi.StringWidth(a) > maxListedWidth })
+}
+
 // ConfirmOperands words the operands of a confirmation: subject goes into its
 // question ("aws_instance.web", "30 resources"), and names lists the first few
-// of several operands, one indented line each, and counts the rest. marked says
-// that the list the user came from marks every operand as pinned.
-func ConfirmOperands(addresses []string, marked bool) (subject, names string) {
+// of several operands, one indented line each, and counts the rest. marked holds
+// the operands that the list the user came from shows as pinned rows; the others
+// are named first, because the user can find them nowhere else.
+func ConfirmOperands(addresses, marked []string) (subject, names string) {
 	if len(addresses) == 1 {
 		return shortenAddress(addresses[0], maxSubjectWidth), ""
 	}
-	var lines []string
-	for _, address := range addresses[:min(len(addresses), maxConfirmedNames)] {
-		lines = append(lines, "  "+shortenAddress(address, maxListedWidth))
+	isMarked := make(map[string]bool, len(marked))
+	for _, address := range marked {
+		isMarked[address] = true
 	}
+	var ordered, shown []string
+	for _, address := range addresses {
+		if isMarked[address] {
+			shown = append(shown, address)
+		} else {
+			ordered = append(ordered, address)
+		}
+	}
+	unmarked := len(ordered)
+	ordered = append(ordered, shown...)
+
+	lines := firstNames(ordered)
 	if rest := len(addresses) - maxConfirmedNames; rest > 0 {
 		more := fmt.Sprintf("  and %d more", rest)
-		if marked {
+		if unmarked <= maxConfirmedNames {
 			more += ", marked as pinned in the list"
 		}
 		lines = append(lines, more)
 	}
 	return fmt.Sprintf("%d resources", len(addresses)), strings.Join(lines, "\n")
+}
+
+func firstNames(addresses []string) []string {
+	var lines []string
+	for _, address := range addresses[:min(len(addresses), maxConfirmedNames)] {
+		lines = append(lines, "  "+shortenAddress(address, maxListedWidth))
+	}
+	return lines
+}
+
+// RefuseUnlisted answers a batch with more unlisted pins than a confirmation can
+// name: the user could not see the others anywhere. It is nil for a batch that can
+// go on. changed is what the batch would have done, e.g. "untainted".
+func RefuseUnlisted(changed string, unlisted []string) tea.Cmd {
+	rest := len(unlisted) - maxConfirmedNames
+	if rest <= 0 {
+		return nil
+	}
+	reason := fmt.Sprintf("Nothing %s: %d pins match nothing in the list, more than the %d a confirmation can name\n%s\n  and %d more",
+		changed, len(unlisted), maxConfirmedNames, strings.Join(firstNames(unlisted), "\n"), rest)
+	return func() tea.Msg { return ActionRefusedMsg{Reason: reason} }
 }
 
 // ConfirmSkipped names the first few pins that the confirmed action leaves out,

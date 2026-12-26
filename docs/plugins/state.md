@@ -85,11 +85,15 @@ Home ──s──→ State (list)
 
 ### Batch actions
 
-The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The delete confirmation counts every address it passes to `terraform state rm`, lists the first five and says how many more there are; it adds "marked as pinned in the list" when the list shows every one of them. A very long address is cut in the middle. Delete stops at the first error; if it had already removed some, the result says how many above the error, as in "1 of 2 removed".
+The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The delete confirmation counts every address it passes to `terraform state rm`, names five of them, pins that match no listed resource first, and counts the rest, as in "and 25 more, marked as pinned in the list". A very long address is cut in the middle.
+
+When the confirmation cannot name every resource and a filter or a collapsed module hides one, the first `d`, `t` or `T` drops the filter, expands the tree and asks nothing. Open the palette again and repeat the key to get the confirmation. From an error screen, the first request reloads the list instead.
+
+Delete stops at the first error; if it had already removed some, the result says how many above the error, as in "1 of 2 removed".
 
 Whenever a delete, from the palette or with `d`, removes something, the plan is marked stale: Plan re-plans the next time you open it.
 
-A pin that matches no listed resource goes to terraform, which reports it. Delete is the exception: `state rm` removes every instance of an address without its instance key, so delete passes an unlisted pin only when it names a single instance (`aws_instance.web[0]`) and otherwise says that it was not removed.
+The confirmation names every pin that matches no listed resource, and terraform reports the ones it does not know. With more than five such pins, `d`, `t` and `T` change nothing and say so, with the first names. Delete is stricter still: `state rm` removes every instance of an address without its instance key, so delete passes an unlisted pin only when it names a single instance (`aws_instance.web[0]`) and otherwise says that it was not removed.
 
 ## Command Line (CLI)
 

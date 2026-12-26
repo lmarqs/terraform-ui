@@ -47,7 +47,7 @@ func TestBatchConfirmation_GivenMoreOperandsThanFit_ShouldKeepTheQuestionOnASmal
 			listed := instances("module.app.terraform_data.web", 40)
 			s := openStateListing(t, smallScreen, listed)
 			s.send(tea.KeyMsg{Type: tea.KeyCtrlT})
-			s.press("g ")
+			s.press("g ]")
 			return s, listed
 		}},
 	} {
@@ -78,30 +78,6 @@ func TestBatchConfirmation_GivenMoreOperandsThanFit_ShouldKeepTheQuestionOnASmal
 				}
 			})
 		}
-	}
-}
-
-// The rest is marked as pinned only when the user can find every operand marked
-// in the list: not a pin the state lacks, nor a row that a filter hides.
-func TestBatchConfirmation_GivenAnOperandTheListDoesNotShow_ShouldNotSayItIsMarked(t *testing.T) {
-	listed := instances("terraform_data.web", 30)
-	for _, action := range batchActions {
-		t.Run("unlisted/"+action.key, func(t *testing.T) {
-			s := openStateListing(t, smallScreen, listed, "terraform_data.web", "terraform_data.gone[0]")
-			s.press("!" + action.key)
-			if screen := s.screen(); !strings.Contains(screen, "  and 26 more") || strings.Contains(screen, "marked as pinned") {
-				t.Errorf("screen lacks a plain count of the rest:\n%s", screen)
-			}
-		})
-		t.Run("filtered/"+action.key, func(t *testing.T) {
-			s := openStateListing(t, smallScreen, listed, "terraform_data.web")
-			s.press("/29")
-			s.send(tea.KeyMsg{Type: tea.KeyEsc})
-			s.press("!" + action.key)
-			if screen := s.screen(); !strings.Contains(screen, "  and 25 more") || strings.Contains(screen, "marked as pinned") {
-				t.Errorf("screen lacks a plain count of the rest:\n%s", screen)
-			}
-		})
 	}
 }
 

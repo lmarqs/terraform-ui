@@ -163,7 +163,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldDeleteAllOnConfirmation", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses)
+		cmd := p.batchDelete(addresses, nil, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
@@ -183,7 +183,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldStopOnFirstError", func(t *testing.T) {
 		svc := &sdktest.MockService{StateRmFn: func(_ context.Context, _ string) error { return errors.New("rm failed") }}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses)
+		cmd := p.batchDelete(addresses, nil, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
@@ -200,7 +200,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses)
+		cmd := p.batchDelete(addresses, nil, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("n")
@@ -220,7 +220,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	p, h := newTrackingPlugin(svc, resources)
 
 	t.Run("ShouldReturnCursorWhenNoPins", func(t *testing.T) {
-		targets := p.actionTargets()
+		targets, _ := p.actionTargets()
 		if len(targets) != 1 || targets[0] != "aws_instance.a" {
 			t.Errorf("expected [aws_instance.a], got %v", targets)
 		}
@@ -228,7 +228,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 
 	t.Run("ShouldReturnPinnedWhenPinsExist", func(t *testing.T) {
 		h.Ctx.Pins = []string{"aws_instance.b", "aws_instance.c"}
-		targets := p.actionTargets()
+		targets, _ := p.actionTargets()
 		if len(targets) != 2 {
 			t.Errorf("expected 2 pinned targets, got %d", len(targets))
 		}
@@ -237,7 +237,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	t.Run("ShouldReturnNilWhenNoSelectionAndNoPins", func(t *testing.T) {
 		svc2 := &sdktest.MockService{}
 		p2, _ := newTrackingPlugin(svc2, []sdk.Resource{})
-		targets := p2.actionTargets()
+		targets, _ := p2.actionTargets()
 		if targets != nil {
 			t.Errorf("expected nil targets for empty list, got %v", targets)
 		}
@@ -845,7 +845,7 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 		{"one resource", sdk.Pins{"aws_instance.db"}, "Remove aws_instance.db from state?", []string{"aws_instance.db"}},
 		{
 			"unlisted instance", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
-			"  aws_instance.db\n  aws_instance.gone[0]\nRemove 2 resources from state?",
+			"  aws_instance.gone[0]\n  aws_instance.db\nRemove 2 resources from state?",
 			[]string{"aws_instance.db", "aws_instance.gone[0]"},
 		},
 		{

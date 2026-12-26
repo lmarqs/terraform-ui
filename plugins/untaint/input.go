@@ -7,9 +7,9 @@ type Input struct {
 	// Addrs lists the resource addresses to untaint. Each address is passed
 	// individually to terraform's `untaint` command.
 	Addrs []string
-	// MarkedPinned says that the list the request came from marks every address
-	// as pinned, so the confirmation can point there for the names it leaves out.
-	MarkedPinned bool
+	// MarkedPinned holds the addresses that the list the request came from shows as
+	// pinned rows, so the confirmation can point there for the names it leaves out.
+	MarkedPinned []string
 	// JSON signals the caller wants JSON-shaped stdout. Untaint has no stdout
 	// content today; the field exists for symmetry with other plugins.
 	JSON bool

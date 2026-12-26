@@ -39,16 +39,22 @@ type PinClearRequestMsg struct{}
 // registered and how to push it onto the nav stack.
 type TaintRequestMsg struct {
 	Addresses []string
-	// MarkedPinned says that the sender's list marks every address as pinned.
-	MarkedPinned bool
+	// MarkedPinned holds the addresses that the sender's list shows as pinned rows.
+	MarkedPinned []string
 }
 
 // UntaintRequestMsg asks the App to activate the untaint plugin against a set
 // of addresses.
 type UntaintRequestMsg struct {
 	Addresses []string
-	// MarkedPinned says that the sender's list marks every address as pinned.
-	MarkedPinned bool
+	// MarkedPinned holds the addresses that the sender's list shows as pinned rows.
+	MarkedPinned []string
+}
+
+// ActionRefusedMsg asks the App to say why an action did not start. The message
+// stays under the current screen until the next key.
+type ActionRefusedMsg struct {
+	Reason string
 }
 
 // ImportRequestMsg asks the App to activate the import plugin with the address

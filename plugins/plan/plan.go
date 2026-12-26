@@ -593,6 +593,12 @@ func (e *Plugin) sourceChanges() []sdk.PlanChange {
 // tree, so no change stays behind a collapsed group.
 func (e *Plugin) showEveryChange() {
 	e.pinnedOnly = false
+	e.dropFilterAndExpand()
+}
+
+// dropFilterAndExpand gives every change its own row, or every pinned change in
+// the pinned-only view.
+func (e *Plugin) dropFilterAndExpand() {
 	e.SetFilter("")
 	if e.treeMode {
 		e.tree.ExpandAll()

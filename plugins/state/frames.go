@@ -141,7 +141,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: r.Address} }
 		}
 	case "!":
-		targets := f.plugin.actionTargets()
+		targets, _ := f.plugin.actionTargets()
 		if len(targets) > 0 {
 			f.plugin.stack.Push(f.plugin.buildActionFrame(targets[0], true))
 		}
