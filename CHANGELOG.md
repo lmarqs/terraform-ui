@@ -1,3 +1,23 @@
+## [1.36.3](https://github.com/lmarqs/terraform-ui/compare/v1.36.2...v1.36.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cli:** interrupt terraform on a hangup sent to tfui alone ([d158cad](https://github.com/lmarqs/terraform-ui/commit/d158cad58c36a917f20ab73240a164861b24d6cb))
+* **cli:** keep the first signal's exit code when a hangup follows ([b9c4a57](https://github.com/lmarqs/terraform-ui/commit/b9c4a571a5210940da2c2b82e1213f9b08dd255c))
+* **cli:** let terraform stop when the terminal closes ([e879b76](https://github.com/lmarqs/terraform-ui/commit/e879b769e8ce68ec4debf29bd1736da62040a5c7))
+* **console:** keep the evaluating prompt within the screen ([93936c0](https://github.com/lmarqs/terraform-ui/commit/93936c0549392562e95e6f8dbfea00b8b46457b2))
+* **console:** offer Console in a dry run and say that nothing ran ([3e17c17](https://github.com/lmarqs/terraform-ui/commit/3e17c17acbe91d456bb466792f845ef41fa04eef))
+* **console:** say in the prompt that nothing is evaluated ([9780343](https://github.com/lmarqs/terraform-ui/commit/97803439187fcae3f1396648dd18c36d1d872ec1))
+* **console:** show that nothing ran on a small screen ([f7496cb](https://github.com/lmarqs/terraform-ui/commit/f7496cb12259df22e1da7e6494754108791a503a))
+* **exec:** survive a cancel while terraform starts ([53bb801](https://github.com/lmarqs/terraform-ui/commit/53bb8010a354a2fecc5614ed0c150a79058b9b56))
+* **plan:** keep a cancelled run from closing the next run's log ([b958f43](https://github.com/lmarqs/terraform-ui/commit/b958f430b47dc27595aeab39c888a49ddabeb705))
+* **ui:** drop colon colors with an empty value ([4bb021b](https://github.com/lmarqs/terraform-ui/commit/4bb021b959d01b7fefe6e9b69e61fc037ef4ddd2))
+* **ui:** drop colon colors with values too many ([87d3bd1](https://github.com/lmarqs/terraform-ui/commit/87d3bd1ce35eafde26d7c7150e18123cf2b5f4f0))
+* **ui:** forward only the styles that a wrapped line can track ([f34d1c9](https://github.com/lmarqs/terraform-ui/commit/f34d1c9af46aa01cd2122d31bda3388b330f5c47))
+* **ui:** keep a new workspace's name out of the debug log ([11cacca](https://github.com/lmarqs/terraform-ui/commit/11cacca6246403d5e0e61a2fbc365b253b263bf7))
+* **ui:** keep typed text out of the debug log ([381206b](https://github.com/lmarqs/terraform-ui/commit/381206ba04af03e41da0feb29ff6d98d0333d512))
+
 ## [1.36.2](https://github.com/lmarqs/terraform-ui/compare/v1.36.1...v1.36.2) (2026-12-26)
 
 
