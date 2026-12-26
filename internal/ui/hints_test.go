@@ -135,6 +135,8 @@ func keyOf(t *testing.T, hint sdk.KeyHint) tea.KeyMsg {
 type hintState struct {
 	name string
 	open func(d *appDriver)
+	// targets are the addresses the keys act on where that is not the cursor row.
+	targets []string
 }
 
 // pressedKey is what one hinted key did.
@@ -142,10 +144,9 @@ type pressedKey struct {
 	d        *appDriver
 	p        filterPlugin
 	view     viewCase
-	selected string // the address under the cursor
-	pinned   int    // how many pins there were
-	wasOn    bool   // whether the selected address was pinned
-	filtered bool   // whether the filter was open
+	targets  []string // the addresses the key must act on
+	pins     sdk.Pins // the pins there were
+	filtered bool     // whether the filter was open
 	depth    int
 	result   tea.Msg // the message the key's command returned
 	next     tea.Cmd // what the App answered to it
@@ -171,12 +172,50 @@ func (k pressedKey) offers(key, description string) bool {
 	return slices.Contains(k.d.app.pluginHints(), sdk.KeyHint{Key: key, Description: description})
 }
 
-func (k pressedKey) prompts() bool {
-	target := k.selected
-	if k.pinned > 1 {
-		target = fmt.Sprintf("%d resources", k.pinned)
+func (k pressedKey) actsOn(addresses ...string) bool { return slices.Equal(addresses, k.targets) }
+
+func (k pressedKey) taints() bool {
+	msg, ok := k.result.(sdk.TaintRequestMsg)
+	return ok && k.actsOn(msg.Addresses...) && k.active() == "taint"
+}
+
+func (k pressedKey) untaints() bool {
+	msg, ok := k.result.(sdk.UntaintRequestMsg)
+	return ok && k.actsOn(msg.Addresses...) && k.active() == "untaint"
+}
+
+func (k pressedKey) imports() bool {
+	msg, ok := k.result.(sdk.ImportRequestMsg)
+	return ok && k.actsOn(msg.Address) && k.active() == "import"
+}
+
+func (k pressedKey) edits() bool {
+	msg, ok := k.result.(sdk.EditRequestMsg)
+	return ok && k.actsOn(msg.Addresses...) && k.next != nil // the editor's command
+}
+
+func (k pressedKey) asks(prompt string) bool {
+	return k.d.app.input.isOpen() && k.d.app.input.view() == prompt+"█"
+}
+
+func (k pressedKey) moves() bool { return len(k.targets) == 1 && k.asks("Move to: "+k.targets[0]) }
+
+// deletes answers the prompt too, since a batch's prompt only counts its targets.
+func (k pressedKey) deletes() bool {
+	what := k.targets[0]
+	if len(k.targets) > 1 {
+		what = fmt.Sprintf("%d resources", len(k.targets))
 	}
-	return k.d.app.input.isOpen() && strings.Contains(k.d.app.input.view(), target)
+	if !k.asks("Remove " + what + " from state? (y/n) ") {
+		return false
+	}
+	firstResult(k.d.key('y'))
+	return k.actsOn(k.d.app.svc.(*sdktest.MockService).StateRmCalls...)
+}
+
+func (k pressedKey) togglesPins() bool {
+	want := (&sdk.Context{Pins: k.pins}).TogglePins(k.targets...).Pins
+	return slices.Equal(k.d.app.holder.current.Pins, want)
 }
 
 // closes reports whether the key closed the filter or the top frame, and no more.
@@ -205,13 +244,13 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"^c cancel":      pressedKey.quits, // the App takes ctrl+c before the log does
 	"Esc back":       pressedKey.closes,
 	"Esc cancel":     pressedKey.closes,
-	"Enter inspect":  func(k pressedKey) bool { return k.top() == "inspect" && k.shows(k.selected) },
+	"Enter inspect":  func(k pressedKey) bool { return k.top() == "inspect" && k.shows(k.targets[0]) },
 	"Enter plan":     pressedKey.loads,
 	"^r refresh":     pressedKey.loads,
 	"^r retry":       pressedKey.loads,
 	"/ filter":       func(k pressedKey) bool { return k.p.Filtering() },
-	"Space pin":      func(k pressedKey) bool { return k.d.app.holder.current.Pins.Contains(k.selected) != k.wasOn },
-	"^u unpin all":   func(k pressedKey) bool { return k.pinned > 0 && !k.d.app.holder.current.Pins.HasAny() },
+	"Space pin":      pressedKey.togglesPins,
+	"^u unpin all":   func(k pressedKey) bool { return k.pins.HasAny() && !k.d.app.holder.current.Pins.HasAny() },
 	"^t tree":        func(k pressedKey) bool { return k.offers("^t", "flat") },
 	"^t flat":        func(k pressedKey) bool { return k.offers("^t", "tree") && !k.shows("▶") && !k.shows("▼") },
 	"[ collapse":     func(k pressedKey) bool { return k.shows("▶") && !k.shows("▼") },
@@ -223,12 +262,12 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"u force-unlock": func(k pressedKey) bool { return k.active() == "forceunlock" },
 	"a apply":        pressedKey.applies,
 	"A auto-apply":   pressedKey.applies,
-	"d delete":       pressedKey.prompts,
-	"m move":         pressedKey.prompts,
-	"e edit":         func(k pressedKey) bool { return k.next != nil }, // the editor's command
-	"t taint":        func(k pressedKey) bool { return k.active() == "taint" },
-	"T untaint":      func(k pressedKey) bool { return k.active() == "untaint" },
-	"n import":       func(k pressedKey) bool { return k.active() == "import" },
+	"d delete":       pressedKey.deletes,
+	"m move":         pressedKey.moves,
+	"e edit":         pressedKey.edits,
+	"t taint":        pressedKey.taints,
+	"T untaint":      pressedKey.untaints,
+	"n import":       pressedKey.imports,
 }
 
 func selectedAddress(p filterPlugin) string {
@@ -286,9 +325,14 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 						continue
 					}
 					d, p := open()
-					pins := d.app.holder.current.Pins
-					k := pressedKey{d: d, p: p, view: v, selected: selectedAddress(p), pinned: pins.Count(), filtered: p.Filtering()}
-					k.wasOn, k.depth = pins.Contains(k.selected), k.stack().Depth()
+					k := pressedKey{d: d, p: p, view: v, targets: []string{selectedAddress(p)}, pins: d.app.holder.current.Pins, filtered: p.Filtering()}
+					if state.targets != nil {
+						if k.actsOn(state.targets...) {
+							t.Fatal("setup: the cursor row is the target, so a key that acts on the wrong one would pass")
+						}
+						k.targets = state.targets
+					}
+					k.depth = k.stack().Depth()
 					filter := p.Filter()
 
 					if cmd := d.send(keyOf(t, hint)); cmd != nil {
@@ -296,11 +340,11 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 						k.next = d.send(k.result)
 					}
 
-					if !outcome(k) {
-						t.Errorf("%s did something else: result %T, active %q, screen\n%s", name, k.result, k.active(), ansi.Strip(d.app.View()))
-					}
 					if d.app.commandError != "" && d.app.activePlugin != nil {
 						t.Errorf("%s is refused: %s", name, d.app.commandError)
+					}
+					if !outcome(k) {
+						t.Errorf("%s did something else: result %T, active %q, screen\n%s", name, k.result, k.active(), ansi.Strip(d.app.View()))
 					}
 					if k.filtered && p.Filter() != filter {
 						t.Errorf("%s typed into the filter: %q", name, p.Filter())
@@ -332,29 +376,35 @@ func planStates() []hintState {
 		d.send(result)
 	}
 	return []hintState{
-		{"idle", func(d *appDriver) { d.switchContext(d.app.svc) }},
-		{"idle under a filter", func(d *appDriver) { d.typeKeys("/w"); d.switchContext(d.app.svc) }},
-		{"loading", func(d *appDriver) { d.press(tea.KeyCtrlR) }},
-		{"loading behind the log", func(d *appDriver) { d.press(tea.KeyCtrlR); d.key('q') }},
-		{"list", func(*appDriver) {}},
-		{"list with pins", func(d *appDriver) { d.pin("aws_instance.web") }},
-		{"list without a match", func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
-		{"tree", openTree(inModules)},
-		{"tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT) }},
-		{"no changes", func(d *appDriver) { d.send(tfuiplan.PlanResultMsg{Summary: changes()}) }},
-		{"list after a run", func(d *appDriver) { rerun(d, planView.loaded) }},
-		{"no changes after a run", func(d *appDriver) { rerun(d, tfuiplan.PlanResultMsg{Summary: changes()}) }},
-		{"log", func(d *appDriver) { rerun(d, planView.loaded); d.key('l') }},
-		{"filter", func(d *appDriver) { d.key('/') }},
-		{"filter without a match", func(d *appDriver) { d.typeKeys("/zz") }},
-		{"filter on a tree", func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
-		{"filter on a tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
-		{"details", func(d *appDriver) { d.press(tea.KeyEnter) }},
-		{"palette", func(d *appDriver) { d.pin("aws_instance.web"); d.key('!') }},
-		{"error", func(d *appDriver) { d.send(failed) }},
-		{"error with pins", func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed) }},
-		{"palette over an error", func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed); d.key('!') }},
-		{"locked", func(d *appDriver) { d.send(tfuiplan.PlanResultMsg{Err: errors.New(lockError)}) }},
+		{name: "idle", open: func(d *appDriver) { d.switchContext(d.app.svc) }},
+		{name: "idle under a filter", open: func(d *appDriver) { d.typeKeys("/w"); d.switchContext(d.app.svc) }},
+		{name: "loading", open: func(d *appDriver) { d.press(tea.KeyCtrlR) }},
+		{name: "loading behind the log", open: func(d *appDriver) { d.press(tea.KeyCtrlR); d.key('q') }},
+		{name: "list", open: func(*appDriver) {}},
+		{name: "list with pins", open: func(d *appDriver) { d.pin(web, "aws_s3_bucket.data") }},
+		{name: "list without a match", open: func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
+		{name: "tree", open: openTree(inModules)},
+		{name: "tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT) }},
+		{name: "no changes", open: func(d *appDriver) { d.send(tfuiplan.PlanResultMsg{Summary: changes()}) }},
+		{name: "list after a run", open: func(d *appDriver) { rerun(d, planView.loaded) }},
+		{name: "no changes after a run", open: func(d *appDriver) { rerun(d, tfuiplan.PlanResultMsg{Summary: changes()}) }},
+		{name: "log", open: func(d *appDriver) { rerun(d, planView.loaded); d.key('l') }},
+		{name: "filter", open: func(d *appDriver) { d.key('/') }},
+		{name: "filter without a match", open: func(d *appDriver) { d.typeKeys("/zz") }},
+		{name: "filter on a tree", open: func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
+		{name: "filter on a tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
+		{"details", func(d *appDriver) {
+			// Unpinning the row in the pinned-only view moves the cursor off it.
+			d.pin(web, "aws_s3_bucket.data")
+			d.press(tea.KeyCtrlP)
+			d.press(tea.KeyEnter)
+			d.follow(d.press(tea.KeySpace))
+		}, []string{web}},
+		{"palette", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.key('!') }, []string{"aws_s3_bucket.data"}},
+		{name: "error", open: func(d *appDriver) { d.send(failed) }},
+		{name: "error with pins", open: func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed) }},
+		{"palette over an error", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.send(failed); d.key('!') }, []string{"aws_s3_bucket.data"}},
+		{name: "locked", open: func(d *appDriver) { d.send(tfuiplan.PlanResultMsg{Err: errors.New(lockError)}) }},
 	}
 }
 
@@ -362,36 +412,44 @@ func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 	checkHints(t, planView, planStates())
 }
 
+// openStateDetails opens the first row's details and leaves the cursor on the second:
+// the list still takes j while they load.
+func openStateDetails(d *appDriver) {
+	details := d.press(tea.KeyEnter)
+	d.key('j')
+	d.follow(details)
+}
+
 func stateStates() []hintState {
 	inModules := tfuistate.StateListMsg{Resources: resources("module.a.aws_vpc.main", "module.b.aws_vpc.main")}
 	invalidate := func(d *appDriver) { d.send(sdk.PlanInvalidatedEvent{}) }
 	mutate := func(d *appDriver) { d.follow(d.key('d')); d.key('y') }
 	return []hintState{
-		{"idle", invalidate},
-		{"loading", func(d *appDriver) { d.press(tea.KeyCtrlR) }},
-		{"loading under a filter", func(d *appDriver) { d.typeKeys("/w"); invalidate(d) }},
-		{"loading details", func(d *appDriver) { d.press(tea.KeyEnter) }},
-		{"list", func(*appDriver) {}},
-		{"list with pins", func(d *appDriver) { d.pin("aws_instance.web") }},
-		{"list without a match", func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
-		{"empty list", func(d *appDriver) { d.send(tfuistate.StateListMsg{}) }},
-		{"tree", openTree(inModules)},
-		{"tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT) }},
-		{"filter", func(d *appDriver) { d.key('/') }},
-		{"filter without a match", func(d *appDriver) { d.typeKeys("/zz") }},
-		{"filter on a tree", func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
-		{"filter on a tree without modules", func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
-		{"details", func(d *appDriver) { d.follow(d.press(tea.KeyEnter)) }},
-		{"palette", func(d *appDriver) { d.pin("aws_instance.web"); d.key('!') }},
-		{"palette for a batch", func(d *appDriver) { d.pin("aws_instance.web", "aws_s3_bucket.data"); d.key('!') }},
-		{"mutation", mutate},
-		{"mutation with pins", func(d *appDriver) { d.pin("aws_instance.web"); mutate(d) }},
-		{"mutation on a tree", func(d *appDriver) { openTree(inModules)(d); mutate(d) }},
-		{"mutation under a filter", func(d *appDriver) { d.pin("aws_instance.web"); mutate(d); d.key('/') }},
-		{"mutation under details", func(d *appDriver) { d.follow(d.press(tea.KeyEnter)); mutate(d) }},
-		{"mutation after an invalidation", func(d *appDriver) { mutate(d); invalidate(d) }},
-		{"error", func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New("state list failed")}) }},
-		{"locked", func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New(lockError)}) }},
+		{name: "idle", open: invalidate},
+		{name: "loading", open: func(d *appDriver) { d.press(tea.KeyCtrlR) }},
+		{name: "loading under a filter", open: func(d *appDriver) { d.typeKeys("/w"); invalidate(d) }},
+		{name: "loading details", open: func(d *appDriver) { d.press(tea.KeyEnter) }},
+		{name: "list", open: func(*appDriver) {}},
+		{name: "list with pins", open: func(d *appDriver) { d.pin(web, "aws_s3_bucket.data") }},
+		{name: "list without a match", open: func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
+		{name: "empty list", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{}) }},
+		{name: "tree", open: openTree(inModules)},
+		{name: "tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT) }},
+		{name: "filter", open: func(d *appDriver) { d.key('/') }},
+		{name: "filter without a match", open: func(d *appDriver) { d.typeKeys("/zz") }},
+		{name: "filter on a tree", open: func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
+		{name: "filter on a tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
+		{"details", openStateDetails, []string{web}},
+		{"palette", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.key('!') }, []string{"aws_s3_bucket.data"}},
+		{"palette for a batch", func(d *appDriver) { d.pin(web, "aws_s3_bucket.data"); d.key('!') }, []string{web, "aws_s3_bucket.data"}},
+		{name: "mutation", open: mutate},
+		{name: "mutation with pins", open: func(d *appDriver) { d.pin("aws_instance.web"); mutate(d) }},
+		{name: "mutation on a tree", open: func(d *appDriver) { openTree(inModules)(d); mutate(d) }},
+		{name: "mutation under a filter", open: func(d *appDriver) { d.pin("aws_instance.web"); mutate(d); d.key('/') }},
+		{"mutation under details", func(d *appDriver) { openStateDetails(d); mutate(d) }, []string{web}},
+		{name: "mutation after an invalidation", open: func(d *appDriver) { mutate(d); invalidate(d) }},
+		{name: "error", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New("state list failed")}) }},
+		{name: "locked", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New(lockError)}) }},
 	}
 }
 
@@ -399,17 +457,37 @@ func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 	checkHints(t, stateView, stateStates())
 }
 
+// State's details take m and n without a hint, so checkHints does not press them.
+func TestState_GivenDetailsOffTheCursor_WhenMoveOrImportPressed_ShouldTargetTheDetails(t *testing.T) {
+	for key, outcome := range map[rune]func(pressedKey) bool{'m': pressedKey.moves, 'n': pressedKey.imports} {
+		t.Run(string(key), func(t *testing.T) {
+			d, p := newListApp(t, stateView, false)
+			openStateDetails(d)
+			if got := selectedAddress(p); got == web {
+				t.Fatalf("setup: the cursor is still on %s", got)
+			}
+
+			result := firstResult(d.key(key))
+			d.send(result)
+
+			if !outcome(pressedKey{d: d, targets: []string{web}, result: result}) {
+				t.Errorf("result %#v, screen\n%s\nwant %s as the target", result, d.screen(), web)
+			}
+		})
+	}
+}
+
 func outputStates() []hintState {
 	return []hintState{
-		{"idle", func(d *appDriver) { d.switchContext(d.app.svc) }},
-		{"loading", func(d *appDriver) { d.press(tea.KeyCtrlR) }},
-		{"loading under a filter", func(d *appDriver) { d.typeKeys("/u"); d.switchContext(d.app.svc) }},
-		{"list", func(*appDriver) {}},
-		{"list without a match", func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
-		{"empty list", func(d *appDriver) { d.send(tfuioutput.OutputResultMsg{}) }},
-		{"filter", func(d *appDriver) { d.key('/') }},
-		{"filter without a match", func(d *appDriver) { d.typeKeys("/zz") }},
-		{"error", func(d *appDriver) { d.send(tfuioutput.OutputResultMsg{Err: errors.New("output failed")}) }},
+		{name: "idle", open: func(d *appDriver) { d.switchContext(d.app.svc) }},
+		{name: "loading", open: func(d *appDriver) { d.press(tea.KeyCtrlR) }},
+		{name: "loading under a filter", open: func(d *appDriver) { d.typeKeys("/u"); d.switchContext(d.app.svc) }},
+		{name: "list", open: func(*appDriver) {}},
+		{name: "list without a match", open: func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
+		{name: "empty list", open: func(d *appDriver) { d.send(tfuioutput.OutputResultMsg{}) }},
+		{name: "filter", open: func(d *appDriver) { d.key('/') }},
+		{name: "filter without a match", open: func(d *appDriver) { d.typeKeys("/zz") }},
+		{name: "error", open: func(d *appDriver) { d.send(tfuioutput.OutputResultMsg{Err: errors.New("output failed")}) }},
 	}
 }
 
