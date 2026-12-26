@@ -100,7 +100,6 @@ func TestDebugLog_WhenTheUserSubmitsText_ShouldNeverHoldIt(t *testing.T) {
 		open     []string // the keys up to the input
 		submit   []string // the keys after the text
 		noAction bool     // terraform does not get the text
-		known    string   // the plugin events that still hold the text (gh223.11)
 	}{
 		{name: "console", open: []string{"~"}, submit: []string{"enter"}},
 		{name: "new workspace", open: []string{"w", "n"}, submit: []string{"enter"}},
@@ -110,10 +109,10 @@ func TestDebugLog_WhenTheUserSubmitsText_ShouldNeverHoldIt(t *testing.T) {
 		{name: "init from-module", open: initField(5), submit: []string{"enter", "enter"}},
 		{name: "init plugin-dir", open: initField(6), submit: []string{"enter", "enter"}},
 		{name: "init backend-config", open: initField(7), submit: []string{"enter", "enter"}},
-		{name: "move destination", open: []string{"s", "m"}, submit: []string{"enter", "y"}, known: "state."},
-		{name: "plan filter", open: []string{"p", "/"}, submit: []string{"enter"}, noAction: true, known: "plan.filter"},
-		{name: "state filter", open: []string{"s", "/"}, submit: []string{"enter"}, noAction: true, known: "state.filter"},
-		{name: "output filter", open: []string{"o", "/"}, submit: []string{"enter"}, noAction: true, known: "output.filter"},
+		{name: "move destination", open: []string{"s", "m"}, submit: []string{"enter", "y"}},
+		{name: "plan filter", open: []string{"p", "/"}, submit: []string{"enter"}, noAction: true},
+		{name: "state filter", open: []string{"s", "/"}, submit: []string{"enter"}, noAction: true},
+		{name: "output filter", open: []string{"o", "/"}, submit: []string{"enter"}, noAction: true},
 		{name: "command line", open: []string{":"}, submit: []string{"enter"}, noAction: true},
 	} {
 		for _, backend := range []struct {
@@ -176,8 +175,7 @@ echo "$text" >> '` + received + `'
 					t.Fatal(err)
 				}
 				for _, line := range strings.Split(string(log), "\n") {
-					known := input.known != "" && strings.Contains(line, `"msg":"`+input.known)
-					if strings.Contains(line, typed) && !known {
+					if strings.Contains(line, typed) {
 						t.Errorf("the log holds what the user typed: %s", line)
 					}
 				}
