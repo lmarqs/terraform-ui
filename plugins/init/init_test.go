@@ -1,6 +1,7 @@
 package init
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -974,12 +975,16 @@ func TestUpdate_WhenStreamLineMsgWithResultFrame_ShouldRouteToTopFrame(t *testin
 }
 
 func TestUpdate_GivenTheLogClosed_WhenStreamLineMsg_ShouldKeepReadingTheOutput(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	svc := &sdktest.MockService{InitFn: func(_ context.Context, opts sdk.InitOptions) error {
+		_, err := opts.Writer.Write([]byte("output\nmore\n"))
+		return err
+	}}
+	p := New(svc).(*Plugin)
 	p.Activate(Input{})
-	p.run()
+	msgs := executeBatch(p.run())
 	p.stack.Clear()
 
-	_, cmd := p.Update(sdkframes.StreamLineMsg{Line: "output"})
+	_, cmd := p.Update(msgs[len(msgs)-1])
 	if cmd == nil {
 		t.Fatal("StreamLineMsg returned no command, so the log would stand still when it opens again")
 	}

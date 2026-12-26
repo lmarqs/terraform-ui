@@ -23,6 +23,7 @@ type Plugin struct {
 	sdk.PluginBase
 	timer ui.Timer
 	stack *sdk.Stack
+	ch    <-chan string // the output of the latest init
 
 	// Form state (preserved across runs for re-fill). Each field maps to a
 	// terraform init flag that terraform-exec accepts.
@@ -239,10 +240,11 @@ func (p *Plugin) run() tea.Cmd {
 	p.stack.Reset()
 	p.stack.Push(p.buildForm())
 	lw, ch := sdkframes.NewLineWriter()
+	p.ch = ch
 	sf := sdkframes.NewStreamFrame("terraform init", ch, p.Cancel).WithElapsed(p.timer.FormatElapsed)
 	p.result = newResultFrame(&p.timer, sf)
 	p.stack.Push(p.result)
-	return p.submit(lw, ch)
+	return p.submit(lw)
 }
 
 // Cancel aborts any in-flight terraform operation.
@@ -253,7 +255,7 @@ func (p *Plugin) Cancel() {
 	}
 }
 
-func (p *Plugin) submit(lw *sdkframes.LineWriter, ch <-chan string) tea.Cmd {
+func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
 	p.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn, p.running = cancel, ctx
@@ -281,7 +283,7 @@ func (p *Plugin) submit(lw *sdkframes.LineWriter, ch <-chan string) tea.Cmd {
 			return InitResultMsg{Err: err, Duration: time.Since(start), run: ctx}
 		},
 		p.timer.Start(),
-		sdkframes.WaitForLine(ch),
+		sdkframes.WaitForLine(p.ch),
 	)
 }
 
