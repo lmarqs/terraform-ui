@@ -28,7 +28,7 @@ func TestConfirmOperands(t *testing.T) {
 		{"one", 1, addresses(1), "aws_x.w[0]", ""},
 		{"two", 2, addresses(2), "2 resources", "  aws_x.w[0]\n  aws_x.w[1]"},
 		{"at the limit", 5, addresses(5), "5 resources", five},
-		{"no list to point to", 6, nil, "6 resources", five + "\n  and 1 more"},
+		{"no list to point to", 6, nil, "6 resources", five + "\n  aws_x.w[5]"},
 		{"over the limit, all marked", 30, addresses(30), "30 resources", five + "\n  and 25 more, marked as pinned in the list"},
 		{"unmarked ones first", 7, addresses(6), "7 resources", "  aws_x.w[6]\n  aws_x.w[0]\n  aws_x.w[1]\n  aws_x.w[2]\n  aws_x.w[3]\n  and 2 more, marked as pinned in the list"},
 	} {
@@ -100,10 +100,20 @@ func TestConfirmSkipped(t *testing.T) {
 	}
 }
 
+func TestConfirmOperands_GivenNoListToPointTo_ShouldKeepLongAddressesWhole(t *testing.T) {
+	long := "aws_x." + strings.Repeat("w", 700)
+	if subject, _ := sdk.ConfirmOperands([]string{long}, nil); subject != long {
+		t.Errorf("subject = %q, want the whole address", subject)
+	}
+	if _, names := sdk.ConfirmOperands([]string{long, "aws_x.other"}, nil); names != "  "+long+"\n  aws_x.other" {
+		t.Errorf("names = %q, want both whole addresses", names)
+	}
+}
+
 func TestConfirmOperands_GivenALongAddress_ShouldCutItsMiddle(t *testing.T) {
 	cut := func(count int, address string) string {
 		list := []string{address, "aws_x.other"}[:count]
-		subject, names := sdk.ConfirmOperands(list, nil)
+		subject, names := sdk.ConfirmOperands(list, list)
 		if count == 1 {
 			return subject
 		}

@@ -34,8 +34,15 @@ func ConfirmNamesAll(addresses []string) bool {
 // question ("aws_instance.web", "30 resources"), and names lists the first few
 // of several operands, one indented line each, and counts the rest. marked holds
 // the operands that the list the user came from shows as pinned rows; the others
-// are named first, because the user can find them nowhere else.
+// are named first, because the user can find them nowhere else. Without marked
+// ones no list can show the rest, so it names every operand in full.
 func ConfirmOperands(addresses, marked []string) (subject, names string) {
+	if len(marked) == 0 {
+		if len(addresses) == 1 {
+			return addresses[0], ""
+		}
+		return fmt.Sprintf("%d resources", len(addresses)), "  " + strings.Join(addresses, "\n  ")
+	}
 	if len(addresses) == 1 {
 		return shortenAddress(addresses[0], maxSubjectWidth), ""
 	}
@@ -51,16 +58,9 @@ func ConfirmOperands(addresses, marked []string) (subject, names string) {
 			ordered = append(ordered, address)
 		}
 	}
-	unmarked := len(ordered)
-	ordered = append(ordered, shown...)
-
-	lines := firstNames(ordered)
+	lines := firstNames(append(ordered, shown...))
 	if rest := len(addresses) - maxConfirmedNames; rest > 0 {
-		more := fmt.Sprintf("  and %d more", rest)
-		if unmarked <= maxConfirmedNames {
-			more += ", marked as pinned in the list"
-		}
-		lines = append(lines, more)
+		lines = append(lines, fmt.Sprintf("  and %d more, marked as pinned in the list", rest))
 	}
 	return fmt.Sprintf("%d resources", len(addresses)), strings.Join(lines, "\n")
 }
