@@ -11,15 +11,11 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
-const StatusShowingDetail = sdk.Status(10)
-
 // StateListMsg is sent when state list completes.
 type StateListMsg struct {
 	Resources []sdk.Resource
 	Err       error
-	// read numbers the load that produced the message; zero marks a mutation's
-	// error, which no later load supersedes.
-	read uint64
+	read      uint64 // numbers the load, or the failed mutation, that produced the message
 }
 
 // ResourceDetailMsg is sent when resource detail loads.
@@ -27,17 +23,20 @@ type ResourceDetailMsg struct {
 	Address string
 	Detail  string
 	Err     error
+	read    uint64 // numbers the load that produced the message
 }
 
 // StateDeletedMsg is sent when a resource is successfully removed from state.
 type StateDeletedMsg struct {
 	Address string
+	read    uint64 // numbers the mutation, as in StateListMsg
 }
 
 // StateMovedMsg is sent when a resource is successfully moved.
 type StateMovedMsg struct {
 	Source string
 	Dest   string
+	read   uint64 // numbers the mutation, as in StateListMsg
 }
 
 // StateEditMsg requests the editor to open for this resource.
@@ -62,7 +61,8 @@ func (r resourceItem) Address() string { return r.resource.Address }
 // Plugin implements the state browser feature.
 type Plugin struct {
 	sdk.PluginBase
-	// reads counts loads started; only the latest one's result is applied.
+	// reads counts what supersedes an operation's result: a reset, a mutation or a
+	// load. A result numbered before the last one changes nothing on screen.
 	reads        uint64
 	stack        *sdk.Stack
 	fuzzy        *ui.FuzzyFilter[sdk.Resource]
@@ -74,8 +74,10 @@ type Plugin struct {
 	treeMode     bool
 	filterScores map[string]int
 	filter       string
-	filtering    bool
 	mutating     bool
+	mutation     uint64 // the latest mutation's number in reads
+	running      string // says what the running mutation does
+	stale        bool   // a mutation ended after the list was loaded
 	errMsg       string
 	lockInfo     *sdk.StateLock
 	viewWidth    int
@@ -111,16 +113,25 @@ func New(svc sdk.Service) sdk.Plugin {
 	return p
 }
 
-func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone || e.status == StatusShowingDetail }
+func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.mutating }
 func (e *Plugin) Selected() int      { return e.tree.Cursor() }
 func (e *Plugin) Filter() string     { return e.filter }
-func (e *Plugin) Filtering() bool    { return e.filtering }
 func (e *Plugin) ResourceCount() int { return len(e.filtered) }
 func (e *Plugin) TotalCount() int    { return len(e.resources) }
 func (e *Plugin) Count() (int, int)  { return len(e.filtered), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
+
+// Filtering reports whether the filter takes the keys. The view draws the filter's
+// input line from it too, so an input on screen always has the keys.
+func (e *Plugin) Filtering() bool {
+	_, ok := e.stack.Peek().(*stateFilterFrame)
+	return ok
+}
+
+// CapturesKeys implements sdk.KeyCapturer.
+func (e *Plugin) CapturesKeys() bool { return e.Filtering() }
 
 // Configure applies plugin-specific options from config.
 func (e *Plugin) Configure(cfg map[string]interface{}) error {
@@ -130,22 +141,19 @@ func (e *Plugin) Configure(cfg map[string]interface{}) error {
 // Init wires the plugin to its shared dependencies. Does not auto-load state.
 func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	e.InitBase(deps)
-	e.stack.Clear()
 	e.reset()
 	return nil
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	e.reset()
-	return nil
+	return e.invalidate()
 }
 
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
-	e.reset()
-	return nil
+	return e.invalidate()
 }
 
 // HandleContextChanged implements sdk.ContextChangedHandler. A pin toggle
@@ -155,28 +163,59 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // already reset pins on the new Context, so no clear needs to be re-requested
 // here.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	return e.ReactToContext(ev, func() {
+	var load tea.Cmd
+	e.ReactToContext(ev, func() {
 		if e.pinnedOnly {
+			e.pinnedOnly = e.HasPins()
 			e.SetFilter(e.filter)
 		}
 	}, func() {
 		e.pinnedOnly = false
-		e.reset()
+		load = e.invalidate()
 	})
+	return load
 }
 
-// reset clears all plugin state to initial values.
+// togglePinnedOnly turns the pinned-only view on or off. Without a pin that view
+// would hide every row, so it stays off.
+func (e *Plugin) togglePinnedOnly() {
+	if !e.HasPins() {
+		return
+	}
+	e.pinnedOnly = !e.pinnedOnly
+	e.SetFilter(e.filter)
+}
+
+// invalidate drops the list, which the next entry loads again. With the filter
+// open the user is in the list already, so it returns that load; a running
+// mutation's end returns it instead.
+func (e *Plugin) invalidate() tea.Cmd {
+	e.reset()
+	if !e.Filtering() || e.mutating {
+		return nil
+	}
+	return e.Refresh()
+}
+
+// reset clears all plugin state to initial values, except a filter the user is
+// typing in: closing it would hand the next key to the App.
 func (e *Plugin) reset() {
+	e.reads++
+	if !e.mutating {
+		e.timer.Stop()
+	}
 	e.status = sdk.StatusIdle
 	e.resources = nil
 	e.filtered = nil
 	e.tree = tree.New(nil)
-	e.filter = ""
-	e.filtering = false
 	e.errMsg = ""
 	e.detail = ""
 	e.detailAddr = ""
 	e.fuzzy.SetItems(nil)
+	if !e.Filtering() {
+		e.filter = ""
+		e.stack.Clear()
+	}
 }
 
 // Activate stores the typed input and returns the initial command.
@@ -204,6 +243,13 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		e.errMsg = fmt.Sprintf("unknown state subcommand: %s", input.Subcommand)
 		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
+	if e.mutating {
+		// A load would cancel the mutation, whose end loads the list anyway.
+		return e.timer.Tick()
+	}
+	if e.stale {
+		return e.Refresh()
+	}
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError {
 		e.status = sdk.StatusLoading
 		return tea.Batch(e.loadState(), e.timer.Start())
@@ -222,7 +268,7 @@ func (e *Plugin) runCLIPerTarget(name string, addresses []string, op func(contex
 		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
 		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	e.mutating = true
@@ -247,7 +293,7 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 		e.errMsg = "state mv requires source and destination addresses"
 		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	e.mutating = true
@@ -268,15 +314,29 @@ func (e *Plugin) runCLIMv(args []string) tea.Cmd {
 // Refresh reloads the state.
 func (e *Plugin) Refresh() tea.Cmd {
 	e.reset()
+	e.stale = false
 	e.status = sdk.StatusLoading
-	if e.stack != nil {
-		e.stack.Clear()
-	}
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation.
+// Cancel aborts any in-flight terraform operation. The user left the view, so it
+// also drops the result of a load, which may have arrived already: the next entry
+// shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
+	e.cancelInflight()
+	if e.status != sdk.StatusLoading || e.mutating {
+		return
+	}
+	e.reads++
+	e.timer.Stop()
+	e.errMsg = ""
+	e.status = sdk.StatusIdle
+	if len(e.resources) > 0 {
+		e.status = sdk.StatusDone
+	}
+}
+
+func (e *Plugin) cancelInflight() {
 	if e.cancelFn != nil {
 		e.cancelFn()
 		e.cancelFn = nil
@@ -284,7 +344,7 @@ func (e *Plugin) Cancel() {
 }
 
 func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	svc := e.Svc
@@ -297,14 +357,34 @@ func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
 }
 
 func (e *Plugin) loadDetail(address string) tea.Cmd {
-	e.Cancel()
+	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
 	svc := e.Svc
+	e.reads++
+	read := e.reads
 	return func() tea.Msg {
 		detail, err := svc.Show(ctx, address)
-		return ResourceDetailMsg{Address: address, Detail: detail, Err: err}
+		return ResourceDetailMsg{Address: address, Detail: detail, Err: err, read: read}
 	}
+}
+
+// settle ends the running mutation if read is its number, and reports whether a
+// newer operation superseded the one that read numbers. A superseded mutation
+// kept a load from starting after the reset, so its end returns that load.
+func (e *Plugin) settle(read uint64) (superseded bool, load tea.Cmd) {
+	superseded = read != 0 && read != e.reads
+	if !e.mutating || read != e.mutation {
+		return superseded, nil
+	}
+	e.mutating = false
+	e.running = ""
+	e.stale = true
+	e.timer.Stop()
+	if superseded && e.status == sdk.StatusIdle {
+		load = e.Refresh()
+	}
+	return superseded, load
 }
 
 // Update processes messages and returns the updated plugin.
@@ -314,32 +394,35 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, e.timer.Tick()
 
 	case StateListMsg:
-		if msg.read != 0 && msg.read != e.reads {
-			return e, nil
+		if superseded, load := e.settle(msg.read); superseded {
+			return e, load
 		}
 		e.timer.Stop()
-		e.mutating = false
 		if msg.Err != nil {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
 			e.Log.Debug("state.load.error", "error", msg.Err.Error())
+			// A mutation can fail with a sub-frame open or a load pending; neither may
+			// cover its error.
+			e.reads++
+			e.stack.Clear()
 			if e.lockInfo != nil {
 				return e, func() tea.Msg { return sdk.LockDetectedEvent{Lock: e.lockInfo} }
 			}
 		} else {
 			e.status = sdk.StatusDone
 			e.resources = msg.Resources
-			e.filtered = msg.Resources
-			e.fuzzy.SetItems(msg.Resources)
-			e.rebuildTree()
+			e.SetFilter(e.filter)
 			e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
 			return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }
 		}
 		return e, nil
 
 	case StateDeletedMsg:
-		e.mutating = false
+		if superseded, load := e.settle(msg.read); superseded {
+			return e, load
+		}
 		e.Log.Debug("state.deleted", "address", msg.Address)
 		return e, e.Refresh()
 
@@ -355,11 +438,16 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, nil
 
 	case StateMovedMsg:
-		e.mutating = false
+		if superseded, load := e.settle(msg.read); superseded {
+			return e, load
+		}
 		e.Log.Debug("state.moved", "source", msg.Source, "dest", msg.Dest)
 		return e, e.Refresh()
 
 	case ResourceDetailMsg:
+		if msg.read != e.reads {
+			return e, nil
+		}
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.errMsg = msg.Err.Error()
@@ -368,7 +456,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			e.detail = msg.Detail
 			e.detailAddr = msg.Address
-			e.status = StatusShowingDetail
+			e.status = sdk.StatusDone
+			e.detailScroll = 0
+			e.detailPanel.ResetScroll()
 			e.Log.Debug("state.inspect", "address", msg.Address)
 			e.stack.Push(&detailFrame{plugin: e})
 		}
@@ -514,7 +604,7 @@ func (e *Plugin) CursorNode() *tree.Node {
 
 // InspectSelected loads detail for the selected resource.
 func (e *Plugin) InspectSelected() tea.Cmd {
-	if e.status == sdk.StatusLoading {
+	if e.status == sdk.StatusLoading || e.mutating {
 		return nil
 	}
 	r := e.SelectedResource()
@@ -524,26 +614,48 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 	}
 	e.Log.Debug("state.inspect.start", "address", r.Address)
 	e.status = sdk.StatusLoading
-	e.filtering = false
-	if e.stack.Peek() != nil && e.stack.Peek().ID() == "filter" {
+	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.errMsg = "Loading " + r.Address + "..."
 	return tea.Batch(e.loadDetail(r.Address), e.timer.Start())
 }
 
-// View renders the state browser plugin.
+// listOnTop reports whether the list, with or without its filter, is the view on
+// screen instead of a frame that covers it.
+func (e *Plugin) listOnTop() bool {
+	top := e.stack.Peek()
+	return top == nil || top.ID() == "list" || top.ID() == "filter"
+}
+
+// View renders the state browser plugin, below a line that says what a running
+// mutation does.
 func (e *Plugin) View(width, height int) string {
+	if e.running == "" {
+		return e.renderBody(width, height)
+	}
+	status := sdk.StyleFaintItalic.Render(e.running + "... " + e.timer.FormatElapsed())
+	return status + "\n\n" + e.renderBody(width, height-2)
+}
+
+func (e *Plugin) renderBody(width, height int) string {
+	if !e.listOnTop() {
+		return e.stack.Peek().View(width, height)
+	}
+
 	switch e.status {
 	case sdk.StatusIdle:
-		return sdk.StyleFaintItalic.Render("Loading state...")
+		if e.running != "" {
+			return e.openFilterLine()
+		}
+		return e.openFilterLine() + sdk.StyleFaintItalic.Render("Loading state...")
 
 	case sdk.StatusLoading:
 		msg := "Loading terraform state..."
 		if e.errMsg != "" {
 			msg = e.errMsg
 		}
-		return sdk.StyleFaintItalic.Render(msg + " " + e.timer.FormatElapsed())
+		return e.openFilterLine() + sdk.StyleFaintItalic.Render(msg+" "+e.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		if e.lockInfo != nil {
@@ -551,9 +663,6 @@ func (e *Plugin) View(width, height int) string {
 			return sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
 		}
 		return sdk.StyleError.Render("Error: " + e.errMsg)
-
-	case StatusShowingDetail:
-		return e.renderDetail(width, height)
 
 	case sdk.StatusDone:
 		return e.renderResources(width, height)
@@ -564,36 +673,42 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
-	if e.status != sdk.StatusDone || len(e.filtered) == 0 {
+	if e.status != sdk.StatusDone || !e.listOnTop() || len(e.filtered) == 0 {
 		return 0, 0
 	}
 	return e.tree.Cursor() + 1, e.tree.VisibleCount()
 }
 
+// listActions are the actions of the list. An open filter has none: it takes their
+// keys as text.
 func (e *Plugin) listActions() []ui.ActionChip {
-	chips := []ui.ActionChip{
-		{Key: "d", Label: "delete"},
-		{Key: "e", Label: "edit"},
-		{Key: "t", Label: "taint"},
-		{Key: "T", Label: "untaint"},
+	if e.Filtering() {
+		return nil
 	}
-	if e.PinnedCount() > 0 {
+	chips := e.detailActions()
+	if e.PinnedCount() > 0 && !e.mutating {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
 	return chips
 }
 
+// openFilterLine renders the filter's input while it takes the keys, else "".
+func (e *Plugin) openFilterLine() string {
+	if !e.Filtering() {
+		return ""
+	}
+	line := sdk.StyleKey.Render("/ ") + e.filter + "█"
+	if e.pinnedOnly {
+		line += " " + sdk.StyleSuccess.Render("[pinned]")
+	}
+	return line + "\n\n"
+}
+
 func (e *Plugin) renderResources(width, height int) string {
 	e.viewWidth = width
 
-	filterLine := ""
-	if e.filtering {
-		filterLine = sdk.StyleKey.Render("/ ") + e.filter + "█"
-		if e.pinnedOnly {
-			filterLine += " " + sdk.StyleSuccess.Render("[pinned]")
-		}
-		filterLine += "\n\n"
-	} else if e.filter != "" || e.pinnedOnly {
+	filterLine := e.openFilterLine()
+	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
 		parts := []string{}
 		if e.filter != "" {
 			parts = append(parts, sdk.StyleKey.Render("ᗊ: ")+e.filter)
@@ -612,7 +727,7 @@ func (e *Plugin) renderResources(width, height int) string {
 	actions := e.listActions()
 
 	filterHeight := 0
-	if e.filtering || e.filter != "" {
+	if e.Filtering() || e.filter != "" {
 		filterHeight = 2
 	}
 	maxVisible := ui.HeightBudget(height, filterHeight, ui.ActionsBarHeight)
@@ -686,6 +801,9 @@ func (e *Plugin) formatResourceRow(pinMark string, r sdk.Resource) string {
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
+	if e.mutating {
+		return []ui.ActionChip{{Key: "e", Label: "edit"}}
+	}
 	return []ui.ActionChip{
 		{Key: "d", Label: "delete"},
 		{Key: "e", Label: "edit"},

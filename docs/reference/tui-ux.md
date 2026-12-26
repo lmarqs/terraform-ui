@@ -65,7 +65,7 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 | Header | 3-line (project/chdir/workspace + ASCII logo) | 1-line (project/chdir/workspace left, tfui right) |
 | Border | Content border with title | No border |
 | Navigation | `:` command mode, home screen, plugin switching | Disabled |
-| `q` key | Go home (or quit from home) | Quit app |
+| `q` key | Close the open sub-view, such as details; from the main view go home, and from home quit | Close the open sub-view; from the main view quit |
 | `esc` key | Pop frame / deactivate | Pop frame / quit when at root |
 | NavPush | Works (plan→apply, state→taint) | Works identically |
 | Output | None | stdout on exit (via `StdoutEmitter` interface) |
@@ -105,13 +105,15 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 ### Global keys (work everywhere)
 | Key | Action |
 |-----|--------|
-| `q` | Back to home / quit |
+| `q` | Close the open sub-view, else back to home / quit |
 | `:` | Command mode (`:q` quit — guarded during ops, `:q!` force quit) |
 | `/` | Filter mode |
 | `C` | Context dashboard (plugin switch) |
 | `Esc` | Exit sub-state (filter, detail, overlay) |
 | `ctrl+c` | Force quit; a running terraform is interrupted and tfui waits for it to stop (`ctrl+c` again forces) |
 | `ctrl+s` | Screen capture to debug log (hidden) |
+
+An open filter takes every key except `ctrl+c` and `ctrl+s`.
 
 Every other key, and the layer it belongs to: §16.
 
@@ -142,7 +144,7 @@ Gutter rules:
 - Spans content rows only (not the blank separator or actions bar)
 - The thumb stays within the track between the caps: at the top its first cell is just below `▲`, at the bottom its last cell is just above `▼`
 - Lines are padded to a consistent width before appending gutter characters (prevents misalignment with styled rows)
-- `[cursor/navigable]` counter always visible in the title bar (even when content fits)
+- `[cursor/navigable]` counter visible in the title bar whenever the list is drawn (even when content fits); details, palettes and logs that cover the list hide it
 - Counter reflects navigable items (respects tree collapse state and filter)
 
 ### Other Indicators
@@ -240,12 +242,14 @@ Transitions are always user-initiated:
 - `Error → Loading`: user presses `ctrl+r` to retry
 - `Done → Loading`: user presses `ctrl+r` to refresh
 
+Leaving state or outputs while a list or details load abandons the request, and a result that still arrives is dropped. The next entry shows the list, loading it when there is none. A running plan goes on in the background after `q`.
+
 The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes without the user asking.
 
 ### Error States
 
 - Floating modal overlay with error detail (not inline text that might be missed)
-- Hints: `^r retry` + `Esc back` (+ `u force-unlock` if applicable)
+- Hints: by view, see [Hint bar rules](#hint-bar-rules); a lock error adds `u force-unlock` to the actions bar
 - Error message is the raw terraform output — don't sanitize or summarize
 
 ### Other Transitions
@@ -266,11 +270,14 @@ The app NEVER transitions out of `Idle` on its own. The app NEVER refreshes with
 | Toggle | `ctrl+t` switches to tree | `ctrl+t` switches to flat |
 
 ### Filter rules
-- Only accept: `a-z A-Z 0-9 _ - . + ~ /`
-- Brackets and other special chars pass through to action handlers
+- An open filter takes every key except `ctrl+c` and `ctrl+s`, so `q`, `C` and `:` do not leave or switch views
+- The plan and state filters accept only `a-z A-Z 0-9 _ - . + ~ /` as text; the outputs filter accepts any printable ASCII character except `/`
+- In the plan and state filters, `[` and `]` collapse and expand the tree
+- `/` opens a filter only where its line is drawn: once the list has loaded, and in plan only when there are changes
 - Pasted text, or several characters that arrive as one key event, is filtered to the same set and applied to the query once; its characters never trigger shortcuts, even when they spell one (`enter`, `left`)
 - `Esc` exits filter mode
-- `Enter` inspects (leaf) or expands (branch)
+- The result of background work never closes a filter the user is typing in: the filter keeps its text and the keys while the rows under it change. Only the error of the current operation, which replaces the list, closes it
+- In the plan and state filters, `Enter` inspects (leaf) or expands (branch); the outputs filter ignores it
 - Backspace on empty: stays in filter mode (doesn't exit)
 - Filter bar renders at the **top** of the list (above items, below any header)
 
@@ -566,16 +573,28 @@ The modifier (`^`) is the visual signal. Users don't need to memorize categories
 - Static per frame — content does NOT change based on cursor position
 - Not rendered when plugin has no terraform actions (output, validate, version, etc.)
 - `!` batch appears only when pins > 0
+- Hidden while a filter is open, because the filter takes those keys as text
 - In inspect/detail frame: shows single-item actions for the inspected resource
 
 ### Hint bar rules
 - Shows only UI/navigation keys from `HintSet` vocabulary
 - Does NOT show `↑↓ navigate` (scroll indicators teach this implicitly)
 - MUST be state-aware: return different hints per plugin status
-- Loading state: only `Esc back`
-- Error state: `^r retry` + `Esc back` (+ contextual unlock hint)
 - Done state: full UI navigation set for that plugin
-- Never show keys that don't work in the current state
+- Loading and error states, where `q` reads `q home` in the full TUI and `q quit` standalone:
+
+  | View | Loading | Error |
+  |------|---------|-------|
+  | plan | The log's keys (`^c cancel`), or `q` once `q` closed the log | `^r retry`, `q`; no `^r` for a plan read from stdin, which cannot be read again |
+  | state, outputs, workspaces, validate, import | `q` | `^r retry`, `q` |
+  | risk, phantom, blast radius | `Esc back` | `^r retry`, `Esc back`; no `^r` for an invalid risk threshold |
+  | taint, untaint | `Esc back` | `^r retry`, `Esc back` |
+  | force-unlock | `Esc back`, `q` | `^r retry`, `Esc back`, `q` |
+  | apply | The log's keys | `Esc cancel`, `l log`; `^r retry` except for a saved plan file |
+  | init | The log's keys | `Enter back`, `Esc back` |
+
+  An open filter over a list that loads again keeps only its `Esc`
+- Never show keys that don't work in the current state: no `Enter`, `Space`, `[` or `]` without a row or module to act on, no pin keys while a `state rm` or `state mv` runs, and no `q quit` in standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every hinted key in each state of plan, state and outputs, and checks that it does what its hint says
 
 ### Inline hint rules
 - ONLY for plugin-specific keys with no `HintSet` equivalent
@@ -686,7 +705,7 @@ Activate → Form (home state)
 | Plugin switches (global) | bare uppercase | anywhere | — | `C` context, `R` risk, `P` phantom, `B` blast radius |
 | Interface controls | ctrl+key | view modes, reload | **Hint bar** | `ctrl+t` tree, `ctrl+w` wrap, `ctrl+r` refresh, `ctrl+p` pinned, `ctrl+u` unpin all |
 | Navigation & modes | non-alpha / punctuation | navigation, mode triggers | **Hint bar** | `/` filter, `[` collapse, `]` expand, `:` command, `Space` pin, `Enter` inspect |
-| Leave | `q` / `Esc` | universal | **Hint bar** | `q` home, `Esc` pop sub-state |
+| Leave | `q` / `Esc` | universal | **Hint bar** | `q` close a sub-view, else home; `Esc` pop sub-state |
 
 ### Bare lowercase (a-z)
 
@@ -708,7 +727,7 @@ Activate → Form (home state)
 | `n` | new / import | terraform verb | state: import (navigates to import plugin); workspace: new |
 | `o` | output | plugin switch | home |
 | `p` | plan | plugin switch | home |
-| `q` | back / home | navigation | global |
+| `q` | close sub-view / home | navigation | global |
 | `r` | — | **free** | note: `ctrl+r` is refresh |
 | `s` | state | plugin switch | home |
 | `t` | taint | terraform verb | state/plan: navigates to taint plugin |
@@ -739,7 +758,7 @@ Activate → Form (home state)
 |-----|-----------|----------|
 | `ctrl+c` | force quit | emergency exit |
 | `ctrl+h` | backspace | input (emacs convention) |
-| `ctrl+p` | pinned filter toggle | view mode |
+| `ctrl+p` | pinned filter toggle | view mode (only when pins > 0) |
 | `ctrl+r` | refresh / retry | reload data |
 | `ctrl+s` | screen capture | debug (hidden) |
 | `ctrl+t` | tree/flat toggle | view mode |
@@ -769,7 +788,10 @@ Activate → Form (home state)
 
 ### Rules
 
+- While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
+- Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
+- While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
 - Free keys should not be claimed without updating this map

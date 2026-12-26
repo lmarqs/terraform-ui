@@ -18,7 +18,7 @@ func TestRenderResources_WhenFilteringWithPinnedOnly_ShouldShowBothIndicators(t 
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.filtering = true
+	p.stack.Push(&stateFilterFrame{plugin: p})
 	p.filter = "test"
 	p.pinnedOnly = true
 
@@ -37,7 +37,6 @@ func TestRenderResources_WhenFilterInactiveWithPinnedOnly_ShouldShowPinnedLabel(
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.filtering = false
 	p.pinnedOnly = true
 
 	view := p.View(80, 24)
@@ -50,7 +49,7 @@ func TestRenderDetail_WhenWrapped_ShouldWrapLongLines(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = strings.Repeat("x", 200)
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle wrap on
@@ -68,7 +67,7 @@ func TestRenderDetail_WhenHScrolled_ShouldShiftContent(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	// HandleKey(Right) increments hScroll by 10; we need hscroll=10 (closest to 5)
@@ -87,7 +86,7 @@ func TestRenderDetail_WhenScrolled_ShouldShowScrollIndicator(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	lines := make([]string, 50)
 	for i := range lines {
@@ -107,7 +106,7 @@ func TestRenderDetail_WhenPinned_ShouldShowPinnedIndicator(t *testing.T) {
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "123"}`
 	h.Ctx.Pins = []string{"aws_instance.web"}
@@ -122,7 +121,7 @@ func TestRenderDetail_WhenSmallHeight_ShouldClampMinLines(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	lines := make([]string, 20)
 	for i := range lines {
@@ -142,7 +141,7 @@ func TestRenderDetail_WhenContentWidthTooSmall_ShouldUseMinimum(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "a"
 	p.detail = strings.Repeat("y", 100)
 	// default: no wrap
@@ -255,7 +254,7 @@ func TestRenderDetail_WhenHScrollExceedsLineLength_ShouldShowTheLine(t *testing.
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "a"
 	p.detail = "short\nline"
 	// Scroll right many times to simulate excessive hscroll
@@ -273,7 +272,7 @@ func TestRenderDetail_WhenLineTruncatedByContentWidth_ShouldTruncate(t *testing.
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "a"
 	p.detail = strings.Repeat("x", 200)
 	// default: no hscroll, no wrap
@@ -310,7 +309,7 @@ func TestRenderDetail_WhenTainted_ShouldShowTaintedIndicator(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "123"}`
 	p.resources = []sdk.Resource{{Address: "aws_instance.web", Tainted: true}}
@@ -348,7 +347,7 @@ func TestRenderDetail_WhenScrollExceedsMax_ShouldClamp(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "a"
 	lines := make([]string, 5)
 	for i := range lines {
@@ -372,7 +371,6 @@ func TestRenderResources_WhenPinnedOnlyWithoutFilter_ShouldNotAddFilterHeight(t 
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.filtering = false
 	p.filter = ""
 	p.pinnedOnly = true
 

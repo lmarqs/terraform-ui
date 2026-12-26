@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
 // listFrame is the root frame for the output plugin.
@@ -21,6 +22,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	}
 
 	if f.plugin.filtering {
+		if frames.IsTextInput(keyMsg) {
+			f.plugin.appendText(keyMsg.Runes)
+			return f, nil
+		}
 		switch keyMsg.String() {
 		case "esc":
 			f.plugin.filtering = false
@@ -33,8 +38,8 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		case "backspace", "ctrl+h", "delete":
 			f.plugin.BackspaceFilter()
 		default:
-			if len(keyMsg.String()) == 1 && keyMsg.String() >= " " {
-				f.plugin.AppendFilter(keyMsg.String())
+			if len(keyMsg.String()) == 1 {
+				f.plugin.appendText([]rune(keyMsg.String()))
 			}
 		}
 		return f, nil
@@ -52,6 +57,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			f.plugin.MoveUp()
 		}
 	case "/":
+		if f.plugin.status != sdk.StatusDone {
+			return f, nil
+		}
 		f.plugin.filtering = true
 		f.plugin.filter = ""
 		f.plugin.filtered = f.plugin.outputs

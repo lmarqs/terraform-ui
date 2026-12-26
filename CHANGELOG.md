@@ -1,3 +1,18 @@
+## [1.36.1](https://github.com/lmarqs/terraform-ui/compare/v1.36.0...v1.36.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **console:** bound the wait after a signal in a shared process group ([646e879](https://github.com/lmarqs/terraform-ui/commit/646e879cbcc7fab0cdf5778e6be9c2ea5c04d8c6))
+* **console:** keep redraws fast after a long single-line result ([20a2b9f](https://github.com/lmarqs/terraform-ui/commit/20a2b9f38ef84725944a2e3a5ce07bb58450396d))
+* **console:** keep tabs and control characters from breaking the frame ([52233a7](https://github.com/lmarqs/terraform-ui/commit/52233a77165cee910d38d200d2fc6ebd1e6f329b))
+* **console:** kill a running evaluation on a forced exit ([6e71b86](https://github.com/lmarqs/terraform-ui/commit/6e71b8696f54f74c1b5e601f5136ea757a147c30))
+* **console:** kill an evaluation that ignores the interrupt ([4ef2eae](https://github.com/lmarqs/terraform-ui/commit/4ef2eae3aeec769b724c29bc2650e53dc2de7810)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+* **console:** let Esc cancel a running evaluation and leave ([ea0f654](https://github.com/lmarqs/terraform-ui/commit/ea0f6549fdd37e136802f7e0e876879272188a41)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+* **console:** run expressions through the terraform service ([7aa0cb8](https://github.com/lmarqs/terraform-ui/commit/7aa0cb8606d8dc086d57185a478b001b4d50f944)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+* **console:** show an error from its heading and page the history ([f926a38](https://github.com/lmarqs/terraform-ui/commit/f926a38df73c302a63ff333fef950367fd5c5aa2))
+* **macro:** keep a recorded console from reading the commands after it ([fc6b810](https://github.com/lmarqs/terraform-ui/commit/fc6b810541a0c5c414ccd39f744860cee79f1771)), closes [#217](https://github.com/lmarqs/terraform-ui/issues/217)
+
 # [1.36.0](https://github.com/lmarqs/terraform-ui/compare/v1.35.14...v1.36.0) (2026-12-26)
 
 

@@ -36,17 +36,14 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 	pinCount := e.PinnedCount()
 	multiTarget := batch && pinCount > 1
 
+	targets := e.actionTargets()
+
 	title := ""
 	if multiTarget {
 		title = fmt.Sprintf("%d pinned resources", pinCount)
-	} else {
-		change := e.SelectedChange()
-		if change != nil {
-			title = change.Resource.Address
-		}
+	} else if len(targets) == 1 {
+		title = targets[0]
 	}
-
-	targets := e.actionTargets()
 
 	var actions []frames.Action
 	if e.offersApply() {

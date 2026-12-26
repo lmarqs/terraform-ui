@@ -436,3 +436,73 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 		})
 	}
 }
+
+func newPinnedPlan(t *testing.T) *Plugin {
+	t.Helper()
+	p, h := newPlanPluginWithChanges([]sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}},
+		{Resource: sdk.Resource{Address: "aws_instance.b"}},
+	})
+	h.Ctx.Pins = []string{"aws_instance.b"}
+	return p
+}
+
+func TestBuildActionFrame_GivenOnePinAwayFromTheCursor_ShouldNameThePin(t *testing.T) {
+	p := newPinnedPlan(t)
+
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	if view := p.View(100, 20); !strings.Contains(view, "aws_instance.b") || strings.Contains(view, "aws_instance.a") {
+		t.Errorf("palette = %q, want the pin it acts on as the title", view)
+	}
+}
+
+func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
+	for name, key := range map[string]tea.KeyMsg{
+		"details": {Type: tea.KeyEnter},
+		"palette": {Type: tea.KeyRunes, Runes: []rune{'!'}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPinnedPlan(t)
+			pressKey(t, p, key)
+			if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {
+				t.Errorf("CursorPosition() = (%d, %d), want none", cursor, total)
+			}
+			pressKey(t, p, tea.KeyMsg{Type: tea.KeyEsc})
+			if cursor, total := p.CursorPosition(); cursor != 1 || total != 2 {
+				t.Errorf("back in the list: CursorPosition() = (%d, %d), want (1, 2)", cursor, total)
+			}
+		})
+	}
+}
+
+func TestUpdate_GivenPinnedOnly_WhenReplanned_ShouldListOnlyPins(t *testing.T) {
+	p := newPinnedPlan(t)
+	summary := p.summary
+	pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+	p.Refresh()
+
+	p.Update(PlanResultMsg{Summary: summary})
+
+	view := p.View(100, 20)
+	if !strings.Contains(view, "[pinned]") || strings.Contains(view, "aws_instance.a") || !strings.Contains(view, "aws_instance.b") {
+		t.Errorf("view = %q, want the pinned change alone", view)
+	}
+}
+
+func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldFilterEveryChange(t *testing.T) {
+	for _, treeMode := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tree=%t", treeMode), func(t *testing.T) {
+			p := newPinnedPlan(t)
+			p.treeMode = treeMode
+			pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
+			pressKeys(p, "/aws")
+
+			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
+
+			if !p.CapturesKeys() || p.Filter() != "aws" || p.pinnedOnly || len(p.filtered) != 2 {
+				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.pinnedOnly, p.filtered)
+			}
+		})
+	}
+}

@@ -52,7 +52,7 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `/` | Enter filter mode | List |
 | `Space` | Pin/unpin resource | List |
 | `Ctrl+t` | Toggle tree/flat mode | List |
-| `Ctrl+p` | Toggle pinned-only view | List |
+| `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
 | `Ctrl+u` | Clear all pins | List |
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
@@ -67,6 +67,10 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
 | `Esc` / `q` | Back / exit detail | Any |
+
+While a removal or move runs, the keys that start another terraform command do nothing: `Enter` on a resource, `ctrl+r`,
+`d`, `m`, `t`, `T`, `n` and `!`. Pins cannot change either: the app refuses `Space` and `Ctrl+u`. `Esc` still closes a filter or details but does not leave the list. The first line says
+what is running and for how long.
 
 ### Flow
 

@@ -42,7 +42,7 @@
 // # Status Lifecycle
 //
 //   - StatusIdle → StatusLoading → StatusDone / StatusError
-//   - Plugins extend from offset 10+: StatusShowingDetail = sdk.Status(10)
+//   - Plugins extend from offset 10+: StatusConfirming = sdk.Status(10)
 //
 // # Reference Implementation
 //
