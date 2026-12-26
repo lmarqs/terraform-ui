@@ -1,3 +1,13 @@
+## [1.37.1](https://github.com/lmarqs/terraform-ui/compare/v1.37.0...v1.37.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **plan:** close the batch palette when the pins change ([3f48135](https://github.com/lmarqs/terraform-ui/commit/3f48135dad9f4cd6752b69b79234027e80c025e2))
+* **plan:** keep reading the terraform log after the plan result ([d74c20f](https://github.com/lmarqs/terraform-ui/commit/d74c20fad8169ad0aba907dd182b9c120f44bcf8))
+* **sdk:** measure each batch question with its own wording ([6cade45](https://github.com/lmarqs/terraform-ui/commit/6cade45b300df82a863316e23b395d4884761384))
+* **ui:** scroll lists by the rows a short pane shows ([a90b01b](https://github.com/lmarqs/terraform-ui/commit/a90b01b60b623321eac7896fdc4f7f0b34493a60))
+
 # [1.37.0](https://github.com/lmarqs/terraform-ui/compare/v1.36.4...v1.37.0) (2026-12-26)
 
 
