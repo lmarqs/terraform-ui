@@ -80,6 +80,8 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			return done, nil
 		},
 		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
+		Operands:   len(addrs),
+		Changed:    "tainted",
 		Idle:       "Waiting for confirmation...",
 		Running:    func() string { return "Tainting " + label(addrs) },
 		Done:       doneLabel,

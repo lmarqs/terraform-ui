@@ -127,10 +127,10 @@ func (e *Plugin) batchDelete(addresses []string, skipped ...string) tea.Cmd {
 					e.cancelFn = cancel
 					e.mutating = true
 					return func() tea.Msg {
-						for _, addr := range addresses {
+						for i, addr := range addresses {
 							if err := svc.StateRm(ctx, addr); err != nil {
 								log.Debug("state.rm.error", "address", addr, "error", err.Error())
-								return StateListMsg{Err: err}
+								return StateListMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), "removed")}
 							}
 						}
 						log.Debug("state.rm.batch.success", "count", len(addresses))

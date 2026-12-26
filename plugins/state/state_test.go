@@ -2717,3 +2717,49 @@ func TestUpdate_WhenJOrKInFilter_ShouldTypeIntoFilter(t *testing.T) {
 		t.Errorf("selected = %d, want 0", p.Selected())
 	}
 }
+
+func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *testing.T) {
+	for subcommand, changed := range map[string]string{"rm": "removed", "taint": "tainted", "untaint": "untainted"} {
+		t.Run(subcommand, func(t *testing.T) {
+			refuse := func(_ context.Context, address string) error {
+				if address == "b" {
+					return errors.New("refused")
+				}
+				return nil
+			}
+			svc := &sdktest.MockService{StateRmFn: refuse, TaintFn: refuse, UntaintFn: refuse}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+
+			p.Update(p.Activate(Input{Subcommand: subcommand, Targets: []string{"a", "b", "c"}})())
+
+			if got, want := string(p.Stderr()), "1 of 3 "+changed+"\nrefused\n"; got != want {
+				t.Errorf("Stderr() = %q, want %q", got, want)
+			}
+			if p.ExitCode() != 1 {
+				t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
+			}
+		})
+	}
+}
+
+func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalidation(t *testing.T) {
+	p, _ := newTestPluginWithHarness([]sdk.Resource{{Address: "a"}, {Address: "b"}})
+
+	_, cmd := p.Update(StateListMsg{Err: errors.New("refused"), partial: "1 of 2 removed\n"})
+	event, ok := cmd().(sdk.PlanInvalidatedEvent)
+	if !ok {
+		t.Fatal("a delete that failed midway should invalidate the plan")
+	}
+	p.HandlePlanInvalidated(event)
+
+	if view := p.View(80, 20); !strings.HasPrefix(view, "1 of 2 removed\n") || !strings.Contains(view, "Error: refused") {
+		t.Errorf("view after the invalidation = %q, want the count and the error", view)
+	}
+
+	p.Update(StateListMsg{Err: errors.New("cannot read the state")})
+
+	if view := p.View(80, 20); strings.Contains(view, "removed") {
+		t.Errorf("a later error still shows the old count: %q", view)
+	}
+}

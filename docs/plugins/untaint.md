@@ -43,7 +43,7 @@ Idle → Confirming → Loading → Done/Error
 ```
 
 1. tfui asks "Untaint \<address\>?", or "Untaint 30 resources?" for a batch. A batch lists the first five addresses and counts the rest, as in "and 25 more, marked as pinned in the list".
-2. On `y`, it runs `terraform untaint` for each address in turn.
+2. On `y`, it runs `terraform untaint` for each address in turn and stops at the first error. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 untainted", and the plan is marked stale.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 
 ## Command Line (CLI)

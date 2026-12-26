@@ -113,7 +113,8 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | `tfui plan -ci` (terraform fails) | — | terraform error | 1 |
 | `tfui validate -ci` (run itself fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve` (fails) | — | terraform error | 1 |
-| `tfui taint/untaint/import ... -ci` (fails) | — | terraform error | 1 |
+| `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
+| `tfui state rm\|taint\|untaint ... -ci` (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci` (policy failure) | — | fixed diagnostic | 1 |
 
