@@ -26,17 +26,7 @@ func debugLog(t *testing.T) func() string {
 	}
 }
 
-type mockFilteringPlugin struct{ mockPlugin }
-
-func (*mockFilteringPlugin) Filtering() bool { return true }
-
 func TestApp_HandleKey_WhenTheUserEntersText_ShouldKeepItOutOfTheLog(t *testing.T) {
-	stackWith := func(frame string) *sdk.Stack {
-		stack := sdk.NewStack()
-		stack.Push(&mockFrame{id: "list"})
-		stack.Push(&mockFrame{id: frame})
-		return stack
-	}
 	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("7")}
 	for _, tc := range []struct {
 		name  string
@@ -48,10 +38,6 @@ func TestApp_HandleKey_WhenTheUserEntersText_ShouldKeepItOutOfTheLog(t *testing.
 		{"command line", func(a *App) { a.commandMode = true }, key},
 		{"plugin that captures keys", func(a *App) {
 			a.activePlugin = &mockKeyCapturerPlugin{mockPlugin: mockPlugin{id: "console"}, captures: true}
-		}, key},
-		{"filtering plugin", func(a *App) { a.activePlugin = &mockFilteringPlugin{mockPlugin{id: "output"}} }, key},
-		{"filter frame", func(a *App) {
-			a.activePlugin = &mockStackablePlugin{mockPlugin: mockPlugin{id: "plan"}, stack: stackWith("filter")}
 		}, key},
 		{"paste outside any input", func(*App) {}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("7"), Paste: true}},
 		{"paste of an old terminal", func(*App) {}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("77")}},

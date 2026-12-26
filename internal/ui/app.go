@@ -700,21 +700,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // takesText reports whether the next key goes to something the user types into.
 // That text can hold a secret, so it stays out of the debug log.
 func (a App) takesText() bool {
-	if a.activeOverlay != nil || a.input.isOpen() || a.commandMode {
-		return true
-	}
-	if a.capturesKeys() {
-		return true
-	}
-	if p, ok := a.activePlugin.(interface{ Filtering() bool }); ok && p.Filtering() {
-		return true
-	}
-	stackable, ok := a.activePlugin.(sdk.Stackable)
-	if !ok {
-		return false
-	}
-	top := stackable.Stack().Peek()
-	return top != nil && top.ID() == filterFrameID
+	return a.activeOverlay != nil || a.input.isOpen() || a.commandMode || a.capturesKeys()
 }
 
 func (a App) capturesKeys() bool {
@@ -1046,9 +1032,6 @@ func (a App) activate(p sdk.Plugin) tea.Cmd {
 	}
 	return nil
 }
-
-// filterFrameID is the ID of frames.FilterFrame and of the plugin frames that wrap it.
-var filterFrameID = (&frames.FilterFrame{}).ID()
 
 type builtinCommand struct {
 	name string
