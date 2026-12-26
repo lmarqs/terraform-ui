@@ -20,6 +20,10 @@ sleep 300ms
 key n
 sleep 500ms
 
+# Keep the address under the cursor
+key enter
+sleep 500ms
+
 # Type resource ID
 key i
 key -
@@ -31,6 +35,10 @@ key 5
 key 6
 sleep 500ms
 
-# Confirm
+# Submit the ID
 key enter
+sleep 1s
+
+# Confirm
+key y
 sleep 2s
