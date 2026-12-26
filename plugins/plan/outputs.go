@@ -3,7 +3,7 @@ package plan
 import "github.com/lmarqs/terraform-ui/pkg/sdk"
 
 // noMatches reports that the filter or the pinned-only view leaves out every
-// resource change, so "No matching changes." stands in place of the list.
+// resource change, so "No matching changes." stands in place of their rows.
 func (e *Plugin) noMatches() bool {
 	return len(e.filtered) == 0 && len(e.summary.Changes) > 0
 }
@@ -11,7 +11,7 @@ func (e *Plugin) noMatches() bool {
 // listedOutputs are the output changes under the resource rows. The filter and
 // the pinned-only view never leave one out.
 func (e *Plugin) listedOutputs() []sdk.OutputChange {
-	if e.summary == nil || e.noMatches() {
+	if e.summary == nil {
 		return nil
 	}
 	return e.summary.Outputs

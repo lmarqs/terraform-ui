@@ -84,17 +84,17 @@ func TestPlugin_Cursor_GivenNoOutputs_ShouldStayOnResources(t *testing.T) {
 	assertCursor(t, p, "Gj", 2, 2, "aws_instance.b")
 }
 
-func TestPlugin_View_GivenAFilterMatchingNoResource_ShouldLeaveOutputsOut(t *testing.T) {
+func TestPlugin_View_GivenAFilterMatchingNoResource_ShouldKeepTheOutputs(t *testing.T) {
 	p := newOutputsPlugin(twoChanges(), "one")
 	p.SetFilter("-")
 
 	view := ansi.Strip(p.View(80, 20))
-	if !strings.Contains(view, "No matching changes.") || strings.Contains(view, "Outputs") {
-		t.Errorf("View() = %q, want only \"No matching changes.\"", view)
+	for _, want := range []string{"No matching changes.", "Changes to Outputs:", "~ one", "1 output to change"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("View() is missing %q:\n%s", want, view)
+		}
 	}
-	if position, navigable := p.CursorPosition(); navigable != 0 {
-		t.Errorf("CursorPosition() = [%d/%d], want no navigable row", position, navigable)
-	}
+	assertCursor(t, p, "no resource matches", 1, 1, "")
 }
 
 func TestPlugin_View_GivenANote_ShouldPutItBetweenAddressAndRisk(t *testing.T) {
@@ -176,5 +176,53 @@ func TestPlugin_View_GivenAShortPane_WhenTheCursorIsBackOnTheFirstOutput_ShouldS
 
 	if view := ansi.Strip(p.View(80, 12)); !strings.Contains(view, "Changes to Outputs:") {
 		t.Errorf("want the heading over the first output:\n%s", view)
+	}
+}
+
+func TestPlugin_View_GivenAShortPane_WhenTheCursorIsBackOnTheFirstOutput_ShouldShowTheHeadingUnderTheResources(t *testing.T) {
+	p := newOutputsPlugin(twoChanges(), strings.Split("a b c d e f g h i j k l", " ")...)
+	pressKeys(p, "G")
+	p.View(80, 12)
+
+	for range 11 {
+		pressKeys(p, "k")
+	}
+
+	if view := ansi.Strip(p.View(80, 12)); !strings.Contains(view, "Changes to Outputs:\n") && !strings.Contains(view, "Changes to Outputs: ") {
+		t.Errorf("want the heading over the first output:\n%s", view)
+	}
+}
+
+func TestPlugin_View_GivenFewerRowsThanItsParts_ShouldGiveUpTheListThenTheSummaryThenTheActions(t *testing.T) {
+	changes := twoChanges()
+	const narrow = 24
+	for _, tc := range []struct {
+		height  int
+		want    []string
+		missing []string
+	}{
+		{4, []string{"aws_instance.a", "Plan: 1 to add, 1 to", "change", "e edit"}, []string{"aws_instance.b"}},
+		{3, []string{"aws_instance.a", "Plan: 1 to add, 1 to", "e edit"}, []string{"change"}},
+		{2, []string{"aws_instance.a", "e edit"}, []string{"Plan:"}},
+		{1, []string{"aws_instance.a"}, []string{"Plan:", "e edit"}},
+	} {
+		p := newOutputsPlugin(changes)
+		p.summary.ToCreate, p.summary.ToUpdate = 1, 1
+
+		view := ansi.Strip(p.View(narrow, tc.height))
+
+		if got := strings.Count(view, "\n") + 1; got != tc.height {
+			t.Errorf("height %d: drew %d rows:\n%s", tc.height, got, view)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(view, want) {
+				t.Errorf("height %d: missing %q:\n%s", tc.height, want, view)
+			}
+		}
+		for _, not := range tc.missing {
+			if strings.Contains(view, not) {
+				t.Errorf("height %d: has %q:\n%s", tc.height, not, view)
+			}
+		}
 	}
 }

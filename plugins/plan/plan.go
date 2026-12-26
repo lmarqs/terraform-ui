@@ -904,13 +904,18 @@ func (e *Plugin) listActions() []ui.ActionChip {
 	if e.Filtering() {
 		return nil
 	}
-	chips := []ui.ActionChip{
-		{Key: "e", Label: "edit"},
-		{Key: "t", Label: "taint"},
-		{Key: "T", Label: "untaint"},
-		{Key: "a", Label: "apply"},
-		{Key: "A", Label: "auto-apply"},
+	var chips []ui.ActionChip
+	if len(e.summary.Changes) > 0 {
+		chips = append(chips,
+			ui.ActionChip{Key: "e", Label: "edit"},
+			ui.ActionChip{Key: "t", Label: "taint"},
+			ui.ActionChip{Key: "T", Label: "untaint"},
+		)
 	}
+	chips = append(chips,
+		ui.ActionChip{Key: "a", Label: "apply"},
+		ui.ActionChip{Key: "A", Label: "auto-apply"},
+	)
 	if e.PinnedCount() > 0 {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
@@ -954,22 +959,13 @@ func (e *Plugin) renderResults(width, height int) string {
 		filterLine = strings.Join(parts, " ") + "\n\n"
 	}
 
-	if e.noMatches() {
+	if e.noMatches() && len(e.listedOutputs()) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
 		}
 		return filterLine + noChanges
 	}
-
-	actions := e.listActions()
-
-	filterHeight := 0
-	if e.Filtering() || e.filter != "" || e.pinnedOnly {
-		filterHeight = 2
-	}
-	summaryHeight := 3
-	maxVisible := ui.HeightBudget(height-filterHeight, summaryHeight, ui.ActionsBarHeight)
 
 	var rows []string
 	if e.treeMode {
@@ -1007,30 +1003,34 @@ func (e *Plugin) renderResults(width, height int) string {
 		rows = e.buildFlatRows()
 	}
 
+	if e.noMatches() {
+		rows = append(rows, sdk.StyleFaintItalic.Render("No matching changes."))
+	}
 	rows = e.appendOutputRows(rows)
 
-	if e.outputCursor == 1 {
+	switch {
+	case e.outputCursor == 1 && e.tree.VisibleCount() == 0:
+		e.listOffset = 0
+	case e.outputCursor == 1:
 		// The window scrolls only to the cursor: bring back the heading above it.
 		e.listOffset = min(e.listOffset, e.cursorRow(rows)-1)
 	}
-	treeContent, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
+
+	var header []string
+	if filterLine != "" {
+		header = []string{strings.TrimRight(filterLine, "\n")}
+	}
+	footer := wrapFooter(width, e.summary.SummaryLine()+e.targetedLabel(), e.renderOverallRisk())
+	layout := layoutPane(height, header, footer, barRows(e.listActions(), width))
+	content, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
 		Width:        width,
-		Height:       maxVisible,
+		Height:       layout.bodyRows,
 		Cursor:       e.cursorRow(rows),
 		ScrollOffset: e.listOffset,
 	})
 	e.listOffset = offset
-
-	summary := e.summary.SummaryLine() + e.targetedLabel()
-	riskLine := e.renderOverallRisk()
-
-	content := filterLine + treeContent + "\n\n" + summary
-	if riskLine != "" {
-		content += "\n" + riskLine
-	}
-	content += ui.RenderActionsBar(actions, width)
-	return content
+	return layout.render(content)
 }
 
 // targetedLabel marks a plan that covers only its targets; for any other plan it
@@ -1087,47 +1087,26 @@ func (e *Plugin) detailActions() []ui.ActionChip {
 
 func (e *Plugin) renderDetail(width, height int) string {
 	e.viewWidth = width
-	address := sdk.StyleKey.Render(e.detailAddr)
-
-	actions := e.detailActions()
-
-	headerLines := 2
-	maxLines := ui.HeightBudget(height-headerLines, ui.ActionsBarHeight)
+	header := sdk.StyleKey.Render(e.detailAddr)
+	if e.IsPinned(e.detailAddr) {
+		header += " " + sdk.StyleSuccess.Render("[pinned]")
+	}
+	layout := layoutPane(height, []string{header}, nil, barRows(e.detailActions(), width))
 
 	lines := strings.Split(e.detail, "\n")
-
-	maxScroll := len(lines) - maxLines
-	if maxScroll < 0 {
-		maxScroll = 0
-	}
-	if e.detailScroll > maxScroll {
-		e.detailScroll = maxScroll
+	maxScroll := max(len(lines)-layout.bodyRows, 0)
+	e.detailScroll = min(e.detailScroll, maxScroll)
+	if maxScroll > 0 {
+		layout.header[0] += sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", e.detailScroll+1, maxScroll+1))
 	}
 
-	endIdx := e.detailScroll + maxLines
-	if endIdx > len(lines) {
-		endIdx = len(lines)
-	}
-
-	detail := e.detailPanel.Render(ui.RenderParams{
-		Rows:         lines[e.detailScroll:endIdx],
+	return layout.render(e.detailPanel.Render(ui.RenderParams{
+		Rows:         lines[e.detailScroll:min(e.detailScroll+layout.bodyRows, len(lines))],
 		Width:        width,
-		Height:       maxLines,
+		Height:       layout.bodyRows,
 		TotalItems:   len(lines),
 		ScrollOffset: e.detailScroll,
-	})
-
-	scrollInfo := ""
-	if maxScroll > 0 {
-		scrollInfo = sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", e.detailScroll+1, maxScroll+1))
-	}
-
-	pinIndicator := ""
-	if e.IsPinned(e.detailAddr) {
-		pinIndicator = " " + sdk.StyleSuccess.Render("[pinned]")
-	}
-
-	return ui.ClipHeight(address+pinIndicator+scrollInfo+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
+	}))
 }
 
 func (e *Plugin) renderOverallRisk() string {
