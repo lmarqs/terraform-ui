@@ -93,7 +93,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	p.backendConfigs = input.BackendConfig
 	p.stack.Reset()
 	p.stack.Push(p.buildForm())
-	if input.Upgrade || input.Reconfigure || input.Backend != nil || len(input.BackendConfig) > 0 {
+	if input.Run || input.Upgrade || input.Reconfigure || input.Backend != nil || len(input.BackendConfig) > 0 {
 		return p.run()
 	}
 	return nil

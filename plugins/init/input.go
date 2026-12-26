@@ -6,4 +6,5 @@ type Input struct {
 	Reconfigure   bool
 	Backend       *bool
 	BackendConfig []string
+	Run           bool // start init at once: there is no form to submit
 }

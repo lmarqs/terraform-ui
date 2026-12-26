@@ -965,6 +965,19 @@ func TestActivate_WhenMultipleInputFields_ShouldSetAll(t *testing.T) {
 	}
 }
 
+func TestActivate_WhenRunInput_ShouldStartInit(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+
+	cmd := p.Activate(Input{Run: true})
+	if cmd == nil {
+		t.Fatal("Activate(Input{Run: true}) returned no command, so init waits for the form")
+	}
+
+	requireInitRan(t, p, svc, cmd)
+}
+
 func TestActivate_WhenEmptyInput_ShouldShowFormWithoutAutoSubmit(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)

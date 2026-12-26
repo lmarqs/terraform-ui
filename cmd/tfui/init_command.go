@@ -19,6 +19,8 @@ func buildInitCommand(s *Session) *cobra.Command {
 			if cmd.Flags().Changed("backend") {
 				input.Backend = &backend
 			}
+			// A headless run has no form to submit. A macro run's tape submits it.
+			input.Run = s.SilentStderr() && !s.macro.Active()
 			return s.RunPlugin(cmd.Context(), "init", func(p sdk.Plugin) tea.Cmd {
 				return p.(*tfuiinit.Plugin).Activate(input)
 			})

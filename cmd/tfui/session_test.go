@@ -505,3 +505,38 @@ func TestHeadlessOutput_WhenTerraformFails_ShouldExit1WithTheErrorOnStderr(t *te
 		})
 	}
 }
+
+func TestHeadlessInit_GivenNoFlags_ShouldRunInitOnceAndReportIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, answer           string
+		wantCode               int
+		wantStdout, wantStderr string
+	}{
+		{name: "succeeds", answer: ":", wantStdout: "Initialized successfully.\n"},
+		{name: "fails", answer: terraformFails, wantCode: 1, wantStderr: "terraform failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, stdout, stderr, calls := runHeadless(t, buildInitCommand, Session{}, tc.answer)
+
+			if calls != 1 {
+				t.Errorf("terraform init ran %d times, want 1", calls)
+			}
+			if code != tc.wantCode || stdout != tc.wantStdout {
+				t.Errorf("exit code = %d, stdout = %q; want %d and %q", code, stdout, tc.wantCode, tc.wantStdout)
+			}
+			if !strings.Contains(stderr, tc.wantStderr) || tc.wantStderr == "" && stderr != "" {
+				t.Errorf("stderr = %q, want %q in it", stderr, tc.wantStderr)
+			}
+		})
+	}
+}
+
+func TestHeadlessInit_GivenAMacroAndNoFlags_ShouldLeaveTheRunToTheTape(t *testing.T) {
+	session := Session{macro: MacroSpec{TapeURI: writeTempTape(t, "")}}
+
+	code, stdout, _, calls := runHeadless(t, buildInitCommand, session, ":")
+
+	if code != 0 || stdout != "" || calls != 0 {
+		t.Errorf("exit code = %d, recorded = %q, terraform ran %d times; want 0, nothing and 0", code, stdout, calls)
+	}
+}

@@ -67,7 +67,7 @@ tfui init -project ./infra
 tfui init -project ./infra -upgrade
 ```
 
-`tfui init` with no init flag opens the form. Any of `-upgrade`, `-reconfigure`, `-backend` or `-backend-config`, or a [headless run](../reference/cli-io-contract.md#mode-resolution), starts init at once.
+`tfui init` with no init flag opens the form. Any of `-upgrade`, `-reconfigure`, `-backend` or `-backend-config`, or a [headless run](../reference/cli-io-contract.md#mode-resolution) without `-macro`, starts init at once.
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
