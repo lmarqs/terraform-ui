@@ -1784,20 +1784,20 @@ func TestApp_Update_WhenReceivingRequestInputMsg_ShouldSetupInputState(t *testin
 	model, _ := app.Update(req)
 	updated := model.(App)
 
-	if !updated.inputActive {
-		t.Error("RequestInputMsg should set inputActive to true")
+	if !updated.input.active {
+		t.Error("RequestInputMsg should set input.active to true")
 	}
-	if updated.inputMode != sdk.InputRequestBool {
-		t.Errorf("inputMode = %d, want %d", updated.inputMode, sdk.InputRequestBool)
+	if updated.input.mode != sdk.InputRequestBool {
+		t.Errorf("input.mode = %d, want %d", updated.input.mode, sdk.InputRequestBool)
 	}
-	if updated.inputPrompt != "Confirm?" {
-		t.Errorf("inputPrompt = %q, want %q", updated.inputPrompt, "Confirm?")
+	if updated.input.prompt != "Confirm?" {
+		t.Errorf("input.prompt = %q, want %q", updated.input.prompt, "Confirm?")
 	}
-	if updated.inputAnswer != "n" {
-		t.Errorf("inputAnswer = %q, want %q", updated.inputAnswer, "n")
+	if updated.input.answer != "n" {
+		t.Errorf("input.answer = %q, want %q", updated.input.answer, "n")
 	}
-	if updated.inputCallback == nil {
-		t.Error("inputCallback should not be nil")
+	if updated.input.callback == nil {
+		t.Error("input.callback should not be nil")
 	}
 	_ = callbackCalled
 }
@@ -2024,10 +2024,10 @@ func TestApp_HandleKey_WhenOverlayDismissedByKey_ShouldClearOverlay(t *testing.T
 func TestApp_HandleKey_WhenInputActiveBool_ShouldHandleYes(t *testing.T) {
 	app := setupTestApp()
 	callbackAnswer := ""
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestBool
-	app.inputPrompt = "Confirm?"
-	app.inputCallback = func(answer string) tea.Cmd {
+	app.input.active = true
+	app.input.mode = sdk.InputRequestBool
+	app.input.prompt = "Confirm?"
+	app.input.callback = func(answer string) tea.Cmd {
 		callbackAnswer = answer
 		return nil
 	}
@@ -2038,56 +2038,56 @@ func TestApp_HandleKey_WhenInputActiveBool_ShouldHandleYes(t *testing.T) {
 	if callbackAnswer != "y" {
 		t.Errorf("callback answer = %q, want %q", callbackAnswer, "y")
 	}
-	if updated.inputActive {
-		t.Error("inputActive should be false after y")
+	if updated.input.active {
+		t.Error("input.active should be false after y")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldHandleNo(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestBool
-	app.inputPrompt = "Confirm?"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestBool
+	app.input.prompt = "Confirm?"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
 	updated := model.(App)
 
-	if updated.inputActive {
-		t.Error("inputActive should be false after n")
+	if updated.input.active {
+		t.Error("input.active should be false after n")
 	}
-	if updated.inputCallback != nil {
-		t.Error("inputCallback should be cleared after n")
+	if updated.input.callback != nil {
+		t.Error("input.callback should be cleared after n")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldHandleEsc(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestBool
-	app.inputPrompt = "Confirm?"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestBool
+	app.input.prompt = "Confirm?"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	updated := model.(App)
 
-	if updated.inputActive {
-		t.Error("inputActive should be false after esc")
+	if updated.input.active {
+		t.Error("input.active should be false after esc")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldIgnoreOtherKeys(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestBool
-	app.inputPrompt = "Confirm?"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestBool
+	app.input.prompt = "Confirm?"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	updated := model.(App)
 
-	if !updated.inputActive {
-		t.Error("inputActive should remain true after unrecognized key in bool mode")
+	if !updated.input.active {
+		t.Error("input.active should remain true after unrecognized key in bool mode")
 	}
 }
 
@@ -2098,10 +2098,10 @@ func TestApp_HandleKey_WhenInputActiveBool_ShouldConfirmOnEnterAndUpperY(t *test
 	} {
 		app := setupTestApp()
 		callbackAnswer := ""
-		app.inputActive = true
-		app.inputMode = sdk.InputRequestBool
-		app.inputPrompt = "Confirm?"
-		app.inputCallback = func(answer string) tea.Cmd {
+		app.input.active = true
+		app.input.mode = sdk.InputRequestBool
+		app.input.prompt = "Confirm?"
+		app.input.callback = func(answer string) tea.Cmd {
 			callbackAnswer = answer
 			return nil
 		}
@@ -2112,35 +2112,35 @@ func TestApp_HandleKey_WhenInputActiveBool_ShouldConfirmOnEnterAndUpperY(t *test
 		if callbackAnswer != "y" {
 			t.Errorf("key %v: callback answer = %q, want %q", key, callbackAnswer, "y")
 		}
-		if updated.inputActive {
-			t.Errorf("key %v: inputActive should be false after confirm", key)
+		if updated.input.active {
+			t.Errorf("key %v: input.active should be false after confirm", key)
 		}
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldCancelOnUpperN(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestBool
-	app.inputPrompt = "Confirm?"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestBool
+	app.input.prompt = "Confirm?"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'N'}})
 	updated := model.(App)
 
-	if updated.inputActive {
-		t.Error("inputActive should be false after N")
+	if updated.input.active {
+		t.Error("input.active should be false after N")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveText_ShouldHandleEnter(t *testing.T) {
 	app := setupTestApp()
 	callbackAnswer := ""
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "hello"
-	app.inputCallback = func(answer string) tea.Cmd {
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "hello"
+	app.input.callback = func(answer string) tea.Cmd {
 		callbackAnswer = answer
 		return nil
 	}
@@ -2151,117 +2151,117 @@ func TestApp_HandleKey_WhenInputActiveText_ShouldHandleEnter(t *testing.T) {
 	if callbackAnswer != "hello" {
 		t.Errorf("callback answer = %q, want %q", callbackAnswer, "hello")
 	}
-	if updated.inputActive {
-		t.Error("inputActive should be false after enter")
+	if updated.input.active {
+		t.Error("input.active should be false after enter")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveText_ShouldHandleEsc(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "partial"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "partial"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	updated := model.(App)
 
-	if updated.inputActive {
-		t.Error("inputActive should be false after esc")
+	if updated.input.active {
+		t.Error("input.active should be false after esc")
 	}
-	if updated.inputAnswer != "" {
-		t.Errorf("inputAnswer should be cleared, got %q", updated.inputAnswer)
+	if updated.input.answer != "" {
+		t.Errorf("input.answer should be cleared, got %q", updated.input.answer)
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveText_ShouldHandleBackspace(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "hel"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "hel"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	updated := model.(App)
 
-	if updated.inputAnswer != "he" {
-		t.Errorf("inputAnswer = %q, want %q after backspace", updated.inputAnswer, "he")
+	if updated.input.answer != "he" {
+		t.Errorf("input.answer = %q, want %q after backspace", updated.input.answer, "he")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveText_ShouldHandleBackspaceEmpty(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = ""
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = ""
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	updated := model.(App)
 
-	if updated.inputAnswer != "" {
-		t.Errorf("inputAnswer should remain empty, got %q", updated.inputAnswer)
+	if updated.input.answer != "" {
+		t.Errorf("input.answer should remain empty, got %q", updated.input.answer)
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveText_ShouldHandleTyping(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "ab"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "ab"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})
 	updated := model.(App)
 
-	if updated.inputAnswer != "abc" {
-		t.Errorf("inputAnswer = %q, want %q after typing", updated.inputAnswer, "abc")
+	if updated.input.answer != "abc" {
+		t.Errorf("input.answer = %q, want %q after typing", updated.input.answer, "abc")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveText_ShouldIgnoreNonPrintable(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "ab"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "ab"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyUp})
 	updated := model.(App)
 
-	if updated.inputAnswer != "ab" {
-		t.Errorf("inputAnswer should remain %q for non-printable key, got %q", "ab", updated.inputAnswer)
+	if updated.input.answer != "ab" {
+		t.Errorf("input.answer should remain %q for non-printable key, got %q", "ab", updated.input.answer)
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveBoolNoCallback_ShouldNotPanic(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestBool
-	app.inputPrompt = "Confirm?"
-	app.inputCallback = nil
+	app.input.active = true
+	app.input.mode = sdk.InputRequestBool
+	app.input.prompt = "Confirm?"
+	app.input.callback = nil
 
 	// Should not panic
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 	updated := model.(App)
 
-	if !updated.inputActive {
+	if !updated.input.active {
 		t.Error("with nil callback, y should not change state")
 	}
 }
 
 func TestApp_HandleKey_WhenInputActiveTextNoCallback_ShouldNotPanic(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "test"
-	app.inputCallback = nil
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "test"
+	app.input.callback = nil
 
 	// Enter with nil callback should not panic
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -2720,9 +2720,9 @@ func TestApp_View_WhenInputActive_ShouldShowPrompt(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.inputActive = true
-	app.inputPrompt = "Apply?"
-	app.inputAnswer = "y"
+	app.input.active = true
+	app.input.prompt = "Apply?"
+	app.input.answer = "y"
 
 	output := app.View()
 	if !strings.Contains(output, "Apply?") {
@@ -3153,17 +3153,17 @@ func TestApp_Update_WhenFramePushMsgOnStackable_ShouldDelegateToPlugin(t *testin
 
 func TestApp_HandleKey_WhenInputActiveTextCtrlH_ShouldBackspace(t *testing.T) {
 	app := setupTestApp()
-	app.inputActive = true
-	app.inputMode = sdk.InputRequestText
-	app.inputPrompt = "Name:"
-	app.inputAnswer = "abc"
-	app.inputCallback = func(answer string) tea.Cmd { return nil }
+	app.input.active = true
+	app.input.mode = sdk.InputRequestText
+	app.input.prompt = "Name:"
+	app.input.answer = "abc"
+	app.input.callback = func(answer string) tea.Cmd { return nil }
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlH})
 	updated := model.(App)
 
-	if updated.inputAnswer != "ab" {
-		t.Errorf("inputAnswer = %q, want %q after ctrl+h", updated.inputAnswer, "ab")
+	if updated.input.answer != "ab" {
+		t.Errorf("input.answer = %q, want %q after ctrl+h", updated.input.answer, "ab")
 	}
 }
 
@@ -5053,9 +5053,9 @@ func TestApp_View_WhenStandaloneWithInputActive_ShouldShowPrompt(t *testing.T) {
 	app.width = 80
 	app.height = 24
 	app.activePlugin, _ = app.registry.ByID("state")
-	app.inputActive = true
-	app.inputPrompt = "Delete?"
-	app.inputAnswer = "y"
+	app.input.active = true
+	app.input.prompt = "Delete?"
+	app.input.answer = "y"
 
 	output := app.View()
 	if !strings.Contains(output, "Delete?") {
