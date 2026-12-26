@@ -390,42 +390,44 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 	if e.input.Targeted {
 		summary += " " + sdk.StyleUpdate.Render("[targeted]")
 	}
-	var rows []string
-	for _, details := range confirmationDetails(summary, e.input.Risk, destroyedInstances(e.input.Plan)) {
-		rows = nil
-		for _, line := range slices.Concat([]string{header}, details, []string{prompt}) {
-			rows = append(rows, ui.WrapStyled(line, width)...)
-		}
-		if len(rows) <= height {
-			break
-		}
-	}
-	return strings.Join(ui.FitRows(rows, height), "\n")
+	return strings.Join(ui.FitRows(slices.Concat(
+		wrapRows(width, header),
+		e.confirmationDetails(summary, width, height-len(wrapRows(width, header, prompt))),
+		wrapRows(width, prompt),
+	), height), "\n")
 }
 
-// confirmationDetails returns what can stand between the question and its answer
-// keys, the most complete first. The confirmation cannot scroll, so the view takes
-// the first that fits: a short one drops the blank row and then the counts, which
-// Plan showed, before the last address, and the risk never.
-func confirmationDetails(summary, risk string, destroyed []string) [][]string {
-	var short []string
-	if risk != "" {
-		short = []string{risk}
+// confirmationDetails returns what stands between the question and its answer keys.
+// The confirmation cannot scroll, so in a short view the counts, which Plan showed,
+// go before the last address that fits, and the risk stays.
+func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
+	var risk []string
+	if e.input.Risk != "" {
+		risk = wrapRows(width, e.input.Risk)
 	}
-	full := append([]string{summary}, short...)
-	if len(destroyed) == 0 {
-		return [][]string{append(slices.Clone(full), ""), full, short}
-	}
+	about := append(wrapRows(width, summary), risk...)
 
-	sections := destroyedSections(destroyed)
-	details := [][]string{slices.Concat(full, sections[0], []string{""})}
-	sections = append(sections, []string{fmt.Sprintf("%s %d", destroyedHeading, len(destroyed))})
-	for _, about := range [][]string{full, short} {
-		for _, section := range sections {
-			details = append(details, slices.Concat(about, section))
+	var section []string
+	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
+		section = destroyedSection(destroyed, width, room-len(about))
+		if section == nil {
+			section = destroyedSection(destroyed, width, room-len(risk))
+		}
+		if section == nil {
+			section = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
 		}
 	}
-	return append(details, short)
+
+	if len(about)+len(section) > room {
+		about = risk
+	}
+	if len(about)+len(section) > room {
+		section = nil
+	}
+	if len(about)+len(section) < room {
+		section = append(section, "")
+	}
+	return append(about, section...)
 }
 
 // destroyedInstances labels the instances plan deletes or replaces. A deposed

@@ -279,6 +279,8 @@ func TestApplyConfirmation_GivenAnAssessedPlan_ShouldShowWhatPlansListShowed(t *
 // The confirmation cannot scroll, so an address it leaves out has to be counted.
 func TestApplyConfirmation_GivenAShortTerminal_ShouldNameOrCountWhatItDestroys(t *testing.T) {
 	const database, cache, queue = "aws_db_instance.database", "aws_elasticache_cluster.cache", "aws_sqs_queue.jobs"
+	nested := `module.region["` + strings.Repeat("eu-central-1/", 6) + `"].module.cluster["` + strings.Repeat("blue/", 14) + `"].aws_instance.web[0]`
+	endless := `aws_instance.web["` + strings.Repeat("0123456789", 30) + `"]`
 	for _, tc := range []struct {
 		name      string
 		destroyed []string
@@ -289,6 +291,8 @@ func TestApplyConfirmation_GivenAShortTerminal_ShouldNameOrCountWhatItDestroys(t
 		{"one in 12 rows", []string{database}, 12, []string{"Plan: ", database}, []string{" more"}},
 		{"two in 12 rows", []string{database, cache}, 12, []string{"Plan: ", database, cache}, []string{" more"}},
 		{"three in 12 rows", []string{database, cache, queue}, 12, []string{"Plan: ", database, cache, "… and 1 more"}, []string{queue}},
+		{"one of three rows in 12 rows", []string{nested}, 12, []string{nested}, []string{"Plan: ", " more"}},
+		{"one too long before a short one in 12 rows", []string{endless, queue}, 12, []string{"Plan: ", queue, "… and 1 more"}, []string{"0123456789"}},
 		{"two in 11 rows", []string{database, cache}, 11, []string{"Plan: ", database, "… and 1 more"}, []string{cache}},
 		{"two in 10 rows", []string{database, cache}, 10, []string{database, "… and 1 more"}, []string{cache}},
 	} {
@@ -304,10 +308,19 @@ func TestApplyConfirmation_GivenAShortTerminal_ShouldNameOrCountWhatItDestroys(t
 
 			d.send(request)
 
-			assertDrawn(t, d.app, append(tc.want, "Are you sure you want to apply these changes?", "Overall risk: ", "Destroys or replaces:", "[y]es / [n]o")...)
+			// A long address takes several rows of the frame.
+			var shown string
+			for _, row := range strings.Split(terminal(d.app), "\n") {
+				shown += strings.Trim(row, " │")
+			}
+			for _, text := range append(tc.want, "Are you sure you want to apply these changes?", "Overall risk: ", "Destroys or replaces:", "[y]es / [n]o") {
+				if !strings.Contains(shown, text) {
+					t.Errorf("the terminal should show %q:\n%s", text, terminal(d.app))
+				}
+			}
 			for _, text := range tc.hidden {
-				if screen := terminal(d.app); strings.Contains(screen, text) {
-					t.Errorf("the terminal should not show %q:\n%s", text, screen)
+				if strings.Contains(shown, text) {
+					t.Errorf("the terminal should not show %q:\n%s", text, terminal(d.app))
 				}
 			}
 		})

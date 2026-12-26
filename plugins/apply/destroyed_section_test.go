@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 func TestApplyPlan_GivenRoomForAll_ShouldListTenAndCountTheRest(t *testing.T) {
@@ -27,34 +29,52 @@ func TestApplyPlan_GivenRoomForAll_ShouldListTenAndCountTheRest(t *testing.T) {
 	}
 }
 
-// Every address is whole on the screen or in the count, however short the view.
-func TestApplyPlan_GivenAnyHeight_ShouldNameOrCountEveryInstance(t *testing.T) {
+// fitsAlone reports whether a view of height rows has room for address and the count
+// of the rest between the question, a one-row risk and the answer keys.
+func fitsAlone(address string, rest, width, height int) bool {
+	cells := len("  ") + len(address)
+	rows := (cells + width - 1) / width
+	if lastRow := cells - (rows-1)*width; rest > 0 && lastRow+len(fmt.Sprintf(" . and %d more", rest)) > width {
+		rows++
+	}
+	return rows <= height-3
+}
+
+// Every address is whole on the screen or in the count, however short the view, and
+// a number stands alone only when no address fits.
+func TestApplyPlan_GivenAnyHeight_ShouldNameAnAddressIfOneFits(t *testing.T) {
 	const risk = "Overall risk: CRITICAL"
-	for _, cells := range []int{1, 60, 100} {
+	for _, lengths := range [][]int{{20}, {75}, {120}, {200, 20}, {400, 90, 20}, {60, 400, 75, 150}, {900}} {
 		for count := 1; count <= 12; count++ {
-			plan := planDeleting(count, strings.Repeat("n", cells))
+			plan := &sdk.PlanSummary{ToDelete: count}
+			for i := range count {
+				address := fmt.Sprintf("null_resource.r%02d_", i)
+				address += strings.Repeat("n", lengths[i%len(lengths)]-len(address))
+				plan.Changes = append(plan.Changes, planChange(address, sdk.ActionDelete))
+			}
 			for height := 4; height <= 30; height++ {
 				rows := confirmationRows(Input{Plan: plan, Risk: risk}, 78, height)
 				view := strings.Join(rows, "\n")
 				if len(rows) > height || rows[0] != question || !slices.Contains(rows, risk) || rows[len(rows)-1] != answers {
-					t.Errorf("%d of %d cells in %d rows: want the question, the risk and the answers:\n%s", count, cells, height, view)
+					t.Errorf("%d of %v cells in %d rows: want the question, the risk and the answers:\n%s", count, lengths, height, view)
 				}
 
-				shown, named := strings.Join(rows, ""), 0
+				shown, named, anyFits := strings.Join(rows, ""), 0, false
 				for _, change := range plan.Changes {
 					if strings.Contains(shown, change.Resource.Address) {
 						named++
 					}
+					anyFits = anyFits || fitsAlone(change.Resource.Address, count-1, 78, height)
+				}
+				if (named > 0) != anyFits {
+					t.Errorf("%d of %v cells in %d rows: names %d, one fits = %v:\n%s", count, lengths, height, named, anyFits, view)
 				}
 				counted := strings.Contains(view, fmt.Sprintf("… and %d more", count-named))
 				if named == 0 {
 					counted = strings.Contains(view, fmt.Sprintf("Destroys or replaces: %d", count))
 				}
 				if counted == (named == count) {
-					t.Errorf("%d of %d cells in %d rows: names %d and counts the rest = %v:\n%s", count, cells, height, named, counted, view)
-				}
-				if cells == 1 && named == 0 {
-					t.Errorf("%d in %d rows: names no address:\n%s", count, height, view)
+					t.Errorf("%d of %v cells in %d rows: names %d and counts the rest = %v:\n%s", count, lengths, height, named, counted, view)
 				}
 			}
 		}

@@ -3,6 +3,9 @@ package apply
 import (
 	"fmt"
 	"slices"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 const (
@@ -10,30 +13,58 @@ const (
 	destroyedHeading = "Destroys or replaces:"
 )
 
-// destroyedSections words the instances a plan destroys or replaces, the roomiest
-// wording first: it gives up blank space and the heading before an address. Each
-// names at least one address and counts those it leaves out.
-func destroyedSections(labels []string) [][]string {
-	var sections [][]string
-	for named := min(len(labels), destroyedLimit); named > 0; named-- {
-		listed := make([]string, named)
-		for i, label := range labels[:named] {
-			listed[i] = "  " + label
+// destroyedSection names, in rows of width, the instances a plan destroys or
+// replaces and counts those it leaves out. It passes over an address that does not
+// fit in room, so that a later one can. It is nil when none fits.
+func destroyedSection(labels []string, width, room int) []string {
+	var named, section []string
+	for _, label := range labels {
+		if len(named) == destroyedLimit {
+			break
 		}
-		inline := slices.Clone(listed)
-		inline[0] = destroyedHeading + " " + labels[0]
-
-		rest := len(labels) - named
-		if rest == 0 {
-			sections = append(sections, slices.Insert(slices.Clone(listed), 0, destroyedHeading), inline, listed)
-			continue
+		next := append(slices.Clone(named), label)
+		if rows := fitDestroyed(next, len(labels)-len(next), width, room); rows != nil {
+			named, section = next, rows
 		}
-		more := fmt.Sprintf("  … and %d more", rest)
-		withMore := append(slices.Clone(listed), more)
-		sections = append(sections, slices.Insert(slices.Clone(withMore), 0, destroyedHeading), append(slices.Clone(inline), more))
-		inline[named-1] += more[1:]
-		listed[named-1] += more[1:]
-		sections = append(sections, inline, listed)
 	}
-	return sections
+	return section
+}
+
+// fitDestroyed returns the roomiest wording of named and the count of the rest that
+// fits in room, or nil. The heading shares a row before it goes.
+func fitDestroyed(named []string, rest, width, room int) []string {
+	listed := make([]string, len(named))
+	for i, label := range named {
+		listed[i] = "  " + label
+	}
+	headed := append([]string{destroyedHeading}, listed...)
+	inline := append([]string{destroyedHeading + " " + named[0]}, listed[1:]...)
+	for _, lines := range [][]string{headed, inline, listed} {
+		rows := wrapRows(width, lines...)
+		if rest > 0 {
+			rows = appendCount(rows, fmt.Sprintf("  … and %d more", rest), width, room)
+		}
+		if len(rows) <= room {
+			return rows
+		}
+	}
+	return nil
+}
+
+// appendCount puts count on its own row, or at the end of the last one when the rows
+// already take the whole room.
+func appendCount(rows []string, count string, width, room int) []string {
+	last := len(rows) - 1
+	if joined := rows[last] + count[1:]; len(rows) == room && lipgloss.Width(joined) <= width {
+		return append(rows[:last], joined)
+	}
+	return append(rows, count)
+}
+
+func wrapRows(width int, lines ...string) []string {
+	var rows []string
+	for _, line := range lines {
+		rows = append(rows, ui.WrapStyled(line, width)...)
+	}
+	return rows
 }
