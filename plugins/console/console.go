@@ -19,6 +19,15 @@ type replEntry struct {
 	Error  string
 }
 
+// wrappedHistory is the history as View draws it. Entries only get appended, so
+// it stays valid until the width changes or the history is cleared.
+type wrappedHistory struct {
+	width   int
+	entries int // how many history entries lines holds
+	lines   []string
+	latest  int // the line to show first for the latest entry
+}
+
 // ReplResultMsg is sent when an expression evaluation completes.
 type ReplResultMsg struct {
 	Expr   string
@@ -36,6 +45,7 @@ type Plugin struct {
 	input      string
 	historyIdx int // -1 means current input, 0+ means recalling from history
 	panel      *ui.ContentPanel
+	wrapped    wrappedHistory
 	scrollY    int  // the first history line on screen
 	showLatest bool // View keeps the latest entry in view, until the user pages
 	page       int  // the history rows View last drew
@@ -112,6 +122,7 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 // reset clears repl-specific state.
 func (p *Plugin) reset() {
 	p.history = nil
+	p.wrapped = wrappedHistory{}
 	p.input = ""
 	p.historyIdx = -1
 	p.showLatest = true
@@ -283,15 +294,16 @@ func (p *Plugin) View(width, height int) string {
 
 func (p *Plugin) renderREPL(width, height int) string {
 	p.page = max(0, height-1) // the input line takes the last row
-	lines, latest := p.historyLines(ui.ContentWidth(width, true))
+	p.wrapHistory(ui.ContentWidth(width, true))
+	lines := p.wrapped.lines
 	p.maxScroll = max(0, len(lines)-p.page)
 	if p.showLatest {
-		p.scrollY = latest
+		p.scrollY = p.wrapped.latest
 	}
 	p.scrollY = min(p.scrollY, p.maxScroll)
 
 	body := p.panel.Render(ui.RenderParams{
-		Rows:         lines[p.scrollY:],
+		Rows:         lines[p.scrollY:min(len(lines), p.scrollY+p.page)],
 		Width:        width,
 		Height:       p.page,
 		TotalItems:   len(lines),
@@ -308,34 +320,41 @@ func (p *Plugin) renderREPL(width, height int) string {
 	return body + inputPrefix + p.input + "█"
 }
 
-// historyLines returns the history wrapped to width, and the line to show first
-// for the latest entry: the heading of its error, or the end of its result.
-func (p *Plugin) historyLines(width int) (lines []string, latest int) {
-	for _, entry := range p.history {
-		lines = append(lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+entry.Expr, width)...)
-		if entry.Error != "" {
-			errorLines := strings.Split("Error: "+entry.Error, "\n")
-			heading := headingLine(errorLines)
-			for i, line := range errorLines {
-				if i == heading {
-					latest = len(lines)
-				}
-				for _, wrapped := range ui.WrapStyled(line, width) {
-					lines = append(lines, sdk.StyleError.Render(wrapped))
-				}
-			}
-			lines = append(lines, "")
-			continue
-		}
-		if entry.Result != "" {
-			for _, line := range strings.Split(entry.Result, "\n") {
-				lines = append(lines, ui.WrapStyled(line, width)...)
-			}
-		}
-		lines = append(lines, "")
-		latest = len(lines)
+// wrapHistory wraps the entries that p.wrapped does not hold yet at width.
+func (p *Plugin) wrapHistory(width int) {
+	if p.wrapped.width != width {
+		p.wrapped = wrappedHistory{width: width}
 	}
-	return lines, latest
+	for _, entry := range p.history[p.wrapped.entries:] {
+		p.wrapped.add(entry)
+	}
+}
+
+// add appends entry. It shows an error from its heading, and a result from its end.
+func (w *wrappedHistory) add(entry replEntry) {
+	w.entries++
+	w.lines = append(w.lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+entry.Expr, w.width)...)
+	if entry.Error != "" {
+		errorLines := strings.Split("Error: "+entry.Error, "\n")
+		heading := headingLine(errorLines)
+		for i, line := range errorLines {
+			if i == heading {
+				w.latest = len(w.lines)
+			}
+			for _, wrapped := range ui.WrapStyled(line, w.width) {
+				w.lines = append(w.lines, sdk.StyleError.Render(wrapped))
+			}
+		}
+		w.lines = append(w.lines, "")
+		return
+	}
+	if entry.Result != "" {
+		for _, line := range strings.Split(entry.Result, "\n") {
+			w.lines = append(w.lines, ui.WrapStyled(line, w.width)...)
+		}
+	}
+	w.lines = append(w.lines, "")
+	w.latest = len(w.lines)
 }
 
 // headingLine returns the index of terraform's own error heading, which can

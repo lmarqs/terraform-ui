@@ -304,35 +304,6 @@ func (p *ContentPanel) scrollTo(offset, start, end, height, total int) int {
 	return max(0, min(offset, total-height))
 }
 
-// WrapStyled breaks a styled string into multiple lines of at most width visible characters.
-// A style that spans a break is lost after it, so wrap the text before styling it whole.
-func WrapStyled(s string, width int) []string {
-	if width <= 0 {
-		return []string{s}
-	}
-	visWidth := ansi.StringWidth(s)
-	if visWidth <= width {
-		return []string{s}
-	}
-	var result []string
-	for ansi.StringWidth(s) > width {
-		prefix := ansi.Truncate(s, width, "")
-		// A wide character that does not fit stays out of the prefix, so cut where the prefix ends.
-		cut := ansi.StringWidth(prefix)
-		if cut == 0 {
-			// The first character is wider than the line: drop it, as truncateStyled does.
-			s = truncateLeft(s, 1)
-			continue
-		}
-		result = append(result, prefix)
-		s = truncateLeft(s, cut)
-	}
-	if ansi.StringWidth(s) > 0 {
-		result = append(result, s)
-	}
-	return result
-}
-
 func (p *ContentPanel) applySelected(s string, width int) string {
 	if p.SelectedStyle != nil {
 		return p.SelectedStyle(s, width)
@@ -368,34 +339,28 @@ func truncateLeft(s string, n int) string {
 	if n <= 0 {
 		return s
 	}
-
-	stripped := ansi.Strip(s)
-	totalWidth := ansi.StringWidth(stripped)
-	if n >= totalWidth {
+	if n >= ansi.StringWidth(ansi.Strip(s)) {
 		return ""
 	}
+	return s[skipCells(s, n):]
+}
 
-	var result strings.Builder
+// skipCells returns the offset just after the first n cells of s, reading no further.
+func skipCells(s string, n int) int {
 	visibleCount := 0
 	i := 0
 	inEscape := false
 
-	for i < len(s) {
+	for i < len(s) && visibleCount < n {
 		b := s[i]
 
 		if b == 0x1b {
 			inEscape = true
-			if visibleCount >= n {
-				result.WriteByte(b)
-			}
 			i++
 			continue
 		}
 
 		if inEscape {
-			if visibleCount >= n {
-				result.WriteByte(b)
-			}
 			if b != '[' && b != ';' && (b < '0' || b > '9') {
 				inEscape = false
 			}
@@ -405,12 +370,9 @@ func truncateLeft(s string, n int) string {
 
 		// Walk grapheme clusters, as ansi.Truncate does, so a flag or ZWJ sequence is never split.
 		cluster, _, width, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-		if visibleCount >= n {
-			result.WriteString(cluster)
-		}
 		visibleCount += width
 		i += len(cluster)
 	}
 
-	return result.String()
+	return i
 }
