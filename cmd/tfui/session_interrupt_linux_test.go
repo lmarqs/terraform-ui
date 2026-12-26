@@ -183,15 +183,18 @@ func TestRunApp_WhenSignalledWhileConsoleIgnoresTheInterrupt_ShouldKillItAndExit
 }
 
 // A terminal's Ctrl+C already reached terraform when it shares tfui's process
-// group. The test signals tfui alone, so what terraform counts is what tfui sent.
+// group; a SIGHUP sent to tfui did not. The test signals tfui alone, so what terraform counts is what tfui sent.
 func TestInterruptGuard_WhenSignalledWhileAnOrdinaryCommandRuns_ShouldSendNoDuplicateAndNeverKill(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
+		sig             os.Signal
 		ownProcessGroup bool
 		wantInterrupts  string
 	}{
-		{"shared process group", false, ""},
-		{"own process group", true, "INT\n"},
+		{"SIGINT, shared process group", syscall.SIGINT, false, ""},
+		{"SIGINT, own process group", syscall.SIGINT, true, "INT\n"},
+		{"SIGHUP, shared process group", syscall.SIGHUP, false, "INT\n"},
+		{"SIGHUP, own process group", syscall.SIGHUP, true, "INT\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			registered := holdSignals(t, tc.ownProcessGroup)
@@ -214,7 +217,11 @@ while [ ! -e release ]; do sleep 0.02; done
 			}()
 			waitForFile(t, filepath.Join(dir, "started"))
 
-			(<-registered) <- syscall.SIGINT
+			signals := <-registered
+			signals <- tc.sig
+			if tc.sig == syscall.SIGHUP {
+				signals <- tc.sig // a closed terminal sends several
+			}
 			awaitInterrupt(t, ended, "the run to end")
 			finished := make(chan os.Signal, 1)
 			go func() {
@@ -230,8 +237,8 @@ while [ ! -e release ]; do sleep 0.02; done
 			if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if sig := awaitInterrupt(t, finished, "Finish"); sig != syscall.SIGINT {
-				t.Errorf("Finish() signal = %v, want SIGINT", sig)
+			if sig := awaitInterrupt(t, finished, "Finish"); sig != tc.sig {
+				t.Errorf("Finish() signal = %v, want %v", sig, tc.sig)
 			}
 			awaitInterrupt(t, refreshed, "Refresh to return")
 			if _, err := os.Stat(filepath.Join(dir, "finished")); err != nil {

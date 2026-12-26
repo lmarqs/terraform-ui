@@ -70,8 +70,11 @@ func newInterruptGuard(runs terraformRuns, signals <-chan os.Signal, ownProcessG
 // Watch reads signals until stop. A signal while an editor holds the terminal
 // is dropped: it is the user's Ctrl+C for the editor. A SIGHUP is not, since
 // that terminal is gone. The first other signal is recorded, interrupts
-// terraform when it has its own process group, and calls endRun. Otherwise the terminal already signalled
-// terraform, and only the killable calls are interrupted, to bound their stop.
+// terraform and calls endRun. When terraform shares tfui's process group, the
+// terminal already sent it a SIGINT, and only the killable calls are
+// interrupted, to bound their stop. A SIGHUP always interrupts terraform: a
+// closed terminal has already ended it, and a SIGHUP sent to tfui alone has not
+// reached it.
 // A later signal, or any signal while Finish runs, forces the exit, unless it
 // is a SIGHUP: closing one terminal sends several, and terraform must still get
 // to stop.
@@ -92,7 +95,7 @@ func (g *interruptGuard) Watch(endRun func()) {
 				}
 				switch g.record(sig) {
 				case firstSignal:
-					if g.ownProcessGroup {
+					if g.ownProcessGroup || sig == syscall.SIGHUP {
 						g.runs.Interrupt()
 					} else {
 						g.runs.InterruptKillable()
