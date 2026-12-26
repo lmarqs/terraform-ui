@@ -37,6 +37,10 @@ The full analysis, with the measurements, requirements and every option weighed,
   starts terraform registers with it; interrupting cancels the calls' contexts, so terraform-exec sends each process
   one SIGINT. Every `WithDir` copy of the service shares the one tracker. A new exec service method that runs
   terraform must register too.
+- A cancel can arrive while terraform-exec starts terraform. terraform-exec (0.25.2 to 0.26.0) then returns without
+  waiting for terraform, with an error that panics when formatted. The exec service therefore reaches terraform-exec
+  only through one wrapper (`terraformCLI.run`), which holds a cancel back until terraform has started, so that
+  terraform is interrupted and waited for like any other. A new exec service method gets this without extra code.
 - terraform-exec's 60-second kill after an interrupt is turned off (`SetWaitDelay(0)`). If terraform never stops,
   tfui waits until the user forces the exit or a CI job timeout ends it.
 - Console is the exception: `terraform console` with piped stdin ignores the interrupt and stops only when its
