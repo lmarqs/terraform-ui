@@ -92,10 +92,11 @@ func (e *Plugin) deletePinned() tea.Cmd {
 		err := fmt.Errorf("nothing removed: %s matches no listed resource", strings.Join(skipped, ", "))
 		return func() tea.Msg { return StateListMsg{Err: err} }
 	}
-	if refusal := sdk.RefuseUnlisted("removed", addresses[len(marked):], len(addresses)); refusal != nil {
+	note := skippedNote(skipped)
+	if refusal := sdk.RefuseUnlisted("removed", addresses, marked, note); refusal != nil {
 		return refusal
 	}
-	if e.showHiddenTargets(addresses, marked) {
+	if e.showHiddenTargets(addresses, marked, note) {
 		return nil
 	}
 	return e.batchDelete(addresses, marked, skipped)
@@ -112,10 +113,10 @@ func (e *Plugin) listedAddresses() []string {
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list.
 func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
-	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
+	if refusal := sdk.RefuseUnlisted(changed, targets, marked, ""); refusal != nil {
 		return refusal
 	}
-	if e.showHiddenTargets(targets, marked) {
+	if e.showHiddenTargets(targets, marked, "") {
 		return nil
 	}
 	return func() tea.Msg { return request }
@@ -124,8 +125,8 @@ func (e *Plugin) requestBatch(changed string, targets, marked []string, request 
 // showHiddenTargets gives every pinned resource its own row and reports true when
 // the confirmation cannot name every target and the list hides one of them. The
 // request then ends there, so the user sees what the next one acts on.
-func (e *Plugin) showHiddenTargets(targets, marked []string) bool {
-	if sdk.ConfirmNamesAll(targets) || e.tree.ShowsAll(marked) {
+func (e *Plugin) showHiddenTargets(targets, marked []string, skipped string) bool {
+	if sdk.ConfirmNamesAll(targets, skipped) || e.tree.ShowsAll(marked) {
 		return false
 	}
 	e.Log.Debug("state.batch.show_hidden")
@@ -136,16 +137,8 @@ func (e *Plugin) showHiddenTargets(targets, marked []string) bool {
 	return true
 }
 
-func batchDeletePrompt(addresses, marked, skipped []string) string {
-	subject, names := sdk.ConfirmOperands(addresses, marked)
-	prompt := "Remove " + subject + " from state?"
-	if note := sdk.ConfirmSkipped("Not removed, matches no listed resource", skipped); note != "" {
-		prompt = note + "\n" + prompt
-	}
-	if names != "" {
-		prompt = names + "\n" + prompt
-	}
-	return prompt
+func skippedNote(pins []string) string {
+	return sdk.ConfirmSkipped("Not removed, matches no listed resource", pins)
 }
 
 // batchDelete deletes the addresses sequentially, after a confirmation that
@@ -154,8 +147,15 @@ func batchDeletePrompt(addresses, marked, skipped []string) string {
 func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
-	prompt := batchDeletePrompt(addresses, marked, skipped)
-	subject, _ := sdk.ConfirmOperands(addresses, marked)
+	note := skippedNote(skipped)
+	subject, names := sdk.ConfirmOperands(addresses, marked, note)
+	prompt := "Remove " + subject + " from state?"
+	if note != "" {
+		prompt = note + "\n" + prompt
+	}
+	if names != "" {
+		prompt += "\n" + names
+	}
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(

@@ -839,13 +839,13 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 	}{
 		{
 			"pin without its instance key", sdk.Pins{"aws_instance.web"},
-			"  aws_instance.web[0]\n  aws_instance.web[1]\nRemove 2 resources from state?",
+			"Remove 2 resources from state?\n  aws_instance.web[0]\n  aws_instance.web[1]",
 			[]string{"aws_instance.web[0]", "aws_instance.web[1]"},
 		},
 		{"one resource", sdk.Pins{"aws_instance.db"}, "Remove aws_instance.db from state?", []string{"aws_instance.db"}},
 		{
 			"unlisted instance", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
-			"  aws_instance.gone[0]\n  aws_instance.db\nRemove 2 resources from state?",
+			"Remove 2 resources from state?\n  aws_instance.gone[0]\n  aws_instance.db",
 			[]string{"aws_instance.db", "aws_instance.gone[0]"},
 		},
 		{

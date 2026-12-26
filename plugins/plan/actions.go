@@ -40,11 +40,11 @@ func changedAddresses(changes []sdk.PlanChange) []string {
 // requestBatch sends the request once the user can identify every target, in its
 // confirmation or in the list. Without a finished plan no list is on the screen.
 func (e *Plugin) requestBatch(changed string, targets, marked []string, request tea.Msg) tea.Cmd {
-	if e.status != sdk.StatusDone && !sdk.ConfirmNamesAll(targets) {
-		reason := fmt.Sprintf("Nothing %s: the list is not shown, and a confirmation cannot name every resource in full", changed)
+	if e.status != sdk.StatusDone && !sdk.ConfirmNamesAll(targets, "") {
+		reason := fmt.Sprintf("Nothing %s: the list is not shown, and a confirmation that fits 80x24 cannot name every resource in full", changed)
 		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
 	}
-	if refusal := sdk.RefuseUnlisted(changed, targets[len(marked):], len(targets)); refusal != nil {
+	if refusal := sdk.RefuseUnlisted(changed, targets, marked, ""); refusal != nil {
 		return refusal
 	}
 	if e.showHiddenTargets(targets, marked) {
@@ -57,7 +57,7 @@ func (e *Plugin) requestBatch(changed string, targets, marked []string, request 
 // the confirmation cannot name every target and the list hides one of them. The
 // request then ends there, so the user sees what the next one acts on.
 func (e *Plugin) showHiddenTargets(targets, marked []string) bool {
-	if sdk.ConfirmNamesAll(targets) || e.tree.ShowsAll(marked) {
+	if sdk.ConfirmNamesAll(targets, "") || e.tree.ShowsAll(marked) {
 		return false
 	}
 	e.Log.Debug("plan.batch.show_hidden")

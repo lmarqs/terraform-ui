@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -133,8 +134,16 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 	}
 }
 
+func twentyPins() sdk.Pins {
+	var pins sdk.Pins
+	for i := range 20 {
+		pins = append(pins, fmt.Sprintf("aws_x.a[%d]", i))
+	}
+	return pins
+}
+
 func TestPlanPalette_GivenTargetsTheFilterHides_ShouldShowThemAndAskNothing(t *testing.T) {
-	pins := sdk.Pins{"aws_x.a", "aws_x.b", "aws_x.c", "aws_x.d", "aws_x.e", "aws_x.f"}
+	pins := twentyPins()
 	var changes []sdk.PlanChange
 	for _, address := range pins {
 		changes = append(changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}})
@@ -143,7 +152,7 @@ func TestPlanPalette_GivenTargetsTheFilterHides_ShouldShowThemAndAskNothing(t *t
 		p, h := newPlanPluginWithChanges(changes)
 		h.Ctx.Pins = pins
 		p.pinnedOnly = true
-		p.SetFilter("aws_x.f")
+		p.SetFilter("aws_x.a[7]")
 
 		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 		if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); cmd != nil {
@@ -157,11 +166,11 @@ func TestPlanPalette_GivenTargetsTheFilterHides_ShouldShowThemAndAskNothing(t *t
 
 func TestPlanPalette_GivenMorePinsWithoutAChangeThanAPromptNames_ShouldRefuse(t *testing.T) {
 	p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}}})
-	h.Ctx.Pins = sdk.Pins{"aws_instance.web", "aws_x.a", "aws_x.b", "aws_x.c", "aws_x.d", "aws_x.e", "aws_x.f"}
+	h.Ctx.Pins = append(twentyPins(), "aws_instance.web")
 	for key, changed := range map[rune]string{'t': "tainted", 'T': "untainted"} {
 		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 		refused, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})().(sdk.ActionRefusedMsg)
-		if want := "Nothing " + changed + ": 6 pins match nothing in the list"; !ok || !strings.HasPrefix(refused.Reason, want) {
+		if want := "Nothing " + changed + ": 20 pins match nothing in the list"; !ok || !strings.HasPrefix(refused.Reason, want) {
 			t.Errorf("%c answered %+v, want %q", key, refused, want)
 		}
 	}

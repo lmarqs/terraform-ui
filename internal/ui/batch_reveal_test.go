@@ -103,8 +103,8 @@ func filterList(s *stateActionsApp, query string) {
 // A confirmation that cannot name every operand sends the user to the list, so
 // the list has to show them first.
 func TestBatchConfirmation_GivenOperandsTheListHides_ShouldShowThemBeforeItAsks(t *testing.T) {
-	web := instances("terraform_data.web", 7)
-	module := instances("module.app.terraform_data.web", 7)
+	web := instances("terraform_data.web", 25)
+	module := instances("module.app.terraform_data.web", 25)
 	for _, hidden := range []struct {
 		name   string
 		listed []string
@@ -138,7 +138,7 @@ func TestBatchConfirmation_GivenOperandsTheListHides_ShouldShowThemBeforeItAsks(
 				}
 
 				s.press("!" + tc.key)
-				if screen := s.screen(); !strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "  and 2 more, marked as pinned in the list") {
+				if screen := s.screen(); !strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "  and 7 more, marked as pinned in the list") {
 					t.Fatalf("second request does not ask and point to the list:\n%s", screen)
 				}
 				s.press("y")
@@ -151,7 +151,7 @@ func TestBatchConfirmation_GivenOperandsTheListHides_ShouldShowThemBeforeItAsks(
 }
 
 func TestBatchConfirmation_GivenAPromptThatNamesEveryHiddenOperand_ShouldAskAtOnce(t *testing.T) {
-	listed := instances("terraform_data.web", 5)
+	listed := instances("terraform_data.web", 19)
 	for _, tc := range batchCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s := tc.open(t, listed, "terraform_data.web")
@@ -172,9 +172,8 @@ func TestBatchConfirmation_GivenAPromptThatNamesEveryHiddenOperand_ShouldAskAtOn
 	}
 }
 
-// Two long addresses that differ only in the part the prompt cuts look alike there.
-func TestBatchConfirmation_GivenHiddenOperandsWithCutNames_ShouldShowThemBeforeItAsks(t *testing.T) {
-	pad := strings.Repeat("k", 80)
+func TestBatchConfirmation_GivenHiddenOperandsTooLongToNameTogether_ShouldShowThemBeforeItAsks(t *testing.T) {
+	pad := strings.Repeat("k", 400)
 	listed := []string{
 		fmt.Sprintf(`terraform_data.web["%sone%s"]`, pad, pad),
 		fmt.Sprintf(`terraform_data.web["%stwo%s"]`, pad, pad),
@@ -204,7 +203,7 @@ func TestBatchConfirmation_GivenAnUnlistedPin_ShouldNameItAheadOfTheListedOnes(t
 			s.press("!" + tc.key)
 			screen := s.screen()
 			gone, first := strings.Index(screen, "  terraform_data.gone[0]"), strings.Index(screen, "  "+listed[0])
-			if gone < 0 || first < gone || !strings.Contains(screen, "  and 26 more, marked as pinned in the list") {
+			if gone < 0 || first < gone || !strings.Contains(screen, "  and 13 more, marked as pinned in the list") {
 				t.Errorf("unlisted pin is not named first, with the rest in the list:\n%s", screen)
 			}
 			s.press("y")
@@ -225,7 +224,7 @@ func TestPlanPalette_GivenAFailedRefresh_ShouldAskOnlyWhenItNamesEveryResource(t
 			s.send(sdk.NavigateMsg{PluginID: "plan"})
 		},
 	} {
-		for _, count := range []int{2, 5, 6} {
+		for _, count := range []int{2, 19, 20} {
 			for key, refusal := range refused {
 				t.Run(fmt.Sprintf("%s/%d/%s", name, count, key), func(t *testing.T) {
 					listed := instances("terraform_data.web", count)
@@ -240,7 +239,7 @@ func TestPlanPalette_GivenAFailedRefresh_ShouldAskOnlyWhenItNamesEveryResource(t
 					s.press("!" + key)
 					screen := s.screen()
 					want := append(slices.Clone(listed), "(y/n)")
-					if count > 5 {
+					if count > 19 {
 						want = []string{refusal, "refresh refused"}
 					}
 					for _, part := range want {
@@ -249,7 +248,7 @@ func TestPlanPalette_GivenAFailedRefresh_ShouldAskOnlyWhenItNamesEveryResource(t
 						}
 					}
 					s.press("y")
-					if count > 5 && len(s.passed) != 0 || count <= 5 && !slices.Equal(s.passed, listed) {
+					if count > 19 && len(s.passed) != 0 || count <= 19 && !slices.Equal(s.passed, listed) {
 						t.Errorf("passed to terraform = %q", s.passed)
 					}
 				})
@@ -264,7 +263,7 @@ func TestBatchConfirmation_GivenMoreUnlistedPinsThanItNames_ShouldRefuseTheBatch
 	long := fmt.Sprintf(`module.app["%s"].terraform_data.gone`, strings.Repeat("k-", 300))
 	changed := map[string]string{"d": "removed", "t": "tainted", "T": "untainted"}
 	for _, tc := range batchCases()[:3] {
-		for _, gone := range [][]string{instances("terraform_data.gone", 8), instances(long, 8)} {
+		for _, gone := range [][]string{instances("terraform_data.gone", 25), instances(long, 25)} {
 			t.Run(fmt.Sprintf("%s/%d cells", tc.name, len(gone[0])), func(t *testing.T) {
 				s := tc.open(t, listed, append(slices.Clone(listed), gone...)...)
 				s.press("!" + tc.key)
@@ -273,8 +272,11 @@ func TestBatchConfirmation_GivenMoreUnlistedPinsThanItNames_ShouldRefuseTheBatch
 				if strings.Contains(screen, "(y/n)") {
 					t.Fatalf("asked although it cannot name every unlisted pin:\n%s", screen)
 				}
+				if rows := strings.Count(s.app.renderStatusBar(nil), "\n") + 1; rows > 20 {
+					t.Errorf("message takes %d rows:\n%s", rows, screen)
+				}
 				message := strings.Join(strings.Fields(ansi.Strip(s.app.renderStatusBar(nil))), " ")
-				for _, part := range []string{"Nothing " + changed[tc.key] + ": 8 pins match nothing in the list", "gone[10]", "gone[14]", "and 3 more"} {
+				for _, part := range []string{"Nothing " + changed[tc.key] + ": 25 pins match nothing in the list", "gone[10]", "gone[14]", " more"} {
 					if !strings.Contains(message, part) || !strings.Contains(strings.Join(strings.Fields(screen), " "), part) {
 						t.Errorf("screen lacks %q:\n%s", part, screen)
 					}
@@ -292,7 +294,7 @@ func TestBatchConfirmation_GivenMoreUnlistedPinsThanItNames_ShouldRefuseTheBatch
 }
 
 func TestBatchConfirmation_GivenAsManyUnlistedPinsAsItNames_ShouldNameThemAll(t *testing.T) {
-	gone := instances("terraform_data.gone", 5)
+	gone := instances("terraform_data.gone", 18)
 	for _, tc := range batchCases()[:3] {
 		t.Run(tc.name, func(t *testing.T) {
 			s := tc.open(t, instances("terraform_data.web", 9), append([]string{"terraform_data.web"}, gone...)...)
@@ -302,6 +304,12 @@ func TestBatchConfirmation_GivenAsManyUnlistedPinsAsItNames_ShouldNameThemAll(t 
 				if !strings.Contains(screen, part) {
 					t.Errorf("prompt lacks %q:\n%s", part, screen)
 				}
+			}
+
+			s = tc.open(t, instances("terraform_data.web", 9), append([]string{"terraform_data.web"}, instances("terraform_data.gone", 19)...)...)
+			s.press("!" + tc.key)
+			if screen := s.screen(); strings.Contains(screen, "(y/n)") || !strings.Contains(screen, "19 pins match nothing in the list") {
+				t.Errorf("one more pin leaves no row for the line that counts the listed ones, want a refusal:\n%s", screen)
 			}
 		})
 	}
@@ -319,10 +327,10 @@ func TestBatchConfirmation_GivenAnUnlistedPinItWouldCut_ShouldRefuseTheBatch(t *
 		pins    []string
 		refusal string
 	}{
-		{"two that look the same once cut", []string{gone("one", 180), gone("two", 180)}, "2 pins match nothing in the list"},
-		{"one beside a listed pin", []string{listed, gone("one", 180)}, "1 pin matches nothing in the list"},
-		{"a single one over its longer limit", []string{gone("one", 700)}, "1 pin matches nothing in the list"},
-		{"a single one within its longer limit", []string{gone("one", 180)}, ""},
+		{"two that look the same once cut", []string{gone("one", 800), gone("two", 800)}, "2 pins match nothing in the list"},
+		{"one beside a listed pin", []string{listed, gone("one", 1450)}, "1 pin matches nothing in the list"},
+		{"a single one that does not fit", []string{gone("one", 1600)}, "1 pin matches nothing in the list"},
+		{"a single one that fits", []string{gone("one", 1400)}, ""},
 	} {
 		for _, tc := range batchCases()[:3] {
 			t.Run(batch.name+"/"+tc.name, func(t *testing.T) {

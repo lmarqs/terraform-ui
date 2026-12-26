@@ -1,6 +1,7 @@
 package state
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -18,9 +19,9 @@ func pressBatch(p *Plugin, key rune) tea.Msg {
 	return nil
 }
 
-func sixInAModule() (resources []sdk.Resource, addresses []string) {
-	for _, name := range []string{"a", "b", "c", "d", "e", "f"} {
-		address := "module.app.aws_x." + name
+func twentyInAModule() (resources []sdk.Resource, addresses []string) {
+	for i := range 20 {
+		address := fmt.Sprintf("module.app.aws_x.a[%d]", i)
 		resources = append(resources, sdk.Resource{Address: address})
 		addresses = append(addresses, address)
 	}
@@ -28,7 +29,7 @@ func sixInAModule() (resources []sdk.Resource, addresses []string) {
 }
 
 func TestStatePalette_GivenTargetsInACollapsedModule_ShouldExpandItAndAskNothing(t *testing.T) {
-	resources, addresses := sixInAModule()
+	resources, addresses := twentyInAModule()
 	for _, key := range "dtT" {
 		p, h := newTrackingPlugin(&sdktest.MockService{}, resources)
 		h.Ctx.Pins = addresses
@@ -49,10 +50,11 @@ func TestStatePalette_GivenTargetsInACollapsedModule_ShouldExpandItAndAskNothing
 
 func TestStatePalette_GivenMoreUnlistedPinsThanAPromptNames_ShouldRefuse(t *testing.T) {
 	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_x.web[0]"}})
-	h.Ctx.Pins = slices.Concat(sdk.Pins{"aws_x.web[0]"}, sdk.Pins{"aws_y.a[0]", "aws_y.a[1]", "aws_y.a[2]", "aws_y.a[3]", "aws_y.a[4]", "aws_y.a[5]"})
+	_, unlisted := twentyInAModule()
+	h.Ctx.Pins = slices.Concat(sdk.Pins{"aws_x.web[0]"}, unlisted)
 	for key, changed := range map[rune]string{'d': "removed", 't': "tainted", 'T': "untainted"} {
 		refused, ok := pressBatch(p, key).(sdk.ActionRefusedMsg)
-		if want := "Nothing " + changed + ": 6 pins match nothing in the list"; !ok || !strings.HasPrefix(refused.Reason, want) {
+		if want := "Nothing " + changed + ": 20 pins match nothing in the list"; !ok || !strings.HasPrefix(refused.Reason, want) {
 			t.Errorf("%c answered %+v, want %q", key, refused, want)
 		}
 	}

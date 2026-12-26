@@ -52,7 +52,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	subject, names := sdk.ConfirmOperands(p.addresses, p.input.MarkedPinned)
+	subject, names := sdk.ConfirmOperands(p.addresses, p.input.MarkedPinned, "")
 	prompt := "Untaint " + subject + "?"
 	if names != "" {
 		prompt += "\n" + names

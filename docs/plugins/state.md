@@ -89,7 +89,7 @@ Home ──s──→ State (list)
 
 ### Batch actions
 
-The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The delete confirmation counts every address it passes to `terraform state rm`, names five of them, pins that match no listed resource first, and counts the rest, as in "and 25 more, marked as pinned in the list". A very long address is cut in the middle.
+The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The delete confirmation counts every address it passes to `terraform state rm`, and names them all when the whole question fits an 80x24 terminal, which is up to 19 addresses of one line each. A larger batch names as many as fit, pins that match no listed resource first, and counts the rest, as in "and 12 more, marked as pinned in the list"; scroll the list to see those. A single address too long for the question is cut in the middle.
 
 When the confirmation cannot name every resource and a filter or a collapsed module hides one, the first `d`, `t` or `T` drops the filter, expands the tree and asks nothing. Open the palette again and repeat the key to get the confirmation.
 
@@ -97,9 +97,9 @@ Delete stops at the first error; if it had already removed some, the result says
 
 Whenever a delete, from the palette or with `d`, removes something, the plan is marked stale: Plan re-plans the next time you open it.
 
-The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it does not know. With more than five such pins, or one too long to show in full, `d`, `t` and `T` change nothing and say so, with the first names.
+The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names.
 
-Delete first leaves out the unlisted pins that do not name a single instance (`aws_instance.web[0]`), because `state rm` removes every instance of an address without its instance key. Those do not count toward the five: delete still asks about the other resources, and the confirmation says which pins it does not remove, naming two and counting the rest.
+Delete first leaves out the unlisted pins that do not name a single instance (`aws_instance.web[0]`), because `state rm` removes every instance of an address without its instance key. Delete still asks about the other resources, and the confirmation starts with the pins it does not remove, naming two and counting the rest; those lines leave less room for the names.
 
 ## Command Line (CLI)
 

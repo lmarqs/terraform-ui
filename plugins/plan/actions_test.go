@@ -414,12 +414,14 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 // Only a finished plan has its list on the screen. An earlier one still resolves
 // the pins, so its rows must not stand in for a name in the confirmation.
 func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResource(t *testing.T) {
-	addresses := []string{"aws_x.a", "aws_x.b", "aws_x.c", "aws_x.d", "aws_x.e", "aws_x.f"}
+	var addresses []string
 	var changes []sdk.PlanChange
-	for _, address := range addresses {
+	for i := range 20 {
+		address := fmt.Sprintf("aws_x.a[%d]", i)
+		addresses = append(addresses, address)
 		changes = append(changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}})
 	}
-	long := []string{"aws_x.a", "aws_x." + strings.Repeat("w", 120)}
+	long := []string{"aws_x.a", "aws_x." + strings.Repeat("w", 1500)}
 	for _, screen := range []struct {
 		name  string
 		leave func(p *Plugin)
@@ -438,7 +440,7 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResourc
 			name string
 			pins []string
 			asks bool
-		}{{"a few", addresses[:5], true}, {"more than it names", addresses, false}, {"one it would cut", long, false}} {
+		}{{"as many as fit", addresses[:19], true}, {"one more than fits", addresses, false}, {"one it would cut", long, false}} {
 			t.Run(screen.name+"/"+tc.name, func(t *testing.T) {
 				p, h := newPlanPluginWithChanges(changes)
 				h.Ctx.Pins = tc.pins
@@ -450,7 +452,7 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResourc
 				if refusedTaint == tc.asks || refusedUntaint == tc.asks {
 					t.Fatalf("refused = %v and %v, want asks = %v", refusedTaint, refusedUntaint, tc.asks)
 				}
-				const why = ": the list is not shown, and a confirmation cannot name every resource in full"
+				const why = ": the list is not shown, and a confirmation that fits 80x24 cannot name every resource in full"
 				if !tc.asks && (taint.Reason != "Nothing tainted"+why || untaint.Reason != "Nothing untainted"+why) {
 					t.Errorf("reasons = %q and %q", taint.Reason, untaint.Reason)
 				}

@@ -29,9 +29,59 @@ func instances(resource string, n int) []string {
 }
 
 var batchActions = []struct{ key, question string }{
-	{"d", "Remove %d resources from state? (y/n)"},
+	{"d", "Remove %d resources from state?"},
 	{"t", "Taint %d resources? (will recreate on next apply)"},
 	{"T", "Untaint %d resources?"},
+}
+
+// The App's header and footer leave the confirmation 20 of the 24 rows, so 19
+// one-line names fit under its question.
+func TestBatchConfirmation_ShouldNameEveryResourceThatFitsASmallScreen(t *testing.T) {
+	question := map[string]string{}
+	for _, action := range batchActions {
+		question[action.key] = action.question
+	}
+	listed := instances("terraform_data.web", 50)
+	for _, batch := range []struct {
+		name  string
+		pins  []string
+		named int
+	}{
+		{"first five and last three of 50", append(slices.Clone(listed[:5]), listed[47:]...), 8},
+		{"the most that fit", listed[:19], 19},
+		{"one more than fits", listed[:20], 18},
+		{"all 50", []string{"terraform_data.web"}, 18},
+	} {
+		for _, tc := range batchCases() {
+			t.Run(batch.name+"/"+tc.name, func(t *testing.T) {
+				want := batch.pins
+				if len(want) == 1 {
+					want = listed
+				}
+				s := tc.open(t, listed, batch.pins...)
+				s.press("!" + tc.key)
+
+				screen := s.screen()
+				_, asked, found := strings.Cut(screen, fmt.Sprintf(question[tc.key], len(want)))
+				if !found || !strings.Contains(asked, "(y/n)") {
+					t.Fatalf("the question is not whole on the screen:\n%s", screen)
+				}
+				for i, address := range want {
+					if named := strings.Contains(asked, "  "+address+" "); named != (i < batch.named) {
+						t.Errorf("%s named = %v:\n%s", address, named, screen)
+					}
+				}
+				rest := fmt.Sprintf("  and %d more, marked as pinned in the list (y/n)", len(want)-batch.named)
+				if counted := strings.Contains(asked, " more"); counted != (batch.named < len(want)) || counted && !strings.Contains(asked, rest) {
+					t.Errorf("counts the rest = %v, want %q:\n%s", counted, rest, screen)
+				}
+				s.press("y")
+				if !slices.Equal(s.passed, want) {
+					t.Errorf("passed to terraform = %q, want %q", s.passed, want)
+				}
+			})
+		}
+	}
 }
 
 func TestBatchConfirmation_GivenMoreOperandsThanFit_ShouldKeepTheQuestionOnASmallScreen(t *testing.T) {
@@ -59,17 +109,16 @@ func TestBatchConfirmation_GivenMoreOperandsThanFit_ShouldKeepTheQuestionOnASmal
 				screen := s.screen()
 				for _, part := range []string{
 					fmt.Sprintf(action.question, len(want)),
-					"(y/n)",
 					"  " + want[0],
-					"  " + want[4],
-					fmt.Sprintf("  and %d more, marked as pinned in the list", len(want)-5),
+					"  " + want[17],
+					fmt.Sprintf("  and %d more, marked as pinned in the list (y/n)", len(want)-18),
 				} {
 					if !strings.Contains(screen, part) {
 						t.Errorf("screen lacks %q:\n%s", part, screen)
 					}
 				}
-				if prompt := s.app.renderStatusBar(nil); strings.Contains(prompt, want[5]) {
-					t.Errorf("prompt lists more names than the limit:\n%s", prompt)
+				if prompt := s.app.renderStatusBar(nil); strings.Contains(prompt, want[18]) {
+					t.Errorf("prompt lists more names than it counts:\n%s", prompt)
 				}
 				s.press("y")
 
@@ -85,10 +134,11 @@ func TestBatchConfirmation_GivenLongAddresses_ShouldFitASmallScreen(t *testing.T
 	for name, glyph := range map[string]string{
 		"unbroken": "k", "hyphens": "a-", "wide": "界", "half lines": strings.Repeat("k", 39) + "-",
 	} {
-		long := fmt.Sprintf(`module.app["%s"].terraform_data.web`, strings.Repeat(glyph, 900/len(glyph)))
-		for _, listed := range [][]string{instances(long, 1), instances(long, 5), instances(long, 30)} {
+		for _, batch := range []struct{ cells, count int }{{300, 1}, {300, 5}, {300, 30}, {900, 1}, {900, 5}, {3000, 1}, {3000, 5}} {
+			long := fmt.Sprintf(`module.app["%s"].terraform_data.web`, strings.Repeat(glyph, batch.cells/ansi.StringWidth(glyph)))
+			listed := instances(long, batch.count)
 			for _, action := range batchActions {
-				t.Run(fmt.Sprintf("%s/%d/%s", name, len(listed), action.key), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s/%d cells/%d/%s", name, batch.cells, batch.count, action.key), func(t *testing.T) {
 					pins := []string{long}
 					if action.key == "d" {
 						for i := range 9 {
@@ -99,10 +149,24 @@ func TestBatchConfirmation_GivenLongAddresses_ShouldFitASmallScreen(t *testing.T
 					s.press("!" + action.key)
 
 					prompt := ansi.Strip(s.app.renderStatusBar(nil))
-					if lines := strings.Count(prompt, "\n") + 1; lines > smallScreen.Height {
+					if lines := strings.Count(prompt, "\n") + 1; lines > 20 {
 						t.Errorf("prompt takes %d lines:\n%s", lines, prompt)
 					}
-					parts := []string{"web[10]", "(y/n)"}
+					parts := []string{"(y/n)"}
+					if batch.count == 1 || batch.cells == 300 && name != "wide" {
+						parts = append(parts, "web[10]")
+					}
+					for _, line := range strings.Split(prompt, "\n") {
+						if width := ansi.StringWidth(line); width > smallScreen.Width {
+							t.Errorf("a line takes %d cells:\n%s", width, prompt)
+						}
+					}
+					if named := strings.Count(prompt, "web["); batch.count > 1 {
+						parts = append(parts, fmt.Sprintf("and %d more, marked as pinned in the list", batch.count-named))
+					}
+					if batch.count > 1 && strings.Contains(prompt, "…") && action.key != "d" {
+						t.Errorf("a listed name is cut:\n%s", prompt)
+					}
 					if action.key == "d" {
 						parts = append(parts, "web_gone0", "web_gone1", "and 7 more")
 					}
