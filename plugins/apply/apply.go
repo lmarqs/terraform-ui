@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -377,11 +378,50 @@ func (e *Plugin) View(width, height int) string {
 	}
 }
 
-func (e *Plugin) renderConfirmation(_, _ int) string {
+func (e *Plugin) renderConfirmation(width, height int) string {
 	header := sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?")
-	detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
 	prompt := sdk.StyleKey.Render("[y]es") + " / " + sdk.StyleFaint.Render("[n]o")
-	return header + "\n" + detail + "\n\n" + prompt
+	if e.input.Plan == nil {
+		detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
+		return header + "\n" + detail + "\n\n" + prompt
+	}
+
+	summary := e.input.Plan.SummaryLine()
+	if e.input.Targeted {
+		summary += " " + sdk.StyleUpdate.Render("[targeted]")
+	}
+	lines := []string{header, summary}
+	if e.input.Risk != "" {
+		lines = append(lines, e.input.Risk)
+	}
+	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
+		lines = append(lines, "Destroys or replaces:")
+		lines = append(lines, strings.Split(sdk.AddressList(destroyed), "\n")...)
+	}
+	lines = append(lines, "", prompt)
+
+	var rows []string
+	for _, line := range lines {
+		rows = append(rows, ui.WrapStyled(line, width)...)
+	}
+	return strings.Join(ui.FitRows(rows, height), "\n")
+}
+
+// destroyedInstances labels the instances plan deletes or replaces. A deposed
+// object carries its key: the live object at its address stays.
+func destroyedInstances(plan *sdk.PlanSummary) []string {
+	var labels []string
+	for _, change := range plan.Changes {
+		switch change.Action {
+		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
+			label := change.Resource.Address
+			if change.Resource.Deposed != "" {
+				label += " (deposed " + change.Resource.Deposed + ")"
+			}
+			labels = append(labels, label)
+		}
+	}
+	return labels
 }
 
 // Stderr reports the apply outcome. Apply deliberately emits no stdout —

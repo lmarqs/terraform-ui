@@ -8,6 +8,12 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
+	"github.com/lmarqs/terraform-ui/internal/riskassess"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
+	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 )
 
@@ -184,4 +190,157 @@ func TestApp_View_GivenAnElidedPrompt_ShouldAlignTheElisionWithTheQuestion(t *te
 			t.Errorf("the … row is %d cells wide, want 80 as the other prompt rows", got)
 		}
 	})
+}
+
+// newConfirmApp returns an App of 80x24 on the review of a targeted plan that
+// deletes aws_db_instance.database, and the assessment of that plan, not delivered.
+// Standalone it is the program `tfui apply` runs.
+func newConfirmApp(t *testing.T, standalone bool) (d *appDriver, assessed tea.Msg) {
+	t.Helper()
+	svc := newMockService("default", nil)
+	registry := plugin.NewRegistry()
+	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p"})
+	registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{Keybinding: "a", Nav: plugin.NavPush})
+	registry.Build(svc, nil)
+	var sc *StandaloneConfig
+	if standalone {
+		sc = &StandaloneConfig{PluginID: "apply", EntryID: "plan", Activate: func(p sdk.Plugin) tea.Cmd {
+			return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{Targets: []string{"aws_db_instance.database"}})
+		}}
+	}
+	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil, sc)
+	app.Init()
+	d = &appDriver{app}
+	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if standalone {
+		d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	} else {
+		d.pin("aws_db_instance.database")
+		d.key('p')
+	}
+	if p := d.app.ActivePlugin(); p == nil || p.ID() != "plan" || !p.(*tfuiplan.Plugin).Busy() {
+		t.Fatalf("setup: active plugin = %v, want Plan running its plan", p)
+	}
+
+	summary := reviewedRiskSummary()
+	summary.ToUpdate, summary.ToDelete = 1, 1
+	summary.Changes = []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_db_instance.database"}, Action: sdk.ActionDelete},
+		{Resource: sdk.Resource{Address: "aws_sqs_queue.jobs"}, Action: sdk.ActionUpdate},
+	}
+	queue := summary.PolicyEvidence.Resources[0]
+	input := *queue.Input
+	queue.Address, queue.Actions, queue.Input = "aws_sqs_queue.jobs", []string{"update"}, &input
+	input.Resource.Address, input.Resource.Type, input.Resource.Name = "aws_sqs_queue.jobs", "aws_sqs_queue", "jobs"
+	input.Change.Actions = queue.Actions
+	summary.PolicyEvidence.Resources = append(summary.PolicyEvidence.Resources, queue)
+
+	for _, msg := range flatten(d.send(tfuiplan.PlanResultMsg{Summary: summary})) {
+		if _, ok := msg.(riskassess.Result); ok {
+			assessed = msg
+			continue
+		}
+		deliver(&d.app, msg)
+	}
+	if assessed == nil {
+		t.Fatal("setup: Plan requested no assessment")
+	}
+	return d, assessed
+}
+
+// rowWith returns the row of the view that holds text, without its margins.
+func rowWith(t *testing.T, a App, text string) string {
+	t.Helper()
+	view := ansi.Strip(a.View())
+	for _, row := range strings.Split(view, "\n") {
+		if strings.Contains(row, text) {
+			return strings.Trim(row, " │")
+		}
+	}
+	t.Fatalf("no row of the view holds %q:\n%s", text, view)
+	return ""
+}
+
+func TestApplyConfirmation_GivenAnAssessedPlan_ShouldShowWhatPlansListShowed(t *testing.T) {
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		d, assessed := newConfirmApp(t, standalone)
+		deliver(&d.app, assessed)
+		summary, risk := rowWith(t, d.app, "Plan: "), rowWith(t, d.app, "Overall risk: ")
+		if !strings.Contains(summary, "[targeted]") {
+			t.Fatalf("setup: Plan's summary %q is not marked targeted", summary)
+		}
+
+		d.follow(d.key('a'))
+
+		assertDrawn(t, d.app, "Are you sure you want to apply these changes?", "Destroys or replaces:", "aws_db_instance.database", "[y]es / [n]o")
+		if got := rowWith(t, d.app, "Plan: "); got != summary {
+			t.Errorf("summary = %q, want %q as Plan's list", got, summary)
+		}
+		if got := rowWith(t, d.app, "Overall risk: "); got != risk {
+			t.Errorf("risk = %q, want %q as Plan's list", got, risk)
+		}
+		if view := ansi.Strip(d.app.View()); strings.Contains(view, "aws_sqs_queue.jobs") {
+			t.Errorf("the confirmation lists an update as destroyed:\n%s", view)
+		}
+	})
+}
+
+func TestApplyConfirmation_WhenTheRiskArrivesLate_ShouldNotChange(t *testing.T) {
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		d, assessed := newConfirmApp(t, standalone)
+		d.follow(d.key('a'))
+		assertDrawn(t, d.app, "Risk not assessed yet")
+		plan, _ := d.app.registry.ByID("plan")
+		before := d.app.View()
+
+		deliver(&d.app, assessed)
+
+		if plan.(*tfuiplan.Plugin).Assessment() == nil {
+			t.Fatal("setup: Plan did not get the assessment")
+		}
+		if after := d.app.View(); after != before {
+			t.Errorf("the open confirmation changed from\n%s\nto\n%s", before, after)
+		}
+	})
+}
+
+func TestApplyRequestMsg_GivenAPluginIsBusy_ShouldOpenNothing(t *testing.T) {
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		t.Run("Plan replans", func(t *testing.T) {
+			d, _ := newConfirmApp(t, standalone)
+			request := firstResult(d.key('a'))
+			d.press(tea.KeyCtrlR)
+
+			d.send(request)
+
+			assertBlockedApply(t, d, "plan")
+		})
+		t.Run("an apply runs", func(t *testing.T) {
+			d, _ := newConfirmApp(t, standalone)
+			request := firstResult(d.key('a'))
+			d.send(request)
+			d.key('y')
+
+			d.send(request)
+
+			assertBlockedApply(t, d, "apply")
+		})
+	})
+}
+
+// assertBlockedApply checks that the App still shows the busy plugin's run and
+// says why it opened no confirmation.
+func assertBlockedApply(t *testing.T, d *appDriver, busy string) {
+	t.Helper()
+	p := d.app.ActivePlugin()
+	if p == nil || p.ID() != busy || !p.(sdk.Busy).Busy() {
+		t.Fatalf("active plugin = %v, want %s still running", p, busy)
+	}
+	view := ansi.Strip(d.app.View())
+	if strings.Contains(view, "Are you sure") {
+		t.Errorf("a confirmation opened while %s runs:\n%s", busy, view)
+	}
+	if want := "(blocked: apply)"; !strings.Contains(view, want) {
+		t.Errorf("view should show %q:\n%s", want, view)
+	}
 }

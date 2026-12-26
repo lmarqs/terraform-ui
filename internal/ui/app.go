@@ -466,6 +466,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			logging.Logger().Debug("apply.stale_plan", "plan", msg.PlanFile)
 			return a, nil
 		}
+		if !a.requireIdle("apply") {
+			return a, nil
+		}
 		if p, ok := a.registry.ByID("apply"); ok {
 			a.navStack = append(a.navStack, a.activePlugin)
 			a.activePlugin = p
@@ -473,6 +476,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				AutoApprove: msg.AutoApprove,
 				Lock:        msg.Lock,
 				LockTimeout: msg.LockTimeout,
+				Plan:        msg.Plan,
+				Risk:        msg.Risk,
+				Targeted:    msg.Targeted,
 			})
 			logging.Logger().Debug("view.transition", "from", "plan", "to", "apply",
 				"plan", msg.PlanFile, "auto_approve", msg.AutoApprove)

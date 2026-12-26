@@ -20,7 +20,7 @@ Apply runs `terraform apply` after you review the plan and confirm with `y`. It 
 
 Terraform's `apply` prompt says "Do you want to perform these actions?" with no context — the same prompt whether you're creating 1 resource or deleting 50. You type "yes" based on faith, not understanding. The Apply screen adds:
 
-- **Confirmation after review** — `tfui apply` and the Plan screen show the plan before Apply asks to confirm
+- **Confirmation after review** — `tfui apply` and the Plan screen show the plan before Apply asks to confirm, with its counts, its risk and what it destroys or replaces
 - **Elapsed time tracking** — long applies (10+ minutes) need progress feedback
 - **Pin-scoped execution** — apply only pinned resources without typing `-target` addresses
 - **Error recovery** — retry a failed one-shot apply from the same session; a failed plan-file apply goes back to plan for a fresh, reviewed plan
@@ -38,6 +38,26 @@ Terraform's `apply` prompt says "Do you want to perform these actions?" with no 
 ## Interactive (TUI)
 
 Press `a` in Plan after reviewing changes; if resources are pinned, apply targets only those. Pressing `a` on Home opens Apply with no reviewed plan, so it stays idle until Plan hands it one.
+
+### Confirmation
+
+Before `y` starts it, Apply shows what the reviewed plan will change:
+
+```
+Are you sure you want to apply these changes?
+Plan: 1 to change, 1 to destroy [targeted]
+Overall risk: CRITICAL
+Destroys or replaces:
+  aws_db_instance.main
+
+[y]es / [n]o
+```
+
+- The counts, the `[targeted]` mark and the risk are those of the Plan view. When you ask to apply before the risk assessment ends, the line says `Risk not assessed yet` and stays so.
+- `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key after the address, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
+- On a short terminal the last details give way to `…`; the question, the counts and `[y]es / [n]o` stay.
+
+While another operation runs, such as a replan, Apply does not open and the status bar says which one.
 
 ### Keybindings
 

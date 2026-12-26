@@ -196,6 +196,13 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "apply ",
 		},
 		{
+			name:     "apply confirmation shows what the plan changes",
+			tapeFile: tape("apply_confirm_details.tape"),
+			args:     []string{"-plan", filepath.Join(projectRoot, "tests", "fixtures", "risk-render-plan.json")},
+			wantExit: 0,
+			wantCmd:  "apply ",
+		},
+		{
 			// ADR-0019: targets belong on plan, never on apply. Scoping a
 			// targeted apply means generating a targeted plan file first; the
 			// apply command itself only references the resulting plan file.

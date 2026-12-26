@@ -1098,21 +1098,34 @@ type PlanEditMsg struct {
 // Request identifies the plan run as its PlanCompletedEvent did: the App starts
 // no Apply once that plan is no longer current, which a pin change other than the
 // plan's own unpin, a plan invalidation or a newer plan completion causes.
+// Plan, Risk and Targeted are what the confirmation shows of the reviewed plan:
+// its summary, its risk as one rendered line and whether it covers only its targets.
 type ApplyRequestMsg struct {
 	PlanFile    string
 	Request     sdk.AssessmentID
 	AutoApprove bool
 	Lock        sdk.LockMode
 	LockTimeout sdk.LockTimeout
+	Plan        *sdk.PlanSummary
+	Risk        string
+	Targeted    bool
 }
 
 func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg {
+	risk := e.renderOverallRisk()
+	if e.assessing {
+		// The confirmation keeps the risk it opens with, so it must not say one is on its way.
+		risk = sdk.StyleFaintItalic.Render("Risk not assessed yet")
+	}
 	return ApplyRequestMsg{
 		PlanFile:    planFile,
 		Request:     e.reviewed,
 		AutoApprove: autoApprove,
 		Lock:        e.input.Lock,
 		LockTimeout: e.input.LockTimeout,
+		Plan:        e.summary,
+		Risk:        risk,
+		Targeted:    e.targeted,
 	}
 }
 

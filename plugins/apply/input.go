@@ -21,4 +21,11 @@ type Input struct {
 	// LockTimeout overrides the resolved -lock-timeout for this run. Empty means
 	// the caller passed no --lock-timeout flag.
 	LockTimeout sdk.LockTimeout
+	// Plan is the reviewed plan the confirmation describes. nil when no reviewed
+	// plan was handed over.
+	Plan *sdk.PlanSummary
+	// Risk is the plan's risk as one rendered line, empty when there is none to show.
+	Risk string
+	// Targeted marks a plan that covers only its targets.
+	Targeted bool
 }
