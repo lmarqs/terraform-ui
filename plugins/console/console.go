@@ -346,7 +346,8 @@ func (p *Plugin) wrapHistory(width int) {
 	}
 }
 
-// add appends entry. It shows an error from its heading, and a result from its end.
+// add appends entry. It shows an error from its heading, the note that nothing ran from
+// its start, and a result from its end.
 func (w *wrappedHistory) add(entry replEntry) {
 	w.entries++
 	w.lines = append(w.lines, ui.WrapStyled(sdk.StyleKey.Render("> ")+ui.VisibleText(entry.Expr), w.width)...)
@@ -365,9 +366,12 @@ func (w *wrappedHistory) add(entry replEntry) {
 		return
 	}
 	if entry.NotRun {
+		w.latest = len(w.lines)
 		for _, line := range ui.WrapStyled(notRunNote, w.width) {
 			w.lines = append(w.lines, sdk.StyleFaintItalic.Render(line))
 		}
+		w.lines = append(w.lines, "")
+		return
 	}
 	if entry.Result != "" {
 		for _, line := range strings.Split(ui.VisibleText(entry.Result), "\n") {

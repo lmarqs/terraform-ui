@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
+	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
@@ -114,5 +118,31 @@ func TestRecordedConsole_GivenDryRun_ShouldStartNoTerraform(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the dry run started terraform")
+	}
+}
+
+func TestDryRunConsole_GivenASmallScreen_ShouldShowThatNothingRanFirst(t *testing.T) {
+	for _, size := range []struct{ width, height int }{{40, 8}, {40, 9}, {40, 10}} {
+		t.Run(fmt.Sprintf("%dx%d", size.width, size.height), func(t *testing.T) {
+			session := &Session{cfg: config.Config{Dir: t.TempDir(), PreloadedData: true}, dryRun: true}
+			svc, _, err := session.buildService()
+			if err != nil {
+				t.Fatal(err)
+			}
+			driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), size.width, size.height)
+			driver.Init()
+
+			for _, key := range []string{"~", "1", "enter", "2", "enter"} {
+				driver.SendKey(key)
+			}
+
+			// The history starts below the frame's top border.
+			_, history, found := strings.Cut(driver.View(), "┌")
+			_, history, _ = strings.Cut(history, "\n")
+			first, _, _ := strings.Cut(history, "\n")
+			if !found || !strings.Contains(first, "Not evaluated") {
+				t.Errorf("first history row = %q, want the note:\n%s", first, driver.View())
+			}
+		})
 	}
 }
