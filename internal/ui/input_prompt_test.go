@@ -155,10 +155,17 @@ func TestInputPrompt_GivenTextOrSelect_WhenEdited_ShouldUpdateAnswer(t *testing.
 		{"space is appended", "ab", " ", "ab "},
 		{"up is ignored", "ab", "up", "ab"},
 	}
-	for _, mode := range []sdk.InputRequestMode{sdk.InputRequestText, sdk.InputRequestSelect} {
+	modes := []struct {
+		name string
+		mode sdk.InputRequestMode
+	}{
+		{"text", sdk.InputRequestText},
+		{"select", sdk.InputRequestSelect},
+	}
+	for _, m := range modes {
 		for _, tt := range tests {
-			t.Run(tt.name, func(t *testing.T) {
-				p, answers := openPrompt(mode, tt.answer)
+			t.Run(m.name+" "+tt.name, func(t *testing.T) {
+				p, answers := openPrompt(m.mode, tt.answer)
 
 				cmd := p.update(keyPress(tt.key))
 
@@ -201,7 +208,7 @@ func TestInputPrompt_GivenNoCallback_WhenSubmitted_ShouldStayOpen(t *testing.T) 
 }
 
 func TestInputPrompt_WhenOpenedAgain_ShouldReplaceTheRequest(t *testing.T) {
-	p, first := openPrompt(sdk.InputRequestBool, "")
+	p, first := openPrompt(sdk.InputRequestText, "")
 	p.update(keyPress("x"))
 	var second []string
 	p.open(sdk.InputRequest{
