@@ -1,3 +1,10 @@
+## [1.36.4](https://github.com/lmarqs/terraform-ui/compare/v1.36.3...v1.36.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **macro:** keep recordings and screenshots readable by the user alone ([5a884a1](https://github.com/lmarqs/terraform-ui/commit/5a884a10dd9710b982aefb0b86042430e504b61b))
+
 ## [1.36.3](https://github.com/lmarqs/terraform-ui/compare/v1.36.2...v1.36.3) (2026-12-26)
 
 
