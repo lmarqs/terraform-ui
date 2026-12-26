@@ -116,12 +116,20 @@ func (c *startContext) end() {
 // terraform exits with success, terraform-exec returns an error that wraps nil, and
 // its Error method panics.
 func withCause(err error) error {
-	root := err
-	for next := errors.Unwrap(root); next != nil; next = errors.Unwrap(root) {
-		root = next
-	}
+	root := rootCause(err)
 	if root != context.Canceled && errors.Is(root, context.Canceled) {
 		return context.Canceled
+	}
+	return err
+}
+
+// failureWithoutOutput describes err for the log of a command that runs on values the
+// user typed into a prompt. Terraform's output, which err holds, can quote them.
+func failureWithoutOutput(err error) string { return rootCause(err).Error() }
+
+func rootCause(err error) error {
+	for next := errors.Unwrap(err); next != nil; next = errors.Unwrap(err) {
+		err = next
 	}
 	return err
 }

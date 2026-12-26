@@ -80,7 +80,7 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "state mv", "dir", s.workingDir, "source", source, "dest", dest)
+	logging.Logger().Debug("terraform.exec", "cmd", "state mv", "dir", s.workingDir, "source", source)
 	start := time.Now()
 
 	tf, err := s.newTerraform()
@@ -96,7 +96,7 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 		return tf.StateMv(ctx, source, dest, mvOpts...)
 	})
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "state mv", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "state mv", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("moving %q to %q: %w", source, dest, err)
 	}
 
@@ -111,7 +111,7 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "import", "dir", s.workingDir, "address", address, "id", id)
+	logging.Logger().Debug("terraform.exec", "cmd", "import", "dir", s.workingDir)
 	start := time.Now()
 
 	tf, err := s.newTerraform()
@@ -127,7 +127,7 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 		return tf.Import(ctx, address, id, importOpts...)
 	})
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "import", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "import", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("importing %q with id %q: %w", address, id, err)
 	}
 

@@ -559,7 +559,9 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if a.activePlugin != nil {
 		activeView = a.activePlugin.ID()
 	}
-	logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
+	if !a.takesText() && !frames.IsTextInput(msg) {
+		logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
+	}
 
 	// Overlay captures all input when active
 	if a.activeOverlay != nil {
@@ -619,7 +621,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			case "ctrl+c":
 				return a, tea.Quit
 			case "ctrl+s":
-				logging.Logger().Info("screen.capture", "content", a.View())
+				logging.Logger().Info("screen.capture", "view", activeView)
 				return a, nil
 			default:
 				updated, cmd := a.activePlugin.Update(msg)
@@ -642,7 +644,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 	case "ctrl+s":
-		logging.Logger().Info("screen.capture", "content", a.View())
+		logging.Logger().Info("screen.capture", "view", activeView)
 		return a, nil
 	case ":":
 		if a.standalone != nil {
@@ -706,6 +708,26 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	// Home screen key handling
 	return a.updateHome(msg)
+}
+
+// takesText reports whether the next key goes to something the user types into.
+// That text can hold a secret, so it stays out of the debug log.
+func (a App) takesText() bool {
+	if a.activeOverlay != nil || a.input.isOpen() || a.commandMode {
+		return true
+	}
+	if capturer, ok := a.activePlugin.(sdk.KeyCapturer); ok && capturer.CapturesKeys() {
+		return true
+	}
+	if p, ok := a.activePlugin.(interface{ Filtering() bool }); ok && p.Filtering() {
+		return true
+	}
+	stackable, ok := a.activePlugin.(sdk.Stackable)
+	if !ok {
+		return false
+	}
+	top := stackable.Stack().Peek()
+	return top != nil && top.ID() == filterFrameID
 }
 
 func (a App) updateHome(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -1033,6 +1055,9 @@ func (a App) activate(p sdk.Plugin) tea.Cmd {
 	}
 	return nil
 }
+
+// filterFrameID is the ID of frames.FilterFrame and of the plugin frames that wrap it.
+var filterFrameID = (&frames.FilterFrame{}).ID()
 
 type builtinCommand struct {
 	name string

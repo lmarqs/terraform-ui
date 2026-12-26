@@ -365,7 +365,7 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 		return tf.Init(ctx, initOpts...)
 	})
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "init", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "init", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("running terraform init: %w", err)
 	}
 
@@ -412,7 +412,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "force-unlock", "dir", s.workingDir, "lockID", lockID)
+	logging.Logger().Debug("terraform.exec", "cmd", "force-unlock", "dir", s.workingDir)
 	start := time.Now()
 
 	tf, err := s.newTerraform()
@@ -424,7 +424,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 		return tf.ForceUnlock(ctx, lockID)
 	})
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("force-unlocking state (ID %s): %w", lockID, err)
 	}
 
