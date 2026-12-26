@@ -17,7 +17,7 @@ Plugins reach the app only through `pkg/sdk/`. Besides it they import BubbleTea,
 ## Consequences
 
 - Anything a plugin needs from the app must first be exposed in `pkg/sdk`.
-- Go gates `internal/` at the module boundary, so once plugins become separate Go modules they physically cannot access internals. Today plugins share the module, so the compiler does not stop the import; `depguard` in `.golangci.yaml` does. `mise run check:lint` fails when a non-test file in `plugins/` imports `internal/`, `cmd/`, another plugin, cobra or `os/exec`, or when one in `pkg/` imports `internal/`, `cmd/`, `plugins/` or cobra. The plugin-edit hook (`.claude/settings.json`) and the `arch-checker` agent remain for what it cannot see.
+- Go gates `internal/` at the module boundary, so once plugins become separate Go modules they physically cannot access internals. Today plugins share the module, so the compiler does not stop the import; `depguard` in `.golangci.yaml` does. `mise run check:lint` fails on the imports that [ADR-0021](0021-plugins-as-use-cases.md#import-rule-enforced-by-lint) lists.
 
 ## Considered Options
 

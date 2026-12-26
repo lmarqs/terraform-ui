@@ -76,7 +76,7 @@ Every per-plugin cobra command calls `Session.RunPlugin(ctx, pluginID, activate)
 | `cmd/tfui` | imports everything | composition root |
 | cobra and `internal/*` | NOT imported by plugins | adapters belong in cmd or internal |
 
-`depguard` in `.golangci.yaml` fails `mise run check:lint` when a non-test file in `plugins/*` imports `internal/*`, `cmd/*`, another plugin, cobra or `os/exec`, or when one in `pkg/*` imports `internal/*`, `cmd/*`, `plugins/*` or cobra. It denies only those imports: test files and other third-party modules pass. The plugin-edit hook (`.claude/settings.json`) and the `arch-checker` agent remain for what it cannot see.
+`depguard` in `.golangci.yaml` fails `mise run check:lint` when a non-test file in `plugins/*` imports `internal/*`, `cmd/*`, another plugin, cobra or `os/exec`, or when one in `pkg/*` imports `internal/*`, `cmd/*`, `plugins/*` or cobra. It denies only those imports: test files and other third-party modules pass, such as `github.com/charmbracelet/x/ansi`, which the risk, blastradius and phantom plugins import. In `plugins/`, the plugin-edit hook (`.claude/settings.json`) and the `arch-checker` agent also check what imports do not show, such as the constructor's signature, typed events and ports.
 
 Cobra wiring for a plugin goes in `cmd/tfui/<plugin>_command.go`; the plugin receives parsed input and never parses it.
 
