@@ -65,7 +65,7 @@ func (e *Plugin) batchDelete(addresses []string) tea.Cmd {
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(
-				fmt.Sprintf("Remove %d resources from state?", len(addresses)),
+				fmt.Sprintf("Remove %d resources from state?\n%s", len(addresses), sdk.AddressList(addresses)),
 				func() tea.Cmd {
 					return e.mutate(fmt.Sprintf("Removing %d resources from state", len(addresses)), func(ctx context.Context, read uint64) tea.Msg {
 						for _, addr := range addresses {

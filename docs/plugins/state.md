@@ -87,6 +87,8 @@ Home ──s──→ State (list)
                └── q → Home
 ```
 
+A batch confirmation lists the addresses, at most 10, then `… and N more`.
+
 ## Command Line (CLI)
 
 ### State Mutations

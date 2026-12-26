@@ -266,6 +266,17 @@ func TestPlugin_Confirm(t *testing.T) {
 			}
 		})
 
+		t.Run("more than ten addresses are counted past the tenth", func(t *testing.T) {
+			addrs := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
+			p, _ := v.newTestPlugin(&sdktest.MockService{})
+			req := p.Activate(Input{Addrs: addrs})().(sdk.RequestInputMsg)
+			want := strings.Replace(v.manyPrompt, "3 resources", "12 resources", 1)
+			want = strings.Replace(want, "  c (y/n)", "  c\n  d\n  e\n  f\n  g\n  h\n  i\n  j\n  … and 2 more (y/n)", 1)
+			if req.Request.Prompt != want {
+				t.Errorf("prompt = %q, want %q", req.Request.Prompt, want)
+			}
+		})
+
 		t.Run("declining returns nil", func(t *testing.T) {
 			p, _ := v.newTestPlugin(&sdktest.MockService{})
 			req := p.Activate(Input{Addrs: []string{"a"}})().(sdk.RequestInputMsg)

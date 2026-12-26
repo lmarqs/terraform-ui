@@ -3,7 +3,6 @@ package taint
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -95,7 +94,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 func (p *Plugin) confirm() tea.Cmd {
 	prompt := fmt.Sprintf("%s %s?%s", p.verb.name, p.addresses[0], p.verb.promptSuffix)
 	if len(p.addresses) > 1 {
-		prompt = fmt.Sprintf("%s %d resources?%s\n  %s", p.verb.name, len(p.addresses), p.verb.promptSuffix, strings.Join(p.addresses, "\n  "))
+		prompt = fmt.Sprintf("%s %d resources?%s\n%s", p.verb.name, len(p.addresses), p.verb.promptSuffix, sdk.AddressList(p.addresses))
 	}
 	asked := p.question
 	onYes := func() tea.Cmd {

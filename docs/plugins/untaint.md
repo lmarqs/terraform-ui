@@ -42,7 +42,7 @@ Untaint has no key on Home. Press `T` in State or Plan to untaint the resource u
 Idle → Confirming → Loading → Done/Error
 ```
 
-1. tfui asks "Untaint \<address\>?", or lists every address for a batch.
+1. tfui asks "Untaint \<address\>?". A batch confirmation lists the addresses, at most 10, then `… and N more`.
 2. On `y`, it runs `terraform untaint` for each address in turn.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 

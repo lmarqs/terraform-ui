@@ -196,6 +196,15 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 		}
 	})
 
+	t.Run("ShouldListTheAddressesInThePrompt", func(t *testing.T) {
+		p, _ := newTrackingPlugin(&sdktest.MockService{}, nil)
+		reqMsg := p.batchDelete(addresses)().(sdk.RequestInputMsg)
+		want := "Remove 3 resources from state?\n  aws_instance.a\n  aws_instance.b\n  aws_instance.c (y/n)"
+		if reqMsg.Request.Prompt != want {
+			t.Errorf("prompt = %q, want %q", reqMsg.Request.Prompt, want)
+		}
+	})
+
 	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
