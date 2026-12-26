@@ -3,6 +3,7 @@ package sdk
 import (
 	"io"
 	"log/slog"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -179,4 +180,24 @@ func (b *PluginBase) PinnedLookup() func(address string) bool {
 		return nil
 	}
 	return b.GetCtx().Pins.Lookup()
+}
+
+// FollowPins returns request as one that closes when the pins change. targets are
+// the addresses it acts on, which the pins have to keep selecting: a request
+// travels as a message, so a pin can go before this call takes its copy of them.
+func (b *PluginBase) FollowPins(request InputRequest, targets []string) InputRequest {
+	pins := slices.Clone(b.PinnedAddresses())
+	prompt, reword := request.Prompt, request.Reword
+	request.Reword = func() (string, string) {
+		selected := b.PinnedLookup()
+		unselected := func(target string) bool { return !selected(target) }
+		if !slices.Equal(b.PinnedAddresses(), pins) || slices.ContainsFunc(targets, unselected) {
+			return prompt, "the pinned resources are different now"
+		}
+		if reword == nil {
+			return prompt, ""
+		}
+		return reword()
+	}
+	return request
 }

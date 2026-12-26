@@ -39,7 +39,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	p, _ := newTrackingPlugin(svc, nil)
 
 	t.Run("ShouldReturnRequestInputMsg", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg, ok := msg.(sdk.RequestInputMsg)
 		if !ok {
@@ -57,7 +57,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldReturnNilWhenDestIsEmpty", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("")
@@ -67,7 +67,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldReturnNilWhenDestSameAsSource", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("aws_instance.web")
@@ -77,7 +77,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldProduceConfirmAfterTextInput", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -97,7 +97,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	t.Run("ShouldExecuteMoveOnConfirmation", func(t *testing.T) {
 		svc2 := &sdktest.MockService{}
 		p2, _ := newTrackingPlugin(svc2, nil)
-		cmd := p2.requestMove("aws_instance.web")
+		cmd := p2.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -126,7 +126,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	t.Run("ShouldReturnErrorOnMoveFailure", func(t *testing.T) {
 		svc2 := &sdktest.MockService{StateMoveFn: func(_ context.Context, _, _ string) error { return errors.New("move failed") }}
 		p2, _ := newTrackingPlugin(svc2, nil)
-		cmd := p2.requestMove("aws_instance.web")
+		cmd := p2.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -144,7 +144,7 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 
 	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web")
+		cmd := p.requestMove("aws_instance.web", false)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
@@ -908,5 +908,18 @@ func TestRemovesOneAtMost(t *testing.T) {
 		if got := removesOneAtMost(address); got != want {
 			t.Errorf("removesOneAtMost(%q) = %v, want %v", address, got, want)
 		}
+	}
+}
+
+func TestRequestMove_GivenPinnedTargets_WhenThePinsChange_ShouldCloseTheConfirmation(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, nil)
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+	prompt := p.requestMove("aws_instance.web", true)().(sdk.RequestInputMsg)
+	confirm := prompt.Request.Callback("aws_instance.new")().(sdk.RequestInputMsg).Request
+
+	h.Ctx = h.Ctx.WithPins(nil)
+
+	if _, closed := confirm.Reword(); closed != "the pinned resources are different now" {
+		t.Errorf("closed = %q, want the changed pins", closed)
 	}
 }

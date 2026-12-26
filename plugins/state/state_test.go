@@ -2807,6 +2807,30 @@ func TestDelete_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing
 	}
 }
 
+func TestMove_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T) {
+	for name, supersede := range map[string]func(*Plugin){
+		"done": func(*Plugin) {},
+		"done, superseded": func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
+			end := answer(answer(p.requestMove("a", false), "b"), "y")
+			supersede(p)
+
+			_, cmd := p.Update(firstResult(end))
+
+			if !emits[sdk.PlanInvalidatedEvent](cmd) {
+				t.Fatal("no PlanInvalidatedEvent: Plan would keep the plan made before the move")
+			}
+			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != sdk.StatusLoading {
+				t.Errorf("status after the move's own invalidation = %v, want its reload kept", p.Status())
+			}
+		})
+	}
+}
+
 func emits[M tea.Msg](cmd tea.Cmd) bool {
 	if cmd == nil {
 		return false

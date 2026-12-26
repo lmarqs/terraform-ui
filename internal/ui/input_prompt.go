@@ -12,7 +12,7 @@ type inputPrompt struct {
 	prompt   string
 	answer   string
 	callback func(string) tea.Cmd
-	rewordFn func() (string, bool)
+	rewordFn func() (string, string)
 }
 
 func (p *inputPrompt) open(req sdk.InputRequest) {
@@ -26,15 +26,14 @@ func (p *inputPrompt) open(req sdk.InputRequest) {
 	}
 }
 
-// reword replaces the prompt with its text for the current screen. It reports false
-// when the question cannot stand there.
-func (p *inputPrompt) reword() bool {
+// reword replaces the prompt with its text as things stand. It returns why the
+// question cannot stand, or "" when it can.
+func (p *inputPrompt) reword() (closed string) {
 	if p.rewordFn == nil {
-		return true
+		return ""
 	}
-	prompt, ok := p.rewordFn()
-	p.prompt = prompt
-	return ok
+	p.prompt, closed = p.rewordFn()
+	return closed
 }
 
 func (p *inputPrompt) isOpen() bool {
