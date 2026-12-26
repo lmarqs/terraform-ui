@@ -137,7 +137,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "m":
 		r := f.plugin.SelectedResource()
 		if r.Address != "" {
-			return f, f.plugin.requestMove(r.Address)
+			return f, f.plugin.requestMove(r.Address, false)
 		}
 	case "t":
 		r := f.plugin.SelectedResource()
@@ -268,7 +268,7 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "e":
 		return f, f.plugin.requestEdit(f.plugin.detailAddr)
 	case "m":
-		return f, f.plugin.requestMove(f.plugin.detailAddr)
+		return f, f.plugin.requestMove(f.plugin.detailAddr, false)
 	case "t":
 		return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{f.plugin.detailAddr}} }
 	case "T":

@@ -2352,7 +2352,7 @@ var mutations = map[string]func(p *Plugin) tea.Cmd{
 		return answer(p.batchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}, nil, nil), "y")
 	},
 	"move": func(p *Plugin) tea.Cmd {
-		return answer(answer(p.requestMove("aws_instance.web"), "aws_instance.new"), "y")
+		return answer(answer(p.requestMove("aws_instance.web", false), "aws_instance.new"), "y")
 	},
 }
 

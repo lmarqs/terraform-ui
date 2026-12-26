@@ -2816,7 +2816,7 @@ func TestMove_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
-			end := answer(answer(p.requestMove("a"), "b"), "y")
+			end := answer(answer(p.requestMove("a", false), "b"), "y")
 			supersede(p)
 
 			_, cmd := p.Update(firstResult(end))
