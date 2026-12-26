@@ -1,0 +1,58 @@
+// Tests for assets/tour.js. Run with: mise run test:docs
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const docs = path.join(__dirname, "..");
+
+function element() {
+  const listeners = {};
+  return {
+    dataset: {},
+    hidden: false,
+    innerHTML: "",
+    clientHeight: 600,
+    classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener(type, listener) { listeners[type] = listener; },
+    dispatch(type, event) { listeners[type](event); },
+  };
+}
+
+function openTour() {
+  const parts = {};
+  const part = (selector) => (parts[selector] ??= element());
+  const root = { ...element(), querySelector: part, querySelectorAll: () => [], closest: () => null };
+  part(".stage .live").hidden = true;
+  const byId = {
+    "how-it-works": root,
+    "tour-data": { textContent: fs.readFileSync(path.join(docs, "_data", "tour.json"), "utf8") },
+  };
+  // An observer that never reports the stage as visible keeps the scenes from playing.
+  const IntersectionObserver = class { observe() {} };
+  const document = { getElementById: (id) => byId[id] ?? null, addEventListener() {} };
+  const window = { IntersectionObserver, addEventListener() {} };
+  const getComputedStyle = () => ({ fontSize: "14", paddingTop: "0", paddingBottom: "0" });
+  const source = fs.readFileSync(path.join(docs, "assets", "tour.js"), "utf8");
+  vm.runInNewContext(source, { window, document, getComputedStyle, IntersectionObserver });
+
+  const stage = part(".stage pre");
+  return {
+    press: (key) => stage.dispatch("keydown", { key, preventDefault() {} }),
+    screen: () => stage.innerHTML,
+  };
+}
+
+test("Enter leaves the apply confirmation open and y applies", () => {
+  const tour = openTour();
+
+  tour.press("a");
+  assert.match(tour.screen(), /y apply {2}n cancel/);
+
+  tour.press("Enter");
+  assert.match(tour.screen(), /y apply {2}n cancel/);
+
+  tour.press("y");
+  assert.match(tour.screen(), /Apply complete\./);
+});
