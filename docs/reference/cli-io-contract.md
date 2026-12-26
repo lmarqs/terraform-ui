@@ -201,14 +201,19 @@ tfui owns SIGINT and SIGTERM in the TUI and in every plugin verb run, headless o
 `workspace` commands leave them to their default action: the signal ends tfui, and the shell reports 130 or 143. In the
 runs tfui owns, the first signal stops terraform gracefully: tfui interrupts each running terraform process once, ends
 the run, and waits for terraform to exit, with no timeout, so terraform can release the state lock and write its state.
+The one exception is a Console evaluation, which tfui kills if it has not stopped 10 seconds after the interrupt; that
+can leave the state lock behind.
 tfui then runs plugin cleanup and exits 130 for SIGINT or 143 for SIGTERM, whatever the plugin would have returned. It
-writes nothing to stdout after a signal. A second signal, or any signal while tfui waits, ends tfui at once: it writes
-`terraform was stopped without finishing` to stderr, runs plugin cleanup, and exits with the code of that signal. A
+writes nothing to stdout after a signal. A second signal, or any signal while tfui waits, ends tfui at once: it kills a
+running Console evaluation, writes a note to stderr, runs plugin cleanup, and exits with the code of that signal. The
+note is `terraform was stopped without finishing`, or, for another command on a system other than Linux, `tfui stopped
+without waiting for terraform, which may still be running`. A
 signal after terraform has finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run,
 with the code of that signal and without the note. tfui keeps both signals until the process exits, so one that arrives
 after the run returned, even one the parent process had set to ignore, still sets the exit code. On a system where
 terraform does not run in its own process group (anything but Linux), terraform already receives the terminal's Ctrl+C,
-and tfui does not forward the signal again ([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)).
+and tfui does not forward the signal again, except to a Console evaluation, to start its 10 seconds
+([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)).
 
 Quitting the TUI while terraform runs interrupts terraform the same way and writes
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui

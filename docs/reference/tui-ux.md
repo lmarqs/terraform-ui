@@ -769,7 +769,7 @@ Activate → Form (home state)
 
 ### Rules
 
-- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this. Elsewhere `Enter` inspects or selects.
+- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm` and the apply prompt all follow this.
 - `Space` always means pin — never overloaded
 - Aliases are never shown in hints (only primary is shown)
 - Free keys should not be claimed without updating this map

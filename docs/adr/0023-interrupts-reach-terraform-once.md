@@ -16,7 +16,7 @@ tfui owns SIGINT and SIGTERM in the TUI and in headless and standalone plugin ve
 `workspace` commands, which run terraform without a plugin, end by the signal itself. The first signal interrupts each
 running terraform process exactly once and ends the program; tfui then waits, with no timeout, until terraform has
 exited, runs plugin cleanup, writes no stdout and exits 130 for SIGINT or 143 for SIGTERM. A second signal, or any
-signal while tfui waits, ends tfui at once with the stderr note `terraform was stopped without finishing`, after plugin
+signal while tfui waits, ends tfui at once with a stderr note that says whether terraform was stopped, after plugin
 cleanup. Quitting the TUI while terraform runs interrupts it the same way, prints
 `Waiting for terraform to stop… (Ctrl+C again to force)` while tfui waits, and exits 130 as for SIGINT.
 
@@ -39,11 +39,21 @@ The full analysis, with the measurements, requirements and every option weighed,
   terraform must register too.
 - terraform-exec's 60-second kill after an interrupt is turned off (`SetWaitDelay(0)`). If terraform never stops,
   tfui waits until the user forces the exit or a CI job timeout ends it.
-- tfui forwards the first signal only when terraform runs in its own process group, which terraform-exec arranges on
-  Linux only. Elsewhere terraform shares tfui's process group and already receives the terminal's Ctrl+C; forwarding
+- Console is the exception: `terraform console` with piped stdin ignores the interrupt and stops only when its
+  evaluation ends, which may be never (`file()` on a FIFO). The exec service interrupts it, kills it after 10 seconds
+  and reaps it, so leaving Console or quitting never waits longer for it. Console writes no state, so the kill loses
+  only the release of the state lock, which can stay behind in a remote backend until `force-unlock` removes it.
+  Where terraform shares tfui's process group, the first signal still cancels Console, to start those 10 seconds.
+  Console may then receive a second interrupt, which it ignores like the first; no other command does.
+  A forced exit kills Console at once, on every platform: tfui's exit would drop the kill timer, and outside Linux
+  nothing else would end Console, which holds the state lock.
+- Except to Console, tfui forwards the first signal only when terraform runs in its own process group, which
+  terraform-exec arranges on Linux only. Elsewhere terraform shares tfui's process group and already receives the terminal's Ctrl+C; forwarding
   it as well would be terraform's second interrupt, which exits it immediately. A CI cancel on macOS that signals
   tfui alone therefore leaves terraform uninterrupted until a second signal, and that forced exit leaves terraform
   running, since only Linux has `Pdeathsig`: terraform can still write its `-out` plan file after cleanup removed it.
+  The stderr note then reads `tfui stopped without waiting for terraform, which may still be running`; in every other
+  case it reads `terraform was stopped without finishing`.
 - A forced exit on Linux lets the kernel SIGKILL terraform, as every exit did before this decision. terraform-exec
   offers no way to send a second interrupt, so terraform's own "exiting immediately" path is not reached.
 - 130 and 143 are the POSIX shell's codes for a process ended by SIGINT and SIGTERM. They join the exit codes in the
@@ -78,8 +88,8 @@ Rejected. On macOS one Ctrl+C would reach terraform twice and force its immediat
 
 ### A timeout on the wait
 
-Rejected. Any fixed bound, such as terraform-exec's 60 seconds, SIGKILLs a slow but healthy stop; the second signal
-is the way out.
+Rejected, except for Console (see Consequences). Any fixed bound, such as terraform-exec's 60 seconds, SIGKILLs a slow
+but healthy stop; the second signal is the way out.
 
 ### Pass terraform's exit code through after a signal
 

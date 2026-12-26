@@ -45,10 +45,10 @@ tfui -target aws_instance.web  # Full TUI with aws_instance.web already pinned
 | `-target` | | Start with this resource address pinned (repeatable, taken verbatim) |
 
 `-dry-run` runs the same interactive TUI against the recording service that `-macro` uses, so no terraform command
-runs and no state changes. The Console plugin runs `terraform console` itself, so a dry run leaves it out of the
-menu. Editing a resource's source (`e`) still opens your configured editor. The TUI renders on stderr, so stderr
-must be a terminal (tfui exits 1 otherwise), and on exit stdout gets the recorded commands, one per line, or a JSON
-array with `-json`. A signal ends the run with no stdout, as it does for every command.
+runs and no state changes. A dry run leaves Console out of the menu. Editing a resource's source (`e`) still opens
+your configured editor. The TUI renders on stderr, so stderr must be a terminal (tfui exits 1 otherwise), and on exit
+stdout gets the recorded commands, one per line, or a JSON array with `-json`. A signal ends the run with no stdout, as
+it does for every command.
 
 Reads come only from `-plan` and `-state`: without them the plan, the state, the outputs and the diagnostics are
 empty, which does not mean there is nothing to change.
@@ -85,8 +85,8 @@ listed instance of it: they all show as pinned, and `Space` on any one of them d
 
 The pins go to the member picked at startup: `-chdir`, the one you pick in the Chdir screen, or a lone member.
 Leaving that screen any other way ends them. When startup picks no member (`-plan` or `-state` without `-chdir`), they
-stay on the startup directory. Later they end like every pin: on a chdir or workspace switch, on leaving Plan or
-State for Home, or when an apply finishes.
+stay on the startup directory. Later they end like every pin: on a chdir or workspace switch, on leaving a
+screen such as Plan, State or Console for Home, or when an apply finishes.
 
 The command on the line decides the meaning of `-target`: with no command it pins (`tfui -target X`); with `plan` or
 `apply` it is that command's terraform target (`tfui plan -target X`), wherever it sits on the line. Any other
@@ -365,6 +365,9 @@ Constraint: only one flag can use `-` (stdin) per invocation.
 Macros are command generators, never executors. They record what terraform would run and output commands to stdout.
 
 Every recorded command carries `-chdir=<dir>`, as [`tfui` with `-dry-run`](#tfui-no-command) describes.
+
+Console records `terraform console </dev/null`, without the expression, which can hold a secret. Piped to `sh`, that
+command evaluates nothing, and the `</dev/null` keeps it from reading the commands after it as expressions.
 
 `-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly with the macro service (recording commands without execution).
 

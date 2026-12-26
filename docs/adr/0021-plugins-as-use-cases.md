@@ -66,15 +66,17 @@ The flags compose independently. No enum, no axes pair, no precedence. Each is r
 
 Every per-plugin cobra command calls `Session.RunPlugin(ctx, pluginID, activate)`, or `Session.RunPluginFrom` when the run enters through another plugin (`tfui apply` without `-auto-approve` enters through plan). The plugin's model always runs the same way regardless of which adapter drives it — the difference is only which sinks receive output and which source provides input.
 
-### Import rule (checked by hook and review)
+### Import rule (enforced by lint)
 
 | Package | Import rule | Reason |
 |---------|-------------|--------|
 | `pkg/sdk` | use cases import this | the port |
-| `plugins/*` | import `pkg/sdk`, BubbleTea and stdlib | use cases must not depend on adapters |
+| `plugins/*` | import `pkg/sdk`, BubbleTea and stdlib without `os/exec` | use cases must not depend on adapters |
 | `internal/*` | adapter-side; cmd/tfui imports as needed | adapters live outside the hexagon |
 | `cmd/tfui` | imports everything | composition root |
 | cobra and `internal/*` | NOT imported by plugins | adapters belong in cmd or internal |
+
+`depguard` in `.golangci.yaml` fails `mise run check:lint` when a non-test file in `plugins/*` imports `internal/*`, `cmd/*`, another plugin, cobra or `os/exec`, or when one in `pkg/*` imports `internal/*`, `cmd/*`, `plugins/*` or cobra. It denies only those imports: test files and other third-party modules pass, such as `github.com/charmbracelet/x/ansi`, which the risk, blastradius and phantom plugins import. In `plugins/`, the plugin-edit hook (`.claude/settings.json`) and the `arch-checker` agent also check what imports do not show, such as the constructor's signature, typed events and ports.
 
 Cobra wiring for a plugin goes in `cmd/tfui/<plugin>_command.go`; the plugin receives parsed input and never parses it.
 

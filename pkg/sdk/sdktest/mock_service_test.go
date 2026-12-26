@@ -97,6 +97,10 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("ForceUnlock() = %v, want nil", err)
 	}
 
+	if out, err := m.Console(ctx, "1+1"); out != "" || err != nil {
+		t.Errorf("Console() = (%q, %v), want empty and nil", out, err)
+	}
+
 	info, err := m.Version(ctx)
 	if info != nil || err != nil {
 		t.Errorf("Version() = (%v, %v), want (nil, nil)", info, err)
@@ -168,6 +172,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		InitFn:            func(_ context.Context, _ sdk.InitOptions) error { return e },
 		ForceUnlockFn:     func(_ context.Context, _ string) error { return e },
 		VersionFn:         func(_ context.Context) (*sdk.VersionInfo, error) { return nil, e },
+		ConsoleFn:         func(_ context.Context, expr string) (string, error) { return expr + "!", e },
 	}
 	ctx := context.Background()
 
@@ -225,6 +230,9 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if _, err := m.Version(ctx); err != e {
 		t.Errorf("Version() err = %v, want %v", err, e)
 	}
+	if out, err := m.Console(ctx, "a"); out != "a!" || err != e {
+		t.Errorf("Console() = (%q, %v), want (%q, %v)", out, err, "a!", e)
+	}
 }
 
 func TestMockService_ShouldTrackCalls(t *testing.T) {
@@ -267,6 +275,11 @@ func TestMockService_ShouldTrackCalls(t *testing.T) {
 	m.ForceUnlock(ctx, "lock-1")
 	if len(m.ForceUnlockCalls) != 1 || m.ForceUnlockCalls[0] != "lock-1" {
 		t.Errorf("ForceUnlockCalls = %v, want [lock-1]", m.ForceUnlockCalls)
+	}
+
+	m.Console(ctx, "1+1")
+	if len(m.ConsoleCalls) != 1 || m.ConsoleCalls[0] != "1+1" {
+		t.Errorf("ConsoleCalls = %v, want [1+1]", m.ConsoleCalls)
 	}
 }
 

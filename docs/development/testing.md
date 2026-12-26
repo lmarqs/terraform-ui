@@ -84,6 +84,9 @@ mise run test:integration
 
 # demo/stitch.py, the GIF stitcher (requires the Python packages from `mise run setup`)
 mise run test:demo
+
+# The docs site's scripts, docs/assets/tour.js (requires Node)
+mise run test:docs
 ```
 
 The done check, everything that must pass before a change is done, is in

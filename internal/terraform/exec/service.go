@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -17,6 +19,10 @@ import (
 )
 
 const planFileName = "tfplan.out"
+
+// ConsoleGrace is how long a cancelled console may take to stop before it is
+// killed (ADR-0023). Tests shorten it.
+var ConsoleGrace = 10 * time.Second
 
 // ExecService implements the Service interface using hashicorp/terraform-exec
 // to shell out to the terraform (or tofu) binary.
@@ -409,6 +415,51 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 
 	logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "duration", time.Since(start).String())
 	return nil
+}
+
+// Console evaluates one expression with terraform console. Cancelling ctx
+// interrupts terraform, and kills it after the grace period.
+func (s *ExecService) Console(ctx context.Context, expression string) (string, error) {
+	ctx, startKillable, done := s.runs.TrackKillable(ctx)
+	defer done()
+	if err := s.dirLock.AcquireContext(ctx, s.workingDir); err != nil {
+		return "", fmt.Errorf("terraform console: %w", err)
+	}
+	defer s.dirLock.Release(s.workingDir)
+	// Neither the expression nor terraform's stderr, which quotes it, is logged:
+	// an expression can hold a secret.
+	logging.Logger().Debug("terraform.exec", "cmd", "console", "dir", s.workingDir)
+	start := time.Now()
+
+	// tfexec has no console command.
+	cmd := exec.CommandContext(ctx, s.binaryPath, "console", "-no-color")
+	cmd.Dir = s.workingDir
+	cmd.Stdin = strings.NewReader(expression + "\n")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	// Console takes the state lock, which a kill can leave behind, so it is
+	// interrupted first. Piped console ignores the interrupt and stops only when
+	// the evaluation ends, which may be never; it writes no state, so unlike
+	// newTerraform's commands it is killed after WaitDelay.
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = ConsoleGrace
+	setOwnProcessGroup(cmd)
+
+	err := startKillable(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
+	if err != nil {
+		logging.Logger().Debug("terraform.result", "cmd", "console", "error", err.Error(), "duration", time.Since(start).String())
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return "", fmt.Errorf("terraform console:\n%s", detail)
+		}
+		return "", fmt.Errorf("terraform console: %w", err)
+	}
+
+	logging.Logger().Debug("terraform.result", "cmd", "console", "duration", time.Since(start).String())
+	return stdout.String(), nil
 }
 
 // runRawJSON invokes the terraform binary directly to capture raw `-json` byte

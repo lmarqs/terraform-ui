@@ -116,6 +116,10 @@ type Service interface {
 	// ForceUnlock removes a state lock by ID.
 	ForceUnlock(ctx context.Context, lockID string) error
 
+	// Console evaluates one expression with terraform console and returns what
+	// terraform printed.
+	Console(ctx context.Context, expression string) (string, error)
+
 	// Version returns the terraform binary version and provider selections.
 	Version(ctx context.Context) (*VersionInfo, error)
 

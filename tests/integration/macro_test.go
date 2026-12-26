@@ -224,6 +224,31 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "plan -out=",
 		},
 		{
+			name:     "console records its command without running terraform",
+			tapeFile: tape("console_records.tape"),
+			args:     []string{"-plan", planFixture},
+			setup: func(t *testing.T) []string {
+				t.Helper()
+				bin := t.TempDir()
+				marker := filepath.Join(bin, "ran")
+				script := "#!/bin/sh\necho \"$0 $*\" >> '" + marker + "'\n"
+				for _, name := range []string{"terraform", "tofu"} {
+					if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0755); err != nil {
+						t.Fatalf("write fake %s: %v", name, err)
+					}
+				}
+				t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+				t.Cleanup(func() {
+					if ran, err := os.ReadFile(marker); err == nil {
+						t.Errorf("macro mode ran terraform: %s", ran)
+					}
+				})
+				return nil
+			},
+			wantExit: 0,
+			wantCmd:  "console </dev/null",
+		},
+		{
 			name:     "state list is a data fetch not recorded",
 			tapeFile: tape("state_browse.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
@@ -263,6 +288,13 @@ func TestMacro(t *testing.T) {
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 			wantCmd:  "import aws_instance.web i-123",
+		},
+		{
+			name:     "demo import tape completes the import",
+			tapeFile: filepath.Join(projectRoot, "demo", "tapes", "import.tape"),
+			args:     []string{"-plan", filepath.Join(projectRoot, "demo", "fixtures", "plan-large.json"), "-state", filepath.Join(projectRoot, "demo", "fixtures", "state-large.json")},
+			wantExit: 0,
+			wantCmd:  "import module.compute.aws_iam_role.app i-123456",
 		},
 		{
 			name:     "state move outputs state mv command",
