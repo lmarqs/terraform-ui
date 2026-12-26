@@ -443,7 +443,12 @@ func (e *Plugin) allocPlanFile() string {
 func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg.(type) {
 	case frames.StreamLineMsg, frames.StreamDoneMsg:
-		cmd := e.stack.Update(msg)
+		// The result can overtake the log and put the list on top, so the stack is no
+		// way to the log frame.
+		if e.lastStream == nil {
+			return e, nil
+		}
+		_, cmd := e.lastStream.Update(msg)
 		return e, cmd
 	}
 

@@ -541,19 +541,6 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Stream messages route only to the active plugin (they originate from
-	// the active plugin's own channel — broadcasting leaks them to plugins
-	// with nil channels, causing a deadlock in headless mode).
-	switch msg.(type) {
-	case frames.StreamLineMsg, frames.StreamDoneMsg:
-		if a.activePlugin != nil {
-			updated, cmd := a.activePlugin.Update(msg)
-			a.activePlugin = updated
-			return a, cmd
-		}
-		return a, nil
-	}
-
 	// Broadcast result messages to all plugins — each handles only its own types
 	var cmds []tea.Cmd
 	for _, p := range a.registry.All() {
