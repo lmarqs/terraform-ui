@@ -853,7 +853,6 @@ func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Wor
 	next = a.withResolvedConfig(next)
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", chdir,
-		"workspace", workspace,
 		"var_files", len(next.VarFiles),
 		"parallelism", next.Parallelism,
 	)
@@ -969,7 +968,8 @@ func (a *App) planCurrent(id sdk.AssessmentID) bool {
 // the reason so plugins react to intent, not to an inferred diff (#37).
 //
 // Every replacement is logged so every transition is observable in the debug
-// log: prev/next chdir, workspace, and target counts.
+// log: prev/next chdir and target counts, and whether the workspace changed. The
+// user may have typed the workspace's name, so it stays out of the log.
 func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) tea.Cmd {
 	prev := a.holder.current
 	a.holder.current = next
@@ -983,8 +983,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	logging.Logger().Debug("context.replaced",
 		"prev_chdir", contextChdir(prev),
 		"next_chdir", contextChdir(next),
-		"prev_workspace", contextWorkspace(prev),
-		"next_workspace", contextWorkspace(next),
+		"workspace_changed", contextWorkspace(prev) != contextWorkspace(next),
 		"prev_targets", contextTargetCount(prev),
 		"next_targets", contextTargetCount(next),
 		"reason", reason,
