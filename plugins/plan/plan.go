@@ -90,7 +90,7 @@ type Plugin struct {
 	lastStream   *frames.StreamFrame // retained for L key re-display after success
 	streamCh     <-chan string       // stored so callers can batch WaitForLine separately
 	planFile     sdk.PlanFile        // plan artifact produced by the most recent run
-	targeted     bool                // the latest run had targets, which the pins no longer show once pruned
+	targeted     bool                // the latest plan was made for targets, which the pins no longer show once pruned
 	reviewed     sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request
 	// pendingApply records that the user pressed `a` against a stale plan;
 	// the apply intent is held until the in-flight replan succeeds. Cleared on
@@ -480,6 +480,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.assessment = nil
 			e.rows = nil
 			if msg.Summary != nil {
+				e.targeted = e.targeted && !e.summary.Preseeded
 				e.filtered = e.summary.Changes
 				e.fuzzy.SetItems(e.summary.Changes)
 				e.rebuildTree()

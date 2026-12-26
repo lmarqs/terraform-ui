@@ -58,7 +58,7 @@ func (c *ServiceCache) SeedPlan(filePath string, data []byte) error {
 		if err != nil {
 			return fmt.Errorf("reading plan file: %w", err)
 		}
-		plan, err := LoadPlan(raw)
+		plan, err := loadPreseededPlan(raw)
 		if err != nil {
 			return err
 		}
@@ -68,7 +68,7 @@ func (c *ServiceCache) SeedPlan(filePath string, data []byte) error {
 	}
 
 	if data != nil {
-		plan, err := LoadPlan(data)
+		plan, err := loadPreseededPlan(data)
 		if err != nil {
 			return err
 		}
@@ -169,7 +169,16 @@ func readPlanFile(path string) (*sdk.PlanSummary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading plan file: %w", err)
 	}
-	return LoadPlan(raw)
+	return loadPreseededPlan(raw)
+}
+
+func loadPreseededPlan(data []byte) (*sdk.PlanSummary, error) {
+	plan, err := LoadPlan(data)
+	if err != nil {
+		return nil, err
+	}
+	plan.Preseeded = true
+	return plan, nil
 }
 
 // PlanSnapshot reports whether the plan was seeded from stdin and so cannot be read again.

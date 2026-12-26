@@ -15,6 +15,10 @@ type PlanSummary struct {
 	ToDelete       int
 	ToReplace      int
 	ToRead         int
+	// Preseeded marks a plan loaded with -plan instead of made by terraform for
+	// the request, so the request's options, such as its targets, say nothing
+	// about what it covers.
+	Preseeded bool
 }
 
 // SummaryLine renders the action counts as a single styled line, e.g.

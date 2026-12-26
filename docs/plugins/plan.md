@@ -61,7 +61,9 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 
 ### Targeted plans
 
-A plan that ran with targets (pins, `-target` or the configured `targets`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; only a plan of the whole configuration says the infrastructure is up to date.
+A plan that ran with targets (pins, `-target` or the configured `targets`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
+
+A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]` or the targeted message, even when it was itself made with `-target`: tfui does not read the scope of a loaded plan.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 

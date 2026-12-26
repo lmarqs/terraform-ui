@@ -72,6 +72,9 @@ remove pins as usual. A pin is not a target until you plan: opening Plan runs `t
 for each pin, and apply runs the plan file that plan produced. With `-dry-run`, the recorded `terraform plan`
 carries the pins as `-target` flags.
 
+With `-plan`, the loaded plan answers Plan instead of terraform, so the pins mark their rows but do not narrow it:
+Plan shows every change in the file, without the `[targeted]` label.
+
 Repeat the flag per address; each value is taken verbatim, as on `tfui plan`. Each value is a resource address, as
 you would pin in the TUI: a resource instance (`aws_instance.web[0]`) or a resource (`aws_instance.web`, all its
 instances). A module path (`module.networking`) is not a pin, so tfui exits 1 and points you at `tfui plan -target`,
