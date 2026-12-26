@@ -183,7 +183,7 @@ Colors are the §11 palette.
 
 The user must always know what the app is doing. Every state the app enters must be visible, explicit, and traceable to a user action. No invisible work, no silent failures, no background magic.
 
-**The rule: if the app is doing something, the user sees it. If the user didn't ask for it, the app doesn't do it.**
+**The rule: if the app is doing something, the user sees it. If the user didn't ask for it, the app doesn't do it.** Opening a view asks for its data for as long as the user stays in it: when an event drops that data, the view loads it again and shows that it does ([State Lifecycle](#state-lifecycle)).
 
 ### Loading States
 
@@ -260,7 +260,7 @@ Some events drop a view's data while no key asks for it again. These views then 
 - **Outputs with its filter open** reloads after any context change, a pin change included.
 - **A view that an analysis view covered**, such as State, Outputs, Validate or Plan, loads when `Esc` uncovers it if a context switch or another event left it `Idle` meanwhile. For Plan that runs `terraform plan`.
 
-With the filter closed, the events of the first and third items only drop the data, and the next entry loads it. A pin change never drops State's list.
+With the filter closed and no mutation running, the events of the first and third items only drop the data, and the next entry loads it. A pin change never drops State's list.
 
 ### Error States
 
@@ -321,7 +321,7 @@ A picker is an inline selection frame pushed onto a plugin's own stack. It repla
 
 ### Core Principle: No Magic Behavior
 
-Every action the app takes must be a direct, visible result of something the user did. The app never fetches data speculatively, never pre-loads behind the user's back, never does work the user didn't ask for.
+Every action the app takes must be a direct, visible result of something the user did. The app never fetches data speculatively, never pre-loads behind the user's back, never does work the user didn't ask for. Reloading the view the user is in is not one of these ([State Lifecycle](#state-lifecycle)).
 
 **Magic behavior** = the app doing something without the user triggering it. Examples:
 - Fetching workspace list on `Activate()` before the user selects the workspace field
