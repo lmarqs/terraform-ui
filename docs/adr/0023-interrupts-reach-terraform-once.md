@@ -52,6 +52,9 @@ The full analysis, with the measurements, requirements and every option weighed,
   Console may then receive a second interrupt, which it ignores like the first; no other command does.
   A forced exit kills Console at once, on every platform: tfui's exit would drop the kill timer, and outside Linux
   nothing else would end Console, which holds the state lock.
+- The commands that fetch terraform's raw JSON (`show`, `validate`, `output` and `version` with `-json`) do not go
+  through terraform-exec. Cancelling one kills terraform at once. They only read and take no state lock, so there is
+  nothing to stop gracefully.
 - Except to Console, tfui forwards a first SIGINT or SIGTERM only when terraform runs in its own process group, which
   terraform-exec arranges on Linux only. Elsewhere terraform shares tfui's process group and already receives the terminal's Ctrl+C; forwarding
   it as well would be terraform's second interrupt, which exits it immediately. A CI cancel on macOS that signals

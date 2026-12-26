@@ -198,29 +198,31 @@ tfui owns SIGINT, SIGTERM and SIGHUP in the TUI and in every plugin verb run, he
 `workspace` commands leave them to their default action: the signal ends tfui, and the shell reports 130, 143 or 129.
 In the runs tfui owns, the first signal stops terraform gracefully: tfui interrupts each running terraform process
 once, ends the run, and waits for terraform to exit, with no timeout, so terraform can release the state lock and
-write its state. The one exception is a Console evaluation, which tfui kills if it has not stopped 10 seconds after
-the interrupt; that can leave the state lock behind. tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for
-SIGTERM or 129 for SIGHUP, whatever the plugin would have returned. It writes nothing to stdout after a signal. A
-second signal, or any signal while tfui waits, ends tfui at once: it kills a running Console evaluation, writes a note
-to stderr, runs plugin cleanup, and exits with the code of that signal. A SIGHUP never forces the exit, because
-closing one terminal sends several, and after another signal, or a quit that cut terraform off, it leaves the exit
-code as it is. The note is `terraform was stopped without finishing`, or, for another command on a system other than
-Linux, `tfui stopped without waiting for terraform, which may still be running`. A signal after terraform has
-finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run, with the code of that
-signal and without the note. tfui keeps the signals until the process exits, so one that arrives after the run
-returned, even a SIGINT the parent process had set to ignore, still sets the exit code. A SIGHUP that the parent
-process had set to ignore, as `nohup` does, stays ignored. On a system where terraform does not run in its own process
-group (anything but Linux), terraform already receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or
-SIGTERM again, except to a Console evaluation, to start its 10 seconds. It does interrupt terraform on a first SIGHUP,
-which may have been sent to tfui alone; when the terminal closed, terraform got the SIGHUP too and has already ended,
-without releasing its state lock ([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)).
+write its state. There are two exceptions. A Console evaluation is killed if it has not stopped 10 seconds after the
+interrupt; that can leave the state lock behind. The commands that tfui runs for terraform's raw JSON (`validate`,
+`output` and `version` with `-json`, and the `show -json` that follows a plan) are killed at once; they only read, and
+take no state lock. tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP,
+whatever the plugin would have returned. It writes nothing to stdout after a signal. A second signal, or any signal
+while tfui waits, ends tfui at once: it kills a running Console evaluation, writes a note to stderr, runs plugin
+cleanup, and exits with the code of that signal. A SIGHUP never forces the exit, because closing one terminal sends
+several, and after another signal, or a quit that cut terraform off, it leaves the exit code as it is. The note is
+`terraform was stopped without finishing`, or, for another command on a system other than Linux, `tfui stopped without
+waiting for terraform, which may still be running`. A signal after terraform has finished, while tfui writes output or
+runs plugin cleanup, ends tfui once cleanup has run, with the code of that signal and without the note. tfui keeps the
+signals until the process exits, so one that arrives after the run returned, even a SIGINT the parent process had set
+to ignore, still sets the exit code. A SIGHUP that the parent process had set to ignore, as `nohup` does, stays
+ignored. On a system where terraform does not run in its own process group (anything but Linux), terraform already
+receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or SIGTERM again, except to a Console evaluation,
+to start its 10 seconds. It does interrupt terraform on a first SIGHUP, which may have been sent to tfui alone; when
+the terminal closed, terraform got the SIGHUP too and has already ended, without releasing its state lock
+([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)).
 
 Quitting the TUI while terraform runs interrupts terraform the same way and writes
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui
-treats it as SIGINT: no stdout, the plugin's stderr, exit 130. A quit after terraform has finished keeps the run's own output and exit code. While an
-editor opened from the TUI holds the terminal, tfui ignores SIGINT and SIGTERM, so a Ctrl+C there is the editor's;
-after a SIGHUP, the run ends once the editor has. A macro run starts no terraform process and never waits: the first
-signal stops its tape before the next command, or inside a `sleep` or `wait`.
+treats it as SIGINT: no stdout, the plugin's stderr, exit 130. A quit after terraform has finished keeps the run's own
+output and exit code. While an editor opened from the TUI holds the terminal, tfui ignores SIGINT and SIGTERM, so a
+Ctrl+C there is the editor's; after a SIGHUP, the run ends once the editor has. A macro run starts no terraform
+process and never waits: the first signal stops its tape before the next command, or inside a `sleep` or `wait`.
 
 ## Plan tree view
 

@@ -479,6 +479,8 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 
 // runRawJSON invokes the terraform binary directly to capture raw `-json` byte
 // output. tfexec's typed wrappers parse responses; we want the bytes verbatim.
+// A cancel kills terraform at once instead of interrupting it: these commands
+// only read, and take no state lock.
 // Callers must pass a context from Runs.Track.
 func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, s.binaryPath, args...)

@@ -66,7 +66,8 @@ The generated `recording.tape` is directly replayable: `tfui -macro ./recording/
 
 A recording holds what you type: the frames show it, and `recording.tape` lists every key. Do not share a recording of
 a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and
-the `:` command line. State Browser, Plan and Outputs still log the text of their filter.
+the `:` command line. State Browser, Plan and Outputs still log the text of their filter, and State Browser
+the destination of a `state mv`.
 
 Frames can be stitched into GIFs using `demo/stitch.sh` (converts to asciicast, renders via `agg` or `vhs`).
 
