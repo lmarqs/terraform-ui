@@ -394,6 +394,56 @@ func TestApplyRequestMsg_GivenAFilterHidesADeletion_ShouldShowItThenApplyTheRevi
 	}
 }
 
+// The busy guard refuses the pin clear of a user who leaves for home while the
+// plan runs, so its completion must end the targeted plan.
+func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReplanWithoutPinsOnReopen(t *testing.T) {
+	const kept = "aws_s3_bucket.logs"
+	for _, tc := range []struct {
+		name string
+		pins []string
+	}{
+		{"every pin pruned", []string{prunedPin}},
+		{"one pin left", []string{kept, prunedPin}},
+		{"nothing to prune", []string{kept}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newMockService("default", nil)
+			registry := plugin.NewRegistry()
+			registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p"})
+			registry.Build(svc, nil)
+			app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
+			app.Init()
+			deliver(&app, sdk.PinToggleRequestMsg{Addresses: tc.pins})
+			pressKey := func(key rune) {
+				model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+				app = model.(App)
+			}
+			pressKey('p')
+			plan := app.ActivePlugin().(*tfuiplan.Plugin)
+			pressKey('q')
+			pressKey('q')
+			if app.ActivePlugin() != nil || !plan.Busy() {
+				t.Fatal("setup: want home with the plan still running")
+			}
+
+			deliver(&app, tfuiplan.PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
+				{Resource: sdk.Resource{Address: kept}, Action: sdk.ActionUpdate},
+			}}})
+			if plan.Busy() {
+				t.Fatal("setup: the plan is still running")
+			}
+			pressKey('p')
+
+			if app.ActivePlugin() != sdk.Plugin(plan) || !plan.Busy() {
+				t.Fatal("Plan reopened on the targeted plan, want a replan")
+			}
+			if app.holder.current.Pins.HasAny() {
+				t.Fatalf("the replan targets %v, want no pins", app.holder.current.Pins)
+			}
+		})
+	}
+}
+
 // newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
 // unpinned every pin.
 func newFullyPrunedPlanApp(t *testing.T) App {

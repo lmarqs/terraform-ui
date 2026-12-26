@@ -227,6 +227,7 @@ func TestPlanCompletedEvent_GivenPins_ShouldUnpinOnlyAddressesThePlanNoLongerCha
 			app := setupTestAppWithBusyPlugin(tc.busy)
 			app.Init()
 			app.holder.current = app.holder.current.WithPins(tc.pins)
+			app.activePlugin = app.registry.All()[0]
 
 			model, _ := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: summary})
 			app = model.(App)

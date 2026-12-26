@@ -25,6 +25,8 @@ func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
 	app.Init()
 	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
+	// On home the completion would clear the pin.
+	app.activePlugin, _ = registry.ByID(pluginID)
 	deliver(&app, sdk.PlanCompletedEvent{Context: app.holder.current, Request: app.risk.Next(), Summary: reviewedPlanOf("earlier-plan", prunedPin, "aws_db_instance.database")})
 	model, request := app.Update(sdk.NavigateMsg{PluginID: pluginID})
 	app = model.(App)

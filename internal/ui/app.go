@@ -322,6 +322,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
 		completed := a.bus.Dispatch(msg)
+		if a.activePlugin == nil {
+			// The user left for home while the plan ran, when the busy guard
+			// refused goHome's clear.
+			return a, tea.Batch(prune, completed, a.clearPins())
+		}
 		if waiting == nil {
 			return a, tea.Batch(prune, completed)
 		}
