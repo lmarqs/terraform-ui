@@ -175,6 +175,64 @@ func TestApplyRequestMsg_GivenUserPinAfterPrune_ShouldReplanInsteadOfApplying(t 
 	}
 }
 
+// Leaving for home ends the targeted plan. A prune that removed every pin leaves
+// no pin to clear, yet the plan still covers only what it targeted.
+func TestPinClear_GivenEveryPinPrunedThenHome_ShouldReplanOnReopen(t *testing.T) {
+	app := newFullyPrunedPlanApp(t)
+	plan := app.ActivePlugin().(*tfuiplan.Plugin)
+
+	reopenPlanFromHome(t, &app)
+
+	if !plan.Busy() {
+		t.Fatal("Plan showed the targeted plan as covering the whole Context, want a replan")
+	}
+}
+
+// A plan run after the prune covers the whole Context, so home does not end it.
+func TestPinClear_GivenNewPlanAfterFullPruneThenHome_ShouldKeepThePlan(t *testing.T) {
+	app := newFullyPrunedPlanApp(t)
+	plan := app.ActivePlugin().(*tfuiplan.Plugin)
+	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	app = model.(App)
+	if !plan.Busy() {
+		t.Fatal("setup: ctrl+r did not replan")
+	}
+	model, cmd := app.Update(tfuiplan.PlanResultMsg{Summary: &sdk.PlanSummary{
+		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}},
+	}})
+	app = model.(App)
+	deliver(&app, flatten(cmd)...)
+
+	reopenPlanFromHome(t, &app)
+
+	if plan.Busy() {
+		t.Fatal("Plan replanned a plan that already covers the whole Context")
+	}
+}
+
+// newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
+// unpinned every pin.
+func newFullyPrunedPlanApp(t *testing.T) App {
+	t.Helper()
+	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}}}
+	app, msgs := newReviewedPlanApp(t, []string{prunedPin}, summary)
+	deliver(&app, msgs...)
+	if app.holder.current.Pins.HasAny() {
+		t.Fatalf("setup: pins survived the plan: %v", app.holder.current.Pins)
+	}
+	return app
+}
+
+func reopenPlanFromHome(t *testing.T, app *App) {
+	t.Helper()
+	deliver(app, sdk.DeactivateMsg{})
+	if app.ActivePlugin() != nil {
+		t.Fatalf("setup: active plugin = %q, want home", app.ActivePlugin().ID())
+	}
+	model, _ := app.Update(sdk.NavigateMsg{PluginID: "plan"})
+	*app = model.(App)
+}
+
 // newPrunedPlanApp returns the App on a reviewed plan whose completion unpinned
 // an address it does not change, with that completion.
 func newPrunedPlanApp(t *testing.T) (App, sdk.PlanCompletedEvent) {

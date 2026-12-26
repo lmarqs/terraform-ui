@@ -76,6 +76,9 @@ type App struct {
 	// is stale.
 	planFloor sdk.AssessmentID
 	planShown sdk.AssessmentID
+	// prunedScope is set while the reviewed plan ran with pins the App has since
+	// unpinned, so its scope is still to be cleared.
+	prunedScope bool
 
 	header        components.Header
 	contentBorder components.ContentBorder
@@ -275,11 +278,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if current == nil {
 			return a, nil
 		}
-		if !current.Pins.HasAny() {
-			// Nothing pinned: clearing is a no-op. Skip the Context replacement
-			// so we don't fire a redundant ContextChangedEvent — that would
-			// needlessly reset plugins, and if a handler re-emits clear it could
-			// loop. This guard is what makes the return-to-home / apply-terminal
+		if !current.Pins.HasAny() && !a.prunedScope {
+			// Nothing pinned or pruned: clearing is a no-op. Skip the Context
+			// replacement so we don't fire a redundant ContextChangedEvent —
+			// that would needlessly reset plugins, and if a handler re-emits
+			// clear it could loop. This guard is what makes the return-to-home / apply-terminal
 			// pin clears (#38) safe to fire unconditionally, also while a plugin
 			// is busy: there is nothing to refuse.
 			return a, nil
@@ -327,6 +330,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.planShown = msg.Request
+		// This plan ran with the pins that were left, so only its own prune
+		// narrows its scope beyond them.
+		a.prunedScope = false
 		a.risk.CancelPlans()
 		waiting := a.viewAwaitingPlan()
 		// The unpin is the plan's own Context change: it lands before the
@@ -839,9 +845,9 @@ func (a *App) navigateBack() {
 }
 
 // goHome resets navigation to the app root and requests a pin clear: leaving
-// the plan/re-plan workflow ends the targeting selection (#38). The empty-pins
-// guard in the PinClearRequestMsg handler makes the clear a no-op when nothing
-// is pinned, so callers invoke this unconditionally.
+// the plan/re-plan workflow ends the targeting selection (#38). The guard in the
+// PinClearRequestMsg handler makes the clear a no-op when nothing is pinned or
+// pruned, so callers invoke this unconditionally.
 func (a *App) goHome(prev string) tea.Cmd {
 	a.activePlugin = nil
 	a.navStack = nil
@@ -958,6 +964,7 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
 	unpin := a.replaceContext(current.TogglePins(stale...), sdk.ContextPinsPruned)
+	a.prunedScope = true
 	return a.bus.Dispatch(unpin())
 }
 
@@ -995,6 +1002,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	if reason != sdk.ContextPinsPruned {
 		a.planFloor = a.risk.Next()
 		a.risk.Advance()
+		a.prunedScope = false
 	}
 	logging.Logger().Debug("context.replaced",
 		"prev_chdir", contextChdir(prev),

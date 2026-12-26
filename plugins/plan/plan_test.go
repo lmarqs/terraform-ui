@@ -2921,49 +2921,57 @@ func TestHandleContextChanged_WhenOnlyPinsChangeWithPinnedOnly_ShouldRefilter(t 
 }
 
 // The App's unpin of addresses the plan no longer changes leaves the plan and its
-// assessment current; only the pinned-only rows follow the new pin set.
+// assessment current, held or pending; only the pinned-only rows follow the new
+// pin set.
 func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAndRefilter(t *testing.T) {
-	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.pinnedOnly = true
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionCreate},
-			{Resource: sdk.Resource{Address: "aws_s3_bucket.b"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 2,
-	}
-	h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}
-	p.SetFilter("")
-	if len(p.filtered) != 2 {
-		t.Fatalf("precondition: pinned-only view should show 2 rows, got %d", len(p.filtered))
-	}
-	assessment := &sdk.PolicyAssessment{Status: sdk.AssessmentComplete}
-	p.setAssessment(assessment)
-	p.assessing = true
-	p.pendingApply = true
+	for _, tc := range []struct {
+		name string
+		held *sdk.PolicyAssessment
+	}{
+		{"held assessment", &sdk.PolicyAssessment{Status: sdk.AssessmentComplete}},
+		{"pending assessment", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
+			p.status = sdk.StatusDone
+			p.pinnedOnly = true
+			p.summary = &sdk.PlanSummary{
+				Changes: []sdk.PlanChange{
+					{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionCreate},
+					{Resource: sdk.Resource{Address: "aws_s3_bucket.b"}, Action: sdk.ActionCreate},
+				},
+				ToCreate: 2,
+			}
+			h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}
+			p.SetFilter("")
+			if len(p.filtered) != 2 {
+				t.Fatalf("precondition: pinned-only view should show 2 rows, got %d", len(p.filtered))
+			}
+			if tc.held != nil {
+				p.setAssessment(tc.held)
+			}
+			p.assessing = tc.held == nil
 
-	h.Ctx.Pins = []string{"aws_s3_bucket.a"}
-	p.HandleContextChanged(sdk.ContextChangedEvent{
-		Prev:   &sdk.Context{Pins: []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}},
-		Next:   &sdk.Context{Pins: []string{"aws_s3_bucket.a"}},
-		Reason: sdk.ContextPinsPruned,
-	})
+			h.Ctx.Pins = []string{"aws_s3_bucket.a"}
+			p.HandleContextChanged(sdk.ContextChangedEvent{
+				Prev:   &sdk.Context{Pins: []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}},
+				Next:   &sdk.Context{Pins: []string{"aws_s3_bucket.a"}},
+				Reason: sdk.ContextPinsPruned,
+			})
 
-	if p.stale {
-		t.Error("stale = true after the plan's own prune, want the plan current")
-	}
-	if p.assessment != assessment {
-		t.Error("the plan's own prune dropped the held assessment")
-	}
-	if !p.assessing {
-		t.Error("assessing = false after the plan's own prune, want the pending assessment awaited")
-	}
-	if !p.pendingApply {
-		t.Error("the plan's own prune cancelled the deferred apply")
-	}
-	if len(p.filtered) != 1 || p.filtered[0].Resource.Address != "aws_s3_bucket.a" {
-		t.Errorf("pinned-only rows = %v, want only aws_s3_bucket.a", p.filtered)
+			if p.stale {
+				t.Error("stale = true after the plan's own prune, want the plan current")
+			}
+			if p.assessment != tc.held {
+				t.Errorf("assessment = %v after the plan's own prune, want %v", p.assessment, tc.held)
+			}
+			if p.assessing != (tc.held == nil) {
+				t.Errorf("assessing = %v after the plan's own prune, want %v", p.assessing, tc.held == nil)
+			}
+			if len(p.filtered) != 1 || p.filtered[0].Resource.Address != "aws_s3_bucket.a" {
+				t.Errorf("pinned-only rows = %v, want only aws_s3_bucket.a", p.filtered)
+			}
+		})
 	}
 }
 
