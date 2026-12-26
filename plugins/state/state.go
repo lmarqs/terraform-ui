@@ -11,8 +11,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
-const StatusShowingDetail = sdk.Status(10)
-
 // StateListMsg is sent when state list completes.
 type StateListMsg struct {
 	Resources []sdk.Resource
@@ -111,7 +109,7 @@ func New(svc sdk.Service) sdk.Plugin {
 	return p
 }
 
-func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone || e.status == StatusShowingDetail }
+func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.mutating }
 func (e *Plugin) Selected() int      { return e.tree.Cursor() }
@@ -374,7 +372,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			e.detail = msg.Detail
 			e.detailAddr = msg.Address
-			e.status = StatusShowingDetail
+			e.status = sdk.StatusDone
+			e.detailScroll = 0
+			e.detailPanel.ResetScroll()
 			e.Log.Debug("state.inspect", "address", msg.Address)
 			e.stack.Push(&detailFrame{plugin: e})
 		}
@@ -540,6 +540,10 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 
 // View renders the state browser plugin.
 func (e *Plugin) View(width, height int) string {
+	if top := e.stack.Peek(); top != nil && top.ID() != "list" && top.ID() != "filter" {
+		return top.View(width, height)
+	}
+
 	switch e.status {
 	case sdk.StatusIdle:
 		return sdk.StyleFaintItalic.Render("Loading state...")
@@ -557,9 +561,6 @@ func (e *Plugin) View(width, height int) string {
 			return sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
 		}
 		return sdk.StyleError.Render("Error: " + e.errMsg)
-
-	case StatusShowingDetail:
-		return e.renderDetail(width, height)
 
 	case sdk.StatusDone:
 		return e.renderResources(width, height)

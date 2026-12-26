@@ -189,11 +189,8 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	switch keyMsg.String() {
 	case "esc":
-		f.plugin.status = sdk.StatusDone
 		f.plugin.detail = ""
 		f.plugin.detailAddr = ""
-		f.plugin.detailScroll = 0
-		f.plugin.detailPanel.ResetScroll()
 		return nil, nil
 	case "down":
 		f.plugin.detailScroll++

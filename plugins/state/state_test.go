@@ -202,8 +202,11 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 	}
 
 	updated := result.(*Plugin)
-	if updated.status != StatusShowingDetail {
-		t.Errorf("status = %v, want StatusShowingDetail", updated.status)
+	if updated.status != sdk.StatusDone {
+		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
+	}
+	if top := updated.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("top frame = %q, want inspect", top)
 	}
 	if updated.detail != `{"id": "i-123"}` {
 		t.Errorf("detail = %q, want %q", updated.detail, `{"id": "i-123"}`)
@@ -212,7 +215,7 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 		t.Errorf("detailAddr = %q, want %q", updated.detailAddr, "aws_instance.web")
 	}
 	if !updated.Ready() {
-		t.Error("Ready() = false in StatusShowingDetail, want true")
+		t.Error("Ready() = false with details open, want true")
 	}
 }
 
@@ -438,11 +441,9 @@ func TestUpdate_WhenEscInDetailView_ShouldReturnToList(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "some detail"
 	p.detailAddr = "aws_instance.web"
-	// Push detail frame as ResourceDetailMsg would
-	p.stack.Push(&detailFrame{plugin: p})
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if p.status != sdk.StatusDone {
@@ -457,14 +458,14 @@ func TestUpdate_WhenQInDetailView_ShouldNotExitDetail(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "some detail"
 	p.detailAddr = "aws_instance.web"
 
-	// q no longer exits detail (only esc does), so status stays
+	// q is the app's key: the plugin leaves the details on top
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	if p.status != StatusShowingDetail {
-		t.Errorf("after q in detail: status = %v, want StatusShowingDetail (q handled by app)", p.status)
+	if top := p.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("after q in detail: top frame = %q, want inspect (q handled by app)", top)
 	}
 }
 
@@ -986,13 +987,13 @@ func TestView_WhenShowingDetail_ShouldReturnNonEmpty(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "i-123", "name": "web-server"}`
 
 	view := p.View(80, 24)
 	if view == "" {
-		t.Error("View(StatusShowingDetail) returned empty string")
+		t.Error("View(details open) returned empty string")
 	}
 }
 
@@ -1000,7 +1001,7 @@ func TestView_WhenShowingLongDetail_ShouldReturnNonEmpty(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	// Create a very long detail to test truncation
@@ -1012,7 +1013,7 @@ func TestView_WhenShowingLongDetail_ShouldReturnNonEmpty(t *testing.T) {
 
 	view := p.View(80, 10)
 	if view == "" {
-		t.Error("View(StatusShowingDetail, long) returned empty string")
+		t.Error("View(details open, long) returned empty string")
 	}
 }
 
@@ -1290,14 +1291,14 @@ func TestUpdate_WhenNonEscKeyInDetail_ShouldNotChangeState(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "data"
 	p.detailAddr = "addr"
 
 	// Non-esc/q keys should not change the state in detail mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if p.status != StatusShowingDetail {
-		t.Errorf("after j in detail: status = %v, want StatusShowingDetail", p.status)
+	if top := p.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("after j in detail: top frame = %q, want inspect", top)
 	}
 }
 
@@ -1651,7 +1652,7 @@ func TestView_WhenRenderingDetail_ShouldUseFullHeight(t *testing.T) {
 	}
 	p.detail = strings.Join(lines, "\n")
 	p.detailAddr = "aws_instance.web"
-	p.status = StatusShowingDetail
+	showDetail(p)
 
 	output := p.renderDetail(80, 20)
 	outputLines := strings.Split(output, "\n")

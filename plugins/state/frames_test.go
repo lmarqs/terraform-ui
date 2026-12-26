@@ -741,7 +741,7 @@ func TestDetailFrame_ID_ShouldReturnInspect(t *testing.T) {
 
 func TestDetailFrame_Update_WhenDown_ShouldIncrementScroll(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = strings.Repeat("line\n", 50)
 	f := &detailFrame{plugin: p}
 
@@ -753,7 +753,7 @@ func TestDetailFrame_Update_WhenDown_ShouldIncrementScroll(t *testing.T) {
 
 func TestDetailFrame_Update_WhenUp_ShouldDecrementScroll(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = strings.Repeat("line\n", 50)
 	p.detailScroll = 5
 	f := &detailFrame{plugin: p}
@@ -766,7 +766,7 @@ func TestDetailFrame_Update_WhenUp_ShouldDecrementScroll(t *testing.T) {
 
 func TestDetailFrame_Update_WhenUpAtZero_ShouldStayAtZero(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailScroll = 0
 	f := &detailFrame{plugin: p}
 
@@ -778,7 +778,7 @@ func TestDetailFrame_Update_WhenUpAtZero_ShouldStayAtZero(t *testing.T) {
 
 func TestDetailFrame_Update_WhenRight_ShouldPanRight(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = strings.Repeat("x", 200)
 	p.viewWidth = 80
 	// default: wrap off
@@ -792,7 +792,7 @@ func TestDetailFrame_Update_WhenRight_ShouldPanRight(t *testing.T) {
 
 func TestDetailFrame_Update_WhenLeft_ShouldPanLeft(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	// Set hscroll to 20 via two right pans
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
@@ -807,7 +807,7 @@ func TestDetailFrame_Update_WhenLeft_ShouldPanLeft(t *testing.T) {
 
 func TestDetailFrame_Update_WhenRightWithWrap_ShouldNotPan(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
 	f := &detailFrame{plugin: p}
 
@@ -819,7 +819,7 @@ func TestDetailFrame_Update_WhenRightWithWrap_ShouldNotPan(t *testing.T) {
 
 func TestDetailFrame_Update_WhenLeftWithWrap_ShouldNotPan(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	// Set hscroll to 10 then toggle wrap on
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on, resets hscroll to 0
@@ -833,7 +833,7 @@ func TestDetailFrame_Update_WhenLeftWithWrap_ShouldNotPan(t *testing.T) {
 
 func TestDetailFrame_Update_WhenCtrlW_ShouldToggleWrap(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	// default: wrap off
 	p.detailScroll = 5
 	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
@@ -853,7 +853,7 @@ func TestDetailFrame_Update_WhenCtrlW_ShouldToggleWrap(t *testing.T) {
 
 func TestDetailFrame_Update_WhenSpace_ShouldTogglePin(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	p.rebuildTree()
@@ -865,7 +865,7 @@ func TestDetailFrame_Update_WhenSpace_ShouldTogglePin(t *testing.T) {
 
 func TestDetailFrame_Update_WhenDelete_ShouldRequestDelete(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	f := &detailFrame{plugin: p}
@@ -878,7 +878,7 @@ func TestDetailFrame_Update_WhenDelete_ShouldRequestDelete(t *testing.T) {
 
 func TestDetailFrame_Update_WhenEdit_ShouldRequestEdit(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -890,7 +890,7 @@ func TestDetailFrame_Update_WhenEdit_ShouldRequestEdit(t *testing.T) {
 
 func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detail = "some detail"
 	p.detailAddr = "aws_instance.web"
 	p.detailScroll = 5
@@ -910,11 +910,12 @@ func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
 	if p.detailAddr != "" {
 		t.Error("expected detailAddr cleared after esc")
 	}
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: "reopened"})
 	if p.detailScroll != 0 {
-		t.Error("expected detailScroll=0 after esc")
+		t.Error("expected detailScroll=0 on reopen after esc")
 	}
 	if p.detailPanel.HScroll() != 0 {
-		t.Error("expected detailHScroll=0 after esc")
+		t.Error("expected detailHScroll=0 on reopen after esc")
 	}
 }
 
@@ -934,7 +935,7 @@ func TestDetailFrame_Update_WhenNonKeyMsg_ShouldReturnSelf(t *testing.T) {
 
 func TestDetailFrame_View_ShouldRenderDetail(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "123"}`
 	f := &detailFrame{plugin: p}
@@ -950,7 +951,7 @@ func TestDetailFrame_View_ShouldRenderDetail(t *testing.T) {
 
 func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	f := &detailFrame{plugin: p}
@@ -972,7 +973,7 @@ func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
 
 func TestDetailFrame_Hints_WhenPinned_ShouldReflectPinnedState(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 
 	p.GetCtx().Pins = []string{"aws_instance.web"}
@@ -1778,7 +1779,7 @@ func TestListFrame_Update_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) 
 
 func TestDetailFrame_Update_WhenMKey_ShouldRequestMove(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1790,7 +1791,7 @@ func TestDetailFrame_Update_WhenMKey_ShouldRequestMove(t *testing.T) {
 
 func TestDetailFrame_Update_WhenTKey_ShouldEmitTaintRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1802,7 +1803,7 @@ func TestDetailFrame_Update_WhenTKey_ShouldEmitTaintRequest(t *testing.T) {
 
 func TestDetailFrame_Update_WhenShiftTKey_ShouldEmitUntaintRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1814,7 +1815,7 @@ func TestDetailFrame_Update_WhenShiftTKey_ShouldEmitUntaintRequest(t *testing.T)
 
 func TestDetailFrame_Update_WhenNKey_ShouldEmitImportRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1826,7 +1827,7 @@ func TestDetailFrame_Update_WhenNKey_ShouldEmitImportRequest(t *testing.T) {
 
 func TestDetailFrame_Update_WhenUnrecognizedKey_ShouldReturnSelf(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	f := &detailFrame{plugin: p}
 
 	result, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
@@ -1889,7 +1890,7 @@ func TestListFrame_Update_WhenLeftKeyWithWrap_ShouldNotPan(t *testing.T) {
 
 func TestDetailFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1905,7 +1906,7 @@ func TestDetailFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing
 
 func TestDetailFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -1921,7 +1922,7 @@ func TestDetailFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *
 
 func TestDetailFrame_WhenNKeyCmdExecuted_ShouldProduceImportRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	f := &detailFrame{plugin: p}
 
@@ -2124,4 +2125,103 @@ func TestPlugin_Update_GivenFilterOpen_WhenMutationFails_ShouldShowTheErrorAndAl
 	if cmd == nil || p.Status() != sdk.StatusLoading {
 		t.Errorf("ctrl+r should retry: cmd = %v, status = %v", cmd, p.Status())
 	}
+}
+
+// showDetail puts the details on top, as a loaded ResourceDetailMsg does.
+func showDetail(p *Plugin) {
+	p.status = sdk.StatusDone
+	p.stack.Push(&detailFrame{plugin: p})
+}
+
+// openDetails loads two resources and opens the first one's details.
+func openDetails(t *testing.T, detail string) *Plugin {
+	t.Helper()
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Update(StateListMsg{Resources: []sdk.Resource{
+		{Address: "aws_instance.web", Type: "aws_instance"},
+		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
+	}})
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: detail})
+	return p
+}
+
+func assertListDrawn(t *testing.T, view string) {
+	t.Helper()
+	for _, address := range []string{"aws_instance.web", "aws_s3_bucket.data"} {
+		if !strings.Contains(view, address) {
+			t.Errorf("view lacks %s, want the list, got %q", address, view)
+		}
+	}
+}
+
+func TestView_GivenDetailsClearedFromStack_ShouldDrawList(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+
+	p.Stack().Clear()
+
+	assertListDrawn(t, p.View(80, 20))
+	if !p.Ready() {
+		t.Error("Ready() = false after details are cleared, want true")
+	}
+}
+
+func TestView_GivenActionMenuOpen_ShouldDrawMenu(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+	p.Stack().Clear()
+
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
+
+	view := p.View(80, 20)
+	for _, label := range []string{"move", "import"} {
+		if !strings.Contains(view, label) {
+			t.Errorf("view lacks %q, want the action menu, got %q", label, view)
+		}
+	}
+}
+
+func TestUpdate_GivenDetailsOpen_WhenStateListFails_ShouldShowErrorAndAllowRetry(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+
+	p.Update(StateListMsg{Err: errors.New("state rm failed")})
+
+	if view := p.View(80, 20); !strings.Contains(view, "state rm failed") {
+		t.Errorf("view = %q, want the error", view)
+	}
+	if depth, top := p.Stack().Depth(), p.Stack().Peek().ID(); depth != 1 || top != "list" {
+		t.Errorf("stack depth = %d, top = %q, want only the list", depth, top)
+	}
+	if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR}); cmd == nil {
+		t.Error("expected ^r to retry")
+	}
+}
+
+func TestUpdate_GivenScrolledDetailsCleared_WhenAnotherOpens_ShouldStartAtTop(t *testing.T) {
+	long := strings.Repeat("old "+strings.Repeat("x", 200)+"\n", 50)
+	p := openDetails(t, long)
+	p.Update(tea.KeyMsg{Type: tea.KeyDown})
+	p.Update(tea.KeyMsg{Type: tea.KeyRight})
+	p.Stack().Clear()
+
+	p.Update(ResourceDetailMsg{Address: "aws_s3_bucket.data", Detail: "first line\n" + long})
+
+	if view := p.View(80, 20); !strings.Contains(view, "first line") {
+		t.Errorf("view = %q, want the first line of the new details", view)
+	}
+}
+
+func TestView_GivenDetailsOpen_WhenPlanInvalidated_ShouldShowLoadingThenList(t *testing.T) {
+	p := openDetails(t, `{"id": "i-123"}`)
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if view := p.View(80, 20); !strings.Contains(view, "Loading state...") {
+		t.Errorf("view = %q, want the loading text", view)
+	}
+	p.Update(StateListMsg{Resources: []sdk.Resource{
+		{Address: "aws_instance.web", Type: "aws_instance"},
+		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
+	}})
+	assertListDrawn(t, p.View(80, 20))
 }

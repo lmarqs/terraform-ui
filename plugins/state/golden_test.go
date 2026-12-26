@@ -123,7 +123,7 @@ func TestView_Given_PinnedResources_ShouldRender_PinMarkers(t *testing.T) {
 
 func TestView_Given_DetailView_ShouldRender_ExpandedAttributes(t *testing.T) {
 	p, _ := newGoldenPlugin()
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{
   "id": "i-0abc123def456",
@@ -139,7 +139,7 @@ func TestView_Given_DetailView_ShouldRender_ExpandedAttributes(t *testing.T) {
 
 func TestView_Given_DetailView_WithPinned_ShouldRender_PinnedIndicator(t *testing.T) {
 	p, h := newGoldenPlugin()
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "i-0abc123def456"}`
 	h.Ctx.Pins = []string{"aws_instance.web"}

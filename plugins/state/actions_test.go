@@ -544,7 +544,7 @@ func TestDetailFrame_WhenActionKeyPressed_ShouldTriggerAction(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
 	p, _ := newTestPluginWithHarness(resources)
-	p.status = StatusShowingDetail
+	showDetail(p)
 	p.detailAddr = "aws_instance.web"
 	p.detail = `{"id": "i-123"}`
 	p.rebuildTree()
