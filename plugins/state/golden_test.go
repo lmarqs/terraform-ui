@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
@@ -85,7 +86,7 @@ func TestView_Given_FilterActive_ShouldRender_FilterInput(t *testing.T) {
 	}
 	p.rebuildTree()
 	p.filter = "s3"
-	p.stack.Push(&stateFilterFrame{plugin: p})
+	p.stack.Push(&frames.FilterFrame{})
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 

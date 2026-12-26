@@ -1,6 +1,7 @@
 package frames
 
 import (
+	"slices"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -456,6 +457,83 @@ func TestFilterFrame_TextEqualToAShortcutNameIsText(t *testing.T) {
 			}
 			if f.Query != text {
 				t.Fatalf("query = %q, want %q", f.Query, text)
+			}
+		})
+	}
+}
+
+func TestFilterFrame_GivenOnKey_ShouldOfferItTheKeyBeforeItsOwn(t *testing.T) {
+	tests := []struct {
+		name        string
+		handled     bool
+		wantToggled bool
+	}{
+		{"handled key is not handled again", true, false},
+		{"unhandled key reaches the frame", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			toggled := false
+			f := NewFilterFrame(FilterOpts{
+				OnKey:    func(msg tea.KeyMsg) bool { got = append(got, msg.String()); return tt.handled },
+				OnToggle: func() { toggled = true },
+			})
+
+			result, cmd := f.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+			if result != sdk.Frame(f) || cmd != nil {
+				t.Fatalf("Update = (%v, %v), want the frame and no cmd", result, cmd != nil)
+			}
+			if len(got) != 1 || got[0] != "ctrl+t" {
+				t.Fatalf("OnKey got %q, want [ctrl+t]", got)
+			}
+			if toggled != tt.wantToggled {
+				t.Fatalf("toggled = %v, want %v", toggled, tt.wantToggled)
+			}
+		})
+	}
+}
+
+func TestFilterFrame_GivenOnKey_WhenTextArrives_ShouldAppendItWithoutCallingOnKey(t *testing.T) {
+	tests := []struct {
+		name string
+		msg  tea.KeyMsg
+	}{
+		{"pasted text", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a]"), Paste: true}},
+		{"several runes in one event", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a]")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			f := NewFilterFrame(FilterOpts{OnKey: func(tea.KeyMsg) bool { calls++; return true }})
+
+			f.Update(tt.msg)
+
+			if calls != 0 {
+				t.Fatalf("OnKey called %d times for text, want 0", calls)
+			}
+			if f.Query != "a" {
+				t.Fatalf("query = %q, want %q", f.Query, "a")
+			}
+		})
+	}
+}
+
+func TestFilterFrame_GivenHintsOption_ShouldShowItsHints(t *testing.T) {
+	tests := []struct {
+		name  string
+		hints func() []sdk.KeyHint
+		want  []sdk.KeyHint
+	}{
+		{"unset keeps the frame's own", nil, (sdk.HintSetSelect | sdk.HintSetCancel).Hints()},
+		{"set replaces them", func() []sdk.KeyHint { return []sdk.KeyHint{sdk.HintQuit} }, []sdk.KeyHint{sdk.HintQuit}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := NewFilterFrame(FilterOpts{Hints: tt.hints})
+
+			if got := f.Hints(); !slices.Equal(got, tt.want) {
+				t.Fatalf("Hints() = %v, want %v", got, tt.want)
 			}
 		})
 	}

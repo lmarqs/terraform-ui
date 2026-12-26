@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
@@ -18,7 +19,7 @@ func TestRenderResources_WhenFilteringWithPinnedOnly_ShouldShowBothIndicators(t 
 	p.filtered = p.resources
 
 	p.rebuildTree()
-	p.stack.Push(&stateFilterFrame{plugin: p})
+	p.stack.Push(&frames.FilterFrame{})
 	p.filter = "test"
 	p.pinnedOnly = true
 

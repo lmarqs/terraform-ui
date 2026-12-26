@@ -143,7 +143,7 @@ func (e *Plugin) Filter() string     { return e.filter }
 // Filtering reports whether the filter takes the keys. The view draws the filter's
 // input line from it too, so an input on screen always has the keys.
 func (e *Plugin) Filtering() bool {
-	_, ok := e.stack.Peek().(*planFilterFrame)
+	_, ok := e.stack.Peek().(*frames.FilterFrame)
 	return ok
 }
 

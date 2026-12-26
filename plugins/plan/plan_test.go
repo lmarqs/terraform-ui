@@ -2702,7 +2702,7 @@ func TestView_WhenFilterActive_ShouldShowListContent(t *testing.T) {
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.stack.Push(&planFilterFrame{plugin: p, inner: nil})
+	p.stack.Push(&frames.FilterFrame{})
 
 	view := p.View(80, 20)
 	if !strings.Contains(view, "aws_instance.web") {

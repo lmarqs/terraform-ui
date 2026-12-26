@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
@@ -120,7 +121,7 @@ func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
 // Filtering reports whether the filter takes the keys. The view draws the filter's
 // input line from it too, so an input on screen always has the keys.
 func (e *Plugin) Filtering() bool {
-	_, ok := e.stack.Peek().(*stateFilterFrame)
+	_, ok := e.stack.Peek().(*frames.FilterFrame)
 	return ok
 }
 

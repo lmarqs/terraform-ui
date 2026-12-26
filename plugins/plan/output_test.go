@@ -8,6 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
@@ -1045,7 +1046,7 @@ func TestPlugin_WhenViewDoneWithFilterActive_ShouldShowFilterLine(t *testing.T) 
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.stack.Push(&planFilterFrame{plugin: p})
+	p.stack.Push(&frames.FilterFrame{})
 	p.filter = "aws"
 
 	view := p.View(80, 24)
@@ -1065,7 +1066,7 @@ func TestPlugin_WhenViewDoneWithFilterAndPinnedOnly_ShouldShowBothIndicators(t *
 	}
 	p.filtered = p.summary.Changes
 	p.rebuildTree()
-	p.stack.Push(&planFilterFrame{plugin: p})
+	p.stack.Push(&frames.FilterFrame{})
 	p.pinnedOnly = true
 	p.filter = "web"
 
@@ -1104,7 +1105,7 @@ func TestPlugin_WhenViewDoneWithNoMatches_ShouldShowNoMatchingChanges(t *testing
 		ToCreate: 1,
 	}
 	p.filtered = nil
-	p.stack.Push(&planFilterFrame{plugin: p})
+	p.stack.Push(&frames.FilterFrame{})
 	p.filter = "nonexistent"
 
 	view := p.View(80, 24)
@@ -1462,7 +1463,7 @@ func TestPlugin_WhenCancelWithNilCancelFn_ShouldNotPanic(t *testing.T) {
 	p.Cancel()
 }
 
-func TestPlanFilterFrame_WhenViewCalled_ShouldDelegateToInner(t *testing.T) {
+func TestPlanFilterFrame_WhenViewCalled_ShouldNotBeEmpty(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
@@ -1481,7 +1482,7 @@ func TestPlanFilterFrame_WhenViewCalled_ShouldDelegateToInner(t *testing.T) {
 
 	view := p.stack.View(80, 24)
 	if view == "" {
-		t.Error("planFilterFrame.View() should not be empty")
+		t.Error("FilterFrame.View() should not be empty")
 	}
 }
 
@@ -1500,7 +1501,7 @@ func TestPlanFilterFrame_WhenHintsCalled_ShouldReturnHints(t *testing.T) {
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	hints := p.stack.Hints()
 	if len(hints) == 0 {
-		t.Error("planFilterFrame.Hints() should return non-empty hints")
+		t.Error("FilterFrame.Hints() should return non-empty hints")
 	}
 }
 
@@ -1520,7 +1521,7 @@ func TestPlanFilterFrame_WhenHintsCalledInTreeMode_ShouldIncludeCollapseExpand(t
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	hints := p.stack.Hints()
 	if len(hints) == 0 {
-		t.Fatal("planFilterFrame.Hints() in tree mode should return hints")
+		t.Fatal("FilterFrame.Hints() in tree mode should return hints")
 	}
 }
 

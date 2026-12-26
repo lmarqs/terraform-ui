@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
@@ -1951,7 +1952,7 @@ func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
 	p.status = sdk.StatusDone
 
 	// Push a filter frame onto the stack
-	p.stack.Push(&stateFilterFrame{plugin: p, inner: nil})
+	p.stack.Push(&frames.FilterFrame{})
 
 	// Verify stack depth before
 	depthBefore := p.stack.Depth()

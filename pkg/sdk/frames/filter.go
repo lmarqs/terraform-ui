@@ -19,6 +19,11 @@ type FilterOpts struct {
 	OnPin func() tea.Cmd
 	// OnToggle is called when ctrl+t is pressed (e.g., toggle tree/flat mode).
 	OnToggle func()
+	// OnKey is called for a key that is not text, before the frame's own keys;
+	// true means handled.
+	OnKey func(msg tea.KeyMsg) bool
+	// Hints, when set, replaces the frame's default hints.
+	Hints func() []sdk.KeyHint
 }
 
 // FilterFrame provides fzf-style live filtering. It consumes all
@@ -31,6 +36,8 @@ type FilterFrame struct {
 	onNavigate func(dir int)
 	onPin      func() tea.Cmd
 	onToggle   func()
+	onKey      func(msg tea.KeyMsg) bool
+	hints      func() []sdk.KeyHint
 }
 
 // NewFilterFrame creates a filter frame with the given callbacks.
@@ -41,6 +48,8 @@ func NewFilterFrame(opts FilterOpts) *FilterFrame {
 		onNavigate: opts.OnNavigate,
 		onPin:      opts.OnPin,
 		onToggle:   opts.OnToggle,
+		onKey:      opts.OnKey,
+		hints:      opts.Hints,
 	}
 }
 
@@ -54,6 +63,9 @@ func (f *FilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	if IsTextInput(keyMsg) {
 		f.appendText(keyMsg.Runes)
+		return f, nil
+	}
+	if f.onKey != nil && f.onKey(keyMsg) {
 		return f, nil
 	}
 
@@ -143,5 +155,8 @@ func (f *FilterFrame) View(width, height int) string {
 }
 
 func (f *FilterFrame) Hints() []sdk.KeyHint {
+	if f.hints != nil {
+		return f.hints()
+	}
 	return (sdk.HintSetSelect | sdk.HintSetCancel).Hints()
 }

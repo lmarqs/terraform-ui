@@ -28,6 +28,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
 		return f, nil
 	}
+	if f.plugin.handleViewKey(keyMsg) {
+		return f, nil
+	}
 
 	switch keyMsg.String() {
 	case "esc":
@@ -52,32 +55,31 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		f.plugin.filter = ""
 		f.plugin.filtered = f.plugin.sourceChanges()
 		f.plugin.rebuildTree()
-		f.plugin.stack.Push(&planFilterFrame{
-			plugin: f.plugin,
-			inner: frames.NewFilterFrame(frames.FilterOpts{
-				OnFilter: func(q string) { f.plugin.SetFilter(q) },
-				OnSelect: func() tea.Cmd {
-					node := f.plugin.CursorNode()
-					if node != nil && node.Kind == tree.KindBranch {
-						f.plugin.tree.Toggle()
-						return nil
-					}
-					return f.plugin.inspectSelected()
-				},
-				OnNavigate: func(dir int) { f.plugin.navigate(dir) },
-				OnPin: func() tea.Cmd {
-					node := f.plugin.CursorNode()
-					if node == nil {
-						return nil
-					}
-					return f.plugin.togglePin(f.plugin.tree.PinAddresses(node)...)
-				},
-				OnToggle: func() {
-					f.plugin.treeMode = !f.plugin.treeMode
-					f.plugin.SetFilter(f.plugin.filter)
-				},
-			}),
-		})
+		f.plugin.stack.Push(frames.NewFilterFrame(frames.FilterOpts{
+			OnFilter: func(q string) { f.plugin.SetFilter(q) },
+			OnSelect: func() tea.Cmd {
+				node := f.plugin.CursorNode()
+				if node != nil && node.Kind == tree.KindBranch {
+					f.plugin.tree.Toggle()
+					return nil
+				}
+				return f.plugin.inspectSelected()
+			},
+			OnNavigate: func(dir int) { f.plugin.navigate(dir) },
+			OnPin: func() tea.Cmd {
+				node := f.plugin.CursorNode()
+				if node == nil {
+					return nil
+				}
+				return f.plugin.togglePin(f.plugin.tree.PinAddresses(node)...)
+			},
+			OnToggle: func() {
+				f.plugin.treeMode = !f.plugin.treeMode
+				f.plugin.SetFilter(f.plugin.filter)
+			},
+			OnKey: f.plugin.handleViewKey,
+			Hints: f.plugin.filterHints,
+		}))
 		return f, nil
 	case " ":
 		node := f.plugin.CursorNode()
@@ -122,24 +124,12 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "ctrl+t":
 		f.plugin.treeMode = !f.plugin.treeMode
 		f.plugin.SetFilter(f.plugin.filter)
-	case "ctrl+w", "right", "left":
-		f.plugin.listPanel.HandleKey(keyMsg)
-	case "ctrl+p":
-		f.plugin.togglePinnedOnly()
 	case "!":
 		if f.plugin.PinnedCount() > 0 {
 			f.plugin.stack.Push(f.plugin.buildActionFrame(true))
 		}
 	case "ctrl+u":
 		return f, f.plugin.clearAllPins()
-	case "]":
-		if f.plugin.treeMode {
-			f.plugin.tree.ExpandAll()
-		}
-	case "[":
-		if f.plugin.treeMode {
-			f.plugin.tree.CollapseAll()
-		}
 	case "G":
 		f.plugin.MoveToEnd()
 	case "g":
@@ -211,6 +201,34 @@ func (e *Plugin) rowHints() sdk.HintSet {
 	return set
 }
 
+// handleViewKey handles the keys that act on the view, both in the list and
+// while filtering. It reports whether msg was one of them.
+func (e *Plugin) handleViewKey(msg tea.KeyMsg) bool {
+	switch msg.String() {
+	case "]":
+		if e.treeMode {
+			e.tree.ExpandAll()
+		}
+	case "[":
+		if e.treeMode {
+			e.tree.CollapseAll()
+		}
+	case "ctrl+w", "right", "left":
+		e.listPanel.HandleKey(msg)
+	case "ctrl+p":
+		e.togglePinnedOnly()
+	default:
+		return false
+	}
+	return true
+}
+
+// filterHints are the list's hints while the filter takes the keys.
+func (e *Plugin) filterHints() []sdk.KeyHint {
+	set := e.rowHints() | sdk.HintSetBack
+	return set.Hints(sdk.HintSetOpts{TreeMode: e.treeMode})
+}
+
 // detailFrame handles key routing for the plan change detail/inspect view.
 type detailFrame struct {
 	plugin *Plugin
@@ -260,50 +278,4 @@ func (f *detailFrame) Hints() []sdk.KeyHint {
 		WrapMode: f.plugin.detailPanel.WrapMode(),
 		Pinned:   f.plugin.IsPinned(f.plugin.detailAddr),
 	})
-}
-
-// planFilterFrame wraps FilterFrame with plugin-specific cleanup on pop.
-type planFilterFrame struct {
-	inner  *frames.FilterFrame
-	plugin *Plugin
-}
-
-func (f *planFilterFrame) ID() string { return "filter" }
-
-func (f *planFilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
-	if keyMsg, ok := msg.(tea.KeyMsg); ok && !frames.IsTextInput(keyMsg) {
-		switch keyMsg.String() {
-		case "]":
-			if f.plugin.treeMode {
-				f.plugin.tree.ExpandAll()
-			}
-			return f, nil
-		case "[":
-			if f.plugin.treeMode {
-				f.plugin.tree.CollapseAll()
-			}
-			return f, nil
-		case "ctrl+w", "right", "left":
-			f.plugin.listPanel.HandleKey(keyMsg)
-			return f, nil
-		case "ctrl+p":
-			f.plugin.togglePinnedOnly()
-			return f, nil
-		}
-	}
-
-	result, cmd := f.inner.Update(msg)
-	if result == nil {
-		return nil, cmd
-	}
-	return f, cmd
-}
-
-func (f *planFilterFrame) View(width, height int) string {
-	return f.inner.View(width, height)
-}
-
-func (f *planFilterFrame) Hints() []sdk.KeyHint {
-	set := f.plugin.rowHints() | sdk.HintSetBack
-	return set.Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode})
 }

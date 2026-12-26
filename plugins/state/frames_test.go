@@ -988,20 +988,18 @@ func TestDetailFrame_Hints_WhenPinned_ShouldReflectPinnedState(t *testing.T) {
 }
 
 func TestStateFilterFrame_ID_ShouldReturnFilter(t *testing.T) {
-	f := &stateFilterFrame{plugin: &Plugin{}}
+	f := &frames.FilterFrame{}
 	if f.ID() != "filter" {
-		t.Errorf("stateFilterFrame.ID() = %q, want %q", f.ID(), "filter")
+		t.Errorf("FilterFrame.ID() = %q, want %q", f.ID(), "filter")
 	}
 }
 
-func TestStateFilterFrame_View_ShouldDelegateToInner(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	inner := frames.NewFilterFrame(frames.FilterOpts{})
-	f := &stateFilterFrame{plugin: p, inner: inner}
+func TestStateFilterFrame_View_ShouldNotBeEmpty(t *testing.T) {
+	f := frames.NewFilterFrame(frames.FilterOpts{})
 
 	view := f.View(80, 20)
 	if view == "" {
-		t.Error("stateFilterFrame.View() returned empty")
+		t.Error("FilterFrame.View() returned empty")
 	}
 }
 
