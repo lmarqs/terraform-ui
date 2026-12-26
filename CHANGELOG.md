@@ -1,3 +1,10 @@
+# [1.36.0](https://github.com/lmarqs/terraform-ui/compare/v1.35.14...v1.36.0) (2026-12-26)
+
+
+### Features
+
+* **ui:** require y to confirm ([cb9c24a](https://github.com/lmarqs/terraform-ui/commit/cb9c24aeac523cacfd31838ab82a3fca90906606)), closes [#212](https://github.com/lmarqs/terraform-ui/issues/212)
+
 ## [1.35.14](https://github.com/lmarqs/terraform-ui/compare/v1.35.13...v1.35.14) (2026-12-26)
 
 
