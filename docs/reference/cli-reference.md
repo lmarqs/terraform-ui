@@ -223,7 +223,7 @@ tfui output -ci -json              # No TUI: JSON to stdout
 
 ### `tfui init`
 
-Run terraform init. Standalone, `tfui init` opens a form with the init options and waits for `Enter`. With any of the flags below, or in a [headless run](cli-io-contract.md#mode-resolution) without `-macro`, init starts at once.
+Run terraform init. Standalone, `tfui init` opens a form with the init options and waits for `Enter`. Turning on `-upgrade` or `-reconfigure`, setting `-backend` or `-backend-config`, or a [headless run](cli-io-contract.md#mode-resolution) without `-macro` starts init at once; `-upgrade=false` alone does not.
 
 ```bash
 tfui init                           # Open the form; Enter starts init
