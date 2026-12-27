@@ -1,3 +1,13 @@
+## [2.0.1](https://github.com/lmarqs/terraform-ui/compare/v2.0.0...v2.0.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **plan:** keep plan -json in JSON mode after another view ([576dccd](https://github.com/lmarqs/terraform-ui/commit/576dccd593d3507ee66fae6495bd523953d24238))
+* **plan:** print no earlier JSON plan after a refresh ([57aafb4](https://github.com/lmarqs/terraform-ui/commit/57aafb44a889b82bfa7a38f00ff5177ce5b884c2))
+* **plan:** say why a clean plan cannot be applied ([0ff0753](https://github.com/lmarqs/terraform-ui/commit/0ff0753e0ad0d434269ac9e65b7693a4f11f6773))
+* **plan:** show the plan of tfui plan -json ([4e21704](https://github.com/lmarqs/terraform-ui/commit/4e217049f8b8271df828b020929b960228263a15))
+
 # [2.0.0](https://github.com/lmarqs/terraform-ui/compare/v1.42.2...v2.0.0) (2026-12-27)
 
 
