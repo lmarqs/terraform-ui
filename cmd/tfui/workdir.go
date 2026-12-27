@@ -49,7 +49,8 @@ func configuredService(session *Session, pluginID string, flags config.LockFlags
 	}
 	workspace, err := svc.Workspace(context.Background())
 	if err != nil {
-		return nil, ui.UnknownWorkspaceError(effectiveWorkDir(session.cfg), err)
+		place, _ := session.cfg.Start()
+		return nil, ui.UnknownWorkspaceError(place.Dir, err)
 	}
 	svc.Service = svc.WithSettings(settings.Resolve(workspace).TerraformSettings(flags))
 	return svc, nil
@@ -59,8 +60,8 @@ func checkedService(session *Session, pluginID string) (*directService, *config.
 	if err := session.validatePlugin(pluginID); err != nil {
 		return nil, nil, err
 	}
-	workDir := effectiveWorkDir(session.cfg)
-	settings, err := session.loadSettings(workDir)
+	place, _ := session.cfg.Start()
+	settings, err := session.loadSettings(place.Dir)
 	if err != nil {
 		return nil, nil, err
 	}

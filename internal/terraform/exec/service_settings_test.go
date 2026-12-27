@@ -313,7 +313,7 @@ exit 1`)
 
 func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTerraformExec(t *testing.T) {
 	for name, value := range map[string]string{
-		"TF_WORKSPACE": "prod", "TF_IN_AUTOMATION": "", "TF_VAR_region": "eu",
+		"TF_IN_AUTOMATION": "", "TF_VAR_region": "eu",
 		"TF_LOG": "trace", "TF_LOG_CORE": "trace", "TF_LOG_PATH": "/tmp/tf.log", "TF_LOG_PROVIDER": "trace",
 	} {
 		t.Setenv(name, value)
@@ -324,7 +324,7 @@ func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTer
 		"refresh": func(s *ExecService) error { return s.Refresh(context.Background()) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc, dir := newConsoleService(t, `env | grep -E '^TF_(WORKSPACE|IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
+			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
 
 			if err := run(svc); err != nil {
 				t.Fatal(err)

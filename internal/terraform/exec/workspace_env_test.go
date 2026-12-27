@@ -64,7 +64,7 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 		},
 		"WorkspaceSelect": func(ctx context.Context, s sdk.Service) error { return s.WorkspaceSelect(ctx, "dev") },
 		"WorkspaceNew": func(ctx context.Context, s sdk.Service) error {
-			return s.WorkspaceNew(ctx, "dev", sdk.WorkspaceNewOptions{})
+			return s.WorkspaceNew(ctx, "dev")
 		},
 		"WorkspaceDelete": func(ctx context.Context, s sdk.Service) error {
 			return s.WorkspaceDelete(ctx, "dev", sdk.WorkspaceDeleteOptions{})
@@ -109,7 +109,8 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 		},
 	}
 	startsNothing := map[string]string{
-		"WithDir": "only builds another Service",
+		"WithDir":      "only builds another Service",
+		"WithSettings": "only builds another Service",
 	}
 
 	service := reflect.TypeOf((*sdk.Service)(nil)).Elem()

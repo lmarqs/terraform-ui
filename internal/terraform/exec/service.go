@@ -79,7 +79,12 @@ func (s *ExecService) WithSettings(settings sdk.TerraformSettings) sdk.Service {
 func (s *ExecService) RefuseTerraform(err error) { *s.refusal = err }
 
 // binary returns the terraform to start. Every command gets it here.
-func (s *ExecService) binary() (string, error) { return s.binaryPath, *s.refusal }
+func (s *ExecService) binary() (string, error) {
+	if err := CheckEnv(); err != nil {
+		return "", err
+	}
+	return s.binaryPath, *s.refusal
+}
 
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (s *ExecService) PlanSnapshot() bool { return s.cache.PlanSnapshot() }

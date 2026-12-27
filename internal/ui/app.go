@@ -577,7 +577,7 @@ func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	a.holder.reading = nil
 	var err error
 	if msg.err != nil {
-		err = UnknownWorkspaceError(read.dir, msg.err)
+		err = UnknownWorkspaceError(read.place.Dir, msg.err)
 	}
 	switch {
 	case read.request == nil:
@@ -936,14 +936,10 @@ func (a *App) clearPinsLeftAtHome() tea.Cmd {
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
 // selection (Pins defaults to nil). The caller adds startupPins for the startup
 // member pick.
-func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Workspace) *sdk.Context {
-	scopedSvc := a.svc
-	if absChdir != "" {
-		scopedSvc = a.svc.WithDir(absChdir)
-	}
+func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.Context {
 	next := a.withResolvedConfig(&sdk.Context{
-		Chdir:      chdir,
-		WorkingDir: absChdir,
+		Chdir:      sdk.Chdir(place.Name),
+		WorkingDir: place.Dir,
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
 		ExtraArgs:  a.cfg.ExtraArgs,
