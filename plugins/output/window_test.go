@@ -1,7 +1,9 @@
 package output
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -423,5 +425,31 @@ func TestView_GivenASensitiveMap_ShouldRedactIt(t *testing.T) {
 
 	if !strings.Contains(view, "(sensitive)") || strings.Contains(view, "hunter2") {
 		t.Errorf("View() = %q, want (sensitive) and not the value", view)
+	}
+}
+
+func TestFormatValue_GivenDELAndC1InAList_ShouldDecodeToTheOriginalOnScreenAndInTheText(t *testing.T) {
+	want := []interface{}{"del\u007f", "c1\u0080\u009b\u009f", "kept\u00a0é", `slash\` + "\u007f"}
+	p := doneWith(t, []sdk.OutputValue{{Name: "ids", Type: "list", Value: want}})
+	printed, err := p.Stdout()
+	if err != nil {
+		t.Fatalf("Stdout() error = %v", err)
+	}
+	row := strings.Split(ansi.Strip(p.View(120, 18)), "\n")[0]
+
+	for name, text := range map[string]string{"screen": row, "text": string(printed)} {
+		t.Run(name, func(t *testing.T) {
+			_, value, _ := strings.Cut(text, "= ")
+			var got []interface{}
+			if err := json.Unmarshal([]byte(value), &got); err != nil {
+				t.Fatalf("%q is not JSON: %v", value, err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%q decodes to %q, want %q", value, got, want)
+			}
+			if !strings.Contains(value, `"c1\u0080\u009b\u009f"`) {
+				t.Errorf("%q should hold the C1 characters escaped", value)
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -293,6 +294,9 @@ func (p *Plugin) BackspaceFilter() {
 	}
 }
 
+// controlChars are DEL and C1, which encoding/json leaves raw and ui.VisibleText would replace.
+var controlChars = regexp.MustCompile(`[\x7f-\x{9f}]`)
+
 // FormatValue returns the display string for an output value, redacting sensitive values.
 func FormatValue(o sdk.OutputValue) string {
 	if o.Sensitive {
@@ -306,7 +310,9 @@ func FormatValue(o sdk.OutputValue) string {
 	enc.SetEscapeHTML(false)
 	// The value was decoded from JSON, so encoding it cannot fail.
 	_ = enc.Encode(o.Value)
-	return strings.TrimSuffix(b.String(), "\n")
+	return controlChars.ReplaceAllStringFunc(strings.TrimSuffix(b.String(), "\n"), func(c string) string {
+		return fmt.Sprintf(`\u%04x`, []rune(c)[0])
+	})
 }
 
 // View renders the output plugin's UI.
