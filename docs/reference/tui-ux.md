@@ -566,6 +566,9 @@ cut their content with `ui.ClipHeight`, so a standalone run, which draws no fram
 - the cursor: position, bounds, collapse-aware movement
 - the height budget: the space left after its sibling elements
 
+Plan and State delegate the traversal, the cursor, the list's offset and the detail scroll to
+[`pkg/sdk/browser`](../development/architecture.md#overlays-input-and-frames).
+
 **Rules for the panel**, each keeping it composable:
 
 - No lifecycle. It has no Init/Update/View cycle; it renders when called and handles keys only when delegated, so a

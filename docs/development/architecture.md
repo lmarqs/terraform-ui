@@ -52,6 +52,7 @@ pkg/sdk/                   — Public SDK (the only dependency for plugins; key 
   overlay.go, input.go     — Modal overlays and input system
   styles.go                — Style constants for consistent rendering
   frames/                  — Reusable frames (filter, inspect, confirm, action, form, stream)
+  browser/                 — The resource list and detail view that Plan and State share
   ui/                      — Widgets (cursor, filter, timer, tree, actions bar, content panel)
   sdktest/                 — Test harness, MockService, golden helpers
 internal/
@@ -337,6 +338,13 @@ State deletes and moves resources itself, outside action mode, and emits `PlanIn
 helpers are `InputConfirm`, `InputText` and `InputSelect` (`pkg/sdk/input.go`). `pkg/sdk/frames/` holds the reusable
 frames: `FilterFrame`, `InspectFrame`, `ConfirmFrame`, `ActionFrame` (a running operation with cancel), `FormFrame`
 (fields with validation) and `StreamFrame` (streaming output of plan, apply and init).
+
+Plan and State show their resources with `pkg/sdk/browser`. `browser.Browser` owns the list: the items, the filter,
+tree mode, the pinned-only view, the cursor, the window, pin toggles and the list's keys and hints. `browser.Detail`
+owns the detail view's text, scroll, pan, wrap, title, pin toggle and hints. The plugin supplies the items, each item's
+address and row, what inspecting does and which hints to withhold; Plan also supplies the filter by action. The plugin
+keeps its frames, loading, actions and confirmations, the detail text and the pane's layout. It handles its own keys
+first and passes the rest on. Plan draws its output rows itself, and the browser only counts them as cursor stops.
 
 ## Terraform Integration
 

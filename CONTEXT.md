@@ -54,6 +54,10 @@ _Avoid_: component, widget, module (when meaning feature)
 A sub-view within a plugin, managed via a stack. Controls rendering and input within that plugin's screen.
 _Avoid_: page, screen, panel (when meaning sub-view within a plugin)
 
+**Resource Browser**:
+The list of resources and the detail view of one resource that the **Plan** and state **Plugins** share, with its filter, tree, pinned-only view and **Pin** toggles.
+_Avoid_: resource explorer, list view
+
 **SDK**:
 The public contract (`pkg/sdk/`) that plugins depend on. The only allowed import for plugin code.
 _Avoid_: API, library, framework (when referring to the plugin contract)
