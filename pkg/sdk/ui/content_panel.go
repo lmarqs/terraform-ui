@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -38,6 +39,7 @@ type ContentPanel struct {
 	block    blockScroll
 	list     frameLines
 	text     frameLines
+	layout   wrapCache
 
 	// SelectedStyle applies cursor highlighting. If nil, uses default.
 	SelectedStyle func(s string, width int) string
@@ -108,6 +110,13 @@ func (f frameLines) rowAt(line int) (row, into int) {
 		row++
 	}
 	return row, line - f.starts[row]
+}
+
+type wrapCache struct {
+	rows          []string
+	width, height int
+	lines         []string
+	starts        []int
 }
 
 // blockScroll is how far RenderWindow has moved into the cursor's block, in the unit it
@@ -232,7 +241,7 @@ func (p *ContentPanel) itemAfter(m Move, pos, count int, blocks []Block) int {
 func (p *ContentPanel) RenderText(rows []string, width, height, offset int) (content string, top, last int) {
 	lines, drawn := rows, frameLines{rows: len(rows), page: height}
 	if p.wrapMode && len(rows) > 0 {
-		lines, drawn.starts = wrapToFit(rows, width, height)
+		lines, drawn.starts = p.layout.wrapToFit(rows, width, height)
 	}
 	if len(rows) > 0 && (p.text.starts != nil || drawn.starts != nil) {
 		row, into := p.text.rowAt(max(0, offset))
@@ -345,7 +354,7 @@ func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 // the window.
 func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string, int) {
 	rows, height := params.Rows, params.Height
-	lines, starts := wrapToFit(rows, params.Width, height)
+	lines, starts := p.layout.wrapToFit(rows, params.Width, height)
 	p.list.starts = starts
 	start, end := blockRows(params.Cursor, params.CursorEnd, len(rows))
 	if start >= 0 {
@@ -353,7 +362,7 @@ func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string
 	}
 	offset := p.scrollTo(starts[min(max(0, top), len(rows))], start, end, height, len(lines))
 	hasGutter := len(lines) > height
-	visible := lines[offset:min(len(lines), offset+height)]
+	visible := slices.Clone(lines[offset:min(len(lines), offset+height)])
 	if selected := selectedLine(start, offset); selected >= 0 {
 		visible[selected] = p.applySelected(visible[selected], ContentWidth(params.Width, hasGutter))
 	}
@@ -406,6 +415,15 @@ func wrapToFit(rows []string, width, height int) ([]string, []int) {
 		return wrapRows(rows, ContentWidth(width, true))
 	}
 	return lines, starts
+}
+
+// wrapToFit returns the cache's own slices: a caller that writes into them changes the next frame.
+func (c *wrapCache) wrapToFit(rows []string, width, height int) ([]string, []int) {
+	if width != c.width || height != c.height || !slices.Equal(rows, c.rows) {
+		lines, starts := wrapToFit(rows, width, height)
+		*c = wrapCache{rows: slices.Clone(rows), width: width, height: height, lines: lines, starts: starts}
+	}
+	return c.lines, c.starts
 }
 
 // scrollTo returns the offset nearest to offset that shows the span [start, end) within

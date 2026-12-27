@@ -13,6 +13,9 @@ import (
 // as wide in its place.
 const selectedMark = "▸ "
 
+// selectedTag cannot come from a path: the panel removes control characters from the rows it wraps.
+const selectedTag = "\x00"
+
 type listFrame struct {
 	plugin *Plugin
 	panel  *ui.ContentPanel
@@ -22,7 +25,7 @@ type listFrame struct {
 // newListFrame returns the picker. It always wraps, so that a long path shows whole.
 func newListFrame(p *Plugin) *listFrame {
 	panel := ui.NewContentPanel()
-	panel.SelectedStyle = func(s string, _ int) string { return sdk.StyleSelected.Render(selectedMark + s) }
+	panel.SelectedStyle = func(s string, _ int) string { return selectedTag + sdk.StyleSelected.Render(selectedMark+s) }
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
 	return &listFrame{plugin: p, panel: panel}
 }
@@ -66,9 +69,12 @@ func (f *listFrame) View(width, height int) string {
 
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
-		if !strings.HasPrefix(ansi.Strip(line), selectedMark) {
-			lines[i] = "  " + line
+		marked, selected := strings.CutPrefix(line, selectedTag)
+		if selected {
+			lines[i] = marked
+			continue
 		}
+		lines[i] = "  " + line
 	}
 	return strings.Join(lines, "\n")
 }

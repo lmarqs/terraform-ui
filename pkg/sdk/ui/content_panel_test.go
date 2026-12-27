@@ -1227,3 +1227,90 @@ func TestContentPanel_ResetItemScroll_ShouldKeepThePan(t *testing.T) {
 		t.Errorf("window = %q, pan = %d, want the first row and the pan kept", output, panel.HScroll())
 	}
 }
+
+func styledWrappingRows(count int) []string {
+	rows := make([]string, count)
+	for i := range rows {
+		rows[i] = fmt.Sprintf("\x1b[32mrow %04d\x1b[0m %s", i, strings.Repeat("word ", 30))
+	}
+	return rows
+}
+
+func TestContentPanel_GivenTheSameWrappedRows_ShouldLayThemOutOnce(t *testing.T) {
+	rows := styledWrappingRows(1000)
+	tests := []struct {
+		name string
+		draw func(panel *ui.ContentPanel)
+	}{
+		{name: "RenderText", draw: func(panel *ui.ContentPanel) { panel.RenderText(rows, 60, 10, 0) }},
+		{name: "RenderWindow", draw: func(panel *ui.ContentPanel) {
+			panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: 60, Height: 10, Cursor: 0})
+		}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			panel := wrapPanel()
+			tt.draw(panel)
+
+			if allocs := testing.AllocsPerRun(10, func() { tt.draw(panel) }); allocs >= float64(len(rows)) {
+				t.Errorf("a repeated draw allocates %v times, want below %d", allocs, len(rows))
+			}
+		})
+	}
+}
+
+func TestContentPanel_GivenWrappedRowsDrawnBefore_ShouldDrawLikeAFreshPanelAfterAChange(t *testing.T) {
+	text := func(panel *ui.ContentPanel, rows []string, width, height int) string {
+		content, _, _ := panel.RenderText(rows, width, height, 0)
+		return content
+	}
+	window := func(panel *ui.ContentPanel, rows []string, width, height int) string {
+		content, _ := panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: height, Cursor: 0})
+		return content
+	}
+	tests := []struct {
+		name          string
+		draw          func(panel *ui.ContentPanel, rows []string, width, height int) string
+		change        func(rows []string)
+		width, height int
+	}{
+		{name: "RenderText, a row changed in place", draw: text, change: func(rows []string) { rows[0] = "changed" }, width: 20, height: 3},
+		{name: "RenderText, another width", draw: text, width: 30, height: 3},
+		{name: "RenderText, another height", draw: text, width: 20, height: 8},
+		{name: "RenderWindow, a row changed in place", draw: window, change: func(rows []string) { rows[0] = "changed" }, width: 20, height: 3},
+		{name: "RenderWindow, another width", draw: window, width: 30, height: 3},
+		{name: "RenderWindow, another height", draw: window, width: 20, height: 8},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rows := []string{strings.Repeat("a", 30), strings.Repeat("b", 30)}
+			panel := wrapPanel()
+			const overflowingHeight = 3
+			tt.draw(panel, rows, 20, overflowingHeight)
+			if tt.change != nil {
+				tt.change(rows)
+			}
+
+			got := tt.draw(panel, rows, tt.width, tt.height)
+
+			if want := tt.draw(wrapPanel(), rows, tt.width, tt.height); got != want {
+				t.Errorf("output =\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestContentPanel_RenderWindow_GivenTheCursorMovedOverWrappedRows_ShouldSelectOnlyOneLine(t *testing.T) {
+	panel := wrapPanel()
+	params := ui.RenderWindowParams{Rows: threeLineRows("abc"), Width: 12, Height: 20, Cursor: 0}
+	panel.RenderWindow(params)
+	params.Cursor = 1
+
+	output, _ := panel.RenderWindow(params)
+
+	if got := strings.Count(output, "[SEL]"); got != 1 || !strings.Contains(output, "[SEL]"+strings.Repeat("b", 10)) {
+		t.Errorf("want only row b selected, got:\n%s", output)
+	}
+}

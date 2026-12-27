@@ -2,9 +2,12 @@ package chdir
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
@@ -270,6 +273,68 @@ func TestPlugin_View_WhenMembersEmpty_ShouldRenderEmptyMessage(t *testing.T) {
 	view := p.View(80, 24)
 	if view == "" {
 		t.Error("View() should show empty message when members is empty but frame is present")
+	}
+}
+
+func TestPlugin_View_GivenAPathThatBeginsWithTheMarker_ShouldMarkOnlyTheSelectedMember(t *testing.T) {
+	tests := []struct {
+		name string
+		down int
+		want []string
+	}{
+		{name: "cursor on the plain path", down: 0, want: []string{"▸ modules/a", "  ▸ modules/b"}},
+		{name: "cursor on the path with the marker", down: 1, want: []string{"  modules/a", "▸ ▸ modules/b"}},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := New(nil).(*Plugin)
+			p.SetMembers([]string{"modules/a", "▸ modules/b"})
+			p.Activate()
+			for range tc.down {
+				p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
+			}
+
+			view := p.View(80, 24)
+
+			if got := strings.Split(ansi.Strip(view), "\n"); !slices.Equal(got, tc.want) {
+				t.Errorf("View() lines = %q, want %q", got, tc.want)
+			}
+			if strings.Contains(view, "\x00") {
+				t.Errorf("View() = %q, want no NUL", view)
+			}
+		})
+	}
+}
+
+func TestPlugin_View_GivenLongPathsThatOverflow_ShouldMarkOnlyTheSelectedFirstLine(t *testing.T) {
+	p := New(nil).(*Plugin)
+	p.SetMembers([]string{
+		"▸ modules/" + strings.Repeat("a", 30),
+		"▸ modules/" + strings.Repeat("b", 30),
+		"▸ modules/" + strings.Repeat("c", 30),
+	})
+	p.Activate()
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+	view := p.View(20, 8)
+
+	var marked []string
+	for _, line := range strings.Split(ansi.Strip(view), "\n") {
+		if strings.HasPrefix(line, selectedMark) {
+			marked = append(marked, line)
+		} else if !strings.HasPrefix(line, "  ") {
+			t.Errorf("line %q should be indented", line)
+		}
+	}
+	if len(marked) != 1 || !strings.HasPrefix(marked[0], selectedMark+"▸ modules/b") {
+		t.Errorf("marked lines = %q, want only the first line of the selected member, in:\n%s", marked, view)
+	}
+	if !strings.Contains(view, "▼") {
+		t.Errorf("View() should overflow and show the gutter, got:\n%s", view)
+	}
+	if strings.Contains(view, "\x00") {
+		t.Errorf("View() = %q, want no NUL", view)
 	}
 }
 

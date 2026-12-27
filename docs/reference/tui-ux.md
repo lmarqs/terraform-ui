@@ -395,7 +395,7 @@ For async pickers, the loading state follows §5 exactly:
 
 - `▸` prefix on the first visible line of the cursor item, rendered with `StyleSelected`
 - Two-space indent on non-cursor items
-- Viewport windowed via `Cursor.VisibleWindow(height)`
+- `ContentPanel.RenderWindow` windows the list; the picker always wraps, so a long path shows whole
 - No title inside the frame (the content border shows the parent plugin name)
 
 ### Hints
