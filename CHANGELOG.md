@@ -1,3 +1,31 @@
+## [2.0.5](https://github.com/lmarqs/terraform-ui/compare/v2.0.4...v2.0.5) (2026-12-27)
+
+
+### Bug Fixes
+
+* apply the settings of the workspace that terraform has selected ([618f966](https://github.com/lmarqs/terraform-ui/commit/618f966314655ce20f798bcdd88bff753da1c693))
+* **cli:** exit with the signal's code while the workspace is read ([9487831](https://github.com/lmarqs/terraform-ui/commit/9487831f3f301992b2eef7881d2273d6810ec072))
+* **cli:** honor a disabled version command beside a rejected tfui.hcl ([c991fd1](https://github.com/lmarqs/terraform-ui/commit/c991fd10f10dd52a89fac91af9b7fb4e4d7f046d))
+* **cli:** run the commands that need no settings beside a rejected tfui.hcl ([4548aec](https://github.com/lmarqs/terraform-ui/commit/4548aecc476d2fd692a437b73646a387ff0e1c09))
+* **cli:** stop on a disabled verb and on a member file without a root file ([2757065](https://github.com/lmarqs/terraform-ui/commit/2757065b1c34f08e8847a6f3a9b4e4f4cfed3cc8))
+* **config:** hand the directory that the user names on as given ([16bac23](https://github.com/lmarqs/terraform-ui/commit/16bac233846eb9ec945cbab7eb6f51d6f54653d8))
+* **config:** load the settings of startup and every switch the same way ([01e2bb2](https://github.com/lmarqs/terraform-ui/commit/01e2bb2d568b227980887401df9170535c1281da))
+* **config:** name the setting and its place in tfui.hcl errors ([d6940bc](https://github.com/lmarqs/terraform-ui/commit/d6940bcd7ea931864d751b7b46ad306e27f2caef))
+* **config:** reject a malformed workspace pattern ([b467334](https://github.com/lmarqs/terraform-ui/commit/b46733439720e166b8cebde9e7ea3f6da8342f6e))
+* **config:** reject settings tfui.hcl would otherwise lose ([207f301](https://github.com/lmarqs/terraform-ui/commit/207f301bcfe18249d36b0200f9fcd20ffc3ea07c))
+* **config:** reject values that tfui.hcl accepted and then dropped ([7dfe0d6](https://github.com/lmarqs/terraform-ui/commit/7dfe0d60f292406b4377a7b0a5db7f5d517e1809))
+* **config:** run nothing when a lone member no longer loads ([6ca7a15](https://github.com/lmarqs/terraform-ui/commit/6ca7a1579418c8ca040f2077a1729c554a70bcfe))
+* **config:** run terraform in the directory that the user names ([c801cc8](https://github.com/lmarqs/terraform-ui/commit/c801cc8b3f6b878e3fc9019102cebff74d2f33c6))
+* **config:** stop on a blank workspace name and a broken project root ([d65df2e](https://github.com/lmarqs/terraform-ui/commit/d65df2e47e3a16522b4e1897d7c05a93c474c329))
+* **config:** stop on a member tfui.hcl that does not load ([77683ca](https://github.com/lmarqs/terraform-ui/commit/77683cad5c008d52ff38ac3134007175e63e840d))
+* **macro:** record only the keys that the App accepts ([ac5af83](https://github.com/lmarqs/terraform-ui/commit/ac5af836219b986c5b2c0045e0782a373d9afbb8))
+* **plan:** say when the risk of the shown plan was not assessed ([d112a05](https://github.com/lmarqs/terraform-ui/commit/d112a051a571aa1efff977fd4d617e936ab6ab53))
+* **plugins:** reject plugin options and ids nobody reads ([c49136c](https://github.com/lmarqs/terraform-ui/commit/c49136c879f0fcb2e6dc91fbdeb5c59701b01d7f))
+* **ui:** let a later request end a pick that waits for its workspace ([2fba985](https://github.com/lmarqs/terraform-ui/commit/2fba985fa7e6cf41759dd86cdd3de32d3fdf9720))
+* **ui:** start no terraform work before the workspace is known ([b909879](https://github.com/lmarqs/terraform-ui/commit/b90987909786654e724e804e0c7e5c1b1943d8ea))
+* **ui:** start nothing after the user quits ([227676c](https://github.com/lmarqs/terraform-ui/commit/227676c178c7a9e1ca591740b7c7ec2f080c2998))
+* **workspace:** load the settings before terraform changes the workspace ([99ee780](https://github.com/lmarqs/terraform-ui/commit/99ee780f126453655264ed7ca7cc467843071540))
+
 ## [2.0.4](https://github.com/lmarqs/terraform-ui/compare/v2.0.3...v2.0.4) (2026-12-27)
 
 
