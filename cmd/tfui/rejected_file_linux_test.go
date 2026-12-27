@@ -132,3 +132,60 @@ func TestScaffold_GivenARejectedFileWithoutForce_ShouldKeepIt(t *testing.T) {
 		t.Errorf("exit %d, message %q", code, message)
 	}
 }
+
+func TestRoot_GivenTFWorkspace_ShouldServeNoFile(t *testing.T) {
+	for _, args := range [][]string{
+		{"plan", "--ci", "--plan", "plan.json"},
+		{"plan", "--json", "--plan", "plan.json"},
+		{"state", "--ci", "--state", "state.json"},
+		{"output", "--json", "--state", "state.json"},
+		{"apply", "--auto-approve", "--ci", "--state", "state.json"},
+		{"--state", "state.json"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			t.Setenv("TF_WORKSPACE", "prod")
+			s := newMemberProject(t, "", nil)
+			for name, content := range map[string]string{"plan.json": sessionPlanJSON, "state.json": `{"format_version":"1.0","values":{"root_module":{}}}`} {
+				if err := os.WriteFile(filepath.Join(s.dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(s.dir)
+			code, message, stdout, drawn := runRoot(t, s, strings.HasPrefix(args[0], "-"), args...)
+			if code != 1 || !strings.Contains(message, `TF_WORKSPACE is set to "prod"`) || stdout+drawn != "" {
+				t.Errorf("exit %d, message %q, stdout %q, drawn %q, want TF_WORKSPACE refused", code, message, stdout, drawn)
+			}
+			if got := s.calls(t); got != "" {
+				t.Errorf("terraform ran: %q", got)
+			}
+		})
+	}
+}
+
+func TestRoot_GivenTFWorkspaceAndARejectedFile_ShouldNotRunTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		args    []string
+		message string // of the exit 1, or "" for exit 0
+	}{
+		{[]string{"plan", "--ci"}, "tfui.hcl:"},
+		{[]string{"workspace", "show"}, "tfui.hcl:"},
+		{[]string{"version", "--ci"}, `TF_WORKSPACE is set to "prod"`},
+		{[]string{"help"}, ""},
+		{[]string{"completion", "bash"}, ""},
+		{[]string{"__complete", "ver"}, ""},
+		{[]string{"scaffold", "--force", "--yes"}, ""},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			t.Setenv("TF_WORKSPACE", "prod")
+			s := newMemberProject(t, "", nil)
+			content := fmt.Sprintf("terraform {\n  bin = %q\n}\nfoo = 1\n", s.bin)
+			code, message, _ := executeBeside(t, s, content, tc.args...)
+			if refused := tc.message != ""; (code == 1) != refused || (message != "") != refused || !strings.Contains(message, tc.message) {
+				t.Errorf("exit %d, message %q, want %q", code, message, tc.message)
+			}
+			if got := s.calls(t); got != "" {
+				t.Errorf("terraform ran: %q", got)
+			}
+		})
+	}
+}

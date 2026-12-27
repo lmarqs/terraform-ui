@@ -13,7 +13,6 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
-	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
 	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -106,21 +105,29 @@ func (s *Session) validate() error {
 }
 
 func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
-	place, _ := s.cfg.Start()
 	cache := terraform.NewServiceCache()
+	var svc sdk.Service
+	var recorder *terraform.MacroService
+	if s.recordsCommands() {
+		logging.Logger().Debug("session.backend", "type", "recording", "macro", s.macro.Active(), "dry_run", s.dryRun)
+		place, _ := s.cfg.Start()
+		recorder = terraform.NewMacroService(s.cfg.TerraformBinary(), cache, place.Dir)
+		svc = recorder
+	} else {
+		logging.Logger().Debug("session.backend", "type", "exec")
+		// Before Seed, which reads a piped plan or state until its writer closes it.
+		live, err := s.execService(cache)
+		if err != nil {
+			return nil, nil, err
+		}
+		svc = live
+	}
 	if !s.sources.Empty() {
 		if err := s.sources.Seed(cache); err != nil {
 			return nil, nil, err
 		}
 	}
-	if s.recordsCommands() {
-		logging.Logger().Debug("session.backend", "type", "recording", "macro", s.macro.Active(), "dry_run", s.dryRun)
-		svc := terraform.NewMacroService(s.cfg.TerraformBinary(), cache, place.Dir)
-		return svc, svc, nil
-	}
-	logging.Logger().Debug("session.backend", "type", "exec")
-	svc := tfexec.NewExecService(place.Dir, s.cfg.TerraformBinary(), cache)
-	return svc, nil, nil
+	return svc, recorder, nil
 }
 
 func (s *Session) recordsCommands() bool {

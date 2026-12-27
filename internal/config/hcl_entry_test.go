@@ -29,7 +29,7 @@ func TestLoad_GivenAnEntryThatCannotBeRead_ShouldNotTakeItForNoFile(t *testing.T
 
 func TestLoadMember_GivenAWorkspaceLabel_ShouldRejectOnlyAMalformedPattern(t *testing.T) {
 	for label, valid := range map[string]bool{
-		"prod": true, "dev-*": true, "dev-[ab]": true, "[": false, "dev-[a": false, "dev-[]": false, `dev\\`: false,
+		"prod": true, "dev-*": true, "dev-[ab]": true, "prod[^/]": true, "prod/*": true, "[": false, "dev-[a": false, "dev-[]": false, `dev\\`: false,
 	} {
 		t.Run(label, func(t *testing.T) {
 			dir := t.TempDir()

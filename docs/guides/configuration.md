@@ -125,6 +125,9 @@ tfui asks terraform for the selected workspace before it runs anything else ther
 or prints no name, tfui exits 1. With `-plan` or `-state` it still shows what that file holds, with the settings of `default`, but whatever would
 run terraform fails with the same error: `tfui plan -plan plan.json` works, and `tfui apply -state state.json` exits 1.
 
+tfui works in the workspace that terraform has selected, and exits 1 before it starts terraform when
+`TF_WORKSPACE` is set to a non-empty value, with `-plan` or `-state` too: unset it and use `terraform workspace select`.
+
 ## What stops tfui
 
 tfui never skips a setting in a file it checks. When the file does not parse, cannot be read, or holds a block,
@@ -151,8 +154,8 @@ For every other command:
   else the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member,
   which it opens without asking unless you pass `-plan` or `-state`. The TUI checks any member you
   [switch to](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
-- **A `workspace` block that could never match** is an error: an empty name, or a malformed pattern such as
-  `workspace "dev-["`.
+- **An empty or malformed `workspace` label**, such as `workspace "dev-["`, is an error. A label that fits no workspace
+  has no effect.
 - **An empty or `null` value** is an error for `bin`, `lock`, `lock_timeout`, `parallelism` and `enabled`: remove the
   argument to get its default.
 - **Repeated blocks** are errors: two `plugin` blocks with one ID, two `workspace` blocks with one name, or two `var`
@@ -177,7 +180,8 @@ root defaults → member top level → matching workspace block → CLI flags
 - **Var-files** stack in that order, all of them passed to terraform.
 - **Variables** merge by name; a later level wins.
 - **`lock`** comes from the root `defaults`, and `lock_timeout` from the matching workspace block or else the root
-  `defaults`; `tfui plan -lock=false` and `-lock-timeout=<duration>` override them for one run.
+  `defaults`; `tfui plan -lock=false` and `-lock-timeout=<duration>` override them for
+  [that command's session](../reference/cli-reference.md#tfui-plan).
 
 ## Binary resolution
 

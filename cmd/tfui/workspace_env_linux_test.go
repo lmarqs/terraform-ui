@@ -29,8 +29,8 @@ func buildFullRoot() (*cobra.Command, *Session) {
 		buildValidateCommand(session),
 		buildOutputCommand(session),
 		buildVersionCommand(session),
-		buildWorkspaceCommand(&session.cfg),
-		buildForceUnlockCommand(&session.cfg),
+		buildWorkspaceCommand(session),
+		buildForceUnlockCommand(session),
 		buildScaffoldCommand(session),
 	)
 	return root, session

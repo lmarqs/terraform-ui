@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/terraform"
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
 )
 
@@ -20,12 +21,22 @@ func imperativeService(session *Session, pluginID string) (*tfexec.ExecService, 
 	if err := session.validatePlugin(pluginID); err != nil {
 		return nil, err
 	}
-	cfg := session.cfg
-	place, _ := cfg.Start()
+	place, _ := session.cfg.Start()
 	if _, err := session.loadSettings(place.Dir); err != nil {
 		return nil, err
 	}
-	return tfexec.NewExecService(place.Dir, cfg.TerraformBinary(), nil), nil
+	return session.execService(nil)
+}
+
+// execService builds the service that runs terraform in the directory the run starts
+// in. It asks CheckEnv here, although every terraform command does, because a session
+// that only shows a -plan or -state file may start none.
+func (s *Session) execService(cache *terraform.ServiceCache) (*tfexec.ExecService, error) {
+	if err := tfexec.CheckEnv(); err != nil {
+		return nil, err
+	}
+	place, _ := s.cfg.Start()
+	return tfexec.NewExecService(place.Dir, s.cfg.TerraformBinary(), cache), nil
 }
 
 // validateDir checks the directory the run starts in, before terraform.
