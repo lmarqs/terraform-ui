@@ -173,7 +173,7 @@ Golden test names map to file paths: `TestView_Given_Loading_ShouldRender_Loadin
 
 ### App tests (`internal/ui/app_test.go`)
 
-**What they test:** Cross-cutting flows that span multiple components — navigation between plugins, event dispatch causing header updates, `navStack` behavior after push and pop.
+**What they test:** Cross-cutting flows that span multiple components — navigation between plugins, event dispatch causing header updates, the return path after push and pop.
 
 **When to write:** When a behavior depends on how the app routes messages between plugins (e.g., "workspace change should update header chdir display").
 

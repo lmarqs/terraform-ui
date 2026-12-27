@@ -261,9 +261,10 @@ out in the same update: it quits, clears the pins, or activates, reopens or tick
   without cancelling it, so a load in progress finishes. Over another `NavSwitch` view it closes that view and keeps the
   return path; from anywhere else it acts as `NavReplace`. The menu views include the list of the workspace picker, whose
   result only fills the picker; a workspace change refuses through the busy-guard until the Context has followed it.
-- If the target of `Open` is already in the return path, whatever its behavior, the views above it close instead, so no view is in the return path twice. A target that stayed as it was is resumed as after `Esc`, but one
-  that failed is activated, which runs it again, and an `sdk.Reopener` decides for itself. `Plan.Reopen` keeps the
-  plan and assesses it again, and plans only if none succeeded or a `PlanInvalidatedEvent` outdated it.
+- If the target of `Open` is already in the return path, whatever its behavior, the views above it close instead, so
+  no view is in the return path twice. A target that stayed as it was is resumed as after `Esc`, but one that failed is
+  activated, which runs it again, and an `sdk.Reopener` decides for itself. `Plan.Reopen` keeps the plan and assesses it
+  again, and plans only if none succeeded or a `PlanInvalidatedEvent` outdated it.
 - A view leaves with `Deactivate` (it sent `DeactivateMsg`), `LastFrameClosed` or `PickerDone`, which show the view below
   or Home. The view below stayed as it was under a `NavSwitch` view or a failed `sdk.ResultScreen`, such as Apply's: it is
   activated only if it was reset meanwhile, and the clock of one that still loads restarts. Under any other view it is
