@@ -27,7 +27,7 @@ func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
 	// On home the completion would clear the pin.
 	app.activePlugin, _ = registry.ByID(pluginID)
-	deliver(&app, sdk.PlanCompletedEvent{Context: app.holder.current, Request: app.risk.Next(), Summary: reviewedPlanOf("earlier-plan", prunedPin, "aws_db_instance.database")})
+	deliver(&app, sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("earlier-plan", prunedPin, "aws_db_instance.database")})
 	model, request := app.Update(sdk.NavigateMsg{PluginID: pluginID})
 	app = model.(App)
 	if !app.holder.current.Pins.Contains(prunedPin) {
@@ -58,7 +58,7 @@ func TestPlanCompletedEvent_GivenLoadingViewAndPrunedPin_ShouldAssessTheComplete
 		t.Run(tc.pluginID, func(t *testing.T) {
 			app, earlier := newReassessmentApp(t, tc.pluginID)
 
-			model, completed := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Request: app.risk.Next(), Summary: reviewedPlanOf("completed-plan", "aws_db_instance.database")})
+			model, completed := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("completed-plan", "aws_db_instance.database")})
 			app = model.(App)
 
 			if app.holder.current.Pins.HasAny() {

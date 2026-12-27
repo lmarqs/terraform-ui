@@ -8,13 +8,15 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/planreview"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
 // harness drives a Coordinator as the App does: requests capture the active
-// Context, a Context switch advances, and only current results are dispatched.
+// Context, a Context switch invalidates the review, and only current results are dispatched.
 type harness struct {
+	review  *planreview.Review
 	coord   *Coordinator
 	root    string
 	svc     *sdktest.MockService
@@ -24,7 +26,8 @@ type harness struct {
 
 func newHarness(t *testing.T, root string, svc *sdktest.MockService) *harness {
 	t.Helper()
-	h := &harness{coord: New(config.Config{Dir: root}), root: root, svc: svc}
+	review := planreview.New()
+	h := &harness{review: review, coord: New(config.Config{Dir: root}, review), root: root, svc: svc}
 	h.current = h.contextFor("", "default")
 	return h
 }
@@ -35,7 +38,7 @@ func (h *harness) contextFor(chdir, workspace string) *sdk.Context {
 
 func (h *harness) switchContext(chdir, workspace string) {
 	h.current = h.contextFor(chdir, workspace)
-	h.coord.Advance()
+	h.review.Invalidate()
 }
 
 // requester is the plugin a harness request is made for unless a test names another.
@@ -62,7 +65,7 @@ func (h *harness) deliver(cmd tea.Cmd) {
 }
 
 func (h *harness) dispatch(result Result) {
-	if h.coord.Current(result) {
+	if !result.Stale() {
 		h.events = append(h.events, result.Event)
 	}
 }

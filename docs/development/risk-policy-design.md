@@ -89,7 +89,7 @@ Each requirement serves a goal and is proven by a test on `main`.
 | R4 | G1, G3 | When assessment fails, the plan stays reviewable with risk marked unavailable, and `tfui risk` reports an error. | `TestRunPlugin_GivenLegacyRiskSetting_ShouldPreservePlanReviewWithUnavailableRisk`, `TestHandleRiskAssessed_GivenFailedOrUnavailableEvent_ShouldShowUnavailableImpact` |
 | R5 | G1, G3 | Every view assesses the plan under review; assessing never runs a second plan for a plan already held. | `TestRequestAssessment_GivenValidPolicyAndNilSummary_ShouldPlanOnceAndPublishThatSummary`, `TestRequestAssessment_GivenCompleteAssessment_ShouldEvaluateOnceForRepeatedRequests` |
 | R6 | G1, G2 | A rule can tell mutations apart by the attributes they change. | `TestAssess_GivenBuiltinLambdaEvidence_ShouldExplainInContractPriorityOrder` |
-| R7 | G1, G4 | An assessment belongs to one plan, one policy source and one Context; a late or stale result is never shown as current. | `TestAdvance_GivenRequestIssuedBefore_ShouldDropItsResult`, `TestRequestAssessment_GivenSourceChangedDuringEvaluation_ShouldPublishSourceChanged` |
+| R7 | G1, G4 | An assessment belongs to one plan, one policy source and one Context; a late or stale result is never shown as current. | `TestInvalidate_GivenRequestIssuedBefore_ShouldDropItsResult`, `TestRequestAssessment_GivenSourceChangedDuringEvaluation_ShouldPublishSourceChanged` |
 | R8 | G1 | Reviewers see the changed attributes beside the classification, drawn as Plan draws them. | Risk and Plan both draw diffs with `sdk.RenderAttributeDiffs` (`pkg/sdk/attribute_diff.go`); `plugins/risk/golden_test.go` |
 
 There is no latency, memory or binary-size target: nobody set one, and the measured costs below were accepted as
@@ -108,7 +108,8 @@ planning, evaluation and staleness. A plugin never imports OPA or reads a policy
 | Snapshot and compile | `internal/riskpolicy/source.go`, `evaluator.go`, `capabilities.go` | Reads the complete source once into an immutable snapshot with a digest, and compiles it against the allowlisted builtins. | R3, R7 |
 | Evaluator and validator | `internal/riskpolicy/evaluator.go`, `result.go` | Evaluates each eligible mutation alone and validates the result shape and reason paths. | R1, R2 |
 | Assessment coordinator | `internal/riskassess/coordinator.go` | Runs each request: load, compile, plan if needed, evaluate, cache, re-check the source. | R4, R5, R7 |
-| App routing | `internal/ui/app.go` | Starts requests, drops results from an earlier generation, and cancels on plan invalidation or any Context change except the unpin a completed plan causes. | R7 |
+| Plan review | `internal/planreview/review.go` | Numbers each request and cancels it on plan invalidation or any Context change except the unpin a completed plan causes. | R7 |
+| App routing | `internal/ui/app.go` | Starts requests, reports invalidations and Context changes to the plan review, and drops stale results. | R7 |
 | SDK types | `pkg/sdk/policy_assessment.go`, `events.go` | `PolicyAssessment`, `AssessmentID`, `RiskAssessedEvent`; rows keyed by address and deposed key. | R2, R7 |
 | Consumers | `plugins/plan`, `risk`, `blastradius`, `phantom`; `cmd/tfui/risk_command.go` | Request an assessment and keep only the result carrying their pending ID; Risk also owns threshold comparison and the report. | R4, R8 |
 
@@ -183,7 +184,7 @@ sequenceDiagram
     C->>S: Resolve source again
     C-->>A: Assessment, or source_changed
   end
-  alt Generation still current
+  alt Result not stale
     A-->>P: RiskAssessedEvent
     Note over P: Kept only if Request equals pending ID
   else Context changed (except by a completed plan's unpin) or plan invalidated

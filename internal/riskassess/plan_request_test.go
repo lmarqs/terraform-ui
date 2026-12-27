@@ -43,8 +43,8 @@ func TestRequestPlan_GivenBrokenPolicy_ShouldPlanWithTheEffectiveTargetsAndPubli
 			id, cmd := h.coord.RequestPlan(requester, h.current)
 			result := cmd().(PlanResult)
 
-			if !h.coord.PlanCurrent(result) {
-				t.Fatal("a result with no Advance since its request was reported stale")
+			if result.Stale() {
+				t.Fatal("a result with no invalidation since its request was reported stale")
 			}
 			if ev := result.Event; id == 0 || ev.Request != id || ev.Summary != planned || ev.Err != nil {
 				t.Fatalf("event = %+v, want the plan's summary under the nonzero ID %d RequestPlan returned", ev, id)
@@ -75,15 +75,15 @@ func TestRequestPlan_GivenPlanFailure_ShouldPublishTerraformsError(t *testing.T)
 	}
 }
 
-func TestRequestPlan_GivenCancelOrAdvanceAfterRequest_ShouldCancelThePlanAndOnlyAdvanceMakesItStale(t *testing.T) {
+func TestRequestPlan_GivenCancelOrInvalidationAfterRequest_ShouldCancelThePlanAndOnlyInvalidationMakesItStale(t *testing.T) {
 	tests := []struct {
 		name      string
-		end       func(*Coordinator)
+		end       func(*harness)
 		wantStale bool
 	}{
-		{name: "cancel", end: func(c *Coordinator) { c.Cancel(requester) }},
-		{name: "a second request", end: func(c *Coordinator) { c.RequestPlan(requester, &sdk.Context{}) }},
-		{name: "advance", end: (*Coordinator).Advance, wantStale: true},
+		{name: "cancel", end: func(h *harness) { h.coord.Cancel(requester) }},
+		{name: "a second request", end: func(h *harness) { h.coord.RequestPlan(requester, &sdk.Context{}) }},
+		{name: "invalidation", end: func(h *harness) { h.review.Invalidate() }, wantStale: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,13 +91,13 @@ func TestRequestPlan_GivenCancelOrAdvanceAfterRequest_ShouldCancelThePlanAndOnly
 			h := newHarness(t, t.TempDir(), svc)
 			_, cmd := h.coord.RequestPlan(requester, h.current)
 
-			tt.end(h.coord)
+			tt.end(h)
 			result := cmd().(PlanResult)
 
 			if !errors.Is(result.Event.Err, context.Canceled) || len(svc.PlanCalls) != 0 {
 				t.Fatalf("err=%v Service.Plan=%d; want the plan cancelled before Terraform runs", result.Event.Err, len(svc.PlanCalls))
 			}
-			if stale := !h.coord.PlanCurrent(result); stale != tt.wantStale {
+			if stale := result.Stale(); stale != tt.wantStale {
 				t.Fatalf("stale = %v, want %v", stale, tt.wantStale)
 			}
 		})

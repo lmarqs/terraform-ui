@@ -83,7 +83,7 @@ func TestPinToggle_GivenPlanCompletedWithoutPinnedAddressWhileAssessmentPending_
 			if plan.Ready() {
 				t.Fatal("setup: Plan is ready, want its assessment pending")
 			}
-			if !app.risk.Current(*late) {
+			if late.Stale() {
 				t.Fatal("setup: the assessment is already dropped")
 			}
 
@@ -110,7 +110,7 @@ func TestPinToggle_GivenPlanCompletedWithoutPinnedAddressWhileAssessmentPending_
 			if plan.Busy() || plan.Ready() != tc.assessedFirst {
 				t.Fatalf("Plan Busy=%v Ready=%v after the unpin, want idle and ready=%v", plan.Busy(), plan.Ready(), tc.assessedFirst)
 			}
-			if !app.risk.Current(*late) {
+			if late.Stale() {
 				t.Fatal("the plan's own unpin dropped its assessment")
 			}
 			if plan.Assessment() != held {

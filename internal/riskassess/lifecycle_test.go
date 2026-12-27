@@ -27,10 +27,10 @@ func blockingPlanService() (*sdktest.MockService, <-chan context.Context) {
 	return svc, started
 }
 
-func TestRequest_ShouldIssueDistinctNonzeroIDsAcrossGenerationsAndCarryThemOnTheEvent(t *testing.T) {
+func TestRequest_ShouldIssueDistinctNonzeroIDsAcrossInvalidationsAndCarryThemOnTheEvent(t *testing.T) {
 	h := newHarness(t, t.TempDir(), &sdktest.MockService{})
 	seen := map[sdk.AssessmentID]bool{}
-	for _, step := range []func(){func() {}, func() { h.coord.Cancel(requester) }, h.coord.Advance, func() {}} {
+	for _, step := range []func(){func() {}, func() { h.coord.Cancel(requester) }, h.review.Invalidate, func() {}} {
 		step()
 		id, cmd := h.coord.Request(requester, h.current, reviewedRiskSummary())
 		if id == 0 || seen[id] {
@@ -43,26 +43,26 @@ func TestRequest_ShouldIssueDistinctNonzeroIDsAcrossGenerationsAndCarryThemOnThe
 	}
 }
 
-func TestAdvance_GivenRequestIssuedBefore_ShouldDropItsResult(t *testing.T) {
+func TestInvalidate_GivenRequestIssuedBefore_ShouldDropItsResult(t *testing.T) {
 	h := newHarness(t, t.TempDir(), &sdktest.MockService{})
 	h.deliver(h.request(reviewedRiskSummary())) // positive control: a current result is dispatched
 	onlyRiskEvent(t, h)
 	h.events = nil
 
 	for name, run := range map[string]func(tea.Cmd) Result{
-		"while request runs": func(cmd tea.Cmd) Result { h.coord.Advance(); return cmd().(Result) },
-		"before delivery":    func(cmd tea.Cmd) Result { result := cmd().(Result); h.coord.Advance(); return result },
+		"while request runs": func(cmd tea.Cmd) Result { h.review.Invalidate(); return cmd().(Result) },
+		"before delivery":    func(cmd tea.Cmd) Result { result := cmd().(Result); h.review.Invalidate(); return result },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h.dispatch(run(h.request(reviewedRiskSummary())))
 			if len(h.events) != 0 {
-				t.Fatalf("stale result dispatched after Advance: %+v", h.events)
+				t.Fatalf("stale result dispatched after an invalidation: %+v", h.events)
 			}
 		})
 	}
 }
 
-func TestAdvance_GivenSuppliedSummaryEvaluation_ShouldCancelEvaluationContext(t *testing.T) {
+func TestInvalidate_GivenSuppliedSummaryEvaluation_ShouldCancelEvaluationContext(t *testing.T) {
 	h := newHarness(t, t.TempDir(), &sdktest.MockService{})
 	evaluating := make(chan context.Context, 1)
 	cmd := h.requestWith(reviewedRiskSummary(), func(ctx context.Context, _ riskpolicy.Policy, _ sdk.PolicyEvidence) sdk.PolicyAssessment {
@@ -74,12 +74,12 @@ func TestAdvance_GivenSuppliedSummaryEvaluation_ShouldCancelEvaluationContext(t 
 	go func() { done <- cmd() }()
 	ctx := <-evaluating
 
-	h.coord.Advance()
+	h.review.Invalidate()
 
 	select {
 	case <-ctx.Done():
 	case <-time.After(5 * time.Second):
-		t.Fatal("Advance did not cancel the evaluation context of a supplied summary")
+		t.Fatal("the invalidation did not cancel the evaluation context of a supplied summary")
 	}
 	result := (<-done).(Result)
 	if result.Event.Assessment.Status != sdk.AssessmentCancelled {
@@ -87,16 +87,16 @@ func TestAdvance_GivenSuppliedSummaryEvaluation_ShouldCancelEvaluationContext(t 
 	}
 	h.dispatch(result)
 	if len(h.events) != 0 {
-		t.Fatalf("result superseded by Advance was dispatched: %+v", h.events)
+		t.Fatalf("result ended by an invalidation was dispatched: %+v", h.events)
 	}
 }
 
-func TestAdvance_GivenHostPlan_ShouldReportCancellationWithoutEvaluation(t *testing.T) {
+func TestInvalidate_GivenHostPlan_ShouldReportCancellationWithoutEvaluation(t *testing.T) {
 	svc := &sdktest.MockService{}
 	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return reviewedRiskSummary(), nil }
 	h := newHarness(t, t.TempDir(), svc)
 	cmd := h.request(nil)
-	h.coord.Advance()
+	h.review.Invalidate()
 
 	ev := cmd().(Result).Event
 	if !errors.Is(ev.Err, context.Canceled) || ev.Summary != nil || ev.Assessment.Status != "" {
@@ -220,7 +220,7 @@ func TestCancel_GivenOtherRequesterPendingAndRequestedAgain_ShouldKeepTheOtherRe
 
 	result := pending().(Result)
 
-	if !h.coord.Current(result) {
+	if result.Stale() {
 		t.Fatal("b's pending result is dropped after a was cancelled and requested again")
 	}
 	if !result.Event.Assessment.Usable() {
@@ -230,14 +230,14 @@ func TestCancel_GivenOtherRequesterPendingAndRequestedAgain_ShouldKeepTheOtherRe
 
 // A request cancelled before its Cmd runs still reaches the evaluator, which
 // sees a done context and reports the cancellation.
-func TestAdvance_GivenSuppliedSummaryRequestNotYetRun_ShouldEvaluateUnderCancelledContext(t *testing.T) {
+func TestInvalidate_GivenSuppliedSummaryRequestNotYetRun_ShouldEvaluateUnderCancelledContext(t *testing.T) {
 	h := newHarness(t, t.TempDir(), &sdktest.MockService{})
 	var evaluated error
 	cmd := h.requestWith(reviewedRiskSummary(), func(ctx context.Context, policy riskpolicy.Policy, evidence sdk.PolicyEvidence) sdk.PolicyAssessment {
 		evaluated = ctx.Err()
 		return policy.Assess(ctx, evidence)
 	})
-	h.coord.Advance()
+	h.review.Invalidate()
 
 	result := cmd().(Result)
 

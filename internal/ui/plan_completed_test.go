@@ -60,6 +60,12 @@ func planResults(t *testing.T, app *App) (risk, blastRadius, phantom bool) {
 	return !r.Busy(), !b.Busy(), p.Status() == sdk.StatusDone
 }
 
+// issueRun returns the number of a new plan run.
+func issueRun(app *App) sdk.AssessmentID {
+	run, _ := app.review.Issue()
+	return run
+}
+
 func deliver(app *App, msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		drainPolicyAppCommand(app, func() tea.Msg { return msg })

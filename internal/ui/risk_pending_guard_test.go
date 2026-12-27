@@ -130,8 +130,8 @@ func riskResult(t *testing.T, cmd tea.Cmd) riskassess.Result {
 	return riskassess.Result{}
 }
 
-// Navigation cancels the plugin's policy-only assessment without advancing the
-// generation, and the plugin it opens issues its own request. The cancelled
+// Navigation cancels the plugin's policy-only assessment without invalidating
+// the review, and the plugin it opens issues its own request. The cancelled
 // request's late result still reaches every plugin and its requester ignores it
 // by AssessmentID; the new request's result is neither dropped nor ignored.
 func TestNavigate_GivenPendingPolicyOnlyAssessment_ShouldDeliverLateResultThatThePluginIgnores(t *testing.T) {
@@ -155,10 +155,10 @@ func TestNavigate_GivenPendingPolicyOnlyAssessment_ShouldDeliverLateResultThatTh
 
 			late := riskResult(t, request)
 			current := riskResult(t, next)
-			if !app.risk.Current(late) {
+			if late.Stale() {
 				t.Fatalf("late result of %s's cancelled request is dropped after %s requested", tc.from, tc.to)
 			}
-			if !app.risk.Current(current) {
+			if current.Stale() {
 				t.Fatalf("%s's pending result is dropped", tc.to)
 			}
 			model, _ = app.Update(late)

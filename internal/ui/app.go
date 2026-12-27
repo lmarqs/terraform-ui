@@ -11,6 +11,7 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/editor"
 	"github.com/lmarqs/terraform-ui/internal/logging"
+	"github.com/lmarqs/terraform-ui/internal/planreview"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/riskassess"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
@@ -62,6 +63,7 @@ type App struct {
 	svc         sdk.Service
 	registry    *plugin.Registry
 	holder      *contextHolder
+	review      *planreview.Review
 	risk        *riskassess.Coordinator
 	bus         *sdk.EventBus
 	sourceIndex *terraform.SourceIndex
@@ -71,15 +73,6 @@ type App struct {
 	width       int
 	height      int
 
-	// planFloor is the first request ID issued after the last plan invalidation
-	// or Context change other than a plan's own unpin; planShown is the request
-	// ID of the last plan completion dispatched. A plan whose ID is below either
-	// is stale.
-	planFloor sdk.AssessmentID
-	planShown sdk.AssessmentID
-	// prunedScope is set while the reviewed plan ran with pins the App has since
-	// unpinned, so its scope is still to be cleared.
-	prunedScope bool
 	// startupPins are the root -target pins that the pending startup member pick
 	// carries into its Context, nil once no such pick is pending.
 	startupPins sdk.Pins
@@ -128,12 +121,14 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		sc = standalone[0]
 	}
 
+	review := planreview.New()
 	return App{
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
 		holder:        &contextHolder{screen: sdk.DefaultScreen},
-		risk:          riskassess.New(cfg),
+		review:        review,
+		risk:          riskassess.New(cfg, review),
 		bus:           bus,
 		sourceIndex:   sourceIndex,
 		rootCfg:       rootCfg,
@@ -336,13 +331,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.closePicker(msg.Closes))
 
 	case sdk.PlanCompletedEvent:
-		if msg.Context != a.holder.current || !a.planCurrent(msg.Request) {
+		if msg.Context != a.holder.current || !a.review.Complete(msg.Request, msg.Context) {
 			return a, nil
 		}
-		a.planShown = msg.Request
-		// This plan ran with the pins that were left, so only its own prune
-		// narrows its scope beyond them.
-		a.prunedScope = false
 		a.risk.CancelPlans()
 		waiting := a.viewAwaitingPlan()
 		// The unpin is the plan's own Context change: it lands before the
@@ -362,13 +353,13 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(prune, completed, a.activate(waiting))
 
 	case riskassess.Result:
-		if !a.risk.Current(msg) {
+		if msg.Stale() {
 			return a, nil
 		}
 		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
 
 	case riskassess.PlanResult:
-		if !a.risk.PlanCurrent(msg) {
+		if msg.Stale() {
 			return a, nil
 		}
 		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
@@ -480,7 +471,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tfuiplan.ApplyRequestMsg:
-		if !a.planCurrent(msg.Request) {
+		if !a.review.Current(msg.Request) {
 			// A pin change or invalidation also marked the plan stale in Plan, so the
 			// user's next A replans; a newer completion leaves Plan showing the newer plan.
 			logging.Logger().Debug("apply.stale_plan", "plan", msg.PlanFile)
@@ -565,8 +556,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) invalidatePlan() tea.Cmd {
-	a.planFloor = a.risk.Next()
-	a.risk.Advance()
+	a.review.Invalidate()
 	a.staleState = true
 	a.header = a.header.WithStale(true)
 	return a.bus.Dispatch(sdk.PlanInvalidatedEvent{})
@@ -949,7 +939,7 @@ func (a *App) clearPins() tea.Cmd {
 	if current == nil {
 		return nil
 	}
-	if !current.Pins.HasAny() && (!a.prunedScope || a.busyPlugin() != nil) {
+	if !current.Pins.HasAny() && (!a.review.Targeted() || a.busyPlugin() != nil) {
 		// Nothing to clear, or only a pruned scope the user cannot see, which is no
 		// reason to report a refusal while a plugin is busy. Skip the Context
 		// replacement so we don't fire a redundant ContextChangedEvent — that would
@@ -1087,7 +1077,6 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
 	unpin := a.replaceContext(current.WithPins(current.Pins.Without(stale)), sdk.ContextPinsPruned)
-	a.prunedScope = true
 	return a.bus.Dispatch(unpin())
 }
 
@@ -1101,12 +1090,6 @@ func (a *App) viewAwaitingPlan() sdk.Plugin {
 		return nil
 	}
 	return a.activePlugin
-}
-
-// planCurrent reports whether the plan run identified by request id is still
-// the one under review.
-func (a *App) planCurrent(id sdk.AssessmentID) bool {
-	return id >= a.planFloor && id >= a.planShown
 }
 
 // replaceContext atomically swaps the active Context and returns a Cmd that
@@ -1125,13 +1108,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	// Before any plugin reacts: taint and untaint drop the addresses their
 	// question is worded from.
 	a.fitInput()
-	// A plan's own unpin must leave that plan current: its assessment still
-	// lands and a request to apply it still starts Apply.
-	if reason != sdk.ContextPinsPruned {
-		a.planFloor = a.risk.Next()
-		a.risk.Advance()
-		a.prunedScope = false
-	}
+	a.review.ContextReplaced(reason)
 	if reason == sdk.ContextSwitched {
 		// What was asked before names resources of the old directory or workspace.
 		a.input.close()

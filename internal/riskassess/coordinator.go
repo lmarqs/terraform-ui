@@ -1,7 +1,6 @@
 // Package riskassess runs the host's risk assessment and plan requests: it loads
 // and compiles the selected policy, plans when the requester holds no summary or
-// asks only for a plan, evaluates, caches and re-verifies the source, and tells
-// which finished requests are still current.
+// asks only for a plan, evaluates, caches and re-verifies the source.
 package riskassess
 
 import (
@@ -14,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/planreview"
 	"github.com/lmarqs/terraform-ui/internal/riskpolicy"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -21,37 +21,45 @@ import (
 // Evaluator assesses evidence under a compiled policy.
 type Evaluator func(context.Context, riskpolicy.Policy, sdk.PolicyEvidence) sdk.PolicyAssessment
 
-// Result is the message a request's Cmd produces. Dispatch Event only while
-// Current reports the request current.
+// issue holds the context the review issued a request under. It is not the
+// request's own context, which also ends when its requester cancels: the result
+// of a cancelled request is still dispatched.
+type issue struct {
+	ctx context.Context
+}
+
+// Stale reports whether the review was invalidated since the request.
+func (i issue) Stale() bool {
+	return i.ctx.Err() != nil
+}
+
+// Result is the message a request's Cmd produces. Dispatch Event only while the
+// result is not Stale.
 type Result struct {
-	generation uint64
-	Event      sdk.RiskAssessedEvent
+	issue
+	Event sdk.RiskAssessedEvent
 }
 
 // PlanResult is the message a plan request's Cmd produces. Dispatch Event only
-// while PlanCurrent reports the request current.
+// while the result is not Stale.
 type PlanResult struct {
-	generation uint64
-	Event      sdk.PlanFetchedEvent
+	issue
+	Event sdk.PlanFetchedEvent
 }
 
-// Coordinator is shared by App copies. Request, RequestPlan, Cancel, CancelPlans,
-// Advance, Current and PlanCurrent run only on the Update loop; request Cmds run
-// concurrently and share only the cache.
+// Coordinator is shared by App copies. Request, RequestPlan, Cancel and
+// CancelPlans run only on the Update loop; request Cmds run concurrently and
+// share only the cache.
 //
-// Every request made since the last Advance shares one generation, and its
-// context derives from that generation's context. Each requester holds at most
-// one pending request context, which covers both the host-run plan and the
-// policy evaluation.
+// The review numbers every request, and the request's context derives from the
+// one the review issues with the number, so an invalidation cancels it. Each
+// requester holds at most one pending request context, which covers both the
+// host-run plan and the policy evaluation.
 type Coordinator struct {
-	cfg   config.Config
-	cache cache
-
-	generation uint64
-	ctx        context.Context
-	cancel     context.CancelFunc
-	issued     uint64
-	requests   map[string]pending
+	cfg      config.Config
+	cache    cache
+	review   *planreview.Review
+	requests map[string]pending
 
 	// assess and compile are replaced only by this package's tests.
 	assess  Evaluator
@@ -64,9 +72,10 @@ type pending struct {
 	planOnly bool
 }
 
-// New returns a Coordinator reading policy selection and risk settings from cfg.
-func New(cfg config.Config) *Coordinator {
-	return &Coordinator{cfg: cfg, requests: map[string]pending{}, assess: assessPolicy, compile: riskpolicy.Compile}
+// New returns a Coordinator that reads policy selection and risk settings from
+// cfg and issues its requests from review.
+func New(cfg config.Config, review *planreview.Review) *Coordinator {
+	return &Coordinator{cfg: cfg, review: review, requests: map[string]pending{}, assess: assessPolicy, compile: riskpolicy.Compile}
 }
 
 func assessPolicy(ctx context.Context, policy riskpolicy.Policy, evidence sdk.PolicyEvidence) sdk.PolicyAssessment {
@@ -128,70 +137,37 @@ func (c *Coordinator) CancelPlans() {
 	}
 }
 
-// Advance cancels every request issued so far and makes their results stale,
-// for a plan invalidation or a Context change other than a plan's own unpin.
-func (c *Coordinator) Advance() {
-	for requester := range c.requests {
-		c.Cancel(requester)
-	}
-	if c.cancel != nil {
-		c.cancel()
-		c.cancel = nil
-	}
-	c.generation++
-}
-
-// Next is the ID the next request receives; every later request's ID is at
-// least Next.
-func (c *Coordinator) Next() sdk.AssessmentID {
-	return sdk.AssessmentID(c.issued + 1)
-}
-
-// Current reports whether r belongs to a request issued since the last Advance.
-func (c *Coordinator) Current(r Result) bool {
-	return r.generation == c.generation
-}
-
-// PlanCurrent reports whether r belongs to a request issued since the last Advance.
-func (c *Coordinator) PlanCurrent(r PlanResult) bool {
-	return r.generation == c.generation
-}
-
 // start cancels requester's previous request and opens the context of its new
-// one, returning the request's number and generation.
-func (c *Coordinator) start(requester string, planOnly bool) (context.Context, context.CancelFunc, uint64, uint64) {
-	if c.cancel == nil {
-		c.ctx, c.cancel = context.WithCancel(context.Background())
-	}
+// one, returning the request's number and what tells whether it went stale.
+func (c *Coordinator) start(requester string, planOnly bool) (sdk.AssessmentID, issue, context.Context, context.CancelFunc) {
 	c.Cancel(requester)
-	ctx, cancel := context.WithCancel(c.ctx)
+	number, issued := c.review.Issue()
+	ctx, cancel := context.WithCancel(issued)
 	c.requests[requester] = pending{cancel: cancel, planOnly: planOnly}
-	c.issued++
-	return ctx, cancel, c.issued, c.generation
+	return number, issue{issued}, ctx, cancel
 }
 
 // RequestPlan plans current for requester with Plan's default targets and loads
 // no policy. It cancels requester's previous request.
 func (c *Coordinator) RequestPlan(requester string, current *sdk.Context) (sdk.PlanRequestID, tea.Cmd) {
-	ctx, cancel, issued, generation := c.start(requester, true)
-	id := sdk.PlanRequestID(issued)
+	number, issued, ctx, cancel := c.start(requester, true)
+	id := sdk.PlanRequestID(number)
 	return id, func() tea.Msg {
 		defer cancel()
 		summary, err := hostPlan(ctx, current, c.cfg.PlanTargets())
-		return PlanResult{generation: generation, Event: sdk.PlanFetchedEvent{Request: id, Summary: summary, Err: err}}
+		return PlanResult{issue: issued, Event: sdk.PlanFetchedEvent{Request: id, Summary: summary, Err: err}}
 	}
 }
 
 // Request assesses summary for requester under the policy current selects; a
 // nil summary plans current first. It cancels requester's previous request.
 func (c *Coordinator) Request(requester string, current *sdk.Context, summary *sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd) {
-	ctx, cancel, issued, generation := c.start(requester, false)
-	id := sdk.AssessmentID(issued)
+	id, issued, ctx, cancel := c.start(requester, false)
 	return id, func() tea.Msg {
 		defer cancel()
 		event := c.run(ctx, current, summary)
 		event.Request = id
-		return Result{generation: generation, Event: event}
+		return Result{issue: issued, Event: event}
 	}
 }
 

@@ -6386,7 +6386,7 @@ func TestApp_GivenFilterOpenInPinnedOnly_WhenPlanPrunesPins_ShouldKeepTheFilter(
 			d.key('/')
 			d.key('w')
 
-			d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: result.Summary, Request: d.app.planFloor})
+			d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: result.Summary, Request: issueRun(&d.app)})
 
 			if d.app.holder.current.Pins.HasAny() {
 				t.Fatal("setup: the completion pruned no pin")

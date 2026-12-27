@@ -21,7 +21,7 @@ var pinRoutes = []struct {
 	{"unpin", false, true, func(d *appDriver) { d.follow(d.press(tea.KeySpace)) }},
 	{"unpin all", false, false, func(d *appDriver) { d.follow(d.press(tea.KeyCtrlU)) }},
 	{"prune", false, true, func(d *appDriver) {
-		d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: changes("aws_s3_bucket.data"), Request: d.app.planFloor})
+		d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: changes("aws_s3_bucket.data"), Request: issueRun(&d.app)})
 	}},
 	{"context switch", false, true, func(d *appDriver) { d.switchContext(d.app.svc) }},
 }
