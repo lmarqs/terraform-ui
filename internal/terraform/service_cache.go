@@ -48,16 +48,12 @@ func (c *ServiceCache) SeedPlan(filePath string, data []byte) error {
 	defer c.mu.Unlock()
 
 	if filePath != "" {
-		raw, err := os.ReadFile(filePath)
-		if err != nil {
-			return fmt.Errorf("reading plan file: %w", err)
-		}
-		plan, err := loadPreseededPlan(raw)
+		plan, raw, err := readPlanFile(filePath)
 		if err != nil {
 			return err
 		}
 		c.plan = plan
-		c.planSource = cacheSource{kind: sourceFile, filePath: filePath}
+		c.planSource = cacheSource{kind: sourceFile, filePath: filePath, data: raw}
 		return nil
 	}
 
@@ -121,49 +117,51 @@ func (c *ServiceCache) GetPlan() (*sdk.PlanSummary, bool) {
 	return c.plan, c.plan != nil
 }
 
-// SeededPlan returns the cached plan, read from its file again when reread is
-// set; see ReloadPlan. A file source without a plan (a failed re-read) is read
-// again even when reread is not set, so a -plan session never falls through to
-// running terraform plan.
+// SeededPlan returns the plan seeded from a file or stdin, with ok false when
+// there is none. A file is read again when reread is set; stdin cannot be.
+// A read or parse error comes back with ok true and no plan: the cached plan is
+// dropped so nothing keeps serving it, and the file stays the source. A file
+// source without a plan is read again even when reread is not set, so a -plan
+// session never falls through to running terraform plan.
 func (c *ServiceCache) SeededPlan(reread bool) (*sdk.PlanSummary, bool, error) {
-	if reread || c.fileSourceWithoutPlan() {
-		return c.ReloadPlan()
-	}
-	plan, ok := c.GetPlan()
-	return plan, ok, nil
+	plan, _, ok, err := c.seeded(reread)
+	return plan, ok, err
 }
 
-func (c *ServiceCache) fileSourceWithoutPlan() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.planSource.kind == sourceFile && c.plan == nil
+// SeededPlanJSON is SeededPlan for the bytes the plan was parsed from. They are
+// the cache's own: the caller must not change them.
+func (c *ServiceCache) SeededPlanJSON(reread bool) ([]byte, bool, error) {
+	_, data, ok, err := c.seeded(reread)
+	return data, ok, err
 }
 
-// ReloadPlan is GetPlan for an explicit refresh: a file-sourced plan is read
-// from its file again. A read or parse error comes back with ok true and no
-// plan: the cached plan is dropped so nothing keeps serving it, and the file
-// stays the source so a later call reads it again. Other sources keep their plan.
-func (c *ServiceCache) ReloadPlan() (*sdk.PlanSummary, bool, error) {
+func (c *ServiceCache) seeded(reread bool) (*sdk.PlanSummary, []byte, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	switch c.planSource.kind {
-	case sourceFile:
-		plan, err := readPlanFile(c.planSource.filePath)
-		c.plan = plan
-		return plan, true, err
-	case sourceNone:
-		return nil, false, nil
-	default:
-		return c.plan, true, nil
+	var err error
+	if c.planSource.kind == sourceFile && (reread || c.plan == nil) {
+		err = c.rereadPlanFile()
 	}
+	return c.plan, c.planSource.data, c.planSource.kind != sourceNone, err
 }
 
-func readPlanFile(path string) (*sdk.PlanSummary, error) {
+// rereadPlanFile replaces the plan and its bytes together; a failure drops both.
+func (c *ServiceCache) rereadPlanFile() error {
+	plan, data, err := readPlanFile(c.planSource.filePath)
+	c.plan, c.planSource.data = plan, data
+	return err
+}
+
+func readPlanFile(path string) (*sdk.PlanSummary, []byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("reading plan file: %w", err)
+		return nil, nil, fmt.Errorf("reading plan file: %w", err)
 	}
-	return loadPreseededPlan(raw)
+	plan, err := loadPreseededPlan(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	return plan, raw, nil
 }
 
 func loadPreseededPlan(data []byte) (*sdk.PlanSummary, error) {
@@ -240,7 +238,7 @@ func (c *ServiceCache) invalidatePlan() {
 	case sourceFile:
 		// On error the plan is nil and the file stays the source: SeededPlan then
 		// re-reads it and reports the error instead of running terraform plan.
-		c.plan, _ = readPlanFile(c.planSource.filePath)
+		_ = c.rereadPlanFile()
 	case sourceStdin:
 		// stdin data is immutable, cannot re-read
 	case sourceNone:

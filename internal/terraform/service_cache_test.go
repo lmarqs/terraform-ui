@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -975,7 +976,7 @@ func planJSONOf(addresses ...string) []byte {
 	return []byte(fmt.Sprintf(`{"format_version": "1.0", "terraform_version": "1.5.0", "planned_values": {}, "resource_changes": [%s]}`, strings.Join(changes, ",")))
 }
 
-func TestServiceCache_ReloadPlan(t *testing.T) {
+func TestServiceCache_SeededPlanReread(t *testing.T) {
 	tests := []struct {
 		name        string
 		seed        func(t *testing.T, c *ServiceCache) (rewrite func(data []byte))
@@ -1017,21 +1018,21 @@ func TestServiceCache_ReloadPlan(t *testing.T) {
 				rewrite(tc.rewrite)
 			}
 
-			plan, ok, err := c.ReloadPlan()
+			plan, ok, err := c.SeededPlan(true)
 
 			if ok != tc.wantOK {
-				t.Fatalf("ReloadPlan() ok = %v, want %v", ok, tc.wantOK)
+				t.Fatalf("SeededPlan(true) ok = %v, want %v", ok, tc.wantOK)
 			}
 			if (err != nil) != tc.wantErr {
-				t.Fatalf("ReloadPlan() error = %v, wantErr %v", err, tc.wantErr)
+				t.Fatalf("SeededPlan(true) error = %v, wantErr %v", err, tc.wantErr)
 			}
 			if tc.wantOK && len(plan.Changes) != tc.wantChanges {
-				t.Errorf("ReloadPlan() returned %d changes, want %d", len(plan.Changes), tc.wantChanges)
+				t.Errorf("SeededPlan(true) returned %d changes, want %d", len(plan.Changes), tc.wantChanges)
 			}
 			if tc.wantOK {
 				cached, _ := c.GetPlan()
 				if len(cached.Changes) != tc.wantChanges {
-					t.Errorf("cache holds %d changes after ReloadPlan(), want %d", len(cached.Changes), tc.wantChanges)
+					t.Errorf("cache holds %d changes after SeededPlan(true), want %d", len(cached.Changes), tc.wantChanges)
 				}
 			}
 		})
@@ -1041,7 +1042,7 @@ func TestServiceCache_ReloadPlan(t *testing.T) {
 // A plan file that cannot be read again leaves no plan: Risk and Phantom must
 // not keep assessing the plan the file held before. The file stays the plan's
 // source, so a later re-read restores the plan and never runs terraform.
-func TestServiceCache_ReloadPlan_WhenFileFails_ShouldDropThePlanAndRestoreItOnceFixed(t *testing.T) {
+func TestServiceCache_SeededPlanReread_WhenFileFails_ShouldDropThePlanAndRestoreItOnceFixed(t *testing.T) {
 	tests := []struct {
 		name   string
 		break_ func(rewrite func([]byte))
@@ -1056,19 +1057,19 @@ func TestServiceCache_ReloadPlan_WhenFileFails_ShouldDropThePlanAndRestoreItOnce
 			rewrite := seedPlanFile(t, c, planJSONOf("null_resource.a"))
 			tc.break_(rewrite)
 
-			plan, ok, err := c.ReloadPlan()
+			plan, ok, err := c.SeededPlan(true)
 
 			if err == nil {
-				t.Fatal("ReloadPlan() error = nil, want the read error")
+				t.Fatal("SeededPlan(true) error = nil, want the read error")
 			}
 			if !ok || plan != nil {
-				t.Fatalf("ReloadPlan() = %v, ok %v; want a nil plan with ok true, so the caller shows the error and runs no terraform", plan, ok)
+				t.Fatalf("SeededPlan(true) = %v, ok %v; want a nil plan with ok true, so the caller shows the error and runs no terraform", plan, ok)
 			}
 			if cached, ok := c.GetPlan(); ok || cached != nil {
 				t.Errorf("GetPlan() = %v, %v after the failed re-read; want no plan", cached, ok)
 			}
-			if again, ok, err := c.ReloadPlan(); !ok || again != nil || err == nil {
-				t.Errorf("second ReloadPlan() of the same broken file = %v, ok %v, err %v; want the error again, ok true", again, ok, err)
+			if again, ok, err := c.SeededPlan(true); !ok || again != nil || err == nil {
+				t.Errorf("second SeededPlan(true) of the same broken file = %v, ok %v, err %v; want the error again, ok true", again, ok, err)
 			}
 			if plain, ok, err := c.SeededPlan(false); !ok || plain != nil || err == nil {
 				t.Errorf("SeededPlan(false) of the same broken file = %v, ok %v, err %v; want the read error with ok true, so no terraform runs", plain, ok, err)
@@ -1082,10 +1083,10 @@ func TestServiceCache_ReloadPlan_WhenFileFails_ShouldDropThePlanAndRestoreItOnce
 				t.Fatalf("SeededPlan(false) after the fix = %v, ok %v, err %v; want the 2 changes of the fixed file", plain, ok, err)
 			}
 			rewrite(planJSONOf("null_resource.a", "null_resource.b", "null_resource.c"))
-			restored, ok, err := c.ReloadPlan()
+			restored, ok, err := c.SeededPlan(true)
 
 			if err != nil || !ok || restored == nil || len(restored.Changes) != 3 {
-				t.Fatalf("ReloadPlan() after the fix = %v, ok %v, err %v; want the 3 changes of the rewritten file", restored, ok, err)
+				t.Fatalf("SeededPlan(true) after the fix = %v, ok %v, err %v; want the 3 changes of the rewritten file", restored, ok, err)
 			}
 			if cached, ok := c.GetPlan(); !ok || len(cached.Changes) != 3 {
 				t.Errorf("GetPlan() after the fix = %v, %v; want the restored plan", cached, ok)
@@ -1119,7 +1120,7 @@ func TestServiceCache_SeededPlan_WhenRereadFailed_ShouldReportTheReadErrorUntilT
 }
 
 // Refresh, init and workspace select invalidate the cache while the plan file may
-// be unreadable. The file stays the source, as after a failed ReloadPlan, so the
+// be unreadable. The file stays the source, as after a failed re-read, so the
 // next request reports the read error (ok true) instead of running terraform plan.
 func TestServiceCache_SeededPlan_WhenInvalidatedWithABrokenFile_ShouldReportTheReadErrorUntilTheFileIsFixed(t *testing.T) {
 	tests := []struct {
@@ -1154,7 +1155,7 @@ func TestServiceCache_SeededPlan_WhenInvalidatedWithABrokenFile_ShouldReportTheR
 
 // Only a file-sourced plan is dropped by a failed re-read; a stdin snapshot and
 // an exec-run plan have no file to fail.
-func TestServiceCache_ReloadPlan_WhenSourceIsNotAFile_ShouldKeepThePlan(t *testing.T) {
+func TestServiceCache_SeededPlanReread_WhenSourceIsNotAFile_ShouldKeepThePlan(t *testing.T) {
 	tests := []struct {
 		name string
 		seed func(t *testing.T, c *ServiceCache)
@@ -1171,9 +1172,9 @@ func TestServiceCache_ReloadPlan_WhenSourceIsNotAFile_ShouldKeepThePlan(t *testi
 			tc.seed(t, c)
 
 			for range 2 {
-				plan, ok, err := c.ReloadPlan()
+				plan, ok, err := c.SeededPlan(true)
 				if err != nil || !ok || plan == nil || len(plan.Changes) != 1 {
-					t.Fatalf("ReloadPlan() = %v, ok %v, err %v; want the 1 cached change", plan, ok, err)
+					t.Fatalf("SeededPlan(true) = %v, ok %v, err %v; want the 1 cached change", plan, ok, err)
 				}
 			}
 			if cached, ok := c.GetPlan(); !ok || len(cached.Changes) != 1 {
@@ -1285,6 +1286,44 @@ func TestServiceCache_PlanSeeded_GivenAPlanSource_ShouldBeTrueForAFileOrStdin(t 
 
 			if got := c.PlanSeeded(); got != tc.want {
 				t.Errorf("PlanSeeded() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestServiceCache_SeededPlanJSON(t *testing.T) {
+	first, second := planJSONOf("null_resource.a"), planJSONOf("null_resource.a", "null_resource.b")
+	tests := []struct {
+		name    string
+		seed    func(t *testing.T, c *ServiceCache)
+		reread  bool
+		want    []byte
+		wantOK  bool
+		wantErr bool
+	}{
+		{name: "Empty", seed: func(*testing.T, *ServiceCache) {}, reread: true},
+		{name: "FileRewritten", seed: func(t *testing.T, c *ServiceCache) { seedPlanFile(t, c, first)(second) }, want: first, wantOK: true},
+		{name: "FileRewrittenAndReread", seed: func(t *testing.T, c *ServiceCache) { seedPlanFile(t, c, first)(second) }, reread: true, want: second, wantOK: true},
+		{name: "FileInvalidated", seed: func(t *testing.T, c *ServiceCache) {
+			seedPlanFile(t, c, first)(second)
+			c.InvalidateAll()
+		}, want: second, wantOK: true},
+		{name: "FileRemovedAndReread", seed: func(t *testing.T, c *ServiceCache) { seedPlanFile(t, c, first)(nil) }, reread: true, wantOK: true, wantErr: true},
+		{name: "Stdin", seed: func(t *testing.T, c *ServiceCache) {
+			if err := c.SeedPlan("", first); err != nil {
+				t.Fatal(err)
+			}
+		}, reread: true, want: first, wantOK: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewServiceCache()
+			tc.seed(t, c)
+
+			got, ok, err := c.SeededPlanJSON(tc.reread)
+
+			if ok != tc.wantOK || (err != nil) != tc.wantErr || !bytes.Equal(got, tc.want) {
+				t.Errorf("SeededPlanJSON(%v) = %q, %v, %v; want %q, %v, error %v", tc.reread, got, ok, err, tc.want, tc.wantOK, tc.wantErr)
 			}
 		})
 	}

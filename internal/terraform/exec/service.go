@@ -560,9 +560,13 @@ func lockOptions(mode sdk.LockMode, timeout sdk.LockTimeout) []lockOption {
 	return opts
 }
 
-// PlanJSON runs terraform plan, then `terraform show -json <planfile>`
-// and returns the raw bytes terraform produced.
+// PlanJSON returns the bytes of a plan seeded with -plan. Without one it runs
+// terraform plan, then `terraform show -json <planfile>`, and returns the raw
+// bytes terraform produced.
 func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) ([]byte, error) {
+	if data, ok, err := s.cache.SeededPlanJSON(opts.Reread); ok {
+		return data, err
+	}
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
