@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -86,5 +87,24 @@ func TestApplyPlan_GivenThreeRows_ShouldKeepTheQuestionRiskAndAnswers(t *testing
 
 	if want := []string{question, "Overall risk: HIGH", answers}; !slices.Equal(got, want) {
 		t.Errorf("confirmation = %q, want %q", got, want)
+	}
+}
+
+func TestApplyPlan_GivenANarrowPane_ShouldWrapTheCountAndKeepTheAnswers(t *testing.T) {
+	const width = 12
+	input := Input{Plan: planDeleting(12, "r"), Risk: "Overall risk: HIGH"}
+	for height := 8; height <= 40; height++ {
+		rows := confirmationRows(input, width, height)
+		view := strings.Join(rows, "\n")
+		if slices.ContainsFunc(rows, func(row string) bool { return lipgloss.Width(row) > width }) {
+			t.Errorf("height %d: a row is wider than %d cells:\n%s", height, width, view)
+		}
+		if len(rows) > height || rows[len(rows)-1] != answers {
+			t.Errorf("height %d: %d rows, want at most %d ending in the answers:\n%s", height, len(rows), height, view)
+		}
+	}
+
+	if shown := strings.Join(confirmationRows(input, width, 40), ""); !strings.Contains(shown, "… and 2 more") {
+		t.Errorf("confirmation should count the 2 left out, got %q", shown)
 	}
 }

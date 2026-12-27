@@ -51,14 +51,14 @@ func fitDestroyed(named []string, rest, width, room int) []string {
 	return nil
 }
 
-// appendCount puts count on its own row, or at the end of the last one when the rows
+// appendCount puts count on rows of its own, or at the end of the last one when the rows
 // already take the whole room.
 func appendCount(rows []string, count string, width, room int) []string {
 	last := len(rows) - 1
 	if joined := rows[last] + count[1:]; len(rows) == room && lipgloss.Width(joined) <= width {
 		return append(rows[:last], joined)
 	}
-	return append(rows, count)
+	return append(rows, wrapRows(width, count)...)
 }
 
 func wrapRows(width int, lines ...string) []string {
