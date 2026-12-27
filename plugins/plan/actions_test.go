@@ -252,17 +252,22 @@ func assertAppliesSavedPlan(t *testing.T, p *Plugin, cmd tea.Cmd, autoApprove bo
 // changes, so a request made while the list leaves some out shows them first.
 func TestApplyRequest_GivenTheListLeavesOutAChange_ShouldShowItFirstThenApplyTheSavedPlan(t *testing.T) {
 	const hidden = "module.db.aws_iam_role.dependency"
+	collapse := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}
+	both, tree := []bool{false, true}, []bool{true}
 	for _, tc := range []struct {
-		name string
-		hide []tea.KeyMsg
+		name      string
+		treeModes []bool
+		hide      []tea.KeyMsg
 	}{
-		{"pinned only", []tea.KeyMsg{{Type: tea.KeyCtrlP}}},
-		{"action filter", filterKeys("~")},
-		{"address filter", filterKeys("instance")},
-		{"filter without matches", filterKeys("+")},
-		{"pinned only and filter", append([]tea.KeyMsg{{Type: tea.KeyCtrlP}}, filterKeys("instance.a")...)},
+		{"pinned only", both, []tea.KeyMsg{{Type: tea.KeyCtrlP}}},
+		{"action filter", both, filterKeys("~")},
+		{"address filter", both, filterKeys("instance")},
+		{"filter without matches", both, filterKeys("+")},
+		{"pinned only and filter", both, append([]tea.KeyMsg{{Type: tea.KeyCtrlP}}, filterKeys("instance.a")...)},
+		{"collapsed module", tree, []tea.KeyMsg{collapse}},
+		{"filter and collapsed module", tree, append(filterKeys("db"), collapse)},
 	} {
-		for _, treeMode := range []bool{false, true} {
+		for _, treeMode := range tc.treeModes {
 			for _, keys := range []string{"A", "a", "!A", "!a"} {
 				t.Run(fmt.Sprintf("%s tree=%v %s", tc.name, treeMode, keys), func(t *testing.T) {
 					p, h := newPlanPluginWithChanges([]sdk.PlanChange{
@@ -285,6 +290,9 @@ func TestApplyRequest_GivenTheListLeavesOutAChange_ShouldShowItFirstThenApplyThe
 					if cmd := pressKeys(p, keys); cmd != nil {
 						t.Fatalf("the first request returned %T, want nothing applied", cmd())
 					}
+					if !p.list.ShowsAll(changedAddresses(p.summary.Changes)) {
+						t.Fatal("the first request left a change without a row")
+					}
 					view := p.View(120, 40)
 					for _, want := range []string{"dependency", "instance"} {
 						if !strings.Contains(view, want) {
@@ -303,6 +311,23 @@ func TestApplyRequest_GivenTheListLeavesOutAChange_ShouldShowItFirstThenApplyThe
 			}
 		}
 	}
+}
+
+// A deposed object shares its address with the current one.
+func TestApplyRequest_GivenAFilterHidingOneOfTwoChangesAtAnAddress_ShouldShowItFirst(t *testing.T) {
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionUpdate},
+		{Resource: sdk.Resource{Address: "aws_instance.a", Deposed: "00000001"}, Action: sdk.ActionDelete},
+	})
+	for _, key := range filterKeys("~") {
+		p.stack.Update(key)
+	}
+
+	if cmd := pressKeys(p, "A"); cmd != nil {
+		t.Fatalf("the first request returned %T, want nothing applied", cmd())
+	}
+
+	assertAppliesSavedPlan(t, p, pressKeys(p, "A"), true)
 }
 
 // filterKeys types query in the filter prompt and closes it with Esc, which
@@ -337,17 +362,18 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 			}
 			return p
 		}},
-		{"collapsed tree group", func(*testing.T) *Plugin {
+		{"expanded tree", func(*testing.T) *Plugin {
 			p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "module.db.aws_instance.a"}}})
 			h.Ctx.Pins = []string{"module.db.aws_instance.a"}
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+			pressKeys(p, "]")
 			return p
 		}},
 	} {
-		for _, keys := range []string{"A", "!A"} {
+		for _, keys := range []string{"A", "a", "!A", "!a"} {
 			t.Run(tc.name+" "+keys, func(t *testing.T) {
 				p := tc.setup(t)
-				assertAppliesSavedPlan(t, p, pressKeys(p, keys), true)
+				assertAppliesSavedPlan(t, p, pressKeys(p, keys), strings.HasSuffix(keys, "A"))
 			})
 		}
 	}

@@ -147,6 +147,7 @@ type pressedKey struct {
 	targets  []string // the addresses the key must act on
 	pins     sdk.Pins // the pins there were
 	filtered bool     // whether the filter was open
+	folded   bool
 	depth    int
 	result   tea.Msg // the message the key's command returned
 	next     tea.Cmd // what the App answered to it
@@ -230,7 +231,12 @@ func (k pressedKey) loads() bool { return reflect.TypeOf(k.result) == reflect.Ty
 
 func (k pressedKey) quits() bool { _, ok := k.result.(tea.QuitMsg); return ok }
 
+func (k pressedKey) onlyExpands() bool { return k.result == nil && k.shows("▼") && !k.shows("▶") }
+
 func (k pressedKey) applies() bool {
+	if k.folded {
+		return k.onlyExpands()
+	}
 	if _, ok := k.result.(tfuiplan.ApplyRequestMsg); ok {
 		return k.active() == "apply"
 	}
@@ -333,6 +339,7 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 						k.targets = state.targets
 					}
 					k.depth = k.stack().Depth()
+					k.folded = k.shows("▶")
 					filter := p.Filter()
 
 					if cmd := d.send(keyOf(t, hint)); cmd != nil {
@@ -357,8 +364,8 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 }
 
 // openTree shows a tree with one module open and one closed, with the cursor on a
-// resource: the actions bar stays the same on a module row, where its keys do
-// nothing (docs/reference/tui-ux.md, Actions bar rules).
+// resource: on a module row Plan's actions bar offers no resource action, and State's
+// do nothing (docs/reference/tui-ux.md, Actions bar rules).
 func openTree(modules tea.Msg) func(d *appDriver) {
 	return func(d *appDriver) {
 		d.send(modules)

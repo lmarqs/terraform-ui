@@ -48,8 +48,8 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
-| `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
-| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation (such as after an apply, even a failed or cancelled one), or a cancelled or failed replan. A plan that an invalidation made stale shows no risk until Plan runs again; a pin change keeps a risk already shown. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
+| `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter, the pinned-only view or a collapsed group hides changes of the plan, it first shows every change; press it again to go on. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
+| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter, the pinned-only view or a collapsed group hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation (such as after an apply, even a failed or cancelled one), or a cancelled or failed replan. A plan that an invalidation made stale shows no risk until Plan runs again; a pin change keeps a risk already shown. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
@@ -135,7 +135,7 @@ When the whole filter text is one of these symbols, the list keeps only the chan
 
 Any other text is a fuzzy match on the resource address, so `+aws` or `-/` search addresses. The action filter combines with `Ctrl+p` (pinned only) and with tree view.
 
-A filter narrows the list, not the apply: `a` and `A` first drop a filter that hides changes, as the keybindings above say. A collapsed tree group hides nothing in this sense, because its row counts the changes in it.
+A filter narrows the list, not the apply: `a` and `A` first drop a filter that hides changes and expand a collapsed group, as the keybindings above say.
 
 ## Moving between screens
 

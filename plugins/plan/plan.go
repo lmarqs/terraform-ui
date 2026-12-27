@@ -488,10 +488,9 @@ func (e *Plugin) showEveryChange() {
 	e.list.Reveal()
 }
 
-// listHidesChanges reports whether the list leaves out a change of the plan. The
-// list only ever drops changes, so counting covers every filter, whatever its rule.
+// A deposed object shares the current one's address: ShowsAll alone misses a filtered one.
 func (e *Plugin) listHidesChanges() bool {
-	return len(e.list.Shown()) < len(e.summary.Changes)
+	return len(e.list.Shown()) < len(e.summary.Changes) || !e.list.ShowsAll(changedAddresses(e.summary.Changes))
 }
 
 // matchAction selects by action when the whole filter text is an action symbol.
