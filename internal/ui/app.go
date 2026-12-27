@@ -89,6 +89,7 @@ type App struct {
 	sourceIndex *terraform.SourceIndex
 	rootCfg     *config.RootConfig
 	configErr   error
+	quitting    bool // nothing acts any more: the program ends once it takes the QuitMsg
 	standalone  *StandaloneConfig
 	start       startup
 	width       int
@@ -295,6 +296,9 @@ func (a App) readWorkspace(svc sdk.Service, read *workspaceRead) tea.Cmd {
 // --- Update ---
 
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if a.quitting {
+		return a, nil
+	}
 	wasBusy := isBusy(a.nav.Active())
 	model, cmd := a.update(msg)
 	app := model.(App)
@@ -506,7 +510,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if a.holder.reading != nil {
 			if msg.Type == tea.KeyCtrlC {
-				return a, tea.Quit
+				cmd := a.quit()
+				return a, cmd
 			}
 			return a, nil
 		}
@@ -594,7 +599,7 @@ func (a *App) startSession(workspace sdk.Workspace, unknown error) tea.Cmd {
 		refuser, ok := a.start.svc.(interface{ RefuseTerraform(error) })
 		if !ok || !a.cfg.PreloadedData {
 			a.holder.failure = unknown
-			return tea.Quit
+			return a.quit()
 		}
 		refuser.RefuseTerraform(unknown)
 	}
@@ -726,7 +731,8 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	switch global {
 	case "ctrl+c":
-		return a, tea.Quit
+		cmd := a.quit()
+		return a, cmd
 	case "C":
 		if a.standalone != nil {
 			break
@@ -855,7 +861,7 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 func (a *App) follow(c navigation.Change) tea.Cmd {
 	switch {
 	case c.Quits:
-		return tea.Quit
+		return a.quit()
 	case c.WentHome:
 		// Leaving the plan/re-plan workflow ends the targeting selection (#38). The pins
 		// end here, not in a message, because a key that reopens Plan can come first.
@@ -1156,13 +1162,20 @@ func (a *App) cmdQuit() tea.Cmd {
 	if !a.requireIdle("quit") {
 		return nil
 	}
-	return tea.Quit
+	return a.quit()
 }
 
 func (a *App) cmdForceQuit() tea.Cmd {
 	for _, p := range a.registry.All() {
 		a.cancelPlugin(p)
 	}
+	return a.quit()
+}
+
+// quit ends the session. Messages can still arrive before the program takes the QuitMsg,
+// and none of them may act.
+func (a *App) quit() tea.Cmd {
+	a.quitting = true
 	return tea.Quit
 }
 

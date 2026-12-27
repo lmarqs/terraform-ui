@@ -49,7 +49,7 @@ func TestCtrlR_GivenPlanFileThatFailsToReread_ShouldLeaveNoPlanUntilTheFileIsFix
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.RegisterFactory("planprobe", func(_ sdk.Service) sdk.Plugin { return recorder }, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	app := NewApp(config.Config{Dir: dir}, svc, registry, nil)
+	app := NewApp(config.Config{Dir: dir, PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&app, app.Init())
 	if deps == nil || deps.RequestPlan == nil {
 		t.Fatal("app did not provide RequestPlan to plugins")

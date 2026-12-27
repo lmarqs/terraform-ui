@@ -195,6 +195,8 @@ settings, ask terraform for the workspace (`workspaceRead`), replace the bootstr
 the member picker. A pick takes the same steps. While a `workspaceRead` is pending, no key but `Ctrl+C` acts. When
 terraform cannot name the workspace, the session ends, unless it has a plan or state file to read: then
 `ExecService.RefuseTerraform` makes every call that would start terraform fail, and only the file is served.
+Once the session quits (`App.quit`), `Update` ignores every message, so nothing starts before BubbleTea takes the
+`QuitMsg`.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before

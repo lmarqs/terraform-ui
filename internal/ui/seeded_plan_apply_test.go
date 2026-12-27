@@ -47,7 +47,7 @@ func newSeededPlanApp(t *testing.T, svc sdk.Service) App {
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
+	app := NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&app, app.Init())
 	deliver(&app, tea.WindowSizeMsg{Width: 120, Height: 40}, sdk.NavigateMsg{PluginID: "plan"})
 	if view := ansi.Strip(app.View()); !strings.Contains(view, "null_resource.a") {

@@ -81,7 +81,9 @@ var opensPlan = map[string]func(d *appDriver) tea.Cmd{
 	"R":     func(d *appDriver) tea.Cmd { return d.key('R') },
 	":plan": func(d *appDriver) tea.Cmd { return d.open("plan") },
 	"q p": func(d *appDriver) tea.Cmd {
-		d.key('q')
+		if d.app.nav.Active() != nil { // on Home, q quits
+			d.key('q')
+		}
 		return d.key('p')
 	},
 }

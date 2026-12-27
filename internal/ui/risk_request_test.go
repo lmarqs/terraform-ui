@@ -43,8 +43,9 @@ func newAssessmentRequestApp(t *testing.T, root string, loaded bool, svc *sdktes
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("riskprobe", func(_ sdk.Service) sdk.Plugin { return recorder }, plugin.PluginMeta{})
 	registry.Build(nil, nil)
-	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg, &StandaloneConfig{PluginID: "riskprobe"})
+	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg)
 	drainPolicyAppCommand(&app, app.Init())
+	drainPolicyAppCommand(&app, func() tea.Msg { return sdk.NavigateMsg{PluginID: "riskprobe"} })
 	if deps == nil || deps.RequestAssessment == nil {
 		t.Fatal("app did not provide RequestAssessment to plugins")
 	}
