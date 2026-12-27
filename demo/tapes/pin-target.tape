@@ -1,4 +1,5 @@
 # Pin and target: pin specific resources, then review the plan
+# starts at: Plan (
 resize 80 20
 wait ready
 sleep 300ms

@@ -1,4 +1,5 @@
 # Risk analysis: dedicated risk view with grouped changes
+# starts at: Risk Analysis [
 resize 80 20
 wait ready
 sleep 300ms

@@ -1,4 +1,6 @@
 # Phantom changes: detect and filter cosmetic-only diffs
+# starts at: Phantom Changes
+# plan: plan-phantom.json
 resize 80 20
 wait ready
 sleep 300ms

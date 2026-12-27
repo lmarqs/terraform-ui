@@ -1,4 +1,5 @@
 # Apply: pin a resource, review the plan, then confirm
+# starts at: Plan (
 resize 80 20
 wait ready
 sleep 300ms

@@ -10,9 +10,9 @@ from pathlib import Path
 STITCH = Path(__file__).resolve().parent / "stitch.py"
 
 
-def stitch(frame_dir: Path, output: Path) -> subprocess.CompletedProcess:
+def stitch(frame_dir: Path, output: Path, *start: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, str(STITCH), str(frame_dir), str(output)], capture_output=True, text=True
+        [sys.executable, str(STITCH), str(frame_dir), str(output), *start], capture_output=True, text=True
     )
 
 
@@ -34,6 +34,23 @@ class StitchTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.frame_dir = Path(tmp.name)
         self.output = self.frame_dir / "out" / "demo.gif"
+
+    def test_start_text_drops_the_frames_before_it(self) -> None:
+        record(self.frame_dir, ["frame_0001.txt", "frame_0002.txt", "frame_0003.txt"])
+
+        result = stitch(self.frame_dir, self.output, "frame_0002")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("(2 frames)", result.stdout)
+
+    def test_start_text_no_frame_shows_fails_without_a_gif(self) -> None:
+        record(self.frame_dir, ["frame_0001.txt"])
+
+        result = stitch(self.frame_dir, self.output, "Outputs")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Outputs", result.stderr)
+        self.assertFalse(self.output.exists())
 
     def test_complete_recording_creates_the_gif(self) -> None:
         record(self.frame_dir, ["frame_0001.txt", "frame_0002.txt"])

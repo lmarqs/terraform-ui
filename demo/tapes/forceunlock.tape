@@ -1,16 +1,8 @@
-# Force unlock: remove a stuck state lock
+# Force unlock: remove a stuck state lock by its ID
+# starts at: Force Unlock
 resize 80 20
 wait ready
-sleep 300ms
-
-# Open plan to trigger lock detection
-key p
-wait ready
-sleep 1s
-
-# Navigate to force-unlock via command mode
 key :
-sleep 300ms
 key f
 key o
 key r
@@ -22,10 +14,38 @@ key l
 key o
 key c
 key k
-sleep 300ms
 key enter
-sleep 1s
-
-# Confirm unlock
+sleep 1500ms
 key y
+sleep 500ms
+key 6
+sleep 60ms
+key f
+sleep 60ms
+key 2
+sleep 60ms
+key a
+sleep 60ms
+key 9
+sleep 60ms
+key c
+sleep 60ms
+key 3
+sleep 60ms
+key 1
+sleep 60ms
+key -
+sleep 60ms
+key 8
+sleep 60ms
+key d
+sleep 60ms
+key 4
+sleep 60ms
+key e
+sleep 60ms
+sleep 600ms
+key enter
 sleep 2s
+key y
+sleep 3s

@@ -10,6 +10,7 @@ set -euo pipefail
 #
 # Prerequisites:
 #   - Built binary (mise run build)
+#   - terraform on PATH, for the tapes in demo/live/tapes
 #   - Stitch tool (see demo/stitch.sh for options)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,7 +30,6 @@ if [ -z "$TFUI" ] || [ ! -x "$TFUI" ]; then
 fi
 
 FIXTURES="$SCRIPT_DIR/fixtures"
-PLAN="$FIXTURES/plan-large.json"
 STATE="$FIXTURES/state-large.json"
 OUTPUT="$SCRIPT_DIR/output"
 
@@ -39,10 +39,19 @@ echo ""
 # Optional: record a single tape for development
 TAPE_FILTER="${2:-}"
 
-# Record all tapes (or a single one if specified)
+# Macros read no project, only its name, which the header of every frame shows.
+MACRO_ROOT=$(mktemp -d)
+trap 'rm -rf "$MACRO_ROOT"' EXIT
+MACRO_PROJECT="$MACRO_ROOT/acme-infra"
+mkdir "$MACRO_PROJECT"
+
+# header <tape> <name>: the value of the tape's "# <name>: value" comment, empty without one.
+header() { sed -n "s/^# $2: //p" "$1" | head -1; }
+
+# Record all tapes (or a single one if specified). Those in live/tapes run real terraform; the rest are macros.
 recorded=()
 failed=()
-for tape in "$SCRIPT_DIR"/tapes/*.tape; do
+for tape in "$SCRIPT_DIR"/tapes/*.tape "$SCRIPT_DIR"/live/tapes/*.tape; do
   name=$(basename "$tape" .tape)
   if [ -n "$TAPE_FILTER" ] && [ "$name" != "$TAPE_FILTER" ]; then
     continue
@@ -50,13 +59,21 @@ for tape in "$SCRIPT_DIR"/tapes/*.tape; do
   echo "Recording $name..."
   rm -rf "$OUTPUT/$name"
   mkdir -p "$OUTPUT/$name"
+  case "$tape" in
+  */live/tapes/*) record=(python3 "$SCRIPT_DIR/live/record.py" "$TFUI" "$tape" "$OUTPUT/$name") ;;
+  *)
+    plan=$(header "$tape" plan)
+    record=("$TFUI" --project "$MACRO_PROJECT"
+      --plan "$FIXTURES/${plan:-plan-large.json}" --state "$STATE" --macro "$tape" --record "$OUTPUT/$name")
+    ;;
+  esac
   # Lipgloss drops colors when stdout is not a terminal; the GIFs need them.
-  CLICOLOR_FORCE=1 "$TFUI" \
-    --plan "$PLAN" \
-    --state "$STATE" \
-    --macro "$tape" \
-    --record "$OUTPUT/$name" \
-    >/dev/null 2>&1 && recorded+=("$name") || { echo "  FAILED: $name did not record"; failed+=("$name"); }
+  if CLICOLOR_FORCE=1 "${record[@]}" >/dev/null; then
+    recorded+=("$name")
+  else
+    echo "  FAILED: $name did not record"
+    failed+=("$name")
+  fi
 done
 
 echo ""
@@ -67,7 +84,8 @@ echo ""
 echo "Stitching GIFs..."
 stitched=()
 for name in ${recorded[@]+"${recorded[@]}"}; do
-  if "$SCRIPT_DIR/stitch.sh" "$OUTPUT/$name/" "$OUTPUT/$name.gif"; then
+  start=$(header "$(ls "$SCRIPT_DIR"/{,live/}tapes/"$name.tape" 2>/dev/null)" "starts at")
+  if "$SCRIPT_DIR/stitch.sh" "$OUTPUT/$name/" "$OUTPUT/$name.gif" ${start:+"$start"}; then
     echo "  $name.gif"
     stitched+=("$name")
   else

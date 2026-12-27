@@ -1,4 +1,5 @@
 # Blast radius: dependency graph visualization
+# starts at: Blast Radius (
 resize 80 20
 wait ready
 sleep 300ms

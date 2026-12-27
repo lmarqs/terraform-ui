@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Convert a frame directory (from --record) into an animated GIF.
 
-Usage: python demo/stitch.py <frame-dir> <output.gif>
+Usage: python demo/stitch.py <frame-dir> <output.gif> [<text>]
+
+With <text>, the GIF starts at the first frame that shows it.
 
 Reads manifest.json from the frame directory and renders each frame's text,
 with its ANSI colors and weights, the way the docs site draws its terminal
@@ -26,7 +28,8 @@ SGR = re.compile(r"\x1b\[([0-9;]*)m")
 OTHER_ESCAPES = re.compile(r"\x1b\[[0-9;]*[A-Za-ln-z]|\x1b\].*?\x07|\x1b[()][AB012]")
 
 SITE_FONTS = Path(__file__).resolve().parent.parent / "docs" / "assets" / "fonts"
-FALLBACK_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+# Linux, then macOS.
+FALLBACK_FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/System/Library/Fonts/Menlo.ttc")
 
 # docs/assets/site.css: .terminal and .terminal.stage pre.
 SCALE = 2
@@ -93,7 +96,8 @@ class Fonts:
         self.symbol_chars = set(TTFont(symbols).getBestCmap())
         self.latin = {bold: self._load(latin, 700 if bold else 400) for bold in (False, True)}
         self.symbols = self._load(symbols, None)
-        self.fallback = ImageFont.truetype(FALLBACK_FONT, FONT_SIZE) if os.path.exists(FALLBACK_FONT) else None
+        fallback = next(filter(os.path.exists, FALLBACK_FONTS), None)
+        self.fallback = ImageFont.truetype(fallback, FONT_SIZE) if fallback else None
 
     @staticmethod
     def _load(path: Path, weight: int | None) -> ImageFont.FreeTypeFont:
@@ -153,8 +157,8 @@ def render_frame(text: str, width: int, height: int, fonts: Fonts, cell_width: f
 
 
 def main() -> None:
-    if len(sys.argv) != 3:
-        print(f"Usage: {sys.argv[0]} <frame-dir> <output.gif>", file=sys.stderr)
+    if len(sys.argv) not in (3, 4):
+        print(f"Usage: {sys.argv[0]} <frame-dir> <output.gif> [<text>]", file=sys.stderr)
         sys.exit(1)
 
     frame_dir = Path(sys.argv[1])
@@ -178,6 +182,14 @@ def main() -> None:
     if missing:
         print(f"ERROR: manifest frames missing from {frame_dir}: {', '.join(missing)}", file=sys.stderr)
         sys.exit(1)
+
+    if len(sys.argv) == 4:
+        start = sys.argv[3]
+        shown = [start in SGR.sub("", (frame_dir / meta["file"]).read_text()) for meta in frames_meta]
+        if True not in shown:
+            print(f"ERROR: no frame in {frame_dir} shows {start!r}", file=sys.stderr)
+            sys.exit(1)
+        frames_meta = frames_meta[shown.index(True) :]
 
     fonts = Fonts()
     cell_width = fonts.latin[False].getlength("X")

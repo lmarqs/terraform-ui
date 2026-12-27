@@ -53,3 +53,4 @@ sleep 2s
 # Ask again on that plan: the confirmation
 key a
 sleep 1.5s
+assert view Are you sure

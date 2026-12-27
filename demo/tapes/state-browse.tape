@@ -1,4 +1,5 @@
 # State browser: list, filter, inspect
+# starts at: State Browser (
 resize 80 20
 wait ready
 sleep 300ms

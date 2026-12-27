@@ -1,4 +1,5 @@
 # Taint: mark a resource for recreation
+# starts at: State Browser (
 resize 80 20
 wait ready
 sleep 300ms

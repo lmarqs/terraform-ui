@@ -1,4 +1,5 @@
 # Plan review: tree navigation, expand details, risk badges visible
+# starts at: Plan (
 resize 80 20
 wait ready
 sleep 300ms
