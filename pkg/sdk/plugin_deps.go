@@ -50,6 +50,11 @@ type PluginDeps struct {
 	// change, an invalidation or a newer plan changes the answer. Call it only on
 	// the Update loop.
 	PlanCurrent func(run AssessmentID) bool
+	// ReloadSettings reads the tfui.hcl settings of the active Context's directory
+	// again, for a ContextSwitchRequestMsg with Selected set to use. Call it before
+	// terraform changes the workspace, and change nothing when it returns an error.
+	// Call it only on the Update loop.
+	ReloadSettings func() error
 	// Pin toggles resource addresses into or out of the active Context's Pins
 	// as one group (see Pins.Toggle). Returns a tea.Cmd that emits the request
 	// to the App; the actual Pins change becomes visible to the plugin on the

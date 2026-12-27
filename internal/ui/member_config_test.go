@@ -179,12 +179,12 @@ func TestContextSwitch_GivenAMemberFileThatDoesNotLoad_ShouldStayOnTheCurrentCon
 			m.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{Who: "ana"}})
 			m.send(sdk.NavigateMsg{PluginID: "chdir"})
 			before, calls, changes := m.app, m.terraformCalls(), m.counter.changes
-			current := m.app.holder.current
+			current, settings := m.app.holder.current, m.app.holder.member
 
 			m.press("j")
 			m.enter()
 
-			if m.app.holder.current != current || m.app.childCfg != before.childCfg || m.app.activeChdir != "good" {
+			if m.app.holder.current != current || m.app.holder.member != settings || m.app.activeChdir != "good" {
 				t.Errorf("Context = %+v in %q, want the one before", m.app.holder.current, m.app.activeChdir)
 			}
 			if !slices.Equal(current.Pins, sdk.Pins{"aws_instance.web"}) || m.varFiles() != "good.tfvars" {
@@ -454,67 +454,68 @@ func TestContextSwitch_GivenAPlanThatStillRuns_ShouldNotOpenThePicker(t *testing
 	}
 }
 
-func TestContextSwitch_GivenAFollowedSwitchThatClosesAQuestion_ShouldShowBothMessages(t *testing.T) {
-	m, breakFile := newLoneMemberApp(t, false)
-	closed := ""
-	m.send(sdk.RequestInputMsg{Request: sdk.InputRequest{Prompt: "Taint 3? (y/n)", Reword: func() (string, string) { return "Taint 3? (y/n)", closed }}})
-	breakFile()
-	closed = "the pinned resources are different now"
+const goodWithStaging = "var_file \"good.tfvars\" {}\nworkspace \"staging\" {\n  var_file \"staging.tfvars\" {}\n}\n"
 
-	m.send(sdk.ContextSwitchRequestMsg{Chdir: "lone", Workspace: "staging", Selected: true})
-
-	for _, want := range []string{pinsChangedLine, m.memberError(t, "lone"), "tfui keeps the settings it loaded before"} {
-		assertFitsShowing(t, m, want)
-	}
+func newStagingApp(t *testing.T) *memberApp {
+	t.Helper()
+	m := newMemberApp(t, memberRun{cfg: config.Config{Chdir: "good"}, files: map[string]string{
+		"tfui.hcl":      "member \"good\" {}\nmember \"other\" {}\n",
+		"good/tfui.hcl": goodWithStaging,
+	}})
+	m.begin()
+	return m
 }
 
-func TestContextSwitch_GivenAFollowedSwitchAfterAnOlderError_ShouldShowOnlyTheFileError(t *testing.T) {
-	m, breakFile := newLoneMemberApp(t, false)
-	m.app.commandError = "workspace is running — press :q! to force-quit (blocked: navigate:plan)"
-	breakFile()
-
-	m.send(sdk.ContextSwitchRequestMsg{Chdir: "lone", Workspace: "staging", Selected: true})
-
-	if want := m.memberError(t, "lone") + "\n\ntfui keeps the settings it loaded before"; m.app.commandError != want {
-		t.Errorf("error = %q, want %q", m.app.commandError, want)
-	}
-}
-
-func TestContextSwitch_GivenTerraformAlreadySwitched_ShouldFollowWithTheSettingsLoadedBefore(t *testing.T) {
-	for _, tc := range []struct{ name, key, view string }{
-		{"enter closes the picker", "enter", "home"},
-		{"s stays in the list", "s", "workspace"},
+func TestWorkspaceChange_GivenAMemberFileThatNoLongerLoads_ShouldRefuseItBeforeTerraform(t *testing.T) {
+	for name, change := range map[string]func(*memberApp){
+		"enter": (*memberApp).enter,
+		"s":     func(m *memberApp) { m.press("s") },
+		"n":     func(m *memberApp) { m.press("nstaging"); m.enter() },
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := newMemberApp(t, memberRun{cfg: config.Config{Chdir: "good"}, files: map[string]string{
-				"tfui.hcl":      "member \"good\" {}\nmember \"other\" {}\n",
-				"good/tfui.hcl": "var_file \"good.tfvars\" {}\nworkspace \"staging\" {\n  var_file \"staging.tfvars\" {}\n}\n",
-			}})
-			m.begin()
-			writePolicyFile(t, m.dir, "good/tfui.hcl", unterminated)
+		t.Run(name, func(t *testing.T) {
+			m := newStagingApp(t)
 			m.press("wj")
+			current, header := m.app.holder.current, m.app.header
+			writePolicyFile(t, m.dir, "good/tfui.hcl", unterminated)
 
-			if tc.key == "enter" {
-				m.enter()
-			} else {
-				m.press(tc.key)
-			}
+			change(m)
 
-			if !slices.Equal(m.svc.WorkspaceSelectCalls, []string{"staging"}) {
-				t.Fatalf("selected %q, want staging", m.svc.WorkspaceSelectCalls)
+			if got := len(m.svc.WorkspaceSelectCalls) + len(m.svc.WorkspaceNewCalls); got != 0 {
+				t.Errorf("the refused change called terraform %d times", got)
 			}
-			if got := m.app.holder.current; got.Workspace != "staging" || got.Chdir != "good" || m.varFiles() != "good.tfvars staging.tfvars" {
-				t.Errorf("Context = %+v, want staging with its settings", got)
+			if m.app.holder.current != current || m.app.header != header {
+				t.Errorf("Context = %+v, want the one before", m.app.holder.current)
 			}
-			want := m.memberError(t, "good") + "\n\ntfui keeps the settings it loaded before"
-			if m.app.commandError != want {
-				t.Errorf("error = %q, want %q", m.app.commandError, want)
+			if got := activeID(m.app); got != "workspace" {
+				t.Errorf("on %s, want the list still open", got)
 			}
-			if got := activeID(m.app); got != tc.view {
-				t.Errorf("on %s, want %s", got, tc.view)
+			assertFitsShowing(t, m, m.memberError(t, "good"))
+			assertFitsShowing(t, m, "staging")
+
+			writePolicyFile(t, m.dir, "good/tfui.hcl", goodWithStaging)
+			change(m)
+
+			if got := m.app.holder.current; got.Workspace != "staging" || m.varFiles() != "good.tfvars staging.tfvars" {
+				t.Errorf("Context = %+v, want staging once the file loads", got)
 			}
-			assertFitsShowing(t, m, want)
 		})
+	}
+}
+
+// The file is read before terraform starts, so what happens to it meanwhile does not matter.
+func TestWorkspaceChange_GivenAFileThatBreaksWhileTerraformRuns_ShouldUseTheSettingsReadBefore(t *testing.T) {
+	m := newStagingApp(t)
+	writePolicyFile(t, m.dir, "good/tfui.hcl", strings.Replace(goodWithStaging, "good.tfvars", "edited.tfvars", 1))
+	m.svc.WorkspaceSelectFn = func(context.Context, string) error {
+		writePolicyFile(t, m.dir, "good/tfui.hcl", unterminated)
+		return nil
+	}
+
+	m.press("wj")
+	m.enter()
+
+	if got := m.app.holder.current; got.Workspace != "staging" || m.varFiles() != "edited.tfvars staging.tfvars" || m.app.commandError != "" {
+		t.Errorf("Context = %+v with error %q, want staging with the settings read before", got, m.app.commandError)
 	}
 }
 

@@ -152,6 +152,7 @@ Plugins are:
 | `Pin` | Toggles a group of pin addresses; triggers a Context replacement |
 | `ClearPins` | Removes every pin |
 | `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
+| `ReloadSettings` | Reads the active member's `tfui.hcl` settings again, for the switch that follows a workspace change; an error means that terraform must not change the workspace |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
 | `PlanCurrent` | Reports whether the plan of a run, named by its `PlanCompletedEvent.Request`, may still be applied |
 | `RequestPlan` | Asks the host to plan the active Context with its pins as targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
@@ -430,11 +431,12 @@ by `config.Resolve(root, child, workspace)`.
 ```
 ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and workspace plugins)
   → requireIdle("context-switch")
-  → config.LoadMember(project dir, member dir)  → childCfg; on an error the switch is refused, or keeps the
-                                                 childCfg if terraform already selected the workspace
+  → config.LoadMember(project dir, member dir)  → member settings; on an error the switch is refused.
+                                                 With Selected set, the sender loaded them through
+                                                 deps.ReloadSettings before terraform changed the workspace
   → rebuildContext(chdir, absChdir, workspace)
       Service.WithDir(absChdir)
-      config.Resolve(rootCfg, childCfg, workspace)
+      config.Resolve(rootCfg, member settings, workspace)
         → VarFiles, Vars, Parallelism, Lock, LockTimeout
       ExtraArgs from the CLI -- passthrough
       Pins empty: a switch ends the targeting selection

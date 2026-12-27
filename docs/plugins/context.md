@@ -69,8 +69,8 @@ nothing there. The bottom bar shows the error, and the directory, workspace, set
 picker stays open so that you can pick another member; with a single member there is no list, so you return to the
 screen you came from. If that screen was still loading, you land on Home instead, which clears the pins.
 
-If the file breaks while tfui is open and you then select a workspace, terraform is already on the new one. tfui
-follows it, keeps the settings it loaded before, and says so in the error.
+The same holds for the member you are in: tfui reads its file again before it switches to or creates a workspace. If the
+file has an error, terraform does not run and you stay on the workspace you were on, with the settings already loaded.
 
 ## Moving between screens
 

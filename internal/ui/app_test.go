@@ -5265,7 +5265,7 @@ func TestApp_RebuildContext_GivenRootCfgWithExecFields_ShouldPropagateAllSix(t *
 	registry.Build(nil, nil)
 
 	app := NewApp(cfg, svc, registry, rootCfg)
-	app.childCfg = childCfg
+	app.holder.member = childCfg
 
 	ctx := app.rebuildContext("modules/vpc", "/abs/modules/vpc", "staging")
 

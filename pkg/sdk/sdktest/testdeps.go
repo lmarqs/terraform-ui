@@ -37,6 +37,8 @@ type PluginDepsHarness struct {
 	// PlanRequests counts the deps.RequestPlan Cmds that ran.
 	PlanRequests int
 	lastPlan     sdk.PlanRequestID
+	// SettingsError is what deps.ReloadSettings returns.
+	SettingsError error
 }
 
 // NewDeps returns a harness whose Context is seeded from the supplied
@@ -76,7 +78,8 @@ func NewDeps(svc sdk.Service) *PluginDepsHarness {
 				return ev
 			}
 		},
-		PlanCurrent: func(run sdk.AssessmentID) bool { return run > h.invalidatedThrough },
+		ReloadSettings: func() error { return h.SettingsError },
+		PlanCurrent:    func(run sdk.AssessmentID) bool { return run > h.invalidatedThrough },
 		RequestPlan: func() (sdk.PlanRequestID, tea.Cmd) {
 			h.lastPlan++
 			id := h.lastPlan

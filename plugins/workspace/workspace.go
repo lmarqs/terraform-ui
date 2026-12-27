@@ -59,12 +59,15 @@ type Plugin struct {
 	// keepsList is set while the App has yet to follow a switch that stays in the
 	// list, so that its Context does not reset what is on the screen.
 	keepsList bool
+
+	reloadSettings func() error // PluginDeps.ReloadSettings
 }
 
 // New creates a new workspaces plugin.
 func New(svc sdk.Service) sdk.Plugin {
 	p := &Plugin{PluginBase: sdk.NewPluginBase("workspace", "Workspace", "Manage terraform workspace")}
 	p.Svc = svc
+	p.reloadSettings = func() error { return nil } // until Init, as PluginBase does
 	p.stack = sdk.NewStack()
 	p.stack.Push(&listFrame{plugin: p})
 	return p
@@ -92,6 +95,7 @@ func (e *Plugin) Configure(cfg map[string]interface{}) error {
 // Init wires the plugin to its shared dependencies. Does not auto-load.
 func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	e.InitBase(deps)
+	e.reloadSettings = deps.ReloadSettings
 	e.reset()
 	return nil
 }
@@ -300,6 +304,9 @@ func (e *Plugin) SwitchToSelected() tea.Cmd {
 	if ws == e.current {
 		return func() tea.Msg { return sdk.DeactivateMsg{} }
 	}
+	if refused := e.refuseWithoutSettings(); refused != nil {
+		return refused
+	}
 	e.status = sdk.StatusLoading
 	e.loadingMsg = fmt.Sprintf("Switching to %s...", ws)
 	return tea.Batch(e.selectWorkspace(ws, true), e.timer.Start())
@@ -311,9 +318,35 @@ func (e *Plugin) SelectCurrent() tea.Cmd {
 	if ws == "" || ws == e.current {
 		return nil
 	}
+	if refused := e.refuseWithoutSettings(); refused != nil {
+		return refused
+	}
 	e.status = sdk.StatusLoading
 	e.loadingMsg = fmt.Sprintf("Selecting %s...", ws)
 	return tea.Batch(e.selectWorkspace(ws, false), e.timer.Start())
+}
+
+// refuseWithoutSettings returns the refusal of a change to a workspace whose settings
+// do not load, or nil.
+func (e *Plugin) refuseWithoutSettings() tea.Cmd {
+	err := e.reloadSettings()
+	if err == nil {
+		return nil
+	}
+	return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: err.Error()} }
+}
+
+// unlessSelected drops err when terraform left workspace before for name in spite of it,
+// as after a cancel that came too late. The App has to follow: it would otherwise run
+// the settings of before on name.
+func unlessSelected(svc sdk.Service, before, name string, err error) error {
+	if err == nil || name == before {
+		return err
+	}
+	if selected, showErr := svc.Workspace(context.Background()); showErr != nil || selected != name {
+		return err
+	}
+	return nil
 }
 
 // startChange returns the context of a new terraform change.
@@ -324,18 +357,18 @@ func (e *Plugin) startChange() context.Context {
 
 func (e *Plugin) selectWorkspace(name string, popBack bool) tea.Cmd {
 	ctx := e.startChange()
-	svc := e.Svc
+	svc, before := e.Svc, e.current
 	return func() tea.Msg {
-		err := svc.WorkspaceSelect(ctx, name)
+		err := unlessSelected(svc, before, name, svc.WorkspaceSelect(ctx, name))
 		return WorkspaceSwitchMsg{Name: name, Err: err, PopBack: popBack, run: ctx}
 	}
 }
 
 func (e *Plugin) createWorkspace(name string) tea.Cmd {
 	ctx := e.startChange()
-	svc := e.Svc
+	svc, before := e.Svc, e.current
 	return func() tea.Msg {
-		err := svc.WorkspaceNew(ctx, name, sdk.WorkspaceNewOptions{})
+		err := unlessSelected(svc, before, name, svc.WorkspaceNew(ctx, name, sdk.WorkspaceNewOptions{}))
 		return WorkspaceCreateMsg{Name: name, Err: err, run: ctx}
 	}
 }
@@ -354,6 +387,9 @@ func (e *Plugin) deleteWorkspace(name string) tea.Cmd {
 
 // startCreate starts creation of a new workspace with loading feedback.
 func (e *Plugin) startCreate(name string) tea.Cmd {
+	if refused := e.refuseWithoutSettings(); refused != nil {
+		return refused
+	}
 	e.status = sdk.StatusLoading
 	e.loadingMsg = fmt.Sprintf("Creating %s...", name)
 	return tea.Batch(e.createWorkspace(name), e.timer.Start())

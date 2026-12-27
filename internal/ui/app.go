@@ -56,6 +56,7 @@ func (c StandaloneConfig) entryID() string {
 type contextHolder struct {
 	current *sdk.Context
 	screen  sdk.Screen
+	member  *config.ChildConfig // the settings the next Context is built from
 }
 
 type App struct {
@@ -68,7 +69,6 @@ type App struct {
 	bus         *sdk.EventBus
 	sourceIndex *terraform.SourceIndex
 	rootCfg     *config.RootConfig
-	childCfg    *config.ChildConfig
 	configErr   error
 	standalone  *StandaloneConfig
 	width       int
@@ -132,13 +132,12 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
-		holder:        &contextHolder{screen: sdk.DefaultScreen},
+		holder:        &contextHolder{screen: sdk.DefaultScreen, member: childCfg},
 		review:        review,
 		risk:          riskassess.New(cfg, review),
 		bus:           bus,
 		sourceIndex:   sourceIndex,
 		rootCfg:       rootCfg,
-		childCfg:      childCfg,
 		configErr:     configErr,
 		standalone:    sc,
 		startupPins:   startupPinsFrom(cfg.Pins),
@@ -155,6 +154,14 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		IsRequest: func(msg tea.Msg) bool { _, ok := msg.(tfuiplan.ApplyRequestMsg); return ok },
 	})
 	return app
+}
+
+// loadMember returns the settings that the tfui.hcl in dir declares, nil without any.
+func (a App) loadMember(dir string) (*config.ChildConfig, error) {
+	if a.rootCfg == nil {
+		return nil, nil
+	}
+	return config.LoadMember(a.cfg.Dir, dir)
 }
 
 // loneMemberPick returns the member that the full TUI picks at startup without
@@ -199,6 +206,13 @@ func (a App) Init() tea.Cmd {
 		Context:     func() *sdk.Context { return holder.current },
 		Screen:      func() sdk.Screen { return holder.screen },
 		PlanCurrent: a.review.Current,
+		ReloadSettings: func() error {
+			member, err := a.loadMember(holder.current.WorkingDir)
+			if err == nil {
+				holder.member = member
+			}
+			return err
+		},
 		Pin: func(addresses ...string) tea.Cmd {
 			return func() tea.Msg { return sdk.PinToggleRequestMsg{Addresses: addresses} }
 		},
@@ -361,20 +375,13 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		chdir := msg.Chdir
 		workspace := msg.Workspace
 		absChdir := filepath.Join(a.cfg.Dir, chdir.String())
-		var followError string
-		if a.rootCfg != nil {
-			childCfg, err := config.LoadMember(a.cfg.Dir, absChdir)
-			switch {
-			case err == nil:
-				a.childCfg = childCfg
-			case !msg.Selected:
+		if !msg.Selected {
+			member, err := a.loadMember(absChdir)
+			if err != nil {
 				a.commandError = err.Error()
 				return a, a.follow(a.nav.PickerRefused(msg.Closes))
-			default:
-				// Staying behind would run the old workspace's settings on the new one.
-				followError = err.Error() + "\n\ntfui keeps the settings it loaded before"
-				a.commandError = "" // so that only what the replacement reports is added
 			}
+			a.holder.member = member
 		}
 		a.activeChdir = chdir
 		a.activeWorkspace = workspace
@@ -383,10 +390,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.header = a.header.WithChdir(chdir.String()).WithWorkspace(workspace.String()).WithLockInfo(nil).WithStale(false)
 		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
 		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
-		if followError != "" {
-			// The replacement can have closed a question, which its own message says.
-			a.commandError = strings.TrimSpace(followError + "\n\n" + a.commandError)
-		}
 		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.follow(a.nav.PickerDone(msg.Closes)))
 
 	case sdk.PlanCompletedEvent:
@@ -886,7 +889,7 @@ func (a *App) withResolvedConfig(next *sdk.Context) *sdk.Context {
 	if a.rootCfg == nil {
 		return next
 	}
-	resolved := config.Resolve(a.rootCfg, a.childCfg, next.Workspace.String())
+	resolved := config.Resolve(a.rootCfg, a.holder.member, next.Workspace.String())
 	next.VarFiles = resolved.VarFiles()
 	next.Vars = resolved.Vars()
 	next.Parallelism = resolved.Parallelism()

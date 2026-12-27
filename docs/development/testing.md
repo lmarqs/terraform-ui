@@ -549,6 +549,7 @@ func newTestPlugin(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
 | `h.AssessmentRequests` | The summary of every `deps.RequestAssessment()` Cmd that ran |
 | `h.InvalidatePlan()` | Makes `deps.PlanCurrent()` answer false for every run up to the last assessment requested, and true for later ones; it sends the plugin no event |
 | `h.PlanEvent` | The `PlanFetchedEvent` that the Cmd returned by `deps.RequestPlan()` emits, with `Request` set to the ID that call returned |
+| `h.SettingsError` | What `deps.ReloadSettings()` returns |
 | `h.PlanRequests` | How many `deps.RequestPlan()` Cmds ran |
 
 The harness records pin requests without replaying them onto `h.Ctx`: a test that needs the next snapshot to show a

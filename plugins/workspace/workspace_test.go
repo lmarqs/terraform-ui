@@ -1659,3 +1659,61 @@ func TestView_GivenADeleteAsked_ShouldDrawTheQuestionWithItsTarget(t *testing.T)
 		t.Errorf("View() =\n%s\nwant the question", view)
 	}
 }
+
+func TestChange_GivenSettingsThatDoNotLoad_ShouldRefuseItAndKeepTheList(t *testing.T) {
+	for name, change := range map[string]func(*Plugin) tea.Cmd{
+		"switch": (*Plugin).SwitchToSelected,
+		"select": (*Plugin).SelectCurrent,
+		"create": func(p *Plugin) tea.Cmd { return p.startCreate("new") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			h := sdktest.NewDeps(svc)
+			h.SettingsError = errors.New("tfui.hcl:2: broken")
+			p.Init(h.Deps)
+			p.Update(WorkspaceListMsg{Workspaces: []string{"default", "prod"}, Current: "default"})
+			p.selected = 1
+
+			msg := change(p)()
+
+			if got, ok := msg.(sdk.ActionRefusedMsg); !ok || got.Reason != "tfui.hcl:2: broken" {
+				t.Errorf("message = %#v, want the refusal", msg)
+			}
+			if p.Busy() || p.status != sdk.StatusDone {
+				t.Errorf("busy %t, status %v, want the list as it was", p.Busy(), p.status)
+			}
+		})
+	}
+}
+
+func TestChange_GivenATerraformError_ShouldFollowOnlyWhenTheWorkspaceChanged(t *testing.T) {
+	failure := errors.New("interrupted")
+	for _, tc := range []struct {
+		name, target, selected string
+		showErr                error
+		wantErr                bool
+	}{
+		{name: "changed in spite of it", target: "prod", selected: "prod"},
+		{name: "not changed", target: "prod", selected: "default", wantErr: true},
+		{name: "unknown", target: "prod", selected: "prod", showErr: failure, wantErr: true},
+		{name: "already there", target: "default", selected: "default", wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &sdktest.MockService{
+				WorkspaceFn:       func(context.Context) (string, error) { return tc.selected, tc.showErr },
+				WorkspaceSelectFn: func(context.Context, string) error { return failure },
+				WorkspaceNewFn:    func(context.Context, string, sdk.WorkspaceNewOptions) error { return failure },
+			}
+			p := New(svc).(*Plugin)
+			p.current = "default"
+
+			selected := p.selectWorkspace(tc.target, true)().(WorkspaceSwitchMsg)
+			created := p.createWorkspace(tc.target)().(WorkspaceCreateMsg)
+
+			if (selected.Err != nil) != tc.wantErr || (created.Err != nil) != tc.wantErr {
+				t.Errorf("select error %v, create error %v, want errors: %t", selected.Err, created.Err, tc.wantErr)
+			}
+		})
+	}
+}
