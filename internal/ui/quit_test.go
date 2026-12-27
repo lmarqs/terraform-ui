@@ -25,6 +25,9 @@ func TestQuit_GivenAReadThatEndsAfterCtrlC_ShouldStartNothing(t *testing.T) {
 			if cmd := m.update(workspaceLoadedMsg{read: read, workspace: "staging"}); cmd != nil || activated != 0 || m.app.holder.current != before {
 				t.Errorf("the late reply acted: %d activations", activated)
 			}
+			if cmd := m.update(tea.QuitMsg{}); cmd != nil || activated != 0 {
+				t.Errorf("the quit acted: %d activations", activated)
+			}
 		})
 	}
 	t.Run("a pick", func(t *testing.T) {
@@ -35,6 +38,9 @@ func TestQuit_GivenAReadThatEndsAfterCtrlC_ShouldStartNothing(t *testing.T) {
 		m.update(tea.KeyMsg{Type: tea.KeyCtrlC})
 		if cmd := m.update(answer); cmd != nil || m.app.holder.current != before {
 			t.Error("the late reply switched the Context")
+		}
+		if cmd := m.update(tea.QuitMsg{}); cmd != nil || m.app.holder.current != before {
+			t.Error("the quit switched the Context")
 		}
 	})
 	t.Run("any later message", func(t *testing.T) {
