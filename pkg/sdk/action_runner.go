@@ -81,7 +81,7 @@ type ActionRunner struct {
 	spec     ActionSpec
 	done     []string
 	errMsg   string
-	partial  string // PartialResult of a failed run, kept while it is retried
+	partial  string // PartialResult of a failed run
 	cancelFn context.CancelFunc
 	run      context.Context // the run whose result the runner awaits
 }

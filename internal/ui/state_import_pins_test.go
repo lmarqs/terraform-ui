@@ -18,9 +18,7 @@ import (
 
 const importedAddress = "aws_instance.web"
 
-// openStateWithPinnedRow lists one resource, pins it, and holds back the
-// completion of a plan that does not change it, which prunes the pin.
-func openStateWithPinnedRow(t *testing.T) (*stateActionsApp, tea.Cmd) {
+func openPinnedRowWithHeldPruningPlan(t *testing.T) (*stateActionsApp, tea.Cmd) {
 	t.Helper()
 	s := &stateActionsApp{}
 	svc := &sdktest.MockService{
@@ -58,7 +56,7 @@ const importQuestion = "Import i-1 as " + importedAddress + "?"
 
 func TestImportQuestion_WhenAPlanCompletionPrunesThePin(t *testing.T) {
 	t.Run("from the palette, the open question closes", func(t *testing.T) {
-		s, completion := openStateWithPinnedRow(t)
+		s, completion := openPinnedRowWithHeldPruningPlan(t)
 		s.press("!n")
 		s.submitImport()
 		if view := s.screen(); !strings.Contains(view, importQuestion) {
@@ -70,7 +68,7 @@ func TestImportQuestion_WhenAPlanCompletionPrunesThePin(t *testing.T) {
 		assertQuestionClosedByPins(t, s)
 	})
 	t.Run("from the palette, no question opens after the prompts", func(t *testing.T) {
-		s, completion := openStateWithPinnedRow(t)
+		s, completion := openPinnedRowWithHeldPruningPlan(t)
 		s.press("!n")
 
 		drainPolicyAppCommand(&s.app, completion)
@@ -82,7 +80,7 @@ func TestImportQuestion_WhenAPlanCompletionPrunesThePin(t *testing.T) {
 		assertQuestionClosedByPins(t, s)
 	})
 	t.Run("from the row, the question stays open", func(t *testing.T) {
-		s, completion := openStateWithPinnedRow(t)
+		s, completion := openPinnedRowWithHeldPruningPlan(t)
 		s.press("n")
 		s.submitImport()
 

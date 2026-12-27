@@ -1039,7 +1039,7 @@ func TestStatePaletteMove_GivenASinglePin_ShouldAskOnlyWhenItSelectsAListedResou
 	}
 }
 
-func TestStateImport_WhenTheAddressComesFromThePins_ShouldMarkTheRequestAsBatch(t *testing.T) {
+func TestStateImport_WhenTheAddressComesFromThePins_ShouldSaySoInTheRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		press func(p *Plugin) tea.Msg
@@ -1047,7 +1047,7 @@ func TestStateImport_WhenTheAddressComesFromThePins_ShouldMarkTheRequestAsBatch(
 	}{
 		{
 			"palette", func(p *Plugin) tea.Msg { return pressBatch(p, 'n') },
-			sdk.ImportRequestMsg{Address: "aws_instance.web", Batch: true},
+			sdk.ImportRequestMsg{Address: "aws_instance.web", FromPins: true},
 		},
 		{
 			"row", func(p *Plugin) tea.Msg {

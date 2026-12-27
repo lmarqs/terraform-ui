@@ -13,14 +13,19 @@ import (
 
 const inspectNotice = "Cannot inspect " + web + ": Error: Failed to read the state"
 
-// failingInspect lists the resources of listService and fails to show one, with
-// the text terraform-exec gives a diagnostic.
-func failingInspect() *sdktest.MockService {
+const terraformExecDiagnostic = `running terraform show: exit status 1
+
+Error: Failed to read the state
+
+  on backend.tf line 2:
+   2:   backend "s3" {
+
+The backend refused the credentials.
+`
+
+func listServiceWithFailingInspect() *sdktest.MockService {
 	svc := listService()
-	svc.ShowFn = func(context.Context, string) (string, error) {
-		return "", errors.New("running terraform show: exit status 1\n\nError: Failed to read the state\n\n" +
-			"  on backend.tf line 2:\n   2:   backend \"s3\" {\n\nThe backend refused the credentials.\n")
-	}
+	svc.ShowFn = func(context.Context, string) (string, error) { return "", errors.New(terraformExecDiagnostic) }
 	return svc
 }
 
@@ -37,7 +42,7 @@ func TestStateInspectError_GivenAShortTerminal_ShouldKeepEveryRowOfTheList(t *te
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d := newRoutedApp(t, failingInspect(), "")
+			d := newRoutedApp(t, listServiceWithFailingInspect(), "")
 			d.send(tea.WindowSizeMsg{Width: 80, Height: 10})
 			d.visit("state")
 			tc.narrow(d)
@@ -69,7 +74,7 @@ func TestStateInspectError_GivenAShortTerminal_ShouldKeepEveryRowOfTheList(t *te
 func TestStateInspectError_GivenAnAnalysisViewOverState_ShouldWaitForState(t *testing.T) {
 	for key, analysis := range analysisViews {
 		t.Run(analysis, func(t *testing.T) {
-			d := newRoutedApp(t, failingInspect(), "")
+			d := newRoutedApp(t, listServiceWithFailingInspect(), "")
 			d.visit("state")
 			inspect := d.press(tea.KeyEnter)
 			d.drain(d.key(key))
@@ -90,7 +95,7 @@ func TestStateInspectError_GivenAnAnalysisViewOverState_ShouldWaitForState(t *te
 }
 
 func TestStateInspectError_WhenTheUserLeavesState_ShouldNotComeBack(t *testing.T) {
-	d := newRoutedApp(t, failingInspect(), "")
+	d := newRoutedApp(t, listServiceWithFailingInspect(), "")
 	d.visit("state")
 	d.drain(d.press(tea.KeyEnter))
 

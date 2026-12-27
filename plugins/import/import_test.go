@@ -471,9 +471,7 @@ func TestPlugin_HandleContextChanged(t *testing.T) {
 	})
 }
 
-// editedConfirmation answers both prompts, with another address than the one the
-// request came with, and returns the confirmation.
-func editedConfirmation(t *testing.T, p *Plugin, input Input) sdk.InputRequest {
+func confirmationAfterEditingTheAddress(t *testing.T, p *Plugin, input Input) sdk.InputRequest {
 	t.Helper()
 	address := p.Activate(input)().(sdk.RequestInputMsg).Request
 	id := address.Callback("aws_instance.edited")().(sdk.RequestInputMsg).Request
@@ -483,10 +481,10 @@ func editedConfirmation(t *testing.T, p *Plugin, input Input) sdk.InputRequest {
 	return id.Callback("i-1")().(sdk.RequestInputMsg).Request
 }
 
-func TestPlugin_GivenABatchImport_ShouldCloseItsQuestionOnlyWhenThePinsChange(t *testing.T) {
+func TestPlugin_GivenAnImportFromThePins_ShouldCloseItsQuestionOnlyWhenThePinsChange(t *testing.T) {
 	p, h := newTestPlugin(&sdktest.MockService{})
 	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
-	confirm := editedConfirmation(t, p, Input{Addr: "aws_instance.web", Batch: true})
+	confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web", FromPins: true})
 	if confirm.Reword == nil {
 		t.Fatal("the confirmation must follow the pins")
 	}
@@ -504,7 +502,7 @@ func TestPlugin_GivenAnImportOfARow_ShouldKeepItsQuestionThroughPinChanges(t *te
 	p, h := newTestPlugin(&sdktest.MockService{})
 	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 
-	if confirm := editedConfirmation(t, p, Input{Addr: "aws_instance.web"}); confirm.Reword != nil {
+	if confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web"}); confirm.Reword != nil {
 		t.Error("the question of a row import must not follow the pins")
 	}
 }

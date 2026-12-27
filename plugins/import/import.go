@@ -90,9 +90,9 @@ func (p *Plugin) confirmImport() tea.Cmd {
 		fmt.Sprintf("Import %s as %s?", id, address),
 		func() tea.Cmd { return p.Start() },
 	)
-	if p.input.Batch {
-		// The pins chose the address the request came with, not the edited one.
-		request = p.FollowPins(request, []string{p.input.Addr})
+	if p.input.FromPins {
+		pinnedAddress := p.input.Addr
+		request = p.FollowPins(request, []string{pinnedAddress})
 	}
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }

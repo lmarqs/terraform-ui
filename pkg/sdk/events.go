@@ -81,10 +81,8 @@ type ActionRefusedMsg struct {
 // ImportRequestMsg asks the App to activate the import plugin with the address
 // pre-filled.
 type ImportRequestMsg struct {
-	Address string
-	// Batch marks an address that came from the pins: the confirmation closes
-	// when they change.
-	Batch bool
+	Address  string
+	FromPins bool
 }
 
 // ContextChangeReason records why the app replaced the Context, so plugins

@@ -67,7 +67,7 @@ type Plugin struct {
 	invalidating bool   // the plan invalidation of State's own delete or move is on the way
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
-	notice       string // says in the list why a resource could not be shown, until the next key
+	inspectErr   string
 	lockInfo     *sdk.StateLock
 	cancelFn     context.CancelFunc
 	input        Input
@@ -185,7 +185,7 @@ func (e *Plugin) reset() {
 	e.resources = nil
 	e.errMsg = ""
 	e.partial = ""
-	e.notice = ""
+	e.inspectErr = ""
 	e.detail.Close()
 	e.list.Clear()
 	if !e.Filtering() {
@@ -300,7 +300,7 @@ func (e *Plugin) Refresh() tea.Cmd {
 // shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
 	e.cancelInflight()
-	e.notice = ""
+	e.inspectErr = ""
 	if e.status != sdk.StatusLoading || e.mutating {
 		return
 	}
@@ -442,7 +442,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.status = sdk.StatusDone
 		if msg.Err != nil {
 			e.Log.Debug("state.inspect.error", "address", msg.Address, "error", msg.Err.Error())
-			e.notice = "Cannot inspect " + msg.Address + ": " + errorLine(msg.Err)
+			e.inspectErr = "Cannot inspect " + msg.Address + ": " + diagnosticSummary(msg.Err)
 			return e, nil
 		}
 		e.detail.Open(msg.Address, msg.Detail)
@@ -457,15 +457,14 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return e, nil
 }
 
-// errorLine returns the line of err that says what went wrong: the first one of
-// terraform's diagnostic, which follows its exit status, or else of err itself.
-func errorLine(err error) string {
+func diagnosticSummary(err error) string {
 	text := err.Error()
+	// terraform-exec puts the exit status above terraform's own diagnostic.
 	if _, diagnostic, ok := strings.Cut(text, "\nError: "); ok {
 		text = "Error: " + diagnostic
 	}
-	line, _, _ := strings.Cut(text, "\n")
-	return line
+	summary, _, _ := strings.Cut(text, "\n")
+	return summary
 }
 
 // SelectedResource returns the currently selected resource (empty if on branch node).
@@ -577,17 +576,20 @@ func (e *Plugin) renderResources(width, height int) string {
 	}
 	rows := e.list.Window(e.list.Rows(), nil, width, ui.HeightBudget(height, ui.ActionsBarHeight))
 	bar := ui.RenderActionsBar(e.listActions(), width)
-	if e.notice != "" {
-		// It takes a blank line, so that no row makes room for it. A short pane draws the
-		// one under the filter, but not always the one above the actions bar.
-		notice := "\n" + sdk.StyleError.Render(ansi.Truncate(ui.VisibleText(e.notice), width, "…"))
-		if filterLine != "" {
-			filterLine = strings.TrimSuffix(filterLine, "\n\n") + notice + "\n"
-		} else {
-			bar = notice + strings.TrimPrefix(bar, "\n")
-		}
+	if e.inspectErr != "" {
+		filterLine, bar = e.showInspectErr(filterLine, bar, width)
 	}
 	return filterLine + rows + bar
+}
+
+// showInspectErr overwrites a blank line, because a line of its own would take a
+// row from the list. A short pane cuts off the actions bar but never the filter.
+func (e *Plugin) showInspectErr(filterLine, bar string, width int) (string, string) {
+	failure := "\n" + sdk.StyleError.Render(ansi.Truncate(ui.VisibleText(e.inspectErr), width, "…"))
+	if filterLine != "" {
+		return strings.TrimSuffix(filterLine, "\n\n") + failure + "\n", bar
+	}
+	return filterLine, failure + strings.TrimPrefix(bar, "\n")
 }
 
 // renderRow draws a resource after its pin marker; label is its address, or the last part

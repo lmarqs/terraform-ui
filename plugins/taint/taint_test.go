@@ -552,9 +552,7 @@ func TestPlugin_GivenABatchQuestion_WhenThePinsChange_ShouldCloseIt(t *testing.T
 	})
 }
 
-// failingOn returns a service that records its calls and fails the first
-// failures calls for addr.
-func (v verbCase) failingOn(t *testing.T, addr string, failures int, calls *[]string) *sdktest.MockService {
+func (v verbCase) recordingServiceFailingOn(t *testing.T, addr string, failures int, calls *[]string) *sdktest.MockService {
 	t.Helper()
 	return v.serviceFor(t, func(_ context.Context, got string) error {
 		*calls = append(*calls, got)
@@ -566,8 +564,7 @@ func (v verbCase) failingOn(t *testing.T, addr string, failures int, calls *[]st
 	})
 }
 
-// retry presses ctrl+r and runs the plugin until the retried run ends.
-func retry(t *testing.T, p *Plugin) {
+func pressRetryAndFinish(t *testing.T, p *Plugin) {
 	t.Helper()
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
 	runHeadless(t, p, cmd)
@@ -579,10 +576,10 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 
 		t.Run("the retry succeeds", func(t *testing.T) {
 			var calls []string
-			p, _ := v.newTestPlugin(v.failingOn(t, "b", 1, &calls))
+			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
 			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
 
-			retry(t, p)
+			pressRetryAndFinish(t, p)
 
 			if got := strings.Join(calls, ","); got != "a,b,b,c" {
 				t.Errorf("calls = %s, want a,b,b,c", got)
@@ -597,15 +594,15 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 
 		t.Run("the retry fails on the same address", func(t *testing.T) {
 			var calls []string
-			p, _ := v.newTestPlugin(v.failingOn(t, "b", 2, &calls))
+			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 2, &calls))
 			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
 
-			retry(t, p)
+			pressRetryAndFinish(t, p)
 
 			if got := p.View(80, 24); !strings.Contains(got, partial) {
 				t.Errorf("View() = %q, want %q", got, partial)
 			}
-			retry(t, p)
+			pressRetryAndFinish(t, p)
 			if got := strings.Join(calls, ","); got != "a,b,b,b,c" {
 				t.Errorf("calls = %s, want a,b,b,b,c", got)
 			}
@@ -613,7 +610,7 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 
 		t.Run("a new run after the failure starts from its own first address", func(t *testing.T) {
 			var calls []string
-			p, _ := v.newTestPlugin(v.failingOn(t, "b", 1, &calls))
+			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
 			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
 
 			start := p.Activate(Input{Addrs: []string{"d", "e"}, AutoConfirm: true})
