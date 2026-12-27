@@ -8,9 +8,20 @@ type MemberConfig struct {
 	Path string
 }
 
+// PluginSource is where a plugin block is declared. OptionLines holds the line of
+// each of its options.
+type PluginSource struct {
+	Path        string
+	Line        int
+	OptionLines map[string]int
+}
+
+// PluginSettings is one declared plugin block. An option whose value no plugin
+// can read is nil in Options.
 type PluginSettings struct {
 	Enabled bool
 	Options map[string]interface{}
+	Source  PluginSource
 }
 
 // PolicySelector is one declared risk_policy. Value is the raw declared string,
@@ -26,6 +37,7 @@ type PolicySelector struct {
 type DefaultsConfig struct {
 	Parallelism int
 	Lock        *bool
+	LockTimeout string
 	VarFiles    []string
 	Vars        map[string]string
 	Plugins     map[string]PluginSettings
@@ -106,7 +118,7 @@ func (r *ResolvedConfig) PluginConfigs() map[string]PluginConfig {
 	out := make(map[string]PluginConfig, len(r.plugins))
 	for id, ps := range r.plugins {
 		enabled := ps.Enabled
-		out[id] = PluginConfig{Enabled: &enabled, Options: ps.Options}
+		out[id] = PluginConfig{Enabled: &enabled, Options: ps.Options, Source: ps.Source}
 	}
 	return out
 }

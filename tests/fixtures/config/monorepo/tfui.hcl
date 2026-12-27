@@ -12,7 +12,7 @@ defaults {
   var_file "common/tags.tfvars" {}
 
   plugin "risk" {
-    enabled = true
-    level   = "high"
+    enabled   = true
+    threshold = "high"
   }
 }

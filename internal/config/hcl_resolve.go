@@ -11,6 +11,7 @@ func Resolve(root *RootConfig, child *ChildConfig, workspace string) *ResolvedCo
 
 	r.parallelism = root.Defaults.Parallelism
 	r.lock = root.Defaults.Lock
+	r.lockTimeout = root.Defaults.LockTimeout
 	r.varFiles = append(r.varFiles, root.Defaults.VarFiles...)
 	r.vars = copyVars(root.Defaults.Vars)
 	r.plugins = copyPlugins(root.Defaults.Plugins)
@@ -99,6 +100,7 @@ func copyPlugins(src map[string]PluginSettings) map[string]PluginSettings {
 		out[k] = PluginSettings{
 			Enabled: v.Enabled,
 			Options: copyOptions(v.Options),
+			Source:  v.Source,
 		}
 	}
 	return out
@@ -117,6 +119,7 @@ func mergePlugins(r *ResolvedConfig, plugins map[string]PluginSettings) {
 			r.plugins[name] = PluginSettings{
 				Enabled: ps.Enabled,
 				Options: copyOptions(ps.Options),
+				Source:  ps.Source,
 			}
 			continue
 		}

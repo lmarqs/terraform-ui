@@ -1,13 +1,15 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/gohcl"
-	"github.com/hashicorp/hcl/v2/hclparse"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 )
 
@@ -17,7 +19,18 @@ const HCLConfigFileName = "tfui.hcl"
 // no member blocks: the project root itself.
 const DefaultMemberPath = "."
 
-func LoadRoot(dir string) (*RootConfig, error) {
+var rootBlocks = []string{"terraform", "member", "defaults"}
+
+// configFile is one parsed tfui.hcl. Its body is incomplete when syntax has errors.
+type configFile struct {
+	path          string
+	dir           string
+	body          *hclsyntax.Body
+	syntax        hcl.Diagnostics
+	redefinitions *riskPolicyRedefinitions
+}
+
+func parseConfigFile(dir string) (*configFile, error) {
 	path := filepath.Join(dir, HCLConfigFileName)
 
 	data, err := os.ReadFile(path)
@@ -28,44 +41,73 @@ func LoadRoot(dir string) (*RootConfig, error) {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}
 
-	if len(data) == 0 {
-		return convertRootFile(&hclRootFile{}), nil
-	}
+	file, diags := hclsyntax.ParseConfig(data, path, hcl.InitialPos)
+	syntax, redefinitions := splitRiskPolicyRedefinitions(data, diags)
+	return &configFile{
+		path:          path,
+		dir:           dir,
+		body:          file.Body.(*hclsyntax.Body),
+		syntax:        syntax,
+		redefinitions: redefinitions,
+	}, nil
+}
 
-	file, diags := hclparse.NewParser().ParseHCL(data, path)
-	diags, redefinitions := splitRiskPolicyRedefinitions(data, diags)
-	if diags.HasErrors() {
-		return nil, fmt.Errorf("parsing %s: %w", path, diags)
+// declaresRootBlock reports whether the file configures the project. One that
+// does not is also the file of the project's only member, the project root.
+func (f *configFile) declaresRootBlock() bool {
+	return slices.ContainsFunc(f.body.Blocks, func(block *hclsyntax.Block) bool {
+		return slices.Contains(rootBlocks, block.Type)
+	})
+}
+
+func LoadRoot(dir string) (*RootConfig, error) {
+	file, err := parseConfigFile(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := file.rejectPlanTargets(); err != nil {
+		return nil, err
+	}
+	if file.syntax.HasErrors() {
+		return nil, newSyntaxError(file.path, file.syntax)
 	}
 
 	var raw hclRootFile
-	if diags := gohcl.DecodeBody(file.Body, nil, &raw); diags.HasErrors() {
-		return nil, fmt.Errorf("parsing %s: %w", path, diags)
+	if diags := gohcl.DecodeBody(file.body, nil, &raw); diags.HasErrors() {
+		return nil, newDiagnosticError(file.path, diags)
 	}
-
-	// Plugin blocks outside defaults are not read, but one that sets targets
-	// would leave its author believing that an apply is limited.
-	pluginBodies := []hcl.Body{file.Body}
-	if raw.Defaults != nil {
-		pluginBodies = append(pluginBodies, raw.Defaults.Body)
-	}
-	if err := rejectPlanTargets(path, pluginBodies...); err != nil {
+	cfg, err := convertRootFile(file.path, &raw)
+	if err != nil {
 		return nil, err
 	}
-
-	cfg := convertRootFile(&raw)
 	if raw.Defaults != nil {
-		cfg.Defaults.RiskPolicy = redefinitions.readSelector(raw.Defaults.Body, raw.Defaults.RiskPolicy, dir)
+		cfg.Defaults.RiskPolicy = file.redefinitions.readSelector(raw.Defaults.Body, raw.Defaults.RiskPolicy, dir)
 	}
-	if len(redefinitions.pending) > 0 {
-		return nil, fmt.Errorf("parsing %s: %w", path, redefinitions.pending)
+	if file.redefinitions.pending.HasErrors() {
+		return nil, newSyntaxError(file.path, file.redefinitions.pending)
+	}
+
+	if err := file.rejectUnreadAtRoot(); err != nil {
+		return nil, err
+	}
+	if !file.declaresRootBlock() {
+		if _, err := decodeMember(file); err != nil {
+			return nil, err
+		}
 	}
 	return cfg, nil
 }
 
-// rejectPlanTargets ignores diagnostics: HCL reports what it does not expect in
-// a body and still returns the blocks and attributes it found.
-func rejectPlanTargets(path string, bodies ...hcl.Body) error {
+// rejectPlanTargets runs before every other check, even on a file with syntax
+// errors, because targets left its author believing that an apply is limited. It
+// ignores diagnostics: HCL still returns the blocks and attributes it found.
+func (f *configFile) rejectPlanTargets() error {
+	bodies := []*hclsyntax.Body{f.body}
+	for _, block := range f.body.Blocks {
+		if block.Type == "defaults" {
+			bodies = append(bodies, block.Body)
+		}
+	}
 	schema := &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "plugin", LabelNames: []string{"name"}}}}
 	for _, body := range bodies {
 		content, _, _ := body.PartialContent(schema)
@@ -75,11 +117,83 @@ func rejectPlanTargets(path string, bodies ...hcl.Body) error {
 			}
 			attrs, _ := plugin.Body.JustAttributes()
 			if attr, ok := attrs["targets"]; ok {
-				return &RemovedPlanTargetsError{Path: path, Line: attr.NameRange.Start.Line}
+				return &FileError{
+					Path:    f.path,
+					Line:    attr.NameRange.Start.Line,
+					Message: `plugin "plan" no longer has a "targets" option`,
+					Hint:    "remove it and use -target or pins; a run with neither covers every resource",
+				}
 			}
 		}
 	}
 	return nil
+}
+
+type unreadItem struct {
+	kind string
+	name string
+	hint string
+	at   hcl.Pos
+}
+
+// rejectUnreadAtRoot reports the first top-level item that no part of tfui reads
+// from a root file. Without a root block the member settings are read, except
+// risk_policy, which ResolveRiskPolicy takes from the defaults block alone.
+func (f *configFile) rejectUnreadAtRoot() error {
+	reads := rootBlocks
+	if !f.declaresRootBlock() {
+		reads = []string{"var_file", "var", "workspace"}
+	}
+
+	var unread []unreadItem
+	for name, attr := range f.body.Attributes {
+		unread = append(unread, unreadItem{"argument", name, rootPlacementHint(name, nil), attr.NameRange.Start})
+	}
+	for _, block := range f.body.Blocks {
+		if !slices.Contains(reads, block.Type) {
+			unread = append(unread, unreadItem{"block", block.Type, rootPlacementHint(block.Type, block.Labels), block.TypeRange.Start})
+			continue
+		}
+		if block.Type != "workspace" {
+			continue
+		}
+		if attr, ok := block.Body.Attributes[riskPolicyAttribute]; ok {
+			unread = append(unread, unreadItem{"argument", attr.Name, rootPlacementHint(attr.Name, nil), attr.NameRange.Start})
+		}
+	}
+	if len(unread) == 0 {
+		return nil
+	}
+
+	first := slices.MinFunc(unread, func(a, b unreadItem) int { return cmp.Compare(a.at.Byte, b.at.Byte) })
+	return &FileError{
+		Path:    f.path,
+		Line:    first.at.Line,
+		Message: fmt.Sprintf("%s %q is not read here", first.kind, first.name),
+		Hint:    first.hint,
+	}
+}
+
+func rootPlacementHint(name string, labels []string) string {
+	switch name {
+	case "plugin":
+		id := "<id>"
+		if len(labels) > 0 {
+			id = labels[0]
+		}
+		return fmt.Sprintf("move it into defaults { plugin %q { ... } }", id)
+	case "parallelism", "lock", riskPolicyAttribute:
+		return "move it into defaults { ... }"
+	case "bin":
+		return "move it into terraform { ... }"
+	case "var_file":
+		return "move it into defaults { ... }, or into the member's own tfui.hcl"
+	case "var", "workspace":
+		return "move it into the member's own tfui.hcl"
+	case "lock_timeout":
+		return "move it into defaults { ... }, or into a workspace block of the member's tfui.hcl"
+	}
+	return "the root tfui.hcl reads terraform, member and defaults blocks"
 }
 
 type hclRootFile struct {
@@ -94,18 +208,17 @@ type hclTerraformBlock struct {
 }
 
 type hclMemberBlock struct {
-	Path   string   `hcl:"path,label"`
-	Remain hcl.Body `hcl:",remain"`
+	Path string `hcl:"path,label"`
 }
 
 type hclDefaultsBlock struct {
 	Parallelism int              `hcl:"parallelism,optional"`
 	Lock        *bool            `hcl:"lock"`
+	LockTimeout *hcl.Attribute   `hcl:"lock_timeout,optional"`
 	VarFiles    []hclVarFile     `hcl:"var_file,block"`
 	Plugins     []hclPluginBlock `hcl:"plugin,block"`
 	RiskPolicy  *hcl.Attribute   `hcl:"risk_policy,optional"`
 	Body        hcl.Body         `hcl:",body"`
-	Remain      hcl.Body         `hcl:",remain"`
 }
 
 type hclVarFile struct {
@@ -113,12 +226,13 @@ type hclVarFile struct {
 }
 
 type hclPluginBlock struct {
-	Name    string   `hcl:"name,label"`
-	Enabled *bool    `hcl:"enabled"`
-	Remain  hcl.Body `hcl:",remain"`
+	Name      string    `hcl:"name,label"`
+	Enabled   *bool     `hcl:"enabled"`
+	Remain    hcl.Body  `hcl:",remain"`
+	TypeRange hcl.Range `hcl:",type_range"`
 }
 
-func convertRootFile(raw *hclRootFile) *RootConfig {
+func convertRootFile(path string, raw *hclRootFile) (*RootConfig, error) {
 	cfg := &RootConfig{}
 
 	if raw.Terraform != nil {
@@ -126,7 +240,7 @@ func convertRootFile(raw *hclRootFile) *RootConfig {
 	}
 
 	for _, m := range raw.Members {
-		cfg.Members = append(cfg.Members, MemberConfig{Path: m.Path})
+		cfg.Members = append(cfg.Members, MemberConfig(m))
 	}
 	if len(cfg.Members) == 0 {
 		cfg.Members = []MemberConfig{{Path: DefaultMemberPath}}
@@ -140,59 +254,104 @@ func convertRootFile(raw *hclRootFile) *RootConfig {
 			cfg.Defaults.VarFiles = append(cfg.Defaults.VarFiles, vf.Path)
 		}
 
-		if len(raw.Defaults.Plugins) > 0 {
-			cfg.Defaults.Plugins = make(map[string]PluginSettings)
-			for _, p := range raw.Defaults.Plugins {
-				ps := PluginSettings{
-					Enabled: p.Enabled == nil || *p.Enabled,
-					Options: extractPluginOptions(p.Remain),
-				}
-				cfg.Defaults.Plugins[p.Name] = ps
+		if raw.Defaults.LockTimeout != nil {
+			lockTimeout, err := stringValue(path, raw.Defaults.LockTimeout)
+			if err != nil {
+				return nil, err
 			}
+			cfg.Defaults.LockTimeout = lockTimeout
 		}
+
+		plugins, err := convertPluginBlocks(path, raw.Defaults.Plugins)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Defaults.Plugins = plugins
 	}
 
-	return cfg
+	return cfg, nil
 }
 
-func extractPluginOptions(body hcl.Body) map[string]interface{} {
-	if body == nil {
-		return nil
+func convertPluginBlocks(path string, blocks []hclPluginBlock) (map[string]PluginSettings, error) {
+	if len(blocks) == 0 {
+		return nil, nil
 	}
-	attrs, diags := body.JustAttributes()
-	if diags.HasErrors() || len(attrs) == 0 {
-		return nil
-	}
-	opts := make(map[string]interface{})
-	for name, attr := range attrs {
-		val, diags := attr.Expr.Value(nil)
+	plugins := make(map[string]PluginSettings, len(blocks))
+	for _, block := range blocks {
+		line := block.TypeRange.Start.Line
+		if first, ok := plugins[block.Name]; ok {
+			return nil, &FileError{
+				Path:    path,
+				Line:    line,
+				Message: fmt.Sprintf("plugin %q is configured twice", block.Name),
+				Hint:    fmt.Sprintf("merge it with the block on line %d", first.Source.Line),
+			}
+		}
+		options, lines, diags := extractPluginOptions(block.Remain)
 		if diags.HasErrors() {
-			continue
+			return nil, newDiagnosticError(path, diags)
 		}
-		if v, ok := pluginOptionValue(val); ok {
-			opts[name] = v
+		plugins[block.Name] = PluginSettings{
+			Enabled: block.Enabled == nil || *block.Enabled,
+			Options: options,
+			Source:  PluginSource{Path: path, Line: line, OptionLines: lines},
 		}
 	}
-	return opts
+	return plugins, nil
+}
+
+func extractPluginOptions(body hcl.Body) (map[string]interface{}, map[string]int, hcl.Diagnostics) {
+	attrs, diags := body.JustAttributes()
+	if len(attrs) == 0 {
+		return nil, nil, diags
+	}
+	opts := make(map[string]interface{}, len(attrs))
+	lines := make(map[string]int, len(attrs))
+	for name, attr := range attrs {
+		val, valueDiags := attr.Expr.Value(nil)
+		diags = append(diags, valueDiags...)
+		opts[name] = pluginOptionValue(val)
+		lines[name] = attr.NameRange.Start.Line
+	}
+	return opts, lines, diags
+}
+
+// stringValue reads an argument that takes a string and nothing else.
+func stringValue(path string, attr *hcl.Attribute) (string, error) {
+	val, diags := attr.Expr.Value(nil)
+	if diags.HasErrors() {
+		return "", newDiagnosticError(path, diags)
+	}
+	if val.IsNull() || val.Type() != cty.String {
+		return "", &FileError{
+			Path:    path,
+			Line:    attr.NameRange.Start.Line,
+			Message: fmt.Sprintf("argument %q must be a string", attr.Name),
+			Hint:    "put the value in quotes",
+		}
+	}
+	return val.AsString(), nil
 }
 
 // pluginOptionValue converts one HCL attribute into the plugin option types the
 // SDK exposes to plugins: string, bool, float64, and []string. Anything else has
-// no reader on the plugin side, so it is dropped rather than passed on in a
-// shape no plugin can consume.
-func pluginOptionValue(val cty.Value) (interface{}, bool) {
+// no reader on the plugin side, so it becomes nil: the option stays in the
+// settings for the plugin's validation to reject.
+func pluginOptionValue(val cty.Value) interface{} {
 	switch {
+	case val.IsNull() || !val.IsKnown():
+		return nil
 	case val.Type() == cty.String:
-		return val.AsString(), true
+		return val.AsString()
 	case val.Type() == cty.Bool:
-		return val.True(), true
+		return val.True()
 	case val.Type() == cty.Number:
 		f, _ := val.AsBigFloat().Float64()
-		return f, true
+		return f
 	case isStringSequence(val.Type()):
-		return stringsFromCty(val), true
+		return stringsFromCty(val)
 	}
-	return nil, false
+	return nil
 }
 
 // isStringSequence reports whether a value can be read as an ordered sequence.

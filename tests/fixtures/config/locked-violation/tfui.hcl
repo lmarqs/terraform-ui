@@ -2,6 +2,4 @@ terraform {
   bin = "terraform"
 }
 
-chdir {
-  members = ["modules/bad"]
-}
+member "modules/bad" {}

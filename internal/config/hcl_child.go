@@ -2,179 +2,164 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/hclparse"
-	"github.com/zclconf/go-cty/cty"
 )
 
-var lockedBlocks = []string{"terraform", "member", "defaults", "plugin"}
-
 func LoadChild(dir string) (*ChildConfig, error) {
-	path := filepath.Join(dir, HCLConfigFileName)
-
-	data, err := os.ReadFile(path)
+	file, err := parseConfigFile(dir)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, &ConfigNotFoundError{Dir: dir}
-		}
-		return nil, fmt.Errorf("reading %s: %w", path, err)
-	}
-
-	if len(data) == 0 {
-		return &ChildConfig{}, nil
-	}
-
-	parser := hclparse.NewParser()
-	file, diags := parser.ParseHCL(data, path)
-	diags, redefinitions := splitRiskPolicyRedefinitions(data, diags)
-	if diags.HasErrors() {
-		return nil, fmt.Errorf("parsing %s: %w", path, diags)
-	}
-
-	body := file.Body
-	content, diags := body.Content(childSchema())
-	if diags.HasErrors() {
-		return nil, fmt.Errorf("decoding %s: %w", path, diags)
-	}
-
-	if err := rejectLockedBlocks(content); err != nil {
 		return nil, err
 	}
-	for _, block := range content.Blocks {
-		if block.Type != "workspace" {
-			continue
-		}
-		plugins, _, diags := block.Body.PartialContent(&hcl.BodySchema{
-			Blocks: []hcl.BlockHeaderSchema{{Type: "plugin", LabelNames: []string{"name"}}},
-		})
-		if diags.HasErrors() {
-			return nil, fmt.Errorf("decoding %s: %w", path, diags)
-		}
-		if err := rejectLockedBlocks(plugins); err != nil {
-			return nil, err
-		}
+	return decodeMember(file)
+}
+
+// LoadMember returns the settings the member directory dir declares, or nil when
+// it declares none. The project directory's file is a member file only while it
+// has no root block.
+func LoadMember(projectDir, dir string) (*ChildConfig, error) {
+	file, err := parseConfigFile(dir)
+	if isConfigNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if filepath.Clean(projectDir) == filepath.Clean(dir) && file.declaresRootBlock() {
+		return nil, nil
+	}
+	return decodeMember(file)
+}
+
+var memberSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{{Name: riskPolicyAttribute}},
+	Blocks: []hcl.BlockHeaderSchema{
+		{Type: "terraform"},
+		{Type: "member", LabelNames: []string{"path"}},
+		{Type: "defaults"},
+		{Type: "plugin", LabelNames: []string{"name"}},
+		{Type: "var_file", LabelNames: []string{"path"}},
+		{Type: "var", LabelNames: []string{"name"}},
+		{Type: "workspace", LabelNames: []string{"name"}},
+	},
+}
+
+var workspaceSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{
+		{Name: "lock_timeout"},
+		{Name: riskPolicyAttribute},
+	},
+	Blocks: []hcl.BlockHeaderSchema{
+		{Type: "plugin", LabelNames: []string{"name"}},
+		{Type: "var_file", LabelNames: []string{"path"}},
+		{Type: "var", LabelNames: []string{"name"}},
+	},
+}
+
+var varSchema = &hcl.BodySchema{
+	Attributes: []hcl.AttributeSchema{{Name: "value", Required: true}},
+}
+
+func decodeMember(file *configFile) (*ChildConfig, error) {
+	if file.syntax.HasErrors() {
+		return nil, newSyntaxError(file.path, file.syntax)
+	}
+	content, err := memberContent(file.path, file.body, memberSchema)
+	if err != nil {
+		return nil, err
 	}
 
-	cfg := convertChildContent(content, redefinitions, dir)
-	cfg.RiskPolicy = redefinitions.readSelector(body, content.Attributes[riskPolicyAttribute], dir)
-	if len(redefinitions.pending) > 0 {
-		return nil, fmt.Errorf("parsing %s: %w", path, redefinitions.pending)
+	cfg := &ChildConfig{
+		RiskPolicy: file.redefinitions.readSelector(file.body, content.Attributes[riskPolicyAttribute], file.dir),
+	}
+	for _, block := range content.Blocks.OfType("workspace") {
+		ws, err := decodeWorkspace(file, block)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Workspaces = append(cfg.Workspaces, ws)
+	}
+	if file.redefinitions.pending.HasErrors() {
+		return nil, newSyntaxError(file.path, file.redefinitions.pending)
+	}
+
+	cfg.VarFiles, cfg.Vars, err = decodeVariables(file.path, content.Blocks)
+	if err != nil {
+		return nil, err
 	}
 	return cfg, nil
 }
 
-func childSchema() *hcl.BodySchema {
-	return &hcl.BodySchema{
-		Attributes: []hcl.AttributeSchema{{Name: riskPolicyAttribute}},
-		Blocks: []hcl.BlockHeaderSchema{
-			{Type: "terraform"},
-			{Type: "member", LabelNames: []string{"path"}},
-			{Type: "defaults"},
-			{Type: "plugin", LabelNames: []string{"name"}},
-			{Type: "var_file", LabelNames: []string{"path"}},
-			{Type: "var", LabelNames: []string{"name"}},
-			{Type: "workspace", LabelNames: []string{"name"}},
-		},
-	}
-}
-
-func rejectLockedBlocks(content *hcl.BodyContent) error {
-	for _, block := range content.Blocks {
-		for _, locked := range lockedBlocks {
-			if block.Type == locked {
-				if locked == "plugin" {
-					return fmt.Errorf("block %q is not allowed in member config (locked to root tfui.hcl); configure plugin settings in defaults { plugin %q { ... } } in the root tfui.hcl", locked, block.Labels[0])
-				}
-				return fmt.Errorf("block %q is not allowed in child config (locked to root tfui.hcl)", locked)
-			}
-		}
-	}
-	return nil
-}
-
-func convertChildContent(content *hcl.BodyContent, redefinitions *riskPolicyRedefinitions, dir string) *ChildConfig {
-	cfg := &ChildConfig{}
-
-	for _, block := range content.Blocks {
-		switch block.Type {
-		case "var_file":
-			cfg.VarFiles = append(cfg.VarFiles, block.Labels[0])
-		case "var":
-			if cfg.Vars == nil {
-				cfg.Vars = make(map[string]string)
-			}
-			val := extractVarValue(block.Body)
-			cfg.Vars[block.Labels[0]] = val
-		case "workspace":
-			ws := convertWorkspaceBlock(block, redefinitions, dir)
-			cfg.Workspaces = append(cfg.Workspaces, ws)
-		}
+func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error) {
+	content, err := memberContent(file.path, block.Body, workspaceSchema)
+	if err != nil {
+		return WorkspaceConfig{}, err
 	}
 
-	return cfg
-}
-
-func convertWorkspaceBlock(block *hcl.Block, redefinitions *riskPolicyRedefinitions, dir string) WorkspaceConfig {
 	ws := WorkspaceConfig{
-		Name: block.Labels[0],
+		Name:       block.Labels[0],
+		RiskPolicy: file.redefinitions.readSelector(block.Body, content.Attributes[riskPolicyAttribute], file.dir),
 	}
-
-	wsContent, diags := block.Body.Content(&hcl.BodySchema{
-		Attributes: []hcl.AttributeSchema{
-			{Name: "lock_timeout"},
-			{Name: riskPolicyAttribute},
-		},
-		Blocks: []hcl.BlockHeaderSchema{
-			{Type: "var_file", LabelNames: []string{"path"}},
-			{Type: "var", LabelNames: []string{"name"}},
-		},
-	})
-	ws.RiskPolicy = redefinitions.readSelector(block.Body, wsContent.Attributes[riskPolicyAttribute], dir)
-	if diags.HasErrors() {
-		return ws
-	}
-
-	if attr, ok := wsContent.Attributes["lock_timeout"]; ok {
-		val, diags := attr.Expr.Value(nil)
-		if !diags.HasErrors() && val.Type() == cty.String {
-			ws.LockTimeout = val.AsString()
+	if attr, ok := content.Attributes["lock_timeout"]; ok {
+		if ws.LockTimeout, err = stringValue(file.path, attr); err != nil {
+			return WorkspaceConfig{}, err
 		}
 	}
-
-	for _, b := range wsContent.Blocks {
-		switch b.Type {
-		case "var_file":
-			ws.VarFiles = append(ws.VarFiles, b.Labels[0])
-		case "var":
-			if ws.Vars == nil {
-				ws.Vars = make(map[string]string)
-			}
-			ws.Vars[b.Labels[0]] = extractVarValue(b.Body)
-		}
+	if ws.VarFiles, ws.Vars, err = decodeVariables(file.path, content.Blocks); err != nil {
+		return WorkspaceConfig{}, err
 	}
-
-	return ws
+	return ws, nil
 }
 
-func extractVarValue(body hcl.Body) string {
-	content, diags := body.Content(&hcl.BodySchema{
-		Attributes: []hcl.AttributeSchema{
-			{Name: "value"},
-		},
-	})
+func memberContent(path string, body hcl.Body, schema *hcl.BodySchema) (*hcl.BodyContent, error) {
+	content, diags := body.Content(schema)
 	if diags.HasErrors() {
-		return ""
+		return nil, newDiagnosticError(path, diags)
 	}
-	attr, ok := content.Attributes["value"]
-	if !ok {
-		return ""
+	for _, block := range content.Blocks {
+		var hint string
+		switch block.Type {
+		case "terraform", "member", "defaults":
+			hint = "move it to the root tfui.hcl"
+		case "plugin":
+			hint = fmt.Sprintf("configure it in defaults { plugin %q { ... } } in the root tfui.hcl", block.Labels[0])
+		default:
+			continue
+		}
+		return nil, &FileError{
+			Path:    path,
+			Line:    block.TypeRange.Start.Line,
+			Message: fmt.Sprintf("block %q is not allowed in a member's tfui.hcl", block.Type),
+			Hint:    hint,
+		}
 	}
-	val, diags := attr.Expr.Value(nil)
-	if diags.HasErrors() || val.Type() != cty.String {
-		return ""
+	return content, nil
+}
+
+func decodeVariables(path string, blocks hcl.Blocks) ([]string, map[string]string, error) {
+	var varFiles []string
+	for _, block := range blocks.OfType("var_file") {
+		if _, diags := block.Body.Content(&hcl.BodySchema{}); diags.HasErrors() {
+			return nil, nil, newDiagnosticError(path, diags)
+		}
+		varFiles = append(varFiles, block.Labels[0])
 	}
-	return val.AsString()
+
+	var vars map[string]string
+	for _, block := range blocks.OfType("var") {
+		content, diags := block.Body.Content(varSchema)
+		if diags.HasErrors() {
+			return nil, nil, newDiagnosticError(path, diags)
+		}
+		value, err := stringValue(path, content.Attributes["value"])
+		if err != nil {
+			return nil, nil, err
+		}
+		if vars == nil {
+			vars = make(map[string]string)
+		}
+		vars[block.Labels[0]] = value
+	}
+	return varFiles, vars, nil
 }

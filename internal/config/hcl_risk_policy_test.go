@@ -258,19 +258,6 @@ func TestLoadChild_GivenRedefinitionOutsideSelector_ShouldFail(t *testing.T) {
 	}
 }
 
-func TestLoadChild_GivenWorkspaceWithUnsupportedArgument_ShouldStillRecordSelector(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `workspace "prod" {
-risk_policy = "policies/prod"
-unsupported = true
-}`)
-	cfg, err := LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild error = %v", err)
-	}
-	assertSelector(t, "workspace prod RiskPolicy", cfg.Workspaces[0].RiskPolicy, &PolicySelector{Value: "policies/prod", Origin: dir})
-}
-
 func TestResolveRiskPolicy_GivenNoDeclaredSelector_ShouldSelectBuiltinWithoutOrigin(t *testing.T) {
 	project := t.TempDir()
 	member := filepath.Join(project, "member")

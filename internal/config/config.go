@@ -99,6 +99,7 @@ func (c Config) TerraformBinary() string {
 type PluginConfig struct {
 	Enabled *bool
 	Options map[string]interface{}
+	Source  PluginSource
 }
 
 // IsEnabled reports whether the plugin is enabled.

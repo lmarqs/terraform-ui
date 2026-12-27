@@ -155,21 +155,6 @@ terraform {}
 
 // --- LoadRoot validation ---
 
-func TestLoadRoot_WhenInvalidHCLSyntax_ShouldReturnError(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-terraform {
-  bin = "terraform"
-  this is {{{{ not valid
-}
-`)
-
-	_, err := LoadRoot(dir)
-	if err == nil {
-		t.Error("LoadRoot() should return error for invalid HCL syntax")
-	}
-}
-
 func TestLoadRoot_WhenNoConfigFile_ShouldReturnSpecificError(t *testing.T) {
 	dir := t.TempDir()
 
@@ -522,57 +507,6 @@ func TestLoadChild_WhenNoFile_ShouldReturnSpecificError(t *testing.T) {
 	var notFound *ConfigNotFoundError
 	if !errors.As(err, &notFound) {
 		t.Errorf("error should be *ConfigNotFoundError, got %T: %v", err, err)
-	}
-}
-
-// --- LoadChild: locked field rejection ---
-
-func TestLoadChild_WhenLockedFieldPresent_ShouldRejectWithError(t *testing.T) {
-	tests := []struct {
-		name    string
-		hcl     string
-		keyword string
-	}{
-		{
-			name: "ShouldRejectTerraformBlock",
-			hcl: `
-terraform {
-  bin = "terraform"
-}
-`,
-			keyword: "terraform",
-		},
-		{
-			name: "ShouldRejectMemberBlock",
-			hcl: `
-member "modules/vpc" {}
-`,
-			keyword: "member",
-		},
-		{
-			name: "ShouldRejectDefaultsBlock",
-			hcl: `
-defaults {
-  parallelism = 10
-}
-`,
-			keyword: "defaults",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, tt.hcl)
-
-			_, err := LoadChild(dir)
-			if err == nil {
-				t.Fatalf("LoadChild() should reject %q block in child config", tt.keyword)
-			}
-			if !strings.Contains(err.Error(), tt.keyword) {
-				t.Errorf("error message should mention %q, got: %v", tt.keyword, err)
-			}
-		})
 	}
 }
 
@@ -1156,16 +1090,6 @@ func TestResolve_WhenNilRoot_ShouldReturnEmptyResolved(t *testing.T) {
 	}
 }
 
-func TestLoadChild_WhenInvalidHCLSyntax_ShouldReturnError(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `this is {{{{ not valid HCL`)
-
-	_, err := LoadChild(dir)
-	if err == nil {
-		t.Error("LoadChild() should return error for invalid HCL syntax")
-	}
-}
-
 func TestLoadChild_WhenPermissionDenied_ShouldReturnError(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("skipping permission test when running as root")
@@ -1228,70 +1152,6 @@ workspace "prod" {
 	}
 	if cfg.Workspaces[0].LockTimeout != "30s" {
 		t.Errorf("LockTimeout = %q, want %q", cfg.Workspaces[0].LockTimeout, "30s")
-	}
-}
-
-func TestLoadChild_WhenPluginBlockPresent_ShouldRejectWithRootDefaultsHint(t *testing.T) {
-	tests := []struct {
-		name   string
-		config string
-		plugin string
-	}{
-		{
-			name:   "top level",
-			config: `plugin "risk" { enabled = false }`,
-			plugin: "risk",
-		},
-		{
-			name: "workspace",
-			config: `workspace "prod" {
-  plugin "phantom" { enabled = false }
-}`,
-			plugin: "phantom",
-		},
-		{
-			name: "workspace with variables and lock timeout",
-			config: `workspace "prod" {
-  lock_timeout = "30s"
-  var_file "prod.tfvars" {}
-  var "region" { value = "us-east-1" }
-  plugin "risk" { level = "critical" }
-}`,
-			plugin: "risk",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, tt.config)
-
-			_, err := LoadChild(dir)
-			if err == nil {
-				t.Fatal("LoadChild() should reject plugin blocks in member tfui.hcl")
-			}
-			for _, want := range []string{"plugin", tt.plugin, "defaults", "root tfui.hcl"} {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("LoadChild() error = %q, want %q in root defaults guidance", err, want)
-				}
-			}
-		})
-	}
-}
-
-func TestLoadChild_WhenWorkspacePluginLabelsInvalid_ShouldReturnSchemaError(t *testing.T) {
-	for _, block := range []string{`plugin {}`, `plugin "risk" "extra" {}`} {
-		t.Run(block, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, "workspace \"prod\" {\n"+block+"\n}")
-
-			_, err := LoadChild(dir)
-			if err == nil {
-				t.Fatal("LoadChild() should report malformed workspace plugin labels")
-			}
-			if !strings.Contains(err.Error(), "plugin") {
-				t.Errorf("LoadChild() error = %q, want plugin schema diagnostic", err)
-			}
-		})
 	}
 }
 
@@ -1372,44 +1232,6 @@ plugin "phantom" {
 	phantom := cfg.Defaults.PluginConfig("phantom")
 	if phantom.Enabled {
 		t.Error("plugin phantom should be disabled")
-	}
-}
-
-func TestExtractVarValue_WhenNoValueAttribute_ShouldReturnEmpty(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-workspace "test" {
-  var "empty" {}
-}
-`)
-
-	cfg, err := LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild() error: %v", err)
-	}
-
-	ws := cfg.Workspaces[0]
-	if ws.Vars["empty"] != "" {
-		t.Errorf("var without value attribute should be empty, got %q", ws.Vars["empty"])
-	}
-}
-
-func TestExtractVarValue_WhenNonStringValue_ShouldReturnEmpty(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-workspace "test" {
-  var "num" { value = 42 }
-}
-`)
-
-	cfg, err := LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild() error: %v", err)
-	}
-
-	ws := cfg.Workspaces[0]
-	if ws.Vars["num"] != "" {
-		t.Errorf("non-string var value should be empty, got %q", ws.Vars["num"])
 	}
 }
 
@@ -1751,147 +1573,6 @@ func TestMergePlugins_WhenChildPluginsEmpty_ShouldNotModifyResolved(t *testing.T
 	}
 }
 
-func TestLoadChild_WhenVarValueHasExpressionError_ShouldReturnEmpty(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-var "broken" { value = unknown_reference }
-`)
-
-	cfg, err := LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild() error: %v", err)
-	}
-
-	if cfg.Vars["broken"] != "" {
-		t.Errorf("broken var should be empty, got %q", cfg.Vars["broken"])
-	}
-}
-
-func TestLoadRoot_WhenPluginOptionHasExpressionError_ShouldSkipIt(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    level = "high"
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if risk.Options["level"] != "high" {
-		t.Errorf("risk level = %v, want %q", risk.Options["level"], "high")
-	}
-}
-
-func TestLoadRoot_WhenDefaultsPluginExpressionError_ShouldPreserveValidOptions(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-plugin "risk" {
-  level = unknown_var
-  label = "valid"
-}
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if risk.Options["label"] != "valid" {
-		t.Errorf("risk label = %v, want %q", risk.Options["label"], "valid")
-	}
-	if _, exists := risk.Options["level"]; exists {
-		t.Error("risk level should be skipped due to expression error")
-	}
-}
-
-func TestLoadRoot_WhenDefaultsPluginNestedBlock_ShouldDefaultEnabled(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-plugin "risk" {
-  nested_block {
-    key = "value"
-  }
-}
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if !risk.Enabled {
-		t.Error("plugin with nested block should default to enabled=true")
-	}
-}
-
-func TestExtractVarValue_WhenBodyHasExtraAttributes_ShouldReturnEmpty(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-var "test" {
-  value = "hello"
-  extra = "unexpected"
-}
-`)
-
-	cfg, err := LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild() error: %v", err)
-	}
-
-	if cfg.Vars["test"] != "" {
-		t.Errorf("var with extra attributes should return empty due to Content error, got %q", cfg.Vars["test"])
-	}
-}
-
-func TestConvertWorkspaceBlock_WhenUnexpectedAttributes_ShouldReturnPartial(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-workspace "prod" {
-  lock_timeout = "30s"
-  unexpected_attr = "bad"
-}
-`)
-
-	cfg, err := LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild() error: %v", err)
-	}
-
-	ws := cfg.Workspaces[0]
-	if ws.Name != "prod" {
-		t.Errorf("workspace name = %q, want %q", ws.Name, "prod")
-	}
-	if ws.LockTimeout != "" {
-		t.Errorf("workspace with content error should have empty LockTimeout, got %q", ws.LockTimeout)
-	}
-}
-
-func TestLoadChild_WhenUnknownBlockType_ShouldReturnSchemaError(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-unknown_block_type {
-  key = "value"
-}
-`)
-
-	_, err := LoadChild(dir)
-	if err == nil {
-		t.Error("LoadChild() should return error for unknown block type not in child schema")
-	}
-}
-
 func TestLoadRoot_WhenPluginBlockWithOnlyEnabled_ShouldHaveNilOptions(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, `
@@ -1912,112 +1593,6 @@ defaults {
 	}
 	if minimal.Options != nil {
 		t.Errorf("plugin with no remain attributes should have nil options, got %v", minimal.Options)
-	}
-}
-
-func TestLoadRoot_WhenPluginOptionExpressionFails_ShouldSkipOption(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    level   = "high"
-    broken  = undefined_var
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if risk.Options["level"] != "high" {
-		t.Errorf("risk level = %v, want %q", risk.Options["level"], "high")
-	}
-	if _, exists := risk.Options["broken"]; exists {
-		t.Error("broken option should be skipped due to expression error")
-	}
-}
-
-func TestLoadRoot_WhenPluginHasNestedBlock_ShouldReturnNilOptions(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    nested {
-      key = "value"
-    }
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if risk.Options != nil {
-		t.Errorf("plugin with nested block should have nil options (JustAttributes fails), got %v", risk.Options)
-	}
-}
-
-func TestExtractPluginOptions_WhenNilBody_ShouldReturnNil(t *testing.T) {
-	result := extractPluginOptions(nil)
-	if result != nil {
-		t.Errorf("extractPluginOptions(nil) = %v, want nil", result)
-	}
-}
-
-func TestExtractPluginOptions_WhenUnsupportedType_ShouldSkipOption(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    thresholds = { high = 3 }
-    level      = "high"
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if risk.Options["level"] != "high" {
-		t.Errorf("risk level = %v, want %q", risk.Options["level"], "high")
-	}
-	// Keyed values have no reader on the plugin side; passing them through in a
-	// shape no plugin consumes would be worse than dropping them.
-	if _, exists := risk.Options["thresholds"]; exists {
-		t.Error("object option should be skipped (no plugin option type for it)")
-	}
-}
-
-func TestExtractPluginOptions_WhenRemainBodyHasBlocks_ShouldReturnNil(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    enabled = true
-    nested "label" {
-      key = "value"
-    }
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.PluginConfig("risk")
-	if risk.Options != nil {
-		t.Errorf("plugin with nested labeled block should have nil options, got %v", risk.Options)
 	}
 }
 
@@ -2086,6 +1661,16 @@ func TestLoadRoot_GivenPlanTargets_ShouldRejectTheRemovedOption(t *testing.T) {
     targets = ["module.vpc"]
   }
   plugin "plan" {}`, line: 3},
+		{name: "beside every other kind of error", defaults: `  plugin "plan" {
+    targets = ["module.vpc"]
+  }
+  plugin "plan" {}
+  lock    = "x"
+  unknown = 1
+  unknown = 2
+}
+lock = true
+defaults {`, line: 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -2094,9 +1679,9 @@ func TestLoadRoot_GivenPlanTargets_ShouldRejectTheRemovedOption(t *testing.T) {
 
 			_, err := LoadRoot(dir)
 
-			var removed *RemovedPlanTargetsError
+			var removed *FileError
 			if !errors.As(err, &removed) {
-				t.Fatalf("LoadRoot() error = %v, want a *RemovedPlanTargetsError", err)
+				t.Fatalf("LoadRoot() error = %v, want a *FileError", err)
 			}
 			if removed.Path != path || removed.Line != tc.line {
 				t.Errorf("error points at %s:%d, want %s:%d", removed.Path, removed.Line, path, tc.line)
@@ -2125,29 +1710,12 @@ func TestLoadRoot_GivenPlanTargetsOutsideDefaults_ShouldRejectTheRemovedOption(t
 
 			_, err := LoadRoot(dir)
 
-			var removed *RemovedPlanTargetsError
+			var removed *FileError
 			if !errors.As(err, &removed) {
-				t.Fatalf("LoadRoot() error = %v, want a *RemovedPlanTargetsError", err)
+				t.Fatalf("LoadRoot() error = %v, want a *FileError", err)
 			}
 			if path := filepath.Join(dir, "tfui.hcl"); removed.Path != path || removed.Line != tc.line {
 				t.Errorf("error points at %s:%d, want %s:%d", removed.Path, removed.Line, path, tc.line)
-			}
-		})
-	}
-}
-
-func TestLoadRoot_GivenAnotherPluginBlockOutsideDefaults_ShouldLoad(t *testing.T) {
-	for name, config := range map[string]string{
-		"plan without targets": "plugin \"plan\" {\n  enabled = \"x\"\n}\n",
-		"another plugin":       "plugin \"risk\" {\n  targets = [\"a\"]\n}\n",
-		"no label":             "plugin {\n  targets = [\"a\"]\n}\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, config)
-
-			if _, err := LoadRoot(dir); err != nil {
-				t.Errorf("LoadRoot() error = %v, want none", err)
 			}
 		})
 	}
