@@ -1,3 +1,12 @@
+## [1.42.2](https://github.com/lmarqs/terraform-ui/compare/v1.42.1...v1.42.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **cli:** refuse tfui apply -auto-approve with a plan loaded from JSON ([f7e270d](https://github.com/lmarqs/terraform-ui/commit/f7e270d32919aa2f04be4915c68bdc4196809657))
+* **cli:** refuse tfui apply with a plan loaded from JSON ([b645b15](https://github.com/lmarqs/terraform-ui/commit/b645b159216148bad894925f70b1a5556438faa6))
+* **plan:** refuse to apply a plan that has no plan file ([7222ab1](https://github.com/lmarqs/terraform-ui/commit/7222ab196435f32318372ee952ef2bae4918debe))
+
 ## [1.42.1](https://github.com/lmarqs/terraform-ui/compare/v1.42.0...v1.42.1) (2026-12-27)
 
 
