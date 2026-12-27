@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -264,6 +265,11 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 	svc, recorder, err := s.buildService()
 	if err != nil {
 		return err
+	}
+	if pluginID == "apply" && entryID != pluginID {
+		if reason := sdk.ApplyRefusal(svc); reason != "" {
+			return errors.New("Nothing applied: " + reason)
+		}
 	}
 
 	registry := buildRegistry(svc, s.cfg, s.rootCfg)

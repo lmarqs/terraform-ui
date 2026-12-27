@@ -140,13 +140,15 @@ resolution applies to commands only.
 
 ### Pre-seeded data on subcommands
 
-`-plan` and `-state` work on any command. Pre-seeded state answers the state reads, and a pre-seeded plan answers the plan, instead of terraform ([CLI Reference](cli-reference.md)):
+`-plan` and `-state` work on any command. Pre-seeded state answers the state reads, and a pre-seeded plan answers the plan, instead of terraform ([CLI Reference](cli-reference.md)). Such a plan
+[cannot be applied](../plugins/plan.md#a-plan-loaded-with--plan):
 
 | Command | stdout (on exit) | stderr | Exit |
 |---------|-----------------|--------|------|
 | `tfui state -state file` | Addresses (from pre-seeded data) | TUI (alt-screen) | 0 |
 | `tfui state -ci -state file` | Addresses (from pre-seeded data) | — | 0 |
 | `tfui plan -plan file` | Tree view (from pre-seeded data) | TUI (alt-screen) | 0/2 |
+| `tfui apply -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
 
 ### Imperative commands (direct execution, no TUI)
 
