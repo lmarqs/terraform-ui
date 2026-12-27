@@ -59,7 +59,7 @@ func TestWorkspaceCommand_GivenLockFlags_ShouldPassThemToTerraform(t *testing.T)
 		t.Run(tc.args[0], func(t *testing.T) {
 			dir := t.TempDir()
 			binary, calls := filepath.Join(dir, "terraform"), filepath.Join(dir, "calls")
-			script := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\n[ \"$1\" != version ] || echo '{\"terraform_version\":\"1.14.0\"}'\n"
+			script := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\ncase \"$*\" in version*) echo '{\"terraform_version\":\"1.14.0\"}' ;; 'workspace show'*) echo default ;; esac\n"
 			if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 				t.Fatal(err)
 			}

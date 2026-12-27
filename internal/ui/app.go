@@ -562,6 +562,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, tea.Batch(cmds...)
 }
 
+// UnknownWorkspaceError says that the settings to use in dir are unknown, because cause
+// kept terraform from naming the selected workspace.
+func UnknownWorkspaceError(dir string, cause error) error {
+	return fmt.Errorf("terraform does not say which workspace is selected in %s: %w", dir, cause)
+}
+
 // workspaceLoaded makes the Context that waited for the workspace.
 func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	read := msg.read
@@ -571,7 +577,7 @@ func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	a.holder.reading = nil
 	var err error
 	if msg.err != nil {
-		err = fmt.Errorf("terraform does not say which workspace is selected in %s: %w", read.place.Dir, msg.err)
+		err = UnknownWorkspaceError(read.dir, msg.err)
 	}
 	switch {
 	case read.request == nil:

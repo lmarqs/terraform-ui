@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,8 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
+	"github.com/lmarqs/terraform-ui/internal/ui"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // imperativeService builds the terraform service for the commands that execute
@@ -17,26 +20,35 @@ import (
 // keeps them from drifting from the other commands: the member directory and
 // the plugin's enabled setting are checked exactly as Session does before
 // dispatching a plugin.
-func imperativeService(session *Session, pluginID string) (*tfexec.ExecService, error) {
-	if err := session.validatePlugin(pluginID); err != nil {
-		return nil, err
-	}
-	place, _ := session.cfg.Start()
-	if _, err := session.loadSettings(place.Dir); err != nil {
-		return nil, err
-	}
-	return session.execService(nil)
+func imperativeService(session *Session, pluginID string) (sdk.Service, error) {
+	svc, _, err := checkedService(session, pluginID)
+	return svc, err
 }
 
-// execService builds the service that runs terraform in the directory the run starts
-// in. It asks CheckEnv here, although every terraform command does, because a session
-// that only shows a -plan or -state file may start none.
-func (s *Session) execService(cache *terraform.ServiceCache) (*tfexec.ExecService, error) {
-	if err := tfexec.CheckEnv(); err != nil {
+// configuredService is imperativeService for a command that has a flag for a setting. Its
+// settings are flags over those tfui.hcl gives the workspace that is selected now.
+func configuredService(session *Session, pluginID string, flags config.LockFlags) (sdk.Service, error) {
+	svc, settings, err := checkedService(session, pluginID)
+	if err != nil {
 		return nil, err
 	}
-	place, _ := s.cfg.Start()
-	return tfexec.NewExecService(place.Dir, s.cfg.TerraformBinary(), cache), nil
+	workspace, err := svc.Workspace(context.Background())
+	if err != nil {
+		return nil, ui.UnknownWorkspaceError(effectiveWorkDir(session.cfg), err)
+	}
+	return svc.WithSettings(settings.Resolve(workspace).TerraformSettings(flags)), nil
+}
+
+func checkedService(session *Session, pluginID string) (sdk.Service, *config.Settings, error) {
+	if err := session.validatePlugin(pluginID); err != nil {
+		return nil, nil, err
+	}
+	workDir := effectiveWorkDir(session.cfg)
+	settings, err := session.loadSettings(workDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	return tfexec.NewExecService(workDir, session.cfg.TerraformBinary(), nil), settings, nil
 }
 
 // validateDir checks the directory the run starts in, before terraform.

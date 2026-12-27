@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
@@ -85,15 +86,12 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := imperativeService(session, "workspace")
+			flags := config.LockFlags{Lock: lockModeFrom(cmd, newLock), LockTimeout: sdk.LockTimeout(newLockTimeout)}
+			svc, err := configuredService(session, "workspace", flags)
 			if err != nil {
 				return err
 			}
-			bound := svc.WithSettings(sdk.TerraformSettings{
-				Lock:        lockModeFrom(cmd, newLock),
-				LockTimeout: sdk.LockTimeout(newLockTimeout),
-			})
-			if err := bound.WorkspaceNew(context.Background(), args[0]); err != nil {
+			if err := svc.WorkspaceNew(context.Background(), args[0]); err != nil {
 				return fmt.Errorf("workspace new failed: %w", err)
 			}
 			fmt.Fprintf(os.Stderr, "Created and switched to workspace %q!\n", args[0])
@@ -110,16 +108,13 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := imperativeService(session, "workspace")
+			flags := config.LockFlags{Lock: lockModeFrom(cmd, deleteLock), LockTimeout: sdk.LockTimeout(deleteLockTimeout)}
+			svc, err := configuredService(session, "workspace", flags)
 			if err != nil {
 				return err
 			}
-			bound := svc.WithSettings(sdk.TerraformSettings{
-				Lock:        lockModeFrom(cmd, deleteLock),
-				LockTimeout: sdk.LockTimeout(deleteLockTimeout),
-			})
 			opts := sdk.WorkspaceDeleteOptions{Force: deleteForce}
-			if err := bound.WorkspaceDelete(context.Background(), args[0], opts); err != nil {
+			if err := svc.WorkspaceDelete(context.Background(), args[0], opts); err != nil {
 				return fmt.Errorf("workspace delete failed: %w", err)
 			}
 			fmt.Fprintf(os.Stderr, "Deleted workspace %q!\n", args[0])
