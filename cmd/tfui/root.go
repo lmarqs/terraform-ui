@@ -108,11 +108,10 @@ func settingsWithout(cmd *cobra.Command, projectDir string, rejected error) (*co
 		verb = verb.Parent()
 	}
 	switch verb.Name() {
-	case "scaffold", "help", "completion", cobra.ShellCompRequestCmd:
-		return &config.Settings{}, nil
-	case "version":
-		if bin, readable := config.TerraformBin(projectDir); readable {
-			return &config.Settings{Root: &config.RootConfig{Terraform: config.RootTerraformConfig{Bin: bin}}}, nil
+	case "scaffold", "help", "completion", cobra.ShellCompRequestCmd, "version":
+		root := config.LoadBinAndEnabled(projectDir)
+		if root != nil || verb.Name() != "version" {
+			return &config.Settings{Root: root}, nil
 		}
 	}
 	return nil, rejected

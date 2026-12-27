@@ -69,26 +69,35 @@ func TestLoad_GivenPluginBlocks_ShouldReturnTheErrorOfTheirCheck(t *testing.T) {
 	}
 }
 
-func TestTerraformBin_GivenAFileThatLoadRejects_ShouldReadTheBinaryAlone(t *testing.T) {
+func TestLoadBinAndEnabled_GivenAFileThatLoadRejects_ShouldReadThemAlone(t *testing.T) {
 	for name, tc := range map[string]struct {
 		content  string
-		bin      string
 		readable bool
+		bin      string
+		disabled bool
 	}{
-		"an unread argument": {"terraform {\n  bin = \"tofu\"\n}\nfoo = 1\n", "tofu", true},
-		"no binary":          {"foo = 1\n", "", true},
-		"bin elsewhere":      {"defaults {\n  bin = \"tofu\"\n}\n", "", true},
-		"an unquoted word":   {"terraform {\n  bin = tofu\n}\n", "", false},
-		"null":               {"terraform {\n  bin = null\n}\n", "", false},
-		"a syntax error":     {"terraform {\n  bin = \"tofu\"\n", "", false},
+		"an unread argument": {"terraform {\n  bin = \"tofu\"\n  foo = 1\n}\nfoo = 1\n", true, "tofu", false},
+		"neither":            {"foo = 1\n", true, "", false},
+		"disabled":           {"defaults {\n  foo = 1\n  plugin \"version\" {\n    enabled = false\n    foo = 1\n  }\n}\n", true, "", true},
+		"enabled":            {"defaults {\n  plugin \"version\" {\n    foo = 1\n  }\n}\n", true, "", false},
+		"an unquoted word":   {"terraform {\n  bin = tofu\n}\n", false, "", false},
+		"a syntax error":     {"terraform {\n  bin = \"tofu\"\n", false, "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, HCLConfigFileName), []byte(tc.content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if bin, readable := TerraformBin(dir); bin != tc.bin || readable != tc.readable {
-				t.Errorf("TerraformBin() = %q, %t, want %q, %t", bin, readable, tc.bin, tc.readable)
+			root := LoadBinAndEnabled(dir)
+			if (root != nil) != tc.readable {
+				t.Fatalf("LoadBinAndEnabled() = %+v, want readable %t", root, tc.readable)
+			}
+			if root == nil {
+				return
+			}
+			version, set := root.Defaults.Plugins["version"]
+			if root.Terraform.Bin != tc.bin || (set && !version.Enabled) != tc.disabled {
+				t.Errorf("LoadBinAndEnabled() = %+v, want bin %q, disabled %t", root, tc.bin, tc.disabled)
 			}
 		})
 	}

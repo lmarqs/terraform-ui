@@ -69,6 +69,14 @@ func TestRoot_GivenARejectedFile_ShouldRunTheCommandsThatDoNotNeedIt(t *testing.
 	}
 }
 
+func TestVersion_GivenARejectedFileThatDisablesIt_ShouldSaySo(t *testing.T) {
+	s := newMemberProject(t, "", nil)
+	content := rejectedRoot + "defaults {\n  plugin \"version\" {\n    enabled = false\n  }\n}\n"
+	if code, message, stdout := executeBeside(t, s, content, "version", "--ci"); code != 1 || !strings.Contains(message, `plugin "version" is disabled in tfui.hcl`) || stdout != "" {
+		t.Errorf("exit %d, message %q, stdout %q, want it disabled", code, message, stdout)
+	}
+}
+
 func TestVersion_GivenARejectedMemberFile_ShouldStillRun(t *testing.T) {
 	s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": unterminatedMember})
 	if code, message, stdout, _ := runRoot(t, s, false, "version", "--chdir", "m"); code != 0 || !strings.Contains(stdout, "terraform v1.14.0") {

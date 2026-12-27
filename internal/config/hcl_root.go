@@ -58,23 +58,38 @@ func parseConfigFile(dir string) (*configFile, error) {
 	}, nil
 }
 
-// TerraformBin returns the binary that the root file in dir names, or "". It reads that
-// alone, for a command that needs nothing else of a file that Load rejects.
-func TerraformBin(dir string) (bin string, readable bool) {
+// LoadBinAndEnabled reads only the binary and which plugins are enabled from the root file
+// in dir, for a command that needs nothing else of a file that Load rejects. It returns nil
+// when it cannot read them.
+func LoadBinAndEnabled(dir string) *RootConfig {
 	file, err := parseConfigFile(dir)
 	if err != nil || file.syntax.HasErrors() {
-		return "", false
+		return nil
 	}
-	for _, block := range file.body.Blocks {
-		if attr := block.Body.Attributes["bin"]; attr != nil && block.Type == "terraform" {
-			value, diags := attr.Expr.Value(nil)
-			if diags.HasErrors() || value.Type() != cty.String || value.IsNull() {
-				return "", false
-			}
-			bin = value.AsString()
+	var raw struct {
+		Terraform *struct {
+			Bin    string   `hcl:"bin,optional"`
+			Remain hcl.Body `hcl:",remain"`
+		} `hcl:"terraform,block"`
+		Defaults *struct {
+			Plugins []hclPluginBlock `hcl:"plugin,block"`
+			Remain  hcl.Body         `hcl:",remain"`
+		} `hcl:"defaults,block"`
+		Remain hcl.Body `hcl:",remain"`
+	}
+	if diags := gohcl.DecodeBody(file.body, nil, &raw); diags.HasErrors() {
+		return nil
+	}
+	root := &RootConfig{Defaults: DefaultsConfig{Plugins: map[string]PluginSettings{}}}
+	if raw.Terraform != nil {
+		root.Terraform.Bin = raw.Terraform.Bin
+	}
+	if raw.Defaults != nil {
+		for _, plugin := range raw.Defaults.Plugins {
+			root.Defaults.Plugins[plugin.Name] = PluginSettings{Enabled: plugin.Enabled == nil || *plugin.Enabled}
 		}
 	}
-	return bin, true
+	return root
 }
 
 // declaresRootBlock reports whether the file configures the project. One that
