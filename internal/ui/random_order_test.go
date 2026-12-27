@@ -175,7 +175,9 @@ func (s *session) settle() {
 			s.deliver(0)
 			s.check()
 		default:
+			s.mu.Lock()
 			s.msgs = nil
+			s.mu.Unlock()
 			time.Sleep(2 * time.Second) // the ticks end
 			synctest.Wait()
 			if len(s.cmds) == 0 && !slices.ContainsFunc(s.msgs, func(m pendingMsg) bool { return !isTick(m.msg) }) {
