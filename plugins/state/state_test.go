@@ -224,10 +224,10 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 
 func TestUpdate_WhenResourceDetailError_ShouldSayWhyInTheList(t *testing.T) {
 	for _, tc := range []struct{ name, filter, err, want string }{
-		{"one line", "", "not found", "Cannot inspect aws_instance.web: not found"},
+		{"one line", "", "not found", "Cannot inspect: not found"},
 		{
 			"diagnostic under a filter", "web", "running terraform show: exit status 1\n\nError: No state\n\nRead the docs.",
-			"Cannot inspect aws_instance.web: Error: No state",
+			"Cannot inspect: Error: No state",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1979,6 +1979,25 @@ func TestOutput_WhenStateListFailed_ShouldWriteNothing(t *testing.T) {
 				t.Errorf("Stdout() = %q, want empty", data)
 			}
 		})
+	}
+}
+
+func TestView_GivenAPinnedOnlyViewWithoutRows_WhenInspectFails_ShouldSayWhy(t *testing.T) {
+	p, h := newTestPluginWithHarness([]sdk.Resource{{Address: "aws_instance.web"}})
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	p.InspectSelected()
+	before := h.Ctx
+	h.Ctx = before.WithPins(sdk.Pins{"aws_instance.gone"})
+	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: before, Next: h.Ctx, Reason: sdk.ContextPinsChanged})
+
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New("not found"), read: p.reads})
+
+	view := p.View(80, 10)
+	for _, text := range []string{"Cannot inspect: not found", "No resources found."} {
+		if !strings.Contains(view, text) {
+			t.Errorf("view lacks %q:\n%s", text, view)
+		}
 	}
 }
 

@@ -442,7 +442,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.status = sdk.StatusDone
 		if msg.Err != nil {
 			e.Log.Debug("state.inspect.error", "address", msg.Address, "error", msg.Err.Error())
-			e.inspectErr = "Cannot inspect " + msg.Address + ": " + diagnosticSummary(msg.Err)
+			e.inspectErr = "Cannot inspect: " + diagnosticSummary(msg.Err)
 			return e, nil
 		}
 		e.detail.Open(msg.Address, msg.Detail)
@@ -568,14 +568,14 @@ func (e *Plugin) listActions() []ui.ActionChip {
 
 func (e *Plugin) renderResources(width, height int) string {
 	filterLine := e.list.FilterLine(width)
-	if len(e.list.Shown()) == 0 {
-		return filterLine + sdk.StyleFaintItalic.Render("No resources found.")
+	rows, bar := sdk.StyleFaintItalic.Render("No resources found."), ""
+	if len(e.list.Shown()) > 0 {
+		if filterLine != "" {
+			height -= 2
+		}
+		rows = e.list.Window(e.list.Rows(), nil, width, ui.HeightBudget(height, ui.ActionsBarHeight))
+		bar = ui.RenderActionsBar(e.listActions(), width)
 	}
-	if filterLine != "" {
-		height -= 2
-	}
-	rows := e.list.Window(e.list.Rows(), nil, width, ui.HeightBudget(height, ui.ActionsBarHeight))
-	bar := ui.RenderActionsBar(e.listActions(), width)
 	if e.inspectErr != "" {
 		filterLine, bar = e.showInspectErr(filterLine, bar, width)
 	}

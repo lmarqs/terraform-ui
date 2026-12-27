@@ -8,10 +8,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
-const inspectNotice = "Cannot inspect " + web + ": Error: Failed to read the state"
+const inspectNotice = "Cannot inspect: Error: Failed to read the state"
 
 const terraformExecDiagnostic = `running terraform show: exit status 1
 
@@ -66,6 +67,37 @@ func TestStateInspectError_GivenAShortTerminal_ShouldKeepEveryRowOfTheList(t *te
 			d.drain(d.key('j'))
 			if view := d.screen(); strings.Contains(view, "Cannot inspect") {
 				t.Errorf("the notice outlived the next key:\n%s", view)
+			}
+		})
+	}
+}
+
+func TestStateInspectError_GivenLongTexts_ShouldStayOnOneLine(t *testing.T) {
+	longAddress := "module." + strings.Repeat("long_", 20) + "name.aws_instance.web"
+	for name, tc := range map[string]struct{ err, want string }{
+		"address": {terraformExecDiagnostic, inspectNotice},
+		"error":   {`resource "` + longAddress + `" not found in state`, `Cannot inspect: resource "module.long_`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listServiceWithFailingInspect()
+			svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+				return resources(longAddress, "aws_s3_bucket.data"), nil
+			}
+			svc.ShowFn = func(context.Context, string) (string, error) { return "", errors.New(tc.err) }
+			d := newRoutedApp(t, svc, "")
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 10})
+			d.visit("state")
+
+			d.drain(d.press(tea.KeyEnter))
+
+			view := d.screen()
+			if height := lipgloss.Height(view); height > 10 {
+				t.Errorf("the view has %d lines in a terminal of 10:\n%s", height, view)
+			}
+			for _, text := range []string{tc.want, "aws_s3_bucket.data", "delete"} {
+				if !strings.Contains(view, text) {
+					t.Errorf("the view lacks %q:\n%s", text, view)
+				}
 			}
 		})
 	}
