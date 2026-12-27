@@ -1,3 +1,12 @@
+## [2.0.6](https://github.com/lmarqs/terraform-ui/compare/v2.0.5...v2.0.6) (2026-12-27)
+
+
+### Bug Fixes
+
+* give every terraform command the settings it has a flag for ([27e722b](https://github.com/lmarqs/terraform-ui/commit/27e722b2754d64ef6fd10cb90facbae98efcbd4d))
+* **macro:** record workspace and force-unlock instead of running them ([b8ecfcb](https://github.com/lmarqs/terraform-ui/commit/b8ecfcbab74c0b0c55ebc3cdbbfb89fb16a8a54a)), closes [#239](https://github.com/lmarqs/terraform-ui/issues/239)
+* **workspace:** lock as tfui.hcl says in workspace new and delete ([53dbb3f](https://github.com/lmarqs/terraform-ui/commit/53dbb3f635a0810e460ad5d3581d9bee1cfab5ba))
+
 ## [2.0.5](https://github.com/lmarqs/terraform-ui/compare/v2.0.4...v2.0.5) (2026-12-27)
 
 
