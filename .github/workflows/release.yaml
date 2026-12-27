@@ -45,7 +45,8 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/terraform-ui:demo-${{ steps.release.outputs.version }}
 
       - name: Trigger pages deploy
-        if: steps.release.outputs.version
+        # Also when the Docker steps failed: the release is out.
+        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.release.outputs.version }}
         run: gh workflow run pages.yaml --ref main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

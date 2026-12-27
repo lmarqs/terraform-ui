@@ -7,6 +7,7 @@ on:
     paths:
       - "docs/**"
       - ".mise/tasks/docs/**"
+      - ".mise/tasks/test/docs"
       - "mise.toml"
       - ".github/workflows/pages.yaml"
   pull_request:
