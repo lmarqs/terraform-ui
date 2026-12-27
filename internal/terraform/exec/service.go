@@ -173,8 +173,13 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 	tf.streamTo(opts.Writer)
 	planOpts := buildTfexecPlanOptions(opts, s.settings, planFilePath)
 
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		_, err := tf.Plan(ctx, planOpts...)
+	err = tf.run(ctx, func(ctx context.Context, executor *tfexec.Terraform) error {
+		if terraformExecChecksVersion(opts) {
+			if err := tf.readVersionUnstreamed(ctx); err != nil {
+				return err
+			}
+		}
+		_, err := executor.Plan(ctx, planOpts...)
 		return err
 	})
 	if err != nil {
@@ -195,6 +200,10 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 
 	logging.Logger().Debug("terraform.result", "cmd", "plan", "changes", len(summary.Changes), "duration", time.Since(start).String())
 	return summary, nil
+}
+
+func terraformExecChecksVersion(opts sdk.PlanOptions) bool {
+	return len(opts.Replace) > 0 || opts.Refresh == sdk.RefreshOnly
 }
 
 // Apply runs terraform apply. All options are passed through to terraform as-is.
