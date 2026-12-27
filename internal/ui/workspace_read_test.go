@@ -68,15 +68,15 @@ func TestStartup_GivenKeysBeforeTheWorkspaceIsKnown_ShouldIgnoreThemAndLookItUpO
 	for name, tc := range startupCases {
 		t.Run(name, func(t *testing.T) {
 			m, answer := newStartingApp(t, tc.run)
-			if want := filepath.Join(m.dir, tc.dir); m.app.holder.reading.dir != want {
-				t.Fatalf("terraform is asked in %s, want %s", m.app.holder.reading.dir, want)
+			if want := filepath.Join(m.dir, tc.dir); m.app.holder.reading.place.Dir != want {
+				t.Fatalf("terraform is asked in %s, want %s", m.app.holder.reading.place.Dir, want)
 			}
 
 			assertReading(t, m)
 			answer("staging", nil)
 
 			if m.app.holder.reading != nil {
-				t.Errorf("terraform is asked again, in %s", m.app.holder.reading.dir)
+				t.Errorf("terraform is asked again, in %s", m.app.holder.reading.place.Dir)
 			}
 			if got := m.app.holder.current; got.WorkingDir != filepath.Join(m.dir, tc.dir) || got.Workspace != "staging" {
 				t.Errorf("Context = %+v, want %q on staging", got, tc.dir)
@@ -237,13 +237,13 @@ func TestMemberPick_GivenALaterRequestBeforeTheWorkspaceIsKnown_ShouldDropTheEar
 		files  map[string]string
 		later  sdk.ContextSwitchRequestMsg
 		before func(m *memberApp)
-		want   string
+		want   sdk.Workspace // of the project directory, where the session stays
 	}{
-		"a member that does not load": {files: broken, later: sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"}},
+		"a member that does not load": {files: broken, later: sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"}, want: "default"},
 		"refused while a view is busy": {files: threeMembersGood, later: sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"},
-			before: func(m *memberApp) { m.counter.busy = true }},
-		"a workspace that terraform selected": {files: threeMembersGood, want: "other",
-			later: sdk.ContextSwitchRequestMsg{Chdir: "other", Workspace: "staging", Selected: true}},
+			before: func(m *memberApp) { m.counter.busy = true }, want: "default"},
+		"a workspace that terraform selected": {files: threeMembersGood, want: "staging",
+			later: sdk.ContextSwitchRequestMsg{Workspace: "staging", Selected: true}},
 	} {
 		for _, answerFirst := range []bool{false, true} {
 			t.Run(name, func(t *testing.T) {
@@ -267,10 +267,10 @@ func TestMemberPick_GivenALaterRequestBeforeTheWorkspaceIsKnown_ShouldDropTheEar
 				shown := m.app.commandError
 				m.send(result)
 
-				if got := m.app.holder.current.Chdir.String(); got != tc.want || m.app.holder.reading != nil {
-					t.Errorf("in %q, want %q; reading %v", got, tc.want, m.app.holder.reading)
+				if got := m.app.holder.current; got.WorkingDir != m.dir || got.Workspace != tc.want || m.app.holder.reading != nil {
+					t.Errorf("in %q on %s, want the project on %s; reading %v", got.WorkingDir, got.Workspace, tc.want, m.app.holder.reading)
 				}
-				if (shown == "") != (tc.want != "") || m.app.commandError != shown {
+				if (shown == "") != tc.later.Selected || m.app.commandError != shown {
 					t.Errorf("error = %q, then %q", shown, m.app.commandError)
 				}
 			})

@@ -61,19 +61,18 @@ type contextHolder struct {
 	failure  error            // why the session cannot start in its member
 }
 
-// workspaceRead asks terraform for the workspace selected in dir, whose settings the
+// workspaceRead asks terraform for the workspace selected in place, whose settings the
 // next Context needs. Until it ends, no key acts and no other terraform work starts.
 type workspaceRead struct {
-	dir      string
+	place    config.Place
 	settings *config.Settings
 	request  *sdk.ContextSwitchRequestMsg // the pick that waits; nil at startup
 }
 
 // startup is where the session starts.
 type startup struct {
-	chdir sdk.Chdir
-	dir   string
-	svc   sdk.Service // runs in dir
+	place config.Place
+	svc   sdk.Service // runs in place
 	// chosen says that no member is left to pick.
 	chosen bool
 }
@@ -124,14 +123,13 @@ type SettingsLoader func(dir string) (*config.Settings, error)
 // NewApp returns an App that takes the settings of each Context from load, or has none
 // when load is nil.
 func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load SettingsLoader, standalone ...*StandaloneConfig) App {
-	workDir := cfg.WorkingDir()
-	sourceIndex, _ := terraform.NewSourceIndex(workDir)
-	header := components.NewHeader(workDir, sdk.WorkspaceDefault.String())
-	if cfg.Chdir != "" {
-		header = header.WithChdir(cfg.Chdir)
-	} else if cfg.BaseDir != "" {
-		header = header.WithChdir(cfg.BaseDir)
+	named, _ := cfg.Start()
+	indexed := cfg.Dir
+	if cfg.Chdir == "" { // -chdir keeps the other members in the index
+		indexed = named.Dir
 	}
+	sourceIndex, _ := terraform.NewSourceIndex(indexed)
+	header := components.NewHeader(cfg.Dir, sdk.WorkspaceDefault.String()).WithChdir(named.Name)
 
 	bus := sdk.NewEventBus(registry.All())
 
@@ -146,7 +144,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 	if load == nil {
 		load = func(string) (*config.Settings, error) { return &config.Settings{}, nil }
 	}
-	settings, configErr := load(start.dir)
+	settings, configErr := load(start.place.Dir)
 
 	review := planreview.New()
 	app := App{
@@ -179,20 +177,21 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 }
 
 // newStartup chooses where the session starts, before terraform is asked anything:
-// -chdir, else the project's only member, else the directory that Session chose. A
+// the directory the user named, else the project's only member, else the project, where a
 // member picker can still follow. A verb and data from a file take no lone member.
 func newStartup(cfg config.Config, svc sdk.Service, registry *plugin.Registry, verb bool) startup {
-	if cfg.Chdir != "" {
-		return startup{chdir: sdk.Chdir(cfg.Chdir), dir: filepath.Join(cfg.Dir, cfg.Chdir), svc: svc, chosen: true}
+	place, named := cfg.Start()
+	if named || verb || cfg.PreloadedData {
+		return startup{place: place, svc: svc, chosen: named || cfg.PreloadedData}
 	}
 	picker, _ := registry.ByID("chdir")
-	if lone, ok := picker.(interface{ LoneMember() (string, bool) }); ok && !verb && !cfg.PreloadedData {
+	if lone, ok := picker.(interface{ LoneMember() (string, bool) }); ok {
 		if member, ok := lone.LoneMember(); ok {
-			dir := filepath.Join(cfg.Dir, member)
-			return startup{chdir: sdk.Chdir(member), dir: dir, svc: svc.WithDir(dir), chosen: true}
+			place = cfg.Member(member)
+			return startup{place: place, svc: svc.WithDir(place.Dir), chosen: true}
 		}
 	}
-	return startup{chdir: sdk.Chdir(cfg.BaseDir), dir: cfg.WorkingDir(), svc: svc, chosen: cfg.PreloadedData}
+	return startup{place: place, svc: svc}
 }
 
 // ConfigError is why the member the session starts in cannot be used. The App must
@@ -216,7 +215,7 @@ func (a App) IsStandalone() bool {
 }
 
 func (a App) Init() tea.Cmd {
-	cmds := []tea.Cmd{a.readWorkspace(a.start.svc, &workspaceRead{dir: a.start.dir, settings: a.holder.settings})}
+	cmds := []tea.Cmd{a.readWorkspace(a.start.svc, &workspaceRead{place: a.start.place, settings: a.holder.settings})}
 
 	// Seed holder with a bootstrap Context so plugins that read deps.Context()
 	// during Init never see a nil pointer. No key acts on it: the startup Context
@@ -277,7 +276,7 @@ func UserRequest(msg tea.Msg) tea.Msg { return navigation.UserRequest(msg) }
 
 // --- Async commands ---
 
-// readWorkspace starts read, which replaces a pending one. svc runs in read.dir.
+// readWorkspace starts read, which replaces a pending one. svc runs in read.place.
 func (a App) readWorkspace(svc sdk.Service, read *workspaceRead) tea.Cmd {
 	a.holder.reading = read
 	return func() tea.Msg {
@@ -334,8 +333,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Single chokepoint: chdir/workspace plugins emit this when the user
 		// picks a member or workspace. The App rebuilds Context (atomic
 		// replacement, ADR-0018) and dispatches ContextChangedEvent on the
-		// bus for plugins to react to. The App owns path resolution: relative
-		// chdir → absolute via filepath.Join with the project root.
+		// bus for plugins to react to.
 		//
 		// Busy-guard: ADR-0016 forbids reentrant terraform calls; switching
 		// chdir/workspace while a plugin holds DirLock would either deadlock
@@ -348,18 +346,20 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if msg.Selected {
-			return a, a.switchContext(msg)
+			// The settings were loaded for the directory of the current Context.
+			current := a.holder.current
+			return a, a.switchContext(msg, config.Place{Name: current.Chdir.String(), Dir: current.WorkingDir})
 		}
-		dir := a.memberDir(msg.Chdir)
-		settings, err := a.load(dir)
+		place := a.cfg.Member(msg.Chdir.String())
+		settings, err := a.load(place.Dir)
 		if err != nil {
 			return a, a.refuseSwitch(msg, err)
 		}
 		if msg.Workspace == "" {
-			return a, a.readWorkspace(a.svc.WithDir(dir), &workspaceRead{dir: dir, settings: settings, request: &msg})
+			return a, a.readWorkspace(a.svc.WithDir(place.Dir), &workspaceRead{place: place, settings: settings, request: &msg})
 		}
 		a.holder.settings = settings
-		return a, a.switchContext(msg)
+		return a, a.switchContext(msg, place)
 
 	case sdk.PlanCompletedEvent:
 		if !a.review.Complete(msg.Request, msg.Context) {
@@ -573,7 +573,7 @@ func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	a.holder.reading = nil
 	var err error
 	if msg.err != nil {
-		err = fmt.Errorf("terraform does not say which workspace is selected in %s: %w", read.dir, msg.err)
+		err = fmt.Errorf("terraform does not say which workspace is selected in %s: %w", read.place.Dir, msg.err)
 	}
 	switch {
 	case read.request == nil:
@@ -584,7 +584,7 @@ func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	a.holder.settings = read.settings
 	request := *read.request
 	request.Workspace = msg.workspace
-	return a.switchContext(request)
+	return a.switchContext(request, read.place)
 }
 
 // startSession makes the startup Context, then starts the verb or opens the member picker.
@@ -599,9 +599,9 @@ func (a *App) startSession(workspace sdk.Workspace, unknown error) tea.Cmd {
 		}
 		refuser.RefuseTerraform(unknown)
 	}
-	a.activeChdir = a.start.chdir
+	a.activeChdir = sdk.Chdir(a.start.place.Name)
 	a.activeWorkspace = workspace
-	a.header = a.header.WithChdir(a.start.chdir.String()).WithWorkspace(workspace.String())
+	a.header = a.header.WithChdir(a.start.place.Name).WithWorkspace(workspace.String())
 	pins := a.startupPins
 	switched := a.bus.Dispatch(a.replaceContext(a.startupContext(workspace), sdk.ContextSwitched)())
 	return tea.Batch(switched, a.startWork(pins))
@@ -636,19 +636,18 @@ func (a *App) refuseSwitch(msg sdk.ContextSwitchRequestMsg, err error) tea.Cmd {
 	return a.follow(a.nav.PickerRefused(msg.Closes))
 }
 
-// switchContext replaces the Context with the one msg names, on the settings in the holder.
-func (a *App) switchContext(msg sdk.ContextSwitchRequestMsg) tea.Cmd {
-	a.activeChdir = msg.Chdir
+// switchContext replaces the Context with one in place, on the workspace that msg names and
+// the settings in the holder.
+func (a *App) switchContext(msg sdk.ContextSwitchRequestMsg, place config.Place) tea.Cmd {
+	a.activeChdir = sdk.Chdir(place.Name)
 	a.activeWorkspace = msg.Workspace
 	a.lockInfo = nil
 	a.staleState = false
-	a.header = a.header.WithChdir(msg.Chdir.String()).WithWorkspace(msg.Workspace.String()).WithLockInfo(nil).WithStale(false)
-	next := a.rebuildContext(msg.Chdir, a.memberDir(msg.Chdir), msg.Workspace).WithPins(a.startupPins)
+	a.header = a.header.WithChdir(place.Name).WithWorkspace(msg.Workspace.String()).WithLockInfo(nil).WithStale(false)
+	next := a.rebuildContext(place, msg.Workspace).WithPins(a.startupPins)
 	switched := a.bus.Dispatch(a.replaceContext(next, sdk.ContextSwitched)())
 	return tea.Batch(switched, a.follow(a.nav.PickerDone(msg.Closes)))
 }
-
-func (a App) memberDir(chdir sdk.Chdir) string { return filepath.Join(a.cfg.Dir, chdir.String()) }
 
 func (a *App) invalidatePlan() tea.Cmd {
 	a.review.Invalidate()
@@ -918,28 +917,24 @@ func (a *App) clearPinsLeftAtHome() tea.Cmd {
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the
-// app's config + the supplied chdir/workspace. It populates ALL six
+// app's config + the supplied place/workspace. It populates ALL six
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
 // lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
 // selection (Pins defaults to nil). The caller adds startupPins for the startup
 // member pick.
-func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Workspace) *sdk.Context {
-	scopedSvc := a.svc
-	if absChdir != "" {
-		scopedSvc = a.svc.WithDir(absChdir)
-	}
+func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.Context {
 	next := &sdk.Context{
-		Chdir:      chdir,
-		WorkingDir: absChdir,
+		Chdir:      sdk.Chdir(place.Name),
+		WorkingDir: place.Dir,
 		Workspace:  workspace,
-		Service:    scopedSvc,
+		Service:    a.svc.WithDir(place.Dir),
 		ExtraArgs:  a.cfg.ExtraArgs,
 	}
 	next = a.withResolvedConfig(next)
 	logging.Logger().Debug("context.rebuilt",
-		"chdir", chdir,
+		"chdir", place.Name,
 		"var_files", len(next.VarFiles),
 		"parallelism", next.Parallelism,
 	)
@@ -962,8 +957,8 @@ func (a *App) withResolvedConfig(next *sdk.Context) *sdk.Context {
 // workspace's tfui.hcl settings. Its service keeps the pre-seeded cache.
 func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 	return a.withResolvedConfig(&sdk.Context{
-		Chdir:      a.start.chdir,
-		WorkingDir: a.start.dir,
+		Chdir:      sdk.Chdir(a.start.place.Name),
+		WorkingDir: a.start.place.Dir,
 		Workspace:  workspace,
 		Service:    a.start.svc,
 		ExtraArgs:  a.cfg.ExtraArgs,

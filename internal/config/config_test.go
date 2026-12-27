@@ -99,27 +99,6 @@ func TestHasTerraformFiles_NonexistentDir(t *testing.T) {
 	}
 }
 
-func TestWorkingDir_NoBaseDir(t *testing.T) {
-	cfg := Config{Dir: "/project/root"}
-	if cfg.WorkingDir() != "/project/root" {
-		t.Errorf("WorkingDir() = %q, want %q", cfg.WorkingDir(), "/project/root")
-	}
-}
-
-func TestWorkingDir_RelativeBaseDir(t *testing.T) {
-	cfg := Config{Dir: "/project/root", BaseDir: "infra/prod"}
-	if cfg.WorkingDir() != "/project/root/infra/prod" {
-		t.Errorf("WorkingDir() = %q, want %q", cfg.WorkingDir(), "/project/root/infra/prod")
-	}
-}
-
-func TestWorkingDir_AbsoluteBaseDir(t *testing.T) {
-	cfg := Config{Dir: "/project/root", BaseDir: "/other/path"}
-	if cfg.WorkingDir() != "/other/path" {
-		t.Errorf("WorkingDir() = %q, want %q", cfg.WorkingDir(), "/other/path")
-	}
-}
-
 func TestLogDir_WhenAbsoluteLoggerDir_ShouldReturnItDirectly(t *testing.T) {
 	cfg := Config{Dir: "/project", Logger: LoggerConfig{Dir: "/var/log/tfui"}}
 	got := cfg.LogDir()

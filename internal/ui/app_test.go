@@ -5144,7 +5144,7 @@ func TestApp_RebuildContext_GivenRootCfgWithExecFields_ShouldPropagateAllSix(t *
 	app := NewApp(cfg, svc, registry, nil)
 	app.holder.settings = &config.Settings{Root: rootCfg, Member: childCfg}
 
-	ctx := app.rebuildContext("modules/vpc", "/abs/modules/vpc", "staging")
+	ctx := app.rebuildContext(config.Place{Name: "modules/vpc", Dir: "/abs/modules/vpc"}, "staging")
 
 	if ctx == nil {
 		t.Fatal("rebuildContext returned nil, want non-nil")
@@ -5180,7 +5180,7 @@ func TestApp_RebuildContext_GivenNilRootCfg_ShouldStillReturnContextWithChdirAnd
 
 	app := NewApp(cfg, svc, registry, nil)
 
-	ctx := app.rebuildContext("modules/vpc", "/abs/modules/vpc", "default")
+	ctx := app.rebuildContext(config.Place{Name: "modules/vpc", Dir: "/abs/modules/vpc"}, "default")
 	if ctx == nil {
 		t.Fatal("rebuildContext returned nil, want non-nil")
 	}

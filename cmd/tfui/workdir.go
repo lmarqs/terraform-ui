@@ -10,13 +10,6 @@ import (
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
 )
 
-func effectiveWorkDir(cfg config.Config) string {
-	if cfg.Chdir != "" {
-		return filepath.Join(cfg.Dir, cfg.Chdir)
-	}
-	return cfg.WorkingDir()
-}
-
 // imperativeService builds the terraform service for the commands that execute
 // terraform directly instead of activating a plugin through Session
 // (force-unlock, workspace). Routing every one of them through here is what
@@ -28,11 +21,11 @@ func imperativeService(session *Session, pluginID string) (*tfexec.ExecService, 
 		return nil, err
 	}
 	cfg := session.cfg
-	workDir := effectiveWorkDir(cfg)
-	if _, err := session.loadSettings(workDir); err != nil {
+	place, _ := cfg.Start()
+	if _, err := session.loadSettings(place.Dir); err != nil {
 		return nil, err
 	}
-	return tfexec.NewExecService(workDir, cfg.TerraformBinary(), nil), nil
+	return tfexec.NewExecService(place.Dir, cfg.TerraformBinary(), nil), nil
 }
 
 // validateDir checks the directory the run starts in, before terraform.
@@ -44,7 +37,8 @@ func (s *Session) validateDir() error {
 }
 
 func validateChdir(cfg config.Config) error {
-	dir := filepath.Join(cfg.Dir, cfg.Chdir)
+	place, _ := cfg.Start()
+	dir := place.Dir
 
 	info, err := os.Stat(dir)
 	if err != nil {

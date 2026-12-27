@@ -83,8 +83,9 @@ which takes module scopes. tfui does not check the addresses against the state o
 selects no change in it is dropped, as with pins set by hand. A resource pinned without its instance key selects every
 listed instance of it: they all show as pinned, and `Space` on any one of them drops that pin.
 
-The pins go to the member picked at startup: `-chdir`, the one you pick in the Chdir screen, or a lone member.
-Leaving that screen any other way ends them. When startup picks no member (`-plan` or `-state` without `-chdir`), they
+The pins go to the member picked at startup: the directory you name, the one you pick in the Chdir screen, or a lone
+member.
+Leaving that screen any other way ends them. When startup picks no member (`-plan` or `-state` and no directory named), they
 stay on the startup directory. Later they end like every pin: on a chdir or workspace switch, on leaving a
 screen such as Plan, State or Console for Home, or when an apply finishes.
 
@@ -312,7 +313,7 @@ Every command accepts these flags:
 |------|---------|-------------|
 | `-project` | `.` | Project root directory (where tfui.hcl lives) |
 | `-terraform-bin` | `terraform` | Path to the terraform or tofu binary; `-config terraform.bin=X` takes precedence, and `tfui.hcl` `terraform { bin }` applies when neither is set |
-| `-chdir` | | Select a member directory (validated in project mode) |
+| `-chdir` | | [The directory terraform runs in](../guides/configuration.md#name-the-directory); it must exist and hold `.tf` or `.tofu` files |
 | `-config` | | Override config values (repeatable, `key=value`) |
 | `-ci` | `false` | Run [headless](cli-io-contract.md#mode-resolution): no TUI, output as soon as the plugin is done |
 | `-json` | `false` | JSON on stdout, for `plan`, `state`, `validate`, `output`, `version` and `risk` |

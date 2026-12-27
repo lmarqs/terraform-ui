@@ -222,7 +222,7 @@ func (a App) viewStandalone() string {
 	valueStyle := lipgloss.NewStyle().Foreground(sdk.ColorText)
 
 	var leftParts []string
-	leftParts = append(leftParts, projectStyle.Render(filepath.Base(a.cfg.WorkingDir())))
+	leftParts = append(leftParts, projectStyle.Render(filepath.Base(a.cfg.Dir)))
 	if !a.activeChdir.IsZero() {
 		leftParts = append(leftParts, valueStyle.Render(a.activeChdir.String()))
 	}

@@ -190,9 +190,9 @@ interface ([ADR-0003](../adr/0003-typed-event-bus.md)):
 `ContextChangedEvent` carries `Prev`, `Next` and a `Reason`; `OnlyPinsChanged()` lets plan tell a pin toggle (keep UI
 state) from a chdir or workspace switch (full reset). The unpin a completed plan causes
 (`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment. The session
-starts in one order: choose the directory (`newStartup`: `-chdir`, else the only member, else the project), load its
-settings, ask terraform for the workspace (`workspaceRead`), replace the bootstrap Context, then start the verb or open
-the member picker. A pick takes the same steps. While a `workspaceRead` is pending, no key but `Ctrl+C` acts. When
+starts in one order: choose the directory (`newStartup`: the one the user named, else the only member, else the
+project), load its settings, ask terraform for the workspace (`workspaceRead`), replace the bootstrap Context, then
+start the verb or open the member picker. A pick takes the same steps. While a `workspaceRead` is pending, no key but `Ctrl+C` acts. When
 terraform cannot name the workspace, the session ends, unless it has a plan or state file to read: then
 `ExecService.RefuseTerraform` makes every call that would start terraform fail, and only the file is served.
 Once the session quits (`App.quit`), `Update` ignores every message, so nothing starts before BubbleTea takes the
@@ -436,6 +436,10 @@ terraform directly all use it, and the Context is built from exactly the `config
 `terraform`, `member` and `plugin` blocks take effect only at startup. `Settings.Resolve(workspace)` combines three
 levels: root defaults → member → workspace-specific overrides.
 
+`internal/config/place.go` alone turns a path from a flag or `tfui.hcl` into a directory: `Config.Start` for the one the
+user named, `Config.Member` for a member. The `Place` it returns goes to the service, the loader and the Context, which
+join its `Dir` to nothing. A workspace change keeps the `WorkingDir` of the Context.
+
 ```
 ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and workspace plugins)
   → ends the workspaceRead of an earlier pick, even if this request is refused
@@ -444,8 +448,8 @@ ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and wor
                                                  With Selected set, the sender loaded them through
                                                  deps.ReloadSettings before terraform changed the workspace
   → Workspace empty: Service.Workspace in the member dir (workspaceRead), while keys do nothing
-  → rebuildContext(chdir, absChdir, workspace)
-      Service.WithDir(absChdir)
+  → rebuildContext(place, workspace)
+      Service.WithDir(place.Dir)
       settings.Resolve(workspace)
         → VarFiles, Vars, Parallelism, Lock, LockTimeout
       ExtraArgs from the CLI -- passthrough

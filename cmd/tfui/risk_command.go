@@ -37,7 +37,8 @@ func buildRiskCommand(s *Session) *cobra.Command {
 				input.Project = &project
 				origin = s.cfg.Dir
 			}
-			input.Chdir, err = filepath.Rel(origin, effectiveWorkDir(s.cfg))
+			place, _ := s.cfg.Start()
+			input.Chdir, err = filepath.Rel(origin, place.Dir)
 			if err != nil {
 				return fmt.Errorf("resolving chdir: %w", err)
 			}

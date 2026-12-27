@@ -10,8 +10,8 @@ type Event interface {
 // ContextSwitchRequestMsg is emitted by the chdir / workspace plugins to
 // request the App rebuild and replace the immutable Context.
 //
-// The App owns path resolution: Chdir is the relative member path, joined with
-// the project root to produce the absolute path for terraform.
+// The App owns path resolution: Chdir is the member path as tfui.hcl gives it. With
+// Selected set, the directory stays the active Context's, and Chdir is not read.
 //
 // Plugins do NOT subscribe to this message — it is a request to the App.
 // Subscribe to ContextChangedEvent for notifications about Context updates.

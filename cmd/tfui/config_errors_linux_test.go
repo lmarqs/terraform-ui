@@ -336,6 +336,7 @@ func TestRoot_GivenAMemberFileWithoutARootFile_ShouldStopBeforeTerraform(t *test
 		{name: "workspace show", args: []string{"workspace", "show", "--chdir", "m"}},
 		{name: "force-unlock", args: []string{"force-unlock", "--force", "x", "--chdir", "m"}},
 		{name: "the TUI", args: []string{"--chdir", "m"}, terminal: true},
+		{name: "the TUI, basedir", args: []string{"--config", "basedir=m"}, terminal: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newMemberProject(t, "", map[string]string{"m": tc.content})

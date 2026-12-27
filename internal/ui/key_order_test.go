@@ -803,8 +803,8 @@ func TestKeyOrder_GivenAPromptOfTheOldContext_WhenTheContextSwitches_ShouldDropI
 				d.drain(d.send(sdk.ContextSwitchRequestMsg{Chdir: "next", Workspace: "default", Selected: selected}))
 				d.drain(move)
 
-				if got := d.app.holder.current.Chdir; got != "next" {
-					t.Fatalf("chdir = %q, want next", got)
+				if got := d.app.holder.current.Chdir; (got == "next") == selected {
+					t.Fatalf("chdir = %q; only a pick changes it", got)
 				}
 				if d.app.input.isOpen() {
 					t.Errorf("the prompt %q of the old directory is open", d.app.input.prompt)

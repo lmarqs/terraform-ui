@@ -22,7 +22,7 @@ func workspaceLoaded(app App, workspace sdk.Workspace) workspaceLoadedMsg {
 		begin(app)
 	}
 	if app.holder.reading == nil {
-		app.holder.reading = &workspaceRead{dir: app.start.dir, settings: app.holder.settings}
+		app.holder.reading = &workspaceRead{place: app.start.place, settings: app.holder.settings}
 	}
 	return workspaceLoadedMsg{read: app.holder.reading, workspace: workspace}
 }

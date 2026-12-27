@@ -26,7 +26,7 @@ tfui reads `tfui.hcl` from the project directory: `-project`, default the curren
 
 | | Zero-config: no `tfui.hcl` | With `tfui.hcl` |
 |---|---|---|
-| Where terraform runs | The project directory, or `-chdir <dir>` under it | The member you pick, or `-chdir <dir>` under the project directory |
+| Where terraform runs | The project directory, or [the one you name](#name-the-directory) | The member you pick, or [the directory you name](#name-the-directory) |
 | Settings | None: terraform's own defaults | The root file, the member's `tfui.hcl` and the matching workspace block |
 
 ## The root file
@@ -190,6 +190,13 @@ cd my-project
 tfui                       # opens the member picker; pick one with Enter
 tfui -chdir modules/vpc    # starts in modules/vpc, without the picker
 ```
+
+### Name the directory
+
+`-chdir <dir>` names the directory terraform runs in, and so does `-config basedir=<dir>`; `-chdir` wins when both are
+given. The path is absolute or relative to the project directory, and may lead through a symbolic link or out of the
+project. tfui starts in a directory you name even when the project has one member or several, and opens no picker.
+Without one, a command runs in the project directory, and plain `tfui` opens the only member or the member picker.
 
 Press `C` in tfui to switch member or workspace. Every command and flag is in the
 [CLI reference](../reference/cli-reference.md).

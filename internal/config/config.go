@@ -71,17 +71,6 @@ func parseOverride(s string) (key, value string, ok bool) {
 	return "", "", false
 }
 
-// WorkingDir returns the resolved terraform working directory.
-func (c Config) WorkingDir() string {
-	if c.BaseDir == "" {
-		return c.Dir
-	}
-	if filepath.IsAbs(c.BaseDir) {
-		return c.BaseDir
-	}
-	return filepath.Join(c.Dir, c.BaseDir)
-}
-
 type TerraformConfig struct {
 	Bin string
 }
