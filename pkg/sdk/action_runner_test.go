@@ -477,6 +477,29 @@ func TestActionRunner_Elapsed_ShouldBeFormatted(t *testing.T) {
 	}
 }
 
+func TestActionRunner_Start_AfterAPartialFailure_ShouldKeepItsCountUntilArmed(t *testing.T) {
+	spec := taintLikeSpec(func(context.Context) ([]string, error) {
+		return []string{"a"}, errors.New("b: lock held")
+	})
+	spec.Operands, spec.Changed = 2, "untainted"
+	a := newRunner(spec)
+	a.Update(runResult(t, a.Start()))
+
+	a.Start()
+
+	view := a.View()
+	count, running := strings.Index(view, "1 of 2 untainted\n"), strings.Index(view, "Tainting")
+	if count < 0 || running < count {
+		t.Errorf("retry view = %q, want the count above the running phrase", view)
+	}
+
+	a.Arm(spec)
+	a.Start()
+	if view := a.View(); strings.Contains(view, "1 of 2") {
+		t.Errorf("view of a new run = %q, want no count of the earlier one", view)
+	}
+}
+
 // succeed / fail are canned Run funcs for the lifecycle tables below.
 func succeed(addrs ...string) func(context.Context) ([]string, error) {
 	return func(context.Context) ([]string, error) { return addrs, nil }

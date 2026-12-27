@@ -21,7 +21,9 @@ type ActionSpec struct {
 	// Run performs the terraform mutation against the supplied cancellable
 	// context and returns the addresses that completed. It may loop (taint over
 	// many addresses, accumulating partial success) or call once (import,
-	// force-unlock) — the runner does not care which.
+	// force-unlock) — the runner does not care which. A retry calls it again: a
+	// Run that loops continues after the addresses it completed and returns
+	// those too.
 	Run func(ctx context.Context) ([]string, error)
 	// OnSuccess lists the events emitted when Run succeeds, also when it fails
 	// after some addresses completed (e.g. PlanInvalidatedEvent,
@@ -79,7 +81,7 @@ type ActionRunner struct {
 	spec     ActionSpec
 	done     []string
 	errMsg   string
-	partial  string // PartialResult of a failed run
+	partial  string // PartialResult of a failed run, kept while it is retried
 	cancelFn context.CancelFunc
 	run      context.Context // the run whose result the runner awaits
 }
@@ -110,7 +112,6 @@ func (a *ActionRunner) Start() tea.Cmd {
 	a.status = StatusLoading
 	a.done = nil
 	a.errMsg = ""
-	a.partial = ""
 
 	spec := a.spec
 	log := a.log
@@ -222,7 +223,7 @@ func deactivate() tea.Cmd {
 func (a *ActionRunner) View() string {
 	switch a.status {
 	case StatusLoading:
-		return StyleFaintItalic.Render(fmt.Sprintf("%s... %s", a.spec.Running(), a.timer.FormatElapsed()))
+		return a.partial + StyleFaintItalic.Render(fmt.Sprintf("%s... %s", a.spec.Running(), a.timer.FormatElapsed()))
 	case StatusDone:
 		return StyleSuccess.Render(a.spec.Done(a.done)) +
 			"\n" + StyleFaint.Render("Duration: "+a.timer.FormatElapsed())

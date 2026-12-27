@@ -121,11 +121,12 @@ func (p *Plugin) spec() sdk.ActionSpec {
 	addrs := p.addresses
 	svc := p.Svc
 	v := p.verb
+	// Kept across runs: terraform refuses to untaint an instance a second time.
+	var done []string
 	return sdk.ActionSpec{
 		Name: v.id,
 		Run: func(ctx context.Context) ([]string, error) {
-			var done []string
-			for _, addr := range addrs {
+			for _, addr := range addrs[len(done):] {
 				if err := v.call(svc, ctx, addr); err != nil {
 					return done, fmt.Errorf("%s: %w", addr, err)
 				}

@@ -551,3 +551,80 @@ func TestPlugin_GivenABatchQuestion_WhenThePinsChange_ShouldCloseIt(t *testing.T
 		}
 	})
 }
+
+// failingOn returns a service that records its calls and fails the first
+// failures calls for addr.
+func (v verbCase) failingOn(t *testing.T, addr string, failures int, calls *[]string) *sdktest.MockService {
+	t.Helper()
+	return v.serviceFor(t, func(_ context.Context, got string) error {
+		*calls = append(*calls, got)
+		if got == addr && failures > 0 {
+			failures--
+			return errors.New("lock held")
+		}
+		return nil
+	})
+}
+
+// retry presses ctrl+r and runs the plugin until the retried run ends.
+func retry(t *testing.T, p *Plugin) {
+	t.Helper()
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	runHeadless(t, p, cmd)
+}
+
+func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		partial := "1 of 3 " + strings.ToLower(v.name) + "ed"
+
+		t.Run("the retry succeeds", func(t *testing.T) {
+			var calls []string
+			p, _ := v.newTestPlugin(v.failingOn(t, "b", 1, &calls))
+			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
+
+			retry(t, p)
+
+			if got := strings.Join(calls, ","); got != "a,b,b,c" {
+				t.Errorf("calls = %s, want a,b,b,c", got)
+			}
+			if p.Status() != sdk.StatusDone {
+				t.Fatalf("status = %v, want Done", p.Status())
+			}
+			if got := p.View(80, 24); !strings.Contains(got, v.doneMany) {
+				t.Errorf("View() = %q, want %q", got, v.doneMany)
+			}
+		})
+
+		t.Run("the retry fails on the same address", func(t *testing.T) {
+			var calls []string
+			p, _ := v.newTestPlugin(v.failingOn(t, "b", 2, &calls))
+			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
+
+			retry(t, p)
+
+			if got := p.View(80, 24); !strings.Contains(got, partial) {
+				t.Errorf("View() = %q, want %q", got, partial)
+			}
+			retry(t, p)
+			if got := strings.Join(calls, ","); got != "a,b,b,b,c" {
+				t.Errorf("calls = %s, want a,b,b,b,c", got)
+			}
+		})
+
+		t.Run("a new run after the failure starts from its own first address", func(t *testing.T) {
+			var calls []string
+			p, _ := v.newTestPlugin(v.failingOn(t, "b", 1, &calls))
+			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
+
+			start := p.Activate(Input{Addrs: []string{"d", "e"}, AutoConfirm: true})
+
+			if got := p.View(80, 24); strings.Contains(got, partial) {
+				t.Errorf("View() = %q, want no count of the earlier run", got)
+			}
+			runHeadless(t, p, start)
+			if got := strings.Join(calls, ","); got != "a,b,d,e" {
+				t.Errorf("calls = %s, want a,b,d,e", got)
+			}
+		})
+	})
+}
