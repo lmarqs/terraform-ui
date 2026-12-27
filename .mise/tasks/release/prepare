@@ -5,5 +5,6 @@
 set -euo pipefail
 
 mkdir -p reports
-mise run release:notes "$usage_version" > reports/release-notes.md
+# Not through mise run, whose prefix output mode would put the task name on every line of the notes.
+usage_version="$usage_version" .mise/tasks/release/notes > reports/release-notes.md
 echo "$usage_version" > VERSION
