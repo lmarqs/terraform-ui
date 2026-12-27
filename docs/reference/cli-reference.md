@@ -116,7 +116,7 @@ comma-separated form — a comma is part of an address, not a separator.
 Every plan of the session, replans included, keeps `-target` and adds the pins to the targets. `-lock` and
 `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for every command of the session that
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
-untaint you start from them. All three flags end when you switch member or workspace.
+untaint you start from them. A Context switch (another member or workspace) ends all three flags.
 
 ### `tfui risk`
 
