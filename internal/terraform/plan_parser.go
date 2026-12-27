@@ -94,7 +94,7 @@ func importID(importing *tfjson.Importing) string {
 	case importing.ID != "":
 		return printable(importing.ID)
 	case importing.Identity != nil:
-		return marshalValue(importing.Identity)
+		return printable(marshalValue(importing.Identity))
 	}
 	return "(known after apply)"
 }

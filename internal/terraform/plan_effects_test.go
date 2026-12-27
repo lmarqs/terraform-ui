@@ -59,6 +59,13 @@ func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
 			counts:   counts{imports: 1},
 		},
 		{
+			name:     "identity with a character that does not print",
+			resource: effectsResource("", `{"actions":["no-op"],`+same+`,"importing":{"identity":{"name":"a\u202eb"}}}`),
+			action:   sdk.ActionImport,
+			importID: `{"name":"a\u202eb"}`,
+			counts:   counts{imports: 1},
+		},
+		{
 			name:     "pure import with an unknown id",
 			resource: effectsResource("", `{"actions":["no-op"],`+same+`,"importing":{"unknown":true}}`),
 			action:   sdk.ActionImport,
