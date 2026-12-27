@@ -14,7 +14,7 @@ type Review struct {
 	issued    sdk.AssessmentID
 	floor     sdk.AssessmentID // the first run issued after the last invalidation
 	completed sdk.AssessmentID
-	ranIn     *sdk.Context // of the reviewed plan, nil once another Context replaced it
+	ranIn     *sdk.Context // of the reviewed plan, nil without a current one
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -38,6 +38,7 @@ func (r *Review) Issue() (sdk.AssessmentID, context.Context) {
 // changed, or because terraform applied the plan, whatever the result.
 func (r *Review) Invalidate() {
 	r.floor = r.issued + 1
+	r.ranIn = nil
 	r.cancel()
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 }
@@ -47,7 +48,6 @@ func (r *Review) Invalidate() {
 func (r *Review) ContextReplaced(reason sdk.ContextChangeReason) {
 	if reason != sdk.ContextPinsPruned {
 		r.Invalidate()
-		r.ranIn = nil
 	}
 }
 
@@ -67,8 +67,8 @@ func (r *Review) Current(run sdk.AssessmentID) bool {
 	return run >= r.floor && run >= r.completed
 }
 
-// Targeted reports whether the reviewed plan ran with pins, even if its own unpin
-// has removed them all since. Only a Context change other than that unpin ends it.
+// Targeted reports whether the reviewed plan is current and ran with pins, even
+// if its own unpin has removed them all since.
 func (r *Review) Targeted() bool {
 	return r.ranIn != nil && r.ranIn.Pins.HasAny()
 }

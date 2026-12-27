@@ -132,7 +132,7 @@ func TestComplete_GivenAnOlderRunCompletedLateAndUnpinned_ShouldAcceptTheNewerRu
 	}
 }
 
-func TestTargeted_GivenAPlanThatRanWithPins_WhenSomethingHappens_ShouldHoldUntilTheContextChanges(t *testing.T) {
+func TestTargeted_GivenAPlanThatRanWithPins_WhenSomethingHappens_ShouldHoldUntilThePlanEnds(t *testing.T) {
 	for _, tc := range events {
 		t.Run(tc.name, func(t *testing.T) {
 			r := New()
@@ -140,9 +140,8 @@ func TestTargeted_GivenAPlanThatRanWithPins_WhenSomethingHappens_ShouldHoldUntil
 
 			tc.happen(r)
 
-			want := !tc.ends || tc.name == "an invalidation"
-			if got := r.Targeted(); got != want {
-				t.Errorf("Targeted = %v, want %v", got, want)
+			if got := r.Targeted(); got == tc.ends {
+				t.Errorf("Targeted = %v, want %v", got, !tc.ends)
 			}
 		})
 	}
