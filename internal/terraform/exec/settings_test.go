@@ -63,3 +63,25 @@ func TestExecService_WithSettings_GivenARefusalBeforeOrAfter_ShouldStartNoTerraf
 		t.Error("terraform ran")
 	}
 }
+
+// The refusal is about one directory: a member that the user picks next gets its own
+// lookup of the workspace.
+func TestExecService_WithDir_GivenARefusal_ShouldStillStartTerraform(t *testing.T) {
+	refusal := errors.New("no workspace")
+	svc, _ := answeringTerraform(t)
+	bound := svc.WithSettings(everySetting)
+	before := svc.WithDir(t.TempDir())
+
+	svc.RefuseTerraform(refusal)
+
+	for name, member := range map[string]sdk.Service{
+		"made before the refusal": before, "made after it": svc.WithDir(t.TempDir()), "made from a bound copy": bound.WithDir(t.TempDir()),
+	} {
+		if workspace, err := member.Workspace(context.Background()); err != nil || workspace != "default" {
+			t.Errorf("%s: Workspace() = %q, %v, want default", name, workspace, err)
+		}
+	}
+	if _, err := svc.Workspace(context.Background()); !errors.Is(err, refusal) {
+		t.Errorf("the refused service: error = %v, want %v", err, refusal)
+	}
+}
