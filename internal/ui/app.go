@@ -77,6 +77,8 @@ type App struct {
 	// carries into its Context, nil once no such pick is pending.
 	startupPins sdk.Pins
 
+	entryWaits bool // the standalone entry command starts once no plugin is busy
+
 	header        components.Header
 	contentBorder components.ContentBorder
 	commandBar    components.CommandBar
@@ -225,6 +227,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !wasBusy && isBusy(app.activePlugin) {
 		app.turn++
 	}
+	if app.entryWaits && app.busyPlugin() == nil {
+		app.entryWaits = false
+		// Asking again also picks up a workspace switched to meanwhile, and lets the
+		// change's own events arrive before the entry command starts.
+		cmd = tea.Batch(cmd, app.loadWorkspace)
+	}
 	if app.input.isOpen() {
 		app.commandError = "" // it would hide the prompt, which takes the next key
 	}
@@ -241,6 +249,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.update(msg.request)
 
 	case workspaceLoadedMsg:
+		// The switch to the selected workspace would reset a running change and drop
+		// its busy guard.
+		if a.standalone != nil && a.changeRuns() {
+			a.entryWaits = true
+			return a, nil
+		}
 		a.activeWorkspace = msg.workspace
 		a.header = a.header.WithWorkspace(msg.workspace.String())
 		// Standalone mode: activate the entry plugin directly, on the
@@ -1241,6 +1255,21 @@ func (a *App) busyPlugin() sdk.Plugin {
 		}
 	}
 	return nil
+}
+
+// changeRuns reports whether a plugin is busy with something other than planning,
+// which a Context switch ends properly.
+func (a *App) changeRuns() bool {
+	for _, p := range a.registry.All() {
+		switch p.ID() {
+		case "plan", "risk", "phantom", "blastradius":
+			continue
+		}
+		if isBusy(p) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) cmdQuit() tea.Cmd {
