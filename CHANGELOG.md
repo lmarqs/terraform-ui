@@ -1,3 +1,13 @@
+## [2.0.7](https://github.com/lmarqs/terraform-ui/compare/v2.0.6...v2.0.7) (2026-12-27)
+
+
+### Bug Fixes
+
+* **console:** keep the history when only the pins change ([5f9aedc](https://github.com/lmarqs/terraform-ui/commit/5f9aedcb733f1a058b1a0fa59365043434c1e876))
+* keep the -target pins when the startup picker is reopened ([15e0d1b](https://github.com/lmarqs/terraform-ui/commit/15e0d1be03f9e79c0da59bb53e050645722f887d))
+* keep the pins on the way Home ([cf0513d](https://github.com/lmarqs/terraform-ui/commit/cf0513d7aecb03ca4082ac99a367832844f0cdd2))
+* **navigation:** drop a finished chdir picker from the return path ([3674345](https://github.com/lmarqs/terraform-ui/commit/36743458d0a9652662ae3af7f23aaf166cc0bd42))
+
 ## [2.0.6](https://github.com/lmarqs/terraform-ui/compare/v2.0.5...v2.0.6) (2026-12-27)
 
 
