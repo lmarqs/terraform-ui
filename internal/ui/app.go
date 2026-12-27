@@ -504,12 +504,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
-		if a.holder.reading != nil {
-			if msg.Type == tea.KeyCtrlC {
-				cmd := a.quit()
-				return a, cmd
-			}
+		if !a.AcceptsKey(msg) {
 			return a, nil
+		}
+		if a.holder.reading != nil {
+			cmd := a.quit()
+			return a, cmd
 		}
 		return a.handleKey(msg)
 
@@ -654,6 +654,12 @@ func (a *App) invalidatePlan() tea.Cmd {
 	a.staleState = true
 	a.header = a.header.WithStale(true)
 	return a.bus.Dispatch(sdk.PlanInvalidatedEvent{})
+}
+
+// AcceptsKey reports whether Update acts on msg. It drops every key after a quit, and all
+// but ctrl+c until terraform names the workspace. A recording leaves out what it drops.
+func (a App) AcceptsKey(msg tea.KeyMsg) bool {
+	return !a.quitting && (a.holder.reading == nil || msg.Type == tea.KeyCtrlC)
 }
 
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

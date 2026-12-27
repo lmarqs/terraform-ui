@@ -37,6 +37,12 @@ type Recorder struct {
 	writeErr error
 }
 
+// keyGate is a model that drops some keys. A replay runs at another pace, so a dropped key
+// in the tape could act there.
+type keyGate interface {
+	AcceptsKey(msg tea.KeyMsg) bool
+}
+
 func NewRecorder(inner tea.Model, dir string, width, height int) *Recorder {
 	return &Recorder{
 		inner:    inner,
@@ -62,7 +68,9 @@ func (r *Recorder) Init() tea.Cmd {
 func (r *Recorder) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
-		r.recordKey(msg)
+		if gate, ok := r.inner.(keyGate); !ok || gate.AcceptsKey(msg) {
+			r.recordKey(msg)
+		}
 	case tea.WindowSizeMsg:
 		r.recordResize(msg)
 	}

@@ -557,3 +557,30 @@ func TestRecorder_WhenRecordingOverAnExistingRecording_ShouldMakeItsFilesPrivate
 		}
 	}
 }
+
+// pickyModel accepts only one key.
+type pickyModel struct {
+	recorderTestModel
+	accepts string
+}
+
+func (m pickyModel) AcceptsKey(msg tea.KeyMsg) bool { return msg.String() == m.accepts }
+
+func TestRecorder_GivenAModelThatDropsKeys_ShouldRecordOnlyTheAcceptedOnes(t *testing.T) {
+	dir := t.TempDir()
+	rec := NewRecorder(pickyModel{accepts: "q"}, dir, 80, 24)
+
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+
+	if err := rec.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	tape, err := os.ReadFile(filepath.Join(dir, "recording.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(tape) != "key q\n" {
+		t.Errorf("tape = %q, want only the accepted key", tape)
+	}
+}

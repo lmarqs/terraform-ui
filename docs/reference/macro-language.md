@@ -64,9 +64,9 @@ recording/
 
 The generated `recording.tape` is directly replayable: `tfui -macro ./recording/recording.tape`.
 
-A recording holds what you type: the frames show it, and `recording.tape` lists every key. Do not share a recording of
-a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and
-the `:` command line.
+A recording holds what you type: the frames show it, and `recording.tape` lists every key that tfui took. Do not share a
+recording of a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts,
+filters and the `:` command line.
 tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
 It creates missing directories with mode 0700; an existing directory keeps its mode.
 
