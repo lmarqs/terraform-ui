@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
+	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -93,10 +95,9 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 		return fmt.Errorf("creating workspace: %w", err)
 	}
 
-	tfOpts := settingOptions[tfexec.WorkspaceNewCmdOption](s.settings)
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		return tf.WorkspaceNew(ctx, name, tfOpts...)
-	})
+	// terraform-exec leaves out -lock=true and -lock-timeout=0s, and TF_CLI_ARGS_workspace_new would win.
+	args := slices.Concat([]string{"workspace", "new", "-no-color"}, terraform.SettingFlags("workspace new", s.settings), []string{name})
+	err = tf.runArgs(ctx, args...)
 	if err != nil {
 		return fmt.Errorf("creating workspace %q: %w", name, err)
 	}
@@ -114,14 +115,14 @@ func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk
 		return fmt.Errorf("deleting workspace: %w", err)
 	}
 
-	tfOpts := settingOptions[tfexec.WorkspaceDeleteCmdOption](s.settings)
+	args := []string{"workspace", "delete", "-no-color"}
 	if opts.Force {
-		tfOpts = append(tfOpts, tfexec.Force(true))
+		args = append(args, "-force")
 	}
+	// The lock flags are explicit for the reason in WorkspaceNew.
+	args = slices.Concat(args, terraform.SettingFlags("workspace delete", s.settings), []string{name})
 
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		return tf.WorkspaceDelete(ctx, name, tfOpts...)
-	})
+	err = tf.runArgs(ctx, args...)
 	if err != nil {
 		return fmt.Errorf("deleting workspace %q: %w", name, err)
 	}

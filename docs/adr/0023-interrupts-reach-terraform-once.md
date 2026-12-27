@@ -42,8 +42,8 @@ The full analysis, with the measurements, requirements and every option weighed,
   waiting for terraform, with an error that panics when formatted. The exec service therefore reaches terraform-exec
   only through one wrapper (`terraformCLI.run`), which holds a cancel back until terraform has started, so that
   terraform is interrupted and waited for like any other. A new exec service method gets this without extra code. Init,
-  whose flags terraform-exec does not all have, starts terraform through `terraformCLI.runArgs`, which interrupts it
-  once and waits for it too.
+  workspace new and workspace delete, whose flags terraform-exec cannot all pass, start terraform through
+  `terraformCLI.runArgs`, which interrupts it once and waits for it too.
 - terraform-exec's 60-second kill after an interrupt is turned off (`SetWaitDelay(0)`). If terraform never stops,
   tfui waits until the user forces the exit or a CI job timeout ends it.
 - Console is the exception: `terraform console` with piped stdin ignores the interrupt and stops only when its

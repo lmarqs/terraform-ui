@@ -319,7 +319,11 @@ func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTer
 	}
 	const want = "TF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
 	for name, run := range map[string]func(*ExecService) error{
-		"init": func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
+		"init":          func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
+		"workspace new": func(s *ExecService) error { return s.WorkspaceNew(context.Background(), "dev") },
+		"workspace delete": func(s *ExecService) error {
+			return s.WorkspaceDelete(context.Background(), "dev", sdk.WorkspaceDeleteOptions{})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
@@ -354,5 +358,44 @@ exit 1`)
 	want := map[string]int{"line of stdout": lines, "line of stderr": lines}
 	if delete(got, ""); !reflect.DeepEqual(got, want) {
 		t.Errorf("streamed %v, want %v", got, want)
+	}
+}
+
+// terraform-exec leaves these values out as terraform's defaults, so TF_CLI_ARGS_workspace_new
+// or _delete would win over them.
+func TestExecServiceWorkspace_GivenLockSettingsEqualToTerraformDefaults_ShouldStillPassThem(t *testing.T) {
+	for method, want := range map[string]string{
+		"WorkspaceNew":    "workspace new -no-color -lock=true -lock-timeout=0s dev",
+		"WorkspaceDelete": "workspace delete -no-color -force -lock=true -lock-timeout=0s dev",
+	} {
+		t.Run(method, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+			settings := sdk.TerraformSettings{Lock: sdk.LockEnabled, LockTimeout: "0s"}
+
+			if err := serviceCalls[method].run(context.Background(), svc.WithSettings(settings)); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := calls(); !slices.Equal(got, []string{want}) {
+				t.Errorf("terraform ran %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestExecServiceWorkspace_WhenTerraformFails_ShouldReportItsErrors(t *testing.T) {
+	for method, prefix := range map[string]string{
+		"WorkspaceNew":    `creating workspace "dev": `,
+		"WorkspaceDelete": `deleting workspace "dev": `,
+	} {
+		t.Run(method, func(t *testing.T) {
+			svc, _ := newConsoleService(t, "echo 'Error: state is locked' >&2\nexit 1")
+
+			err := serviceCalls[method].run(context.Background(), svc)
+
+			if err == nil || !strings.HasPrefix(err.Error(), prefix) || !strings.Contains(err.Error(), "Error: state is locked") {
+				t.Errorf("%s() error = %v, want %q and terraform's stderr", method, err, prefix)
+			}
+		})
 	}
 }

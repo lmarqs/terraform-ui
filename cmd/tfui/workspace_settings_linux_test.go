@@ -23,10 +23,10 @@ func TestWorkspaceCommand_GivenLockSettings_ShouldLockAsTheSelectedWorkspaceAndT
 		flags          []string
 		want           string
 	}{
-		{"tfui.hcl", "default", nil, "-lock-timeout=7s -lock=false"},
-		{"another workspace selected", "prod", nil, "-lock-timeout=8s -lock=false"},
-		{"--lock=true", "default", []string{"--lock=true"}, "-lock-timeout=7s"},
-		{"--lock-timeout", "default", []string{"--lock-timeout=30s"}, "-lock-timeout=30s -lock=false"},
+		{"tfui.hcl", "default", nil, "-lock=false -lock-timeout=7s"},
+		{"another workspace selected", "prod", nil, "-lock=false -lock-timeout=8s"},
+		{"--lock=true", "default", []string{"--lock=true"}, "-lock=true -lock-timeout=7s"},
+		{"--lock-timeout", "default", []string{"--lock-timeout=30s"}, "-lock=false -lock-timeout=30s"},
 	} {
 		for verb, extra := range map[string]string{"new": "", "delete": "", "delete --force": "-force "} {
 			t.Run(verb+": "+tc.name, func(t *testing.T) {
