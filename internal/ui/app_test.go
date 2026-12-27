@@ -4059,7 +4059,7 @@ func TestApp_Update_WhenStandaloneDeactivateMsg_ShouldQuitPerActivePlugin(t *tes
 		t.Run(tt.name, func(t *testing.T) {
 			app := newStandaloneApplyViaPlanApp(t, &sdktest.MockService{}, func(sdk.Plugin) tea.Cmd { return nil })
 			if tt.handOffToApply {
-				model, _ := app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "x.tfplan"})
+				model, _ := app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "x.tfplan", Request: issueRun(&app)})
 				app = model.(App)
 				if got := app.ActivePlugin(); got == nil || got.ID() != "apply" {
 					t.Fatalf("ApplyRequestMsg should hand over to apply, ActivePlugin() = %v", got)
@@ -4082,6 +4082,7 @@ func TestApp_Update_WhenApplyRequestMsgCarriesLockOverrides_ShouldApplyWithThem(
 
 	model, _ := app.Update(tfuiplan.ApplyRequestMsg{
 		PlanFile:    "x.tfplan",
+		Request:     issueRun(&app),
 		Lock:        sdk.LockDisabled,
 		LockTimeout: sdk.LockTimeout("30s"),
 	})
@@ -4107,7 +4108,7 @@ func TestApp_Update_WhenApplyRequestMsgCarriesLockOverrides_ShouldApplyWithThem(
 func TestApp_Update_WhenStandaloneApplyDone_ShouldShowNoRefreshAndIgnoreCtrlR(t *testing.T) {
 	app := newStandaloneApplyViaPlanApp(t, &sdktest.MockService{}, func(sdk.Plugin) tea.Cmd { return nil })
 	model, _ := app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	model, _ = model.(App).Update(tfuiplan.ApplyRequestMsg{PlanFile: "x.tfplan"})
+	model, _ = model.(App).Update(tfuiplan.ApplyRequestMsg{PlanFile: "x.tfplan", Request: issueRun(&app)})
 	model, _ = model.(App).Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
 	model, _ = model.(App).Update(tfuiapply.ApplyResultMsg{})
 	app = model.(App)
@@ -5913,7 +5914,7 @@ func TestApp_View_WhenApplyAwaitsConfirmation_ShouldShowApplyHints(t *testing.T)
 			}
 			model, _ := app.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 			app = model.(App)
-			model, _ = app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "x.tfplan"})
+			model, _ = app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "x.tfplan", Request: issueRun(&app)})
 			app = model.(App)
 			if got := app.ActivePlugin(); got == nil || got.ID() != "apply" {
 				t.Fatalf("ApplyRequestMsg should hand over to apply, ActivePlugin() = %v", got)

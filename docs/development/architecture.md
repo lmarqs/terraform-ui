@@ -184,7 +184,9 @@ interface ([ADR-0003](../adr/0003-typed-event-bus.md)):
 
 `ContextChangedEvent` carries `Prev`, `Next` and a `Reason`; `OnlyPinsChanged()` lets plan tell a pin toggle (keep UI
 state) from a chdir or workspace switch (full reset). The unpin a completed plan causes
-(`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment.
+(`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment. A standalone verb
+starts with a workspace switch, once terraform has named the selected workspace: Home takes keys before that, and what they
+started under the bootstrap Context must end.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before

@@ -159,7 +159,8 @@ func (a App) Init() tea.Cmd {
 	// Seed holder with a bootstrap Context so plugins that read deps.Context()
 	// during Init never see a nil pointer. In the TUI the first
 	// ContextChangedEvent replaces it; a standalone verb runs on the startup
-	// Context rebuilt for the selected workspace once it is known.
+	// Context rebuilt for the selected workspace once it is known. Every later
+	// Context goes through replaceContext, which tells the plan review.
 	a.holder.current = a.startupContext(sdk.WorkspaceDefault)
 
 	holder := a.holder
@@ -245,8 +246,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Standalone mode: activate the entry plugin directly, on the
 		// selected workspace's tfui.hcl settings.
 		if a.standalone != nil {
-			a.holder.current = a.startupContext(msg.workspace)
 			a.activeChdir = a.startupChdir()
+			// Home took keys meanwhile, so a plugin can already work in the bootstrap
+			// Context: this ends its plan as any switch does.
+			switched := a.bus.Dispatch(a.replaceContext(a.startupContext(msg.workspace), sdk.ContextSwitched)())
 			if p, ok := a.registry.ByID(a.standalone.entryID()); ok {
 				a.activePlugin = p
 				var cmd tea.Cmd
@@ -255,8 +258,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				} else if activatable, ok := p.(sdk.Activatable); ok {
 					cmd = activatable.Activate()
 				}
-				return a, cmd
+				return a, tea.Batch(switched, cmd)
 			}
+			return a, switched
 		}
 		return a, nil
 
