@@ -77,31 +77,48 @@ func (r *Registry) RegisterFactory(id string, factory PluginFactory, meta Plugin
 // returns the *config.FileError nearest the top of the file, and the registry
 // is not usable.
 func (r *Registry) Build(svc sdk.Service, configs map[string]config.PluginConfig) error {
-	var errs []*config.FileError
-	for id, cfg := range configs {
-		if _, known := r.factories[id]; !known {
-			errs = append(errs, r.newUnknownPluginError(id, cfg.Source))
-		}
+	plugins, err := r.instantiate(svc, configs)
+	if err != nil {
+		return err
 	}
 	for _, id := range r.order {
-		plg := r.factories[id](svc)
-		cfg, exists := configs[id]
-		if exists {
-			errs = append(errs, configure(id, plg, cfg)...)
-		}
-		if !cfg.IsEnabled() {
+		if !configs[id].IsEnabled() {
 			continue
 		}
+		plg := plugins[id]
 		r.plugins = append(r.plugins, plg)
 		if key := r.meta[id].Keybinding; key != "" {
 			r.byKey[key] = plg
 		}
 		r.byID[id] = plg
 	}
-	if len(errs) == 0 {
-		return nil
+	return nil
+}
+
+// Check returns the error that Build would, and leaves the built plugins as they are.
+func (r *Registry) Check(configs map[string]config.PluginConfig) error {
+	_, err := r.instantiate(nil, configs)
+	return err
+}
+
+func (r *Registry) instantiate(svc sdk.Service, configs map[string]config.PluginConfig) (map[string]Plugin, error) {
+	var errs []*config.FileError
+	for id, cfg := range configs {
+		if _, known := r.factories[id]; !known {
+			errs = append(errs, r.newUnknownPluginError(id, cfg.Source))
+		}
 	}
-	return slices.MinFunc(errs, func(a, b *config.FileError) int { return cmp.Compare(a.Line, b.Line) })
+	plugins := make(map[string]Plugin, len(r.order))
+	for _, id := range r.order {
+		plugins[id] = r.factories[id](svc)
+		if cfg, exists := configs[id]; exists {
+			errs = append(errs, configure(id, plugins[id], cfg)...)
+		}
+	}
+	if len(errs) == 0 {
+		return plugins, nil
+	}
+	return nil, slices.MinFunc(errs, func(a, b *config.FileError) int { return cmp.Compare(a.Line, b.Line) })
 }
 
 func (r *Registry) newUnknownPluginError(id string, source config.PluginSource) *config.FileError {

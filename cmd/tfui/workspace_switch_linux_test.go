@@ -300,6 +300,43 @@ func TestRoot_GivenAProjectRootThatBreaksWhileItIsOpen_ShouldNotSelectAWorkspace
 	}
 }
 
+func TestRoot_GivenARootFileEditedWhileItIsOpen_ShouldUseItsDefaultsAfterASwitch(t *testing.T) {
+	for name, member := range map[string]string{"in a member": "m", "in the project root": ""} {
+		t.Run(name, func(t *testing.T) {
+			head, members, args := "terraform {}\n", map[string]string{}, []string{}
+			if member != "" {
+				head, members, args = "member \"m\" {}\n", map[string]string{member: prodMember}, []string{"--chdir", member}
+			}
+			s := newWorkspaceProject(t, head+"defaults {\n  parallelism = 3\n}\n", members, nil)
+			edit := func(defaults string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(s.dir, "tfui.hcl"), []byte(head+"defaults {\n"+defaults+"}\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := startTUI(t, s, args...)
+			waitFor(t, r.screen, "Press a key")
+			r.press("w", "2 workspace(s)")
+			r.press("j", "[2/2]")
+
+			edit("  plugin \"rsik\" {}\n")
+			r.press("\r", "no plugin is called")
+			edit("  parallelism = 7\n  var_file \"new.tfvars\" {}\n")
+			r.press("\r", "Press a key")
+			r.press("p", "aws_instance.web")
+			r.quit()
+
+			if got := callsOf(t, s, "workspace select"); len(got) != 1 {
+				t.Errorf("workspace select calls = %q, want only the one after the plugin was fixed", got)
+			}
+			plans := callsOf(t, s, "plan")
+			if len(plans) != 1 || !strings.Contains(plans[0], "-parallelism=7") || !strings.Contains(plans[0], "-var-file=new.tfvars") {
+				t.Errorf("plans = %q, want one with the edited defaults", plans)
+			}
+		})
+	}
+}
+
 func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldEndTheTUI(t *testing.T) {
 	for _, args := range [][]string{{}, {"--chdir", "m"}, {"plan", "--chdir", "m"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

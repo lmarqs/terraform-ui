@@ -29,10 +29,8 @@ func imperativeService(session *Session, pluginID string) (*tfexec.ExecService, 
 	}
 	cfg := session.cfg
 	workDir := effectiveWorkDir(cfg)
-	if session.rootCfg != nil {
-		if _, err := config.LoadMember(cfg.Dir, workDir); err != nil {
-			return nil, err
-		}
+	if _, err := session.loadSettings(workDir); err != nil {
+		return nil, err
 	}
 	return tfexec.NewExecService(workDir, cfg.TerraformBinary(), nil), nil
 }
@@ -40,14 +38,7 @@ func imperativeService(session *Session, pluginID string) (*tfexec.ExecService, 
 // validateDir checks the directory the run starts in, before terraform.
 func (s *Session) validateDir() error {
 	if s.cfg.Chdir != "" {
-		if err := validateChdir(s.cfg); err != nil {
-			return err
-		}
-	}
-	if dir := effectiveWorkDir(s.cfg); s.rootCfg == nil && config.HasConfigFile(dir) {
-		return fmt.Errorf("%s is not read: a member's file is only read in a project with a root tfui.hcl\n\n"+
-			"hint: create %s; an empty file is enough",
-			filepath.Join(dir, config.HCLConfigFileName), filepath.Join(s.cfg.Dir, config.HCLConfigFileName))
+		return validateChdir(s.cfg)
 	}
 	return nil
 }

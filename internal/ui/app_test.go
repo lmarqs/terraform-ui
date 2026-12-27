@@ -1505,17 +1505,13 @@ workspace "production" {
   var "env" { value = "prd" }
 }
 `)
-	rootCfg, err := config.LoadRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	cfg := config.Config{Dir: root, Terraform: config.TerraformConfig{Bin: "terraform"}}
 	svc := newMockService("default", nil)
 	registry := plugin.NewRegistry()
 	registry.Build(nil, nil)
 
-	app := NewApp(cfg, svc, registry, rootCfg)
+	app := NewApp(cfg, svc, registry, settingsOf(root))
 
 	// Workspace switch to staging
 	model, _ := app.Update(sdk.ContextSwitchRequestMsg{Chdir: "member", Workspace: "staging"})
@@ -3708,10 +3704,6 @@ workspace "default" {
   lock_timeout = "5m"
 }
 `)
-			rootCfg, err := config.LoadRoot(projectDir)
-			if err != nil {
-				t.Fatalf("LoadRoot: %v", err)
-			}
 
 			cfg := config.Config{
 				Dir:       projectDir,
@@ -3735,7 +3727,7 @@ workspace "default" {
 					return p.(*contextCapturingPlugin).Activate()
 				}
 			}
-			app := NewApp(cfg, svc, registry, rootCfg, sc)
+			app := NewApp(cfg, svc, registry, settingsOf(projectDir), sc)
 			begin(app)
 			app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 
@@ -3784,10 +3776,6 @@ workspace "prod" {
   var_file "prod.tfvars" {}
 }
 `)
-			rootCfg, err := config.LoadRoot(projectDir)
-			if err != nil {
-				t.Fatalf("LoadRoot: %v", err)
-			}
 			cfg := config.Config{Dir: projectDir, Chdir: "app", Terraform: config.TerraformConfig{Bin: "terraform"}}
 			svc := newMockService(tt.wantWorkspace.String(), nil)
 			registry := plugin.NewRegistry()
@@ -3797,7 +3785,7 @@ workspace "prod" {
 			}, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
 			registry.Build(nil, nil)
 
-			app := NewApp(cfg, svc, registry, rootCfg, &StandaloneConfig{PluginID: "plan"})
+			app := NewApp(cfg, svc, registry, settingsOf(projectDir), &StandaloneConfig{PluginID: "plan"})
 			app.Init()
 			if target.ctxAtActivate != nil {
 				t.Fatal("standalone verb activated before its workspace was known")
@@ -5091,49 +5079,9 @@ func TestApp_HandleKey_WhenQWithNonBusyCancellable_ShouldCancel(t *testing.T) {
 	}
 }
 
-// --- Test for NewApp with rootCfg but childCfg load error ---
-
-func TestNewApp_WhenRootCfgSetWithInvalidChildDir_ShouldStillCreate(t *testing.T) {
-	rootCfg := &config.RootConfig{}
-	cfg := config.Config{
-		Dir:       "/nonexistent/dir/that/should/not/exist",
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-
-	app := NewApp(cfg, svc, registry, rootCfg)
-	if app.rootCfg == nil {
-		t.Error("app should have rootCfg even if childCfg failed to load")
-	}
-}
-
 // Helper to write test files
 func writeTestFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
-}
-
-func TestApp_Update_WhenChdirChangedWithRootCfg_ShouldLoadChildCfg(t *testing.T) {
-	dir := t.TempDir()
-	cfg := config.Config{
-		Dir:       dir,
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.RegisterFactory("state", func(_ terraform.Service) plugin.Plugin {
-		return &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
-	}, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
-	registry.Build(nil, nil)
-
-	app := NewApp(cfg, svc, registry, &config.RootConfig{})
-	app.width = 80
-	app.height = 24
-
-	model, _ := app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default"})
-	updated := model.(App)
-	_ = updated
 }
 
 type mockCmdReturningPlugin struct {
@@ -5193,8 +5141,8 @@ func TestApp_RebuildContext_GivenRootCfgWithExecFields_ShouldPropagateAllSix(t *
 	registry := plugin.NewRegistry()
 	registry.Build(nil, nil)
 
-	app := NewApp(cfg, svc, registry, rootCfg)
-	app.holder.member = childCfg
+	app := NewApp(cfg, svc, registry, nil)
+	app.holder.settings = &config.Settings{Root: rootCfg, Member: childCfg}
 
 	ctx := app.rebuildContext("modules/vpc", "/abs/modules/vpc", "staging")
 
@@ -5942,13 +5890,9 @@ workspace "default" {
   lock_timeout = "30s"
 }
 `)
-	rootCfg, err := config.LoadRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
 	registry := plugin.NewRegistry()
 	registry.Build(nil, nil)
-	app := NewApp(config.Config{Dir: root}, newMockService("default", nil), registry, rootCfg)
+	app := NewApp(config.Config{Dir: root}, newMockService("default", nil), registry, settingsOf(root))
 	begin(app)
 
 	model, _ := app.Update(sdk.ContextSwitchRequestMsg{Chdir: "member", Workspace: "default"})

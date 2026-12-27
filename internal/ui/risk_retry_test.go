@@ -19,16 +19,12 @@ func newFailedAssessmentApp(t *testing.T, pluginID string) (App, string) {
 	t.Helper()
 	root := t.TempDir()
 	writePolicyFile(t, root, "tfui.hcl", `defaults { risk_policy = "policy.rego" }`)
-	rootCfg, err := config.LoadRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
 	svc := newMockService("default", nil)
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("risk", tfuirisk.New, plugin.PluginMeta{})
 	registry.RegisterFactory("blastradius", tfuiblastradius.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg)
+	app := NewApp(config.Config{Dir: root}, svc, registry, settingsOf(root))
 	begin(app)
 	model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: reviewedRiskSummary()})
 	app = model.(App)

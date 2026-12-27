@@ -66,14 +66,13 @@ func newMemberApp(t *testing.T, run memberRun) *memberApp {
 	for name, source := range run.files {
 		writePolicyFile(t, m.dir, name, source)
 	}
-	var rootCfg *config.RootConfig
 	var members []string
 	if !run.noRoot {
-		var err error
-		if rootCfg, err = config.LoadRoot(m.dir); err != nil {
+		settings, err := config.Load(m.dir, m.dir, nil)
+		if err != nil {
 			t.Fatal(err)
 		}
-		for _, member := range rootCfg.Members {
+		for _, member := range settings.Root.Members {
 			members = append(members, member.Path)
 		}
 	}
@@ -113,7 +112,9 @@ func newMemberApp(t *testing.T, run memberRun) *memberApp {
 		p.(*tfuicontext.Plugin).SetProjectDir(m.dir)
 	}
 	run.cfg.Dir = m.dir
-	m.app = NewApp(run.cfg, m.svc, registry, rootCfg, run.standalone)
+	m.app = NewApp(run.cfg, m.svc, registry, func(dir string) (*config.Settings, error) {
+		return config.Load(m.dir, dir, registry.Check)
+	}, run.standalone)
 	return m
 }
 
@@ -140,7 +141,7 @@ func (m *memberApp) terraformCalls() int {
 
 func (m *memberApp) memberError(t *testing.T, member string) string {
 	t.Helper()
-	_, err := config.LoadMember(m.dir, filepath.Join(m.dir, member))
+	_, err := config.Load(m.dir, filepath.Join(m.dir, member), nil)
 	if err == nil {
 		t.Fatalf("%s loads, want an error", member)
 	}
@@ -185,12 +186,12 @@ func TestContextSwitch_GivenAMemberFileThatDoesNotLoad_ShouldStayOnTheCurrentCon
 			m.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{Who: "ana"}})
 			m.send(sdk.NavigateMsg{PluginID: "chdir"})
 			before, calls, changes := m.app, m.terraformCalls(), m.counter.changes
-			current, settings := m.app.holder.current, m.app.holder.member
+			current, settings := m.app.holder.current, m.app.holder.settings
 
 			m.press("j")
 			m.enter()
 
-			if m.app.holder.current != current || m.app.holder.member != settings || m.app.activeChdir != "good" {
+			if m.app.holder.current != current || m.app.holder.settings != settings || m.app.activeChdir != "good" {
 				t.Errorf("Context = %+v in %q, want the one before", m.app.holder.current, m.app.activeChdir)
 			}
 			if !slices.Equal(current.Pins, sdk.Pins{"aws_instance.web"}) || m.varFiles() != "good.tfvars" {
@@ -563,7 +564,7 @@ func TestConfigError_GivenABrokenMember_ShouldReportTheOneTheSessionStartsIn(t *
 		{"lone member, one command in the project", memberRun{files: lone, standalone: verb}, false},
 		{"lone member, preloaded data", memberRun{files: lone, cfg: config.Config{PreloadedData: true}}, false},
 		{"lone member, chdir disabled", memberRun{files: lone, noChdir: true}, false},
-		{"no root file", memberRun{files: map[string]string{"broken/tfui.hcl": unterminated}, cfg: config.Config{Chdir: "broken"}, noRoot: true}, false},
+		{"no root file", memberRun{files: map[string]string{"broken/tfui.hcl": unterminated}, cfg: config.Config{Chdir: "broken"}, noRoot: true}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMemberApp(t, tc.run)

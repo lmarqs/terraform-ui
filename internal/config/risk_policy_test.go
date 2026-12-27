@@ -16,7 +16,7 @@ workspace "prod" {
   lock_timeout = "30s"
   var "region" { value = "us-west-2" }
 }`)
-	memberConfig, err := LoadChild(dir)
+	memberConfig, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("valid dedicated policy selectors must not prevent Member execution settings loading: %v", err)
 	}

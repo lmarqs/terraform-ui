@@ -152,7 +152,7 @@ func TestLoadChild_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 		{"var_file argument in a workspace", "workspace \"prod\" {\n  var_file \"a\" {\n    x = 1\n  }\n}", 3, `Unsupported argument: An argument named "x" is not expected here.`, ""},
 
 		{"syntax", "\nvar \"a\" {{", 2, "Argument or block definition required: An argument or block definition is required here.", "check HCL syntax in tfui.hcl"},
-	}, func(dir string) error { _, err := LoadChild(dir); return err })
+	}, func(dir string) error { _, err := loadChild(dir); return err })
 }
 
 func TestLoadChild_GivenOneNameAtTwoLevels_ShouldLetTheMoreSpecificWin(t *testing.T) {
@@ -165,7 +165,7 @@ workspace "prod-eu" {
   var "region" { value = "exact" }
 }`)
 
-	child, err := LoadChild(dir)
+	child, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error = %v", err)
 	}
@@ -267,7 +267,7 @@ workspace "dev" {}`)
 	if err != nil {
 		t.Fatalf("LoadRoot() error = %v", err)
 	}
-	child, err := LoadChild(member)
+	child, err := loadChild(member)
 	if err != nil {
 		t.Fatalf("LoadChild() error = %v", err)
 	}
@@ -354,7 +354,7 @@ func TestLoaders_GivenRepositoryConfigs_ShouldLoadEveryOne(t *testing.T) {
 			loaded++
 			load := func(dir string) error { _, err := LoadRoot(dir); return err }
 			if hasConfigAbove(dir, top) {
-				load = func(dir string) error { _, err := LoadChild(dir); return err }
+				load = func(dir string) error { _, err := loadChild(dir); return err }
 			}
 			if err := load(dir); err != nil {
 				t.Errorf("%s does not load: %v", path, err)

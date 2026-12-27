@@ -132,8 +132,12 @@ func (s *Session) recordsCommands() bool {
 	return s.macro.Active() || s.dryRun
 }
 
+func (s *Session) loadSettings(dir string) (*config.Settings, error) {
+	return loadSettings(s.cfg.Dir, dir)
+}
+
 func (s *Session) buildApp(svc sdk.Service, registry *plugin.Registry) ui.App {
-	return ui.NewApp(s.cfg, svc, registry, s.rootCfg)
+	return ui.NewApp(s.cfg, svc, registry, s.loadSettings)
 }
 
 func (s *Session) present(app ui.App, tape []macro.Command, guard *interruptGuard) (ui.App, error) {
@@ -301,7 +305,7 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 			return activate(entry)
 		},
 	}
-	app := ui.NewApp(s.cfg, svc, registry, s.rootCfg, standalone)
+	app := ui.NewApp(s.cfg, svc, registry, s.loadSettings, standalone)
 	if err := app.ConfigError(); err != nil {
 		return err
 	}

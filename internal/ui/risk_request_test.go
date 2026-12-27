@@ -26,13 +26,9 @@ func (r *riskEventRecorder) HandleRiskAssessed(ev sdk.RiskAssessedEvent) tea.Cmd
 
 func newAssessmentRequestApp(t *testing.T, root string, loaded bool, svc *sdktest.MockService) (App, *sdk.PluginDeps, *riskEventRecorder) {
 	t.Helper()
-	var rootCfg *config.RootConfig
+	var load SettingsLoader
 	if loaded {
-		var err error
-		rootCfg, err = config.LoadRoot(root)
-		if err != nil {
-			t.Fatal(err)
-		}
+		load = settingsOf(root)
 	}
 	var deps *sdk.PluginDeps
 	recorder := &riskEventRecorder{}
@@ -43,7 +39,7 @@ func newAssessmentRequestApp(t *testing.T, root string, loaded bool, svc *sdktes
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("riskprobe", func(_ sdk.Service) sdk.Plugin { return recorder }, plugin.PluginMeta{})
 	registry.Build(nil, nil)
-	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg)
+	app := NewApp(config.Config{Dir: root}, svc, registry, load)
 	drainPolicyAppCommand(&app, app.Init())
 	drainPolicyAppCommand(&app, func() tea.Msg { return sdk.NavigateMsg{PluginID: "riskprobe"} })
 	if deps == nil || deps.RequestAssessment == nil {

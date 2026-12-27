@@ -18,10 +18,6 @@ import (
 func TestPolicySourceFailure_ShouldAllowNavigationToOtherOperations(t *testing.T) {
 	root := t.TempDir()
 	writePolicyFile(t, root, "tfui.hcl", `defaults { risk_policy = "missing.rego" }`)
-	rootCfg, err := config.LoadRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
 	svc := newMockService("default", nil)
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("risk", tfuirisk.New, plugin.PluginMeta{})
@@ -29,7 +25,7 @@ func TestPolicySourceFailure_ShouldAllowNavigationToOtherOperations(t *testing.T
 	registry.RegisterFactory("init", tfuiinit.New, plugin.PluginMeta{})
 	registry.RegisterFactory("forceunlock", tfuiforceunlock.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg)
+	app := NewApp(config.Config{Dir: root}, svc, registry, settingsOf(root))
 	begin(app)
 	for _, id := range []string{"state", "init", "forceunlock"} {
 		model, activate := app.Update(sdk.NavigateMsg{PluginID: "risk"})

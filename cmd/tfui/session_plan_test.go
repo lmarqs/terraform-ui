@@ -157,14 +157,14 @@ func TestRunPlugin_GivenPolicySourceFailure_ShouldPreserveSeededPlanReview(t *te
 					t.Fatal(err)
 				}
 			}
-			root, err := config.LoadRoot(dir)
+			settings, err := loadSettings(dir, dir)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var stdout, stderr bytes.Buffer
 			session := &Session{
 				cfg:     config.Config{Dir: dir, Chdir: "member", PreloadedData: true, Terraform: config.TerraformConfig{Bin: filepath.Join(dir, "nonexistent-terraform")}},
-				rootCfg: root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
+				rootCfg: settings.Root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
 				effects: Effects{Stdout: &stdout, Stderr: &stderr},
 			}
 			var plan *tfuiplan.Plugin
@@ -198,14 +198,14 @@ func TestRunPlugin_GivenRiskSourceFailure_ShouldTerminateWithFixedDiagnosticWith
 	if err := os.WriteFile(filepath.Join(dir, "tfui.hcl"), []byte(`defaults { risk_policy = "missing.rego" }`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	root, err := config.LoadRoot(dir)
+	settings, err := loadSettings(dir, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
 	session := &Session{
 		cfg:     config.Config{Dir: dir, PreloadedData: true, Terraform: config.TerraformConfig{Bin: filepath.Join(dir, "nonexistent-terraform")}},
-		rootCfg: root, silentStderr: true,
+		rootCfg: settings.Root, silentStderr: true,
 		effects: Effects{Stdout: &stdout, Stderr: &stderr},
 	}
 	done := make(chan error, 1)

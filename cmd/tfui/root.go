@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 
@@ -42,28 +41,18 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			}
 			cfg.ApplyOverrides(configOverrides)
 
-			var rootCfg *config.RootConfig
-			var err error
-			rootCfg, err = config.LoadRoot(cfg.Dir)
+			settings, err := loadSettings(cfg.Dir, cfg.Dir)
 			if err != nil {
-				var notFound *config.ConfigNotFoundError
-				if !errors.As(err, &notFound) {
-					return err
-				}
+				return err
 			}
+			rootCfg := settings.Root
 			if rootCfg != nil {
 				if rootCfg.Terraform.Bin != "" && cfg.Terraform.Bin == "" {
 					cfg.Terraform.Bin = rootCfg.Terraform.Bin
 				}
-				resolved := config.Resolve(rootCfg, nil, cfg.Workspace)
 				// Without this the registry builds from an empty map, and every
 				// `plugin` block in tfui.hcl parses without changing anything.
-				cfg.Plugins = resolved.PluginConfigs()
-				// workspace and force-unlock build no registry of their own, so a
-				// plugin block nobody reads has to stop them here.
-				if _, err := buildRegistry(nil, cfg, rootCfg); err != nil {
-					return err
-				}
+				cfg.Plugins = config.Resolve(rootCfg, nil, "").PluginConfigs()
 			}
 
 			binary := cfg.TerraformBinary()

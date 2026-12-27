@@ -79,52 +79,47 @@ func (f *configFile) defaultsBodies() []*hclsyntax.Body {
 	return bodies
 }
 
-func LoadRoot(dir string) (*RootConfig, error) {
-	file, err := parseConfigFile(dir)
-	if err != nil {
-		return nil, err
-	}
-	return decodeRoot(file)
-}
-
-func decodeRoot(file *configFile) (*RootConfig, error) {
+// decodeRoot also returns the member settings of a file without a root block.
+func decodeRoot(file *configFile) (*RootConfig, *ChildConfig, error) {
 	if err := file.rejectPlanTargets(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if file.syntax.HasErrors() {
-		return nil, newSyntaxError(file.path, file.syntax)
+		return nil, nil, newSyntaxError(file.path, file.syntax)
 	}
 
 	for _, body := range file.defaultsBodies() {
 		if err := file.rejectUnread(unreadItems(body, nil, defaultsPlacementHint)); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
 	var raw hclRootFile
 	if diags := gohcl.DecodeBody(file.body, nil, &raw); diags.HasErrors() {
-		return nil, newDecodeError(file, diags)
+		return nil, nil, newDecodeError(file, diags)
 	}
 	cfg, err := convertRootFile(file, &raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if raw.Defaults != nil {
 		cfg.Defaults.RiskPolicy = file.redefinitions.readSelector(raw.Defaults.Body, raw.Defaults.RiskPolicy, file.dir)
 	}
 	if file.redefinitions.pending.HasErrors() {
-		return nil, newSyntaxError(file.path, file.redefinitions.pending)
+		return nil, nil, newSyntaxError(file.path, file.redefinitions.pending)
 	}
 
 	if err := file.rejectUnreadAtRoot(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if !file.declaresRootBlock() {
-		if _, err := decodeMember(file); err != nil {
-			return nil, err
-		}
+	if file.declaresRootBlock() {
+		return cfg, nil, nil
 	}
-	return cfg, nil
+	member, err := decodeMember(file)
+	if err != nil {
+		return nil, nil, err
+	}
+	return cfg, member, nil
 }
 
 // rejectPlanTargets runs before every other check, even on a file with syntax

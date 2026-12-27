@@ -152,7 +152,7 @@ Plugins are:
 | `Pin` | Toggles a group of pin addresses; triggers a Context replacement |
 | `ClearPins` | Removes every pin |
 | `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
-| `ReloadSettings` | Reads the active member's `tfui.hcl` settings again, for the switch that follows a workspace change; an error means that terraform must not change the workspace |
+| `ReloadSettings` | Reads the root and the active member's `tfui.hcl` again, for the switch that follows a workspace change; an error means that terraform must not change the workspace |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
 | `PlanCurrent` | Reports whether the plan of a run, named by its `PlanCompletedEvent.Request`, may still be applied |
 | `RequestPlan` | Asks the host to plan the active Context with its pins as targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
@@ -430,21 +430,23 @@ Two orthogonal axes are resolved from flags, and every combination is valid
 
 ## Config Resolution & Propagation
 
-Config is resolved from `tfui.hcl` at three levels: root defaults → member (`config.LoadMember`) → workspace-specific overrides,
-by `config.Resolve(root, child, workspace)`.
+`config.Load(projectDir, dir, checkPlugins)` is the only way from `tfui.hcl` to a Context: it reads and checks the root
+file and the file of `dir`, plugin blocks included. Startup, a member pick, a workspace change and the commands that call
+terraform directly all use it, and the Context is built from exactly the `config.Settings` it returned. The
+`terraform`, `member` and `plugin` blocks take effect only at startup. `Settings.Resolve(workspace)` combines three
+levels: root defaults → member → workspace-specific overrides.
 
 ```
 ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and workspace plugins)
   → ends the workspaceRead of an earlier pick, even if this request is refused
   → requireIdle("context-switch")
-  → config.LoadMember(project dir, member dir)  → member settings; on an error the switch is refused.
-                                                 A project root with a root block is checked, and has none
+  → config.Load(project dir, member dir)        → settings; on an error the switch is refused.
                                                  With Selected set, the sender loaded them through
                                                  deps.ReloadSettings before terraform changed the workspace
   → Workspace empty: Service.Workspace in the member dir (workspaceRead), while keys do nothing
   → rebuildContext(chdir, absChdir, workspace)
       Service.WithDir(absChdir)
-      config.Resolve(rootCfg, member settings, workspace)
+      settings.Resolve(workspace)
         → VarFiles, Vars, Parallelism, Lock, LockTimeout
       ExtraArgs from the CLI -- passthrough
       Pins empty: a switch ends the targeting selection

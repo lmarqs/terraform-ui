@@ -23,7 +23,13 @@ import (
 	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
 )
 
-func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfig) (*plugin.Registry, error) {
+// loadSettings is the only way from tfui.hcl to a run: at startup, for the commands that
+// call terraform directly, and for each Context switch.
+func loadSettings(projectDir, dir string) (*config.Settings, error) {
+	return config.Load(projectDir, dir, newRegistry().Check)
+}
+
+func newRegistry() *plugin.Registry {
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("context", tfuicontext.New, plugin.PluginMeta{Keybinding: "C", MenuVisible: true})
 	registry.RegisterFactory("chdir", tfuichdir.New, plugin.PluginMeta{Keybinding: "", MenuVisible: false, Nav: plugin.NavPush})
@@ -44,6 +50,11 @@ func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfi
 	registry.RegisterFactory("forceunlock", tfuiforceunlock.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 	registry.RegisterFactory("version", tfuiversion.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 
+	return registry
+}
+
+func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfig) (*plugin.Registry, error) {
+	registry := newRegistry()
 	if err := registry.Build(svc, cfg.Plugins); err != nil {
 		return nil, err
 	}

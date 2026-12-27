@@ -86,7 +86,7 @@ func TestLoadChild_GivenRiskPolicySelectors_ShouldRecordMemberAndWorkspaceSelect
 workspace "prod" { risk_policy = "policies/prod" }
 workspace "staging" { risk_policy = "" }
 workspace "dev" { lock_timeout = "5s" }`)
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild error = %v", err)
 	}
@@ -107,7 +107,7 @@ workspace "dev" { lock_timeout = "5s" }`)
 func TestLoadChild_GivenNoRiskPolicy_ShouldLeaveSelectorUnset(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, `var "region" { value = "us-east-1" }`)
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild error = %v", err)
 	}
@@ -119,7 +119,7 @@ func TestLoadChild_GivenInvalidRiskPolicy_ShouldRecordInvalidWithoutError(t *tes
 		t.Run("member/"+tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeHCL(t, dir, tt.value+"\nvar \"region\" { value = \"us-east-1\" }")
-			cfg, err := LoadChild(dir)
+			cfg, err := loadChild(dir)
 			if err != nil {
 				t.Fatalf("invalid risk_policy must be data, not a load error; LoadChild error = %v", err)
 			}
@@ -133,7 +133,7 @@ func TestLoadChild_GivenInvalidRiskPolicy_ShouldRecordInvalidWithoutError(t *tes
 		t.Run("workspace/"+tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeHCL(t, dir, "workspace \"prod\" {\n"+tt.value+"\nlock_timeout = \"30s\"\n}")
-			cfg, err := LoadChild(dir)
+			cfg, err := loadChild(dir)
 			if err != nil {
 				t.Fatalf("invalid risk_policy must be data, not a load error; LoadChild error = %v", err)
 			}
@@ -251,7 +251,7 @@ func TestLoadChild_GivenRedefinitionOutsideSelector_ShouldFail(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeHCL(t, dir, tt.hcl)
-			if _, err := LoadChild(dir); err == nil || !strings.Contains(err.Error(), "Attribute redefined") {
+			if _, err := loadChild(dir); err == nil || !strings.Contains(err.Error(), "Attribute redefined") {
 				t.Fatalf("LoadChild error = %v, want Attribute redefined", err)
 			}
 		})

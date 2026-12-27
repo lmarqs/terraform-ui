@@ -32,23 +32,15 @@ func ResolveRiskPolicy(projectDir, chdirDir, workspace string) (RiskPolicySelect
 	if err != nil {
 		return RiskPolicySelection{}, sdk.ErrorConfigurationInvalid
 	}
-	root, err := LoadRoot(project)
-	if isConfigNotFound(err) {
-		return RiskPolicySelection{}, nil
-	}
+	settings, err := loadSettings(project, chdir, nil)
 	if err != nil {
 		return RiskPolicySelection{}, sdk.ErrorConfigurationInvalid
 	}
-	declared := []*PolicySelector{root.Defaults.RiskPolicy}
-	var child *ChildConfig
-	// A root Member uses the root schema, never the Member schema a second time.
-	if project != chdir {
-		child, err = LoadChild(chdir)
-		if err != nil && !isConfigNotFound(err) {
-			return RiskPolicySelection{}, sdk.ErrorConfigurationInvalid
-		}
+	if settings.Root == nil {
+		return RiskPolicySelection{}, nil
 	}
-	if child != nil {
+	declared := []*PolicySelector{settings.Root.Defaults.RiskPolicy}
+	if child := settings.Member; child != nil {
 		declared = append(declared, child.RiskPolicy)
 		if workspace != "" {
 			if ws := matchWorkspace(child.Workspaces, workspace); ws != nil {
@@ -63,7 +55,7 @@ func ResolveRiskPolicy(projectDir, chdirDir, workspace string) (RiskPolicySelect
 			return RiskPolicySelection{}, sdk.ErrorConfigurationInvalid
 		}
 	}
-	return selectionFor(Resolve(root, child, workspace).RiskPolicy()), nil
+	return selectionFor(settings.Resolve(workspace).RiskPolicy()), nil
 }
 
 func isConfigNotFound(err error) bool {

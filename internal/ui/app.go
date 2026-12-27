@@ -54,19 +54,19 @@ func (c StandaloneConfig) entryID() string {
 // closure that captures &App's current field would observe a stale copy;
 // shared indirection through a holder makes the live read trivially correct.
 type contextHolder struct {
-	current *sdk.Context
-	screen  sdk.Screen
-	member  *config.ChildConfig // the settings the next Context is built from
-	reading *workspaceRead      // not nil until terraform names the workspace of the next Context
-	failure error               // why the session cannot start in its member
+	current  *sdk.Context
+	screen   sdk.Screen
+	settings *config.Settings // what the next Context is built from
+	reading  *workspaceRead   // not nil until terraform names the workspace of the next Context
+	failure  error            // why the session cannot start in its member
 }
 
 // workspaceRead asks terraform for the workspace selected in dir, whose settings the
 // next Context needs. Until it ends, no key acts and no other terraform work starts.
 type workspaceRead struct {
-	dir     string
-	member  *config.ChildConfig
-	request *sdk.ContextSwitchRequestMsg // the pick that waits; nil at startup
+	dir      string
+	settings *config.Settings
+	request  *sdk.ContextSwitchRequestMsg // the pick that waits; nil at startup
 }
 
 // startup is where the session starts.
@@ -87,7 +87,7 @@ type App struct {
 	risk        *riskassess.Coordinator
 	bus         *sdk.EventBus
 	sourceIndex *terraform.SourceIndex
-	rootCfg     *config.RootConfig
+	load        SettingsLoader
 	configErr   error
 	quitting    bool // nothing acts any more: the program ends once it takes the QuitMsg
 	standalone  *StandaloneConfig
@@ -118,7 +118,12 @@ type App struct {
 	input inputPrompt
 }
 
-func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootCfg *config.RootConfig, standalone ...*StandaloneConfig) App {
+// SettingsLoader reads and checks the tfui.hcl files that apply to dir, as config.Load does.
+type SettingsLoader func(dir string) (*config.Settings, error)
+
+// NewApp returns an App that takes the settings of each Context from load, or has none
+// when load is nil.
+func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load SettingsLoader, standalone ...*StandaloneConfig) App {
 	workDir := cfg.WorkingDir()
 	sourceIndex, _ := terraform.NewSourceIndex(workDir)
 	header := components.NewHeader(workDir, sdk.WorkspaceDefault.String())
@@ -138,23 +143,22 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 	}
 
 	start := newStartup(cfg, svc, registry, sc != nil)
-	var childCfg *config.ChildConfig
-	var configErr error
-	if rootCfg != nil {
-		childCfg, configErr = config.LoadMember(cfg.Dir, start.dir)
+	if load == nil {
+		load = func(string) (*config.Settings, error) { return &config.Settings{}, nil }
 	}
+	settings, configErr := load(start.dir)
 
 	review := planreview.New()
 	app := App{
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
-		holder:        &contextHolder{screen: sdk.DefaultScreen, member: childCfg},
+		holder:        &contextHolder{screen: sdk.DefaultScreen, settings: settings},
 		review:        review,
 		risk:          riskassess.New(cfg, review),
 		bus:           bus,
 		sourceIndex:   sourceIndex,
-		rootCfg:       rootCfg,
+		load:          load,
 		configErr:     configErr,
 		standalone:    sc,
 		start:         start,
@@ -172,14 +176,6 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		IsRequest: func(msg tea.Msg) bool { _, ok := msg.(tfuiplan.ApplyRequestMsg); return ok },
 	})
 	return app
-}
-
-// loadMember returns the settings that the tfui.hcl in dir declares, nil without any.
-func (a App) loadMember(dir string) (*config.ChildConfig, error) {
-	if a.rootCfg == nil {
-		return nil, nil
-	}
-	return config.LoadMember(a.cfg.Dir, dir)
 }
 
 // newStartup chooses where the session starts, before terraform is asked anything:
@@ -220,7 +216,7 @@ func (a App) IsStandalone() bool {
 }
 
 func (a App) Init() tea.Cmd {
-	cmds := []tea.Cmd{a.readWorkspace(a.start.svc, &workspaceRead{dir: a.start.dir, member: a.holder.member})}
+	cmds := []tea.Cmd{a.readWorkspace(a.start.svc, &workspaceRead{dir: a.start.dir, settings: a.holder.settings})}
 
 	// Seed holder with a bootstrap Context so plugins that read deps.Context()
 	// during Init never see a nil pointer. No key acts on it: the startup Context
@@ -236,9 +232,9 @@ func (a App) Init() tea.Cmd {
 		Screen:      func() sdk.Screen { return holder.screen },
 		PlanCurrent: a.review.Current,
 		ReloadSettings: func() error {
-			member, err := a.loadMember(holder.current.WorkingDir)
+			settings, err := a.load(holder.current.WorkingDir)
 			if err == nil {
-				holder.member = member
+				holder.settings = settings
 			}
 			return err
 		},
@@ -355,14 +351,14 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.switchContext(msg)
 		}
 		dir := a.memberDir(msg.Chdir)
-		member, err := a.loadMember(dir)
+		settings, err := a.load(dir)
 		if err != nil {
 			return a, a.refuseSwitch(msg, err)
 		}
 		if msg.Workspace == "" {
-			return a, a.readWorkspace(a.svc.WithDir(dir), &workspaceRead{dir: dir, member: member, request: &msg})
+			return a, a.readWorkspace(a.svc.WithDir(dir), &workspaceRead{dir: dir, settings: settings, request: &msg})
 		}
-		a.holder.member = member
+		a.holder.settings = settings
 		return a, a.switchContext(msg)
 
 	case sdk.PlanCompletedEvent:
@@ -585,7 +581,7 @@ func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	case err != nil:
 		return a.refuseSwitch(*read.request, err)
 	}
-	a.holder.member = read.member
+	a.holder.settings = read.settings
 	request := *read.request
 	request.Workspace = msg.workspace
 	return a.switchContext(request)
@@ -953,10 +949,7 @@ func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Wor
 // withResolvedConfig fills next's terraform-affecting exec settings (var-files,
 // vars, parallelism, lock, lock-timeout) from tfui.hcl for next's workspace.
 func (a *App) withResolvedConfig(next *sdk.Context) *sdk.Context {
-	if a.rootCfg == nil {
-		return next
-	}
-	resolved := config.Resolve(a.rootCfg, a.holder.member, next.Workspace.String())
+	resolved := a.holder.settings.Resolve(next.Workspace.String())
 	next.VarFiles = resolved.VarFiles()
 	next.Vars = resolved.Vars()
 	next.Parallelism = resolved.Parallelism()

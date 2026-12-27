@@ -184,13 +184,13 @@ func newRiskReviewSession(t *testing.T, plan []byte) *Session {
 			t.Fatal(err)
 		}
 	}
-	root, err := config.LoadRoot(dir)
+	settings, err := loadSettings(dir, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return &Session{
 		cfg:     config.Config{Dir: dir, PreloadedData: true, Terraform: config.TerraformConfig{Bin: filepath.Join(dir, "nonexistent-terraform")}},
-		rootCfg: root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
+		rootCfg: settings.Root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
 		effects: Effects{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}},
 	}
 }

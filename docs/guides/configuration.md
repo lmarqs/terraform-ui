@@ -138,7 +138,8 @@ Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
 hint: plugin "risk" reads enabled, threshold
 ```
 
-- **The root file** is checked by every command, the options of disabled plugins included.
+- **The root file** is checked by every command, the options of disabled plugins included, and by every member or
+  workspace switch in the TUI.
 - **A member's file** is checked by every command that runs terraform in that member's directory: the `-chdir` one, else
   the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member, which it opens
   without asking unless you pass `-plan` or `-state`. The TUI checks any member you
@@ -152,6 +153,10 @@ directory that has a `tfui.hcl` stops tfui too: create the root file, for which 
 
 An invalid `risk_policy` value does not stop tfui: it makes only
 [risk unavailable](../reference/risk-policy-contract.md#source-selection).
+
+A member or workspace switch reads the files again and applies their `var_file`, `var`, `parallelism`, `lock`,
+`lock_timeout`, `risk_policy` and `workspace` settings, while a change to a `terraform`, `member` or `plugin` block
+needs a restart.
 
 ## How the levels combine
 

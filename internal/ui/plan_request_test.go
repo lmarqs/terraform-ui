@@ -30,10 +30,6 @@ func newPlanRequestApp(t *testing.T, svc *sdktest.MockService) (App, *sdk.Plugin
 	t.Helper()
 	root := t.TempDir()
 	writePolicyFile(t, root, "tfui.hcl", `defaults { risk_policy = "missing.rego" }`)
-	rootCfg, err := config.LoadRoot(root)
-	if err != nil {
-		t.Fatal(err)
-	}
 	var deps *sdk.PluginDeps
 	recorder := &planEventRecorder{}
 	recorder.mockPluginWithInit = mockPluginWithInit{
@@ -43,7 +39,7 @@ func newPlanRequestApp(t *testing.T, svc *sdktest.MockService) (App, *sdk.Plugin
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("planprobe", func(_ sdk.Service) sdk.Plugin { return recorder }, plugin.PluginMeta{})
 	registry.Build(nil, nil)
-	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg, &StandaloneConfig{PluginID: "planprobe"})
+	app := NewApp(config.Config{Dir: root}, svc, registry, settingsOf(root), &StandaloneConfig{PluginID: "planprobe"})
 	drainPolicyAppCommand(&app, app.Init())
 	if deps == nil || deps.RequestPlan == nil {
 		t.Fatal("app did not provide RequestPlan to plugins")

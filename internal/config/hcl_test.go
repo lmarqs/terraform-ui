@@ -155,17 +155,13 @@ terraform {}
 
 // --- LoadRoot validation ---
 
-func TestLoadRoot_WhenNoConfigFile_ShouldReturnSpecificError(t *testing.T) {
+func TestLoad_WhenNoConfigFile_ShouldReturnNoRoot(t *testing.T) {
 	dir := t.TempDir()
 
-	_, err := LoadRoot(dir)
-	if err == nil {
-		t.Fatal("LoadRoot() should return error when no config file exists")
-	}
+	settings, err := Load(dir, dir, nil)
 
-	var notFound *ConfigNotFoundError
-	if !errors.As(err, &notFound) {
-		t.Errorf("error should be *ConfigNotFoundError, got %T: %v", err, err)
+	if err != nil || settings.Root != nil || settings.Member != nil {
+		t.Errorf("Load() = %+v, %v, want no settings", settings, err)
 	}
 }
 
@@ -203,14 +199,8 @@ terraform {
 }
 `)
 
-	_, err = LoadRoot(subDir)
-	if err == nil {
-		t.Fatal("LoadRoot() should NOT walk up directories")
-	}
-
-	var notFound *ConfigNotFoundError
-	if !errors.As(err, &notFound) {
-		t.Errorf("error should be *ConfigNotFoundError, got %T: %v", err, err)
+	if cfg, err := LoadRoot(subDir); err != nil || cfg != nil {
+		t.Errorf("LoadRoot() = %+v, %v, want no file from a parent directory", cfg, err)
 	}
 }
 
@@ -450,7 +440,7 @@ workspace "production" {
 }
 `)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}
@@ -476,7 +466,7 @@ workspace "production" {
 }
 `)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}
@@ -499,7 +489,7 @@ workspace "production" {
 func TestLoadChild_WhenNoFile_ShouldReturnSpecificError(t *testing.T) {
 	dir := t.TempDir()
 
-	_, err := LoadChild(dir)
+	_, err := loadChild(dir)
 	if err == nil {
 		t.Fatal("LoadChild() should return error when no config file exists")
 	}
@@ -976,7 +966,7 @@ func TestLoadChild_WhenEmptyFile_ShouldSucceed(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, ``)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}
@@ -1005,7 +995,7 @@ workspace "production" {
 }
 `)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}
@@ -1102,7 +1092,7 @@ func TestLoadChild_WhenPermissionDenied_ShouldReturnError(t *testing.T) {
 		t.Fatalf("failed to write config file: %v", err)
 	}
 
-	_, err = LoadChild(dir)
+	_, err = loadChild(dir)
 	if err == nil {
 		t.Error("LoadChild() should return error for unreadable file")
 	}
@@ -1118,7 +1108,7 @@ var "region" { value = "us-west-2" }
 var "env"    { value = "staging" }
 `)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}
@@ -1142,7 +1132,7 @@ workspace "prod" {
 }
 `)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}
@@ -1164,7 +1154,7 @@ workspace "staging" {
 }
 `)
 
-	cfg, err := LoadChild(dir)
+	cfg, err := loadChild(dir)
 	if err != nil {
 		t.Fatalf("LoadChild() error: %v", err)
 	}

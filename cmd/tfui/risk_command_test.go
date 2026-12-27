@@ -54,15 +54,15 @@ func TestRunPlugin_GivenLegacyRiskSetting_ShouldStopBeforePlan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	root, err := config.LoadRoot(dir)
+	settings, err := config.Load(dir, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolved := config.Resolve(root, nil, "")
+	resolved := settings.Resolve("")
 	var stdout, stderr bytes.Buffer
 	session := &Session{
 		cfg:     config.Config{Dir: dir, PreloadedData: true, Plugins: resolved.PluginConfigs(), Terraform: config.TerraformConfig{Bin: filepath.Join(dir, "nonexistent-terraform")}},
-		rootCfg: root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
+		rootCfg: settings.Root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
 		effects: Effects{Stdout: &stdout, Stderr: &stderr},
 	}
 	err = session.RunPlugin(context.Background(), "plan", func(p sdk.Plugin) tea.Cmd {
