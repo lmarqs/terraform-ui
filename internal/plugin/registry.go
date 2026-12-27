@@ -210,21 +210,20 @@ func (r *Registry) NavBehaviorFor(id string) NavBehavior {
 }
 
 // MenuVisible reports whether the Home menu lists the plugin with the given ID.
-func (r *Registry) MenuVisible(id string) bool { return r.meta[id].MenuVisible }
+func (r *Registry) MenuVisible(id string) bool {
+	_, built := r.byID[id]
+	return built && r.meta[id].MenuVisible
+}
 
 // MenuItems returns the list of menu entries for plugins that are visible in the
 // home menu, in registration order.
 func (r *Registry) MenuItems() []MenuItem {
 	var items []MenuItem
 	for _, id := range r.order {
-		m := r.meta[id]
-		if !m.MenuVisible {
+		if !r.MenuVisible(id) {
 			continue
 		}
-		plg, ok := r.byID[id]
-		if !ok {
-			continue
-		}
+		m, plg := r.meta[id], r.byID[id]
 		items = append(items, MenuItem{
 			Key:         m.Keybinding,
 			Name:        plg.Name(),

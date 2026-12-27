@@ -414,8 +414,13 @@ func TestMenuVisible_GivenAnID_ShouldReportWhetherTheMenuListsIt(t *testing.T) {
 	r := NewRegistry()
 	r.RegisterFactory("plan", newMockFactory("plan", "Plan"), PluginMeta{MenuVisible: true})
 	r.RegisterFactory("apply", newMockFactory("apply", "Apply"), PluginMeta{Keybinding: "a"})
+	r.RegisterFactory("state", newMockFactory("state", "State"), PluginMeta{MenuVisible: true})
+	disabled := false
+	if err := r.Build(nil, map[string]config.PluginConfig{"state": {Enabled: &disabled}}); err != nil {
+		t.Fatalf("Build() = %v, want no error", err)
+	}
 
-	for id, want := range map[string]bool{"plan": true, "apply": false, "unknown": false} {
+	for id, want := range map[string]bool{"plan": true, "apply": false, "state": false, "unknown": false} {
 		if got := r.MenuVisible(id); got != want {
 			t.Errorf("MenuVisible(%q) = %v, want %v", id, got, want)
 		}
