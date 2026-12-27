@@ -28,3 +28,11 @@ func TestStart_GivenWhatTheUserNamed_ShouldResolveItToOnePath(t *testing.T) {
 		})
 	}
 }
+
+func TestMember_GivenAPathOfAMemberBlock_ShouldResolveItInTheProject(t *testing.T) {
+	for path, want := range map[string]string{".": "/p/root", "a/m": "/p/root/a/m"} {
+		if got := (Config{Dir: "/p/root"}).Member(path); got != (Place{path, want}) {
+			t.Errorf("Member(%q) = %+v, want %q", path, got, want)
+		}
+	}
+}
