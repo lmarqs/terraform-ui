@@ -202,7 +202,7 @@ moment its run is numbered until one of these:
 The App reports these to the module and asks it: it drops the `PlanCompletedEvent` of a plan that is not current, so a
 late completion cannot restore results for a Context the user left, and starts Apply only while the plan of Plan's
 `ApplyRequestMsg`, which carries the same ID, is current. The module also tells whether the current reviewed plan ran
-with pins. Its own unpin may have removed them all, and going home still ends such a plan, so the next one covers
+with pins. The plan's own unpin may have removed them all, and going home still ends such a plan, so the next one covers
 everything.
 
 ### Risk assessment
