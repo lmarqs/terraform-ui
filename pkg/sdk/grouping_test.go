@@ -1,6 +1,9 @@
 package sdk
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestGroupByModule_WhenEmpty_ShouldReturnEmptySlice(t *testing.T) {
 	result := GroupByModule(nil)
@@ -118,5 +121,24 @@ func TestGroupByModule_WhenMixedActions_ShouldCountEachType(t *testing.T) {
 	}
 	if s.Replace != 1 {
 		t.Errorf("Summary.Replace = %d, want 1", s.Replace)
+	}
+}
+
+func TestGroupByModule_GivenNestedModulesWithIndexedChildren_ShouldKeepEachGroupsOwnChanges(t *testing.T) {
+	changes := []PlanChange{
+		{Resource: Resource{Address: "module.vpc.aws_subnet.private[0]", Module: "module.vpc"}, Action: ActionCreate},
+		{Resource: Resource{Address: "module.vpc.module.subnets.aws_subnet.private[0]", Module: "module.vpc.module.subnets"}, Action: ActionUpdate},
+		{Resource: Resource{Address: "module.vpc.aws_subnet.private[1]", Module: "module.vpc"}, Action: ActionCreate},
+		{Resource: Resource{Address: "module.vpc.module.subnets.aws_subnet.private[1]", Module: "module.vpc.module.subnets"}, Action: ActionUpdate},
+	}
+
+	got := GroupByModule(changes)
+
+	want := []ModuleGroup{
+		{Module: "module.vpc", Changes: []PlanChange{changes[0], changes[2]}, Summary: ActionSummary{Add: 2}},
+		{Module: "module.vpc.module.subnets", Changes: []PlanChange{changes[1], changes[3]}, Summary: ActionSummary{Change: 2}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("GroupByModule() = %+v, want %+v", got, want)
 	}
 }
