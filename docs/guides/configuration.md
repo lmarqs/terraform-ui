@@ -137,12 +137,18 @@ Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
 hint: plugin "risk" reads enabled, threshold
 ```
 
-- **The root file** is checked by every command, the options of disabled plugins included, and by every member or
-  workspace switch in the TUI. The commands that need no settings run beside a file that fails the check: `help`,
-  `completion`, [`scaffold`](scaffold.md) and `version`. `version` still takes `bin` and its own `enabled` from the
-  file, and stops when it cannot read them.
-- **A member's file** is checked by every command except `version` that runs terraform in that member's directory: the
-  `-chdir` one, else the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member,
+Four commands do not need the settings, and run beside a file with such an error:
+
+- `help`, `completion` and [`scaffold`](scaffold.md) do not report it.
+- `version` takes `bin` and the `enabled` of the plugins from the file as far as tfui can read them, and does not report
+  the file's other errors. It stops when it cannot read them, as in a file that does not parse.
+
+For every other command:
+
+- **The root file** is always checked, the options of disabled plugins included. Every member or workspace switch in
+  the TUI checks it again.
+- **A member's file** is checked by every command that runs terraform in that member's directory: the `-chdir` one,
+  else the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member,
   which it opens without asking unless you pass `-plan` or `-state`. The TUI checks any member you
   [switch to](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
 - **A `workspace` block that could never match** is an error: an empty name, or a malformed pattern such as
