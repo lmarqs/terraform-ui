@@ -228,6 +228,7 @@ printf '%s\n' '--call--' "$@" >> '` + calls + `'
 case "$1" in
 version) printf '%s\n' '{"terraform_version":"1.14.0","platform":"linux_amd64","provider_selections":{}}' ;;
 show) printf '%s\n' '{"format_version":"1.0"}' ;;
+workspace) echo default ;;
 esac
 `
 			if err := os.WriteFile(stub, []byte(script), 0o700); err != nil {
