@@ -214,6 +214,9 @@ func TestUpdate_WhenApplyResultError_ShouldTransitionToErrorAndClearPins(t *test
 	if !hasMsg[sdk.PinClearRequestMsg](msgs) {
 		t.Errorf("terminal cmd should clear pins on apply error, got %v", msgs)
 	}
+	if !hasMsg[sdk.PlanInvalidatedEvent](msgs) {
+		t.Errorf("terminal cmd should invalidate the plan on apply error, got %v", msgs)
+	}
 	if h.ClearPinsCount != 1 {
 		t.Errorf("ClearPinsCount = %d, want 1 (pins cleared on apply error)", h.ClearPinsCount)
 	}

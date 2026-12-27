@@ -23,7 +23,7 @@ Terraform's `apply` prompt says "Do you want to perform these actions?" with no 
 - **Confirmation after review** — `tfui apply` and the Plan screen show the plan before Apply asks to confirm, with its counts, its risk and what it destroys or replaces
 - **Elapsed time tracking** — long applies (10+ minutes) need progress feedback
 - **Pin-scoped execution** — apply only pinned resources without typing `-target` addresses
-- **Error recovery** — retry a failed one-shot apply from the same session; a failed plan-file apply goes back to plan for a fresh, reviewed plan
+- **Error recovery** — retry a failed one-shot apply from the same session; after a failed plan-file apply, `Esc` shows the plan as stale, and `a` or `A` there makes a fresh plan to review
 
 ## Screenshot
 
@@ -84,7 +84,7 @@ Plan ──a or A, plan stale──→ Plan (new plan, nothing applied) ──a�
 Plan ──A──→ Apply (auto-approve: skip confirmation)
                │
                ├── y → Apply (running) → Apply (success)
-               │                       → Apply (error) ──Esc──→ Plan, re-plan
+               │                       → Apply (error) ──Esc──→ Plan (same plan, stale)
                └── n/Esc → return to plan
 ```
 

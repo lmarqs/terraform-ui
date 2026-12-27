@@ -227,3 +227,144 @@ func TestApp_GivenTheNewPlanNotice_WhenItsApplyFails_ShouldNotSayNothingWasAppli
 		})
 	}
 }
+
+// failingApplyEnds are the ways an apply ends without succeeding. No key leaves a
+// cancelled one on screen, so a cancelled run is the error terraform returns for it.
+var failingApplyEnds = map[string]error{
+	"error":     errors.New("quota exceeded"),
+	"cancelled": context.Canceled,
+}
+
+// newFailingApplyApp returns an App on a plan with changes whose apply ends with err.
+func newFailingApplyApp(t *testing.T, err error, pins []string) (*appDriver, *sdktest.MockService) {
+	t.Helper()
+	svc := listService()
+	svc.ApplyFn = func(context.Context, sdk.ApplyOptions) error { return err }
+	d := newRoutedApp(t, svc, "")
+	if len(pins) > 0 {
+		d.deliver(sdk.PinToggleRequestMsg{Addresses: pins})
+	}
+	d.visit("plan")
+	return d, svc
+}
+
+func TestApp_GivenAFailedApply_WhenTheUserReturnsToPlan_ShouldOnlyReplanWhenAsked(t *testing.T) {
+	pinned := map[string][]string{"no pins": nil, "pinned": {web}}
+	for end, err := range failingApplyEnds {
+		for pins, addresses := range pinned {
+			for _, keys := range []string{"ay", "A"} {
+				t.Run(end+"/"+pins+"/"+keys, func(t *testing.T) {
+					d, svc := newFailingApplyApp(t, err, addresses)
+
+					for _, key := range keys {
+						d.drain(d.key(key))
+					}
+
+					d.expect(t, "apply")
+					if screen := d.screen(); !strings.Contains(screen, err.Error()) {
+						t.Fatalf("want the failure on screen:\n%s", screen)
+					}
+					if len(svc.PlanCalls) != 1 || len(svc.ApplyCalls) != 1 {
+						t.Fatalf("plans = %d, applies = %d, want 1 and 1", len(svc.PlanCalls), len(svc.ApplyCalls))
+					}
+
+					d.drain(d.press(tea.KeyEsc))
+
+					d.expect(t, "plan")
+					screen := d.screen()
+					for _, want := range []string{"│ stale", web, "aws_s3_bucket.data"} {
+						if !strings.Contains(screen, want) {
+							t.Errorf("want %q on the stale plan:\n%s", want, screen)
+						}
+					}
+					if len(svc.PlanCalls) != 1 {
+						t.Fatalf("plans = %d, want Esc to run nothing", len(svc.PlanCalls))
+					}
+
+					d.drain(d.key(rune(keys[0])))
+
+					d.expect(t, "plan")
+					screen = d.screen()
+					if !strings.Contains(screen, stalePlanNotice) || strings.Contains(screen, staleConfirmText) {
+						t.Errorf("want the new plan under the notice:\n%s", screen)
+					}
+					if len(svc.PlanCalls) != 2 || len(svc.ApplyCalls) != 1 {
+						t.Fatalf("plans = %d, applies = %d, want 2 and 1", len(svc.PlanCalls), len(svc.ApplyCalls))
+					}
+
+					d.drain(d.key('a'))
+					if screen := d.screen(); !strings.Contains(screen, staleConfirmText) {
+						t.Fatalf("the next a should ask:\n%s", screen)
+					}
+					d.drain(d.key('y'))
+
+					if len(svc.ApplyCalls) != 2 {
+						t.Fatalf("applies = %d, want 2", len(svc.ApplyCalls))
+					}
+					used, got := svc.ApplyCalls[0].PlanFile, svc.ApplyCalls[1].PlanFile
+					if got != svc.PlanCalls[1].PlanFile || got == used {
+						t.Errorf("applied plan file %q, want the new %q, not the used %q", got, svc.PlanCalls[1].PlanFile, used)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestApp_GivenAFailedApply_WhenTheUserGoesHome_ShouldPlanAgain(t *testing.T) {
+	leave := map[string]func(d *appDriver){
+		"from the failure": func(d *appDriver) {
+			d.drain(d.key('y'))
+			d.drain(d.key('q'))
+		},
+		"while it runs": func(d *appDriver) {
+			run := d.key('y')
+			d.drain(d.key('q'))
+			d.drain(run)
+		},
+	}
+	for end, err := range failingApplyEnds {
+		for name, goHome := range leave {
+			t.Run(end+"/"+name, func(t *testing.T) {
+				d, svc := newFailingApplyApp(t, err, nil)
+				d.drain(d.key('a'))
+				goHome(d)
+				d.expect(t, "")
+				if len(svc.ApplyCalls) != 1 {
+					t.Fatalf("setup: applies = %d, want 1", len(svc.ApplyCalls))
+				}
+
+				d.drain(d.key('p'))
+
+				d.expect(t, "plan")
+				if len(svc.PlanCalls) != 2 || len(svc.ApplyCalls) != 1 {
+					t.Errorf("plans = %d, applies = %d, want 2 and 1:\n%s", len(svc.PlanCalls), len(svc.ApplyCalls), d.screen())
+				}
+			})
+		}
+	}
+}
+
+func TestApp_GivenAnApplyThatHitTheStateLock_WhenTheReplanDoesToo_ShouldOfferForceUnlock(t *testing.T) {
+	lockErr := errors.New(`Error acquiring the state lock
+
+Lock Info:
+  ID:        17481e0a-f9c6-c65b-ee64-00c83eab930f
+  Path:      bucket/terraform.tfstate
+  Operation: OperationTypeApply
+  Who:       someone@host
+  Version:   1.14.9
+  Created:   2026-05-09 05:59:28.382300067 +0000 UTC`)
+	d, svc := newFailingApplyApp(t, lockErr, nil)
+	d.drain(d.key('a'))
+	d.drain(d.key('y'))
+	d.drain(d.press(tea.KeyEsc))
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return nil, lockErr }
+
+	d.drain(d.key('a'))
+
+	d.expect(t, "plan")
+	if screen := d.screen(); !strings.Contains(screen, "force-unlock") {
+		t.Errorf("want the force-unlock action:\n%s", screen)
+	}
+}

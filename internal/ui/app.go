@@ -416,9 +416,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return a, tea.Quit
 			}
 			if len(a.navStack) > 0 {
-				uncovers := a.navOf(a.activePlugin) == plugin.NavSwitch
+				view, isApply := a.activePlugin.(*tfuiapply.Plugin)
+				asItWas := a.navOf(a.activePlugin) == plugin.NavSwitch || isApply && view.Status() == sdk.StatusError
 				ended := a.navigateBack()
-				if uncovers {
+				if asItWas {
 					return a, tea.Batch(ended, a.resume(a.activePlugin))
 				}
 				return a, tea.Batch(ended, a.activate(a.activePlugin))
@@ -850,9 +851,9 @@ func (a *App) leaveFor(nav plugin.NavBehavior) {
 	}
 }
 
-// resume returns the view that an analysis view covered to the screen. It stayed as
-// it was, and activating it would reset Init's form or run a stale plan again, so
-// only a view that a Context switch reset meanwhile is activated.
+// resume returns the view that an analysis view or a failed apply covered to the
+// screen. It stayed as it was, and activating it would reset Init's form or run a
+// stale plan again, so only a view that was reset meanwhile is activated.
 func (a App) resume(p sdk.Plugin) tea.Cmd {
 	if s, ok := p.(sdk.Stackable); ok && s.Stack().IsEmpty() {
 		return a.activate(p)
