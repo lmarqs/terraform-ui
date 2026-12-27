@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// copyFixture copies a fixture to a temp directory for destructive tests.
+// copyFixture keeps terraform out of tests/fixtures, which every run in the checkout shares.
 func copyFixture(t *testing.T, name string) string {
 	t.Helper()
 	src := fixtureDir(name)
@@ -128,9 +128,9 @@ func TestApply_CreateFixture_SilentMode(t *testing.T) {
 }
 
 func TestApply_BrokenFixture_SilentMode(t *testing.T) {
-	initFixture(t, "broken")
+	dir := copyFixture(t, "broken")
 
-	stdout, stderr, err := runTfui("apply", "-project", fixtureDir("broken"), "-ci", "-auto-approve")
+	stdout, stderr, err := runTfui("apply", "-project", dir, "-ci", "-auto-approve")
 	if !isExitCode(err, 1) {
 		t.Fatalf("expected exit code 1 for broken fixture, got err=%v\nstdout: %q\nstderr: %q", err, stdout, stderr)
 	}

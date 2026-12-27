@@ -53,9 +53,9 @@ func joinActions(a []string) string { return strings.Join(a, ",") }
 
 func runPlanAgent(t *testing.T, fixture string) terraformPlan {
 	t.Helper()
-	initFixture(t, fixture)
+	dir := copyFixture(t, fixture)
 
-	stdout, stderr, err := runTfui("plan", "-project", fixtureDir(fixture), "-json")
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-json")
 	if err != nil && !isExitCode(err, 2) {
 		t.Fatalf("plan -json failed for fixture %q: %v\nstderr: %s", fixture, err, stderr)
 	}
@@ -69,9 +69,9 @@ func runPlanAgent(t *testing.T, fixture string) terraformPlan {
 
 func runPlanSilent(t *testing.T, fixture string) string {
 	t.Helper()
-	initFixture(t, fixture)
+	dir := copyFixture(t, fixture)
 
-	stdout, stderr, err := runTfui("plan", "-project", fixtureDir(fixture), "-ci")
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci")
 	if err != nil && !isExitCode(err, 2) {
 		t.Fatalf("plan -ci failed for fixture %q: %v\nstderr: %s", fixture, err, stderr)
 	}
@@ -81,9 +81,9 @@ func runPlanSilent(t *testing.T, fixture string) string {
 // -- Broken fixture tests (terraform plan itself fails) --
 
 func TestPlan_BrokenFixture_SilentMode(t *testing.T) {
-	initFixture(t, "broken")
+	dir := copyFixture(t, "broken")
 
-	stdout, stderr, err := runTfui("plan", "-project", fixtureDir("broken"), "-ci")
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci")
 	if !isExitCode(err, 1) {
 		t.Fatalf("expected exit code 1 for broken fixture, got err=%v\nstdout: %q\nstderr: %q", err, stdout, stderr)
 	}
@@ -96,9 +96,9 @@ func TestPlan_BrokenFixture_SilentMode(t *testing.T) {
 }
 
 func TestPlan_BrokenFixture_AgentMode(t *testing.T) {
-	initFixture(t, "broken")
+	dir := copyFixture(t, "broken")
 
-	stdout, stderr, err := runTfui("plan", "-project", fixtureDir("broken"), "-ci", "-json")
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-json")
 	if !isExitCode(err, 1) {
 		t.Fatalf("expected exit code 1 for broken fixture in JSON mode, got err=%v\nstdout: %q\nstderr: %q", err, stdout, stderr)
 	}
@@ -416,9 +416,9 @@ func TestPlan_MultipleTargets_PlansEachTarget(t *testing.T) {
 // -- Exit code tests --
 
 func TestPlan_AgentMode_WithChanges_ShouldExitTwo(t *testing.T) {
-	initFixture(t, "create")
+	dir := copyFixture(t, "create")
 
-	_, stderr, err := runTfui("plan", "-project", fixtureDir("create"), "-json")
+	_, stderr, err := runTfui("plan", "-project", dir, "-json")
 	if !isExitCode(err, 2) {
 		t.Fatalf("expected exit code 2 for a plan with changes in JSON mode, got err=%v\nstderr: %q", err, stderr)
 	}
@@ -436,9 +436,9 @@ func TestPlan_AgentMode_NoChanges_ShouldExitZero(t *testing.T) {
 // -- Output JSON structure tests --
 
 func TestPlan_AgentMode_JSONStructure(t *testing.T) {
-	initFixture(t, "create")
+	dir := copyFixture(t, "create")
 
-	stdout, _, err := runTfui("plan", "-project", fixtureDir("create"), "-json")
+	stdout, _, err := runTfui("plan", "-project", dir, "-json")
 	if err != nil && !isExitCode(err, 2) {
 		t.Fatalf("plan failed: %v", err)
 	}

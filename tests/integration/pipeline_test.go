@@ -12,7 +12,7 @@ import (
 )
 
 func TestPipeline_Plan(t *testing.T) {
-	dir := initFixture(t, "create")
+	dir := copyFixture(t, "create")
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-json")
 	if err != nil {
@@ -60,7 +60,7 @@ func TestPipeline_Init_WhenStandalone_ShouldShowFormWithoutDeadlock(t *testing.T
 }
 
 func TestPipeline_PlanTreeView(t *testing.T) {
-	dir := initFixture(t, "create")
+	dir := copyFixture(t, "create")
 
 	stdout, _, err := runTfui("plan", "-project", dir, "-ci")
 	if err != nil {

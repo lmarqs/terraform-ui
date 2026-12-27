@@ -13,11 +13,11 @@ import (
 // output contract of an agent-shaped invocation: no -ci flag, env var only.
 
 func TestPlan_ClaudeCodeEnv_RunsHeadlessWithCorrectOutput(t *testing.T) {
-	initFixture(t, "create")
+	dir := copyFixture(t, "create")
 
 	stdout, stderr, err := runTfuiEnv(
 		[]string{"CLAUDECODE=1"},
-		"plan", "-project", fixtureDir("create"),
+		"plan", "-project", dir,
 	)
 	if !isExitCode(err, 2) {
 		t.Fatalf("expected exit code 2 (changes), got err=%v\nstderr: %q", err, stderr)
@@ -31,11 +31,11 @@ func TestPlan_ClaudeCodeEnv_RunsHeadlessWithCorrectOutput(t *testing.T) {
 }
 
 func TestPlan_ClaudeCodeEnv_BrokenFixtureFailsLoudly(t *testing.T) {
-	initFixture(t, "broken")
+	dir := copyFixture(t, "broken")
 
 	stdout, stderr, err := runTfuiEnv(
 		[]string{"CLAUDECODE=1"},
-		"plan", "-project", fixtureDir("broken"),
+		"plan", "-project", dir,
 	)
 	if !isExitCode(err, 1) {
 		t.Fatalf("expected exit code 1, got err=%v\nstdout: %q\nstderr: %q", err, stdout, stderr)

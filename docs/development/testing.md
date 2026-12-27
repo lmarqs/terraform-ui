@@ -261,6 +261,9 @@ The tape language is in [Macro language](../reference/macro-language.md).
 
 **Location:** `tests/integration/` with fixtures in `tests/fixtures/`.
 
+Any number of runs can go at once, in one checkout or several: each has its own binary, plugin cache and fixture
+copies. A test therefore runs terraform only in a temporary copy of a fixture, which `copyFixture` makes.
+
 ```go
 func TestPlan_CreateFixture_AgentMode(t *testing.T) {
     result := runPlanAgent(t, "create")

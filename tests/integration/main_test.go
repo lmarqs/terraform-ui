@@ -5,6 +5,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -34,6 +35,17 @@ func run(m *testing.M) int {
 		return 1
 	}
 	defer os.RemoveAll(runDir)
+
+	pluginCache := filepath.Join(runDir, "plugin-cache")
+	if err := errors.Join(
+		os.Mkdir(pluginCache, 0o755),
+		os.Setenv("TF_PLUGIN_CACHE_DIR", pluginCache),
+		// Without this, an init with no lock file downloads the provider again despite the cache.
+		os.Setenv("TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE", "1"),
+	); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to set up the plugin cache: %v\n", err)
+		return 1
+	}
 
 	binaryPath = filepath.Join(runDir, "tfui-integration-test")
 	if runtime.GOOS == "windows" {
@@ -119,20 +131,6 @@ func runTfuiEnv(env []string, args ...string) (string, string, error) {
 	cmd.Stderr = &stderr
 	err := cmd.Run()
 	return stdout.String(), stderr.String(), err
-}
-
-func initFixture(t *testing.T, fixtureName string) string {
-	t.Helper()
-	dir := fixtureDir(fixtureName)
-
-	cmd := exec.Command("terraform", "init")
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("terraform init failed for fixture %q: %v\n%s", fixtureName, err, out)
-	}
-
-	return dir
 }
 
 func isExitCode(err error, code int) bool {
