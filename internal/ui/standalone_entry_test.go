@@ -126,3 +126,20 @@ func TestStandalone_GivenARunningInitOnItsForm_WhenEscPressed_ShouldKeepTheFormU
 		t.Errorf("Esc did not quit after init ended:\n%s", d.screen())
 	}
 }
+
+// `w` is a pushed view: opened from Home before the workspace is known, it leaves
+// Home to return to.
+func TestStandalone_GivenAViewPushedBeforeTheWorkspaceIsKnown_WhenEscPressedOnTheEntry_ShouldQuit(t *testing.T) {
+	d := newRoutedApp(t, listService(), "apply")
+	d.app.standalone.EntryID = "plan"
+	d.app.standalone.Activate = activatePlan
+	d.drain(d.key('w'))
+	d.drain(d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault}))
+	d.expect(t, "plan")
+
+	esc := d.follow(d.press(tea.KeyEsc))
+
+	if !quits(esc) {
+		t.Errorf("Esc did not quit:\n%s", d.screen())
+	}
+}

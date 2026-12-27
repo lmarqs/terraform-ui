@@ -266,6 +266,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switched := a.bus.Dispatch(a.replaceContext(a.startupContext(msg.workspace), sdk.ContextSwitched)())
 			if p, ok := a.registry.ByID(a.standalone.entryID()); ok {
 				a.activePlugin = p
+				a.dropNavStack() // a view opened from Home is no way back from the entry
 				var cmd tea.Cmd
 				if a.standalone.Activate != nil {
 					cmd = a.standalone.Activate(p)
