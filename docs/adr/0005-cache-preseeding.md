@@ -22,7 +22,7 @@ Macro mode (MacroService) is a separate, orthogonal concept -- it records comman
 
 - If a mutation is attempted and there's no terraform binary, it fails the same way any failed terraform call would.
 - A seeded plan has no plan file to apply. The service answers whether its plan can be applied (`sdk.ApplyRefuser`), and Plan asks that, not where the plan came from. The recording service has no refusal.
-- Plan asks where the plan came from in two places. It hides `^r` for a plan seeded from stdin (`sdk.PlanSnapshotter`), since a snapshot cannot be read again. It leaves `[targeted]` out for a seeded plan (`PlanSummary.Preseeded`). An explicit refresh sets `PlanOptions.Reread`, and the service reads a file-seeded plan from its file instead of the cache.
+- Plan asks where the plan came from in two places. It hides `^r` for a plan seeded from stdin (`sdk.PlanSnapshotter`), since a snapshot cannot be read again. For a seeded plan (`PlanSummary.Preseeded`), `[targeted]` comes from the plan's JSON (`PlanSummary.Incomplete`), not from the request's targets. An explicit refresh sets `PlanOptions.Reread`, and the service reads a file-seeded plan from its file instead of the cache.
 - Any documentation or code referencing "read-only mode" as a distinct concept is wrong and gets cleaned up.
 
 ## Considered Options

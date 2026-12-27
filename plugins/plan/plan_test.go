@@ -3041,6 +3041,38 @@ func TestView_GivenCleanTargetedPlan_ShouldNotClaimTheInfrastructureIsUpToDate(t
 	}
 }
 
+func TestView_GivenALoadedPlan_ShouldSayItIsTargetedOnlyWhenIncomplete(t *testing.T) {
+	const verdict = "No changes to the targeted resources. Other resources may have changes."
+	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionUpdate}}
+	for _, tc := range []struct {
+		name    string
+		summary *sdk.PlanSummary
+		input   Input
+		want    string
+	}{
+		{"incomplete and clean", &sdk.PlanSummary{Preseeded: true, Incomplete: true}, Input{}, verdict},
+		{"incomplete with a change", &sdk.PlanSummary{Preseeded: true, Incomplete: true, Changes: changes, ToUpdate: 1}, Input{}, "[targeted]"},
+		{"complete and clean", &sdk.PlanSummary{Preseeded: true}, Input{Targets: []string{"aws_s3_bucket.a"}}, "Infrastructure is up-to-date"},
+		{"complete with a change", &sdk.PlanSummary{Preseeded: true, Changes: changes, ToUpdate: 1}, Input{Targets: []string{"aws_s3_bucket.a"}}, "aws_s3_bucket.a"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+			defer p.Shutdown()
+			p.Activate(tc.input)
+			p.Update(PlanResultMsg{Summary: tc.summary})
+
+			view := ansi.Strip(p.View(120, 40))
+
+			if !strings.Contains(view, tc.want) {
+				t.Fatalf("view = %q, want %q", view, tc.want)
+			}
+			if !tc.summary.Incomplete && (strings.Contains(view, "[targeted]") || strings.Contains(view, verdict)) {
+				t.Fatalf("a complete loaded plan is called targeted: %q", view)
+			}
+		})
+	}
+}
+
 func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)

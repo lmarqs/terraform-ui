@@ -85,7 +85,7 @@ A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
-A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]` or the targeted message, even when it was itself made with `-target`: tfui does not read the scope of a loaded plan.
+A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does. A plan written by Terraform before 1.8 has no such field and shows neither.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
 

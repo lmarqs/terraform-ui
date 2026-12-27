@@ -222,3 +222,26 @@ func TestPrintable_GivenCharactersThatDoNotPrint_ShouldEscapeThem(t *testing.T) 
 		}
 	}
 }
+
+func TestLoadPlan_GivenTheCompleteField_ShouldMarkOnlyAFalseOneIncomplete(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		field string
+		want  bool
+	}{
+		{"not complete", `"complete":false,`, true},
+		{"complete", `"complete":true,`, false},
+		{"absent before Terraform 1.8", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			summary, err := LoadPlan([]byte(`{"format_version":"1.2",` + tc.field + `"resource_changes":[]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if summary.Incomplete != tc.want {
+				t.Errorf("Incomplete = %t, want %t", summary.Incomplete, tc.want)
+			}
+		})
+	}
+}

@@ -73,7 +73,7 @@ type Plugin struct {
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
-	targeted      bool                // the latest plan was made for targets, which the pins no longer show once pruned
+	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
 	input         Input               // typed input from cmd/tfui or app.go's typed dispatch
@@ -471,7 +471,7 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	e.assessment = nil
 	e.rows = nil
 	if summary != nil {
-		e.targeted = e.targeted && !summary.Preseeded
+		e.targeted = summary.Incomplete || e.targeted && !summary.Preseeded
 		e.list.SetItems(summary.Changes, len(summary.Outputs))
 	} else {
 		e.list.SetItems(nil, 0)

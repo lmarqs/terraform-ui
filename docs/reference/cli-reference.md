@@ -73,7 +73,8 @@ for each pin, and apply runs the plan file that plan produced. With `-dry-run`, 
 carries the pins as `-target` flags.
 
 With `-plan` and no member picked, the loaded plan answers Plan instead of terraform, so the pins mark their rows but
-do not narrow it: Plan shows every change in the file, without the `[targeted]` label. Once a member is picked, with
+do not narrow it: Plan shows every change in the file, with the `[targeted]` label only when the file's JSON has
+`"complete": false`. Once a member is picked, with
 `-chdir` or in the Chdir screen, tfui does not use the loaded plan: Plan runs terraform there with the pins as targets.
 
 Repeat the flag per address; each value is taken verbatim, as on `tfui plan`. Each value is a resource address, as

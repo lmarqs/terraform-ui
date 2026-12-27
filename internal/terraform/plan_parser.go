@@ -82,6 +82,7 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 		}
 	}
 	summary.Outputs = parseOutputChanges(plan.OutputChanges)
+	summary.Incomplete = plan.Complete != nil && !*plan.Complete
 
 	return summary
 }

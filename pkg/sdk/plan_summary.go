@@ -30,6 +30,8 @@ type PlanSummary struct {
 	// the request, so the request's options, such as its targets, say nothing
 	// about what it covers.
 	Preseeded bool
+	// Incomplete is terraform's "complete": false: changes are left out, as with -target.
+	Incomplete bool
 }
 
 // SummaryLine renders the action counts as a single styled line, e.g.
