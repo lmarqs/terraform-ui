@@ -64,7 +64,7 @@ const sections = {
     "",
     `* ${breaking} $HOME 'single' "double" C:\\n\\t %s`,
     "",
-    "## Migration",
+    "## 2.0.0 migration cutover (2026-12-27)",
     "",
     "Move the option.",
   ].join("\n"),
@@ -139,4 +139,36 @@ test("fails when there is no changelog", (t) => {
   assert.equal(status, 1);
   assert.equal(stdout, "");
   assert.equal(stderr, "release notes: CHANGELOG.md does not exist\n");
+});
+
+function publish(t, notes) {
+  const cwd = tempDir(t);
+  const goreleaser = path.join(cwd, "goreleaser");
+  fs.writeFileSync(goreleaser, "#!/bin/sh\necho \"goreleaser $*\"\n", { mode: 0o755 });
+  if (notes !== undefined) {
+    fs.mkdirSync(path.join(cwd, "reports"));
+    fs.writeFileSync(path.join(cwd, "reports", "release-notes.md"), notes);
+  }
+  return spawnSync(path.join(root, ".mise", "tasks", "release", "publish"), {
+    cwd,
+    env: { ...process.env, PATH: `${cwd}:${process.env.PATH}` },
+    encoding: "utf8",
+  });
+}
+
+test("publishes with the saved notes", (t) => {
+  const { status, stdout } = publish(t, "* a fix\n");
+
+  assert.equal(status, 0);
+  assert.match(stdout, /^goreleaser release .*--release-notes reports\/release-notes\.md$/m);
+});
+
+test("does not publish without notes", (t) => {
+  for (const notes of [undefined, ""]) {
+    const { status, stdout, stderr } = publish(t, notes);
+
+    assert.equal(status, 1);
+    assert.equal(stdout, "");
+    assert.equal(stderr, "release notes: reports/release-notes.md is missing or empty\n");
+  }
 });
