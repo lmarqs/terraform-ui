@@ -234,6 +234,10 @@ func (e *Plugin) renderAnalysis(width, height int) string {
 		}
 	}
 	cursor := e.blocks[min(e.selected, len(e.items)-1)]
+	// RenderWindow scrolls only to the cursor's row, leaving the first group's heading above it.
+	if e.selected == 0 {
+		e.offset = 0
+	}
 	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, height-4), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset})
 	e.offset = offset
 	banner := ansi.Truncate(e.renderOverallBanner(), max(0, width), "")
