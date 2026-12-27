@@ -16,7 +16,7 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			lockID := args[0]
-			svc, err := imperativeService(session)
+			svc, err := imperativeService(session, "forceunlock")
 			if err != nil {
 				return err
 			}

@@ -20,7 +20,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Show current workspace name",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			svc, err := imperativeService(session)
+			svc, err := imperativeService(session, "workspace")
 			if err != nil {
 				return err
 			}
@@ -38,7 +38,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "List workspaces",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			svc, err := imperativeService(session)
+			svc, err := imperativeService(session, "workspace")
 			if err != nil {
 				return err
 			}
@@ -66,7 +66,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Select a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			svc, err := imperativeService(session)
+			svc, err := imperativeService(session, "workspace")
 			if err != nil {
 				return err
 			}
@@ -85,7 +85,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := imperativeService(session)
+			svc, err := imperativeService(session, "workspace")
 			if err != nil {
 				return err
 			}
@@ -110,7 +110,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := imperativeService(session)
+			svc, err := imperativeService(session, "workspace")
 			if err != nil {
 				return err
 			}

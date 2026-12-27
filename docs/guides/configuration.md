@@ -76,7 +76,7 @@ member directory of its own, with its own `tfui.hcl`.
 A `var_file` path is relative to the member directory terraform runs in, at every level.
 
 Plugin settings are read only from `plugin` blocks inside the root file's `defaults` block. `enabled = false` keeps
-the plugin out of tfui: its key does nothing, and its command reports that it is disabled and exits 1. Each
+the plugin out of tfui: its key does nothing, and its commands report that it is disabled and exit 1. Each
 [feature page](../features/index.md) lists the options that plugin reads.
 
 A `targets` option on `plugin "plan"` stops tfui with an error: remove it, and use `-target` or pins.
@@ -123,9 +123,10 @@ A `workspace` block matches the selected workspace by name, or by a glob pattern
 
 ## What stops tfui
 
-In a project with a root `tfui.hcl`, tfui never skips a setting in a file it checks. When the file does not parse, or
-holds a block, argument, plugin ID or plugin option that tfui does not read there, or a value of the wrong type, tfui
-exits 1 before it runs terraform. The error names the file and the line, and says what to do when tfui knows:
+tfui never skips a setting in a file it checks. When the file does not parse, cannot be read (a symbolic link to a
+missing file, for example), or holds a block, argument, plugin ID or plugin option that tfui does not read there, or a
+value of the wrong type, tfui exits 1 before it runs terraform. The error names the file, and the line when there is
+one, and says what to do when tfui knows:
 
 ```
 Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
@@ -138,10 +139,12 @@ hint: plugin "risk" reads enabled, threshold
   the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member, which it opens
   without asking unless you pass `-plan` or `-state`. The TUI checks any member you
   [switch to](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
+- **A malformed `workspace` pattern**, such as `workspace "dev-["`, is an error, because it could never match.
 - **Repeated blocks** are errors: two `plugin` blocks with one ID, two `workspace` blocks with one name, or two `var`
   blocks with one name at the same level. A `var` at the top level and in a `workspace` block is fine.
 
-Without a root `tfui.hcl`, tfui reads no member's file, not even with `-chdir`.
+A member's file is read only in a project with a root `tfui.hcl`. Without one, a `-chdir` or `-config basedir`
+directory that has a `tfui.hcl` stops tfui too: create the root file, for which an empty one is enough.
 
 An invalid `risk_policy` value does not stop tfui: it makes only
 [risk unavailable](../reference/risk-policy-contract.md#source-selection).

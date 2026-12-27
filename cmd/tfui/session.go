@@ -90,10 +90,8 @@ func (s *Session) runApp() error {
 }
 
 func (s *Session) validate() error {
-	if s.cfg.Chdir != "" {
-		if err := validateChdir(s.cfg); err != nil {
-			return err
-		}
+	if err := s.validateDir(); err != nil {
+		return err
 	}
 	if s.dryRun && !s.macro.Active() && !isTerminal(s.effects.Stderr) {
 		return fmt.Errorf("no TTY on stderr: -dry-run draws the TUI on stderr and prints the commands on stdout\n\nKeep stderr on the terminal; redirect stdout only:\n  tfui -dry-run > commands.txt")
@@ -412,10 +410,8 @@ func outputPortOwner(verb, entry sdk.Plugin) sdk.Plugin {
 // legacy Run path (chdir validation, TTY check). Per-plugin commands hand
 // control here from cobra's RunE.
 func (s *Session) validatePlugin(pluginID string) error {
-	if s.cfg.Chdir != "" {
-		if err := validateChdir(s.cfg); err != nil {
-			return err
-		}
+	if err := s.validateDir(); err != nil {
+		return err
 	}
 	// A disabled plugin never reaches the registry, so there is nothing for the
 	// dispatch path to activate — saying so beats exiting 0 having done nothing.

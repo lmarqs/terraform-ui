@@ -258,24 +258,120 @@ func TestRoot_GivenAMemberFileThatDoesNotLoad_ShouldStopBeforeTerraform(t *testi
 	}
 }
 
-func TestRoot_GivenABrokenMemberFileThatIsNotRead_ShouldRun(t *testing.T) {
-	for _, tc := range []struct{ name, chdir string }{{"another member", "good"}, {"no root tfui.hcl", "m"}} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newMemberProject(t, "member \"m\" {}\nmember \"good\" {}\n", map[string]string{"m": unterminatedMember, "good": ""})
-			if tc.chdir == "m" {
-				if err := os.Remove(filepath.Join(s.dir, "tfui.hcl")); err != nil {
+func TestRoot_GivenABrokenFileOfAnotherMember_ShouldRun(t *testing.T) {
+	s := newMemberProject(t, "member \"m\" {}\nmember \"good\" {}\n", map[string]string{"m": unterminatedMember, "good": ""})
+	for _, args := range [][]string{{"apply", "--auto-approve"}, {"workspace", "show"}} {
+		code, message, _, _ := runRoot(t, s, false, append(args, "--chdir", "good")...)
+
+		want := filepath.Join(s.dir, "good") + " " + args[0]
+		if code != 0 || !strings.Contains(s.calls(t), want) {
+			t.Errorf("exit %d message %q terraform calls %q, want %q", code, message, s.calls(t), want)
+		}
+	}
+}
+
+func assertStoppedBeforeTerraform(t *testing.T, s seededApply, terminal bool, want string, args ...string) {
+	t.Helper()
+	code, message, stdout, drawn := runRoot(t, s, terminal, args...)
+	if code != 1 || message != "Error: "+want+"\n" {
+		t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
+	}
+	if stdout != "" || drawn != "" {
+		t.Errorf("stdout = %q and %d bytes drawn, want none", stdout, len(drawn))
+	}
+	if got := s.calls(t); got != "" {
+		t.Errorf("terraform ran: %q", got)
+	}
+}
+
+func TestRoot_GivenAConfigLinkWithoutTarget_ShouldStopBeforeTerraform(t *testing.T) {
+	for _, linked := range []string{"", "m"} {
+		for _, args := range [][]string{{"apply", "--auto-approve"}, {"apply", "--auto-approve", "--json"}, {"workspace", "show"}} {
+			t.Run(strings.Join(append(args, "in", "project", linked), " "), func(t *testing.T) {
+				s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": ""})
+				path := filepath.Join(s.dir, linked, "tfui.hcl")
+				if err := os.Remove(path); err != nil {
 					t.Fatal(err)
 				}
-			}
-			for _, args := range [][]string{{"apply", "--auto-approve"}, {"workspace", "show"}} {
-				code, message, _, _ := runRoot(t, s, false, append(args, "--chdir", tc.chdir)...)
-
-				want := filepath.Join(s.dir, tc.chdir) + " " + args[0]
-				if code != 0 || !strings.Contains(s.calls(t), want) {
-					t.Errorf("exit %d message %q terraform calls %q, want %q", code, message, s.calls(t), want)
+				if err := os.Symlink("gone.hcl", path); err != nil {
+					t.Fatal(err)
 				}
+
+				assertStoppedBeforeTerraform(t, s, false, path+" is a symbolic link to a file that does not exist", append(args, "--chdir", "m")...)
+			})
+		}
+	}
+}
+
+func TestRoot_GivenAMalformedWorkspacePattern_ShouldStopBeforeTerraform(t *testing.T) {
+	const block = "\nworkspace \"dev-[\" {\n  var \"size\" {\n    value = \"large\"\n  }\n}\n"
+	want := ":2: workspace \"dev-[\" is not a valid name or pattern\n\nhint: in a pattern, close [ with ] and do not end with \\"
+	for _, args := range [][]string{{"apply", "--auto-approve"}, {"apply", "--auto-approve", "--json"}} {
+		s := newMemberProject(t, "", map[string]string{"m": block})
+		assertStoppedBeforeTerraform(t, s, false, filepath.Join(s.dir, "m", "tfui.hcl")+want, append(args, "--chdir", "m")...)
+
+		s = newMemberProject(t, block, nil)
+		assertStoppedBeforeTerraform(t, s, false, filepath.Join(s.dir, "tfui.hcl")+want, args...)
+	}
+}
+
+func TestRoot_GivenAMemberFileWithoutARootFile_ShouldStopBeforeTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		content  string
+		terminal bool
+	}{
+		{name: "apply --auto-approve", args: []string{"apply", "--auto-approve", "--chdir", "m"}, content: "var_file \"m.tfvars\" {}\n"},
+		{name: "apply --auto-approve --json", args: []string{"apply", "--auto-approve", "--json", "--chdir", "m"}},
+		{name: "a file that does not load", args: []string{"apply", "--auto-approve", "--chdir", "m"}, content: unterminatedMember},
+		{name: "basedir", args: []string{"apply", "--auto-approve", "--config", "basedir=m"}},
+		{name: "workspace show", args: []string{"workspace", "show", "--chdir", "m"}},
+		{name: "force-unlock", args: []string{"force-unlock", "--force", "x", "--chdir", "m"}},
+		{name: "the TUI", args: []string{"--chdir", "m"}, terminal: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newMemberProject(t, "", map[string]string{"m": tc.content})
+			root := filepath.Join(s.dir, "tfui.hcl")
+			if err := os.Remove(root); err != nil {
+				t.Fatal(err)
 			}
+
+			assertStoppedBeforeTerraform(t, s, tc.terminal, filepath.Join(s.dir, "m", "tfui.hcl")+
+				" is not read: a member's file is only read in a project with a root tfui.hcl\n\nhint: create "+root+"; an empty file is enough", tc.args...)
 		})
+	}
+}
+
+func TestRoot_GivenNoConfigFile_ShouldRunInTheChdir(t *testing.T) {
+	s := newMemberProject(t, "", map[string]string{"m": ""})
+	for _, dir := range []string{"", "m"} {
+		if err := os.Remove(filepath.Join(s.dir, dir, "tfui.hcl")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{{"apply", "--auto-approve"}, {"workspace", "show"}} {
+		code, message, _, _ := runRoot(t, s, false, append(args, "--chdir", "m")...)
+
+		if want := filepath.Join(s.dir, "m") + " " + args[0]; code != 0 || !strings.Contains(s.calls(t), want) {
+			t.Errorf("exit %d message %q terraform calls %q, want %q", code, message, s.calls(t), want)
+		}
+	}
+}
+
+func TestRoot_GivenADisabledPlugin_ShouldRefuseItsCommandsBeforeTerraform(t *testing.T) {
+	for id, commands := range map[string][][]string{
+		"workspace":   {{"workspace", "show"}, {"workspace", "list"}, {"workspace", "select", "x"}, {"workspace", "new", "x"}, {"workspace", "delete", "x"}},
+		"forceunlock": {{"force-unlock", "--force", "x"}},
+	} {
+		for _, args := range commands {
+			t.Run(strings.Join(args, " "), func(t *testing.T) {
+				s := newMemberProject(t, "defaults {\n  plugin \""+id+"\" {\n    enabled = false\n  }\n}\n", nil)
+
+				assertStoppedBeforeTerraform(t, s, false, "plugin \""+id+"\" is disabled in tfui.hcl\n\n"+
+					"Remove `enabled = false` from its plugin block, or drop the block entirely", args...)
+			})
+		}
 	}
 }
 

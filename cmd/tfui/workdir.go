@@ -20,15 +20,14 @@ func effectiveWorkDir(cfg config.Config) string {
 // imperativeService builds the terraform service for the commands that execute
 // terraform directly instead of activating a plugin through Session
 // (force-unlock, workspace). Routing every one of them through here is what
-// keeps --chdir handling from drifting per subcommand: the member directory is
-// resolved and validated exactly as Session does before dispatching a plugin.
-func imperativeService(session *Session) (*tfexec.ExecService, error) {
-	cfg := session.cfg
-	if cfg.Chdir != "" {
-		if err := validateChdir(cfg); err != nil {
-			return nil, err
-		}
+// keeps them from drifting from the other commands: the member directory and
+// the plugin's enabled setting are checked exactly as Session does before
+// dispatching a plugin.
+func imperativeService(session *Session, pluginID string) (*tfexec.ExecService, error) {
+	if err := session.validatePlugin(pluginID); err != nil {
+		return nil, err
 	}
+	cfg := session.cfg
 	workDir := effectiveWorkDir(cfg)
 	if session.rootCfg != nil {
 		if _, err := config.LoadMember(cfg.Dir, workDir); err != nil {
@@ -36,6 +35,21 @@ func imperativeService(session *Session) (*tfexec.ExecService, error) {
 		}
 	}
 	return tfexec.NewExecService(workDir, cfg.TerraformBinary(), nil), nil
+}
+
+// validateDir checks the directory the run starts in, before terraform.
+func (s *Session) validateDir() error {
+	if s.cfg.Chdir != "" {
+		if err := validateChdir(s.cfg); err != nil {
+			return err
+		}
+	}
+	if dir := effectiveWorkDir(s.cfg); s.rootCfg == nil && config.HasConfigFile(dir) {
+		return fmt.Errorf("%s is not read: a member's file is only read in a project with a root tfui.hcl\n\n"+
+			"hint: create %s; an empty file is enough",
+			filepath.Join(dir, config.HCLConfigFileName), filepath.Join(s.cfg.Dir, config.HCLConfigFileName))
+	}
+	return nil
 }
 
 func validateChdir(cfg config.Config) error {
