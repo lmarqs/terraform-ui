@@ -28,6 +28,9 @@ func imperativeService(cfg *config.Config) (*tfexec.ExecService, error) {
 			return nil, err
 		}
 	}
+	if err := tfexec.CheckEnv(); err != nil {
+		return nil, err
+	}
 	return tfexec.NewExecService(effectiveWorkDir(*cfg), cfg.TerraformBinary(), nil), nil
 }
 

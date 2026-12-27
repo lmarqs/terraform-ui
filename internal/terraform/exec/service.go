@@ -105,6 +105,9 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 }
 
 func (s *ExecService) newTerraform() (*terraformCLI, error) {
+	if err := CheckEnv(); err != nil {
+		return nil, err
+	}
 	return newTerraformCLI(s.workingDir, s.binaryPath)
 }
 
@@ -457,6 +460,10 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	logging.Logger().Debug("terraform.exec", "cmd", "console", "dir", s.workingDir)
 	start := time.Now()
 
+	if err := CheckEnv(); err != nil {
+		return "", fmt.Errorf("terraform console: %w", err)
+	}
+
 	// tfexec has no console command.
 	cmd := exec.CommandContext(ctx, s.binaryPath, "console", "-no-color")
 	cmd.Dir = s.workingDir
@@ -494,6 +501,9 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 // only read, and take no state lock.
 // Callers must pass a context from Runs.Track.
 func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, error) {
+	if err := CheckEnv(); err != nil {
+		return nil, fmt.Errorf("terraform %s: %w", args[0], err)
+	}
 	cmd := exec.CommandContext(ctx, s.binaryPath, args...)
 	cmd.Dir = s.workingDir
 	var stdout, stderr bytes.Buffer

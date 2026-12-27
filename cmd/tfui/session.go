@@ -111,6 +111,9 @@ func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
 		return svc, svc, nil
 	}
 	logging.Logger().Debug("session.backend", "type", "exec")
+	if err := tfexec.CheckEnv(); err != nil {
+		return nil, nil, err
+	}
 	svc := tfexec.NewExecService(effectiveWorkDir(s.cfg), s.cfg.TerraformBinary(), cache)
 	return svc, nil, nil
 }

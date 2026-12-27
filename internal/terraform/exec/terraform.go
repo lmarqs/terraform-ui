@@ -5,10 +5,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
 )
+
+// CheckEnv returns an error when the environment holds a variable that tfui cannot
+// honor. terraform-exec removes TF_WORKSPACE, and the commands started without
+// terraform-exec inherit it, so one session would work in two workspaces.
+func CheckEnv() error {
+	workspace := os.Getenv("TF_WORKSPACE")
+	if workspace == "" {
+		return nil
+	}
+	return fmt.Errorf("TF_WORKSPACE is set to %q, which tfui cannot pass on to every terraform command\n\n"+
+		"Unset it and choose the workspace with `terraform workspace select`", workspace)
+}
 
 // terraformCLI runs terraform through terraform-exec. run is the only way to reach
 // terraform-exec, so every operation survives a cancel at any moment.
