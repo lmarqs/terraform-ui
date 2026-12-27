@@ -35,11 +35,12 @@ Values come from `terraform output -json`.
 ### How values show
 
 - A string shows bare, without quotes.
-- A list, map or object shows as compact JSON on one line, with sorted keys.
+- A list, map or object shows as compact JSON with sorted keys, on one line unless you turn on wrapping (`Ctrl+w`).
 - Null shows as `null`.
 - A number keeps every digit terraform gives.
 - A multi-line string takes one row per line.
 - A sensitive value shows as `(sensitive)`.
+- A type shows as one word, such as `object`, without its fields.
 
 ### Keys
 
