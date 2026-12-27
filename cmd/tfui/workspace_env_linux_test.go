@@ -133,9 +133,10 @@ func TestRoot_GivenTFWorkspace_ShouldExit1BeforeTerraform(t *testing.T) {
 
 func TestRoot_GivenTFWorkspaceAndNoTerraform_ShouldRun(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		args func(t *testing.T, s seededApply) []string
-		want string // on stdout
+		name     string
+		args     func(t *testing.T, s seededApply) []string
+		want     string // on stdout
+		terminal bool   // the run draws a TUI, which ctrl+c ends
 	}{
 		{
 			name: "a -macro run",
@@ -144,6 +145,11 @@ func TestRoot_GivenTFWorkspaceAndNoTerraform_ShouldRun(t *testing.T) {
 				return []string{"apply", "--auto-approve", "--plan", s.plan, "--macro", tape}
 			},
 			want: " apply -auto-approve\n",
+		},
+		{
+			name:     "a -dry-run",
+			args:     func(*testing.T, seededApply) []string { return []string{"--dry-run"} },
+			terminal: true,
 		},
 		{
 			name: "scaffold --yes",
@@ -158,10 +164,21 @@ func TestRoot_GivenTFWorkspaceAndNoTerraform_ShouldRun(t *testing.T) {
 			processStdout := captureStdout(t)
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
+			var controller *os.File
+			screen := &lockedBuffer{}
+			if tc.terminal {
+				controller, session.effects.Stderr, screen = useTerminal(t)
+			}
 
 			done := make(chan error, 1)
 			go func() { done <- root.Execute() }()
-			err := waitForExit(t, done, nil, &lockedBuffer{})
+			if tc.terminal {
+				waitFor(t, screen, "Plan")
+				if _, err := controller.WriteString(keyCtrlC); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := waitForExit(t, done, controller, screen)
 
 			if code, message := exitStatus(err); code != 0 {
 				t.Errorf("exit %d message %q, want exit 0", code, message)

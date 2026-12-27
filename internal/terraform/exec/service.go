@@ -449,6 +449,10 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 // Console evaluates one expression with terraform console. Cancelling ctx
 // interrupts terraform, and kills it after the grace period.
 func (s *ExecService) Console(ctx context.Context, expression string) (string, error) {
+	if err := CheckEnv(); err != nil {
+		return "", fmt.Errorf("terraform console: %w", err)
+	}
+
 	ctx, startKillable, done := s.runs.TrackKillable(ctx)
 	defer done()
 	if err := s.dirLock.AcquireContext(ctx, s.workingDir); err != nil {
@@ -459,10 +463,6 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	// an expression can hold a secret.
 	logging.Logger().Debug("terraform.exec", "cmd", "console", "dir", s.workingDir)
 	start := time.Now()
-
-	if err := CheckEnv(); err != nil {
-		return "", fmt.Errorf("terraform console: %w", err)
-	}
 
 	// tfexec has no console command.
 	cmd := exec.CommandContext(ctx, s.binaryPath, "console", "-no-color")
