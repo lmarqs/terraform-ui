@@ -77,14 +77,14 @@ func (s *Session) runApp() error {
 	}
 	_, err = s.present(app, tape, guard)
 	sig, cutShort := guard.Finish(false)
-	if err := app.ConfigError(); err != nil {
-		return err
-	}
 	if cutShort {
 		sig = os.Interrupt
 	}
-	if sig != nil {
+	if sig != nil { // before the errors, which the interrupt can have caused
 		return &exitError{code: interruptExitCode(sig)}
+	}
+	if err := app.ConfigError(); err != nil {
+		return err
 	}
 	if err != nil {
 		return err
@@ -316,11 +316,13 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 
 	runErr := s.runStandalone(app, registry, pluginID, tape, guard, watch)
 	sig, cutShort := guard.Finish(!s.silentStderr && watch.dropped())
-	if err := app.ConfigError(); err != nil {
-		return err
-	}
-	if sig == nil && runErr != nil {
-		return runErr
+	if sig == nil { // an interrupt can have caused these errors
+		if err := app.ConfigError(); err != nil {
+			return err
+		}
+		if runErr != nil {
+			return runErr
+		}
 	}
 	if cutShort {
 		sig = os.Interrupt

@@ -261,3 +261,51 @@ while [ ! -e release ]; do sleep 0.02; done
 		})
 	}
 }
+
+func TestRoot_GivenASignalWhileTheWorkspaceIsRead_ShouldExitWithItsCode(t *testing.T) {
+	for _, sig := range []struct {
+		signal os.Signal
+		code   int
+	}{{syscall.SIGINT, 130}, {syscall.SIGTERM, 143}, {syscall.SIGHUP, 129}} {
+		for _, run := range []struct {
+			name     string
+			args     []string
+			terminal bool
+		}{
+			{"apply --ci", []string{"apply", "--ci", "--auto-approve"}, false},
+			{"apply --json", []string{"apply", "--ci", "--json", "--auto-approve"}, false},
+			{"apply", []string{"apply", "--auto-approve"}, true},
+			{"the TUI", nil, true},
+		} {
+			t.Run(sig.signal.String()+"/"+run.name, func(t *testing.T) {
+				registered := holdSignals(t, true)
+				s := newSeededApply(t, sessionPlanJSON)
+				reading := filepath.Join(s.dir, "reading")
+				script := "#!/bin/sh\necho \"$@\" >> '" + s.ran + "'\n" +
+					"case \"$1\" in version) echo '{\"terraform_version\":\"1.14.0\"}' ;; workspace) : > '" + reading + "'; exec sleep 30 ;; esac\n"
+				if err := os.WriteFile(s.bin, []byte(script), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				go func() {
+					signals := <-registered
+					for {
+						if _, err := os.Stat(reading); err == nil {
+							signals <- sig.signal
+							return
+						}
+						time.Sleep(5 * time.Millisecond)
+					}
+				}()
+
+				code, message, stdout, _ := runRoot(t, s, run.terminal, run.args...)
+
+				if code != sig.code || strings.Contains(message, "Error") || stdout != "" {
+					t.Errorf("exit %d, message %q, stdout %q; want exit %d alone", code, message, stdout, sig.code)
+				}
+				if calls := s.calls(t); strings.Contains(calls, "apply") {
+					t.Errorf("terraform ran %q", calls)
+				}
+			})
+		}
+	}
+}
