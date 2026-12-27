@@ -1982,6 +1982,39 @@ func TestOutput_WhenStateListFailed_ShouldWriteNothing(t *testing.T) {
 	}
 }
 
+func TestOutput_WhenARemovalFailed_ShouldWriteTheLoadedList(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input Input
+		want  string
+	}{
+		"json": {Input{JSON: true}, `"address": "aws_instance.web"`},
+		"text": {Input{}, "aws_instance.web\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{StateRmFn: func(context.Context, string) error { return errors.New("locked") }}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.Activate(tc.input)
+			p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "aws_instance.web"}}, read: p.reads})
+			_, ask := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+			p.Update(firstResult(ask().(sdk.RequestInputMsg).Request.Callback("y")))
+
+			if data, err := p.Stdout(); err != nil || !strings.Contains(string(data), tc.want) {
+				t.Errorf("Stdout() = %q, %v, want %q", data, err, tc.want)
+			}
+			if p.ExitCode() != 1 {
+				t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
+			}
+
+			p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+			p.Update(StateListMsg{Err: errors.New("terraform failed"), read: p.reads})
+			if data, err := p.Stdout(); err != nil || len(data) != 0 {
+				t.Errorf("Stdout() after a failed listing = %q, %v, want nothing", data, err)
+			}
+		})
+	}
+}
+
 func TestUpdate_WhenStateListMsgSuccess_ShouldClearMutating(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)

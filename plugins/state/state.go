@@ -637,7 +637,7 @@ func (e *Plugin) isTaintedAddress(address string) bool {
 
 // Stdout produces stdout content for standalone/CI mode.
 func (e *Plugin) Stdout() ([]byte, error) {
-	if e.status == sdk.StatusError {
+	if e.status == sdk.StatusError && len(e.resources) == 0 {
 		return nil, nil
 	}
 	if e.input.JSON {
