@@ -343,7 +343,7 @@
         await walkTo(bucket.address, id); await wait(300, id);
         handle(" ");
       } },
-    { say: "<kbd>a</kbd> Apply only the pins: a targeted plan to review, then one confirmation.", ms: 9600,
+    { say: "<kbd>a</kbd> Apply only the pins: a targeted plan to review, then a second <kbd>a</kbd> asks to confirm.", ms: 9600,
       before: function () { state.pins[created.address] = true; state.pins[bucket.address] = true; state.cursor = find(bucket.address); },
       play: async function (id) {
         await wait(600, id);
