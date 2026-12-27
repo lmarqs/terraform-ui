@@ -13,8 +13,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
+	"github.com/lmarqs/terraform-ui/internal/riskassess"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuichdir "github.com/lmarqs/terraform-ui/plugins/chdir"
 	tfuicontext "github.com/lmarqs/terraform-ui/plugins/context"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -93,6 +96,7 @@ func newMemberApp(t *testing.T, run memberRun) *memberApp {
 		}
 		state = tfuistate.New
 		registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
+		registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{Keybinding: "a"})
 	}
 	registry.RegisterFactory("state", state, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
 	if err := registry.Build(m.svc, nil); err != nil {
@@ -354,6 +358,82 @@ func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatStillLoaded_ShouldGoH
 	}
 }
 
+// openPlanHoldingAssessment opens Plan and delivers all but its risk assessment, which
+// it returns.
+func (m *memberApp) openPlanHoldingAssessment(t *testing.T) (assessed tea.Msg) {
+	t.Helper()
+	var run func(tea.Cmd)
+	run = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+		switch msg := cmd().(type) {
+		case nil, sdkui.TimerTickMsg:
+		case tea.BatchMsg:
+			for _, sub := range msg {
+				run(sub)
+			}
+		case riskassess.Result:
+			assessed = msg
+		default:
+			run(m.start(msg))
+		}
+	}
+	run(m.start(sdk.NavigateMsg{PluginID: "plan"}))
+	if assessed == nil || !strings.Contains(m.screen(), "Loading risk assessment...") {
+		t.Fatalf("no assessment is pending:\n%s", m.screen())
+	}
+	return assessed
+}
+
+func TestContextSwitch_GivenARefusedLoneMemberWhileRiskIsPending_ShouldSayThatItWasNotAssessed(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, true)
+	assessed := m.openPlanHoldingAssessment(t)
+	calls := m.terraformCalls()
+	breakFile()
+
+	m.send(sdk.NavigateMsg{PluginID: "chdir"})
+	m.send(assessed)
+
+	if got := activeID(m.app); got != "plan" {
+		t.Fatalf("on %s, want plan", got)
+	}
+	assertFitsShowing(t, m, "Risk not assessed yet")
+	m.press("a")
+	if got := activeID(m.app); got != "apply" {
+		t.Fatalf("on %s, want the apply confirmation", got)
+	}
+	assertFitsShowing(t, m, "Risk not assessed yet")
+	if got := m.terraformCalls() + len(m.svc.ApplyCalls); got != calls {
+		t.Errorf("the refused switch and the confirmation made %d terraform calls", got-calls)
+	}
+}
+
+func TestPlan_GivenItIsLeftWhileRiskIsPending_WhenOpenedAgain_ShouldAssessThePlanItHolds(t *testing.T) {
+	for name, leave := range map[string]func(*memberApp){
+		"home":         func(m *memberApp) { m.press("q") },
+		"another view": func(m *memberApp) { m.press("q"); m.press("C") },
+		"a picker, by esc": func(m *memberApp) {
+			m.press(":workspace")
+			m.enter()
+			m.send(tea.KeyMsg{Type: tea.KeyEsc})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := newLoneMemberApp(t, true)
+			m.openPlanHoldingAssessment(t)
+
+			leave(m)
+			m.send(sdk.NavigateMsg{PluginID: "plan"})
+
+			assertFitsShowing(t, m, "risk unavailable: input_incomplete")
+			if got := len(m.svc.PlanCalls); got != 1 {
+				t.Errorf("terraform planned %d times, want once", got)
+			}
+		})
+	}
+}
+
 // A plan holds the directory, so the picker does not open over it.
 func TestContextSwitch_GivenAPlanThatStillRuns_ShouldNotOpenThePicker(t *testing.T) {
 	m, breakFile := newLoneMemberApp(t, true)
@@ -385,6 +465,18 @@ func TestContextSwitch_GivenAFollowedSwitchThatClosesAQuestion_ShouldShowBothMes
 
 	for _, want := range []string{pinsChangedLine, m.memberError(t, "lone"), "tfui keeps the settings it loaded before"} {
 		assertFitsShowing(t, m, want)
+	}
+}
+
+func TestContextSwitch_GivenAFollowedSwitchAfterAnOlderError_ShouldShowOnlyTheFileError(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, false)
+	m.app.commandError = "workspace is running — press :q! to force-quit (blocked: navigate:plan)"
+	breakFile()
+
+	m.send(sdk.ContextSwitchRequestMsg{Chdir: "lone", Workspace: "staging", Selected: true})
+
+	if want := m.memberError(t, "lone") + "\n\ntfui keeps the settings it loaded before"; m.app.commandError != want {
+		t.Errorf("error = %q, want %q", m.app.commandError, want)
 	}
 }
 

@@ -373,6 +373,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			default:
 				// Staying behind would run the old workspace's settings on the new one.
 				followError = err.Error() + "\n\ntfui keeps the settings it loaded before"
+				a.commandError = "" // so that only what the replacement reports is added
 			}
 		}
 		a.activeChdir = chdir

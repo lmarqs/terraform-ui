@@ -300,3 +300,29 @@ func TestView_GivenPlanDoneAndAssessmentPending_ShouldShowRiskAssessmentInProgre
 		})
 	}
 }
+
+func TestCancel_GivenAssessmentPending_ShouldSayThatRiskWasNotAssessedUntilTheNextEntry(t *testing.T) {
+	const notAssessed = "Risk not assessed yet"
+	summary := moduleSummary()
+	p, svc, _ := newAssessedPlugin(t, summary, allHigh(summary))
+	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
+	p.Activate(Input{})
+
+	p.Cancel()
+
+	if view := ansi.Strip(p.View(120, 40)); !strings.Contains(view, notAssessed) {
+		t.Errorf("view = %q, want %q", view, notAssessed)
+	}
+	if risk := ansi.Strip(p.applyRequest("saved.tfplan", false).Risk); risk != notAssessed {
+		t.Errorf("the confirmation's risk = %q, want %q", risk, notAssessed)
+	}
+
+	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
+
+	if view := ansi.Strip(p.View(120, 40)); strings.Contains(view, notAssessed) || !strings.Contains(view, "HIGH") {
+		t.Errorf("view after the next entry = %q, want the risk", view)
+	}
+	if got := len(svc.PlanCalls); got != 1 {
+		t.Errorf("terraform planned %d times, want once", got)
+	}
+}

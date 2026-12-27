@@ -738,6 +738,8 @@ func (e *Plugin) reviewNotice() string {
 	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
 }
 
+func renderNotAssessed() string { return sdk.StyleFaintItalic.Render("Risk not assessed yet") }
+
 func (e *Plugin) renderOverallRisk() string {
 	if e.assessing {
 		return sdk.StyleFaintItalic.Render("Loading risk assessment...")
@@ -747,6 +749,11 @@ func (e *Plugin) renderOverallRisk() string {
 	}
 	if e.summary == nil || len(e.summary.Changes) == 0 {
 		return ""
+	}
+	if e.assessment == nil && e.pending != 0 {
+		// The request was cancelled or superseded, and a view that comes back as it was
+		// makes no other.
+		return renderNotAssessed()
 	}
 	switch e.overallRisk() {
 	case sdk.RiskCritical:
@@ -786,7 +793,7 @@ func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg
 	risk := e.renderOverallRisk()
 	if e.assessing {
 		// The confirmation keeps the risk it opens with, so it must not say one is on its way.
-		risk = sdk.StyleFaintItalic.Render("Risk not assessed yet")
+		risk = renderNotAssessed()
 	}
 	return ApplyRequestMsg{
 		PlanFile:    planFile,

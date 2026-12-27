@@ -19,7 +19,7 @@ func newPlanPluginWithChanges(changes []sdk.PlanChange) (*Plugin, *sdktest.Plugi
 	p.Init(h.Deps)
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
 	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
-	p.assessing = false // no test here answers the request, whose wait takes a row of the view
+	p.assessing, p.pending = false, 0 // no test here answers the request, which takes a row of the view until then
 	return p, h
 }
 
