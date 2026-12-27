@@ -26,6 +26,7 @@ The target-leak bug forced the choice. Apply kept its own target list, pushed to
 - Per-run settings the plan ran with, such as `-lock` and `-lock-timeout`, travel downstream with the plan file.
 - `tfui apply -auto-approve` has no review step. It invokes terraform's native plan-and-apply-in-one-shot mode, so no intermediate plan artifact exists and `-target` goes to the apply.
 - A plan's targets are its pins and its `-target` flags. No setting supplies a default: terraform documents `-target` for exceptional use, and a teammate would take the partial plan for the whole one.
+- A verb's command line holds for every plan of its session and ends when the Context switches, since its addresses mean nothing in another one. The `-json` output format stays.
 
 ## Considered Options
 

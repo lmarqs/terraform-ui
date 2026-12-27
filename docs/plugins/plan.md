@@ -81,6 +81,8 @@ To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picki
 
 ### Targeted plans
 
+Every plan of a `tfui plan` or `tfui apply` session, a replan included, keeps the command's `-target`, `-lock` and `-lock-timeout`, and adds the pins to its targets. Switching member or workspace ends the flags.
+
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
 A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]` or the targeted message, even when it was itself made with `-target`: tfui does not read the scope of a loaded plan.

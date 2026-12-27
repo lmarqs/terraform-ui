@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -15,8 +16,9 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// Input is the typed input port for the plan plugin. Callers populate this
-// from CLI flags (or via app.go's typed dispatch) before invoking Activate.
+// Input is the typed input port for the plan plugin, populated from the CLI
+// flags. It holds for every plan of the session until the Context switches,
+// which ends everything but JSON: the output format belongs to the process.
 type Input struct {
 	// Targets bind to the cmd-side --target flag. When non-empty, the plugin
 	// scopes the plan to these resources via PlanOptions.Targets.
@@ -175,6 +177,8 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	}, func() {
 		e.list.LeavePinnedOnly()
 		e.reset()
+		// The flags' addresses and lock settings mean the Context they were given for.
+		e.input = Input{JSON: e.input.JSON}
 	})
 }
 
@@ -228,11 +232,12 @@ func (e *Plugin) reset() {
 	}
 }
 
-// Activate stores the typed input and returns the initial command. A session
-// started with -json keeps the input it started with: the App passes the default
-// one when it returns to Plan.
+// Activate stores the typed input and returns the initial command. The App and
+// Reopen re-enter Plan with the zero Input, which carries no command line and so
+// keeps the session's.
 func (e *Plugin) Activate(input Input) tea.Cmd {
-	if !e.input.JSON {
+	// IsZero covers the fields Input gains later.
+	if !reflect.ValueOf(input).IsZero() {
 		e.input = input
 	}
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError || e.holdsStalePlan() {

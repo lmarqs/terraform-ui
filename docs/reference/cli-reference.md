@@ -111,6 +111,8 @@ tfui plan -lock-timeout=30s         # Retry a held lock for 30s
 index keys work as typed: `-target='module.a["x y"]'`. There is no
 comma-separated form — a comma is part of an address, not a separator.
 
+`-target`, `-lock` and `-lock-timeout` hold for every plan of the session, until you switch member or workspace.
+
 ### `tfui risk`
 
 Assess planned resource mutations with the selected complete policy. Opens Risk standalone or runs headless;
@@ -144,9 +146,10 @@ tfui apply -lock=false              # Skip state locking for this run
 tfui apply -lock-timeout=30s        # Retry a held lock for 30s
 ```
 
-`-lock` and `-lock-timeout` apply to the plan and the apply alike, and
-override `defaults { lock }` / `defaults { lock_timeout }` from `tfui.hcl` for
-that run only. Omitting them keeps whatever the config resolved.
+`-lock` and `-lock-timeout` apply to the plans and the apply alike, and
+override `defaults { lock }` / `defaults { lock_timeout }` from `tfui.hcl`.
+Omitting them keeps whatever the config resolved. They and `-target` hold for
+every plan of the session, until you switch member or workspace.
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved
