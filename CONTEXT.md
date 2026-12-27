@@ -161,7 +161,7 @@ Architectural enforcement: see ADR-0019 (unidirectional data flow).
 > **Domain expert:** "Gone. Pins are scoped to the **Context**. New context = fresh start. A pin on `aws_instance.web` in module A means nothing in module B."
 
 > **Dev:** "User pins 3 resources and presses `a` to apply. Who runs the targeted plan?"
-> **Domain expert:** "**Plan** does. Plan checks: do my pins match the current plan file? If not, it **Replans** with targets, shows the new plan and applies nothing. Once the user has reviewed the full plan, the next `a` hands that plan file to **Apply**. Apply just confirms and runs."
+> **Domain expert:** "**Plan** does. Plan asks the host whether the plan it shows is current. If not, it **Replans** with targets, shows the new plan and applies nothing. Once the user has reviewed the full plan, the next `a` hands that plan file to **Apply**. Apply just confirms and runs."
 
 > **Dev:** "Can Apply ever run `terraform plan` internally?"
 > **Domain expert:** "Only in `tfui apply -auto-approve`, which has no review step — it maps directly to terraform's own plan-and-apply in one run. Everywhere a user reviews the plan, Apply receives that plan file and nothing else, so what runs is what was shown. All planning belongs to Plan."
