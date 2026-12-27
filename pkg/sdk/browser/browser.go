@@ -1,0 +1,456 @@
+// Package browser holds the list and the detail view of a plugin that shows
+// terraform resources. The plugin supplies the items and draws their rows.
+package browser
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
+)
+
+// Options is what a plugin supplies to its Browser.
+type Options[T any] struct {
+	Plugin   *sdk.PluginBase                   // its pins and log; its ID prefixes the log messages
+	Stack    *sdk.Stack                        // where the filter opens
+	Address  func(T) string                    // the resource address of an item
+	Row      func(item T, label string) string // an item after its pin marker; label is its address, or the last part of it in the tree
+	Inspect  func() tea.Cmd                    // runs on Enter, except on a module row
+	Match    func(filter string) func(T) bool  // optional: a non-nil result replaces the fuzzy match for that filter text
+	Withheld func() sdk.HintSet                // the hints of keys that do nothing now
+}
+
+// Browser is a list of resources with a filter, a tree mode and a pinned-only view.
+type Browser[T any] struct {
+	Options[T]
+	items       []T
+	extra       int
+	shown       []T
+	filter      string
+	scores      map[string]int
+	pinnedOnly  bool
+	treeMode    bool
+	tree        *tree.Tree
+	extraCursor int // the extra stop under the cursor, from 1; 0 while it is on a row of the tree
+	panel       *ui.ContentPanel
+	offset      int        // the top row, as RenderWindow returned it
+	blocks      []ui.Block // the rows of each cursor stop, as last drawn
+}
+
+type entry[T any] struct {
+	item    T
+	address string
+}
+
+func (e entry[T]) Address() string { return e.address }
+
+// New creates a browser without items.
+func New[T any](opts Options[T]) *Browser[T] {
+	panel := ui.NewContentPanel()
+	panel.SelectedStyle = func(s string, w int) string {
+		return sdk.StyleSelected.Width(w).Render(s)
+	}
+	return &Browser[T]{Options: opts, panel: panel, tree: tree.New(nil)}
+}
+
+// SetItems replaces the items under the current filter. extra counts the cursor stops
+// after them, which the caller draws.
+func (b *Browser[T]) SetItems(items []T, extra int) {
+	b.items, b.extra = items, extra
+	b.SetFilter(b.filter)
+}
+
+// Clear drops the items. A filter the user is typing in keeps its text; a closed one goes.
+func (b *Browser[T]) Clear() {
+	if !b.Filtering() {
+		b.filter = ""
+	}
+	b.items, b.extra = nil, 0
+	b.rebuild()
+}
+
+// ResetScroll undoes the horizontal pan and the scroll inside a tall row.
+func (b *Browser[T]) ResetScroll() { b.panel.ResetScroll() }
+
+// SetFilter filters the items and puts the cursor back on the first stop.
+func (b *Browser[T]) SetFilter(filter string) {
+	b.filter = filter
+	b.rebuild()
+	b.Plugin.Log.Debug(b.Plugin.ID()+".filter", "results", len(b.shown))
+}
+
+// Filter returns the filter text.
+func (b *Browser[T]) Filter() string { return b.filter }
+
+// Filtering reports whether the filter takes the keys.
+func (b *Browser[T]) Filtering() bool {
+	_, ok := b.Stack.Peek().(*frames.FilterFrame)
+	return ok
+}
+
+// Shown returns the items that the filter and the pinned-only view leave. A fuzzy match
+// puts the best one first, except in tree mode.
+func (b *Browser[T]) Shown() []T { return b.shown }
+
+// Score returns how well the address matches a fuzzy filter.
+func (b *Browser[T]) Score(address string) (int, bool) {
+	score, ok := b.scores[address]
+	return score, ok
+}
+
+// TreeMode reports whether the rows are grouped by module.
+func (b *Browser[T]) TreeMode() bool { return b.treeMode }
+
+// PinnedOnly reports whether the list leaves out the items without a pin.
+func (b *Browser[T]) PinnedOnly() bool { return b.pinnedOnly }
+
+// LeavePinnedOnly ends the pinned-only view. It does not filter again: SetItems, Clear or
+// Reveal follows.
+func (b *Browser[T]) LeavePinnedOnly() { b.pinnedOnly = false }
+
+// PinsChanged updates the pinned-only view, which ends with the last pin. Any other view
+// reads the pins when it draws.
+func (b *Browser[T]) PinsChanged() {
+	if b.pinnedOnly {
+		b.setPinnedOnly(b.Plugin.HasPins())
+	}
+}
+
+func (b *Browser[T]) setPinnedOnly(on bool) {
+	b.pinnedOnly = on
+	b.SetFilter(b.filter)
+}
+
+// Reveal gives every item, or every pinned one in the pinned-only view, its own row: it
+// drops the filter and expands the tree. A filter the user is typing in stays.
+func (b *Browser[T]) Reveal() {
+	if !b.Filtering() {
+		b.filter = ""
+	}
+	b.SetFilter(b.filter)
+	if b.treeMode {
+		b.tree.ExpandAll()
+	}
+}
+
+// ShowsAll reports whether every address has a row of its own.
+func (b *Browser[T]) ShowsAll(addresses []string) bool { return b.tree.ShowsAll(addresses) }
+
+// Selected returns the item under the cursor. A module row and an extra stop have none.
+func (b *Browser[T]) Selected() (item T, ok bool) {
+	if node := b.CursorNode(); node != nil && node.Kind == tree.KindLeaf {
+		return node.Item.(entry[T]).item, true
+	}
+	return item, false
+}
+
+// CursorNode returns the row under the cursor, or nil on an extra stop and in an empty list.
+func (b *Browser[T]) CursorNode() *tree.Node {
+	if b.extraCursor > 0 {
+		return nil
+	}
+	return b.tree.CursorNode()
+}
+
+// Position returns the cursor's place, from 0, among the count rows and extra stops.
+func (b *Browser[T]) Position() (pos, count int) {
+	pos, count = b.tree.Cursor(), b.tree.VisibleCount()+b.extra
+	if b.extraCursor > 0 {
+		pos = b.tree.VisibleCount() + b.extraCursor - 1
+	}
+	return pos, count
+}
+
+// moveTo puts the cursor on the stop at pos. While it is on an extra one, the tree's
+// cursor rests on the last row.
+func (b *Browser[T]) moveTo(pos int) {
+	b.tree.MoveTo(pos)
+	b.extraCursor = min(b.extra, max(0, pos-b.tree.VisibleCount()+1))
+}
+
+func (b *Browser[T]) rebuild() {
+	b.shown, b.scores = b.match()
+	items := make([]tree.Item, len(b.shown))
+	for i, item := range b.shown {
+		items[i] = entry[T]{item, b.Address(item)}
+	}
+	if b.treeMode {
+		b.tree = tree.New(items)
+	} else {
+		whole := func(address string) []string { return []string{address} }
+		b.tree = tree.New(items, tree.WithSplitFunc(whole), tree.WithPreserveOrder())
+	}
+	b.moveTo(0)
+	b.offset = 0
+	b.panel.ResetItemScroll()
+	if b.treeMode && b.filter != "" {
+		b.tree.ExpandAll()
+	}
+}
+
+func (b *Browser[T]) match() ([]T, map[string]int) {
+	source := b.items
+	if b.pinnedOnly {
+		pinned := b.Plugin.PinnedLookup()
+		source = keep(source, func(item T) bool { return pinned(b.Address(item)) })
+	}
+	if b.filter == "" {
+		return source, nil
+	}
+	if b.Match != nil {
+		if matches := b.Match(b.filter); matches != nil {
+			return keep(source, matches), nil
+		}
+	}
+	fuzzy := ui.NewFuzzyFilter(b.Address)
+	fuzzy.SetItems(source)
+	fuzzy.SetQuery(b.filter)
+	matched := fuzzy.OriginalOrder()
+	scores := make(map[string]int, len(matched))
+	for i, item := range matched {
+		scores[b.Address(item)] = fuzzy.ScoreAt(i)
+	}
+	if !b.treeMode {
+		matched = fuzzy.Results()
+	}
+	return matched, scores
+}
+
+func keep[T any](items []T, wanted func(T) bool) []T {
+	var kept []T
+	for _, item := range items {
+		if wanted(item) {
+			kept = append(kept, item)
+		}
+	}
+	return kept
+}
+
+// HandleKey handles the keys of a loaded list and reports whether msg was one of them.
+func (b *Browser[T]) HandleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
+	if b.handleViewKey(msg) {
+		return nil, true
+	}
+	if move := ui.MoveFor(msg); move != ui.MoveNone {
+		pos, count := b.Position()
+		b.moveTo(b.panel.Move(move, pos, count, b.blocks))
+		return nil, true
+	}
+	switch msg.String() {
+	case "enter", "i":
+		return b.enter(), true
+	case " ":
+		return b.togglePin(), true
+	case "ctrl+t":
+		b.toggleTree()
+	case "ctrl+u":
+		return b.clearPins(), true
+	case "/":
+		b.openFilter()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func (b *Browser[T]) handleViewKey(msg tea.KeyMsg) bool {
+	switch msg.String() {
+	case "]":
+		if b.treeMode {
+			b.tree.ExpandAll()
+		}
+	case "[":
+		if b.treeMode {
+			b.tree.CollapseAll()
+		}
+	case "ctrl+w", "right", "left":
+		b.panel.HandleKey(msg)
+	case "ctrl+p":
+		// Without a pin the pinned-only view would hide every row.
+		if b.Plugin.HasPins() {
+			b.setPinnedOnly(!b.pinnedOnly)
+		}
+	default:
+		return false
+	}
+	return true
+}
+
+func (b *Browser[T]) openFilter() {
+	b.filter = ""
+	b.rebuild()
+	b.Stack.Push(frames.NewFilterFrame(frames.FilterOpts{
+		OnFilter:   b.SetFilter,
+		OnSelect:   b.enter,
+		OnNavigate: b.step,
+		OnPin:      b.togglePin,
+		OnToggle:   b.toggleTree,
+		OnKey:      b.handleViewKey,
+		Hints: func() []sdk.KeyHint {
+			set := b.rowHints() | sdk.HintSetBack
+			return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode})
+		},
+	}))
+}
+
+// step moves the open filter's cursor by one stop, past the rest of a tall row.
+func (b *Browser[T]) step(dir int) {
+	move := ui.MoveUp
+	if dir > 0 {
+		move = ui.MoveDown
+	}
+	pos, count := b.Position()
+	b.moveTo(move.Apply(pos, count, 1))
+}
+
+func (b *Browser[T]) enter() tea.Cmd {
+	if node := b.CursorNode(); node != nil && node.Kind == tree.KindBranch {
+		b.tree.Toggle()
+		return nil
+	}
+	return b.Inspect()
+}
+
+func (b *Browser[T]) toggleTree() {
+	b.treeMode = !b.treeMode
+	b.SetFilter(b.filter)
+}
+
+func (b *Browser[T]) togglePin() tea.Cmd {
+	node := b.CursorNode()
+	if node == nil {
+		return nil
+	}
+	return togglePins(b.Plugin, b.tree.PinAddresses(node)...)
+}
+
+func togglePins(plugin *sdk.PluginBase, addresses ...string) tea.Cmd {
+	plugin.Log.Debug(plugin.ID()+".pin.toggle.request", "addresses", addresses)
+	return plugin.PinFn(addresses...)
+}
+
+func (b *Browser[T]) clearPins() tea.Cmd {
+	if b.pinnedOnly {
+		b.setPinnedOnly(false)
+	}
+	b.Plugin.Log.Debug(b.Plugin.ID() + ".pin.clear-all.request")
+	return b.Plugin.ClearPinsFn()
+}
+
+// Hints returns the hints of a loaded list.
+func (b *Browser[T]) Hints() []sdk.KeyHint {
+	set := b.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
+	if b.Plugin.HasPins() {
+		set |= sdk.HintSetClearPins
+	}
+	return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode, WrapMode: b.panel.WrapMode(), PinnedFilter: b.pinnedOnly})
+}
+
+func (b *Browser[T]) rowHints() sdk.HintSet {
+	if b.CursorNode() == nil {
+		return 0
+	}
+	set := sdk.HintSetInspect | sdk.HintSetPin
+	isModule := func(n *tree.Node) bool { return n.Kind == tree.KindBranch }
+	if b.treeMode && slices.ContainsFunc(b.tree.Nodes(), isModule) {
+		set |= sdk.HintSetCollapse | sdk.HintSetExpand
+	}
+	return set
+}
+
+// OpenFilterLine draws the filter's input and a blank line while it takes the keys, else "".
+func (b *Browser[T]) OpenFilterLine(width int) string {
+	if !b.Filtering() {
+		return ""
+	}
+	return ui.FitLine(sdk.StyleKey.Render("/ "), b.filter, "█"+b.pinnedMark(), width) + "\n\n"
+}
+
+// FilterLine draws what narrows the list and a blank line, or "" when nothing does.
+func (b *Browser[T]) FilterLine(width int) string {
+	if b.Filtering() || b.filter == "" && !b.pinnedOnly {
+		return b.OpenFilterLine(width)
+	}
+	before := ""
+	if b.filter != "" {
+		before = sdk.StyleKey.Render("ᗊ: ")
+	}
+	return strings.TrimPrefix(ui.FitLine(before, b.filter, b.pinnedMark(), width), " ") + "\n\n"
+}
+
+func (b *Browser[T]) pinnedMark() string {
+	if !b.pinnedOnly {
+		return ""
+	}
+	return " " + sdk.StyleSuccess.Render("[pinned]")
+}
+
+// Rows draws a row for every item and module on view. The caller may append its own
+// before Window.
+func (b *Browser[T]) Rows() []string {
+	marks, pinned := pinMarks(), b.Plugin.PinnedLookup()
+	if !b.treeMode {
+		rows := make([]string, len(b.shown))
+		for i, item := range b.shown {
+			address, mark := b.Address(item), marks.None
+			if pinned(address) {
+				mark = marks.Full
+			}
+			rows[i] = mark + b.Row(item, address)
+		}
+		return rows
+	}
+	return b.tree.RenderRows(tree.RenderOpts{
+		RenderLeaf: func(node *tree.Node, _ bool) string {
+			return b.Row(node.Item.(entry[T]).item, node.Label)
+		},
+		RenderBranch: func(node *tree.Node, _ bool) string {
+			indicator := "▶"
+			if node.Expanded {
+				indicator = "▼"
+			}
+			count := sdk.StyleFaint.Render(fmt.Sprintf(" (%d)", node.Count))
+			return indicator + " " + sdk.StyleKey.Render(node.Label) + count
+		},
+		PinIndicators: marks,
+		Pinned:        pinned,
+	})
+}
+
+func pinMarks() *tree.PinIndicators {
+	return &tree.PinIndicators{
+		None:    "[ ] ",
+		Full:    sdk.StyleSuccess.Render("[*] "),
+		Partial: sdk.StyleUpdate.Render("[-] "),
+	}
+}
+
+// Window draws the rows around the cursor. blocks holds the rows of each cursor stop, or
+// is nil when each takes one.
+func (b *Browser[T]) Window(rows []string, blocks []ui.Block, width, height int) string {
+	b.blocks = blocks
+	pos, _ := b.Position()
+	cursor := ui.Block{Start: pos, End: pos + 1}
+	if blocks != nil {
+		cursor = blocks[pos]
+	}
+	// RenderWindow scrolls only to the cursor's row: bring back what is above it, the rest
+	// of its block or, for the first stop, the top of the list.
+	if pos == 0 {
+		b.offset = 0
+	}
+	content, offset := b.panel.RenderWindow(ui.RenderWindowParams{
+		Rows:         rows,
+		Width:        width,
+		Height:       height,
+		Cursor:       cursor.End - 1,
+		ScrollOffset: min(b.offset, cursor.Start),
+	})
+	b.offset = offset
+	return content
+}
