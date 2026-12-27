@@ -492,5 +492,6 @@ User presses 'a' (or 'A' to auto-approve) on a current plan → Plan emits Apply
 User confirms → terraform apply <planfile>
   → Shows elapsed time → success/error
   → the App dispatches PlanInvalidatedEvent with the result, success or failure, before it takes another key
+  → esc in the log returns to the result
   → esc returns to plan through DeactivateMsg: a success plans again, a failure shows the stale plan
 ```

@@ -424,3 +424,47 @@ func deliverApplyResult(t *testing.T, d *appDriver, run tea.Cmd) tea.Cmd {
 	}
 	return d.send(result)
 }
+
+func TestApp_GivenTheLogOfAFinishedApply_WhenTheUserPressesEsc_ShouldReturnToTheResult(t *testing.T) {
+	ends := map[string]struct {
+		err    error
+		screen string
+	}{
+		"error":   {errors.New("quota exceeded"), "Apply failed: quota exceeded"},
+		"success": {nil, "Apply complete."},
+	}
+	for name, end := range ends {
+		for _, standalone := range []string{"", "apply"} {
+			for order, run := range map[string]func(t *testing.T, d *appDriver, cmd tea.Cmd){
+				"log ends first":     func(t *testing.T, d *appDriver, cmd tea.Cmd) { d.drain(deliverApplyResult(t, d, cmd)) },
+				"result comes first": func(_ *testing.T, d *appDriver, cmd tea.Cmd) { d.drain(cmd) },
+			} {
+				t.Run(name+"/"+standalone+"/"+order, func(t *testing.T) {
+					svc := listService()
+					svc.ApplyFn = func(context.Context, sdk.ApplyOptions) error { return end.err }
+					d := newRoutedApp(t, svc, "")
+					d.visit("plan")
+					if standalone != "" {
+						d.app.standalone = &StandaloneConfig{PluginID: standalone, EntryID: "plan"}
+					}
+					d.drain(d.key('a'))
+					run(t, d, d.key('y'))
+					d.drain(d.key('l'))
+					if screen := d.screen(); !strings.Contains(screen, "terraform apply") {
+						t.Fatalf("setup: want the log:\n%s", screen)
+					}
+
+					d.drain(d.press(tea.KeyEsc))
+
+					d.expect(t, "apply")
+					if screen := d.screen(); !strings.Contains(screen, end.screen) {
+						t.Errorf("want %q:\n%s", end.screen, screen)
+					}
+					if len(svc.PlanCalls) != 1 || len(svc.ApplyCalls) != 1 {
+						t.Errorf("plans = %d, applies = %d, want 1 and 1", len(svc.PlanCalls), len(svc.ApplyCalls))
+					}
+				})
+			}
+		}
+	}
+}

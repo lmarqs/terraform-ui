@@ -1512,16 +1512,35 @@ func TestUpdate_WhenTheLogOfAFailedApplyEndsDuringTheRetry_ShouldKeepTheRunningL
 	}
 }
 
-func TestUpdate_WhenStreamLineMsgArrives_ShouldRouteToStack(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	lw, ch := frames.NewLineWriter()
-	p.stack.Push(frames.NewStreamFrame("test", ch, nil))
+func TestUpdate_WhenLogLinesArriveAfterTheResult_ShouldKeepThemInTheLog(t *testing.T) {
+	svc := &sdktest.MockService{ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
+		fmt.Fprintln(opts.Writer, "aws_instance.web: Creating...")
+		return nil
+	}}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	batch := p.runApply()().(tea.BatchMsg)
+	p.Update(batch[0]())
 
-	_, cmd := p.Update(frames.StreamLineMsg{Stream: ch, Line: "hello"})
-	if cmd == nil {
-		t.Fatal("Update(StreamLineMsg) with StreamFrame on stack should return non-nil cmd")
+	for read := batch[1]; read != nil; {
+		_, read = p.Update(read())
 	}
-	lw.Close()
+
+	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
+	if view := p.View(80, 24); !strings.Contains(view, "aws_instance.web: Creating...") {
+		t.Errorf("want the late line in the log:\n%s", view)
+	}
+	if p.Update(tea.KeyMsg{Type: tea.KeyEsc}); !p.Stack().IsEmpty() {
+		t.Error("Esc should close the finished log")
+	}
+}
+
+func TestUpdate_WhenALogLineArrivesBeforeAnyApply_ShouldIgnoreIt(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+
+	if _, cmd := p.Update(frames.StreamLineMsg{Line: "Refreshing..."}); cmd != nil || !p.Stack().IsEmpty() {
+		t.Errorf("another plugin's log line changed Apply")
+	}
 }
 
 func TestUpdate_WhenKeyMsgAndStackHasFrame_ShouldRouteToStack(t *testing.T) {

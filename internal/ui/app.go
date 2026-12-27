@@ -703,6 +703,9 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if !wasEmpty {
 				cmd := stackable.Stack().Update(msg)
 				if stackable.Stack().IsEmpty() {
+					if _, ok := a.activePlugin.(*tfuiapply.Plugin); ok {
+						return a, cmd // closing the log uncovers Apply's own result
+					}
 					if len(a.navStack) > 0 {
 						ended := a.navigateBack()
 						return a, tea.Batch(cmd, ended, a.activate(a.activePlugin))
