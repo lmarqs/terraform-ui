@@ -4,7 +4,8 @@ The documentation of tfui that its code, its issues and its history do not hold.
 page, listed below; put a fact on the kind of page whose reader relies on it. Read this map before adding or moving a
 page.
 
-Work tracking lives in GitHub issues and the project board ([backlog](development/backlog.md)); the
+Planned features, refactors and reported bugs are tracked in GitHub issues and on the project board, and small known
+bugs found during development in the maintainer's private Beads store ([backlog](development/backlog.md)); the
 [risk implementation plan](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/tasks/prd-risk.md) is archived on the research branch. Definitions and architecture stay under `docs/`. The general glossary
 is [`CONTEXT.md`](../CONTEXT.md) at the repository root.
 

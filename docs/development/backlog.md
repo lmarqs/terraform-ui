@@ -11,15 +11,17 @@ audience: "Contributors filing or moving an issue"
 
 # Backlog Maintenance
 
-All planned work — features, bugs, refactors, and roadmap items — is tracked as
+Planned features and refactors, and bugs that users report, are tracked as
 **GitHub issues** organized on the **[terraform-ui project board](https://github.com/users/lmarqs/projects/2)**.
+Small known bugs and follow-ups found during development are tracked in the
+maintainer's Beads store, which is private.
 
 ## Where things live
 
 | Concern | Home |
 |---------|------|
 | Backlog & prioritization | [Project #2](https://github.com/users/lmarqs/projects/2) |
-| Individual work items | [Issues](https://github.com/lmarqs/terraform-ui/issues) |
+| Planned work and reported bugs | [Issues](https://github.com/lmarqs/terraform-ui/issues) |
 | Design decisions (why) | [ADRs](../adr/) |
 | Domain vocabulary | [`CONTEXT.md`](https://github.com/lmarqs/terraform-ui/blob/main/CONTEXT.md) |
 
