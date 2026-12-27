@@ -266,7 +266,7 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 	if err != nil {
 		return err
 	}
-	if pluginID == "apply" && entryID != pluginID {
+	if pluginID == "apply" {
 		if reason := sdk.ApplyRefusal(svc); reason != "" {
 			return errors.New("Nothing applied: " + reason)
 		}

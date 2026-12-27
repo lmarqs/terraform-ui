@@ -148,7 +148,8 @@ resolution applies to commands only.
 | `tfui state -state file` | Addresses (from pre-seeded data) | TUI (alt-screen) | 0 |
 | `tfui state -ci -state file` | Addresses (from pre-seeded data) | — | 0 |
 | `tfui plan -plan file` | Tree view (from pre-seeded data) | TUI (alt-screen) | 0/2 |
-| `tfui apply -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
+| `tfui apply -plan file`, `tfui apply -auto-approve -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
+| `tfui apply -ci -auto-approve -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
 
 ### Imperative commands (direct execution, no TUI)
 
@@ -173,6 +174,8 @@ resolution applies to commands only.
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |
 | `129` | Hung up by SIGHUP, as when the terminal closes | All commands |
+
+[`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1.
 
 A flag or argument error that stops the command before its plugin runs exits 1. A macro run's codes are in the
 [macro language](macro-language.md#exit-codes).

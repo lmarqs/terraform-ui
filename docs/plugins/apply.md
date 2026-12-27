@@ -113,7 +113,7 @@ tfui apply -project ./infra -chdir modules/networking
 ```
 
 Without `-auto-approve`, `tfui apply` opens Plan first; press `a` there to hand the reviewed plan to Apply.
-`tfui apply` [refuses a plan loaded with `-plan`](../reference/cli-reference.md#tfui-apply).
+`tfui apply` [refuses a plan loaded with `-plan`](../reference/cli-reference.md#tfui-apply), with `-auto-approve` too.
 
 ### Output Examples
 

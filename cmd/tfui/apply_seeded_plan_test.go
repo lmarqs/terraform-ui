@@ -192,3 +192,69 @@ func TestApplyCommand_GivenSeededPlanOutsideTheRefusalAndNoAutoApprove_ShouldBeh
 		}
 	})
 }
+
+func TestApplyCommand_GivenLiveSeededPlanAndAutoApprove_ShouldRefuseWithoutTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		stdin bool
+		args  []string
+	}{
+		{name: "plan from a file"},
+		{name: "with -ci", args: []string{"--ci"}},
+		{name: "with -target", args: []string{"--target", "aws_lambda_function.worker"}},
+		{name: "plan from stdin", stdin: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSeededApply(t, sessionPlanJSON)
+			source := s.plan
+			if tc.stdin {
+				source = "-"
+				stdin, err := os.Open(s.plan)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = stdin.Close() })
+				replaceStdin(t, stdin)
+			}
+
+			code, message, stdout := runSeededApplyCLI(t, s, append([]string{"--auto-approve", "--plan", source}, tc.args...)...)
+
+			if want := "Error: " + seededApplyRefusal + "\n"; code != 1 || message != want {
+				t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want none", stdout)
+			}
+			if got := s.calls(t); got != "" {
+				t.Errorf("terraform ran: %q", got)
+			}
+		})
+	}
+}
+
+func TestApplyCommand_GivenAutoApproveOutsideTheRefusal_ShouldApply(t *testing.T) {
+	t.Run("macro records the apply of a seeded plan", func(t *testing.T) {
+		s := newSeededApply(t, sessionPlanJSON)
+		tape := writeTempTape(t, "wait view Apply complete\n")
+
+		code, message, stdout := runSeededApplyCLI(t, s, "--auto-approve", "--plan", s.plan, "--macro", tape)
+
+		// The recorded commands are the whole of stdout: a one-shot apply, with no plan file.
+		want := s.bin + " -chdir=" + s.dir + " apply -auto-approve\n"
+		if code != 0 || stdout != want {
+			t.Errorf("exit %d message %q recorded %q, want %q", code, message, stdout, want)
+		}
+		if got := s.calls(t); got != "" {
+			t.Errorf("terraform ran: %q", got)
+		}
+	})
+	t.Run("live without -plan", func(t *testing.T) {
+		s := newSeededApply(t, sessionPlanJSON)
+
+		code, message, _ := runSeededApplyCLI(t, s, "--auto-approve")
+
+		if got := s.calls(t); code != 0 || !strings.Contains("\n"+got, "\napply ") {
+			t.Errorf("exit %d message %q terraform calls %q, want an apply", code, message, got)
+		}
+	})
+}

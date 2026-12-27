@@ -154,8 +154,8 @@ plan after a confirmation; the session ends when the user leaves apply, after
 it finishes or by declining the confirmation. `-auto-approve` skips the review and the prompt, and
 terraform plans and applies in one run.
 
-A plan [loaded with `-plan`](../plugins/plan.md#a-plan-loaded-with--plan) is refused before anything runs:
-`tfui apply -plan` exits 1 with `Nothing applied: a JSON plan cannot be applied`. Review that plan with
+A live run refuses a plan [loaded with `-plan`](../plugins/plan.md#a-plan-loaded-with--plan) before terraform runs, with
+or without `-auto-approve`: it exits 1 with `Nothing applied: a JSON plan cannot be applied`. Review that plan with
 `tfui plan -plan`.
 
 A [headless](cli-io-contract.md#mode-resolution) apply requires `-auto-approve`,
