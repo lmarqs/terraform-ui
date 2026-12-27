@@ -71,7 +71,7 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 Nothing applied yet: review this plan, then press a or A again.
 ```
 
-In a pane too short for the whole footer, this line stays and the risk goes. A plan loaded with `-plan` can come back unchanged.
+In a short pane, once the list is down to the row under the cursor, the risk goes first, then the actions bar, then the summary. This line goes last, from its start where it wraps, so the filter line and the row under the cursor stay. A plan loaded with `-plan` can come back unchanged.
 
 `a` on that plan opens Apply's confirmation, and `A` applies it. The line goes away once you ask, when the plan goes stale and when Plan runs again. A replan with nothing to change shows only its verdict, and a failed one its error. If you leave Plan before the replan ends, nothing opens when it does.
 
@@ -101,7 +101,7 @@ The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts
 
 The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on an output, the actions bar leaves out `edit`, `taint` and `untaint`.
 
-In a short terminal the list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
+In a short terminal the list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays. While Plan asks you to review a new plan, [another order](#applying-a-stale-plan) applies.
 
 A pin becomes a `-target` of the next plan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
 

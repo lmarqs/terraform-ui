@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -945,6 +946,54 @@ func TestViewSmallHeight(t *testing.T) {
 	view := p.View(80, 5)
 	if view == "" {
 		t.Error("View with small height returned empty string")
+	}
+}
+
+func TestPlugin_GivenAShortPane_ShouldKeepTheReviewNotice(t *testing.T) {
+	const (
+		cursorRow = "aws_instance.c"
+		summary   = "Plan: 3 to add"
+		notice    = "press a or A again"
+		chips     = "a apply"
+	)
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		filter        string
+		replanned     bool
+		want          []string
+	}{
+		{name: "4 rows", width: 80, height: 4, replanned: true, want: []string{cursorRow, summary, notice, chips}},
+		{name: "3 rows", width: 80, height: 3, replanned: true, want: []string{cursorRow, summary, notice}},
+		{name: "2 rows", width: 80, height: 2, replanned: true, want: []string{cursorRow, notice}},
+		{name: "1 row", width: 80, height: 1, replanned: true, want: []string{cursorRow}},
+		{name: "3 rows with a filter", width: 80, height: 3, filter: "aws", replanned: true, want: []string{"ᗊ: aws", cursorRow, notice}},
+		{name: "wrapped notice", width: 30, height: 4, replanned: true, want: []string{cursorRow, "Nothing applied yet: review", "this plan, then press a or A", "again."}},
+		{name: "2 rows without a notice", width: 80, height: 2, want: []string{cursorRow, chips}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newOutputsPlugin([]sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionCreate},
+				{Resource: sdk.Resource{Address: "aws_instance.b"}, Action: sdk.ActionCreate},
+				{Resource: sdk.Resource{Address: cursorRow}, Action: sdk.ActionCreate},
+			})
+			p.summary.ToCreate = 3
+			p.SetFilter(tc.filter)
+			pressKeys(p, "jj")
+			p.replanned = tc.replanned
+
+			view := ansi.Strip(p.View(tc.width, tc.height))
+			rows := strings.Split(view, "\n")
+
+			if len(rows) != len(tc.want) {
+				t.Fatalf("drew %d rows, want %d:\n%s", len(rows), len(tc.want), view)
+			}
+			for i, want := range tc.want {
+				if !strings.Contains(strings.TrimRight(rows[i], " "), want) {
+					t.Errorf("row %d: missing %q:\n%s", i+1, want, view)
+				}
+			}
+		})
 	}
 }
 

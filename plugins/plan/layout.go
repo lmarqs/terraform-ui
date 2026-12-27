@@ -16,9 +16,11 @@ type paneLayout struct {
 
 // layoutPane puts a blank line between the header, the body, the footer and the
 // action bar. A pane too short for that and a readable body gives up the blank
-// lines, then the body down to one row, then the end of the footer. The action bar
-// goes only where it would leave the body no row.
-func layoutPane(height int, header, footer, bar []string) paneLayout {
+// lines, then the body down to one row, then the end of the footer. The first keep
+// rows of the footer end with a notice, which outlasts the rows after it, then the
+// action bar, then the rows before it. With keep 0 the action bar goes only where it
+// would leave the body no row.
+func layoutPane(height int, header, footer, bar []string, keep int) paneLayout {
 	fixed, gaps := 0, 0
 	for _, part := range [][]string{header, footer, bar} {
 		if len(part) > 0 {
@@ -30,11 +32,13 @@ func layoutPane(height int, header, footer, bar []string) paneLayout {
 	if rows <= height-fixed-gaps {
 		return paneLayout{header, footer, bar, "\n\n", height, rows}
 	}
-	if height <= len(header)+len(bar) {
+	if height <= len(header)+keep+len(bar) {
 		bar = nil
 	}
 	room := max(height-len(header)-len(bar), 0)
-	footer = footer[:min(len(footer), max(room-1, 0))]
+	n := max(room-1, 0)
+	start := max(keep-n, 0)
+	footer = footer[start:min(len(footer), start+n)]
 	return paneLayout{header, footer, bar, "\n", height, room - len(footer)}
 }
 

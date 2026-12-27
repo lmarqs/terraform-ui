@@ -990,9 +990,14 @@ func (e *Plugin) renderResults(width, height int) string {
 	if filterLine != "" {
 		header = []string{strings.TrimRight(filterLine, "\n")}
 	}
-	// A short pane drops the end of the footer, and the notice matters more than the risk.
-	footer := wrapFooter(width, e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice(), e.renderOverallRisk())
-	layout := layoutPane(height, header, footer, barRows(e.listActions(), width))
+	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
+	summary, notice := e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice()
+	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
+	keep := 0
+	if notice != "" {
+		keep = len(wrapFooter(width, summary, notice))
+	}
+	layout := layoutPane(height, header, footer, barRows(e.listActions(), width), keep)
 	content, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
 		Width:        width,
@@ -1053,7 +1058,7 @@ func (e *Plugin) detailActions() []ui.ActionChip {
 
 func (e *Plugin) renderDetail(width, height int) string {
 	e.viewWidth = width
-	layout := layoutPane(height, []string{e.detailAddr}, nil, barRows(e.detailActions(), width))
+	layout := layoutPane(height, []string{e.detailAddr}, nil, barRows(e.detailActions(), width), 0)
 
 	detail, top, last := e.detailPanel.RenderText(strings.Split(e.detail, "\n"), width, layout.bodyRows, e.detailScroll)
 	e.detailScroll = top
