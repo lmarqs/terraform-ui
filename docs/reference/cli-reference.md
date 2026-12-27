@@ -302,6 +302,8 @@ tfui scaffold -yes        # non-interactive (accept defaults)
 tfui scaffold -force      # overwrite existing
 ```
 
+The flags, their limits and the exit codes are in [Scaffold](../guides/scaffold.md#flags-and-exit-codes).
+
 ## Global Flags
 
 Every command accepts these flags:

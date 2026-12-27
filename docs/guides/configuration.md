@@ -59,7 +59,8 @@ itself is the only member.
 
 A root file with no `terraform`, `member` or `defaults` block can instead hold the `var_file`, `var` and `workspace`
 blocks of [a member's file](#a-members-tfuihcl), which then apply to the project root. The two kinds cannot be mixed in
-one file.
+one file: beside a root block, put `var_file` in `defaults`, and for `var` or `workspace` move the root module to a
+member directory of its own, with its own `tfui.hcl`.
 
 | Block or attribute | What it does |
 |---|---|
@@ -122,9 +123,9 @@ A `workspace` block matches the selected workspace by name, or by a glob pattern
 
 ## What stops tfui
 
-tfui never skips a setting. When a `tfui.hcl` does not parse, or holds a block, argument, plugin ID or plugin option
-that tfui does not read there, or a value of the wrong type, tfui exits 1 before it runs terraform. The error names the
-file and the line, and says what to do when tfui knows:
+In a project with a root `tfui.hcl`, tfui never skips a setting in a file it checks. When the file does not parse, or
+holds a block, argument, plugin ID or plugin option that tfui does not read there, or a value of the wrong type, tfui
+exits 1 before it runs terraform. The error names the file and the line, and says what to do when tfui knows:
 
 ```
 Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
@@ -133,11 +134,14 @@ hint: plugin "risk" reads enabled, threshold
 ```
 
 - **The root file** is checked by every command, the options of disabled plugins included.
-- **A member's file** is checked by every command that runs terraform, for the member tfui starts in: the `-chdir` one,
-  or the only member, which the TUI opens without asking. The other members' files are checked when you
-  [switch to them](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
+- **A member's file** is checked by every command that runs terraform with `-chdir <member>`. A command without `-chdir`
+  runs in the project root and reads no other member's file. The TUI also checks the only member, which it opens without
+  asking unless you pass `-plan` or `-state`, and any other member when you
+  [switch to it](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
 - **Repeated blocks** are errors: two `plugin` blocks with one ID, two `workspace` blocks with one name, or two `var`
   blocks with one name at the same level. A `var` at the top level and in a `workspace` block is fine.
+
+Without a root `tfui.hcl`, tfui reads no member's file, not even with `-chdir`.
 
 An invalid `risk_policy` value does not stop tfui: it makes only
 [risk unavailable](../reference/risk-policy-contract.md#source-selection).
