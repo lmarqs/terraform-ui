@@ -5,7 +5,7 @@ title: "Terraform Apply with Context and Pinned Resources"
 id: apply
 key: a
 seo:
-  description: "Apply Terraform changes from a terminal UI: review the plan, confirm, apply only pinned resources, and track elapsed time."
+  description: "Apply Terraform changes from a terminal UI: review the plan, confirm, target pinned resources, and track elapsed time."
 description: "Describes how the Apply plugin applies changes: confirmation, pins and its settings."
 audience: "Users applying changes after reviewing a plan, and contributors changing apply"
 category: operations
@@ -16,7 +16,7 @@ default_enabled: true
 
 ## Overview
 
-Apply runs `terraform apply` on the plan you reviewed, after you confirm with `y`. Unlike Terraform's "Do you want to perform these actions?", its confirmation says what the plan changes, how risky it is and what it destroys. With pins, it applies only the pinned resources, and it shows the elapsed time of the run.
+Apply runs `terraform apply` on the plan you reviewed, after you confirm with `y`. Unlike Terraform's "Do you want to perform these actions?", its confirmation says what the plan changes, how risky it is and what it destroys. It runs every change in that plan and shows the elapsed time. Pins become terraform targets of the plan, which also covers what they depend on.
 
 ## Screenshot
 
@@ -24,9 +24,9 @@ Apply runs `terraform apply` on the plan you reviewed, after you confirm with `y
 
 ## Targeting
 
-**CLI:** `tfui apply -target=X` opens the plan view with those targets, so the saved plan holds only those changes and `a` applies it. Without `-target`, that plan takes the `targets` of `plugin "plan"`. `tfui apply -auto-approve -target=X` has no saved plan: terraform plans and applies in one run, with the command's targets or, when it has none, plan's `targets`. Apply never reads a plan an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
+**CLI:** `tfui apply -target=X` opens the plan view with those targets, and `a` applies the saved plan. Without `-target`, that plan takes the `targets` of `plugin "plan"`. `tfui apply -auto-approve -target=X` has no saved plan: terraform plans and applies in one run, with the command's targets or, when it has none, plan's `targets`. Apply never reads a plan an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
 
-**TUI:** Pin resources with `Space` in the Plan view. Press `a` and Plan shows a new plan of only the pinned resources, with nothing applied. Press `a` again to confirm and apply it, or `A` to apply it without a confirmation.
+**TUI:** Pin resources with `Space` in the Plan view. Press `a` and Plan shows a new plan with the pins as terraform targets, with nothing applied. Press `a` again to confirm and apply it, or `A` to apply it without a confirmation.
 
 ## Interactive (TUI)
 
@@ -67,6 +67,7 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 | `j` / `k` / `↑` / `↓` | Move by one | Log |
 | `PgUp` / `PgDn` | Move by a page | Log |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
+| `Esc` | Return to the result | Finished log |
 | `ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |
 | `Esc` | Back to Plan; quits a standalone `tfui apply` | Done, Error |
 | `q` | Back to home | Always |
