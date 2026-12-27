@@ -614,28 +614,6 @@ func TestExtractModule_ModuleAtEnd(t *testing.T) {
 	}
 }
 
-func TestRiskLevel_String(t *testing.T) {
-	tests := []struct {
-		level    RiskLevel
-		expected string
-	}{
-		{RiskNone, "none"},
-		{RiskLow, "low"},
-		{RiskMedium, "medium"},
-		{RiskHigh, "high"},
-		{RiskCritical, "critical"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.expected, func(t *testing.T) {
-			result := tt.level.String()
-			if result != tt.expected {
-				t.Errorf("RiskLevel(%d).String() = %q, want %q", tt.level, result, tt.expected)
-			}
-		})
-	}
-}
-
 func TestParsePlan_MixedActions(t *testing.T) {
 	plan := &tfjson.Plan{
 		ResourceChanges: []*tfjson.ResourceChange{

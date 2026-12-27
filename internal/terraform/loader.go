@@ -12,7 +12,7 @@ import (
 )
 
 // LoadPlan parses terraform plan JSON (output of `terraform show -json <planfile>`)
-// and returns a PlanSummary with risk classification and phantom detection applied.
+// and returns a PlanSummary with phantom detection applied.
 func LoadPlan(data []byte) (*PlanSummary, error) {
 	var doc map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -35,9 +35,6 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 	summary := ParsePlan(plan)
 	summary.PolicyEvidence = evidence
 
-	for i := range summary.Changes {
-		summary.Changes[i].Risk = ClassifyRisk(&summary.Changes[i])
-	}
 	DetectPhantomChanges(summary.Changes)
 
 	return summary, nil

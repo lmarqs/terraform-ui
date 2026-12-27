@@ -119,19 +119,6 @@ func TestLoadPlan(t *testing.T) {
 		}
 	})
 
-	t.Run("plan with risk classification", func(t *testing.T) {
-		summary, err := LoadPlan([]byte(validPlanJSON))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		for _, change := range summary.Changes {
-			if change.Risk < 0 {
-				t.Errorf("risk should be >= 0 for %s", change.Resource.Address)
-			}
-		}
-	})
-
 	t.Run("empty plan", func(t *testing.T) {
 		summary, err := LoadPlan([]byte(`{"format_version":"1.2","resource_changes":[]}`))
 		if err != nil {

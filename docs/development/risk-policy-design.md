@@ -23,9 +23,8 @@ first version shipped in [#121](https://github.com/lmarqs/terraform-ui/pull/121)
 
 ### Before the policy
 
-tfui classified risk with fixed lists of actions and resource types in `internal/terraform/risk.go`. Plan showed
-the levels as badges, and nobody could change a level without a tfui release. That classifier still runs when a
-plan loads (`internal/terraform/loader.go:39`), and the policy's assessment replaces its levels once it arrives.
+tfui classified risk with fixed lists of actions and resource types. Plan showed the levels as badges, and nobody
+could change a level without a tfui release.
 
 | Role | What they could do before #121 | Through what |
 | --- | --- | --- |

@@ -67,7 +67,7 @@ internal/
     service_cache.go       — ServiceCache (typed, source-aware data cache)
     loader.go              — LoadPlan / LoadState from raw bytes
     plan_parser.go         — Plan JSON parsing
-    risk.go, phantom.go, grouping.go — Analysis over plan and state
+    phantom.go, grouping.go — Analysis over plan and state
   source/                  — Source layer (URI → bytes)
   macro/                   — Macro engine (driver, runner, tape parser, recorder)
   ui/
