@@ -33,6 +33,7 @@ type ExecService struct {
 	cache      *terraform.ServiceCache
 	dirLock    *DirLock
 	runs       *Runs
+	refusal    error // why this service starts no terraform, nil if it may
 }
 
 // NewExecService creates an ExecService with the given cache.
@@ -60,6 +61,13 @@ func (s *ExecService) WithDir(dir string) sdk.Service {
 		runs:       s.runs,
 	}
 }
+
+// RefuseTerraform makes every call that would start terraform fail with err. What was
+// read from a plan or state file is still served. A WithDir copy is not affected.
+func (s *ExecService) RefuseTerraform(err error) { s.refusal = err }
+
+// binary returns the terraform to start. Every command gets it here.
+func (s *ExecService) binary() (string, error) { return s.binaryPath, s.refusal }
 
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (s *ExecService) PlanSnapshot() bool { return s.cache.PlanSnapshot() }
@@ -105,10 +113,11 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 }
 
 func (s *ExecService) newTerraform() (*terraformCLI, error) {
-	if err := CheckEnv(); err != nil {
+	binary, err := s.binary()
+	if err != nil {
 		return nil, err
 	}
-	return newTerraformCLI(s.workingDir, s.binaryPath)
+	return newTerraformCLI(s.workingDir, binary)
 }
 
 // Plan runs terraform plan and returns the parsed changes.
@@ -449,10 +458,10 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 // Console evaluates one expression with terraform console. Cancelling ctx
 // interrupts terraform, and kills it after the grace period.
 func (s *ExecService) Console(ctx context.Context, expression string) (string, error) {
-	if err := CheckEnv(); err != nil {
+	binary, err := s.binary()
+	if err != nil {
 		return "", fmt.Errorf("terraform console: %w", err)
 	}
-
 	ctx, startKillable, done := s.runs.TrackKillable(ctx)
 	defer done()
 	if err := s.dirLock.AcquireContext(ctx, s.workingDir); err != nil {
@@ -465,7 +474,7 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	start := time.Now()
 
 	// tfexec has no console command.
-	cmd := exec.CommandContext(ctx, s.binaryPath, "console", "-no-color")
+	cmd := exec.CommandContext(ctx, binary, "console", "-no-color")
 	cmd.Dir = s.workingDir
 	cmd.Stdin = strings.NewReader(expression + "\n")
 	var stdout, stderr bytes.Buffer
@@ -479,7 +488,7 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	cmd.WaitDelay = ConsoleGrace
 	setOwnProcessGroup(cmd)
 
-	err := startKillable(cmd)
+	err = startKillable(cmd)
 	if err == nil {
 		err = cmd.Wait()
 	}
@@ -501,10 +510,11 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 // only read, and take no state lock.
 // Callers must pass a context from Runs.Track.
 func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, error) {
-	if err := CheckEnv(); err != nil {
+	binary, err := s.binary()
+	if err != nil {
 		return nil, fmt.Errorf("terraform %s: %w", args[0], err)
 	}
-	cmd := exec.CommandContext(ctx, s.binaryPath, args...)
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = s.workingDir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
