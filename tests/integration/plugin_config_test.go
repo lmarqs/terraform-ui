@@ -3,56 +3,63 @@
 package integration
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// TestPluginConfig_Targets_ShouldScopeThePlan covers the documented
-// `plugin "plan" { targets = [...] }` option, which used to parse and then
-// change nothing at all (lmarqs/terraform-ui#57).
-func TestPluginConfig_Targets_ShouldScopeThePlan(t *testing.T) {
-	project := copyFixtureWithoutInit(t, "plugin-config")
-	initInDir(t, filepath.Join(project, "envs", "demo"))
-
-	tests := []struct {
-		name    string
-		args    []string
-		want    string
-		notWant string
+func TestPluginConfig_GivenPlanTargets_ShouldExitBeforeTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
 	}{
-		{
-			name:    "config targets scope the plan",
-			args:    nil,
-			want:    "terraform_data.scoped",
-			notWant: "terraform_data.unscoped",
-		},
-		{
-			// A project default that an explicit flag cannot narrow would be the
-			// wrong shape for targeting.
-			name:    "an explicit --target replaces the config default",
-			args:    []string{"-target", "terraform_data.unscoped"},
-			want:    "terraform_data.unscoped",
-			notWant: "terraform_data.scoped",
-		},
-	}
+		{name: "no command"},
+		{name: "plan -ci", args: []string{"plan", "-ci"}},
+		{name: "plan -json", args: []string{"plan", "-json"}},
+		{name: "apply -auto-approve", args: []string{"apply", "-auto-approve"}},
+		{name: "risk -ci", args: []string{"risk", "-ci"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project := t.TempDir()
+			bin := filepath.Join(project, "terraform.sh")
+			ran := filepath.Join(project, "ran.log")
+			configPath := filepath.Join(project, "tfui.hcl")
+			for path, content := range map[string]string{
+				bin:                               "#!/bin/sh\necho \"$@\" >> '" + ran + "'\n",
+				filepath.Join(project, "main.tf"): "# plan targets\n",
+				configPath: fmt.Sprintf(`terraform {
+  bin = %q
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			args := append([]string{"plan", "-project", project, "-chdir", "envs/demo", "-ci"}, tt.args...)
-			stdout, stderr, err := runTfui(args...)
-			if err != nil && !isExitCode(err, 2) {
-				t.Fatalf("plan failed: %v\nstderr: %s", err, stderr)
+defaults {
+  plugin "plan" {
+    targets = ["terraform_data.scoped"]
+  }
+}
+`, bin),
+			} {
+				if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+					t.Fatal(err)
+				}
 			}
 
-			if !strings.Contains(stdout, tt.want) {
-				t.Errorf("expected %q in the plan, got: %q", tt.want, stdout)
+			stdout, stderr, err := runTfui(append(tc.args, "-project", project)...)
+
+			if !isExitCode(err, 1) {
+				t.Errorf("tfui ended with %v, want exit code 1", err)
 			}
-			if strings.Contains(stdout, tt.notWant) {
-				t.Errorf("plan listed %q, which the target scope excludes: %q", tt.notWant, stdout)
+			for _, want := range []string{configPath, `"targets"`, "-target", "pins"} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr = %q, want %q in it", stderr, want)
+				}
 			}
-			if !strings.Contains(stdout, "1 to add") {
-				t.Errorf("expected '1 to add' in the summary, got: %q", stdout)
+			if stdout != "" {
+				t.Errorf("stdout = %q, want none", stdout)
+			}
+			if calls, err := os.ReadFile(ran); !os.IsNotExist(err) {
+				t.Errorf("terraform ran: %q (read error %v)", calls, err)
 			}
 		})
 	}

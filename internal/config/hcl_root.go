@@ -43,6 +43,10 @@ func LoadRoot(dir string) (*RootConfig, error) {
 		return nil, fmt.Errorf("parsing %s: %w", path, diags)
 	}
 
+	if err := rejectPlanTargets(raw.Defaults, path); err != nil {
+		return nil, err
+	}
+
 	cfg := convertRootFile(&raw)
 	if raw.Defaults != nil {
 		cfg.Defaults.RiskPolicy = redefinitions.readSelector(raw.Defaults.Body, raw.Defaults.RiskPolicy, dir)
@@ -51,6 +55,24 @@ func LoadRoot(dir string) (*RootConfig, error) {
 		return nil, fmt.Errorf("parsing %s: %w", path, redefinitions.pending)
 	}
 	return cfg, nil
+}
+
+func rejectPlanTargets(defaults *hclDefaultsBlock, path string) error {
+	if defaults == nil {
+		return nil
+	}
+	for _, plugin := range defaults.Plugins {
+		if plugin.Name != "plan" {
+			continue
+		}
+		// A nested block makes JustAttributes report an error, and it still
+		// returns the attributes.
+		attrs, _ := plugin.Remain.JustAttributes()
+		if attr, ok := attrs["targets"]; ok {
+			return &RemovedPlanTargetsError{Path: path, Line: attr.NameRange.Start.Line}
+		}
+	}
+	return nil
 }
 
 type hclRootFile struct {

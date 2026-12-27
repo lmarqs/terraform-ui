@@ -46,6 +46,10 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			var err error
 			rootCfg, err = config.LoadRoot(cfg.Dir)
 			if err != nil {
+				var removed *config.RemovedPlanTargetsError
+				if errors.As(err, &removed) {
+					return err
+				}
 				var notFound *config.ConfigNotFoundError
 				if !errors.As(err, &notFound) {
 					return fmt.Errorf("%w\n\nhint: check HCL syntax in tfui.hcl", err)

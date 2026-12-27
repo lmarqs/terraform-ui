@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -2020,9 +2021,8 @@ defaults {
 	}
 }
 
-// TestLoadRoot_WhenPluginOptionIsAList_ShouldDecodeTheStrings covers the option
-// shape the plan and apply plugins document — `targets = [...]` — which the
-// extractor used to drop on the floor (lmarqs/terraform-ui#57).
+// A list reaches the plugin even where the option takes a string: risk has to
+// see a list-shaped threshold to report it.
 func TestLoadRoot_WhenPluginOptionIsAList_ShouldDecodeTheStrings(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, `
@@ -2031,10 +2031,10 @@ terraform {
 }
 
 defaults {
-  plugin "plan" {
-    targets = ["module.networking", "aws_instance.web"]
-    empty   = []
-    mixed   = ["ok", 3]
+  plugin "risk" {
+    threshold = ["low", "high"]
+    empty     = []
+    mixed     = ["ok", 3]
   }
 }
 `)
@@ -2044,19 +2044,79 @@ defaults {
 		t.Fatalf("LoadRoot() error: %v", err)
 	}
 
-	opts := cfg.Defaults.PluginConfig("plan").Options
-	assertOptionStrings(t, opts, "targets", []string{"module.networking", "aws_instance.web"})
+	opts := cfg.Defaults.PluginConfig("risk").Options
+	assertOptionStrings(t, opts, "threshold", []string{"low", "high"})
 	assertOptionStrings(t, opts, "empty", []string{})
 	assertOptionStrings(t, opts, "mixed", []string{"ok"})
 }
 
-func TestLoadRoot_WhenPlanTargets_ShouldDecodeStrings(t *testing.T) {
+func TestLoadRoot_GivenPlanTargets_ShouldRejectTheRemovedOption(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		defaults string // starts on line 2 of the file
+		line     int
+	}{
+		{name: "a list", defaults: `  plugin "plan" {
+    targets = ["module.vpc"]
+  }`, line: 3},
+		{name: "an empty list", defaults: `  plugin "plan" {
+    targets = []
+  }`, line: 3},
+		{name: "a string", defaults: `  plugin "plan" {
+    targets = "module.vpc"
+  }`, line: 3},
+		{name: "a list of numbers", defaults: `  plugin "plan" {
+    targets = [1, 2]
+  }`, line: 3},
+		{name: "null", defaults: `  plugin "plan" {
+    targets = null
+  }`, line: 3},
+		{name: "an expression that cannot be evaluated", defaults: `  plugin "plan" {
+    targets = var.scope
+  }`, line: 3},
+		{name: "a disabled plugin", defaults: `  plugin "plan" {
+    enabled = false
+    targets = ["module.vpc"]
+  }`, line: 4},
+		{name: "beside a nested block", defaults: `  plugin "plan" {
+    nested "label" {}
+    targets = ["module.vpc"]
+  }`, line: 4},
+		{name: "only in the first of two plan blocks", defaults: `  plugin "plan" {
+    targets = ["module.vpc"]
+  }
+  plugin "plan" {}`, line: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeHCL(t, dir, "defaults {\n"+tc.defaults+"\n}\n")
+			path := filepath.Join(dir, "tfui.hcl")
+
+			_, err := LoadRoot(dir)
+
+			var removed *RemovedPlanTargetsError
+			if !errors.As(err, &removed) {
+				t.Fatalf("LoadRoot() error = %v, want a *RemovedPlanTargetsError", err)
+			}
+			if removed.Path != path || removed.Line != tc.line {
+				t.Errorf("error points at %s:%d, want %s:%d", removed.Path, removed.Line, path, tc.line)
+			}
+			want := fmt.Sprintf("%s:%d: plugin \"plan\" no longer has a \"targets\" option\n\n"+
+				"hint: remove it and use -target or pins; a run with neither covers every resource", path, tc.line)
+			if err.Error() != want {
+				t.Errorf("LoadRoot() error = %q, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestLoadRoot_GivenTargetsOnAnotherPlugin_ShouldLoad(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, `
 defaults {
-plugin "plan" {
-  targets = ["module.vpc"]
-}
+  plugin "risk" {
+    targets = ["a"]
+  }
 }
 `)
 
@@ -2065,7 +2125,7 @@ plugin "plan" {
 		t.Fatalf("LoadRoot() error: %v", err)
 	}
 
-	assertOptionStrings(t, cfg.Defaults.PluginConfig("plan").Options, "targets", []string{"module.vpc"})
+	assertOptionStrings(t, cfg.Defaults.PluginConfig("risk").Options, "targets", []string{"a"})
 }
 
 // TestResolvedConfig_PluginConfigs_ShouldExposeEveryPluginForTheRegistry covers
