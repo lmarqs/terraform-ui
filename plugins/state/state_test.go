@@ -2001,6 +2001,24 @@ func TestView_GivenAPinnedOnlyViewWithoutRows_WhenInspectFails_ShouldSayWhy(t *t
 	}
 }
 
+func TestOutput_GivenAnEmptyList_WhenARemovalFails_ShouldWriteAnEmptyArray(t *testing.T) {
+	svc := &sdktest.MockService{StateRmFn: func(context.Context, string) error { return errors.New("locked") }}
+	p := New(svc).(*Plugin)
+	h := sdktest.NewDeps(svc)
+	p.Init(h.Deps)
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web[0]"}
+	p.Activate(Input{JSON: true})
+	p.Update(StateListMsg{read: p.reads})
+	p.Update(firstResult(pressBatch(p, 'd').(sdk.RequestInputMsg).Request.Callback("y")))
+
+	if data, err := p.Stdout(); err != nil || strings.TrimSpace(string(data)) != "[]" {
+		t.Errorf("Stdout() = %q, %v, want []", data, err)
+	}
+	if p.ExitCode() != 1 {
+		t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
+	}
+}
+
 func TestOutput_WhenARemovalFailed_ShouldWriteTheLoadedList(t *testing.T) {
 	for name, tc := range map[string]struct {
 		input Input

@@ -57,6 +57,7 @@ type Plugin struct {
 	stack        *sdk.Stack
 	timer        ui.Timer
 	status       sdk.Status
+	listed       bool
 	resources    []sdk.Resource
 	list         *browser.Browser[sdk.Resource]
 	detail       *browser.Detail
@@ -182,6 +183,7 @@ func (e *Plugin) reset() {
 		e.timer.Stop()
 	}
 	e.status = sdk.StatusIdle
+	e.listed = false
 	e.resources = nil
 	e.errMsg = ""
 	e.partial = ""
@@ -387,6 +389,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 				// A failed mv quotes its destination; a failed rm logged its error itself.
 				e.Log.Debug("state.load.error")
 			} else {
+				e.listed = false
 				e.Log.Debug("state.load.error", "error", msg.Err.Error())
 			}
 			// A mutation can fail with a sub-frame open or a load pending; neither may
@@ -403,6 +406,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return e, tea.Batch(cmds...)
 		}
 		e.status = sdk.StatusDone
+		e.listed = true
 		e.resources = msg.Resources
 		e.list.SetItems(msg.Resources, 0)
 		e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
@@ -639,7 +643,7 @@ func (e *Plugin) isTaintedAddress(address string) bool {
 
 // Stdout produces stdout content for standalone/CI mode.
 func (e *Plugin) Stdout() ([]byte, error) {
-	if e.status == sdk.StatusError && len(e.resources) == 0 {
+	if e.status == sdk.StatusError && !e.listed {
 		return nil, nil
 	}
 	if e.input.JSON {
