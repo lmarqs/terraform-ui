@@ -223,14 +223,14 @@ tfui output -ci -json              # No TUI: JSON to stdout
 
 ### `tfui init`
 
-Run terraform init. Executes immediately by default (preserving terraform's native workflow).
+Run terraform init. Standalone, `tfui init` opens a form with the init options and waits for `Enter`. With any of the flags below, or in a [headless run](cli-io-contract.md#mode-resolution) without `-macro`, init starts at once.
 
 ```bash
-tfui init                           # Run immediately with defaults
-tfui init -upgrade                  # Run with -upgrade
-tfui init -upgrade -backend=false   # Run with -upgrade -backend=false
-tfui init -backend-config=path.hcl  # Run with -backend-config=path.hcl
-tfui init -ci                       # Headless execution (no TUI)
+tfui init                           # Open the form; Enter starts init
+tfui init -upgrade                  # Start at once with -upgrade
+tfui init -upgrade -backend=false   # Start at once with -upgrade -backend=false
+tfui init -backend-config=path.hcl  # Start at once with -backend-config=path.hcl
+tfui init -ci                       # Headless: start at once, no TUI
 ```
 
 **Flags:**
