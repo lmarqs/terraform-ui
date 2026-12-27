@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
@@ -61,8 +60,7 @@ func TestView_Given_ResourceList_ShouldRender_AllResources(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
-	p.filtered = testResources()
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -70,10 +68,9 @@ func TestView_Given_ResourceList_WithSelection_ShouldRender_HighlightedRow(t *te
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
-	p.filtered = testResources()
-	p.rebuildTree()
-	p.tree.MoveDown()
-	p.tree.MoveDown()
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("down"))
+	p.Update(keyMsg("down"))
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -81,12 +78,9 @@ func TestView_Given_FilterActive_ShouldRender_FilterInput(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
-	p.filtered = []sdk.Resource{
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket", Name: "data"},
-	}
-	p.rebuildTree()
-	p.filter = "s3"
-	p.stack.Push(&frames.FilterFrame{})
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("/"))
+	p.Update(keyMsg("s3"))
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -94,11 +88,8 @@ func TestView_Given_FilterInactive_ShouldRender_FilterLabel(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
-	p.filtered = []sdk.Resource{
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket", Name: "data"},
-	}
-	p.rebuildTree()
-	p.filter = "s3"
+	p.list.SetItems(p.resources, 0)
+	p.list.SetFilter("s3")
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -106,8 +97,7 @@ func TestView_Given_EmptyResourceList_ShouldRender_NoResourcesMessage(t *testing
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{}
-	p.filtered = []sdk.Resource{}
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -115,17 +105,15 @@ func TestView_Given_PinnedResources_ShouldRender_PinMarkers(t *testing.T) {
 	p, h := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
-	p.filtered = testResources()
 	h.Ctx.Pins = []string{"aws_instance.web", "aws_s3_bucket.data"}
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
 func TestView_Given_DetailView_ShouldRender_ExpandedAttributes(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
-	p.detail = `{
+	p.detail.Open("aws_instance.web", `{
   "id": "i-0abc123def456",
   "instance_type": "t3.micro",
   "ami": "ami-12345678",
@@ -133,15 +121,14 @@ func TestView_Given_DetailView_ShouldRender_ExpandedAttributes(t *testing.T) {
     "Name": "web-server",
     "Environment": "production"
   }
-}`
+}`)
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
 func TestView_Given_DetailView_WithPinned_ShouldRender_PinnedIndicator(t *testing.T) {
 	p, h := newGoldenPlugin()
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
-	p.detail = `{"id": "i-0abc123def456"}`
+	p.detail.Open("aws_instance.web", `{"id": "i-0abc123def456"}`)
 	h.Ctx.Pins = []string{"aws_instance.web"}
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
@@ -166,9 +153,8 @@ func TestView_Given_Tree_AllCollapsed_ShouldRender_ModuleGroups(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -176,11 +162,10 @@ func TestView_Given_Tree_OneModuleExpanded_ShouldRender_Children(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	// Expand module.cloudwatch (first in alphabetical order)
-	p.tree.Toggle()
+	p.Update(keyMsg("enter"))
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -188,11 +173,10 @@ func TestView_Given_Tree_NestedExpanded_ShouldRender_FullHierarchy(t *testing.T)
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	// Expand all to show full tree
-	p.tree.ExpandAll()
+	p.Update(keyMsg("]"))
 	sdktest.AssertGolden(t, p.View(80, 24))
 }
 
@@ -200,15 +184,14 @@ func TestView_Given_Tree_PinnedModule_ShouldRender_PinOnGroup(t *testing.T) {
 	p, h := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
+	p.Update(keyMsg("ctrl+t"))
 	h.Ctx.Pins = []string{
 		"module.cloudwatch.aws_cloudwatch_metric_alarm.cpu_high",
 		"module.cloudwatch.aws_cloudwatch_metric_alarm.memory_high",
 		"module.cloudwatch.aws_cloudwatch_dashboard.main",
 	}
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("]"))
 	sdktest.AssertGolden(t, p.View(80, 24))
 }
 
@@ -216,11 +199,10 @@ func TestView_Given_Tree_PartiallyPinnedModule_ShouldRender_PartialIndicator(t *
 	p, h := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
+	p.Update(keyMsg("ctrl+t"))
 	h.Ctx.Pins = []string{"module.cloudwatch.aws_cloudwatch_metric_alarm.cpu_high"}
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("]"))
 	sdktest.AssertGolden(t, p.View(80, 24))
 }
 
@@ -228,12 +210,11 @@ func TestView_Given_Tree_PartialExpand_ShouldRender_MixedState(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	// Expand medprev_online but keep its children collapsed
-	p.tree.MoveDown() // move to module.medprev_online
-	p.tree.Toggle()   // expand it — shows sub-modules collapsed
+	p.Update(keyMsg("down"))  // move to module.medprev_online
+	p.Update(keyMsg("enter")) // expand it — shows sub-modules collapsed
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -241,14 +222,13 @@ func TestView_Given_Tree_DeepExpand_ShouldRender_TreeConnectors(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
-	p.filtered = realisticResources()
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	// Expand medprev_online and then postgresql_proxy
-	p.tree.MoveDown() // module.medprev_online
-	p.tree.Toggle()   // expand
-	p.tree.MoveDown() // module.medprev_api (first child)
-	p.tree.Toggle()   // expand medprev_api
+	p.Update(keyMsg("down"))  // module.medprev_online
+	p.Update(keyMsg("enter")) // expand
+	p.Update(keyMsg("down"))  // module.medprev_api (first child)
+	p.Update(keyMsg("enter")) // expand medprev_api
 	sdktest.AssertGolden(t, p.View(80, 24))
 }
 
@@ -264,11 +244,10 @@ func TestView_Given_ManyResources_ShouldRender_ScrolledWindow(t *testing.T) {
 	p, _ := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	// Move cursor past viewport edge (height 18 - 2 footer = 16 visible rows)
 	for i := 0; i < 20; i++ {
-		p.tree.MoveDown()
+		p.Update(keyMsg("down"))
 	}
 	sdktest.AssertGolden(t, p.View(80, 18))
 }

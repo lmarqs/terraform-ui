@@ -8,9 +8,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/browser"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
 // StateListMsg is sent when state list completes.
@@ -48,13 +48,6 @@ type cliRmDoneMsg struct {
 	partial string
 }
 
-// resourceItem wraps sdk.Resource to implement tree.Item.
-type resourceItem struct {
-	resource sdk.Resource
-}
-
-func (r resourceItem) Address() string { return r.resource.Address }
-
 // Plugin implements the state browser feature.
 type Plugin struct {
 	sdk.PluginBase
@@ -62,15 +55,11 @@ type Plugin struct {
 	// load. A result numbered before the last one changes nothing on screen.
 	reads        uint64
 	stack        *sdk.Stack
-	fuzzy        *ui.FuzzyFilter[sdk.Resource]
 	timer        ui.Timer
 	status       sdk.Status
 	resources    []sdk.Resource
-	filtered     []sdk.Resource
-	tree         *tree.Tree
-	treeMode     bool
-	filterScores map[string]int
-	filter       string
+	list         *browser.Browser[sdk.Resource]
+	detail       *browser.Detail
 	mutating     bool
 	mutation     uint64 // the latest mutation's number in reads
 	running      string // says what the running mutation does
@@ -79,35 +68,26 @@ type Plugin struct {
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	lockInfo     *sdk.StateLock
-	viewWidth    int
-	listPanel    *ui.ContentPanel
-	listOffset   int // the list's top row, as RenderWindow returned it
-	pinnedOnly   bool
-	detail       string
-	detailAddr   string
-	detailScroll int
-	detailPanel  *ui.ContentPanel
 	cancelFn     context.CancelFunc
 	input        Input
 }
 
 // New creates a new state browser plugin.
 func New(svc sdk.Service) sdk.Plugin {
-	listPanel := ui.NewContentPanel()
-	listPanel.SelectedStyle = func(s string, w int) string {
-		return sdk.StyleSelected.Width(w).Render(s)
-	}
-	detailPanel := ui.NewContentPanel()
-
 	p := &Plugin{
-		PluginBase:  sdk.NewPluginBase("state", "State Browser", "Browse and inspect terraform state resources"),
-		tree:        tree.New(nil),
-		listPanel:   listPanel,
-		detailPanel: detailPanel,
-		fuzzy:       ui.NewFuzzyFilter(func(r sdk.Resource) string { return r.Address }),
+		PluginBase: sdk.NewPluginBase("state", "State Browser", "Browse and inspect terraform state resources"),
+		stack:      sdk.NewStack(),
 	}
 	p.Svc = svc
-	p.stack = sdk.NewStack()
+	p.list = browser.New(browser.Options[sdk.Resource]{
+		Plugin:   &p.PluginBase,
+		Stack:    p.stack,
+		Address:  func(r sdk.Resource) string { return r.Address },
+		Row:      p.renderRow,
+		Inspect:  p.InspectSelected,
+		Withheld: p.withheldHints,
+	})
+	p.detail = browser.NewDetail(&p.PluginBase)
 	p.stack.Push(&listFrame{plugin: p})
 	return p
 }
@@ -115,19 +95,12 @@ func New(svc sdk.Service) sdk.Plugin {
 func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.mutating }
-func (e *Plugin) Selected() int      { return e.tree.Cursor() }
-func (e *Plugin) Filter() string     { return e.filter }
-func (e *Plugin) ResourceCount() int { return len(e.filtered) }
-func (e *Plugin) TotalCount() int    { return len(e.resources) }
-func (e *Plugin) Count() (int, int)  { return len(e.filtered), len(e.resources) }
+func (e *Plugin) Filter() string     { return e.list.Filter() }
+func (e *Plugin) Count() (int, int)  { return len(e.list.Shown()), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
 
-// Filtering reports whether the filter takes the keys. The view draws the filter's
-// input line from it too, so an input on screen always has the keys.
-func (e *Plugin) Filtering() bool {
-	_, ok := e.stack.Peek().(*frames.FilterFrame)
-	return ok
-}
+// Filtering reports whether the filter takes the keys.
+func (e *Plugin) Filtering() bool { return e.list.Filtering() }
 
 // CapturesKeys implements sdk.KeyCapturer.
 func (e *Plugin) CapturesKeys() bool { return e.Filtering() }
@@ -181,25 +154,12 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
 	e.ReactToContext(ev, func() {
 		frames.CloseActions(e.stack)
-		if e.pinnedOnly {
-			e.pinnedOnly = e.HasPins()
-			e.SetFilter(e.filter)
-		}
+		e.list.PinsChanged()
 	}, func() {
-		e.pinnedOnly = false
+		e.list.LeavePinnedOnly()
 		load = e.invalidate()
 	})
 	return load
-}
-
-// togglePinnedOnly turns the pinned-only view on or off. Without a pin that view
-// would hide every row, so it stays off.
-func (e *Plugin) togglePinnedOnly() {
-	if !e.HasPins() {
-		return
-	}
-	e.pinnedOnly = !e.pinnedOnly
-	e.SetFilter(e.filter)
 }
 
 // invalidate drops the list, which the next entry loads again. With the filter
@@ -222,15 +182,11 @@ func (e *Plugin) reset() {
 	}
 	e.status = sdk.StatusIdle
 	e.resources = nil
-	e.filtered = nil
-	e.tree = tree.New(nil)
 	e.errMsg = ""
 	e.partial = ""
-	e.detail = ""
-	e.detailAddr = ""
-	e.fuzzy.SetItems(nil)
+	e.detail.Close()
+	e.list.Clear()
 	if !e.Filtering() {
-		e.filter = ""
 		e.stack.Clear()
 	}
 }
@@ -445,7 +401,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		e.status = sdk.StatusDone
 		e.resources = msg.Resources
-		e.SetFilter(e.filter)
+		e.list.SetItems(msg.Resources, 0)
 		e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
 		return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }
 
@@ -485,11 +441,8 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.status = sdk.StatusDone
 			e.Log.Debug("state.inspect.error", "address", msg.Address, "error", msg.Err.Error())
 		} else {
-			e.detail = msg.Detail
-			e.detailAddr = msg.Address
+			e.detail.Open(msg.Address, msg.Detail)
 			e.status = sdk.StatusDone
-			e.detailScroll = 0
-			e.detailPanel.ResetScroll()
 			e.Log.Debug("state.inspect", "address", msg.Address)
 			e.stack.Push(&detailFrame{plugin: e})
 		}
@@ -502,126 +455,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return e, nil
 }
 
-// Move moves the selection, or scrolls inside a selected row that wraps taller than the view.
-func (e *Plugin) Move(m ui.Move) {
-	e.tree.MoveTo(e.listPanel.Move(m, e.tree.Cursor(), e.tree.VisibleCount(), nil))
-}
-
-// scrollDetail moves the detail view; renderDetail stops it at the last full screen.
-func (e *Plugin) scrollDetail(m ui.Move) {
-	e.detailScroll = e.detailPanel.ScrollText(m, e.detailScroll, strings.Count(e.detail, "\n")+1)
-}
-
-func (e *Plugin) navigate(dir int) {
-	if dir > 0 {
-		e.tree.MoveDown()
-	} else {
-		e.tree.MoveUp()
-	}
-}
-
-func (e *Plugin) panListLeft() {
-	e.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-}
-
-func (e *Plugin) panDetailRight() {
-	e.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-}
-
-func (e *Plugin) panDetailLeft() {
-	e.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-}
-
-// sourceResources returns the base set of resources to filter from,
-// applying the pinnedOnly pre-filter if active.
-func (e *Plugin) sourceResources() []sdk.Resource {
-	if !e.pinnedOnly {
-		return e.resources
-	}
-	var result []sdk.Resource
-	for _, r := range e.resources {
-		if e.IsPinned(r.Address) {
-			result = append(result, r)
-		}
-	}
-	return result
-}
-
-// SetFilter filters resources. In tree mode, uses fzf matching preserving original order.
-// In flat mode, uses fzf fuzzy matching sorted by score.
-func (e *Plugin) SetFilter(filter string) {
-	e.filter = filter
-	source := e.sourceResources()
-	if filter == "" {
-		e.filtered = source
-		e.filterScores = nil
-		e.rebuildTree()
-		e.Log.Debug("state.filter", "results", len(source))
-		return
-	}
-
-	e.fuzzy.SetItems(source)
-	e.fuzzy.SetQuery(filter)
-	if e.treeMode {
-		e.filtered = e.fuzzy.OriginalOrder()
-	} else {
-		e.filtered = e.fuzzy.Results()
-	}
-
-	e.filterScores = make(map[string]int)
-	ordered := e.fuzzy.OriginalOrder()
-	for i, r := range ordered {
-		e.filterScores[r.Address] = e.fuzzy.ScoreAt(i)
-	}
-
-	e.rebuildTree()
-	e.Log.Debug("state.filter", "results", len(e.filtered))
-}
-
-// rebuildTree reconstructs the tree from filtered resources, syncing pinned state.
-func (e *Plugin) rebuildTree() {
-	items := make([]tree.Item, len(e.filtered))
-	for i, r := range e.filtered {
-		items[i] = resourceItem{resource: r}
-	}
-	e.listOffset = 0
-	e.listPanel.ResetItemScroll()
-	if e.treeMode {
-		e.tree = tree.New(items)
-	} else {
-		e.tree = tree.New(items, tree.WithSplitFunc(func(addr string) []string {
-			return []string{addr}
-		}), tree.WithPreserveOrder())
-	}
-	if e.treeMode && e.filter != "" {
-		e.tree.ExpandAll()
-	}
-}
-
-// AppendFilter adds a character to the filter.
-func (e *Plugin) AppendFilter(ch string) {
-	e.SetFilter(e.filter + ch)
-}
-
-// BackspaceFilter removes the last character from the filter.
-func (e *Plugin) BackspaceFilter() {
-	if len(e.filter) > 0 {
-		e.SetFilter(e.filter[:len(e.filter)-1])
-	}
-}
-
 // SelectedResource returns the currently selected resource (empty if on branch node).
 func (e *Plugin) SelectedResource() sdk.Resource {
-	item := e.tree.CursorItem()
-	if item != nil {
-		return item.(resourceItem).resource
-	}
-	return sdk.Resource{}
-}
-
-// CursorNode returns the tree node at the cursor position.
-func (e *Plugin) CursorNode() *tree.Node {
-	return e.tree.CursorNode()
+	r, _ := e.list.Selected()
+	return r
 }
 
 // InspectSelected loads detail for the selected resource.
@@ -631,7 +468,8 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 	}
 	r := e.SelectedResource()
 	if r.Address == "" {
-		e.Log.Debug("state.inspect.skip", "reason", "empty address", "cursor", e.tree.Cursor(), "filtered", len(e.filtered))
+		cursor, _ := e.list.Position()
+		e.Log.Debug("state.inspect.skip", "reason", "empty address", "cursor", cursor, "filtered", len(e.list.Shown()))
 		return nil
 	}
 	e.Log.Debug("state.inspect.start", "address", r.Address)
@@ -669,16 +507,16 @@ func (e *Plugin) renderBody(width, height int) string {
 	switch e.status {
 	case sdk.StatusIdle:
 		if e.running != "" {
-			return e.openFilterLine(width)
+			return e.list.OpenFilterLine(width)
 		}
-		return e.openFilterLine(width) + sdk.StyleFaintItalic.Render("Loading state...")
+		return e.list.OpenFilterLine(width) + sdk.StyleFaintItalic.Render("Loading state...")
 
 	case sdk.StatusLoading:
 		msg := "Loading terraform state..."
 		if e.errMsg != "" {
 			msg = e.errMsg
 		}
-		return e.openFilterLine(width) + sdk.StyleFaintItalic.Render(msg+" "+e.timer.FormatElapsed())
+		return e.list.OpenFilterLine(width) + sdk.StyleFaintItalic.Render(msg+" "+e.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		if e.lockInfo != nil {
@@ -696,10 +534,11 @@ func (e *Plugin) renderBody(width, height int) string {
 }
 
 func (e *Plugin) CursorPosition() (int, int) {
-	if e.status != sdk.StatusDone || !e.listOnTop() || len(e.filtered) == 0 {
+	if e.status != sdk.StatusDone || !e.listOnTop() || len(e.list.Shown()) == 0 {
 		return 0, 0
 	}
-	return e.tree.Cursor() + 1, e.tree.VisibleCount()
+	pos, count := e.list.Position()
+	return pos + 1, count
 }
 
 // listActions are the actions of the list. An open filter has none: it takes their
@@ -715,112 +554,31 @@ func (e *Plugin) listActions() []ui.ActionChip {
 	return chips
 }
 
-// openFilterLine renders the filter's input while it takes the keys, else "".
-func (e *Plugin) openFilterLine(width int) string {
-	if !e.Filtering() {
-		return ""
-	}
-	after := "█"
-	if e.pinnedOnly {
-		after += " " + sdk.StyleSuccess.Render("[pinned]")
-	}
-	return ui.FitLine(sdk.StyleKey.Render("/ "), e.filter, after, width) + "\n\n"
-}
-
 func (e *Plugin) renderResources(width, height int) string {
-	e.viewWidth = width
-
-	filterLine := e.openFilterLine(width)
-	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
-		var before, after string
-		if e.filter != "" {
-			before = sdk.StyleKey.Render("ᗊ: ")
-		}
-		if e.pinnedOnly {
-			after = " " + sdk.StyleSuccess.Render("[pinned]")
-		}
-		filterLine = strings.TrimPrefix(ui.FitLine(before, e.filter, after, width), " ") + "\n\n"
+	filterLine := e.list.FilterLine(width)
+	if len(e.list.Shown()) == 0 {
+		return filterLine + sdk.StyleFaintItalic.Render("No resources found.")
 	}
-
-	if len(e.filtered) == 0 {
-		noResources := sdk.StyleFaintItalic.Render("No resources found.")
-		return filterLine + noResources
+	if filterLine != "" {
+		height -= 2
 	}
-
-	actions := e.listActions()
-
-	filterHeight := 0
-	if e.Filtering() || e.filter != "" || e.pinnedOnly {
-		filterHeight = 2
-	}
-	maxVisible := ui.HeightBudget(height-filterHeight, ui.ActionsBarHeight)
-
-	var rows []string
-	if e.treeMode {
-		rows = e.tree.RenderRows(tree.RenderOpts{
-			RenderLeaf: func(node *tree.Node, pinned bool) string {
-				r := node.Item.(resourceItem).resource
-				full := node.Label + "  " + r.Type
-				if r.Tainted {
-					full += " " + sdk.StyleUpdate.Render("[tainted]")
-				}
-				if e.filter != "" {
-					if score, ok := e.filterScores[r.Address]; ok {
-						full += fmt.Sprintf(" [%d]", score)
-					}
-				}
-				return full
-			},
-			RenderBranch: func(node *tree.Node, pinned bool) string {
-				indicator := "▶"
-				if node.Expanded {
-					indicator = "▼"
-				}
-				path := sdk.StyleKey.Render(node.Label)
-				count := sdk.StyleFaint.Render(fmt.Sprintf(" (%d)", node.Count))
-				return fmt.Sprintf("%s %s%s", indicator, path, count)
-			},
-			PinIndicators: &tree.PinIndicators{
-				None:    "[ ] ",
-				Full:    sdk.StyleSuccess.Render("[*] "),
-				Partial: sdk.StyleUpdate.Render("[-] "),
-			},
-			Pinned: e.PinnedLookup(),
-		})
-	} else {
-		rows = e.buildFlatRows()
-	}
-
-	treeContent, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
-		Rows:         rows,
-		Width:        width,
-		Height:       maxVisible,
-		Cursor:       e.tree.Cursor(),
-		ScrollOffset: e.listOffset,
-	})
-	e.listOffset = offset
-
-	return filterLine + treeContent + ui.RenderActionsBar(actions, width)
+	rows := e.list.Window(e.list.Rows(), nil, width, ui.HeightBudget(height, ui.ActionsBarHeight))
+	return filterLine + rows + ui.RenderActionsBar(e.listActions(), width)
 }
 
-func (e *Plugin) buildFlatRows() []string {
-	rows := make([]string, 0, len(e.filtered))
-	for _, r := range e.filtered {
-		pinMark := "[ ] "
-		if e.IsPinned(r.Address) {
-			pinMark = sdk.StyleSuccess.Render("[*] ")
-		}
-		rows = append(rows, e.formatResourceRow(pinMark, r))
-	}
-	return rows
-}
-
-func (e *Plugin) formatResourceRow(pinMark string, r sdk.Resource) string {
-	full := r.Address + "  " + r.Type
+// renderRow draws a resource after its pin marker; label is its address, or the last part
+// of it in the tree.
+func (e *Plugin) renderRow(r sdk.Resource, label string) string {
+	row := label + "  " + r.Type
 	if r.Tainted {
-		full += " " + sdk.StyleUpdate.Render("[tainted]")
+		row += " " + sdk.StyleUpdate.Render("[tainted]")
 	}
-	return pinMark + full
+	if e.list.TreeMode() {
+		if score, ok := e.list.Score(r.Address); ok {
+			row += fmt.Sprintf(" [%d]", score)
+		}
+	}
+	return row
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
@@ -836,53 +594,12 @@ func (e *Plugin) detailActions() []ui.ActionChip {
 }
 
 func (e *Plugin) renderDetail(width, height int) string {
-	e.viewWidth = width
-
-	actions := e.detailActions()
-
-	headerLines := 2
-	maxLines := ui.HeightBudget(height-headerLines, ui.ActionsBarHeight)
-
-	detail, top, last := e.detailPanel.RenderText(strings.Split(e.detail, "\n"), width, maxLines, e.detailScroll)
-	e.detailScroll = top
-
-	scrollInfo := ""
-	if last > 0 {
-		scrollInfo = sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", top+1, last+1))
+	marks := ""
+	if e.isTaintedAddress(e.detail.Address()) {
+		marks = " " + sdk.StyleUpdate.Render("[tainted]")
 	}
-
-	pinIndicator := ""
-	if e.IsPinned(e.detailAddr) {
-		pinIndicator = " " + sdk.StyleSuccess.Render("[pinned]")
-	}
-
-	taintIndicator := ""
-	if e.isTaintedAddress(e.detailAddr) {
-		taintIndicator = " " + sdk.StyleUpdate.Render("[tainted]")
-	}
-
-	indicators := taintIndicator + pinIndicator + scrollInfo
-	return ui.ClipHeight(sdk.StyleKey.Render(ui.FitLine("", e.detailAddr, "", width-ansi.StringWidth(indicators)))+indicators+"\n\n"+detail+ui.RenderActionsBar(actions, width), height)
-}
-
-// --- Context actions ---
-//
-// Pins live on the immutable Context. Mutations route through deps.Pin /
-// deps.ClearPins; the next ContextChangedEvent (OnlyPinsChanged=true)
-// brings back the new set.
-
-func (e *Plugin) clearAllPins() tea.Cmd {
-	if e.pinnedOnly {
-		e.pinnedOnly = false
-		e.SetFilter(e.filter)
-	}
-	e.Log.Debug("state.pin.clear-all.request")
-	return e.ClearPinsFn()
-}
-
-func (e *Plugin) togglePin(addresses ...string) tea.Cmd {
-	e.Log.Debug("state.pin.toggle.request", "addresses", addresses)
-	return e.PinFn(addresses...)
+	title, body := e.detail.Render(marks, width, ui.HeightBudget(height-2, ui.ActionsBarHeight))
+	return ui.ClipHeight(title+"\n\n"+body+ui.RenderActionsBar(e.detailActions(), width), height)
 }
 
 func (e *Plugin) isTaintedAddress(address string) bool {

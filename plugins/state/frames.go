@@ -1,13 +1,8 @@
 package state
 
 import (
-	"slices"
-
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
 // listFrame is the root frame for the state plugin's resource list.
@@ -24,17 +19,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
-	if f.plugin.status != sdk.StatusDone && actsOnRow(keyMsg.String()) {
+	if f.plugin.status != sdk.StatusDone && needsRows(keyMsg.String()) {
 		return f, nil
 	}
 	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
-		return f, nil
-	}
-	if f.plugin.handleViewKey(keyMsg) {
-		return f, nil
-	}
-	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
-		f.plugin.Move(move)
 		return f, nil
 	}
 
@@ -45,48 +33,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
-	case "enter", "i":
-		if f.plugin.treeMode {
-			node := f.plugin.CursorNode()
-			if node != nil && node.Kind == tree.KindBranch {
-				f.plugin.tree.Toggle()
-				return f, nil
-			}
-		}
-		return f, f.plugin.InspectSelected()
-	case "/":
-		if f.plugin.status != sdk.StatusDone {
-			return f, nil
-		}
-		f.plugin.filter = ""
-		f.plugin.filtered = f.plugin.sourceResources()
-		f.plugin.rebuildTree()
-		f.plugin.stack.Push(frames.NewFilterFrame(frames.FilterOpts{
-			OnFilter: func(q string) { f.plugin.SetFilter(q) },
-			OnSelect: func() tea.Cmd {
-				node := f.plugin.CursorNode()
-				if node != nil && node.Kind == tree.KindBranch {
-					f.plugin.tree.Toggle()
-					return nil
-				}
-				return f.plugin.InspectSelected()
-			},
-			OnNavigate: func(dir int) { f.plugin.navigate(dir) },
-			OnPin: func() tea.Cmd {
-				node := f.plugin.CursorNode()
-				if node == nil {
-					return nil
-				}
-				return f.plugin.togglePin(f.plugin.tree.PinAddresses(node)...)
-			},
-			OnToggle: func() {
-				f.plugin.treeMode = !f.plugin.treeMode
-				f.plugin.SetFilter(f.plugin.filter)
-			},
-			OnKey: f.plugin.handleViewKey,
-			Hints: f.plugin.filterHints,
-		}))
-		return f, nil
 	case "ctrl+r":
 		if f.plugin.status != sdk.StatusLoading {
 			return f, f.plugin.Refresh()
@@ -94,16 +40,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "u":
 		if f.plugin.status == sdk.StatusError && f.plugin.lockInfo != nil {
 			return f, func() tea.Msg { return sdk.NavigateMsg{PluginID: "forceunlock"} }
-		}
-	case "ctrl+u":
-		return f, f.plugin.clearAllPins()
-	case "ctrl+t":
-		f.plugin.treeMode = !f.plugin.treeMode
-		f.plugin.SetFilter(f.plugin.filter)
-	case " ":
-		node := f.plugin.CursorNode()
-		if node != nil {
-			return f, f.plugin.togglePin(f.plugin.tree.PinAddresses(node)...)
 		}
 	case "d":
 		r := f.plugin.SelectedResource()
@@ -117,7 +53,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 		// No resource under the cursor means a module row: edit the module's
 		// own declaration, which SourceIndex resolves from the module path.
-		node := f.plugin.CursorNode()
+		node := f.plugin.list.CursorNode()
 		if node != nil {
 			return f, f.plugin.requestEdit(node.ModulePath)
 		}
@@ -146,15 +82,18 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			targets, _ := f.plugin.actionTargets()
 			f.plugin.stack.Push(f.plugin.buildActionFrame(targets[0], true))
 		}
+	default:
+		cmd, _ := f.plugin.list.HandleKey(keyMsg)
+		return f, cmd
 	}
 	return f, nil
 }
 
-// actsOnRow reports whether key targets the cursor row or the pinned rows. The
-// selection outlives a failed or running operation, whose view hides the rows.
-func actsOnRow(key string) bool {
+// needsRows reports whether key targets the cursor row or the pinned rows, or filters
+// them. The rows outlive a failed or running operation, whose view hides them.
+func needsRows(key string) bool {
 	switch key {
-	case "enter", "i", " ", "d", "e", "m", "t", "T", "n", "!":
+	case "enter", "i", " ", "d", "e", "m", "t", "T", "n", "!", "/":
 		return true
 	}
 	return false
@@ -176,35 +115,16 @@ func (f *listFrame) View(width, height int) string {
 }
 
 func (f *listFrame) Hints() []sdk.KeyHint {
-	withheld := f.plugin.withheldHints()
 	switch f.plugin.status {
 	case sdk.StatusIdle:
-		return ((sdk.HintSetRefresh | sdk.HintSetQuit) &^ withheld).Hints()
+		return ((sdk.HintSetRefresh | sdk.HintSetQuit) &^ f.plugin.withheldHints()).Hints()
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
 		return (sdk.HintSetRetry | sdk.HintSetQuit).Hints()
 	default:
-		set := f.plugin.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
-		if f.plugin.PinnedCount() > 0 {
-			set |= sdk.HintSetClearPins
-		}
-		return (set &^ withheld).Hints(sdk.HintSetOpts{TreeMode: f.plugin.treeMode, WrapMode: f.plugin.listPanel.WrapMode(), PinnedFilter: f.plugin.pinnedOnly})
+		return f.plugin.list.Hints()
 	}
-}
-
-// rowHints are the hints of the keys that act on the rows, or none without a row
-// on screen.
-func (e *Plugin) rowHints() sdk.HintSet {
-	if e.status != sdk.StatusDone || e.CursorNode() == nil {
-		return 0
-	}
-	set := sdk.HintSetInspect | sdk.HintSetPin
-	isModule := func(n *tree.Node) bool { return n.Kind == tree.KindBranch }
-	if e.treeMode && slices.ContainsFunc(e.tree.Nodes(), isModule) {
-		set |= sdk.HintSetCollapse | sdk.HintSetExpand
-	}
-	return set
 }
 
 // withheldHints are the hints of keys that State ignores or the App refuses while a mutation runs.
@@ -213,34 +133,6 @@ func (e *Plugin) withheldHints() sdk.HintSet {
 		return 0
 	}
 	return sdk.HintSetInspect | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
-}
-
-// handleViewKey handles the keys that act on the view, both in the list and
-// while filtering. It reports whether msg was one of them.
-func (e *Plugin) handleViewKey(msg tea.KeyMsg) bool {
-	switch msg.String() {
-	case "]":
-		if e.treeMode {
-			e.tree.ExpandAll()
-		}
-	case "[":
-		if e.treeMode {
-			e.tree.CollapseAll()
-		}
-	case "ctrl+w", "right", "left":
-		e.listPanel.HandleKey(msg)
-	case "ctrl+p":
-		e.togglePinnedOnly()
-	default:
-		return false
-	}
-	return true
-}
-
-// filterHints are the list's hints while the filter takes the keys.
-func (e *Plugin) filterHints() []sdk.KeyHint {
-	set := e.rowHints() | sdk.HintSetBack
-	return (set &^ e.withheldHints()).Hints(sdk.HintSetOpts{TreeMode: e.treeMode})
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
@@ -260,24 +152,11 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
-	if move := ui.MoveFor(keyMsg); move != ui.MoveNone {
-		f.plugin.scrollDetail(move)
-		return f, nil
-	}
-
-	address := f.plugin.detailAddr
+	address := f.plugin.detail.Address()
 	switch keyMsg.String() {
 	case "esc":
-		f.plugin.detail = ""
-		f.plugin.detailAddr = ""
+		f.plugin.detail.Close()
 		return nil, nil
-	case "right", "left", "ctrl+w":
-		f.plugin.detailPanel.HandleKey(keyMsg)
-		if keyMsg.String() == "ctrl+w" {
-			f.plugin.detailScroll = 0
-		}
-	case " ":
-		return f, f.plugin.togglePin(address)
 	case "d":
 		return f, f.plugin.requestDelete(address)
 	case "e":
@@ -290,8 +169,10 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{address}} }
 	case "n":
 		return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: address} }
+	default:
+		cmd, _ := f.plugin.detail.HandleKey(keyMsg)
+		return f, cmd
 	}
-	return f, nil
 }
 
 func (f *detailFrame) View(width, height int) string {
@@ -299,9 +180,5 @@ func (f *detailFrame) View(width, height int) string {
 }
 
 func (f *detailFrame) Hints() []sdk.KeyHint {
-	set := sdk.HintSetWrap | sdk.HintSetPin | sdk.HintSetBack
-	return (set &^ f.plugin.withheldHints()).Hints(sdk.HintSetOpts{
-		WrapMode: f.plugin.detailPanel.WrapMode(),
-		Pinned:   f.plugin.IsPinned(f.plugin.detailAddr),
-	})
+	return f.plugin.detail.Hints(f.plugin.withheldHints())
 }

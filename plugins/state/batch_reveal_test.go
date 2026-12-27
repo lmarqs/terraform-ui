@@ -33,13 +33,12 @@ func TestStatePalette_GivenTargetsInACollapsedModule_ShouldExpandItAndAskNothing
 	for _, key := range "dtT" {
 		p, h := newTrackingPlugin(&sdktest.MockService{}, resources)
 		h.Ctx.Pins = addresses
-		p.treeMode = true
-		p.rebuildTree()
+		p.Update(keyMsg("ctrl+t"))
 
 		if msg := pressBatch(p, key); msg != nil {
 			t.Errorf("%c answered %#v while the module hides the targets", key, msg)
 		}
-		if !p.tree.ShowsAll(addresses) {
+		if !p.list.ShowsAll(addresses) {
 			t.Errorf("%c left targets without a row", key)
 		}
 		if msg := pressBatch(p, key); msg == nil {
@@ -64,7 +63,7 @@ func TestStatePalette_GivenAFilterThatHidesATarget_ShouldNotPointToTheList(t *te
 	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_x.a"}, {Address: "aws_x.b"}})
 	h.Ctx.Pins = sdk.Pins{"aws_x.a", "aws_x.b"}
 	for filter, marked := range map[string][]string{"": {"aws_x.a", "aws_x.b"}, "aws_x.a": nil} {
-		p.SetFilter(filter)
+		p.list.SetFilter(filter)
 		if msg := pressBatch(p, 't').(sdk.TaintRequestMsg); !slices.Equal(msg.MarkedPinned, marked) || !msg.Batch || len(msg.Addresses) != 2 {
 			t.Errorf("filter %q: request = %+v, want MarkedPinned %q", filter, msg, marked)
 		}

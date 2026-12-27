@@ -132,7 +132,7 @@ func (e *Plugin) requestBatch(action sdk.BatchAction, targets, marked []string, 
 // shown returns the marked addresses when the list has a row for each and Inspect
 // does not cover it, so that a confirmation may point to it, and none otherwise.
 func (e *Plugin) shown(marked []string) []string {
-	if !e.inspecting() && e.tree.ShowsAll(marked) {
+	if !e.inspecting() && e.list.ShowsAll(marked) {
 		return marked
 	}
 	return nil
@@ -142,14 +142,11 @@ func (e *Plugin) shown(marked []string) []string {
 // the confirmation cannot name every target and the list hides one of them. The
 // request then ends there, so the user sees what the next one acts on.
 func (e *Plugin) showHiddenTargets(action sdk.BatchAction, targets, marked []string, skipped string) bool {
-	if e.Screen().ConfirmNamesAll(action, targets, skipped) || e.tree.ShowsAll(marked) {
+	if e.Screen().ConfirmNamesAll(action, targets, skipped) || e.list.ShowsAll(marked) {
 		return false
 	}
 	e.Log.Debug("state.batch.show_hidden")
-	e.SetFilter("")
-	if e.treeMode {
-		e.tree.ExpandAll()
-	}
+	e.list.Reveal()
 	return true
 }
 

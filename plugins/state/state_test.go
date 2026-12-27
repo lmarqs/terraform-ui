@@ -55,7 +55,8 @@ func TestCount_WhenResourcesFiltered_ShouldReturnFilteredAndTotal(t *testing.T) 
 	}
 
 	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
-	p.filtered = []sdk.Resource{{Address: "a"}}
+	p.list.SetItems(p.resources, 0)
+	p.list.SetFilter("a")
 	filtered, total = c.Count()
 	if filtered != 1 || total != 3 {
 		t.Errorf("Count() = (%d, %d), want (1, 3)", filtered, total)
@@ -162,8 +163,8 @@ func TestUpdate_WhenStateListSuccess_ShouldSetDoneWithResources(t *testing.T) {
 	if len(updated.resources) != 1 {
 		t.Errorf("len(resources) = %d, want 1", len(updated.resources))
 	}
-	if len(updated.filtered) != 1 {
-		t.Errorf("len(filtered) = %d, want 1", len(updated.filtered))
+	if len(updated.list.Shown()) != 1 {
+		t.Errorf("len(filtered) = %d, want 1", len(updated.list.Shown()))
 	}
 	if !updated.Ready() {
 		t.Error("Ready() = false after success, want true")
@@ -210,11 +211,11 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 	if top := updated.stack.Peek().ID(); top != "inspect" {
 		t.Errorf("top frame = %q, want inspect", top)
 	}
-	if updated.detail != `{"id": "i-123"}` {
-		t.Errorf("detail = %q, want %q", updated.detail, `{"id": "i-123"}`)
+	if view := updated.View(80, 20); !strings.Contains(view, `{"id": "i-123"}`) {
+		t.Errorf("view = %q, want it to show %q", view, `{"id": "i-123"}`)
 	}
-	if updated.detailAddr != "aws_instance.web" {
-		t.Errorf("detailAddr = %q, want %q", updated.detailAddr, "aws_instance.web")
+	if updated.detail.Address() != "aws_instance.web" {
+		t.Errorf("detailAddr = %q, want %q", updated.detail.Address(), "aws_instance.web")
 	}
 	if !updated.Ready() {
 		t.Error("Ready() = false with details open, want true")
@@ -252,31 +253,30 @@ func TestUpdate_WhenArrowKeys_ShouldMoveSelection(t *testing.T) {
 		{Address: "b", Type: "t2"},
 		{Address: "c", Type: "t3"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Move down with arrow
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.Selected() != 1 {
-		t.Errorf("after down: selected = %d, want 1", p.Selected())
+	if cursorOf(p) != 1 {
+		t.Errorf("after down: selected = %d, want 1", cursorOf(p))
 	}
 
 	// Move down
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.Selected() != 2 {
-		t.Errorf("after down,down: selected = %d, want 2", p.Selected())
+	if cursorOf(p) != 2 {
+		t.Errorf("after down,down: selected = %d, want 2", cursorOf(p))
 	}
 
 	// Boundary
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.Selected() != 2 {
-		t.Errorf("after down,down,down: selected = %d, want 2 (boundary)", p.Selected())
+	if cursorOf(p) != 2 {
+		t.Errorf("after down,down,down: selected = %d, want 2 (boundary)", cursorOf(p))
 	}
 
 	// Move up with arrow
 	p.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.Selected() != 1 {
-		t.Errorf("after up: selected = %d, want 1", p.Selected())
+	if cursorOf(p) != 1 {
+		t.Errorf("after up: selected = %d, want 1", cursorOf(p))
 	}
 }
 
@@ -290,19 +290,18 @@ func TestUpdate_WhenGAndGKeys_ShouldMoveToEndAndStart(t *testing.T) {
 		{Address: "b"},
 		{Address: "c"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// G moves to end
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}})
-	if p.Selected() != 2 {
-		t.Errorf("after G: selected = %d, want 2", p.Selected())
+	if cursorOf(p) != 2 {
+		t.Errorf("after G: selected = %d, want 2", cursorOf(p))
 	}
 
 	// g moves to start
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
-	if p.Selected() != 0 {
-		t.Errorf("after g: selected = %d, want 0", p.Selected())
+	if cursorOf(p) != 0 {
+		t.Errorf("after g: selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -314,8 +313,7 @@ func TestUpdate_WhenEnterKey_ShouldInspectSelected(t *testing.T) {
 	p.resources = []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
@@ -329,8 +327,7 @@ func TestUpdate_WhenEnterKeyWithEmptyList_ShouldReturnNil(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{}
-	p.filtered = []sdk.Resource{}
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd != nil {
@@ -376,8 +373,7 @@ func TestUpdate_WhenBackspaceInFilter_ShouldRemoveLastChar(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode via / then type "web"
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -386,8 +382,8 @@ func TestUpdate_WhenBackspaceInFilter_ShouldRemoveLastChar(t *testing.T) {
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
 
 	p.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	if p.filter != "we" {
-		t.Errorf("after backspace: filter = %q, want %q", p.filter, "we")
+	if p.list.Filter() != "we" {
+		t.Errorf("after backspace: filter = %q, want %q", p.list.Filter(), "we")
 	}
 }
 
@@ -400,8 +396,7 @@ func TestUpdate_WhenTypingInFilter_ShouldAppendToFilter(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode with /, then type
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -409,8 +404,8 @@ func TestUpdate_WhenTypingInFilter_ShouldAppendToFilter(t *testing.T) {
 		t.Fatal("after '/': expected filtering mode")
 	}
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-	if p.filter != "w" {
-		t.Errorf("after 'w': filter = %q, want %q", p.filter, "w")
+	if p.list.Filter() != "w" {
+		t.Errorf("after 'w': filter = %q, want %q", p.list.Filter(), "w")
 	}
 }
 
@@ -423,16 +418,15 @@ func TestUpdate_WhenFilterMode_ShouldBlockHotkeys(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 		{Address: "aws_rds_instance.db", Type: "aws_rds_instance"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode and type 'r' — should filter, not refresh
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
-	if p.filter != "rds" {
-		t.Errorf("filter = %q, want %q", p.filter, "rds")
+	if p.list.Filter() != "rds" {
+		t.Errorf("filter = %q, want %q", p.list.Filter(), "rds")
 	}
 	if p.status != sdk.StatusDone {
 		t.Errorf("status should remain sdk.StatusDone, got %v", p.status)
@@ -444,15 +438,17 @@ func TestUpdate_WhenEscInDetailView_ShouldReturnToList(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	showDetail(p)
-	p.detail = "some detail"
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "some detail")
 
 	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if p.status != sdk.StatusDone {
 		t.Errorf("after esc in detail: status = %v, want sdk.StatusDone", p.status)
 	}
-	if p.detail != "" {
-		t.Errorf("after esc in detail: detail = %q, want empty", p.detail)
+	if p.detail.Address() != "" {
+		t.Errorf("after esc in detail: address = %q, want empty", p.detail.Address())
+	}
+	if view := p.View(80, 20); strings.Contains(view, "some detail") {
+		t.Errorf("after esc in detail: view = %q, want the list", view)
 	}
 }
 
@@ -461,8 +457,7 @@ func TestUpdate_WhenQInDetailView_ShouldNotExitDetail(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	showDetail(p)
-	p.detail = "some detail"
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "some detail")
 
 	// q is the app's key: the plugin leaves the details on top
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
@@ -490,24 +485,24 @@ func TestNavigation_WhenMoving_ShouldRespectBounds(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{{Address: "a"}, {Address: "b"}}
-	p.rebuildTree()
+	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}}
+	p.list.SetItems(p.resources, 0)
 
-	p.Move(ui.MoveDown)
-	if p.Selected() != 1 {
-		t.Errorf("MoveDown: selected = %d, want 1", p.Selected())
+	p.Update(keyMsg("down"))
+	if cursorOf(p) != 1 {
+		t.Errorf("MoveDown: selected = %d, want 1", cursorOf(p))
 	}
-	p.Move(ui.MoveDown)
-	if p.Selected() != 1 {
-		t.Errorf("MoveDown boundary: selected = %d, want 1", p.Selected())
+	p.Update(keyMsg("down"))
+	if cursorOf(p) != 1 {
+		t.Errorf("MoveDown boundary: selected = %d, want 1", cursorOf(p))
 	}
-	p.Move(ui.MoveUp)
-	if p.Selected() != 0 {
-		t.Errorf("MoveUp: selected = %d, want 0", p.Selected())
+	p.Update(keyMsg("up"))
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveUp: selected = %d, want 0", cursorOf(p))
 	}
-	p.Move(ui.MoveUp)
-	if p.Selected() != 0 {
-		t.Errorf("MoveUp boundary: selected = %d, want 0", p.Selected())
+	p.Update(keyMsg("up"))
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveUp boundary: selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -515,16 +510,16 @@ func TestMoveToStartEnd_WhenCalled_ShouldMoveToExtremes(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
-	p.rebuildTree()
+	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
+	p.list.SetItems(p.resources, 0)
 
-	p.Move(ui.MoveEnd)
-	if p.Selected() != 2 {
-		t.Errorf("MoveToEnd: selected = %d, want 2", p.Selected())
+	p.Update(keyMsg("G"))
+	if cursorOf(p) != 2 {
+		t.Errorf("MoveToEnd: selected = %d, want 2", cursorOf(p))
 	}
-	p.Move(ui.MoveStart)
-	if p.Selected() != 0 {
-		t.Errorf("MoveToStart: selected = %d, want 0", p.Selected())
+	p.Update(keyMsg("g"))
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveToStart: selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -532,11 +527,11 @@ func TestMoveToEnd_WhenEmptyList_ShouldStayAtZero(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{}
-	p.rebuildTree()
-	p.Move(ui.MoveEnd)
-	if p.Selected() != 0 {
-		t.Errorf("MoveToEnd empty: selected = %d, want 0", p.Selected())
+	p.resources = []sdk.Resource{}
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("G"))
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveToEnd empty: selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -549,43 +544,42 @@ func TestSetFilter_WhenCalled_ShouldFilterResources(t *testing.T) {
 		{Address: "module.storage.aws_s3_bucket.data", Type: "aws_s3_bucket", Name: "data", Module: "module.storage"},
 		{Address: "aws_vpc.main", Type: "aws_vpc", Name: "main", Module: ""},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Filter by "s3"
-	p.SetFilter("s3")
-	if len(p.filtered) != 1 {
-		t.Errorf("SetFilter('s3'): len(filtered) = %d, want 1", len(p.filtered))
+	p.list.SetFilter("s3")
+	if len(p.list.Shown()) != 1 {
+		t.Errorf("SetFilter('s3'): len(filtered) = %d, want 1", len(p.list.Shown()))
 	}
-	if p.Selected() != 0 {
-		t.Errorf("SetFilter resets selected: got %d, want 0", p.Selected())
+	if cursorOf(p) != 0 {
+		t.Errorf("SetFilter resets selected: got %d, want 0", cursorOf(p))
 	}
-	if p.filter != "s3" {
-		t.Errorf("filter = %q, want %q", p.filter, "s3")
+	if p.list.Filter() != "s3" {
+		t.Errorf("filter = %q, want %q", p.list.Filter(), "s3")
 	}
 
 	// Filter by module
-	p.SetFilter("storage")
-	if len(p.filtered) != 1 {
-		t.Errorf("SetFilter('storage'): len(filtered) = %d, want 1", len(p.filtered))
+	p.list.SetFilter("storage")
+	if len(p.list.Shown()) != 1 {
+		t.Errorf("SetFilter('storage'): len(filtered) = %d, want 1", len(p.list.Shown()))
 	}
 
 	// Filter by type
-	p.SetFilter("aws_vpc")
-	if len(p.filtered) != 1 {
-		t.Errorf("SetFilter('aws_vpc'): len(filtered) = %d, want 1", len(p.filtered))
+	p.list.SetFilter("aws_vpc")
+	if len(p.list.Shown()) != 1 {
+		t.Errorf("SetFilter('aws_vpc'): len(filtered) = %d, want 1", len(p.list.Shown()))
 	}
 
 	// Clear filter
-	p.SetFilter("")
-	if len(p.filtered) != 3 {
-		t.Errorf("SetFilter(''): len(filtered) = %d, want 3", len(p.filtered))
+	p.list.SetFilter("")
+	if len(p.list.Shown()) != 3 {
+		t.Errorf("SetFilter(''): len(filtered) = %d, want 3", len(p.list.Shown()))
 	}
 
 	// No matches
-	p.SetFilter("zzz_nonexistent")
-	if len(p.filtered) != 0 {
-		t.Errorf("SetFilter('zzz'): len(filtered) = %d, want 0", len(p.filtered))
+	p.list.SetFilter("zzz_nonexistent")
+	if len(p.list.Shown()) != 0 {
+		t.Errorf("SetFilter('zzz'): len(filtered) = %d, want 0", len(p.list.Shown()))
 	}
 }
 
@@ -603,8 +597,7 @@ func TestSetFilter_WhenFuzzyMatching_ShouldRankBestMatchFirst(t *testing.T) {
 		{Address: "module.medprev_online_prd.module.memorydb.aws_memorydb_cluster.this", Type: "aws_memorydb_cluster", Name: "this", Module: "module.memorydb"},
 		{Address: "module.medprev_online_prd.aws_opensearch_domain.legacy", Type: "aws_opensearch_domain", Name: "legacy", Module: ""},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// fzf ranks best matches first; validate ranking not exact counts
 	t.Run("best match ranked first", func(t *testing.T) {
@@ -631,35 +624,35 @@ func TestSetFilter_WhenFuzzyMatching_ShouldRankBestMatchFirst(t *testing.T) {
 			{"elasticache", "elasticache"},
 		}
 		for _, c := range cases {
-			p.SetFilter(c.filter)
-			if len(p.filtered) == 0 {
+			p.list.SetFilter(c.filter)
+			if len(p.list.Shown()) == 0 {
 				t.Errorf("SetFilter(%q): no results, expected match containing %q", c.filter, c.topMatch)
 				continue
 			}
-			if !strings.Contains(p.filtered[0].Address, c.topMatch) {
-				t.Errorf("SetFilter(%q): top result %q doesn't contain %q", c.filter, p.filtered[0].Address, c.topMatch)
+			if !strings.Contains(p.list.Shown()[0].Address, c.topMatch) {
+				t.Errorf("SetFilter(%q): top result %q doesn't contain %q", c.filter, p.list.Shown()[0].Address, c.topMatch)
 			}
 		}
 	})
 
 	t.Run("space treated as part of single pattern", func(t *testing.T) {
-		p.SetFilter("aurora")
-		auroraCount := len(p.filtered)
-		p.SetFilter("aurora instance")
+		p.list.SetFilter("aurora")
+		auroraCount := len(p.list.Shown())
+		p.list.SetFilter("aurora instance")
 		// Single-pattern matching: "aurora instance" is one fuzzy pattern.
 		// It matches fewer items than "aurora" alone because the pattern is longer/stricter.
-		if len(p.filtered) >= auroraCount {
-			t.Errorf("'aurora instance' (%d) should be fewer than 'aurora' (%d)", len(p.filtered), auroraCount)
+		if len(p.list.Shown()) >= auroraCount {
+			t.Errorf("'aurora instance' (%d) should be fewer than 'aurora' (%d)", len(p.list.Shown()), auroraCount)
 		}
 	})
 
 	t.Run("case insensitive", func(t *testing.T) {
-		p.SetFilter("aurora")
-		lower := len(p.filtered)
-		p.SetFilter("Aurora")
-		upper := len(p.filtered)
-		p.SetFilter("AURORA")
-		allCaps := len(p.filtered)
+		p.list.SetFilter("aurora")
+		lower := len(p.list.Shown())
+		p.list.SetFilter("Aurora")
+		upper := len(p.list.Shown())
+		p.list.SetFilter("AURORA")
+		allCaps := len(p.list.Shown())
 		if lower != upper || lower != allCaps {
 			t.Errorf("case mismatch: aurora=%d, Aurora=%d, AURORA=%d", lower, upper, allCaps)
 		}
@@ -669,13 +662,13 @@ func TestSetFilter_WhenFuzzyMatching_ShouldRankBestMatchFirst(t *testing.T) {
 	})
 
 	t.Run("no match", func(t *testing.T) {
-		p.SetFilter("zzz")
-		if len(p.filtered) != 0 {
-			t.Errorf("'zzz': got %d results, want 0", len(p.filtered))
+		p.list.SetFilter("zzz")
+		if len(p.list.Shown()) != 0 {
+			t.Errorf("'zzz': got %d results, want 0", len(p.list.Shown()))
 		}
-		p.SetFilter("aurora zzz")
-		if len(p.filtered) != 0 {
-			t.Errorf("'aurora zzz': got %d results, want 0", len(p.filtered))
+		p.list.SetFilter("aurora zzz")
+		if len(p.list.Shown()) != 0 {
+			t.Errorf("'aurora zzz': got %d results, want 0", len(p.list.Shown()))
 		}
 	})
 }
@@ -684,7 +677,7 @@ func TestSetFilter_WhenLengthening_ShouldDecreaseOrMaintainResults(t *testing.T)
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.treeMode = true
+	p.Update(keyMsg("ctrl+t"))
 	p.resources = []sdk.Resource{
 		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy.read_only", Type: "aws_db_proxy", Name: "read_only", Module: "module.postgresql_aurora"},
 		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_default_target_group.read_only", Type: "aws_db_proxy_default_target_group", Name: "read_only", Module: "module.postgresql_aurora"},
@@ -694,8 +687,7 @@ func TestSetFilter_WhenLengthening_ShouldDecreaseOrMaintainResults(t *testing.T)
 		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group", Name: "this", Module: "module.redis"},
 		{Address: "module.medprev_online_prd.aws_security_group.web", Type: "aws_security_group", Name: "web", Module: ""},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	cases := []struct {
 		name     string
@@ -723,8 +715,8 @@ func TestSetFilter_WhenLengthening_ShouldDecreaseOrMaintainResults(t *testing.T)
 		t.Run(c.name, func(t *testing.T) {
 			var prevCount int
 			for i, prefix := range c.prefixes {
-				p.SetFilter(prefix)
-				count := len(p.filtered)
+				p.list.SetFilter(prefix)
+				count := len(p.list.Shown())
 				if i > 0 && count > prevCount {
 					t.Errorf("monotonicity violation: %q → %d results, but %q → %d results (longer query must not increase results)",
 						c.prefixes[i-1], prevCount, prefix, count)
@@ -739,7 +731,7 @@ func TestSetFilter_WhenLargeSet_ShouldMaintainMonotonicity(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.treeMode = true
+	p.Update(keyMsg("ctrl+t"))
 	p.resources = []sdk.Resource{
 		{Address: "module.medprev_online_prd.module.external_dns.module.pod_identity.aws_iam_role_policy_attachment.this[\"external-dns\"]", Type: "aws_iam_role_policy_attachment", Name: "this", Module: "module.pod_identity"},
 		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy.read_only", Type: "aws_db_proxy", Name: "read_only", Module: "module.postgresql_aurora"},
@@ -757,8 +749,7 @@ func TestSetFilter_WhenLargeSet_ShouldMaintainMonotonicity(t *testing.T) {
 		{Address: "module.medprev_online_prd.module.alb.aws_lb_target_group.proxy", Type: "aws_lb_target_group", Name: "proxy", Module: "module.alb"},
 		{Address: "module.medprev_online_prd.module.eks.aws_eks_cluster.this", Type: "aws_eks_cluster", Name: "this", Module: "module.eks"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	cases := []struct {
 		name     string
@@ -782,8 +773,8 @@ func TestSetFilter_WhenLargeSet_ShouldMaintainMonotonicity(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var prevCount int
 			for i, prefix := range c.prefixes {
-				p.SetFilter(prefix)
-				count := len(p.filtered)
+				p.list.SetFilter(prefix)
+				count := len(p.list.Shown())
 				if i > 0 && count > prevCount {
 					t.Errorf("monotonicity violation: %q → %d results, but %q → %d results (longer query must not increase results)",
 						c.prefixes[i-1], prevCount, prefix, count)
@@ -797,47 +788,22 @@ func TestSetFilter_WhenLargeSet_ShouldMaintainMonotonicity(t *testing.T) {
 	}
 }
 
-func TestAppendFilter_WhenCalled_ShouldAppendToFilter(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	p.filtered = p.resources
-	p.rebuildTree()
+func TestBackspace_WhenPressedInFilter_ShouldRemoveLastChar(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}})
+	p.Update(keyMsg("/"))
+	p.Update(keyMsg("abc"))
 
-	p.AppendFilter("a")
-	if p.filter != "a" {
-		t.Errorf("AppendFilter('a'): filter = %q, want %q", p.filter, "a")
-	}
-	p.AppendFilter("w")
-	if p.filter != "aw" {
-		t.Errorf("AppendFilter('w'): filter = %q, want %q", p.filter, "aw")
-	}
-}
-
-func TestBackspaceFilter_WhenCalled_ShouldRemoveLastChar(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	p.filtered = p.resources
-	p.rebuildTree()
-	p.filter = "abc"
-
-	p.BackspaceFilter()
-	if p.filter != "ab" {
-		t.Errorf("BackspaceFilter: filter = %q, want %q", p.filter, "ab")
+	p.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	if p.Filter() != "ab" {
+		t.Errorf("filter after backspace = %q, want %q", p.Filter(), "ab")
 	}
 
 	// Backspace on empty does nothing
-	p.filter = ""
-	p.BackspaceFilter()
-	if p.filter != "" {
-		t.Errorf("BackspaceFilter empty: filter = %q, want empty", p.filter)
+	for range 3 {
+		p.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	}
+	if p.Filter() != "" || !p.Filtering() {
+		t.Errorf("filter after backspace on empty = %q, open = %t; want empty and open", p.Filter(), p.Filtering())
 	}
 }
 
@@ -847,20 +813,19 @@ func TestSelectedResource_WhenCalled_ShouldReturnCursorItem(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 
 	// Empty filtered
-	p.filtered = []sdk.Resource{}
-	p.rebuildTree()
+	p.resources = []sdk.Resource{}
+	p.list.SetItems(p.resources, 0)
 	r := p.SelectedResource()
 	if r.Address != "" {
 		t.Errorf("SelectedResource empty: Address = %q, want empty", r.Address)
 	}
 
 	// Valid selection
-	p.filtered = []sdk.Resource{
+	p.list.SetItems([]sdk.Resource{
 		{Address: "a"},
 		{Address: "b"},
-	}
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
+	}, 0)
+	p.Update(keyMsg("down"))
 	r = p.SelectedResource()
 	if r.Address != "b" {
 		t.Errorf("SelectedResource: Address = %q, want %q", r.Address, "b")
@@ -871,10 +836,10 @@ func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T)
 	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{
+	p.resources = []sdk.Resource{
 		{Address: "aws_instance.web"},
 	}
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	cmd := p.InspectSelected()
 	if cmd == nil {
@@ -909,7 +874,7 @@ func TestInspectSelected_WhenEmptyAddress_ShouldReturnNil(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{{Address: ""}}
+	p.list.SetItems([]sdk.Resource{{Address: ""}}, 0)
 
 	cmd := p.InspectSelected()
 	if cmd != nil {
@@ -925,13 +890,15 @@ func TestRefresh_WhenCalled_ShouldResetAndStartLoading(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	// Set up some items and move cursor to simulate non-zero selection
-	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}, {Address: "d"}, {Address: "e"}, {Address: "f"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.resources = []sdk.Resource{{Address: "x.a"}, {Address: "x.b"}, {Address: "x.c"}, {Address: "x.d"}, {Address: "x.e"}, {Address: "x.f"}}
+	p.list.SetItems(p.resources, 0)
+	p.list.SetFilter("x")
 	for i := 0; i < 5; i++ {
-		p.Move(ui.MoveDown)
+		p.Update(keyMsg("down"))
 	}
-	p.filter = "something"
+	if cursorOf(p) != 5 {
+		t.Fatalf("before Refresh: selected = %d, want 5", cursorOf(p))
+	}
 
 	cmd := p.Refresh()
 	if cmd == nil {
@@ -940,11 +907,11 @@ func TestRefresh_WhenCalled_ShouldResetAndStartLoading(t *testing.T) {
 	if p.status != sdk.StatusLoading {
 		t.Errorf("after Refresh: status = %v, want sdk.StatusLoading", p.status)
 	}
-	if p.Selected() != 0 {
-		t.Errorf("after Refresh: selected = %d, want 0", p.Selected())
+	if cursorOf(p) != 0 {
+		t.Errorf("after Refresh: selected = %d, want 0", cursorOf(p))
 	}
-	if p.filter != "" {
-		t.Errorf("after Refresh: filter = %q, want empty", p.filter)
+	if p.list.Filter() != "" {
+		t.Errorf("after Refresh: filter = %q, want empty", p.list.Filter())
 	}
 }
 
@@ -990,8 +957,7 @@ func TestView_WhenShowingDetail_ShouldReturnNonEmpty(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
-	p.detail = `{"id": "i-123", "name": "web-server"}`
+	p.detail.Open("aws_instance.web", `{"id": "i-123", "name": "web-server"}`)
 
 	view := p.View(80, 24)
 	if view == "" {
@@ -1004,14 +970,13 @@ func TestView_WhenShowingLongDetail_ShouldReturnNonEmpty(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
 
 	// Create a very long detail to test truncation
 	lines := ""
 	for i := 0; i < 100; i++ {
 		lines += `"line": "value"` + "\n"
 	}
-	p.detail = lines
+	p.detail.Open("aws_instance.web", lines)
 
 	view := p.View(80, 10)
 	if view == "" {
@@ -1025,8 +990,7 @@ func TestView_WhenDoneNoResources_ShouldReturnNonEmpty(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{}
-	p.filtered = []sdk.Resource{}
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	view := p.View(80, 24)
 	if view == "" {
@@ -1043,8 +1007,7 @@ func TestView_WhenDoneWithResources_ShouldReturnNonEmpty(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance", Module: ""},
 		{Address: "module.vpc.aws_subnet.a", Type: "aws_subnet", Module: "module.vpc"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	view := p.View(80, 24)
 	if view == "" {
@@ -1060,9 +1023,8 @@ func TestView_WhenDoneWithFilter_ShouldReturnNonEmpty(t *testing.T) {
 	p.resources = []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
-	p.filter = "web"
+	p.list.SetItems(p.resources, 0)
+	p.list.SetFilter("web")
 
 	view := p.View(80, 24)
 	if view == "" {
@@ -1080,8 +1042,8 @@ func TestView_WhenFilteredDiffersFromTotal_ShouldReturnNonEmpty(t *testing.T) {
 		{Address: "b"},
 		{Address: "c"},
 	}
-	p.filtered = p.resources[:1]
-	p.filter = "a"
+	p.list.SetItems(p.resources, 0)
+	p.list.SetFilter("a")
 
 	view := p.View(80, 24)
 	if view == "" {
@@ -1112,10 +1074,9 @@ func TestView_WhenScrolling_ShouldReturnNonEmpty(t *testing.T) {
 		resources[i] = sdk.Resource{Address: "res_" + string(rune('a'+i%26)), Type: "type"}
 	}
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	for i := 0; i < 40; i++ {
-		p.Move(ui.MoveDown)
+		p.Update(keyMsg("down"))
 	}
 
 	view := p.View(80, 10)
@@ -1124,23 +1085,23 @@ func TestView_WhenScrolling_ShouldReturnNonEmpty(t *testing.T) {
 	}
 }
 
-func TestResourceCount_WhenFiltered_ShouldReturnFilteredCount(t *testing.T) {
+func TestCount_WhenFiltered_ShouldReturnFilteredCount(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{{}, {}, {}}
-	if p.ResourceCount() != 3 {
-		t.Errorf("ResourceCount() = %d, want 3", p.ResourceCount())
+	p.list.SetItems([]sdk.Resource{{}, {}, {}}, 0)
+	if filtered, _ := p.Count(); filtered != 3 {
+		t.Errorf("Count() filtered = %d, want 3", filtered)
 	}
 }
 
-func TestTotalCount_WhenCalled_ShouldReturnAllResourcesCount(t *testing.T) {
+func TestCount_WhenCalled_ShouldReturnAllResourcesCount(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{{}, {}, {}, {}}
-	if p.TotalCount() != 4 {
-		t.Errorf("TotalCount() = %d, want 4", p.TotalCount())
+	if _, total := p.Count(); total != 4 {
+		t.Errorf("Count() total = %d, want 4", total)
 	}
 }
 
@@ -1148,7 +1109,7 @@ func TestFilter_WhenSet_ShouldReturnCurrentValue(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filter = "test"
+	p.list.SetFilter("test")
 	if p.Filter() != "test" {
 		t.Errorf("Filter() = %q, want %q", p.Filter(), "test")
 	}
@@ -1160,8 +1121,7 @@ func TestUpdate_WhenDeleteKeyInFilter_ShouldRemoveLastChar(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "a"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode, type "ab", then use delete key as backspace
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -1169,8 +1129,8 @@ func TestUpdate_WhenDeleteKeyInFilter_ShouldRemoveLastChar(t *testing.T) {
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
 
 	p.Update(tea.KeyMsg{Type: tea.KeyDelete})
-	if p.filter != "a" {
-		t.Errorf("after delete: filter = %q, want %q", p.filter, "a")
+	if p.list.Filter() != "a" {
+		t.Errorf("after delete: filter = %q, want %q", p.list.Filter(), "a")
 	}
 }
 
@@ -1180,8 +1140,7 @@ func TestUpdate_WhenSlashKey_ShouldEnterFilterMode(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "a"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// "/" key should not crash (handled but empty)
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -1196,17 +1155,16 @@ func TestUpdate_WhenDownAndUpKeys_ShouldMoveSelection(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.Selected() != 1 {
-		t.Errorf("after down: selected = %d, want 1", p.Selected())
+	if cursorOf(p) != 1 {
+		t.Errorf("after down: selected = %d, want 1", cursorOf(p))
 	}
 
 	p.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.Selected() != 0 {
-		t.Errorf("after up: selected = %d, want 0", p.Selected())
+	if cursorOf(p) != 0 {
+		t.Errorf("after up: selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -1214,10 +1172,10 @@ func TestInspectSelected_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
 	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return "", errors.New("show failed") }}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.filtered = []sdk.Resource{
+	p.resources = []sdk.Resource{
 		{Address: "aws_instance.web"},
 	}
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	cmd := p.InspectSelected()
 	if cmd == nil {
@@ -1253,9 +1211,8 @@ func TestUpdate_WhenCtrlHKey_ShouldActAsBackspace(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "a"}}
-	p.filtered = p.resources
-	p.rebuildTree()
-	p.filter = "abc"
+	p.list.SetItems(p.resources, 0)
+	p.list.SetFilter("abc")
 
 	// ctrl+h should work as backspace
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{0x08}})
@@ -1272,20 +1229,19 @@ func TestUpdate_WhenPrintableCharInFilter_ShouldAppendToFilter(t *testing.T) {
 		{Address: "aws_instance.web", Type: "aws_instance"},
 		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Must enter filter mode first with /
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	if p.filter != "a" {
-		t.Errorf("after 'a' via handleKey: filter = %q, want %q", p.filter, "a")
+	if p.list.Filter() != "a" {
+		t.Errorf("after 'a' via handleKey: filter = %q, want %q", p.list.Filter(), "a")
 	}
 
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-	if p.filter != "aw" {
-		t.Errorf("after 'w' via handleKey: filter = %q, want %q", p.filter, "aw")
+	if p.list.Filter() != "aw" {
+		t.Errorf("after 'w' via handleKey: filter = %q, want %q", p.list.Filter(), "aw")
 	}
 }
 
@@ -1294,8 +1250,7 @@ func TestUpdate_WhenNonEscKeyInDetail_ShouldNotChangeState(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	showDetail(p)
-	p.detail = "data"
-	p.detailAddr = "addr"
+	p.detail.Open("addr", "data")
 
 	// Non-esc/q keys should not change the state in detail mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
@@ -1363,19 +1318,26 @@ func TestHandleContextChanged_WhenPinsExist_ShouldResetState(t *testing.T) {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}}
-	p.filtered = p.resources
 	h.Ctx.Pins = []string{"a"}
-	p.rebuildTree()
-	p.pinnedOnly = true
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("ctrl+p"))
+	if !p.list.PinnedOnly() {
+		t.Fatal("precondition: ctrl+p should show pinned rows only")
+	}
 
 	if p.PinnedCount() != 1 {
 		t.Fatalf("precondition: PinnedCount() = %d, want 1", p.PinnedCount())
 	}
+	p.detail.Open("a", "id = 1")
 
 	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
 
+	if got := p.detail.Address(); got != "" {
+		t.Errorf("detail still holds %q after a context change", got)
+	}
+
 	// HandleContextChanged resets the plugin state; pinnedOnly should be cleared
-	if p.pinnedOnly {
+	if p.list.PinnedOnly() {
 		t.Error("expected pinnedOnly=false after context change")
 	}
 	if p.status != sdk.StatusIdle {
@@ -1444,8 +1406,7 @@ func TestUpdate_WhenSlashActivatesFilter_ShouldSetFilteringTrue(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "aws_instance.a"}, {Address: "aws_s3_bucket.b"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Activate filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -1467,8 +1428,7 @@ func TestRenderFlatList_ShouldFillViewport(t *testing.T) {
 	}
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	tests := []struct {
 		name          string
@@ -1505,11 +1465,10 @@ func TestRenderFlatList_HorizontalPan_ShouldShiftContent(t *testing.T) {
 	p.resources = []sdk.Resource{
 		{Address: "module.very_long_name.aws_instance.server", Type: "aws_instance"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	t.Run("ShouldShowFullAddressAtZeroScroll", func(t *testing.T) {
-		p.listPanel.ResetScroll()
+		p.list.ResetScroll()
 		output := p.View(80, 10)
 		if !strings.Contains(output, "module.very_long_name") {
 			t.Error("expected full address visible at zero scroll")
@@ -1517,8 +1476,8 @@ func TestRenderFlatList_HorizontalPan_ShouldShiftContent(t *testing.T) {
 	})
 
 	t.Run("ShouldShiftContentWhenPanned", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll += 10
+		p.list.ResetScroll()
+		p.Update(keyMsg("right")) // hscroll += 10
 		output := p.View(30, 10)
 		if strings.Contains(output, "module.ver") {
 			t.Error("expected beginning of address to be hidden after pan")
@@ -1529,11 +1488,12 @@ func TestRenderFlatList_HorizontalPan_ShouldShiftContent(t *testing.T) {
 	})
 
 	t.Run("ShouldNotPanBelowZero", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-		p.panListLeft()                                       // hscroll -= 10 = 0
-		if p.listPanel.HScroll() != 0 {
-			t.Errorf("expected scroll to be 0 after panLeft, got %d", p.listPanel.HScroll())
+		p.list.ResetScroll()
+		p.Update(keyMsg("right"))
+		p.Update(keyMsg("left"))
+		p.Update(keyMsg("left"))
+		if output := p.View(30, 10); !strings.Contains(output, "[ ] module.very") {
+			t.Errorf("expected the start of the row after left, got:\n%s", output)
 		}
 	})
 }
@@ -1551,9 +1511,8 @@ func TestRenderFlatList_WrapMode_ShouldNotOverflow(t *testing.T) {
 	}
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle wrap on
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+w")) // toggle wrap on
+	p.list.SetItems(p.resources, 0)
 
 	output := p.View(80, 20)
 	lines := strings.Split(output, "\n")
@@ -1576,8 +1535,7 @@ func TestRenderFlatList_LongAddresses_ShouldNotExceedLineCount(t *testing.T) {
 	}
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	output := p.View(80, 20)
 	lines := strings.Split(output, "\n")
@@ -1591,7 +1549,7 @@ func TestSetFilter_WhenTreeMode_ShouldApplyScoreThreshold(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.treeMode = true
+	p.Update(keyMsg("ctrl+t"))
 	p.resources = []sdk.Resource{
 		{Address: "module.medprev_online_prd.module.postgresql_proxy.aws_db_proxy.this[0]", Type: "aws_db_proxy"},
 		{Address: "module.medprev_online_prd.module.postgresql_proxy.aws_db_proxy_endpoint.read_only[0]", Type: "aws_db_proxy_endpoint"},
@@ -1602,8 +1560,7 @@ func TestSetFilter_WhenTreeMode_ShouldApplyScoreThreshold(t *testing.T) {
 		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group"},
 		{Address: "aws_s3_bucket.terraform_state", Type: "aws_s3_bucket"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	tests := []struct {
 		filter    string
@@ -1622,14 +1579,14 @@ func TestSetFilter_WhenTreeMode_ShouldApplyScoreThreshold(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		p.SetFilter(tt.filter)
-		count := len(p.filtered)
+		p.list.SetFilter(tt.filter)
+		count := len(p.list.Shown())
 		if count < tt.wantMin || count > tt.wantMax {
 			t.Errorf("tree filter %q: got %d results, want %d-%d", tt.filter, count, tt.wantMin, tt.wantMax)
 		}
 		if tt.mustMatch != "" && count > 0 {
 			found := false
-			for _, r := range p.filtered {
+			for _, r := range p.list.Shown() {
 				if strings.Contains(r.Address, tt.mustMatch) {
 					found = true
 					break
@@ -1652,8 +1609,7 @@ func TestView_WhenRenderingDetail_ShouldUseFullHeight(t *testing.T) {
 	for i := range 30 {
 		lines = append(lines, strings.Repeat("x", 10)+" line "+string(rune('A'+i%26)))
 	}
-	p.detail = strings.Join(lines, "\n")
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", strings.Join(lines, "\n"))
 	showDetail(p)
 
 	output := p.renderDetail(80, 20)
@@ -1695,90 +1651,12 @@ func TestStack_ShouldReturnStackReference(t *testing.T) {
 	}
 }
 
-func TestNavigate_WhenDirectionPositive_ShouldMoveDown(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
-	p.filtered = p.resources
-	p.rebuildTree()
-
-	p.navigate(1)
-	if p.Selected() != 1 {
-		t.Errorf("navigate(1): selected = %d, want 1", p.Selected())
-	}
-	p.navigate(-1)
-	if p.Selected() != 0 {
-		t.Errorf("navigate(-1): selected = %d, want 0", p.Selected())
-	}
-}
-
-func TestPanDetailRight_ShouldIncrementHScroll(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.viewWidth = 80
-	p.detail = strings.Repeat("x", 200)
-
-	p.panDetailRight()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailRight: detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestPanDetailRight_ShouldNotExceedMaxScroll(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.viewWidth = 80
-	p.detail = "short line"
-
-	p.panDetailRight()
-	// The panel increments by 10 regardless of content; clamping happens at render time
-	// So this just verifies panDetailRight doesn't panic with short content
-	if p.detailPanel.HScroll() < 0 {
-		t.Errorf("panDetailRight with short content: detailHScroll = %d, want >= 0", p.detailPanel.HScroll())
-	}
-}
-
-func TestPanDetailRight_ShouldClampToMaxScroll(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.viewWidth = 80
-	p.detail = strings.Repeat("x", 80-6+20)
-	// Scroll right once to get hscroll=10
-	p.panDetailRight()
-
-	p.panDetailRight()
-	// The panel increments freely; just verify it doesn't panic and value is reasonable
-	if p.detailPanel.HScroll() < 0 {
-		t.Errorf("panDetailRight: detailHScroll = %d, should be >= 0", p.detailPanel.HScroll())
-	}
-}
-
-func TestPanDetailLeft_ShouldDecrementHScroll(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	// Scroll right twice to get hscroll=20
-	p.panDetailRight()
-	p.panDetailRight()
-
-	p.panDetailLeft()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailLeft: detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
 func TestPanDetailLeft_ShouldNotGoBelowZero(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	// Start at hscroll=0, panLeft should keep it at 0
-	p.panDetailLeft()
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("panDetailLeft from 0: detailHScroll = %d, want 0", p.detailPanel.HScroll())
+	p := openDetails(t, wideText)
+	p.Update(keyMsg("left"))
+	p.Update(keyMsg("right"))
+	if got := hiddenColumns(t, p.View(40, 20), wideText); got != 10 {
+		t.Errorf("hidden columns after left at the edge and right = %d, want 10", got)
 	}
 }
 
@@ -1787,22 +1665,23 @@ func TestTogglePin_ShouldRequestPinToggle(t *testing.T) {
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
+	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
-	cmd := p.togglePin("aws_instance.web")
+	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd == nil {
-		t.Fatal("togglePin returned nil cmd, want non-nil")
+		t.Fatal("space returned nil cmd, want non-nil")
 	}
 	cmd()
 	if len(h.PinRequests) != 1 || h.PinRequests[0] != "aws_instance.web" {
 		t.Errorf("PinRequests = %v, want [aws_instance.web]", h.PinRequests)
 	}
 
-	cmd = p.togglePin("aws_s3_bucket.data")
+	p.Update(keyMsg("down"))
+	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd == nil {
-		t.Fatal("second togglePin returned nil cmd")
+		t.Fatal("second space returned nil cmd")
 	}
 	cmd()
 	if len(h.PinRequests) != 2 || h.PinRequests[1] != "aws_s3_bucket.data" {
@@ -1933,8 +1812,7 @@ func TestInspectSelected_WhenLoading_ShouldReturnNil(t *testing.T) {
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusLoading
 	p.resources = []sdk.Resource{{Address: "a"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	cmd := p.InspectSelected()
 	if cmd != nil {
@@ -1947,8 +1825,7 @@ func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{{Address: "aws_instance.web"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	p.status = sdk.StatusDone
 
 	// Push a filter frame onto the stack
@@ -1979,19 +1856,6 @@ func TestView_WhenLoadingWithErrMsg_ShouldShowCustomMessage(t *testing.T) {
 	view := p.View(80, 24)
 	if !strings.Contains(view, "Loading aws_instance.web") {
 		t.Errorf("expected custom loading message, got %q", view)
-	}
-}
-
-func TestPanDetailRight_WhenViewWidthSmall_ShouldUseMinContentWidth(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.viewWidth = 20
-	p.detail = strings.Repeat("x", 200)
-
-	p.panDetailRight()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailRight with small width: detailHScroll = %d, want 10", p.detailPanel.HScroll())
 	}
 }
 
@@ -2285,16 +2149,15 @@ func TestCursorPosition_WhenDoneWithResources_ShouldReturnOneBasedPositionAndTot
 		{Address: "b", Type: "t2"},
 		{Address: "c", Type: "t3"},
 	}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	pos, total := p.CursorPosition()
 	if pos != 1 || total != 3 {
 		t.Errorf("CursorPosition() = (%d, %d), want (1, 3)", pos, total)
 	}
 
-	p.tree.MoveDown()
-	p.tree.MoveDown()
+	p.Update(keyMsg("down"))
+	p.Update(keyMsg("down"))
 	pos, total = p.CursorPosition()
 	if pos != 3 || total != 3 {
 		t.Errorf("CursorPosition() after move = (%d, %d), want (3, 3)", pos, total)
@@ -2312,7 +2175,7 @@ func TestCursorPosition_WhenNotDoneOrEmpty_ShouldReturnZeros(t *testing.T) {
 	}
 
 	p.status = sdk.StatusDone
-	p.filtered = []sdk.Resource{}
+	p.resources = []sdk.Resource{}
 	pos, total = p.CursorPosition()
 	if pos != 0 || total != 0 {
 		t.Errorf("CursorPosition() done+empty = (%d, %d), want (0, 0)", pos, total)
@@ -2347,8 +2210,8 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_ShouldPreserveListAndSyncTree(
 
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "aws_instance.a"}, {Address: "aws_instance.b"}}
-	p.filtered = p.resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
+	p.Update(keyMsg("ctrl+t"))
 
 	// Same chdir + workspace as Prev; a pin was just toggled on, so the live
 	// snapshot (Next) now carries the new pin set.
@@ -2365,7 +2228,6 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_ShouldPreserveListAndSyncTree(
 	if len(p.resources) != 2 {
 		t.Errorf("resources = %d, want 2 preserved on pin-only change", len(p.resources))
 	}
-	p.treeMode = true
 	view := sdktest.StripANSI(p.View(120, 24))
 	if !strings.Contains(view, "[*] aws_instance.a") {
 		t.Errorf("pinned row not marked after a pin-only change; view:\n%s", view)
@@ -2382,9 +2244,9 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_WithPinnedOnly_ShouldRefilter(
 
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "aws_instance.a"}, {Address: "aws_instance.b"}}
-	p.filtered = p.resources
-	p.pinnedOnly = true
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
+	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
+	p.Update(keyMsg("ctrl+p"))
 
 	h.Ctx.WorkingDir = "/proj"
 	h.Ctx.Workspace = "default"
@@ -2396,8 +2258,8 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_WithPinnedOnly_ShouldRefilter(
 	if p.status != sdk.StatusDone {
 		t.Errorf("status = %v, want StatusDone", p.status)
 	}
-	if len(p.filtered) != 1 || p.filtered[0].Address != "aws_instance.a" {
-		t.Errorf("filtered = %v, want only [aws_instance.a] in pinned-only view", p.filtered)
+	if len(p.list.Shown()) != 1 || p.list.Shown()[0].Address != "aws_instance.a" {
+		t.Errorf("filtered = %v, want only [aws_instance.a] in pinned-only view", p.list.Shown())
 	}
 }
 
@@ -2695,8 +2557,8 @@ func TestUpdate_WhenVimOrArrowKeys_ShouldMoveSelectionAlike(t *testing.T) {
 			for _, key := range tt.keys {
 				p.Update(key)
 			}
-			if p.Selected() != tt.want {
-				t.Errorf("selected = %d, want %d", p.Selected(), tt.want)
+			if cursorOf(p) != tt.want {
+				t.Errorf("selected = %d, want %d", cursorOf(p), tt.want)
 			}
 		})
 	}
@@ -2712,11 +2574,11 @@ func TestUpdate_WhenJOrKInFilter_ShouldTypeIntoFilter(t *testing.T) {
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
 
-	if p.filter != "jk" {
-		t.Errorf("filter = %q, want %q", p.filter, "jk")
+	if p.list.Filter() != "jk" {
+		t.Errorf("filter = %q, want %q", p.list.Filter(), "jk")
 	}
-	if p.Selected() != 0 {
-		t.Errorf("selected = %d, want 0", p.Selected())
+	if cursorOf(p) != 0 {
+		t.Errorf("selected = %d, want 0", cursorOf(p))
 	}
 }
 

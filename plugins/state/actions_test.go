@@ -20,8 +20,7 @@ func newTestPluginWithHarness(resources []sdk.Resource) (*Plugin, *sdktest.Plugi
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	return p, h
 }
 
@@ -31,8 +30,7 @@ func newTrackingPlugin(svc *sdktest.MockService, resources []sdk.Resource) (*Plu
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	return p, h
 }
 
@@ -534,8 +532,7 @@ func TestListFrame_WhenActionKeyPressed_ShouldPushActionFrame(t *testing.T) {
 			{Address: "module.a.aws_instance.two", Type: "aws_instance"},
 		}
 		tp, th := newTestPluginWithHarness(treeResources)
-		tp.treeMode = true
-		tp.rebuildTree()
+		tp.Update(keyMsg("ctrl+t"))
 		// Pin a resource
 		th.Ctx.Pins = []string{"module.a.aws_instance.one"}
 		// Cursor is on branch node "module.a" — SelectedResource() returns empty
@@ -554,9 +551,7 @@ func TestDetailFrame_WhenActionKeyPressed_ShouldTriggerAction(t *testing.T) {
 	}
 	p, _ := newTestPluginWithHarness(resources)
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
-	p.detail = `{"id": "i-123"}`
-	p.rebuildTree()
+	p.detail.Open("aws_instance.web", `{"id": "i-123"}`)
 
 	t.Run("ShouldReturnMoveCmdOnM", func(t *testing.T) {
 		f := &detailFrame{plugin: p}
@@ -902,9 +897,8 @@ func TestDetailFrame_GivenMoreInstancesThanItsQuestionNames_ShouldSayToDeleteFro
 		resources = append(resources, sdk.Resource{Address: fmt.Sprintf("aws_x.web[%d]", i)})
 	}
 	p, _ := newTestPluginWithHarness(resources)
-	p.rebuildTree()
 	showDetail(p)
-	p.detailAddr = "aws_x.web"
+	p.detail.Open("aws_x.web", "")
 
 	refused, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.ActionRefusedMsg)
 

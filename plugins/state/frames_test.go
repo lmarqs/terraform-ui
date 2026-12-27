@@ -24,8 +24,7 @@ func newTestPlugin(resources []sdk.Resource) *Plugin {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	return p
 }
 
@@ -36,13 +35,12 @@ func TestListFrame_ExpandAll(t *testing.T) {
 		{Address: "module.b.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 	f := &listFrame{plugin: p}
 
-	collapsed := p.tree.VisibleCount()
+	collapsed := rowCount(p)
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	expanded := p.tree.VisibleCount()
+	expanded := rowCount(p)
 
 	if expanded <= collapsed {
 		t.Errorf("ExpandAll: visible count did not increase (before=%d, after=%d)", collapsed, expanded)
@@ -56,14 +54,13 @@ func TestListFrame_CollapseAll(t *testing.T) {
 		{Address: "module.b.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.Update(keyMsg("ctrl+t"))
+	p.Update(keyMsg("]"))
 	f := &listFrame{plugin: p}
 
-	expanded := p.tree.VisibleCount()
+	expanded := rowCount(p)
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	collapsed := p.tree.VisibleCount()
+	collapsed := rowCount(p)
 
 	if collapsed >= expanded {
 		t.Errorf("CollapseAll: visible count did not decrease (before=%d, after=%d)", expanded, collapsed)
@@ -76,19 +73,17 @@ func TestListFrame_ExpandCollapse_FlatMode_NoOp(t *testing.T) {
 		{Address: "module.b.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
-	before := p.tree.VisibleCount()
+	before := rowCount(p)
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	after := p.tree.VisibleCount()
+	after := rowCount(p)
 	if after != before {
 		t.Errorf("] in flat mode should be no-op (before=%d, after=%d)", before, after)
 	}
 
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	after = p.tree.VisibleCount()
+	after = rowCount(p)
 	if after != before {
 		t.Errorf("[ in flat mode should be no-op (before=%d, after=%d)", before, after)
 	}
@@ -101,8 +96,7 @@ func TestStateFilterFrame_ExpandAll(t *testing.T) {
 		{Address: "module.b.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -111,12 +105,12 @@ func TestStateFilterFrame_ExpandAll(t *testing.T) {
 	}
 
 	// Collapse first to verify expand works in filter mode
-	p.tree.CollapseAll()
-	collapsed := p.tree.VisibleCount()
+	p.Update(keyMsg("["))
+	collapsed := rowCount(p)
 
 	// Press ] while in filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	expanded := p.tree.VisibleCount()
+	expanded := rowCount(p)
 
 	if expanded <= collapsed {
 		t.Errorf("ExpandAll in filter mode: visible count did not increase (before=%d, after=%d)", collapsed, expanded)
@@ -131,9 +125,8 @@ func TestStateFilterFrame_CollapseAll(t *testing.T) {
 		{Address: "module.b.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.Update(keyMsg("ctrl+t"))
+	p.Update(keyMsg("]"))
 
 	// Enter filter mode — this rebuilds tree and auto-expands since filter=""
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -143,11 +136,11 @@ func TestStateFilterFrame_CollapseAll(t *testing.T) {
 
 	// Expand all to ensure fully expanded
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	expanded := p.tree.VisibleCount()
+	expanded := rowCount(p)
 
 	// Press [ while in filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	collapsed := p.tree.VisibleCount()
+	collapsed := rowCount(p)
 
 	if collapsed >= expanded {
 		t.Errorf("CollapseAll in filter mode: visible count did not decrease (before=%d, after=%d)", expanded, collapsed)
@@ -160,21 +153,19 @@ func TestStateFilterFrame_ExpandCollapse_FlatMode_NoOp(t *testing.T) {
 		{Address: "module.b.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
-	p.rebuildTree()
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 
-	before := p.tree.VisibleCount()
+	before := rowCount(p)
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	after := p.tree.VisibleCount()
+	after := rowCount(p)
 	if after != before {
 		t.Errorf("] in filter+flat mode should be no-op (before=%d, after=%d)", before, after)
 	}
 
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	after = p.tree.VisibleCount()
+	after = rowCount(p)
 	if after != before {
 		t.Errorf("[ in filter+flat mode should be no-op (before=%d, after=%d)", before, after)
 	}
@@ -185,8 +176,7 @@ func TestStateFilterFrame_BracketNotAddedToFilter(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 
 	// Enter filter mode and type some text
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -194,14 +184,14 @@ func TestStateFilterFrame_BracketNotAddedToFilter(t *testing.T) {
 
 	// Press ] — should not appear in filter text
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	if p.filter != "a" {
-		t.Errorf("filter = %q, want %q (] should not be appended)", p.filter, "a")
+	if p.list.Filter() != "a" {
+		t.Errorf("filter = %q, want %q (] should not be appended)", p.list.Filter(), "a")
 	}
 
 	// Press [ — should not appear in filter text
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	if p.filter != "a" {
-		t.Errorf("filter = %q, want %q ([ should not be appended)", p.filter, "a")
+	if p.list.Filter() != "a" {
+		t.Errorf("filter = %q, want %q ([ should not be appended)", p.list.Filter(), "a")
 	}
 }
 
@@ -213,8 +203,7 @@ func TestStateFilterFrame_ExpandAfterSearch(t *testing.T) {
 		{Address: "module.rds.aws_db_instance.main", Type: "aws_db_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 
 	// Enter filter mode, search, then collapse and expand
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -224,11 +213,11 @@ func TestStateFilterFrame_ExpandAfterSearch(t *testing.T) {
 
 	// Collapse
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
-	collapsed := p.tree.VisibleCount()
+	collapsed := rowCount(p)
 
 	// Expand
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
-	expanded := p.tree.VisibleCount()
+	expanded := rowCount(p)
 
 	if expanded <= collapsed {
 		t.Errorf("ExpandAll after search+collapse: visible count did not increase (collapsed=%d, expanded=%d)", collapsed, expanded)
@@ -240,8 +229,7 @@ func TestStateFilterFrame_Hints_TreeMode(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -268,8 +256,6 @@ func TestStateFilterFrame_Hints_FlatMode(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
-	p.rebuildTree()
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -288,8 +274,7 @@ func TestListFrame_Hints_TreeMode(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 
 	hints := p.stack.Hints()
 	foundCollapse := false
@@ -314,8 +299,6 @@ func TestFlatMode_SelectionMatchesCursorPosition(t *testing.T) {
 		{Address: "module.m.aws_lambda_function.api", Type: "aws_lambda_function"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
-	p.rebuildTree()
 
 	tests := []struct {
 		name     string
@@ -329,10 +312,9 @@ func TestFlatMode_SelectionMatchesCursorPosition(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p.treeMode = false
-			p.rebuildTree()
+			p.Update(keyMsg("g"))
 			for i := 0; i < tt.moves; i++ {
-				p.Move(ui.MoveDown)
+				p.Update(keyMsg("down"))
 			}
 			r := p.SelectedResource()
 			if r.Address != tt.expected {
@@ -350,26 +332,24 @@ func TestFlatMode_SelectionMatchesFuzzyFilterOrder(t *testing.T) {
 		{Address: "module.s3.aws_s3_bucket.data", Type: "aws_s3_bucket"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
-	p.rebuildTree()
 
-	p.SetFilter("lambda")
+	p.list.SetFilter("lambda")
 
-	if len(p.filtered) == 0 {
+	if len(p.list.Shown()) == 0 {
 		t.Fatal("expected filter to match at least one resource")
 	}
 
-	p.Move(ui.MoveStart)
+	p.Update(keyMsg("g"))
 	r := p.SelectedResource()
-	if r.Address != p.filtered[0].Address {
-		t.Errorf("cursor at 0 selected %q, want %q (first filtered result)", r.Address, p.filtered[0].Address)
+	if r.Address != p.list.Shown()[0].Address {
+		t.Errorf("cursor at 0 selected %q, want %q (first filtered result)", r.Address, p.list.Shown()[0].Address)
 	}
 
-	if len(p.filtered) > 1 {
-		p.Move(ui.MoveDown)
+	if len(p.list.Shown()) > 1 {
+		p.Update(keyMsg("down"))
 		r = p.SelectedResource()
-		if r.Address != p.filtered[1].Address {
-			t.Errorf("cursor at 1 selected %q, want %q (second filtered result)", r.Address, p.filtered[1].Address)
+		if r.Address != p.list.Shown()[1].Address {
+			t.Errorf("cursor at 1 selected %q, want %q (second filtered result)", r.Address, p.list.Shown()[1].Address)
 		}
 	}
 }
@@ -381,14 +361,11 @@ func TestFlatMode_PinTargetsSelectedResource(t *testing.T) {
 		{Address: "module.m.aws_lambda_function.api", Type: "aws_lambda_function"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
 
-	p.rebuildTree()
+	p.Update(keyMsg("down"))
+	p.Update(keyMsg("down"))
 
-	p.Move(ui.MoveDown)
-	p.Move(ui.MoveDown)
-
-	node := p.CursorNode()
+	node := p.list.CursorNode()
 	if node == nil {
 		t.Fatal("expected non-nil cursor node")
 	}
@@ -398,110 +375,82 @@ func TestFlatMode_PinTargetsSelectedResource(t *testing.T) {
 }
 
 func TestStateFilterFrame_PanRightLeft(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "module.very_long_name.aws_instance.server", Type: "aws_instance"},
-	}
-	p := newTestPlugin(resources)
-	p.rebuildTree()
+	p := newTestPlugin([]sdk.Resource{{Address: wideText}})
 
 	// Enter filter mode
 	f := &listFrame{plugin: p}
-	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	f.Update(keyMsg("/"))
 	if !p.Filtering() {
 		t.Fatal("expected filtering mode after /")
 	}
 
 	t.Run("ShouldPanRightInFilterMode", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		p.Update(tea.KeyMsg{Type: tea.KeyRight})
-		if p.listPanel.HScroll() != 10 {
-			t.Errorf("expected listHScroll=10 after right, got %d", p.listPanel.HScroll())
+		p.list.ResetScroll()
+		p.Update(keyMsg("right"))
+		if got := hiddenColumns(t, p.View(40, 10), "[ ] "+wideText); got != 10 {
+			t.Errorf("expected 10 hidden columns after right, got %d", got)
 		}
 	})
 
 	t.Run("ShouldPanLeftInFilterMode", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // set to 10
-		p.Update(tea.KeyMsg{Type: tea.KeyLeft})
-		if p.listPanel.HScroll() != 0 {
-			t.Errorf("expected listHScroll=0 after left, got %d", p.listPanel.HScroll())
+		p.list.ResetScroll()
+		p.Update(keyMsg("right"))
+		p.Update(keyMsg("left"))
+		if got := hiddenColumns(t, p.View(40, 10), "[ ] "+wideText); got != 0 {
+			t.Errorf("expected no hidden columns after left, got %d", got)
 		}
 	})
 
 	t.Run("ShouldNotAddArrowsToFilter", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		p.Update(tea.KeyMsg{Type: tea.KeyRight})
-		p.Update(tea.KeyMsg{Type: tea.KeyLeft})
-		if p.filter != "" {
-			t.Errorf("expected filter to remain empty, got %q", p.filter)
+		p.list.ResetScroll()
+		p.Update(keyMsg("right"))
+		p.Update(keyMsg("left"))
+		if p.Filter() != "" {
+			t.Errorf("expected filter to remain empty, got %q", p.Filter())
 		}
 	})
 }
 
 func TestListFrame_WrapToggle(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.short", Type: "aws_instance"},
-		{Address: "module.very_long_module_name.module.another_module.aws_instance.server_with_long_name", Type: "aws_instance"},
+	tests := []struct {
+		name        string
+		keys        []string
+		wantWrapped bool
+	}{
+		{"ShouldTruncateWhenNotWrapped", nil, false},
+		{"ShouldNotTruncateWhenWrapped", []string{"ctrl+w"}, true},
+		{"ShouldToggleWrapOnCtrlW", []string{"ctrl+w", "ctrl+w"}, false},
+		{"ShouldResetHScrollOnWrap", []string{"right", "right", "ctrl+w", "ctrl+w"}, false},
+		{"WKeyShouldNotToggleWrap", []string{"w"}, false},
 	}
-	p := newTestPlugin(resources)
-	p.rebuildTree()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.short"}, {Address: wideText}})
+			f := &listFrame{plugin: p}
+			for _, key := range tt.keys {
+				f.Update(keyMsg(key))
+			}
+			view := p.View(40, 20)
+			if got := showsEnd(view); got != tt.wantWrapped {
+				t.Errorf("whole address on view = %t, want %t", got, tt.wantWrapped)
+			}
+			if got := hiddenColumns(t, view, "[ ] "+wideText); got != 0 {
+				t.Errorf("hidden columns = %d, want 0", got)
+			}
+		})
+	}
+}
+
+func TestListFrame_CtrlR_GivenPannedList_ShouldKeepThePan(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: wideText}})
 	f := &listFrame{plugin: p}
+	f.Update(keyMsg("right"))
+	f.Update(keyMsg("ctrl+r"))
+	p.Update(StateListMsg{Resources: []sdk.Resource{{Address: wideText}}, read: p.reads})
 
-	t.Run("ShouldToggleWrapOnCtrlW", func(t *testing.T) {
-		// Ensure wrap is off (default for fresh panel)
-		if p.listPanel.WrapMode() {
-			p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle off
-		}
-		f.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-		if !p.listPanel.WrapMode() {
-			t.Error("expected listWrap=true after ctrl+w")
-		}
-	})
-
-	t.Run("ShouldResetHScrollOnWrap", func(t *testing.T) {
-		// Ensure wrap is off and hscroll is non-zero
-		if p.listPanel.WrapMode() {
-			p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle off
-		}
-		p.listPanel.ResetScroll()
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 20
-		f.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-		if p.listPanel.HScroll() != 0 {
-			t.Errorf("expected listHScroll=0 after wrap toggle, got %d", p.listPanel.HScroll())
-		}
-	})
-
-	t.Run("ShouldNotTruncateWhenWrapped", func(t *testing.T) {
-		if !p.listPanel.WrapMode() {
-			p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle on
-		}
-		output := p.View(40, 10)
-		joined := strings.ReplaceAll(output, "\n", "")
-		if !strings.Contains(joined, "server_with_long_name") {
-			t.Error("expected full address visible when wrap is on")
-		}
-	})
-
-	t.Run("ShouldTruncateWhenNotWrapped", func(t *testing.T) {
-		if p.listPanel.WrapMode() {
-			p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle off
-		}
-		output := p.View(40, 10)
-		if strings.Contains(output, "server_with_long_name") {
-			t.Error("expected address to be truncated when wrap is off")
-		}
-	})
-
-	t.Run("WKeyShouldNotToggleWrap", func(t *testing.T) {
-		if p.listPanel.WrapMode() {
-			p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // toggle off
-		}
-		f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-		if p.listPanel.WrapMode() {
-			t.Error("expected 'w' to not toggle wrap in list frame")
-		}
-	})
+	if got := hiddenColumns(t, p.View(40, 20), "[ ] "+wideText); got != 10 {
+		t.Errorf("hidden columns after ctrl+r = %d, want 10", got)
+	}
 }
 
 func TestListFrame_PinnedFilter(t *testing.T) {
@@ -512,7 +461,6 @@ func TestListFrame_PinnedFilter(t *testing.T) {
 	}
 	p := newTestPlugin(resources)
 
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	// Pin one resource
@@ -520,24 +468,24 @@ func TestListFrame_PinnedFilter(t *testing.T) {
 
 	t.Run("ShouldFilterToPinnedOnly", func(t *testing.T) {
 		f.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
-		if !p.pinnedOnly {
+		if !p.list.PinnedOnly() {
 			t.Fatal("expected pinnedOnly=true after ctrl+p")
 		}
-		if len(p.filtered) != 1 {
-			t.Errorf("expected 1 filtered resource, got %d", len(p.filtered))
+		if len(p.list.Shown()) != 1 {
+			t.Errorf("expected 1 filtered resource, got %d", len(p.list.Shown()))
 		}
-		if p.filtered[0].Address != "aws_instance.b" {
-			t.Errorf("expected pinned resource, got %q", p.filtered[0].Address)
+		if p.list.Shown()[0].Address != "aws_instance.b" {
+			t.Errorf("expected pinned resource, got %q", p.list.Shown()[0].Address)
 		}
 	})
 
 	t.Run("ShouldToggleBackToAll", func(t *testing.T) {
 		f.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
-		if p.pinnedOnly {
+		if p.list.PinnedOnly() {
 			t.Fatal("expected pinnedOnly=false after second ctrl+p")
 		}
-		if len(p.filtered) != 3 {
-			t.Errorf("expected 3 filtered resources, got %d", len(p.filtered))
+		if len(p.list.Shown()) != 3 {
+			t.Errorf("expected 3 filtered resources, got %d", len(p.list.Shown()))
 		}
 	})
 }
@@ -556,8 +504,7 @@ func TestListFrame_ClearAllPins(t *testing.T) {
 		t.Fatalf("expected 2 pinned, got %d", p.PinnedCount())
 	}
 
-	p.treeMode = true
-	p.SetFilter("")
+	p.Update(keyMsg("ctrl+t"))
 	if view := sdktest.StripANSI(p.View(120, 24)); !strings.Contains(view, "[*] ") {
 		t.Fatalf("pinned rows not marked before ctrl+u; view:\n%s", view)
 	}
@@ -597,105 +544,58 @@ func TestListFrame_ClearAllPins_ExitsPinnedFilter(t *testing.T) {
 	}
 	p := newTestPlugin(resources)
 
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	p.GetCtx().Pins = []string{"aws_instance.a"}
-	p.pinnedOnly = true
-	p.SetFilter("")
+	p.Update(keyMsg("ctrl+p"))
+	if !p.list.PinnedOnly() {
+		t.Fatal("expected pinnedOnly=true after ctrl+p")
+	}
 
 	f.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
 
-	if p.pinnedOnly {
+	if p.list.PinnedOnly() {
 		t.Error("expected pinnedOnly=false after clearing all pins")
 	}
 }
 
-func TestListFrame_PanDisabledWhenWrapOn(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "module.very_long_name.aws_instance.server", Type: "aws_instance"},
-	}
-	p := newTestPlugin(resources)
-	p.rebuildTree()
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
-	f := &listFrame{plugin: p}
-
-	f.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("expected pan disabled when wrap is on, got listHScroll=%d", p.listPanel.HScroll())
-	}
-}
-
 func TestStateFilterFrame_WrapToggle(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
-	}
-	p := newTestPlugin(resources)
-	p.rebuildTree()
-
+	p := newTestPlugin([]sdk.Resource{{Address: wideText}})
 	f := &listFrame{plugin: p}
-	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-
-	// Ensure wrap is off (default)
-	if p.listPanel.WrapMode() {
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	f.Update(keyMsg("/"))
+	if showsEnd(p.View(40, 20)) {
+		t.Fatal("expected a truncated address before ctrl+w")
 	}
-	p.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-	if !p.listPanel.WrapMode() {
+
+	p.Update(keyMsg("ctrl+w"))
+	if !showsEnd(p.View(40, 20)) {
 		t.Error("expected ctrl+w to toggle wrap in filter mode")
 	}
 }
 
-func TestStateFilterFrame_PanDisabledWhenWrapOn(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "module.very_long_name.aws_instance.server", Type: "aws_instance"},
-	}
-	p := newTestPlugin(resources)
-	p.rebuildTree()
-
-	f := &listFrame{plugin: p}
-	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
-	p.listPanel.ResetScroll()
-	p.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("expected pan disabled in filter mode when wrap is on, got listHScroll=%d", p.listPanel.HScroll())
-	}
-}
-
 func TestListFrame_PanRightLeft(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "module.very_long_name.aws_instance.server", Type: "aws_instance"},
+	tests := []struct {
+		name string
+		keys []string
+		want int
+	}{
+		{"ShouldPanRight", []string{"right"}, 10},
+		{"ShouldPanLeft", []string{"right", "left"}, 0},
+		{"ShouldNotPanBelowZero", []string{"left"}, 0},
+		{"ShouldPanRightAfterLeftAtTheEdge", []string{"left", "right"}, 10},
 	}
-	p := newTestPlugin(resources)
-	p.rebuildTree()
-	f := &listFrame{plugin: p}
-
-	t.Run("ShouldPanRight", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		f.Update(tea.KeyMsg{Type: tea.KeyRight})
-		if p.listPanel.HScroll() != 10 {
-			t.Errorf("expected listHScroll=10 after right, got %d", p.listPanel.HScroll())
-		}
-	})
-
-	t.Run("ShouldPanLeft", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // set to 10
-		f.Update(tea.KeyMsg{Type: tea.KeyLeft})
-		if p.listPanel.HScroll() != 0 {
-			t.Errorf("expected listHScroll=0 after left, got %d", p.listPanel.HScroll())
-		}
-	})
-
-	t.Run("ShouldNotPanBelowZero", func(t *testing.T) {
-		p.listPanel.ResetScroll()
-		f.Update(tea.KeyMsg{Type: tea.KeyLeft})
-		if p.listPanel.HScroll() != 0 {
-			t.Errorf("expected listHScroll=0, got %d", p.listPanel.HScroll())
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{{Address: wideText}})
+			f := &listFrame{plugin: p}
+			for _, key := range tt.keys {
+				f.Update(keyMsg(key))
+			}
+			if got := hiddenColumns(t, p.View(40, 10), "[ ] "+wideText); got != tt.want {
+				t.Errorf("hidden columns = %d, want %d", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestListFrame_Hints_FlatMode(t *testing.T) {
@@ -703,8 +603,6 @@ func TestListFrame_Hints_FlatMode(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
-	p.rebuildTree()
 
 	hints := p.stack.Hints()
 	for _, h := range hints {
@@ -744,121 +642,106 @@ func TestDetailFrame_ID_ShouldReturnInspect(t *testing.T) {
 func TestDetailFrame_Update_WhenDown_ShouldIncrementScroll(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detail = strings.Repeat("line\n", 50)
+	p.detail.Open("a", strings.Repeat("line\n", 50))
 	f := &detailFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.detailScroll != 1 {
-		t.Errorf("detailScroll after down = %d, want 1", p.detailScroll)
+	f.Update(keyMsg("down"))
+	if view := f.View(80, 20); !strings.Contains(view, "[2/36]") {
+		t.Errorf("view after down lacks [2/36]:\n%s", view)
 	}
 }
 
 func TestDetailFrame_Update_WhenUp_ShouldDecrementScroll(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detail = strings.Repeat("line\n", 50)
-	p.detailScroll = 5
+	p.detail.Open("a", strings.Repeat("line\n", 50))
 	f := &detailFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.detailScroll != 4 {
-		t.Errorf("detailScroll after up = %d, want 4", p.detailScroll)
+	for range 5 {
+		f.Update(keyMsg("down"))
+	}
+	f.Update(keyMsg("up"))
+	if view := f.View(80, 20); !strings.Contains(view, "[5/36]") {
+		t.Errorf("view after up lacks [5/36]:\n%s", view)
 	}
 }
 
 func TestDetailFrame_Update_WhenUpAtZero_ShouldStayAtZero(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailScroll = 0
+	p.detail.Open("a", strings.Repeat("line\n", 50))
 	f := &detailFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.detailScroll != 0 {
-		t.Errorf("detailScroll after up at 0 = %d, want 0", p.detailScroll)
+	f.Update(keyMsg("up"))
+	if view := f.View(80, 20); !strings.Contains(view, "[1/36]") {
+		t.Errorf("view after up at the top lacks [1/36]:\n%s", view)
 	}
 }
 
 func TestDetailFrame_Update_WhenRight_ShouldPanRight(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detail = strings.Repeat("x", 200)
-	p.viewWidth = 80
-	// default: wrap off
+	p.detail.Open("a", wideText)
 	f := &detailFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("detailHScroll after right = %d, want 10", p.detailPanel.HScroll())
+	f.Update(keyMsg("right"))
+	if got := hiddenColumns(t, f.View(40, 20), wideText); got != 10 {
+		t.Errorf("hidden columns after right = %d, want 10", got)
 	}
 }
 
 func TestDetailFrame_Update_WhenLeft_ShouldPanLeft(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	// Set hscroll to 20 via two right pans
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	// default: wrap off
+	p.detail.Open("a", wideText)
 	f := &detailFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("detailHScroll after left = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestDetailFrame_Update_WhenRightWithWrap_ShouldNotPan(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	showDetail(p)
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
-	f := &detailFrame{plugin: p}
-
-	f.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("detailHScroll after right with wrap = %d, want 0", p.detailPanel.HScroll())
-	}
-}
-
-func TestDetailFrame_Update_WhenLeftWithWrap_ShouldNotPan(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	showDetail(p)
-	// Set hscroll to 10 then toggle wrap on
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on, resets hscroll to 0
-	f := &detailFrame{plugin: p}
-
-	f.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("detailHScroll after left with wrap = %d, want 0", p.detailPanel.HScroll())
+	f.Update(keyMsg("right"))
+	f.Update(keyMsg("right"))
+	f.Update(keyMsg("left"))
+	if got := hiddenColumns(t, f.View(40, 20), wideText); got != 10 {
+		t.Errorf("hidden columns after left = %d, want 10", got)
 	}
 }
 
 func TestDetailFrame_Update_WhenCtrlW_ShouldToggleWrap(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	// default: wrap off
-	p.detailScroll = 5
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
+	p.detail.Open("a", strings.Repeat(wideText+"\n", 50))
 	f := &detailFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-	if !p.detailPanel.WrapMode() {
-		t.Error("expected detailWrap=true after ctrl+w")
+	for range 5 {
+		f.Update(keyMsg("down"))
 	}
-	if p.detailScroll != 0 {
-		t.Errorf("expected detailScroll=0 after wrap toggle, got %d", p.detailScroll)
+	f.Update(keyMsg("right"))
+	f.Update(keyMsg("ctrl+w"))
+	if !slices.ContainsFunc(f.Hints(), func(h sdk.KeyHint) bool { return h.Description == "wrap(on)" }) {
+		t.Errorf("hints after ctrl+w = %v, want wrap(on)", f.Hints())
 	}
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("expected detailHScroll=0 after wrap toggle, got %d", p.detailPanel.HScroll())
+	view := f.View(40, 20)
+	if !strings.Contains(view, "[1/") {
+		t.Errorf("expected the top of the text after wrap toggle, got:\n%s", view)
+	}
+	if !showsEnd(view) {
+		t.Error("expected the whole line after ctrl+w")
+	}
+
+	// Only the unwrapped view shows a pan.
+	f.Update(keyMsg("ctrl+w"))
+	view = f.View(40, 20)
+	if showsEnd(view) {
+		t.Error("expected a truncated line after the second ctrl+w")
+	}
+	if got := hiddenColumns(t, view, wideText); got != 0 {
+		t.Errorf("hidden columns after wrap on and off = %d, want 0", got)
 	}
 }
 
 func TestDetailFrame_Update_WhenSpace_ShouldTogglePin(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 
-	p.rebuildTree()
 	f := &detailFrame{plugin: p}
 
 	f.Update(tea.KeyMsg{Type: tea.KeySpace})
@@ -868,7 +751,7 @@ func TestDetailFrame_Update_WhenSpace_ShouldTogglePin(t *testing.T) {
 func TestDetailFrame_Update_WhenDelete_ShouldRequestDelete(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 
 	f := &detailFrame{plugin: p}
 
@@ -881,7 +764,7 @@ func TestDetailFrame_Update_WhenDelete_ShouldRequestDelete(t *testing.T) {
 func TestDetailFrame_Update_WhenEdit_ShouldRequestEdit(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
@@ -891,13 +774,13 @@ func TestDetailFrame_Update_WhenEdit_ShouldRequestEdit(t *testing.T) {
 }
 
 func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
+	text := strings.Repeat(wideText+"\n", 50)
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detail = "some detail"
-	p.detailAddr = "aws_instance.web"
-	p.detailScroll = 5
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
+	p.detail.Open("aws_instance.web", text)
 	f := &detailFrame{plugin: p}
+	f.Update(keyMsg("down"))
+	f.Update(keyMsg("right"))
 
 	result, _ := f.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if result != nil {
@@ -906,18 +789,19 @@ func TestDetailFrame_Update_WhenEsc_ShouldReturnNilAndResetState(t *testing.T) {
 	if p.status != sdk.StatusDone {
 		t.Errorf("expected status=Done after esc, got %v", p.status)
 	}
-	if p.detail != "" {
-		t.Error("expected detail cleared after esc")
+	if view := f.View(80, 20); strings.Contains(view, "<020>") {
+		t.Errorf("expected detail cleared after esc, got:\n%s", view)
 	}
-	if p.detailAddr != "" {
-		t.Error("expected detailAddr cleared after esc")
+	if p.detail.Address() != "" {
+		t.Error("expected detail address cleared after esc")
 	}
-	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: "reopened", read: p.reads})
-	if p.detailScroll != 0 {
-		t.Error("expected detailScroll=0 on reopen after esc")
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: text, read: p.reads})
+	view := p.View(80, 20)
+	if !strings.Contains(view, "[1/36]") {
+		t.Errorf("expected the top of the text on reopen after esc, got:\n%s", view)
 	}
-	if p.detailPanel.HScroll() != 0 {
-		t.Error("expected detailHScroll=0 on reopen after esc")
+	if got := hiddenColumns(t, view, wideText); got != 0 {
+		t.Errorf("hidden columns on reopen after esc = %d, want 0", got)
 	}
 }
 
@@ -938,8 +822,7 @@ func TestDetailFrame_Update_WhenNonKeyMsg_ShouldReturnSelf(t *testing.T) {
 func TestDetailFrame_View_ShouldRenderDetail(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
-	p.detail = `{"id": "123"}`
+	p.detail.Open("aws_instance.web", `{"id": "123"}`)
 	f := &detailFrame{plugin: p}
 
 	view := f.View(80, 20)
@@ -954,7 +837,7 @@ func TestDetailFrame_View_ShouldRenderDetail(t *testing.T) {
 func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 
 	f := &detailFrame{plugin: p}
 
@@ -976,7 +859,7 @@ func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
 func TestDetailFrame_Hints_WhenPinned_ShouldReflectPinnedState(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 
 	p.GetCtx().Pins = []string{"aws_instance.web"}
 	f := &detailFrame{plugin: p}
@@ -1005,7 +888,6 @@ func TestStateFilterFrame_Update_WhenPinnedFilter_ShouldToggle(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}, {Address: "b"}})
 
 	p.GetCtx().Pins = []string{"a"}
-	p.rebuildTree()
 
 	// Enter filter mode
 	f := &listFrame{plugin: p}
@@ -1013,7 +895,7 @@ func TestStateFilterFrame_Update_WhenPinnedFilter_ShouldToggle(t *testing.T) {
 
 	// Toggle pinned filter
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
-	if !p.pinnedOnly {
+	if !p.list.PinnedOnly() {
 		t.Error("expected pinnedOnly=true after ctrl+p in filter mode")
 	}
 }
@@ -1153,14 +1035,13 @@ func TestListFrame_Update_WhenEnterOnBranch_ShouldToggle(t *testing.T) {
 		{Address: "module.a.aws_instance.two", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 	f := &listFrame{plugin: p}
 
 	// Cursor should be on module.a (branch node)
-	beforeCount := p.tree.VisibleCount()
+	beforeCount := rowCount(p)
 	f.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	afterCount := p.tree.VisibleCount()
+	afterCount := rowCount(p)
 	if afterCount == beforeCount {
 		t.Error("expected enter on branch to toggle expansion")
 	}
@@ -1186,8 +1067,7 @@ func TestListFrame_Update_WhenEditOnBranch_ShouldEditBranchPath(t *testing.T) {
 		{Address: "module.a.aws_instance.two", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 	f := &listFrame{plugin: p}
 
 	// Cursor on branch node - SelectedResource() returns empty
@@ -1203,11 +1083,10 @@ func TestListFrame_WhenEKeyOnBranchRow_ShouldRequestEditForModulePath(t *testing
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 	f := &listFrame{plugin: p}
 
-	node := p.CursorNode()
+	node := p.list.CursorNode()
 	if node == nil || node.Kind != tree.KindBranch {
 		t.Fatalf("cursor row = %+v, want a branch row", node)
 	}
@@ -1231,13 +1110,12 @@ func TestListFrame_WhenEKeyOnLeafRow_ShouldRequestEditForThatAddress(t *testing.
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
-	p.tree.ExpandAll()
-	p.tree.MoveDown()
+	p.Update(keyMsg("ctrl+t"))
+	p.Update(keyMsg("]"))
+	p.Update(keyMsg("down"))
 	f := &listFrame{plugin: p}
 
-	node := p.CursorNode()
+	node := p.list.CursorNode()
 	if node == nil || node.Kind != tree.KindLeaf {
 		t.Fatalf("cursor row = %+v, want a leaf row", node)
 	}
@@ -1260,15 +1138,14 @@ func TestListFrame_Update_WhenTreeToggle_ShouldSwitchMode(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
 	f := &listFrame{plugin: p}
 
 	f.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
-	if !p.treeMode {
+	if !p.list.TreeMode() {
 		t.Error("expected treeMode=true after ctrl+t")
 	}
 	f.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
-	if p.treeMode {
+	if p.list.TreeMode() {
 		t.Error("expected treeMode=false after second ctrl+t")
 	}
 }
@@ -1283,8 +1160,7 @@ func TestListFrame_Update_WhenIKey_ShouldInspect(t *testing.T) {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
@@ -1303,8 +1179,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeaf_ShouldInspect(t *testing.T) {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.rebuildTree()
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode via /
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -1331,14 +1206,14 @@ func TestListFrame_Update_WhenFilterNavigate_ShouldMoveSelection(t *testing.T) {
 
 	// Navigate down in filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.Selected() != 1 {
-		t.Errorf("expected selection=1 after down in filter mode, got %d", p.Selected())
+	if cursorOf(p) != 1 {
+		t.Errorf("expected selection=1 after down in filter mode, got %d", cursorOf(p))
 	}
 
 	// Navigate up
 	p.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.Selected() != 0 {
-		t.Errorf("expected selection=0 after up in filter mode, got %d", p.Selected())
+	if cursorOf(p) != 0 {
+		t.Errorf("expected selection=0 after up in filter mode, got %d", cursorOf(p))
 	}
 }
 
@@ -1368,10 +1243,10 @@ func TestListFrame_Update_WhenSpaceOnBranchRow_ShouldPinEveryDescendantLeaf(t *t
 		{Address: "aws_s3_bucket.logs", Type: "aws_s3_bucket"},
 	}
 	p, h := newTestPluginWithHarness(resources)
-	p.treeMode = true
-	p.SetFilter("")
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetFilter("")
 
-	if node := p.CursorNode(); node == nil || node.Kind != tree.KindBranch {
+	if node := p.list.CursorNode(); node == nil || node.Kind != tree.KindBranch {
 		t.Fatalf("cursor row = %+v, want a branch row", node)
 	}
 
@@ -1395,14 +1270,13 @@ func TestListFrame_Update_WhenFilterToggleTree_ShouldSwitchMode(t *testing.T) {
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = false
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 
 	// ctrl+t to toggle tree mode
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
-	if !p.treeMode {
+	if !p.list.TreeMode() {
 		t.Error("expected treeMode=true after ctrl+t in filter mode")
 	}
 }
@@ -1429,9 +1303,8 @@ func TestListFrame_Update_WhenFilterSelectOnBranch_ShouldToggle(t *testing.T) {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -1440,9 +1313,9 @@ func TestListFrame_Update_WhenFilterSelectOnBranch_ShouldToggle(t *testing.T) {
 	}
 
 	// Cursor is on branch "module.a" - press enter should toggle not inspect
-	beforeCount := p.tree.VisibleCount()
+	beforeCount := rowCount(p)
 	p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	afterCount := p.tree.VisibleCount()
+	afterCount := rowCount(p)
 	if afterCount == beforeCount {
 		t.Error("expected enter on branch in filter mode to toggle expansion")
 	}
@@ -1470,13 +1343,12 @@ func TestListFrame_Update_WhenIKeyOnBranch_ShouldToggle(t *testing.T) {
 		{Address: "module.a.aws_instance.two", Type: "aws_instance"},
 	}
 	p := newTestPlugin(resources)
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 	f := &listFrame{plugin: p}
 
-	beforeCount := p.tree.VisibleCount()
+	beforeCount := rowCount(p)
 	f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	afterCount := p.tree.VisibleCount()
+	afterCount := rowCount(p)
 	if afterCount == beforeCount {
 		t.Error("expected 'i' on branch to toggle expansion")
 	}
@@ -1568,8 +1440,7 @@ func TestListFrame_Update_WhenMKeyNoResource_ShouldDoNothing(t *testing.T) {
 
 func TestListFrame_Update_WhenEnterInTreeModeEmptyTree_ShouldInspect(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{})
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -1611,9 +1482,8 @@ func TestListFrame_Update_WhenIKeyOnLeafInTreeMode_ShouldInspect(t *testing.T) {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	f := &listFrame{plugin: p}
 
 	// In flat-like tree mode with single resource, cursor is on the leaf
@@ -1633,9 +1503,8 @@ func TestListFrame_Update_WhenFilterSelectOnLeafInTreeMode_ShouldInspect(t *test
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 
 	// Enter filter mode — tree with single leaf, auto-expanded
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -1686,7 +1555,6 @@ func TestListFrame_Update_WhenDKeyWithResource_ShouldRequestDelete(t *testing.T)
 	resources := []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}
 	p := newTestPlugin(resources)
 
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
@@ -1698,7 +1566,6 @@ func TestListFrame_Update_WhenDKeyWithResource_ShouldRequestDelete(t *testing.T)
 func TestListFrame_Update_WhenEKeyWithResource_ShouldRequestEdit(t *testing.T) {
 	resources := []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}
 	p := newTestPlugin(resources)
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
@@ -1749,15 +1616,14 @@ func TestListFrame_Update_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) 
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = resources
-	p.filtered = resources
-	p.treeMode = true
-	p.rebuildTree()
+	p.Update(keyMsg("ctrl+t"))
+	p.list.SetItems(p.resources, 0)
 	// Expand the branch, move to leaf
-	p.tree.ExpandAll()
-	p.tree.MoveDown()
+	p.Update(keyMsg("]"))
+	p.Update(keyMsg("down"))
 	f := &listFrame{plugin: p}
 
-	node := p.CursorNode()
+	node := p.list.CursorNode()
 	if node == nil {
 		t.Fatal("expected non-nil node after expand+movedown")
 	}
@@ -1771,7 +1637,7 @@ func TestListFrame_Update_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) 
 func TestDetailFrame_Update_WhenMKey_ShouldRequestMove(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
@@ -1783,7 +1649,7 @@ func TestDetailFrame_Update_WhenMKey_ShouldRequestMove(t *testing.T) {
 func TestDetailFrame_Update_WhenTKey_ShouldEmitTaintRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
@@ -1795,7 +1661,7 @@ func TestDetailFrame_Update_WhenTKey_ShouldEmitTaintRequest(t *testing.T) {
 func TestDetailFrame_Update_WhenShiftTKey_ShouldEmitUntaintRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
@@ -1807,7 +1673,7 @@ func TestDetailFrame_Update_WhenShiftTKey_ShouldEmitUntaintRequest(t *testing.T)
 func TestDetailFrame_Update_WhenNKey_ShouldEmitImportRequest(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
@@ -1831,58 +1697,31 @@ func TestDetailFrame_Update_WhenUnrecognizedKey_ShouldReturnSelf(t *testing.T) {
 }
 
 func TestListFrame_Update_WhenRightKey_ShouldPanRight(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a_very_long_address"}})
-	// default: wrap off
+	p := newTestPlugin([]sdk.Resource{{Address: wideText}})
 	f := &listFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("listHScroll after right = %d, want 10", p.listPanel.HScroll())
+	f.Update(keyMsg("right"))
+	if got := hiddenColumns(t, p.View(40, 20), "[ ] "+wideText); got != 10 {
+		t.Errorf("hidden columns after right = %d, want 10", got)
 	}
 }
 
 func TestListFrame_Update_WhenLeftKey_ShouldPanLeft(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	// Set hscroll to 20 via two right pans
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	// default: wrap off
+	p := newTestPlugin([]sdk.Resource{{Address: wideText}})
 	f := &listFrame{plugin: p}
 
-	f.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("listHScroll after left = %d, want 10", p.listPanel.HScroll())
-	}
-}
-
-func TestListFrame_Update_WhenRightKeyWithWrap_ShouldNotPan(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
-	f := &listFrame{plugin: p}
-
-	f.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("listHScroll after right with wrap = %d, want 0", p.listPanel.HScroll())
-	}
-}
-
-func TestListFrame_Update_WhenLeftKeyWithWrap_ShouldNotPan(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	// Set hscroll to 10, then toggle wrap on (which resets scroll to 0)
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on, resets hscroll to 0
-	f := &listFrame{plugin: p}
-
-	f.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("listHScroll after left with wrap = %d, want 0", p.listPanel.HScroll())
+	f.Update(keyMsg("right"))
+	f.Update(keyMsg("right"))
+	f.Update(keyMsg("left"))
+	if got := hiddenColumns(t, p.View(40, 20), "[ ] "+wideText); got != 10 {
+		t.Errorf("hidden columns after left = %d, want 10", got)
 	}
 }
 
 func TestDetailFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
@@ -1898,7 +1737,7 @@ func TestDetailFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing
 func TestDetailFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
@@ -1914,7 +1753,7 @@ func TestDetailFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *
 func TestDetailFrame_WhenNKeyCmdExecuted_ShouldProduceImportRequestMsg(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
 	showDetail(p)
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "")
 	f := &detailFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
@@ -1930,7 +1769,6 @@ func TestDetailFrame_WhenNKeyCmdExecuted_ShouldProduceImportRequestMsg(t *testin
 func TestListFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing.T) {
 	resources := []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}
 	p := newTestPlugin(resources)
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
@@ -1946,7 +1784,6 @@ func TestListFrame_WhenTKeyCmdExecuted_ShouldProduceTaintRequestMsg(t *testing.T
 func TestListFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *testing.T) {
 	resources := []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}
 	p := newTestPlugin(resources)
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
@@ -1962,7 +1799,6 @@ func TestListFrame_WhenShiftTKeyCmdExecuted_ShouldProduceUntaintRequestMsg(t *te
 func TestListFrame_WhenNKeyCmdExecuted_ShouldProduceImportRequestMsg(t *testing.T) {
 	resources := []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}
 	p := newTestPlugin(resources)
-	p.rebuildTree()
 	f := &listFrame{plugin: p}
 
 	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
@@ -2057,11 +1893,11 @@ func TestStateFilterFrame_WhenTextArrivesAsOneEvent_ShouldApplyTheQueryOnce(t *t
 
 			p.Update(tt.msg)
 
-			if p.filter != tt.want {
-				t.Fatalf("filter = %q, want %q", p.filter, tt.want)
+			if p.list.Filter() != tt.want {
+				t.Fatalf("filter = %q, want %q", p.list.Filter(), tt.want)
 			}
 			var got []string
-			for _, r := range p.filtered {
+			for _, r := range p.list.Shown() {
 				got = append(got, r.Address)
 			}
 			if tt.rows != nil && !reflect.DeepEqual(got, tt.rows) {
@@ -2123,6 +1959,41 @@ func showDetail(p *Plugin) {
 	p.status = sdk.StatusDone
 	p.stack.Push(&detailFrame{plugin: p})
 }
+
+func cursorOf(p *Plugin) int {
+	pos, _ := p.list.Position()
+	return pos
+}
+
+func rowCount(p *Plugin) int {
+	_, count := p.list.Position()
+	return count
+}
+
+// wideText is wider than any pane here, and each part of it occurs once.
+var wideText = func() string {
+	var b strings.Builder
+	for column := 0; column < 300; column += 5 {
+		fmt.Fprintf(&b, "<%03d>", column)
+	}
+	return b.String()
+}()
+
+// hiddenColumns returns how far view has panned over text, the only wide line in it.
+func hiddenColumns(t *testing.T, view, text string) int {
+	t.Helper()
+	view = sdktest.StripANSI(view)
+	for column := range len(text) - 10 {
+		if strings.Contains(view, text[column:column+10]) {
+			return column
+		}
+	}
+	t.Fatalf("view has no part of %q:\n%s", text, view)
+	return 0
+}
+
+// showsEnd reports whether view shows wideText up to its end, which only a wrapped line does.
+func showsEnd(view string) bool { return strings.Contains(view, "<295>") }
 
 // openDetails loads two resources and opens the first one's details.
 func openDetails(t *testing.T, detail string) *Plugin {
@@ -2310,8 +2181,8 @@ func TestUpdate_GivenListLoading_WhenContextSwitched_ShouldDropTheOldList(t *tes
 
 	p.Update(late())
 
-	if p.Status() != sdk.StatusIdle || p.TotalCount() != 0 {
-		t.Errorf("status = %v with %d resources; want idle, so the next entry loads the new context", p.Status(), p.TotalCount())
+	if p.Status() != sdk.StatusIdle || len(p.resources) != 0 {
+		t.Errorf("status = %v with %d resources; want idle, so the next entry loads the new context", p.Status(), len(p.resources))
 	}
 }
 
@@ -2363,12 +2234,14 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 	return msg
 }
 
+var namedKeys = map[string]tea.KeyType{
+	"enter": tea.KeyEnter, "up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
+	"ctrl+p": tea.KeyCtrlP, "ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW,
+}
+
 func keyMsg(key string) tea.KeyMsg {
-	switch key {
-	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
-	case "ctrl+r":
-		return tea.KeyMsg{Type: tea.KeyCtrlR}
+	if keyType, ok := namedKeys[key]; ok {
+		return tea.KeyMsg{Type: keyType}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
 }
@@ -2685,12 +2558,12 @@ func TestCancel_GivenWorkRunning_ShouldDropOnlyALoad(t *testing.T) {
 
 func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
-	p.Move(ui.MoveDown)
+	p.Update(keyMsg("down"))
 
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 
-	if p.pinnedOnly || p.SelectedResource().Address != "aws_s3_bucket.data" {
-		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedResource().Address)
+	if p.list.PinnedOnly() || p.SelectedResource().Address != "aws_s3_bucket.data" {
+		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.list.PinnedOnly(), p.SelectedResource().Address)
 	}
 }
 
