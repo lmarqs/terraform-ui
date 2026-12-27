@@ -1,13 +1,6 @@
 package terraform
 
-import (
-	"strings"
-
-	"github.com/lmarqs/terraform-ui/pkg/sdk"
-)
-
-// GroupByModule delegates to the SDK implementation.
-var GroupByModule = sdk.GroupByModule
+import "strings"
 
 // ExtractModule extracts the module path prefix from a resource address.
 // For example: "module.vpc.aws_subnet.main" returns "module.vpc",

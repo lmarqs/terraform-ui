@@ -16,8 +16,6 @@ type (
 	AttributeDiff = sdk.AttributeDiff
 	PlanChange    = sdk.PlanChange
 	PlanSummary   = sdk.PlanSummary
-	ModuleGroup   = sdk.ModuleGroup
-	ActionSummary = sdk.ActionSummary
 	PhantomResult = sdk.PhantomResult
 )
 

@@ -2,7 +2,6 @@ package terraform
 
 import (
 	"encoding/json"
-	"reflect"
 	"sort"
 )
 
@@ -100,10 +99,4 @@ func normalizeValue(v interface{}) interface{} {
 	default:
 		return v
 	}
-}
-
-// NormalizedEqual reports whether two values are deeply equal after JSON normalization
-// (sorting map keys and array elements).
-func NormalizedEqual(a, b interface{}) bool {
-	return reflect.DeepEqual(normalizeValue(a), normalizeValue(b))
 }

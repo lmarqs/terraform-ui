@@ -319,54 +319,6 @@ func TestDetectPhantomChanges(t *testing.T) {
 	}
 }
 
-func TestNormalizedEqual(t *testing.T) {
-	tests := []struct {
-		name     string
-		a, b     interface{}
-		expected bool
-	}{
-		{
-			name:     "identical maps",
-			a:        map[string]interface{}{"key": "value"},
-			b:        map[string]interface{}{"key": "value"},
-			expected: true,
-		},
-		{
-			name:     "map with null field vs without",
-			a:        map[string]interface{}{"key": "value", "extra": nil},
-			b:        map[string]interface{}{"key": "value"},
-			expected: true,
-		},
-		{
-			name:     "arrays with different order",
-			a:        []interface{}{"b", "a"},
-			b:        []interface{}{"a", "b"},
-			expected: true,
-		},
-		{
-			name:     "different values",
-			a:        map[string]interface{}{"key": "old"},
-			b:        map[string]interface{}{"key": "new"},
-			expected: false,
-		},
-		{
-			name:     "nil values",
-			a:        nil,
-			b:        nil,
-			expected: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := NormalizedEqual(tt.a, tt.b)
-			if result != tt.expected {
-				t.Errorf("NormalizedEqual() = %v, want %v", result, tt.expected)
-			}
-		})
-	}
-}
-
 func TestNormalizeJSON_WhenInvalidJSON_ShouldReturnOriginalString(t *testing.T) {
 	input := "not valid json {"
 	result := normalizeJSON(input)
