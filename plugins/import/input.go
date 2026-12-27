@@ -10,6 +10,9 @@ type Input struct {
 	// ID is the cloud provider identifier the resource maps to (terraform's
 	// second positional argument).
 	ID string
+	// Batch marks an address that came from the pins: the confirmation closes
+	// when they change.
+	Batch bool
 	// JSON signals the caller wants JSON-shaped stdout. Import has no stdout
 	// content today; the field exists for symmetry with other plugins.
 	JSON bool

@@ -469,7 +469,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
 			a.nav.Step(p)
-			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, OfferPlan: true})
+			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, Batch: msg.Batch, OfferPlan: true})
 		}
 		return a, nil
 

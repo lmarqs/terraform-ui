@@ -470,3 +470,41 @@ func TestPlugin_HandleContextChanged(t *testing.T) {
 		}
 	})
 }
+
+// editedConfirmation answers both prompts, with another address than the one the
+// request came with, and returns the confirmation.
+func editedConfirmation(t *testing.T, p *Plugin, input Input) sdk.InputRequest {
+	t.Helper()
+	address := p.Activate(input)().(sdk.RequestInputMsg).Request
+	id := address.Callback("aws_instance.edited")().(sdk.RequestInputMsg).Request
+	if address.Reword != nil || id.Reword != nil {
+		t.Error("a text prompt must stay open: closing it sends the typing on as keys")
+	}
+	return id.Callback("i-1")().(sdk.RequestInputMsg).Request
+}
+
+func TestPlugin_GivenABatchImport_ShouldCloseItsQuestionOnlyWhenThePinsChange(t *testing.T) {
+	p, h := newTestPlugin(&sdktest.MockService{})
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+	confirm := editedConfirmation(t, p, Input{Addr: "aws_instance.web", Batch: true})
+	if confirm.Reword == nil {
+		t.Fatal("the confirmation must follow the pins")
+	}
+
+	if prompt, closed := confirm.Reword(); closed != "" || prompt != "Import i-1 as aws_instance.edited? (y/n)" {
+		t.Errorf("with the same pins: prompt = %q, closed = %q", prompt, closed)
+	}
+	h.Ctx = h.Ctx.WithPins(nil)
+	if _, closed := confirm.Reword(); closed != "the pinned resources are different now" {
+		t.Errorf("closed = %q, want the changed pins", closed)
+	}
+}
+
+func TestPlugin_GivenAnImportOfARow_ShouldKeepItsQuestionThroughPinChanges(t *testing.T) {
+	p, h := newTestPlugin(&sdktest.MockService{})
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+
+	if confirm := editedConfirmation(t, p, Input{Addr: "aws_instance.web"}); confirm.Reword != nil {
+		t.Error("the question of a row import must not follow the pins")
+	}
+}

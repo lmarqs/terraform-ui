@@ -276,7 +276,7 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Label:    "import",
 			Disabled: multiTarget,
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.ImportRequestMsg{Address: address} }
+				return func() tea.Msg { return sdk.ImportRequestMsg{Address: address, Batch: true} }
 			},
 		},
 		{

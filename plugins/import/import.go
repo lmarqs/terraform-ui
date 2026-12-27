@@ -86,14 +86,15 @@ func (p *Plugin) requestID(address string) tea.Cmd {
 func (p *Plugin) confirmImport() tea.Cmd {
 	p.Arm(p.spec())
 	address, id := p.address, p.id
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputConfirm(
-				fmt.Sprintf("Import %s as %s?", id, address),
-				func() tea.Cmd { return p.Start() },
-			),
-		}
+	request := sdk.InputConfirm(
+		fmt.Sprintf("Import %s as %s?", id, address),
+		func() tea.Cmd { return p.Start() },
+	)
+	if p.input.Batch {
+		// The pins chose the address the request came with, not the edited one.
+		request = p.FollowPins(request, []string{p.input.Addr})
 	}
+	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
 func (p *Plugin) spec() sdk.ActionSpec {
