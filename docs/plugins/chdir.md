@@ -26,7 +26,7 @@ Pick the project member, the directory tfui runs terraform in. The workspace goe
 
 ## In tfui
 
-The picker has no key on Home: press `Enter` on the Chdir field of [Context](context.md). With a single member, tfui switches to it without showing the list.
+The picker has no key on Home: press `Enter` on the Chdir field of [Context](context.md). With a single member, tfui switches to it without showing the list. tfui does not switch to [a member whose `tfui.hcl` does not load](context.md#when-a-members-tfuihcl-does-not-load).
 
 ### Keys
 

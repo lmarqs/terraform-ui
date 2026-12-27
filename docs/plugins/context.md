@@ -62,6 +62,16 @@ member "stacks/networking" {}
 
 The [configuration guide](../guides/configuration.md) covers the rest of `tfui.hcl`.
 
+### When a member's tfui.hcl does not load
+
+tfui does not switch to a member whose `tfui.hcl` has [an error](../guides/configuration.md#what-stops-tfui), and runs
+nothing there. The bottom bar shows the error, and the directory, workspace, settings and pins stay as they were. The
+picker stays open so that you can pick another member; with a single member there is no list, so you return to the
+screen you came from, or Home.
+
+If the file breaks while tfui is open and you then select a workspace, terraform is already on the new one. tfui
+follows it, keeps the settings it loaded before, and says so in the error.
+
 ## Moving between screens
 
 ```

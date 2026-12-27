@@ -121,7 +121,7 @@ type Plugin interface {
 ```
 
 Optional interfaces add capabilities the app detects by type assertion: `Activatable`, `Busy`, `Cancellable`,
-`Countable`, `Hintable`, `KeyCapturer`, `Pinnable`, `Positionable`, `Stackable` (`frame.go`), `StdoutEmitter`,
+`Countable`, `Hintable`, `KeyCapturer`, `OptionReader`, `Pinnable`, `Positionable`, `Stackable` (`frame.go`), `StdoutEmitter`,
 `StderrEmitter`, `ExitCoder`, `Statusable`, `ResultScreen`, `Reopener`, `Shutdowner` (called on every
 registered plugin when the program ends).
 
@@ -135,7 +135,8 @@ A plugin invoked from the CLI is a use case with two ports ([ADR-0021](../adr/00
 
 Plugins are:
 - **Self-contained** — own view logic, types, messages
-- **Configurable** — per-plugin options in `tfui.hcl`
+- **Configurable** — `Configure` receives the plugin's options from `tfui.hcl`; `OptionReader.Options()` names the ones it
+  reads, and `Registry.Build` returns an error for any other, for a disabled plugin too
 - **Independent** — import only `pkg/sdk`, never `internal/`, and never reference each other
 - **Testable** — built with the test harness and `sdktest.MockService` ([Testing](testing.md#plugin-test-harness))
 

@@ -344,7 +344,7 @@ workspace "dev-*" {
 | Selector exactly `""` | Explicit reset to built-in; suppress inherited custom selection. |
 | Nonempty string | Select exactly that local file or directory, replacing all inherited modules. Do not trim it. |
 | Whitespace-only string | Invalid selector; no built-in fallback. |
-| Null, nonstring, duplicate attribute or expression without a known literal string value | Configuration failure, never treated as omission. |
+| Null, nonstring, duplicate attribute or expression without a known literal string value | Assessment unavailable with `configuration_invalid`; preserve Plan. Never treated as omission. |
 | Selected source absent, unreadable, deleted, empty or invalid | Assessment unavailable; preserve Plan and show a fixed diagnostic. No inherited/built-in fallback. |
 
 Apply root defaults → Member → one matching workspace, with existing exact-name-before-first-glob matching.
@@ -352,14 +352,14 @@ Relative paths originate in the directory containing the declaration that won, n
 Chdir. Thus the inherited root path is `/project/policies/team`; Member default is
 `/project/services/api/policies/api.rego`; prod is `/project/services/api/policies/prod`; dev selects built-in.
 Absolute local paths are allowed; no URI, environment expansion, glob or remote fetch. Spaces inside a path are
-literal. When Member is the project root, parse the root file only as root configuration; do not parse it again
-as a child. In zero-config startup with `-chdir`, use built-in unless an actually loaded configuration selects
+literal. When Member is the project root, only root `defaults` selects a policy; `risk_policy` anywhere else in that
+file is a load error. In zero-config startup with `-chdir`, use built-in unless an actually loaded configuration selects
 custom source; do not search parents or infer a source from files in Chdir.
 
-The new selector needs strict HCL parsing with declaration provenance. Existing fallback on invalid child
-configuration must not hide a malformed selected policy or resurrect the root policy. Isolate policy diagnostics
-from usable execution settings where possible so Plan remains reviewable. If the effective selection cannot be
-established, mark assessment unavailable. This task does not change global handling of unrelated invalid HCL.
+The selector needs strict HCL parsing with declaration provenance. An invalid selector never falls back to the root or
+built-in policy, and it leaves the execution settings usable, so Plan remains reviewable. Any other error in a
+`tfui.hcl` [stops tfui](../guides/configuration.md#what-stops-tfui). Each assessment reads the files again: if one no
+longer loads, the assessment is unavailable with `configuration_invalid`.
 
 ## Loading and snapshot identity
 
@@ -552,9 +552,10 @@ explicit CLI `-risk-threshold` wins over the resolved Risk setting, then default
 
 Compare inclusively: with `high`, `medium` passes, `high` and `critical` meet the threshold. With `none`, every
 nonempty complete assessment meets the threshold, including explicit `none`. Empty eligibility never matches.
-`off` disables comparison; it does not disable assessment or hide errors. Invalid thresholds fail configuration.
-The old ignored `level` key is not an alias: report an actionable configuration error (`risk setting level is
-unsupported; use threshold`) and unavailable risk while preserving Plan review. The [CLI I/O contract](cli-io-contract.md#risk-command-v1) owns the command channel/exit extension.
+`off` disables comparison; it does not disable assessment or hide errors. An invalid `threshold` in `tfui.hcl`
+[stops tfui at start](../guides/configuration.md#what-stops-tfui). So does the unsupported `level` key, which is not an
+alias: its hint is `risk setting level is unsupported; use threshold`. An invalid `-risk-threshold` makes risk
+unavailable with `configuration_invalid`. The [CLI I/O contract](cli-io-contract.md#risk-command-v1) owns the command channel/exit extension.
 
 Exit 3 distinguishes a completed comparison from an operational failure and preserves plan-only exit 2.
 Threshold met is a completed assessment, not the headless operational-failure case. JSON reports on failure
@@ -695,8 +696,7 @@ Policy/config/input failures use fixed lowercase diagnostics `risk unavailable: 
 ` for <escaped-address>`. Codes: `configuration_invalid`, `source_unreadable`, `source_invalid`,
 `source_changed`, `input_incomplete`, `input_invalid`, `compilation_failed`, `result_undefined`,
 `result_invalid`, `result_cardinality`, `evaluation_conflict`, `evaluation_failed`.
-Use `configuration_invalid` for the unsupported `level` key and append
-`\n\nhint: risk setting level is unsupported; use threshold`. For unavailable/partial command results choose
+Use `configuration_invalid` for an invalid `-risk-threshold` or `risk_policy` value. For unavailable/partial command results choose
 the first failure by address (global failures take priority), with no partial stdout. An unusable assessment
 with no global code and no failed row names its status as the reason (`partial`, `unavailable`, `cancelled`), or
 `assessment unusable` when the status is empty. TUI retains every valid row and a summary count. Escape terminal controls in source metadata; public diagnostics never interpolate raw values,

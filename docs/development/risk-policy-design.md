@@ -86,7 +86,7 @@ Each requirement serves a goal and is proven by a test on `main`.
 | R1 | G1, G2 | A policy classifies one resource mutation at a time and explains it; it sees no other resource. | `TestAssess_GivenCompleteCustomPolicy_ShouldClassifyEachResourceWithoutHiddenDefaults` |
 | R2 | G1, G3 | Every eligible mutation gets an explicit classification, or the assessment fails. | `TestAssess_GivenUndefinedOrMalformedClassification_ShouldNeverReturnSuccessfulNone` |
 | R3 | G2, G4 | A selected custom policy alone classifies; built-in rules never fill its gaps. | `TestAssess_GivenCustomLambdaOnlyPolicy_ShouldLeaveDatabaseUndefined`, `TestLoadSource_GivenInvalidSelection_ShouldFailWithoutBuiltinFallback` |
-| R4 | G1, G3 | When assessment fails, the plan stays reviewable with risk marked unavailable, and `tfui risk` reports an error. | `TestRunPlugin_GivenLegacyRiskSetting_ShouldPreservePlanReviewWithUnavailableRisk`, `TestHandleRiskAssessed_GivenFailedOrUnavailableEvent_ShouldShowUnavailableImpact` |
+| R4 | G1, G3 | When assessment fails, the plan stays reviewable with risk marked unavailable, and `tfui risk` reports an error. | `TestPlanCommand_GivenInvalidRootRiskPolicy_ShouldStartAndReviewPlanWithUnavailableRisk`, `TestHandleRiskAssessed_GivenFailedOrUnavailableEvent_ShouldShowUnavailableImpact` |
 | R5 | G1, G3 | Every view assesses the plan under review; assessing never runs a second plan for a plan already held. | `TestRequestAssessment_GivenValidPolicyAndNilSummary_ShouldPlanOnceAndPublishThatSummary`, `TestRequestAssessment_GivenCompleteAssessment_ShouldEvaluateOnceForRepeatedRequests` |
 | R6 | G1, G2 | A rule can tell mutations apart by the attributes they change. | `TestAssess_GivenBuiltinLambdaEvidence_ShouldExplainInContractPriorityOrder` |
 | R7 | G1, G4 | An assessment belongs to one plan, one policy source and one Context; a late or stale result is never shown as current. | `TestInvalidate_GivenRequestIssuedBefore_ShouldDropItsResult`, `TestRequestAssessment_GivenSourceChangedDuringEvaluation_ShouldPublishSourceChanged` |
@@ -144,8 +144,8 @@ A request runs in this order:
 1. A plugin calls `RequestAssessment` on the Update loop with the plan summary it holds, or none. The host
    returns a new `AssessmentID` at once; the plugin records it as pending. A plugin's new request cancels its
    previous one.
-2. The coordinator resolves the policy source for the captured Context and loads its snapshot. Invalid settings or
-   an unreadable source end the request as unavailable before any plan runs.
+2. The coordinator resolves the policy source for the captured Context and loads its snapshot. An invalid
+   `risk_policy` or an unreadable source ends the request as unavailable before any plan runs.
 3. When the plugin supplied a summary, a cached result for the same Context, plan identity, selection and source
    digest is returned without compiling.
 4. The policy compiles. With no summary, a broken policy ends the request as unavailable; a compiled one lets the
@@ -168,7 +168,7 @@ sequenceDiagram
   A-->>P: AssessmentID (pending)
   A->>C: Request
   C->>S: Resolve and load snapshot
-  alt Settings or source invalid
+  alt Selection or source invalid
     C-->>A: Unavailable
   else Cached for same plan, source, Context
     C-->>A: Cached assessment

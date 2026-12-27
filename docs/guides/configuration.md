@@ -57,14 +57,20 @@ defaults {
 Every block is optional, and an empty `tfui.hcl` is valid. When the file has no `member` blocks, the project root
 itself is the only member.
 
+A root file with no `terraform`, `member` or `defaults` block can instead hold the `var_file`, `var` and `workspace`
+blocks of [a member's file](#a-members-tfuihcl), which then apply to the project root. The two kinds cannot be mixed in
+one file.
+
 | Block or attribute | What it does |
 |---|---|
 | `terraform { bin }` | The binary tfui runs; see [Binary resolution](#binary-resolution) |
 | `member "<dir>" {}` | A directory, relative to the project root, that tfui can run terraform in |
 | `defaults { parallelism }` | Passed to terraform as `-parallelism` |
 | `defaults { lock }` | Passed to terraform as `-lock` |
+| `defaults { lock_timeout }` | Passed to terraform as `-lock-timeout`, a quoted duration such as `"30s"` |
 | `defaults { var_file "<path>" {} }` | Passed to terraform as `-var-file`, before the member's var-files |
 | `defaults { plugin "<id>" { … } }` | Enables or disables a plugin, and sets its options |
+| `defaults { risk_policy }` | Selects the [risk policy](../reference/risk-policy-contract.md#source-selection) |
 
 A `var_file` path is relative to the member directory terraform runs in, at every level.
 
@@ -99,12 +105,12 @@ workspace "dev-*" {
 | Block or attribute | Where | What it does |
 |---|---|---|
 | `var_file "<path>" {}` | Top level or `workspace` | Passed to terraform as `-var-file` |
-| `var "<name>" { value = "…" }` | Top level or `workspace` | Passed to terraform as `-var <name>=<value>` |
+| `var "<name>" { value = "…" }` | Top level or `workspace` | Passed to terraform as `-var <name>=<value>`; `value` is a string, so quote numbers and booleans too |
 | `workspace "<name>" { … }` | Top level | Settings used only when that workspace is selected |
 | `lock_timeout` | `workspace` only | Passed to terraform as `-lock-timeout` |
+| `risk_policy` | Top level or `workspace` | Selects the [risk policy](../reference/risk-policy-contract.md#source-selection); not read when the member is the project root |
 
-The `terraform`, `member` and `defaults` blocks belong to the root file only. A member's `tfui.hcl` that declares
-one of them, or that fails to parse, is ignored as a whole.
+The `terraform`, `member`, `defaults` and `plugin` blocks belong to the root file only.
 
 ### Workspace matching
 
@@ -114,8 +120,27 @@ A `workspace` block matches the selected workspace by name, or by a glob pattern
 - Among globs, the first one declared wins.
 - With no match, only the member's top-level settings apply.
 
-tfui works in the workspace that terraform has selected, and exits 1 before it starts terraform when
-`TF_WORKSPACE` is set to a non-empty value: unset it and use `terraform workspace select`.
+## What stops tfui
+
+tfui never skips a setting. When a `tfui.hcl` does not parse, or holds a block, argument, plugin ID or plugin option
+that tfui does not read there, or a value of the wrong type, tfui exits 1 before it runs terraform. The error names the
+file and the line, and says what to do when tfui knows:
+
+```
+Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
+
+hint: plugin "risk" reads enabled, threshold
+```
+
+- **The root file** is checked by every command, the options of disabled plugins included.
+- **A member's file** is checked by every command that runs terraform, for the member tfui starts in: the `-chdir` one,
+  or the only member, which the TUI opens without asking. The other members' files are checked when you
+  [switch to them](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
+- **Repeated blocks** are errors: two `plugin` blocks with one ID, two `workspace` blocks with one name, or two `var`
+  blocks with one name at the same level. A `var` at the top level and in a `workspace` block is fine.
+
+An invalid `risk_policy` value does not stop tfui: it makes only
+[risk unavailable](../reference/risk-policy-contract.md#source-selection).
 
 ## How the levels combine
 
@@ -125,8 +150,8 @@ root defaults → member top level → matching workspace block → CLI flags
 
 - **Var-files** stack in that order, all of them passed to terraform.
 - **Variables** merge by name; a later level wins.
-- **`lock`** comes from the root `defaults`, and `lock_timeout` from the workspace block; `tfui plan -lock=false`
-  and `-lock-timeout=<duration>` override them for [that command's session](../reference/cli-reference.md#tfui-plan).
+- **`lock`** comes from the root `defaults`, and `lock_timeout` from the matching workspace block or else the root
+  `defaults`; `tfui plan -lock=false` and `-lock-timeout=<duration>` override them for one run.
 
 ## Binary resolution
 

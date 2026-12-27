@@ -177,7 +177,8 @@ resolution applies to commands only.
 
 [`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1.
 
-A flag or argument error that stops the command before its plugin runs exits 1. A macro run's codes are in the
+A flag or argument error that stops the command before its plugin runs exits 1. So does
+[an error in `tfui.hcl`](../guides/configuration.md#what-stops-tfui), with nothing on stdout. A macro run's codes are in the
 [macro language](macro-language.md#exit-codes).
 
 ### Risk command v1

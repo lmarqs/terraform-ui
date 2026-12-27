@@ -222,7 +222,8 @@ defaults {
 
 `threshold` controls command comparison and defaults to `off`; explicit `-risk-threshold` overrides it. Accepted
 values and inclusive comparison are defined in the [threshold contract](../reference/risk-policy-contract.md#command-threshold-and-report-v1).
-The `level` setting is rejected with a configuration error that names `threshold`.
+An invalid `threshold` [stops tfui at start](../guides/configuration.md#what-stops-tfui), and so does a `level` setting,
+whose error names `threshold`.
 
 Generic plugin settings such as `enabled` remain root-only; Member plugin blocks are rejected. Disabling the
 Risk view does not disable the shared policy selector used by Plan. See [configuration](../guides/configuration.md)
