@@ -199,7 +199,10 @@ A setting reaches every terraform command in its row, whether you start it from 
 | `lock`, `lock_timeout` | `plan`, `apply`, `import`, `init`, `taint`, `untaint`, `state rm`, `state mv`, `workspace new`, `workspace delete` |
 
 `plan` stands for every plan tfui runs, such as the one [Risk](../plugins/risk.md) asks for. The other commands get none
-of these settings. OpenTofu gets the same flags as terraform.
+of these settings. tfui passes `var` and `var_file` to the commands that have these flags in terraform, and OpenTofu
+gets the same flags. With OpenTofu, `init` and the other commands that evaluate a `backend` block or a module `source`
+do not get `var` or `var_file` from `tfui.hcl`, so a variable used there has to come from `TF_VAR_<name>` in the
+environment or from a tfvars file that OpenTofu loads by itself, such as `terraform.tfvars`.
 
 Applying a reviewed plan gets no `var` or `var_file` on terraform before 1.10 and OpenTofu before 1.11, which refuse
 them there. The plan already holds the values.
