@@ -30,55 +30,76 @@ func TestApplyPlan_GivenRoomForAll_ShouldListTenAndCountTheRest(t *testing.T) {
 	}
 }
 
-// fitsAlone reports whether a view of height rows has room for address and the count
-// of the rest between the question, a one-row risk and the answer keys.
-func fitsAlone(address string, rest, width, height int) bool {
-	cells := len("  ") + len(address)
-	rows := (cells + width - 1) / width
-	if lastRow := cells - (rows-1)*width; rest > 0 && lastRow+len(fmt.Sprintf(" . and %d more", rest)) > width {
-		rows++
-	}
-	return rows <= height-3
-}
-
-// Every address is whole on the screen or in the count, however short the view, and
-// a number stands alone only when no address fits.
-func TestApplyPlan_GivenAnyHeight_ShouldNameAnAddressIfOneFits(t *testing.T) {
-	const risk = "Overall risk: CRITICAL"
+// However short the view, it lists what is destroyed or says how many, and lists
+// only when the whole list fits.
+func TestApplyPlan_GivenAnyHeight_ShouldShowTheWholeListOrTheNumber(t *testing.T) {
+	const width, risk = 78, "Overall risk: CRITICAL"
 	for _, lengths := range [][]int{{20}, {75}, {120}, {200, 20}, {400, 90, 20}, {60, 400, 75, 150}, {900}} {
 		for count := 1; count <= 12; count++ {
 			plan := &sdk.PlanSummary{ToDelete: count}
+			// The question, the counts, the risk, the heading and the answers take one row each.
+			listed := 5
 			for i := range count {
 				address := fmt.Sprintf("null_resource.r%02d_", i)
 				address += strings.Repeat("n", lengths[i%len(lengths)]-len(address))
 				plan.Changes = append(plan.Changes, planChange(address, sdk.ActionDelete))
+				if i < 10 {
+					listed += (len("  ") + len(address) + width - 1) / width
+				}
+			}
+			if count > 10 {
+				listed++
 			}
 			for height := 4; height <= 30; height++ {
-				rows := confirmationRows(Input{Plan: plan, Risk: risk}, 78, height)
+				rows := confirmationRows(Input{Plan: plan, Risk: risk}, width, height)
 				view := strings.Join(rows, "\n")
 				if len(rows) > height || rows[0] != question || !slices.Contains(rows, risk) || rows[len(rows)-1] != answers {
 					t.Errorf("%d of %v cells in %d rows: want the question, the risk and the answers:\n%s", count, lengths, height, view)
 				}
+				if slices.ContainsFunc(rows, func(row string) bool { return lipgloss.Width(row) > width }) {
+					t.Errorf("%d of %v cells in %d rows: a row is wider than %d cells:\n%s", count, lengths, height, width, view)
+				}
 
-				shown, named, anyFits := strings.Join(rows, ""), 0, false
-				for _, change := range plan.Changes {
-					if strings.Contains(shown, change.Resource.Address) {
-						named++
+				if listed > height {
+					number := fmt.Sprintf("Destroys or replaces: %d", count)
+					if !slices.Contains(rows, number) || strings.Contains(view, "null_resource.") {
+						t.Errorf("%d of %v cells in %d rows: want %q and no address:\n%s", count, lengths, height, number, view)
 					}
-					anyFits = anyFits || fitsAlone(change.Resource.Address, count-1, 78, height)
+					continue
 				}
-				if (named > 0) != anyFits {
-					t.Errorf("%d of %v cells in %d rows: names %d, one fits = %v:\n%s", count, lengths, height, named, anyFits, view)
+				shown := strings.Join(rows, "")
+				for i, change := range plan.Changes {
+					if strings.Contains(shown, change.Resource.Address) != (i < 10) {
+						t.Errorf("%d of %v cells in %d rows: want the first 10 addresses whole, address %d is not as expected:\n%s", count, lengths, height, i, view)
+					}
 				}
-				counted := strings.Contains(view, fmt.Sprintf("… and %d more", count-named))
-				if named == 0 {
-					counted = strings.Contains(view, fmt.Sprintf("Destroys or replaces: %d", count))
-				}
-				if counted == (named == count) {
-					t.Errorf("%d of %v cells in %d rows: names %d and counts the rest = %v:\n%s", count, lengths, height, named, counted, view)
+				if more := fmt.Sprintf("… and %d more", count-10); strings.Contains(view, "… and ") != (count > 10) || count > 10 && !strings.Contains(view, more) {
+					t.Errorf("%d of %v cells in %d rows: want the rest counted:\n%s", count, lengths, height, view)
 				}
 			}
 		}
+	}
+}
+
+func TestApplyPlan_GivenLessRoom_ShouldDropTheBlankThenTheListThenTheCounts(t *testing.T) {
+	const risk, counts, number = "Overall risk: HIGH", "Plan: 3 to destroy", "Destroys or replaces: 3"
+	list := []string{question, counts, risk, "Destroys or replaces:", "  null_resource.r00", "  null_resource.r01", "  null_resource.r02"}
+	for height, want := range map[int][]string{
+		9: append(slices.Clone(list), "", answers),
+		8: append(slices.Clone(list), answers),
+		7: {question, counts, risk, number, "", answers},
+		6: {question, counts, risk, number, "", answers},
+		5: {question, counts, risk, number, answers},
+		4: {question, risk, number, answers},
+		3: {question, risk, answers},
+	} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			got := confirmationRows(Input{Plan: planDeleting(3, "r"), Risk: risk}, 78, height)
+
+			if !slices.Equal(got, want) {
+				t.Errorf("confirmation =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
+		})
 	}
 }
 

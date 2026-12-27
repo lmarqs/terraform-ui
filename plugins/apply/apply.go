@@ -399,36 +399,33 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 }
 
 // confirmationDetails returns what stands between the question and its answer keys.
-// The confirmation cannot scroll, so in a short view the counts, which Plan showed,
-// go before the last address that fits, and the risk stays.
+// The confirmation cannot scroll, so it takes the fullest layout that fits in room.
+// The counts, which Plan showed, go before the risk.
 func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
 	var risk []string
 	if e.input.Risk != "" {
 		risk = wrapRows(width, e.input.Risk)
 	}
-	about := append(wrapRows(width, summary), risk...)
-
-	var section []string
+	var list, number []string
 	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
-		section = destroyedSection(destroyed, width, room-len(about))
-		if section == nil {
-			section = destroyedSection(destroyed, width, room-len(risk))
-		}
-		if section == nil {
-			section = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
-		}
+		list = destroyedList(destroyed, width)
+		number = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
 	}
+	about := append(wrapRows(width, summary), risk...)
+	blank := []string{""}
 
-	if len(about)+len(section) > room {
-		about = risk
+	for _, layout := range [][][]string{
+		{about, list, blank},
+		{about, list},
+		{about, number, blank},
+		{about, number},
+		{risk, number},
+	} {
+		if rows := slices.Concat(layout...); len(rows) <= room {
+			return rows
+		}
 	}
-	if len(about)+len(section) > room {
-		section = nil
-	}
-	if len(about)+len(section) < room {
-		section = append(section, "")
-	}
-	return append(about, section...)
+	return risk
 }
 
 // destroyedInstances labels the instances plan deletes or replaces. A deposed
