@@ -1224,6 +1224,12 @@ func (e *Plugin) offersApply() bool {
 	return e.status == sdk.StatusDone && e.summary != nil && !e.summary.Empty()
 }
 
+// answersApply reports whether a and A do something: a finished plan without changes
+// has nothing to apply, but still says when it could not be applied anyway.
+func (e *Plugin) answersApply() bool {
+	return e.offersApply() || e.status == sdk.StatusDone && e.applyRefusal() != ""
+}
+
 // canApplySavedPlan reports whether an apply request runs the saved plan file
 // instead of planning again.
 func (e *Plugin) canApplySavedPlan() bool {

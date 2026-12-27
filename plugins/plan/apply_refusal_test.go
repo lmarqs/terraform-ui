@@ -131,15 +131,37 @@ func TestActionFrame_GivenAPlanThatCannotBeApplied_ShouldShowWhyInPlaceOfApply(t
 	}
 }
 
-func TestApplyRequest_GivenAPlanWithoutChangesThatCannotBeApplied_ShouldDoNothing(t *testing.T) {
-	for _, key := range []string{"a", "A"} {
-		t.Run(key, func(t *testing.T) {
-			p, _, _ := newRefusedPlan(t, &sdk.PlanSummary{})
-
-			if cmd := pressKeys(p, key); cmd != nil {
-				t.Errorf("%q returned %T, want nothing", key, cmd())
-			}
-		})
+func TestApplyRequest_GivenAPlanWithoutChanges_ShouldRefuseOnlyWhenItCannotBeApplied(t *testing.T) {
+	clean := &sdk.PlanSummary{}
+	for name, tt := range map[string]struct {
+		arrange func(t *testing.T) *Plugin
+		want    string
+	}{
+		"refusing service": {func(t *testing.T) *Plugin {
+			p, _, _ := newRefusedPlan(t, clean)
+			return p
+		}, applyRefusalShown},
+		"json": {func(t *testing.T) *Plugin {
+			return drainActivate(t, newTestPlugin(jsonService(clean)), Input{JSON: true})
+		}, "Nothing applied: " + jsonRefusal},
+		"applicable": {func(t *testing.T) *Plugin {
+			p := newTestPlugin(&sdktest.MockService{})
+			p.Update(PlanResultMsg{Summary: clean})
+			return p
+		}, ""},
+	} {
+		for _, key := range []string{"a", "A"} {
+			t.Run(name+" "+key, func(t *testing.T) {
+				p := tt.arrange(t)
+				if tt.want != "" {
+					assertRefuses(t, p, key, tt.want)
+					return
+				}
+				if cmd := pressKeys(p, key); cmd != nil || p.Busy() {
+					t.Errorf("%q returned a command or started a plan, want nothing", key)
+				}
+			})
+		}
 	}
 }
 

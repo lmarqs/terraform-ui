@@ -88,11 +88,11 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, f.plugin.togglePin(f.plugin.tree.PinAddresses(node)...)
 		}
 	case "a":
-		if f.plugin.offersApply() {
+		if f.plugin.answersApply() {
 			return f, f.plugin.requestApply()
 		}
 	case "A":
-		if f.plugin.offersApply() {
+		if f.plugin.answersApply() {
 			return f, f.plugin.requestAutoApply()
 		}
 	case "t":
