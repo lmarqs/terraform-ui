@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -400,18 +401,49 @@ func TestView_WhenLoading_ShouldShowRunningState(t *testing.T) {
 	}
 }
 
-func TestView_WhenDone_ShouldShowSuccessMessage(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.status = sdk.StatusDone
-	p.timer.Start()
-	p.timer.Stop()
-
-	view := p.View(80, 24)
-	if !strings.Contains(view, "Apply complete") {
-		t.Errorf("view should indicate apply complete, got %q", view)
+func TestView_WhenDone_ShouldShowTerraformCounts(t *testing.T) {
+	tests := []struct {
+		name   string
+		counts *sdk.ApplyCounts
+		width  int
+		want   string
+	}{
+		{
+			name:   "tally from terraform is shown",
+			counts: &sdk.ApplyCounts{Added: 1},
+			width:  80,
+			want:   "Apply complete. Resources: 1 added, 0 changed, 0 destroyed.",
+		},
+		{name: "no tally shows no numbers", width: 80, want: "Apply complete."},
+		{
+			name:   "narrow view wraps the sentence",
+			counts: &sdk.ApplyCounts{Added: 1},
+			width:  30,
+			want:   "Apply complete. Resources: 1 added, 0 changed, 0 destroyed.",
+		},
 	}
-	if !strings.Contains(view, "Duration") {
-		t.Errorf("view should show duration, got %q", view)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+			p.Update(ApplyResultMsg{Counts: tt.counts})
+
+			rows := strings.Split(ansi.Strip(p.View(tt.width, 24)), "\n")
+
+			for _, row := range rows {
+				if ansi.StringWidth(row) > tt.width {
+					t.Errorf("row %q is wider than %d", row, tt.width)
+				}
+			}
+			last := len(rows) - 1
+			if got := strings.Join(rows[:last], ""); got != tt.want {
+				t.Errorf("view says %q, want %q", got, tt.want)
+			}
+			if !strings.HasPrefix(rows[last], "Duration: ") {
+				t.Errorf("last row = %q, want the duration", rows[last])
+			}
+		})
 	}
 }
 

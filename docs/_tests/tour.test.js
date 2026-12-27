@@ -55,6 +55,12 @@ test("Enter leaves the apply confirmation open and y applies", () => {
 
   tour.press("y");
   assert.match(tour.screen(), /Apply complete\./);
+  const rows = [...tour.screen().matchAll(/<span class="ln[^"]*">(.*?)<\/span>(?=<span class="ln|$)/g)]
+    .map((row) => row[1].replace(/<[^>]*>/g, ""));
+  const summary = rows.indexOf(" Apply complete.");
+  assert.match(rows[summary + 1], /^ Resources: \d+ added, \d+ changed, \d+ destroyed\.$/);
+  // The stage clips what is wider than its 56 columns.
+  for (const row of rows) assert.ok(row.length <= 56, row);
 });
 
 test("With a pin, a shows the targeted plan first and a there asks to apply it", () => {

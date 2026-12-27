@@ -264,9 +264,11 @@
     return out;
   }
 
-  function summaryLine(t) {
+  function summaryLines(t) {
     var n = function (a) { return t.filter(function (c) { return c.action === a; }).length; };
-    return ' <span class="ok">Apply complete. ' + n("create") + " added, " + n("update") + " changed, " + n("delete") + " destroyed.</span>";
+    // Two rows: the sentence is wider than COLS.
+    return [' <span class="ok">Apply complete.</span>',
+      ' <span class="ok">Resources: ' + n("create") + " added, " + n("update") + " changed, " + n("delete") + " destroyed.</span>"];
   }
 
   // In live mode the apply plays out at once; the scripted scene paces the same lines.
@@ -274,7 +276,7 @@
     var t = targets();
     state.out = [];
     applyLines(t).forEach(function (pair) { state.out.push(pair[0], pair[1]); });
-    state.out.push("", summaryLine(t));
+    state.out.push(...summaryLines(t));
     state.frame = "applied";
     render();
   }
@@ -361,7 +363,7 @@
           state.out.push(steps[i][0]); render(); await wait(500, id);
           state.out.push(steps[i][1]); render(); await wait(250, id);
         }
-        state.out.push("", summaryLine(t)); render();
+        state.out.push(...summaryLines(t)); render();
       } },
     { say: "<kbd>--ci</kbd> Your agent gets " + agent.length + " lines, the risk, and exit code 2: changes present.", ms: 6400,
       play: async function (id) {

@@ -367,7 +367,7 @@ func (e *Plugin) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("Applying changes... " + e.timer.FormatElapsed())
 
 	case sdk.StatusDone:
-		success := sdk.StyleSuccess.Render("Apply complete! Resources are up-to-date.")
+		success := strings.Join(wrapRows(width, sdk.StyleSuccess.Render(e.completion())), "\n")
 		duration := sdk.StyleFaint.Render("Duration: " + e.timer.FormatElapsed())
 		return success + "\n" + duration
 
@@ -464,13 +464,18 @@ func (e *Plugin) Stderr() []byte {
 		}
 		return []byte(fmt.Sprintf("%s\nApplied before the failure: %s.\n", e.errMsg, e.applied))
 	case sdk.StatusDone:
-		if e.counts != nil {
-			return []byte(fmt.Sprintf("Apply complete. Resources: %s.\n", e.counts))
-		}
-		return []byte("Apply complete.\n")
+		return []byte(e.completion() + "\n")
 	default:
 		return nil
 	}
+}
+
+// completion is the success sentence, with terraform's tally when it reported one.
+func (e *Plugin) completion() string {
+	if e.counts != nil {
+		return fmt.Sprintf("Apply complete. Resources: %s.", e.counts)
+	}
+	return "Apply complete."
 }
 
 // ExitCode returns the process exit code: 1 if the apply failed, 0 otherwise.
