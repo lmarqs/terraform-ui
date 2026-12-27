@@ -1187,6 +1187,43 @@ func TestSwitchView_GivenALoneMemberChosen_WhenWorkspaceOpensFirst_ShouldKeepItA
 	}
 }
 
+func TestSwitchView_GivenALoneMemberChosen_WhenEscPressedInTheWorkspaceOpenedFirst_ShouldNotReturnToThePicker(t *testing.T) {
+	svc, next := memberServices()
+	current, listed := "default", ""
+	next.WorkspaceFn = func(context.Context) (string, error) { return current, nil }
+	next.WorkspaceSelectFn = func(_ context.Context, name string) error {
+		current = name
+		return nil
+	}
+	next.StateListFn = func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
+		listed = current
+		return resources(web), ctx.Err()
+	}
+	d := newRoutedApp(t, svc, "")
+	chdir, _ := d.app.registry.ByID("chdir")
+	chdir.(*tfuichdir.Plugin).SetMembers([]string{"next"})
+	chosen := d.open("chdir")
+	d.visit("workspace")
+	d.drain(chosen)
+	d.key('j')
+	d.drain(d.key('s'))
+	before := d.app.holder.current
+
+	d.drain(d.press(tea.KeyEsc))
+
+	d.expect(t, "")
+	if d.app.holder.current != before {
+		t.Errorf("Context was rebuilt on Esc: %+v, want %+v", d.app.holder.current, before)
+	}
+	if got := d.app.holder.current.Workspace.String(); got != "staging" {
+		t.Errorf("Context workspace = %q, want the one selected with s", got)
+	}
+	d.visit("state")
+	if listed != "staging" {
+		t.Errorf("State listed in workspace %q, want staging from the chosen member", listed)
+	}
+}
+
 func TestSwitchView_GivenALoneMemberChosen_WhenPlanOpensFirst_ShouldNotPlanAgain(t *testing.T) {
 	svc, next := memberServices()
 	planned := 0

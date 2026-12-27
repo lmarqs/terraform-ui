@@ -393,6 +393,24 @@ func TestPickerDone_GivenThePickerIsNotActive_ShouldLoadOnlyAPushedViewThatWasRe
 	}
 }
 
+func TestPickerDone_GivenThePickerIsBelowAPushedView_ShouldDropItFromTheReturnPath(t *testing.T) {
+	f := newFixture("")
+	f.path(f.menu, f.picker, f.picker2)
+
+	f.PickerDone("picker")
+
+	f.expect(t, f.picker2, "menu")
+
+	t.Run("analysis view over the pushed view", func(t *testing.T) {
+		f := newFixture("")
+		f.path(f.menu, f.picker, f.picker2, f.analysis)
+
+		expectChange(t, f.PickerDone("picker"), navigation.Change{})
+
+		f.expect(t, f.analysis, "menu", "picker2")
+	})
+}
+
 func TestPickerDone_GivenNothingBelowThePicker_ShouldShowHomeWithoutEndingAReturnPath(t *testing.T) {
 	f := newFixture("")
 	f.path(f.picker)

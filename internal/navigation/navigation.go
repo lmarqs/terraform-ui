@@ -132,10 +132,13 @@ func (n *Navigation) PickerDone(id string) Change {
 		return Change{}
 	case n.active.ID() == id:
 		return n.back()
-	case n.behavior(n.active) == plugin.NavPush:
-		return Change{View: n.active, Entry: resumed(n.active)}
 	}
-	return Change{}
+	// Returning to the finished picker would activate it and switch the Context again.
+	n.below = slices.DeleteFunc(n.below, func(v sdk.Plugin) bool { return v != nil && v.ID() == id })
+	if n.behavior(n.active) != plugin.NavPush {
+		return Change{}
+	}
+	return Change{View: n.active, Entry: resumed(n.active)}
 }
 
 // PickerRefused goes back from the picker id after its Context switch was refused, unless
