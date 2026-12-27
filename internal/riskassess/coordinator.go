@@ -147,14 +147,14 @@ func (c *Coordinator) start(requester string, planOnly bool) (sdk.AssessmentID, 
 	return number, issue{issued}, ctx, cancel
 }
 
-// RequestPlan plans current for requester with Plan's default targets and loads
-// no policy. It cancels requester's previous request.
+// RequestPlan plans current for requester and loads no policy. It cancels
+// requester's previous request.
 func (c *Coordinator) RequestPlan(requester string, current *sdk.Context) (sdk.PlanRequestID, tea.Cmd) {
 	number, issued, ctx, cancel := c.start(requester, true)
 	id := sdk.PlanRequestID(number)
 	return id, func() tea.Msg {
 		defer cancel()
-		summary, err := hostPlan(ctx, current, c.cfg.PlanTargets())
+		summary, err := hostPlan(ctx, current)
 		return PlanResult{issue: issued, Event: sdk.PlanFetchedEvent{Request: id, Summary: summary, Err: err}}
 	}
 }
@@ -193,7 +193,7 @@ func (c *Coordinator) run(ctx context.Context, current *sdk.Context, summary *sd
 			event.Assessment = c.assess(ctx, policy, sdk.PolicyEvidence{})
 			return event
 		}
-		event.Summary, event.Err = hostPlan(ctx, current, c.cfg.PlanTargets())
+		event.Summary, event.Err = hostPlan(ctx, current)
 		if event.Err != nil {
 			return event
 		}
@@ -202,7 +202,7 @@ func (c *Coordinator) run(ctx context.Context, current *sdk.Context, summary *sd
 	return event
 }
 
-func hostPlan(ctx context.Context, current *sdk.Context, defaultTargets []string) (*sdk.PlanSummary, error) {
+func hostPlan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func hostPlan(ctx context.Context, current *sdk.Context, defaultTargets []string
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	opts := current.PlanOptions().WithDefaultTargets(defaultTargets)
+	opts := current.PlanOptions()
 	opts.PlanFile = filepath.Join(dir, "plan.tfplan")
 	summary, err := current.Service.Plan(ctx, opts)
 	if ctx.Err() != nil {

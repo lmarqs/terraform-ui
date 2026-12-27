@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -31,7 +30,7 @@ func buildApplyCommand(s *Session) *cobra.Command {
 			}
 			if input.AutoApprove {
 				return s.RunPlugin(cmd.Context(), "apply", func(p sdk.Plugin) tea.Cmd {
-					return p.(*apply.Plugin).Activate(applyInputForAutoApprove(input, s.cfg))
+					return p.(*apply.Plugin).Activate(input)
 				})
 			}
 			planInput := planInputForApply(input)
@@ -47,20 +46,9 @@ func buildApplyCommand(s *Session) *cobra.Command {
 }
 
 // planInputForApply maps the interactive `tfui apply` flags onto the plan run
-// that produces the plan file apply consumes. Without --target, plan applies
-// its own configured `targets`.
+// that produces the plan file apply consumes.
 func planInputForApply(input apply.Input) tfuiplan.Input {
 	return tfuiplan.Input{Targets: input.Targets, Lock: input.Lock, LockTimeout: input.LockTimeout}
-}
-
-// applyInputForAutoApprove gives a one-shot apply, which has no plan to
-// review, the scope a reviewed apply would have: --target, else plan's
-// configured `targets`. One list sets the default scope (ADR-0019).
-func applyInputForAutoApprove(input apply.Input, cfg config.Config) apply.Input {
-	if len(input.Targets) == 0 {
-		input.Targets = cfg.PlanTargets()
-	}
-	return input
 }
 
 // requireApplyConfirmable mirrors terraform's own behavior: `terraform apply`

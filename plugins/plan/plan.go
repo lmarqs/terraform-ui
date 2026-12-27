@@ -103,13 +103,9 @@ type Plugin struct {
 	detailScroll  int
 	detailPanel   *ui.ContentPanel
 	viewWidth     int
-	input         Input // typed input from cmd/tfui or app.go's typed dispatch
-	// cfgTargets is the project-level default target list from
-	// `plugin "plan" { targets = [...] }`. Used only when no explicit selection
-	// exists, so an explicit --target or pin narrows rather than widens.
-	cfgTargets  []string
-	jsonBytes   []byte // captured raw bytes from svc.PlanJSON when input.JSON
-	jsonChanges int    // change count read from jsonBytes; drives ExitCode in JSON mode
+	input         Input  // typed input from cmd/tfui or app.go's typed dispatch
+	jsonBytes     []byte // captured raw bytes from svc.PlanJSON when input.JSON
+	jsonChanges   int    // change count read from jsonBytes; drives ExitCode in JSON mode
 }
 
 // New creates a new plan plugin.
@@ -168,11 +164,8 @@ func (e *Plugin) Count() (int, int) {
 	return len(e.filtered), len(e.summary.Changes)
 }
 
-// Configure applies plugin-specific options from config.
-func (e *Plugin) Configure(cfg map[string]interface{}) error {
-	e.cfgTargets = sdk.PlanTargets(cfg)
-	return nil
-}
+// Configure accepts no options.
+func (e *Plugin) Configure(map[string]interface{}) error { return nil }
 
 // Init wires the plugin to its shared dependencies. Does not auto-run plan —
 // the user must explicitly activate the plugin to trigger a plan.
@@ -370,7 +363,6 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	// --target flags. Both are terraform -target values and neither can speak
 	// for the other, so the plan covers the union.
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
-	opts = opts.WithDefaultTargets(e.cfgTargets)
 	e.targeted = len(opts.Targets) > 0
 	// Locking is a single decision, not a union: an explicit flag replaces the
 	// value resolved from config, and its absence leaves that value alone.

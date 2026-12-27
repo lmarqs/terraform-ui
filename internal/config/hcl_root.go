@@ -195,9 +195,9 @@ func isStringSequence(t cty.Type) bool {
 	return t.IsTupleType() || t.IsListType() || t.IsSetType()
 }
 
-// stringsFromCty collects the string elements of a tuple or list value. Non-string
-// elements are skipped: a resource address list with a number in it is a typo,
-// not an instruction.
+// stringsFromCty collects the string elements of a tuple or list value and skips
+// the others. A list given to an option that takes one value, such as the risk
+// threshold, must stay in the options for its validation to reject it.
 func stringsFromCty(val cty.Value) []string {
 	out := []string{}
 	for _, elem := range val.AsValueSlice() {

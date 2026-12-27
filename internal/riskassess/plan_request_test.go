@@ -7,20 +7,18 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
-func TestRequestPlan_GivenBrokenPolicy_ShouldPlanWithTheEffectiveTargetsAndPublishTheSummary(t *testing.T) {
-	configured := []string{"module.networking"}
+func TestRequestPlan_GivenBrokenPolicy_ShouldPlanThePinsAndPublishTheSummary(t *testing.T) {
 	tests := []struct {
 		name string
 		pins sdk.Pins
 		want []string
 	}{
-		{name: "no pins plans the configured targets", want: configured},
-		{name: "pins replace the configured targets", pins: sdk.Pins{"aws_instance.web"}, want: []string{"aws_instance.web"}},
+		{name: "no pins plans without targets"},
+		{name: "pins are the targets", pins: sdk.Pins{"aws_instance.web"}, want: []string{"aws_instance.web"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -37,7 +35,6 @@ func TestRequestPlan_GivenBrokenPolicy_ShouldPlanWithTheEffectiveTargetsAndPubli
 				return planned, nil
 			}
 			h := newHarness(t, root, svc)
-			h.coord.cfg.Plugins = map[string]config.PluginConfig{"plan": {Options: map[string]interface{}{"targets": configured}}}
 			h.current = h.current.WithPins(tt.pins)
 
 			id, cmd := h.coord.RequestPlan(requester, h.current)

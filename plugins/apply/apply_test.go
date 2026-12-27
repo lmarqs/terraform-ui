@@ -1193,55 +1193,21 @@ func withAutoApprove(in Input) Input {
 	return in
 }
 
-// TestApply_WhenConfigDeclaresTargets_ShouldIgnoreThem keeps one source for a
-// project's default scope: `plugin "plan" { targets }`, which the cmd boundary
-// resolves into Input.Targets. Apply reading a second list could drift from the
-// reviewed scope (ADR-0019, lmarqs/terraform-ui#96).
-func TestApply_WhenConfigDeclaresTargets_ShouldIgnoreThem(t *testing.T) {
-	tests := []struct {
-		name  string
-		input Input
-		want  []string
-	}{
-		{name: "no --target applies without targets", input: Input{}, want: nil},
-		{
-			name:  "an explicit --target is applied as given",
-			input: Input{Targets: []string{"aws_instance.web"}},
-			want:  []string{"aws_instance.web"},
+func TestActivate_WhenNoTargetsProvided_ShouldApplyWithoutTargets(t *testing.T) {
+	var got sdk.ApplyOptions
+	svc := &sdktest.MockService{
+		ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
+			got = opts
+			return nil
 		},
 	}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var applyOpts sdk.ApplyOptions
-			svc := &sdktest.MockService{
-				ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
-					applyOpts = opts
-					return nil
-				},
-			}
-			p := New(svc).(*Plugin)
-			p.Init(sdktest.NewDeps(svc).Deps)
-			if err := p.Configure(map[string]interface{}{"targets": []interface{}{"module.networking"}}); err != nil {
-				t.Fatalf("Configure() error = %v", err)
-			}
+	collectApplyResult(t, p.Activate(Input{AutoApprove: true}))
 
-			collectApplyResult(t, p.Activate(withAutoApprove(tt.input)))
-
-			assertStrings(t, "ApplyOptions.Targets", applyOpts.Targets, tt.want)
-		})
-	}
-}
-
-func assertStrings(t *testing.T, label string, got, want []string) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("%s = %q, want %q", label, got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("%s = %q, want %q", label, got, want)
-		}
+	if len(got.Targets) != 0 {
+		t.Errorf("ApplyOptions.Targets = %v, want none", got.Targets)
 	}
 }
 

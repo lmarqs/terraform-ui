@@ -132,8 +132,7 @@ func (e *Plugin) Hints() []sdk.KeyHint {
 	}
 }
 
-// Configure accepts no options: a one-shot apply's default scope is plan's
-// `targets`, which cmd/tfui fills into Input (ADR-0019).
+// Configure accepts no options.
 func (e *Plugin) Configure(map[string]interface{}) error { return nil }
 
 // Init wires the plugin to its shared dependencies. Apply rebinds its

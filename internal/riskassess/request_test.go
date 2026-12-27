@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
@@ -160,22 +159,20 @@ func TestRequestAssessment_GivenNilSummary_ShouldPlanWithActiveContextOptionsAnd
 	}
 }
 
-func TestRequestAssessment_GivenNilSummaryAndConfiguredPlanTargets_ShouldPlanWithThePlanPluginsEffectiveTargets(t *testing.T) {
-	configured := []string{"module.networking"}
+func TestRequestAssessment_GivenNilSummary_ShouldPlanThePins(t *testing.T) {
 	tests := []struct {
 		name string
 		pins sdk.Pins
 		want []string
 	}{
-		{name: "no pins plans the configured targets", want: configured},
-		{name: "pins replace the configured targets", pins: sdk.Pins{"aws_instance.web"}, want: []string{"aws_instance.web"}},
+		{name: "no pins plans without targets"},
+		{name: "pins are the targets", pins: sdk.Pins{"aws_instance.web"}, want: []string{"aws_instance.web"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &sdktest.MockService{}
 			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return reviewedRiskSummary(), nil }
 			h := newHarness(t, t.TempDir(), svc)
-			h.coord.cfg.Plugins = map[string]config.PluginConfig{"plan": {Options: map[string]interface{}{"targets": configured}}}
 			h.current = h.current.WithPins(tt.pins)
 
 			requestRisk(t, h, h.request(nil))
@@ -187,25 +184,5 @@ func TestRequestAssessment_GivenNilSummaryAndConfiguredPlanTargets_ShouldPlanWit
 				t.Fatalf("plan targets = %q, want %q", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestRequestAssessment_GivenNilSummaryAndDisabledPlanPlugin_ShouldPlanWithoutTheConfiguredTargets(t *testing.T) {
-	disabled := false
-	svc := &sdktest.MockService{}
-	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return reviewedRiskSummary(), nil }
-	h := newHarness(t, t.TempDir(), svc)
-	h.coord.cfg.Plugins = map[string]config.PluginConfig{"plan": {
-		Enabled: &disabled,
-		Options: map[string]interface{}{"targets": []string{"module.networking"}},
-	}}
-
-	requestRisk(t, h, h.request(nil))
-
-	if len(svc.PlanCalls) != 1 {
-		t.Fatalf("Service.Plan called %d times, want 1", len(svc.PlanCalls))
-	}
-	if got := svc.PlanCalls[0].Targets; len(got) != 0 {
-		t.Fatalf("plan targets = %q, want none: a disabled Plan's targets do not apply", got)
 	}
 }

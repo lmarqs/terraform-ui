@@ -2134,7 +2134,7 @@ defaults {
 func TestResolvedConfig_PluginConfigs_ShouldExposeEveryPluginForTheRegistry(t *testing.T) {
 	root := &RootConfig{Defaults: DefaultsConfig{Plugins: map[string]PluginSettings{
 		"risk": {Enabled: false},
-		"plan": {Enabled: true, Options: map[string]interface{}{"targets": []string{"module.vpc"}}},
+		"plan": {Enabled: true, Options: map[string]interface{}{"sample": []string{"a"}}},
 	}}}
 
 	got := Resolve(root, nil, "").PluginConfigs()
@@ -2148,7 +2148,7 @@ func TestResolvedConfig_PluginConfigs_ShouldExposeEveryPluginForTheRegistry(t *t
 	if !got["plan"].IsEnabled() {
 		t.Error("plan should be reported enabled")
 	}
-	assertOptionStrings(t, got["plan"].Options, "targets", []string{"module.vpc"})
+	assertOptionStrings(t, got["plan"].Options, "sample", []string{"a"})
 }
 
 func TestResolvedConfig_PluginConfigs_WhenNoPluginBlocks_ShouldReturnNil(t *testing.T) {
