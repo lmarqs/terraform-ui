@@ -1,3 +1,11 @@
+## [2.0.4](https://github.com/lmarqs/terraform-ui/compare/v2.0.3...v2.0.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* refuse TF_WORKSPACE before reading a piped plan or state ([e96c14c](https://github.com/lmarqs/terraform-ui/commit/e96c14ccc702a51c05731c6a1c776119bf5916c4))
+* stop before terraform runs when TF_WORKSPACE is set ([8360ff2](https://github.com/lmarqs/terraform-ui/commit/8360ff24476c31e21915cc492ab104748fab8205)), closes [#238](https://github.com/lmarqs/terraform-ui/issues/238)
+
 ## [2.0.3](https://github.com/lmarqs/terraform-ui/compare/v2.0.2...v2.0.3) (2026-12-27)
 
 
