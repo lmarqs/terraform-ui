@@ -112,7 +112,7 @@ func TestRunApp_GivenDryRun_ShouldRunTheProgramOnStderrAndPrintRecordedCommandsO
 			done := make(chan error, 1)
 			go func() { done <- session.runApp() }()
 
-			waitFor(t, screen, "Plan")
+			waitFor(t, screen, "Press a key")
 			if _, err := controller.Write([]byte("p")); err != nil {
 				t.Fatal(err)
 			}

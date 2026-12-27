@@ -36,6 +36,13 @@ func holdSignals(t *testing.T, ownProcessGroup bool) <-chan chan<- os.Signal {
 	return registered
 }
 
+// namesWorkspace answers what tfui asks before it runs anything else.
+const namesWorkspace = `case "$1" in
+  version) echo '{"terraform_version":"1.14.0"}'; exit ;;
+  workspace) echo default; exit ;;
+esac
+`
+
 func fakeTerraform(t *testing.T, dir, body string) string {
 	t.Helper()
 	binary := filepath.Join(t.TempDir(), "terraform")
@@ -60,7 +67,7 @@ func waitForFile(t *testing.T, path string) string {
 
 // consoleIgnoringInterrupts is a fake terraform that only answers console, with
 // an evaluation that only a kill ends. It writes its process ID to the file pid.
-const consoleIgnoringInterrupts = `[ "$1" = console ] || exit 1
+const consoleIgnoringInterrupts = namesWorkspace + `[ "$1" = console ] || exit 1
 trap '' INT
 echo $$ > pid.tmp && mv pid.tmp pid
 exec sleep 30`
@@ -81,7 +88,7 @@ func evaluateInConsole(t *testing.T, dir, binary string, stderr io.Writer) (<-ch
 	done := make(chan error, 1)
 	go func() { done <- session.runApp() }()
 
-	waitFor(t, screen, "Console")
+	waitFor(t, screen, "Press a key")
 	for _, key := range []string{"~", "1", "\r"} {
 		if _, err := controller.WriteString(key); err != nil {
 			t.Fatal(err)

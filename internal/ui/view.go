@@ -183,7 +183,11 @@ func (a App) View() string {
 	if active != nil {
 		content = active.View(innerWidth, contentHeight)
 	} else {
-		content = a.homeView.Render(innerWidth, contentHeight)
+		home := a.homeView
+		if a.holder.reading != nil {
+			home = home.Waiting()
+		}
+		content = home.Render(innerWidth, contentHeight)
 	}
 
 	header := a.header.Render(a.width)

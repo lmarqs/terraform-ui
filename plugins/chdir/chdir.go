@@ -38,6 +38,14 @@ func (p *Plugin) SetMembers(members []string) {
 	p.cursor.SetCount(len(members))
 }
 
+// LoneMember returns the project's only member, which needs no choice.
+func (p *Plugin) LoneMember() (string, bool) {
+	if len(p.members) != 1 {
+		return "", false
+	}
+	return p.members[0], true
+}
+
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
 	return nil

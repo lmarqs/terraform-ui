@@ -12,6 +12,7 @@ import (
 type HomeView struct {
 	selected int
 	items    []plugin.MenuItem
+	waiting  bool
 }
 
 // NewHomeView creates a home view with menu items from the registry's MenuItems().
@@ -24,6 +25,12 @@ func NewHomeView(items []plugin.MenuItem) HomeView {
 func (v HomeView) Selected() int                 { return v.selected }
 func (v HomeView) Items() []plugin.MenuItem      { return v.items }
 func (v HomeView) SelectedItem() plugin.MenuItem { return v.items[v.selected] }
+
+// Waiting returns the view without its invitation to press a key.
+func (v HomeView) Waiting() HomeView {
+	v.waiting = true
+	return v
+}
 
 func (v HomeView) MoveUp() HomeView {
 	if v.selected > 0 {
@@ -42,7 +49,10 @@ func (v HomeView) MoveDown() HomeView {
 func (v HomeView) Render(width, height int) string {
 	labelStyle := lipgloss.NewStyle().Bold(true).Width(16)
 
-	hint := sdk.StyleFaintItalic.Render("Press a key or use j/k + Enter to select an action")
+	hint := ""
+	if !v.waiting {
+		hint = sdk.StyleFaintItalic.Render("Press a key or use j/k + Enter to select an action")
+	}
 	// Reserve 2 lines for the hint (blank line + hint text)
 	itemHeight := height - 2
 	if itemHeight < 1 {

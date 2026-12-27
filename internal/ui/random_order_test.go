@@ -140,7 +140,7 @@ func (s *session) fail(format string, args ...any) {
 func (s *session) play(steps int) {
 	for i := 0; i < steps && s.violation == ""; i++ {
 		switch n := s.rng.IntN(100); {
-		case s.app.holder.reading == nil && (n < 40 || len(s.cmds)+len(s.msgs) == 0): // later keys are held
+		case n < 40 || len(s.cmds)+len(s.msgs) == 0:
 			s.press(s.nextKey())
 		case n < 72 && len(s.cmds) > 0:
 			s.run(s.pick(len(s.cmds)))
@@ -307,6 +307,12 @@ func (s *session) press(key string) {
 		msg = tea.KeyMsg{Type: tea.KeyDown}
 	}
 	before, want := s.inputs(), s.inputs()
+	if s.app.holder.reading != nil {
+		if cmd := s.send(msg); cmd != nil || s.inputs() != before || s.view() != from.view || s.frame() != from.frame {
+			s.fail("%q acted while the workspace was read", key)
+		}
+		return
+	}
 	if msg.Type == tea.KeyRunes {
 		switch {
 		case s.app.input.isOpen():

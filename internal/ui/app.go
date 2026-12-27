@@ -62,12 +62,20 @@ type contextHolder struct {
 }
 
 // workspaceRead asks terraform for the workspace selected in dir, whose settings the
-// next Context needs. No other terraform work starts meanwhile.
+// next Context needs. Until it ends, no key acts and no other terraform work starts.
 type workspaceRead struct {
 	dir     string
 	member  *config.ChildConfig
-	request *sdk.ContextSwitchRequestMsg // the switch that waits; nil for the startup Context
-	startup bool                         // there is no Context yet to stay on
+	request *sdk.ContextSwitchRequestMsg // the pick that waits; nil at startup
+}
+
+// startup is where the session starts.
+type startup struct {
+	chdir sdk.Chdir
+	dir   string
+	svc   sdk.Service // runs in dir
+	// chosen says that no member is left to pick.
+	chosen bool
 }
 
 type App struct {
@@ -82,14 +90,13 @@ type App struct {
 	rootCfg     *config.RootConfig
 	configErr   error
 	standalone  *StandaloneConfig
+	start       startup
 	width       int
 	height      int
 
 	// startupPins are the root -target pins that the pending startup member pick
 	// carries into its Context, nil once no such pick is pending.
 	startupPins sdk.Pins
-
-	heldKeys []tea.KeyMsg // pressed during a workspaceRead, for the view it leads to
 
 	header        components.Header
 	contentBorder components.ContentBorder
@@ -129,13 +136,11 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		verb = sc.PluginID
 	}
 
+	start := newStartup(cfg, svc, registry, sc != nil)
 	var childCfg *config.ChildConfig
 	var configErr error
 	if rootCfg != nil {
-		childCfg, configErr = config.LoadMember(cfg.Dir, startupDir(cfg))
-		if member, ok := loneMemberPick(cfg, rootCfg, registry); ok && sc == nil && configErr == nil {
-			_, configErr = config.LoadMember(cfg.Dir, filepath.Join(cfg.Dir, member))
-		}
+		childCfg, configErr = config.LoadMember(cfg.Dir, start.dir)
 	}
 
 	review := planreview.New()
@@ -151,6 +156,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		rootCfg:       rootCfg,
 		configErr:     configErr,
 		standalone:    sc,
+		start:         start,
 		startupPins:   startupPinsFrom(cfg.Pins),
 		header:        header,
 		contentBorder: components.NewContentBorder(),
@@ -175,13 +181,21 @@ func (a App) loadMember(dir string) (*config.ChildConfig, error) {
 	return config.LoadMember(a.cfg.Dir, dir)
 }
 
-// loneMemberPick returns the member that the full TUI picks at startup without
-// asking: the project's only one.
-func loneMemberPick(cfg config.Config, rootCfg *config.RootConfig, registry *plugin.Registry) (string, bool) {
-	if _, picks := registry.ByID("chdir"); !picks || cfg.Chdir != "" || cfg.PreloadedData || len(rootCfg.Members) != 1 {
-		return "", false
+// newStartup chooses where the session starts, before terraform is asked anything:
+// -chdir, else the project's only member, else the directory that Session chose. A
+// member picker can still follow. A verb and data from a file take no lone member.
+func newStartup(cfg config.Config, svc sdk.Service, registry *plugin.Registry, verb bool) startup {
+	if cfg.Chdir != "" {
+		return startup{chdir: sdk.Chdir(cfg.Chdir), dir: filepath.Join(cfg.Dir, cfg.Chdir), svc: svc, chosen: true}
 	}
-	return rootCfg.Members[0].Path, true
+	picker, _ := registry.ByID("chdir")
+	if lone, ok := picker.(interface{ LoneMember() (string, bool) }); ok && !verb && !cfg.PreloadedData {
+		if member, ok := lone.LoneMember(); ok {
+			dir := filepath.Join(cfg.Dir, member)
+			return startup{chdir: sdk.Chdir(member), dir: dir, svc: svc.WithDir(dir), chosen: true}
+		}
+	}
+	return startup{chdir: sdk.Chdir(cfg.BaseDir), dir: cfg.WorkingDir(), svc: svc, chosen: cfg.PreloadedData}
 }
 
 // ConfigError is why the member the session starts in cannot be used. The App must
@@ -205,12 +219,7 @@ func (a App) IsStandalone() bool {
 }
 
 func (a App) Init() tea.Cmd {
-	cmds := []tea.Cmd{
-		// Defer the member picker to Update() where mutations persist. It comes first: the
-		// pick of a lone member then takes the place of the startup Context.
-		func() tea.Msg { return openContextOnStartupMsg{} },
-		a.readWorkspace(a.svc, &workspaceRead{dir: startupDir(a.cfg), member: a.holder.member, startup: true}),
-	}
+	cmds := []tea.Cmd{a.readWorkspace(a.start.svc, &workspaceRead{dir: a.start.dir, member: a.holder.member})}
 
 	// Seed holder with a bootstrap Context so plugins that read deps.Context()
 	// during Init never see a nil pointer. No key acts on it: the startup Context
@@ -265,8 +274,6 @@ type workspaceLoadedMsg struct {
 	err       error
 }
 
-type openContextOnStartupMsg struct{}
-
 // UserRequest returns the request that msg carries for the view that made it, or msg
 // itself if it is none. A program's message filter sees the message that carries it.
 func UserRequest(msg tea.Msg) tea.Msg { return navigation.UserRequest(msg) }
@@ -297,18 +304,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if app.input.isOpen() {
 		app.commandError = "" // it would hide the prompt, which takes the next key
 	}
-	cmd = app.nav.Tie(cmd)
-	if app.holder.reading != nil || len(app.heldKeys) == 0 {
-		return app, cmd
-	}
-	cmds, keys := []tea.Cmd{cmd}, app.heldKeys
-	app.heldKeys = nil
-	for _, key := range keys {
-		model, cmd := app.Update(key)
-		app = model.(App)
-		cmds = append(cmds, cmd)
-	}
-	return app, tea.Batch(cmds...)
+	return app, app.nav.Tie(cmd)
 }
 
 func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -319,22 +315,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case workspaceLoadedMsg:
 		return a, a.workspaceLoaded(msg)
-
-	case openContextOnStartupMsg:
-		if a.standalone != nil {
-			return a, nil
-		}
-		// Skip chdir picker if scope is pre-set or data is loaded externally
-		if a.cfg.Chdir != "" || a.cfg.PreloadedData {
-			a.startupPins = nil
-			return a, nil
-		}
-		// On startup, activate the chdir plugin directly for member selection
-		if p, ok := a.registry.ByID("chdir"); ok {
-			return a, a.navigateTo(p)
-		}
-		a.startupPins = nil
-		return a, nil
 
 	case sdk.PinToggleRequestMsg:
 		if !a.requireIdle("pin") {
@@ -375,7 +355,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, a.refuseSwitch(msg, err)
 		}
 		if msg.Workspace == "" {
-			return a, a.switchToSelectedWorkspace(msg, dir, member)
+			return a, a.readWorkspace(a.svc.WithDir(dir), &workspaceRead{dir: dir, member: member, request: &msg})
 		}
 		a.holder.member = member
 		return a, a.switchContext(msg)
@@ -524,7 +504,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		if a.holder.reading != nil {
-			return a.holdKey(msg)
+			if msg.Type == tea.KeyCtrlC {
+				return a, tea.Quit
+			}
+			return a, nil
 		}
 		return a.handleKey(msg)
 
@@ -579,77 +562,70 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, tea.Batch(cmds...)
 }
 
-// holdKey keeps a key pressed before the workspace is known for the view that opens
-// then. A standalone verb drops it: its view could be a question the user has not seen.
-func (a App) holdKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch {
-	case msg.Type == tea.KeyCtrlC:
-		return a, tea.Quit
-	case a.standalone == nil:
-		a.heldKeys = append(a.heldKeys, msg)
-	}
-	return a, nil
-}
-
-// switchToSelectedWorkspace makes the switch msg asks for once terraform names the
-// workspace selected in dir.
-func (a *App) switchToSelectedWorkspace(msg sdk.ContextSwitchRequestMsg, dir string, member *config.ChildConfig) tea.Cmd {
-	pending := a.holder.reading
-	if pending != nil && pending.dir == dir {
-		pending.member, pending.request = member, &msg
-		return nil
-	}
-	return a.readWorkspace(a.svc.WithDir(dir), &workspaceRead{
-		dir: dir, member: member, request: &msg, startup: pending != nil && pending.startup,
-	})
-}
-
 // workspaceLoaded makes the Context that waited for the workspace.
 func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	read := msg.read
 	if read != a.holder.reading {
-		return nil // a later switch replaced it
+		return nil // a later pick replaced it
 	}
 	a.holder.reading = nil
-	// Without the name, no one can tell which workspace block applies. A seeded plan or
-	// state is read without terraform, which need not be there.
-	if msg.err != nil && read.member != nil && len(read.member.Workspaces) > 0 && !a.cfg.PreloadedData {
-		err := fmt.Errorf("the settings of %s depend on the workspace: %w", filepath.Join(read.dir, config.HCLConfigFileName), msg.err)
-		a.heldKeys = nil
-		if read.startup {
-			a.holder.failure = err
-			return tea.Quit
-		}
+	var err error
+	if msg.err != nil {
+		err = fmt.Errorf("terraform does not say which workspace is selected in %s: %w", read.dir, msg.err)
+	}
+	switch {
+	case read.request == nil:
+		return a.startSession(msg.workspace, err)
+	case err != nil:
 		return a.refuseSwitch(*read.request, err)
 	}
-	if read.request != nil {
-		a.holder.member = read.member
-		request := *read.request
-		request.Workspace = msg.workspace
-		return a.switchContext(request)
+	a.holder.member = read.member
+	request := *read.request
+	request.Workspace = msg.workspace
+	return a.switchContext(request)
+}
+
+// startSession makes the startup Context, then starts the verb or opens the member picker.
+func (a *App) startSession(workspace sdk.Workspace, unknown error) tea.Cmd {
+	if unknown != nil {
+		// The session goes on only to read a given plan or state, as on the default
+		// workspace. The service refuses whatever would run terraform.
+		refuser, ok := a.start.svc.(interface{ RefuseTerraform(error) })
+		if !ok || !a.cfg.PreloadedData {
+			a.holder.failure = unknown
+			return tea.Quit
+		}
+		refuser.RefuseTerraform(unknown)
 	}
-	a.activeChdir = a.startupChdir()
-	a.activeWorkspace = msg.workspace
-	a.header = a.header.WithWorkspace(msg.workspace.String())
+	a.activeChdir = a.start.chdir
+	a.activeWorkspace = workspace
+	a.header = a.header.WithChdir(a.start.chdir.String()).WithWorkspace(workspace.String())
 	pins := a.startupPins
-	next := a.startupContext(msg.workspace).WithPins(a.holder.current.Pins)
-	switched := a.bus.Dispatch(a.replaceContext(next, sdk.ContextSwitched)())
+	switched := a.bus.Dispatch(a.replaceContext(a.startupContext(workspace), sdk.ContextSwitched)())
+	return tea.Batch(switched, a.startWork(pins))
+}
+
+func (a *App) startWork(pins sdk.Pins) tea.Cmd {
 	if a.standalone == nil {
-		a.startupPins = pins // the member pick is still to come
-		return switched
+		picker, ok := a.registry.ByID("chdir")
+		if !ok || a.start.chosen {
+			return nil
+		}
+		a.startupPins = pins
+		return a.navigateTo(picker)
 	}
 	p, ok := a.registry.ByID(a.standalone.entryID())
 	if !ok {
-		return switched
+		return nil
 	}
 	a.nav.Start(p)
 	if a.standalone.Activate != nil {
-		return tea.Batch(switched, a.standalone.Activate(p))
+		return a.standalone.Activate(p)
 	}
 	if activatable, ok := p.(sdk.Activatable); ok {
-		return tea.Batch(switched, activatable.Activate())
+		return activatable.Activate()
 	}
-	return switched
+	return nil
 }
 
 // refuseSwitch reports err and leaves the session on its Context.
@@ -982,17 +958,14 @@ func (a *App) withResolvedConfig(next *sdk.Context) *sdk.Context {
 	return next
 }
 
-// startupContext is the Context the session starts in: the startup chdir in
-// workspace, with that workspace's tfui.hcl settings.
-// Session supplies the service in the startup directory; re-scoping it here
-// would discard the pre-seeded cache.
+// startupContext is the Context the session starts in, in workspace, with that
+// workspace's tfui.hcl settings. Its service keeps the pre-seeded cache.
 func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
-	dir := startupDir(a.cfg)
 	return a.withResolvedConfig(&sdk.Context{
-		Chdir:      a.startupChdir(),
-		WorkingDir: dir,
+		Chdir:      a.start.chdir,
+		WorkingDir: a.start.dir,
 		Workspace:  workspace,
-		Service:    a.svc,
+		Service:    a.start.svc,
 		ExtraArgs:  a.cfg.ExtraArgs,
 		Pins:       a.startupPins.Clone(),
 	})
@@ -1004,23 +977,6 @@ func startupPinsFrom(targets []string) sdk.Pins {
 		return nil
 	}
 	return sdk.Pins(nil).Toggle(targets...)
-}
-
-// startupDir is the directory the session starts in: the --chdir member, else
-// the working directory.
-func startupDir(cfg config.Config) string {
-	if cfg.Chdir != "" {
-		return filepath.Join(cfg.Dir, cfg.Chdir)
-	}
-	return cfg.WorkingDir()
-}
-
-// startupChdir is the member the session starts in: --chdir, else --basedir.
-func (a *App) startupChdir() sdk.Chdir {
-	if a.cfg.Chdir != "" {
-		return sdk.Chdir(a.cfg.Chdir)
-	}
-	return sdk.Chdir(a.cfg.BaseDir)
 }
 
 // cancelPlugin cancels p's operation and p's pending risk assessment or plan

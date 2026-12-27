@@ -457,11 +457,11 @@ func TestApp_Update_WhenOpenContextOnStartup_ShouldActivateChdirPlugin(t *testin
 
 	app := NewApp(cfg, svc, registry, nil)
 
-	model, _ := app.Update(openContextOnStartupMsg{})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.nav.Active() == nil {
-		t.Fatal("openContextOnStartupMsg should activate chdir plugin")
+		t.Fatal("startup should activate chdir plugin")
 	}
 	if updated.nav.Active().ID() != "chdir" {
 		t.Errorf("active plugin = %q, want %q", updated.nav.Active().ID(), "chdir")
@@ -484,12 +484,11 @@ func TestApp_Update_WhenOpenContextOnStartupWithChdirSet_ShouldSwitchToIt(t *tes
 
 	app := NewApp(cfg, svc, registry, nil)
 
-	model, _ := app.Update(openContextOnStartupMsg{})
-	model, _ = model.Update(workspaceLoaded(app, "prod"))
+	model, _ := app.Update(workspaceLoaded(app, "prod"))
 	updated := model.(App)
 
 	if updated.nav.Active() != nil {
-		t.Error("openContextOnStartupMsg should not activate chdir when Chdir is set")
+		t.Error("startup should not activate chdir when Chdir is set")
 	}
 	if current := updated.holder.current; current.Chdir != "modules/vpc" || current.Workspace != "prod" {
 		t.Errorf("Context = %+v, want modules/vpc on prod before any key", current)
@@ -512,11 +511,11 @@ func TestApp_Update_WhenOpenContextOnStartupWithPreloadedData_ShouldSkipActivati
 
 	app := NewApp(cfg, svc, registry, nil)
 
-	model, _ := app.Update(openContextOnStartupMsg{})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.nav.Active() != nil {
-		t.Error("openContextOnStartupMsg should not activate chdir when PreloadedData is true")
+		t.Error("startup should not activate chdir when PreloadedData is true")
 	}
 }
 
@@ -534,8 +533,7 @@ func TestApp_Update_WhenOpenContextOnStartupWithPreloadedDataAndBaseDir_ShouldSe
 
 	app := NewApp(cfg, svc, registry, nil)
 
-	model, _ := app.Update(openContextOnStartupMsg{})
-	model, _ = model.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.activeChdir != "modules/vpc" {
@@ -560,7 +558,7 @@ func TestApp_Update_WhenContextSwitchRequest_ShouldDeactivatePlugin(t *testing.T
 	app := NewApp(cfg, svc, registry, nil)
 
 	// Simulate chdir plugin being active (as if startup activated it)
-	model, _ := app.Update(openContextOnStartupMsg{})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	app = model.(App)
 	if app.nav.Active() == nil {
 		t.Fatal("precondition: chdir plugin should be active")
@@ -1001,7 +999,7 @@ func TestApp_Update_WhenChdirSelectedWithNoPrevious_ShouldNavigateToHome(t *test
 	app := setupTestAppWithTransientPlugins()
 
 	// Activate chdir directly (no previous plugin, simulates startup)
-	model, _ := app.Update(openContextOnStartupMsg{})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	app = model.(App)
 
 	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
@@ -1370,29 +1368,6 @@ func TestApp_Update_WhenWorkspaceChanged_ShouldPreserveChdirInHeader(t *testing.
 	}
 	if !strings.Contains(view, "staging") {
 		t.Error("after workspace switch, header should show new workspace 'staging'")
-	}
-}
-
-func TestApp_Update_WhenWorkspaceLoaded_ShouldPreserveChdirInHeader(t *testing.T) {
-	app := setupTestApp()
-	app.width = 120
-	app.height = 30
-
-	// Set a chdir first
-	model, _ := app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/ecs", Workspace: "default"})
-	app = model.(App)
-
-	// Now simulate workspace initial load
-	model, _ = app.Update(workspaceLoaded(app, "production"))
-	app = model.(App)
-
-	// Header should still show chdir
-	view := app.View()
-	if !strings.Contains(view, "modules/ecs") {
-		t.Error("after workspaceLoadedMsg, header should still show chdir 'modules/ecs'")
-	}
-	if !strings.Contains(view, "production") {
-		t.Error("after workspaceLoadedMsg, header should show workspace 'production'")
 	}
 }
 
@@ -3082,11 +3057,11 @@ func TestApp_OpenContextOnStartup_WhenNoChdirPlugin_ShouldDoNothing(t *testing.T
 	registry.Build(nil, nil)
 
 	app := NewApp(cfg, svc, registry, nil)
-	model, cmd := app.Update(openContextOnStartupMsg{})
+	model, cmd := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.nav.Active() != nil {
-		t.Error("openContextOnStartupMsg with no chdir plugin should not activate anything")
+		t.Error("startup with no chdir plugin should not activate anything")
 	}
 	if cmd != nil {
 		t.Error("should return nil cmd")
@@ -3509,48 +3484,6 @@ func TestApp_Init_WhenPluginInitReturnsNil_ShouldNotAppend(t *testing.T) {
 	}
 }
 
-// --- Test for Init anonymous function body (openContextOnStartupMsg producer) ---
-
-func TestApp_Init_WhenCalled_ShouldProduceOpenContextOnStartupMsg(t *testing.T) {
-	cfg := config.Config{
-		Dir:       "/test/dir",
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-
-	app := NewApp(cfg, svc, registry, nil)
-	cmd := app.Init()
-	if cmd == nil {
-		t.Fatal("Init should return a batch command")
-	}
-
-	// Execute the batch to trigger all sub-commands
-	// The batch returns a function, when called returns multiple msgs
-	// One of them should be openContextOnStartupMsg
-	msg := cmd()
-	if msg == nil {
-		t.Fatal("batch cmd should return a message")
-	}
-	// tea.Batch returns a batchMsg which itself is []tea.Cmd
-	// We can't easily introspect it, but we can verify via the msg type
-	if batchMsg, ok := msg.(tea.BatchMsg); ok {
-		found := false
-		for _, subCmd := range batchMsg {
-			if subCmd != nil {
-				subMsg := subCmd()
-				if _, ok := subMsg.(openContextOnStartupMsg); ok {
-					found = true
-				}
-			}
-		}
-		if !found {
-			t.Error("Init batch should contain openContextOnStartupMsg producer")
-		}
-	}
-}
-
 // --- Tests for ActivePlugin and IsStandalone ---
 
 func TestApp_WhenCreated_ShouldExposeActivePlugin(t *testing.T) {
@@ -3866,8 +3799,6 @@ workspace "prod" {
 
 			app := NewApp(cfg, svc, registry, rootCfg, &StandaloneConfig{PluginID: "plan"})
 			app.Init()
-			model, _ := app.Update(openContextOnStartupMsg{})
-			app = model.(App)
 			if target.ctxAtActivate != nil {
 				t.Fatal("standalone verb activated before its workspace was known")
 			}

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -23,158 +24,207 @@ func newStartingApp(t *testing.T, run memberRun) (m *memberApp, answer func(work
 	}
 }
 
-func TestKeys_GivenTheWorkspaceIsNotKnownYet_ShouldActInItsContextOnceItIs(t *testing.T) {
-	m, answer := newStartingApp(t, memberRun{cfg: config.Config{Chdir: "good"}, loads: true, files: map[string]string{
-		"tfui.hcl": "member \"good\" {}\n", "good/tfui.hcl": goodWithStaging,
-	}})
-
-	m.press("p")
-
-	if len(m.svc.PlanCalls) != 0 || m.app.nav.Active() != nil {
-		t.Fatalf("%d plans started before the workspace was known", len(m.svc.PlanCalls))
-	}
-	assertFitsShowing(t, m, "Reading the selected workspace")
-	answer("staging", nil)
-	if len(m.svc.PlanCalls) != 1 || activeID(m.app) != "plan" {
-		t.Fatalf("%d plans on %s, want the held key to open one", len(m.svc.PlanCalls), activeID(m.app))
-	}
-	if got := strings.Join(m.svc.PlanCalls[0].VarFiles, " "); got != "good.tfvars staging.tfvars" {
-		t.Errorf("planned with %q, want the settings of staging", got)
-	}
+// startupCases are the ways a session starts in "good" or, with several members, at the root.
+var startupCases = map[string]struct {
+	run  memberRun
+	dir  string // where terraform names the workspace
+	view string
+}{
+	"-chdir":          {memberRun{cfg: config.Config{Chdir: "good"}, files: threeMembersGood}, "good", "home"},
+	"lone member":     {memberRun{files: map[string]string{"tfui.hcl": "member \"good\" {}\n", "good/tfui.hcl": goodWithStaging}}, "good", "home"},
+	"several members": {memberRun{files: threeMembersGood}, "", "chdir"},
+	"no tfui.hcl":     {memberRun{noRoot: true}, "", "home"},
+	"seeded data":     {memberRun{cfg: config.Config{PreloadedData: true}, files: threeMembersGood}, "", "home"},
+	"verb": {memberRun{cfg: config.Config{Chdir: "good"}, files: threeMembersGood, loads: true,
+		standalone: &StandaloneConfig{PluginID: "plan", Activate: activatePlan}}, "good", "plan"},
 }
 
-func TestKeys_GivenTheWorkspaceIsNotKnownYet_ShouldStillQuitOnCtrlC(t *testing.T) {
-	m, _ := newStartingApp(t, memberRun{noRoot: true})
+var threeMembersGood = map[string]string{
+	"tfui.hcl": "member \"good\" {}\nmember \"other\" {}\n", "good/tfui.hcl": goodWithStaging,
+}
 
+const everyKey = "spwCiq:jk\ry"
+
+// assertReading checks that no key acts and that the bottom bar says why.
+func assertReading(t *testing.T, m *memberApp) {
+	t.Helper()
+	before, view, calls := m.app.holder.current, activeID(m.app), m.terraformCalls()
+	m.press(everyKey)
+	m.enter()
+	m.send(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.app.holder.current != before || activeID(m.app) != view || m.terraformCalls() != calls || m.app.commandMode {
+		t.Errorf("a key acted: on %s, want %s", activeID(m.app), view)
+	}
+	assertFitsShowing(t, m, "Reading the selected workspace")
+	if strings.Contains(m.app.View(), "Press a key") {
+		t.Error("Home asks for a key that does nothing")
+	}
 	if _, cmd := m.app.Update(tea.KeyMsg{Type: tea.KeyCtrlC}); !quits(cmd) {
 		t.Error("ctrl+c did not quit")
 	}
 }
 
-// The verb's first view can be a question, which a key pressed before it must not answer.
-func TestStandalone_GivenAKeyPressedBeforeTheWorkspaceIsKnown_ShouldDropIt(t *testing.T) {
-	svc := listService()
-	d := newRoutedApp(t, svc, "plan")
-	d.app.standalone.Activate = activatePlan
-	loaded := workspaceLoaded(d.app, "staging")
+func TestStartup_GivenKeysBeforeTheWorkspaceIsKnown_ShouldIgnoreThemAndLookItUpOnce(t *testing.T) {
+	for name, tc := range startupCases {
+		t.Run(name, func(t *testing.T) {
+			m, answer := newStartingApp(t, tc.run)
+			if want := filepath.Join(m.dir, tc.dir); m.app.holder.reading.dir != want {
+				t.Fatalf("terraform is asked in %s, want %s", m.app.holder.reading.dir, want)
+			}
 
-	for _, key := range "spy" {
-		d.drain(d.key(key))
-	}
-	if d.app.nav.Active() != nil || len(svc.PlanCalls) != 0 {
-		t.Errorf("a key opened %s with %d plans", activeID(d.app), len(svc.PlanCalls))
-	}
-	d.drain(d.send(loaded))
+			assertReading(t, m)
+			answer("staging", nil)
 
-	d.expect(t, "plan")
-	if len(svc.PlanCalls) != 1 || d.app.input.isOpen() {
-		t.Errorf("%d plans, prompt open: %t; want only the verb's plan", len(svc.PlanCalls), d.app.input.isOpen())
+			if m.app.holder.reading != nil {
+				t.Errorf("terraform is asked again, in %s", m.app.holder.reading.dir)
+			}
+			if got := m.app.holder.current; got.WorkingDir != filepath.Join(m.dir, tc.dir) || got.Workspace != "staging" {
+				t.Errorf("Context = %+v, want %q on staging", got, tc.dir)
+			}
+			if got := activeID(m.app); got != tc.view {
+				t.Errorf("on %q, want %q", got, tc.view)
+			}
+			if tc.dir == "good" && m.varFiles() != "good.tfvars staging.tfvars" {
+				t.Errorf("var-files = %q, want those of staging", m.varFiles())
+			}
+			if want := len(m.svc.PlanCalls); tc.view == "plan" && want != 1 || tc.view != "plan" && want != 0 {
+				t.Errorf("%d plans, want only the verb's", want)
+			}
+		})
 	}
 }
 
-func pickApp(t *testing.T, member string) *memberApp {
+func TestStartup_GivenAKeyAfterTheWorkspaceIsKnown_ShouldPlanInTheMember(t *testing.T) {
+	m, answer := newStartingApp(t, memberRun{loads: true, files: startupCases["lone member"].run.files})
+	answer("staging", nil)
+
+	m.press("p")
+
+	if len(m.svc.PlanCalls) != 1 || strings.Join(m.svc.PlanCalls[0].VarFiles, " ") != "good.tfvars staging.tfvars" {
+		t.Errorf("plans = %+v, want one with the settings of staging", m.svc.PlanCalls)
+	}
+}
+
+// refusingService is a service that can refuse to start terraform, as ExecService can.
+type refusingService struct {
+	sdk.Service
+	refusal error
+}
+
+func (s *refusingService) RefuseTerraform(err error) { s.refusal = err }
+
+func TestStartup_GivenAnUnknownWorkspace_ShouldEndUnlessThereIsDataToRead(t *testing.T) {
+	for name, tc := range startupCases {
+		for _, canRefuse := range []bool{true, false} {
+			t.Run(name, func(t *testing.T) {
+				m := newMemberApp(t, tc.run)
+				service := &refusingService{Service: m.app.start.svc}
+				if canRefuse {
+					m.app.start.svc = service
+				}
+				m.app.Init()
+
+				model, cmd := m.app.Update(workspaceLoadedMsg{read: m.app.holder.reading, workspace: sdk.WorkspaceDefault, err: errors.New("no backend")})
+
+				goesOn := name == "seeded data" && canRefuse
+				if err := m.app.ConfigError(); (err == nil) != goesOn || quits(cmd) == goesOn {
+					t.Fatalf("ConfigError() = %v, want the session to go on: %t", err, goesOn)
+				}
+				if goesOn && (service.refusal == nil || !strings.Contains(service.refusal.Error(), "no backend") || activeID(model.(App)) != "home") {
+					t.Errorf("terraform is refused with %v on %q", service.refusal, activeID(model.(App)))
+				}
+			})
+		}
+	}
+}
+
+func pickApp(t *testing.T) *memberApp {
 	t.Helper()
-	m := newMemberApp(t, memberRun{files: map[string]string{
-		"tfui.hcl": "member \"good\" {}\nmember \"other\" {}\n", "good/tfui.hcl": member,
-	}})
+	m := newMemberApp(t, memberRun{files: threeMembersGood})
 	m.begin()
 	return m
 }
 
-func TestMemberPick_GivenAnUnknownWorkspace_ShouldRefuseOnlyAMemberWhoseSettingsDependOnIt(t *testing.T) {
-	for name, tc := range map[string]struct {
-		member  string
-		refused bool
-	}{
-		"workspace blocks":    {goodWithStaging, true},
-		"no workspace blocks": {"var_file \"good.tfvars\" {}\n", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := pickApp(t, tc.member)
-			before := m.app.holder.current
-			m.svc.WorkspaceFn = func(context.Context) (string, error) { return "", errors.New("no backend") }
-
-			m.enter()
-
-			if !tc.refused {
-				if got := m.app.holder.current; got.Chdir != "good" || got.Workspace != sdk.WorkspaceDefault || m.varFiles() != "good.tfvars" {
-					t.Errorf("Context = %+v, want good on default", got)
-				}
-				return
-			}
-			if m.app.holder.current != before || activeID(m.app) != "chdir" || m.app.holder.reading != nil {
-				t.Errorf("Context = %+v on %s, want the list and the Context before", m.app.holder.current, activeID(m.app))
-			}
-			if !strings.Contains(m.app.commandError, "depend on the workspace: no backend") {
-				t.Errorf("error = %q", m.app.commandError)
-			}
-		})
-	}
+func (m *memberApp) update(msg tea.Msg) tea.Cmd {
+	model, cmd := m.app.Update(msg)
+	m.app = model.(App)
+	return cmd
 }
 
-func TestMemberPick_GivenAnotherPickBeforeTheWorkspaceIsKnown_ShouldSwitchOnlyToTheLast(t *testing.T) {
-	m := pickApp(t, goodWithStaging)
-	changes := m.counter.changes
-	pick := func(member sdk.Chdir) tea.Cmd {
-		model, cmd := m.app.Update(sdk.ContextSwitchRequestMsg{Chdir: member, Closes: "chdir"})
-		m.app = model.(App)
-		return cmd
-	}
-	first, second := pick("good"), pick("other")
-	if again := pick("other"); again != nil {
-		t.Error("the same pick asks terraform twice")
-	}
-
-	drainPolicyAppCommand(&m.app, second)
-	drainPolicyAppCommand(&m.app, first)
-
-	if got := m.app.holder.current.Chdir; got != "other" || m.counter.changes != changes+1 {
-		t.Errorf("Context in %s after %d changes, want one change to other", got, m.counter.changes-changes)
-	}
-}
-
-func TestStartup_GivenAnUnknownWorkspace_ShouldEndWhenTheSettingsDependOnIt(t *testing.T) {
-	files := map[string]string{"tfui.hcl": "member \"good\" {}\n", "good/tfui.hcl": goodWithStaging}
-	for name, tc := range map[string]struct {
-		cfg  config.Config
-		ends bool
-	}{
-		"-chdir":      {config.Config{Chdir: "good"}, true},
-		"lone member": {config.Config{}, true},
-		"seeded data": {config.Config{Chdir: "good", PreloadedData: true}, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := newMemberApp(t, memberRun{cfg: tc.cfg, files: files})
-			m.svc.WorkspaceFn = func(context.Context) (string, error) { return "", errors.New("no backend") }
-
-			m.begin()
-
-			err := m.app.ConfigError()
-			if ended := err != nil && strings.Contains(err.Error(), "depend on the workspace: no backend"); ended != tc.ends {
-				t.Errorf("ConfigError() = %v, want one: %t", err, tc.ends)
-			}
-		})
-	}
-}
-
-// The two startup messages arrive in either order.
-func TestStartup_GivenTargets_ShouldKeepThemForThePickInAnyOrder(t *testing.T) {
-	for _, openFirst := range []bool{true, false} {
-		m, answer := newStartingApp(t, memberRun{cfg: config.Config{Pins: []string{"aws_instance.web"}}, files: map[string]string{
-			"tfui.hcl": "member \"good\" {}\nmember \"other\" {}\n",
-		}})
-		if openFirst {
-			m.send(openContextOnStartupMsg{})
-			answer("staging", nil)
-		} else {
-			answer("staging", nil)
-			m.send(openContextOnStartupMsg{})
+// A pick is three messages: the key, the request it makes and terraform's answer.
+func TestMemberPick_GivenAKeyBetweenItsMessages_ShouldActOnWhatTheUserSees(t *testing.T) {
+	enter := tea.KeyMsg{Type: tea.KeyEnter}
+	t.Run("before the request, a key that leaves the picker takes the pick back", func(t *testing.T) {
+		m := pickApp(t)
+		before := m.app.holder.current
+		request := m.update(enter)
+		m.send(tea.KeyMsg{Type: tea.KeyEsc})
+		drainPolicyAppCommand(&m.app, request)
+		if m.app.holder.current != before || m.app.holder.reading != nil {
+			t.Errorf("Context = %+v, want the one before", m.app.holder.current)
 		}
-
+	})
+	t.Run("before the request, a key that moves the cursor keeps the pick", func(t *testing.T) {
+		m := pickApp(t)
+		request := m.update(enter)
+		m.press("j")
+		drainPolicyAppCommand(&m.app, request)
+		if got := m.app.holder.current.Chdir; got != "good" {
+			t.Errorf("in %s, want good", got)
+		}
+	})
+	t.Run("before the answer, no key acts", func(t *testing.T) {
+		m := pickApp(t)
+		answer := m.update(m.update(enter)())
+		assertReading(t, m)
+		drainPolicyAppCommand(&m.app, answer)
+		if got := m.app.holder.current.Chdir; got != "good" || activeID(m.app) != "home" {
+			t.Errorf("in %s on %s, want good on home", got, activeID(m.app))
+		}
+	})
+	t.Run("after the answer, a key acts in the member", func(t *testing.T) {
+		m := pickApp(t)
 		m.enter()
-
-		if got := m.app.holder.current; got.Chdir != "good" || !slices.Equal(got.Pins, sdk.Pins{"aws_instance.web"}) {
-			t.Errorf("open first %t: Context = %+v, want good with its pin", openFirst, got)
+		m.press("s")
+		if got := m.app.holder.current.Chdir; got != "good" || activeID(m.app) != "state" {
+			t.Errorf("in %s on %s, want State in good", got, activeID(m.app))
 		}
+	})
+}
+
+func TestMemberPick_GivenTwoPicksBeforeTheWorkspaceIsKnown_ShouldSwitchOnlyToTheLast(t *testing.T) {
+	for _, lastFirst := range []bool{true, false} {
+		m := pickApp(t)
+		changes := m.counter.changes
+		answers := []tea.Cmd{
+			m.update(sdk.ContextSwitchRequestMsg{Chdir: "good", Closes: "chdir"}),
+			m.update(sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"}),
+		}
+		if lastFirst {
+			slices.Reverse(answers)
+		}
+
+		for _, answer := range answers {
+			drainPolicyAppCommand(&m.app, answer)
+		}
+
+		if got := m.app.holder.current.Chdir; got != "other" || m.counter.changes != changes+1 {
+			t.Errorf("last first %t: in %s after %d changes, want one change to other", lastFirst, got, m.counter.changes-changes)
+		}
+	}
+}
+
+func TestMemberPick_GivenAnUnknownWorkspace_ShouldStayInThePicker(t *testing.T) {
+	m := pickApp(t)
+	before := m.app.holder.current
+	m.svc.WorkspaceFn = func(context.Context) (string, error) { return "", errors.New("no backend") }
+
+	m.enter()
+
+	if m.app.holder.current != before || activeID(m.app) != "chdir" || m.app.holder.reading != nil {
+		t.Errorf("Context = %+v on %s, want the list and the Context before", m.app.holder.current, activeID(m.app))
+	}
+	if !strings.Contains(m.app.commandError, "no backend") {
+		t.Errorf("error = %q", m.app.commandError)
 	}
 }

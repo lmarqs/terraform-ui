@@ -14,7 +14,7 @@ func workspaceLoaded(app App, workspace sdk.Workspace) workspaceLoadedMsg {
 		begin(app)
 	}
 	if app.holder.reading == nil {
-		app.holder.reading = &workspaceRead{dir: startupDir(app.cfg), member: app.holder.member, startup: true}
+		app.holder.reading = &workspaceRead{dir: app.start.dir, member: app.holder.member}
 	}
 	return workspaceLoadedMsg{read: app.holder.reading, workspace: workspace}
 }

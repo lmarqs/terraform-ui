@@ -360,3 +360,17 @@ func TestPlugin_WhenHandleContextChanged_ShouldNotMarkSelectedWhenNextNil(t *tes
 		t.Error("selected should remain false when Next is nil")
 	}
 }
+
+func TestPlugin_LoneMember_ShouldNameOnlyAMemberWithoutAnAlternative(t *testing.T) {
+	for _, tc := range []struct {
+		members []string
+		want    string
+	}{{nil, ""}, {[]string{"a"}, "a"}, {[]string{"a", "b"}, ""}} {
+		p := New(&sdktest.MockService{}).(*Plugin)
+		p.SetMembers(tc.members)
+
+		if got, ok := p.LoneMember(); got != tc.want || ok != (tc.want != "") {
+			t.Errorf("LoneMember() of %q = %q, %v, want %q", tc.members, got, ok, tc.want)
+		}
+	}
+}

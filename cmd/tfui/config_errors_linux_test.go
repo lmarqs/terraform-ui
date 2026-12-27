@@ -163,7 +163,8 @@ func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code i
 	t.Helper()
 	root, session, _ := buildRoot()
 	root.AddCommand(buildPlanCommand(session), buildApplyCommand(session), buildRiskCommand(session), buildStateCommand(session),
-		buildWorkspaceCommand(session), buildForceUnlockCommand(session))
+		buildWorkspaceCommand(session), buildForceUnlockCommand(session), buildTaintCommand(session), buildUntaintCommand(session),
+		buildImportCommand(session), buildInitCommand(session), buildValidateCommand(session), buildOutputCommand(session), buildVersionCommand(session))
 	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
 	var out, errOut bytes.Buffer
 	session.effects = Effects{Stdout: &out, Stderr: &errOut}
@@ -178,7 +179,7 @@ func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code i
 	done := make(chan error, 1)
 	go func() { done <- root.Execute() }()
 	code, message = exitStatus(waitForExit(t, done, controller, screen))
-	return code, message, out.String() + processStdout(), screen.String()
+	return code, errOut.String() + message, out.String() + processStdout(), screen.String()
 }
 
 // newMemberProject is a project with the given members, by path, whose fake terraform
@@ -408,7 +409,7 @@ func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingTh
 			done := make(chan error, 1)
 			go func() { done <- root.Execute() }()
 
-			waitFor(t, screen, "good")
+			waitFor(t, screen, "▸ good")
 			press("j")
 			waitFor(t, screen, "▸ m")
 			press("\r")
@@ -529,28 +530,19 @@ func waitForCall(t *testing.T, s seededApply, call string) {
 	}
 }
 
-// waitForExit returns the run's error. A TUI that draws on screen is ended with
-// ctrl+c, typed on controller.
+// waitForExit returns the error of a run that ends by itself or that the caller ended.
+// It presses no key, because one could arrive before what the run ends with.
 func waitForExit(t *testing.T, done <-chan error, controller *os.File, screen *lockedBuffer) error {
 	t.Helper()
-	timeout := time.After(30 * time.Second)
-	poll := time.NewTicker(10 * time.Millisecond)
-	defer poll.Stop()
-	quit := false
-	for {
-		select {
-		case err := <-done:
-			return err
-		case <-timeout:
-			t.Fatalf("tfui did not exit; the terminal shows %q", screen.String())
-		case <-poll.C:
-			if !quit && strings.Contains(screen.String(), "terraform") {
-				quit = true
-				if _, err := controller.WriteString(keyCtrlC); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(20 * time.Second):
+		shown := screen.String()
+		_, _ = controller.WriteString(keyCtrlC) // so that the TUI does not outlive the test
+		<-done
+		t.Fatalf("tfui did not exit; the terminal shows %q", shown)
+		return nil
 	}
 }
 

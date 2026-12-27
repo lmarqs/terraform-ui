@@ -277,3 +277,13 @@ func TestHomeView_Render_WhenSelectedNearStart_ShouldClampScrollStart(t *testing
 		t.Errorf("Render() should contain first item %q when selected near start", items[0].Name)
 	}
 }
+
+func TestHomeView_Waiting_ShouldNotAskForAKey(t *testing.T) {
+	view := NewHomeView(makeTestItems())
+
+	output := view.Waiting().Render(80, 24)
+
+	if strings.Contains(output, "Press a key") || !strings.Contains(output, "Plan") {
+		t.Errorf("Render() = %q, want the actions without the hint", output)
+	}
+}

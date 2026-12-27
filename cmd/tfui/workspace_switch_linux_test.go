@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -185,41 +186,128 @@ func TestRoot_GivenTerraformAlreadyOnAWorkspace_ShouldPlanWithItsSettings(t *tes
 	}
 }
 
-// Without the name of the workspace, tfui cannot tell which settings a member needs.
-func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldStopWhenTheSettingsDependOnIt(t *testing.T) {
-	for _, tc := range []struct {
-		name, member string
-		terminal     bool
-		args         []string
-		code         int
-	}{
-		{name: "headless", member: prodMember, args: []string{"apply", "--auto-approve", "--chdir", "m"}, code: 1},
-		{name: "the TUI", member: prodMember, terminal: true, args: []string{"--chdir", "m"}, code: 1},
-		{name: "the TUI of a verb", member: prodMember, terminal: true, args: []string{"plan", "--chdir", "m"}, code: 1},
-		{name: "no workspace blocks", args: []string{"apply", "--auto-approve", "--chdir", "m"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": tc.member})
-			script := "#!/bin/sh\necho \"$(pwd) $*\" >> '" + s.ran + "'\n" +
-				"case \"$1\" in version*) echo '{\"terraform_version\":\"1.14.0\"}' ;; workspace) echo 'no backend' >&2; exit 1 ;; esac\n"
-			if err := os.WriteFile(s.bin, []byte(script), 0o700); err != nil {
-				t.Fatal(err)
-			}
+// newUnnamedWorkspaceProject is a project whose terraform cannot name the workspace, and
+// whose member "m" needs it.
+func newUnnamedWorkspaceProject(t *testing.T) (s seededApply, plan, state string) {
+	t.Helper()
+	s = newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": prodMember})
+	script := "#!/bin/sh\necho \"$(pwd) $*\" >> '" + s.ran + "'\n" +
+		"case \"$1\" in version*) echo '{\"terraform_version\":\"1.14.0\"}' ;; workspace) echo 'no backend' >&2; exit 1 ;; esac\n"
+	if err := os.WriteFile(s.bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fixture := func(name string) string {
+		path, err := filepath.Abs(filepath.Join("..", "..", "tests", "fixtures", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	return s, fixture("plan.json"), fixture("state.json")
+}
 
-			code, message, _, _ := runRoot(t, s, tc.terminal, tc.args...)
+// assertOnlyAskedTheWorkspace fails when terraform did more than look the workspace up.
+func assertOnlyAskedTheWorkspace(t *testing.T, s seededApply) {
+	t.Helper()
+	for _, call := range strings.Split(strings.TrimSpace(s.calls(t)), "\n") {
+		if call != "" && !strings.HasSuffix(call, " version -json") && !strings.HasSuffix(call, " workspace show -no-color") {
+			t.Errorf("terraform ran %q", call)
+		}
+	}
+}
 
-			if code != tc.code {
-				t.Errorf("exit %d message %q, want exit %d", code, message, tc.code)
-			}
-			ran := len(callsOf(t, s, "apply")) + len(callsOf(t, s, "plan"))
-			if tc.code == 0 && ran != 1 || tc.code != 0 && ran != 0 {
-				t.Errorf("terraform calls %q", s.calls(t))
-			}
-			if tc.code != 0 && (!strings.Contains(message, filepath.Join("m", "tfui.hcl")+" depend on the workspace") || !strings.Contains(message, "no backend")) {
-				t.Errorf("message = %q, want the file and terraform's error", message)
+func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldRunOnlyWhatReadsTheGivenData(t *testing.T) {
+	commands := map[string][]string{
+		"plan": {"plan"}, "plan json": {"plan", "--json"}, "apply": {"apply", "--auto-approve"}, "risk": {"risk"},
+		"state rm": {"state", "rm", "aws_instance.web"}, "state mv": {"state", "mv", "aws_instance.web", "aws_instance.new"},
+		"taint": {"taint", "aws_instance.web"}, "untaint": {"untaint", "aws_instance.web"}, "import": {"import", "aws_instance.web", "i-1"},
+		"init": {"init"}, "output": {"output"}, "output json": {"output", "--json"}, "validate": {"validate"}, "validate json": {"validate", "--json"},
+		"version": {"version"},
+	}
+	readsPlan := []string{"plan", "plan json", "risk"}
+	for name, args := range commands {
+		for _, given := range []string{"", "plan", "state", "plan and state"} {
+			t.Run(name+" given "+given, func(t *testing.T) {
+				s, plan, state := newUnnamedWorkspaceProject(t)
+				run := append(slices.Clone(args), "--chdir", "m")
+				if strings.Contains(given, "plan") {
+					run = append(run, "--plan", plan)
+				}
+				if strings.Contains(given, "state") {
+					run = append(run, "--state", state)
+				}
+
+				code, message, stdout, _ := runRoot(t, s, false, run...)
+
+				assertOnlyAskedTheWorkspace(t, s)
+				if strings.Contains(given, "plan") && slices.Contains(readsPlan, name) {
+					if code == 1 || stdout == "" {
+						t.Errorf("exit %d message %q stdout %q, want the given plan", code, message, stdout)
+					}
+					return
+				}
+				if code != 1 || name != "apply" && !strings.Contains(message, "no backend") {
+					t.Errorf("exit %d message %q, want exit 1 with terraform's error", code, message)
+				}
+			})
+		}
+	}
+}
+
+func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldEndTheTUI(t *testing.T) {
+	for _, args := range [][]string{{}, {"--chdir", "m"}, {"plan", "--chdir", "m"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			s, _, _ := newUnnamedWorkspaceProject(t)
+
+			code, message, _, _ := runRoot(t, s, true, args...)
+
+			assertOnlyAskedTheWorkspace(t, s)
+			want := "Error: terraform does not say which workspace is selected in " + filepath.Join(s.dir, "m") + ": "
+			if code != 1 || !strings.HasPrefix(message, want) || !strings.Contains(message, "no backend") {
+				t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
 			}
 		})
 	}
+}
+
+func TestRoot_GivenDataAndAWorkspaceThatTerraformCannotName_ShouldOnlyReadItInTheTUI(t *testing.T) {
+	s, plan, state := newUnnamedWorkspaceProject(t)
+	files := map[string]string{} // the content of each given file
+	for name, fixture := range map[string]string{"plan.json": plan, "state.json": state} {
+		data, err := os.ReadFile(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[filepath.Join(s.dir, name)] = string(data)
+	}
+	rename := func(name string) {
+		for path, content := range files {
+			if err := os.WriteFile(path, []byte(strings.NewReplacer("aws_instance.web", "aws_instance."+name, `"web"`, `"`+name+`"`).Replace(content)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	rename("web")
+	r := startTUI(t, s, "--chdir", "m", "--plan", filepath.Join(s.dir, "plan.json"), "--state", filepath.Join(s.dir, "state.json"))
+	waitFor(t, r.screen, "Press a key")
+
+	r.press("p", "aws_instance.web")
+	rename("reread")
+	r.press("\x12", "reread") // ctrl+r
+	r.press("q", "Press a key")
+	r.press("s", "aws_instance.")
+	rename("again")
+	r.press("\x12", "again")
+	r.press("d", "Remove")
+	r.press("y", "no backend")
+	r.press("q", "Press a key")
+	r.press("v", "no backend")
+	r.press("q", "Press a key")
+	r.press("o", "no backend")
+	r.press("q", "Press a key")
+	r.quit()
+
+	assertOnlyAskedTheWorkspace(t, s)
 }
 
 func TestRoot_GivenAChdirAndAPlanFile_ShouldShowThatPlan(t *testing.T) {
@@ -231,5 +319,50 @@ func TestRoot_GivenAChdirAndAPlanFile_ShouldShowThatPlan(t *testing.T) {
 
 	if plans := callsOf(t, s, "plan"); len(plans) != 0 {
 		t.Errorf("tfui ran %q instead of showing the plan it was given", plans)
+	}
+}
+
+func TestRoot_GivenAKeyWhileTheWorkspaceIsRead_ShouldNotActOnIt(t *testing.T) {
+	for name, root := range map[string]string{
+		"at startup": "member \"m\" {}\n", "after a pick": "member \"m\" {}\nmember \"other\" {}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newWorkspaceProject(t, root, map[string]string{"m": prodMember}, map[string]string{"m": "prod"})
+			script, err := os.ReadFile(s.bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			named := filepath.Join(s.dir, "named")
+			slow := "\ncase \"$(pwd) $1\" in */m\\ workspace) while [ ! -e '" + named + "' ]; do sleep 0.01; done ;; esac\n"
+			if err := os.WriteFile(s.bin, []byte(strings.Replace(string(script), "\ncurrent=", slow+"current=", 1)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			r := startTUI(t, s)
+			if name == "after a pick" {
+				waitFor(t, r.screen, "▸ m")
+				r.press("\r", "Reading the selected workspace")
+			} else {
+				waitFor(t, r.screen, "Reading the selected workspace")
+			}
+
+			if _, err := r.controller.WriteString("p"); err != nil {
+				t.Fatal(err)
+			}
+			waitForCall(t, s, "/m workspace show")
+			drawn := len(r.screen.String())
+			if err := os.WriteFile(named, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			waitForAfter(t, r.screen, drawn, "Press a key")
+			if plans := callsOf(t, s, "plan"); len(plans) != 0 {
+				t.Fatalf("the early key ran %q", plans)
+			}
+			r.press("p", "aws_instance.web")
+			r.quit()
+
+			if plans := callsOf(t, s, "plan"); len(plans) != 1 || !strings.Contains(plans[0], "/m plan ") || !strings.Contains(plans[0], "-var size=large") {
+				t.Errorf("plans = %q, want one in m with the settings of prod", plans)
+			}
+		})
 	}
 }

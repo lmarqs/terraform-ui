@@ -112,6 +112,7 @@ case "$1" in
 version) printf '%s\n' '{"terraform_version":"1.14.0","platform":"linux_amd64","provider_selections":{}}' ;;
 plan) exit 2 ;;
 show) cat show.json ;;
+workspace) echo default ;;
 *) exit 1 ;;
 esac
 `

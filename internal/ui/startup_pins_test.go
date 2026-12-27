@@ -1,9 +1,7 @@
 package ui
 
 import (
-	"context"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
@@ -81,7 +79,7 @@ func TestStartupPins_GivenTheStartupContextSwitch_ShouldCarryIntoTheFirstContext
 func TestStartupPins_GivenPreloadedData_ShouldStayOnTheStartupContextAndNotFollowALaterSwitch(t *testing.T) {
 	app, _ := newStartupPinsApp(t, config.Config{Pins: []string{"aws_instance.web"}, PreloadedData: true})
 
-	app = update(t, app, openContextOnStartupMsg{})
+	app = update(t, app, workspaceLoaded(app, sdk.WorkspaceDefault))
 	if got, want := app.holder.current.Pins, (sdk.Pins{"aws_instance.web"}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Pins after startup = %#v, want %#v", got, want)
 	}
@@ -105,7 +103,7 @@ func TestStartupPins_GivenAPinChangeBeforeTheSwitch_ShouldNotReturnOnTheSwitch(t
 func TestStartupPins_GivenStartup_ShouldRunNoTerraformPlan(t *testing.T) {
 	app, svc := newStartupPinsApp(t, config.Config{Pins: []string{"aws_instance.web"}})
 
-	app = update(t, app, openContextOnStartupMsg{})
+	app = update(t, app, workspaceLoaded(app, sdk.WorkspaceDefault))
 	update(t, app, sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: sdk.WorkspaceDefault})
 	if len(svc.PlanCalls) != 0 || len(svc.ApplyCalls) != 0 {
 		t.Errorf("startup ran plan %d and apply %d times, want none: pins reach terraform only when the user plans",
@@ -142,7 +140,7 @@ func startWithTarget(t *testing.T, chdirPlugin bool) App {
 	registry.Build(nil, nil)
 	app := NewApp(cfg, newMockService("default", nil), registry, nil)
 	begin(app)
-	return update(t, app, openContextOnStartupMsg{})
+	return update(t, app, workspaceLoaded(app, sdk.WorkspaceDefault))
 }
 
 func TestStartupPins_GivenChdirDisabled_ShouldStayOnTheStartupContextAndNotFollowAWorkspaceSwitch(t *testing.T) {
@@ -214,7 +212,7 @@ func newPushedPickerApp(t *testing.T, pins ...string) (App, *pinRecordingPlugin)
 	picker.(*tfuichdir.Plugin).SetMembers([]string{"modules/vpc", "modules/ecs"})
 	app := NewApp(cfg, newMockService("default", nil), registry, nil)
 	begin(app)
-	app = update(t, app, openContextOnStartupMsg{})
+	app = update(t, app, workspaceLoaded(app, sdk.WorkspaceDefault))
 	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" || len(app.nav.Below()) == 0 {
 		t.Fatal("startup did not push the chdir picker")
 	}
@@ -284,42 +282,6 @@ func TestStartupPins_GivenThePickerReopenedByName_WhenAMemberIsPicked_ShouldNotC
 
 	if got := d.app.holder.current; got.Chdir != "modules/vpc" || got.Pins.HasAny() {
 		t.Errorf("chdir = %q, pins = %#v, want modules/vpc without pins", got.Chdir, got.Pins)
-	}
-}
-
-// The startup picker is refused while Risk plans, so its pins stay pending. Leaving a
-// later picker clears them, and that resets Output.
-func TestStartupPins_GivenAPickerOverRiskOverOutput_WhenOutputIsOpenedByName_ShouldLoadIt(t *testing.T) {
-	reads := 0
-	svc := listService()
-	svc.OutputFn = func(context.Context) (map[string]sdk.OutputValue, error) {
-		reads++
-		return map[string]sdk.OutputValue{"endpoint": {Name: "endpoint", Value: "https://example.com"}}, nil
-	}
-	d := newRoutedApp(t, svc, "")
-	d.app.startupPins = sdk.Pins{web}
-	d.app.holder.current = d.app.startupContext(sdk.WorkspaceDefault)
-	d.visit("output")
-	hostPlan := d.key('R')
-	d.drain(d.send(openContextOnStartupMsg{}))
-	d.expect(t, "risk")
-	d.drain(hostPlan)
-	d.typeKeys(":chdir")
-	d.drain(d.press(tea.KeyEnter))
-	d.expect(t, "chdir")
-	if reads != 1 || !d.app.startupPins.HasAny() {
-		t.Fatalf("setup: outputs read %d times, startup pins = %v; want one read and pending pins", reads, d.app.startupPins)
-	}
-
-	d.typeKeys(":output")
-	d.drain(d.press(tea.KeyEnter))
-
-	d.expect(t, "output")
-	if reads != 2 || !strings.Contains(d.screen(), "https://example.com") {
-		t.Errorf("outputs read %d times, want 2, screen =\n%s", reads, d.screen())
-	}
-	if got := d.app.holder.current.Pins; got.HasAny() {
-		t.Errorf("Pins after leaving the picker = %#v, want none", got)
 	}
 }
 

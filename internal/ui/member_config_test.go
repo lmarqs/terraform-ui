@@ -74,6 +74,9 @@ func newMemberApp(t *testing.T, run memberRun) *memberApp {
 			members = append(members, member.Path)
 		}
 	}
+	if len(members) == 0 {
+		members = []string{config.DefaultMemberPath} // as buildRegistry does
+	}
 	m.svc = newMockService("default", nil)
 	m.svc.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "staging"}, nil }
 
