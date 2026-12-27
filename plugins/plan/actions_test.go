@@ -550,14 +550,16 @@ func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldF
 	for _, treeMode := range []bool{false, true} {
 		t.Run(fmt.Sprintf("tree=%t", treeMode), func(t *testing.T) {
 			p := newPinnedPlan(t)
-			p.treeMode = treeMode
+			if treeMode {
+				pressList(p, tea.KeyCtrlT)
+			}
 			pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
 			pressKeys(p, "/aws")
 
 			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
 
-			if !p.CapturesKeys() || p.Filter() != "aws" || p.pinnedOnly || len(p.filtered) != 2 {
-				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.pinnedOnly, p.filtered)
+			if !p.CapturesKeys() || p.Filter() != "aws" || p.list.PinnedOnly() || len(p.list.Shown()) != 2 {
+				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.list.PinnedOnly(), p.list.Shown())
 			}
 		})
 	}

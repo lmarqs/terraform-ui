@@ -152,3 +152,22 @@ func TestStreamCancel_GivenRunningPlan_ShouldLeaveLoadingWithTheRunError(t *test
 		t.Fatalf("plan cancelled from its stream frame: status=%v busy=%v view=%q; want the run's error", p.Status(), p.Busy(), p.View(100, 30))
 	}
 }
+
+func TestHandleRiskAssessed_GivenScrolledDetails_ShouldKeepTheScroll(t *testing.T) {
+	summary := moduleSummary()
+	assessed := sdk.RiskAssessedEvent{Summary: summary, Assessment: allHigh(summary)}
+	p, _, _ := newAssessedPlugin(t, summary, assessed.Assessment, withholdAssessment(&assessed.Request))
+	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
+	p.inspectSelected()
+	p.View(80, 5)
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+	p.HandleRiskAssessed(assessed)
+
+	if view := p.View(80, 5); !strings.Contains(view, "[2/") {
+		t.Errorf("view = %q, want the details still at line 2", view)
+	}
+	if view := p.View(80, 40); !strings.Contains(view, "Risk:") {
+		t.Errorf("view = %q, want the risk that arrived", view)
+	}
+}

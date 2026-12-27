@@ -3,9 +3,9 @@ package plan
 import (
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func newGoldenPluginWithHarness() (*Plugin, *sdktest.PluginDepsHarness) {
@@ -64,9 +64,8 @@ func TestView_Given_Changes_ShouldRender_ChangeList(t *testing.T) {
 		ToUpdate: 1,
 		ToDelete: 1,
 	}
-	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
@@ -84,10 +83,9 @@ func TestView_Given_Changes_WithSelection_ShouldRender_HighlightedRow(t *testing
 		ToUpdate: 1,
 		ToDelete: 1,
 	}
-	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
+	p.list.SetItems(p.summary.Changes, 0)
+	pressList(p, tea.KeyDown)
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
@@ -110,9 +108,8 @@ func TestView_Given_InspectView_ShouldRender_AttributeDiffs(t *testing.T) {
 		},
 		ToUpdate: 1,
 	}
-	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.inspectSelected()
 
 	sdktest.AssertGolden(t, p.renderDetail(80, 18))
@@ -129,9 +126,8 @@ func TestView_Given_PhantomChange_ShouldRender_PhantomMarker(t *testing.T) {
 		ToCreate: 1,
 		ToUpdate: 1,
 	}
-	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
@@ -145,9 +141,8 @@ func TestView_Given_CriticalRisk_ShouldRender_RiskWarning(t *testing.T) {
 		},
 		ToDelete: 1,
 	}
-	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
@@ -163,9 +158,8 @@ func TestView_Given_PinnedChange_ShouldRender_PinMarker(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
 	classifyAsChangeRisk(p, p.summary.Changes...)
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }

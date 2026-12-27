@@ -37,19 +37,19 @@ func (e *Plugin) setAssessment(assessment *sdk.PolicyAssessment) {
 		e.rows = assessment.Rows()
 		e.assessedRisk = e.highestRisk()
 	}
-	if e.detailAddr == "" || e.summary == nil {
+	if e.detail.Address() == "" || e.summary == nil {
 		return
 	}
 	for _, change := range e.summary.Changes {
 		if change.Resource.InstanceKey() == e.detailKey() {
-			e.detail = e.buildInspectContent(&change)
+			e.detail.SetText(e.buildInspectContent(&change))
 			return
 		}
 	}
 }
 
 func (e *Plugin) detailKey() sdk.InstanceKey {
-	return sdk.InstanceKey{Address: e.detailAddr, Deposed: e.detailDeposed}
+	return sdk.InstanceKey{Address: e.detail.Address(), Deposed: e.detailDeposed}
 }
 
 // riskCell is the assessed level of change, or the code that leaves it

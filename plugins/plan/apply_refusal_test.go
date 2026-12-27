@@ -71,7 +71,7 @@ func TestApplyRequest_GivenAPlanThatCannotBeApplied_ShouldSayWhyAndStartNothing(
 			t.Run(state.name+" "+key, func(t *testing.T) {
 				p, svc, h := newRefusedPlan(t, refusedSummary())
 				state.arrange(t, p, h)
-				planned, filter := len(svc.PlanCalls), p.filter
+				planned, filter := len(svc.PlanCalls), p.list.Filter()
 
 				cmd := pressKeys(p, key)
 
@@ -84,8 +84,8 @@ func TestApplyRequest_GivenAPlanThatCannotBeApplied_ShouldSayWhyAndStartNothing(
 				if got, want := cmd(), (sdk.ActionRefusedMsg{Reason: applyRefusalShown}); got != want {
 					t.Fatalf("%q returned %T %+v, want %+v", key, got, got, want)
 				}
-				if p.filter != filter {
-					t.Errorf("filter = %q, want %q kept", p.filter, filter)
+				if p.list.Filter() != filter {
+					t.Errorf("filter = %q, want %q kept", p.list.Filter(), filter)
 				}
 			})
 		}

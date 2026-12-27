@@ -197,16 +197,15 @@ func TestPlugin_WhenClearAllPins_ShouldRequestClear(t *testing.T) {
 			{Resource: sdk.Resource{Address: "b"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"a", "b"}
 
-	cmd := p.clearAllPins()
+	cmd := pressList(p, tea.KeyCtrlU)
 	if cmd != nil {
 		cmd()
 	}
 	if h.ClearPinsCount != 1 {
-		t.Errorf("ClearPinsCount = %d, want 1 after clearAllPins", h.ClearPinsCount)
+		t.Errorf("ClearPinsCount = %d, want 1 after ctrl+u", h.ClearPinsCount)
 	}
 }
 
@@ -218,8 +217,7 @@ func TestDetailFrame_WhenEscPressed_ShouldPop(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// Push inspect frame
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -242,13 +240,12 @@ func TestDetailFrame_WhenScrollDown_ShouldIncrementScroll(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.detailScroll != 1 {
-		t.Errorf("detailScroll = %d, want 1", p.detailScroll)
+	if view := p.View(80, 6); !strings.Contains(view, "[2/") {
+		t.Errorf("view = %q, want the detail at line 2", view)
 	}
 }
 
@@ -260,32 +257,78 @@ func TestDetailFrame_WhenScrollUp_ShouldDecrementScroll(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.detailScroll != 0 {
-		t.Errorf("detailScroll = %d, want 0", p.detailScroll)
+	if view := p.View(80, 6); !strings.Contains(view, "[1/") {
+		t.Errorf("view = %q, want the detail at line 1", view)
 	}
 }
 
-func TestDetailFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
-		},
+// wideText is wider than any pane here, and each part of it occurs once.
+var wideText = func() string {
+	var b strings.Builder
+	for column := 0; column < 300; column += 5 {
+		fmt.Fprintf(&b, "<%03d>", column)
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	return b.String()
+}()
 
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-	if !p.detailPanel.WrapMode() {
-		t.Error("ctrl+w should toggle detailWrap to true")
+// hiddenColumns returns how far view has panned over text, the only wide line in it.
+func hiddenColumns(t *testing.T, view, text string) int {
+	t.Helper()
+	view = sdktest.StripANSI(view)
+	for column := range len(text) - 10 {
+		if strings.Contains(view, text[column:column+10]) {
+			return column
+		}
+	}
+	t.Fatalf("view has no part of %q:\n%s", text, view)
+	return 0
+}
+
+func TestPanAndWrap_GivenWideText_ShouldMoveByTenColumnsAndUnwrapAtTheLeft(t *testing.T) {
+	const rowStart = len("[ ] + ")
+	for _, tc := range []struct {
+		name, address string
+		open          func(p *Plugin)
+		before        int // the columns of the row before the wide text
+	}{
+		{"list", wideText, func(*Plugin) {}, rowStart},
+		{"open filter", wideText, func(p *Plugin) { pressKeys(p, "/") }, rowStart},
+		{"details", "a", func(p *Plugin) {
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			p.detail.SetText(wideText)
+		}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: tc.address}, Action: sdk.ActionCreate}})
+			tc.open(p)
+
+			for i, step := range []struct {
+				key       tea.KeyType
+				hidden    int
+				wantWhole bool
+			}{
+				{tea.KeyRight, 10, false},
+				{tea.KeyRight, 20, false},
+				{tea.KeyLeft, 10, false},
+				{tea.KeyCtrlW, 0, true},
+				{tea.KeyCtrlW, 0, false},
+			} {
+				p.stack.Update(tea.KeyMsg{Type: step.key})
+				view := p.View(80, 24)
+
+				if got, want := hiddenColumns(t, view, wideText), max(0, step.hidden-tc.before); got != want {
+					t.Errorf("step %d, %s: %d columns of the text hidden, want %d", i+1, step.key, got, want)
+				}
+				if whole := strings.Contains(view, "<295>"); whole != step.wantWhole {
+					t.Errorf("step %d, %s: end of the text shown = %t, want %t", i+1, step.key, whole, step.wantWhole)
+				}
+			}
+		})
 	}
 }
 
@@ -297,8 +340,7 @@ func TestDetailFrame_WhenSpacePressed_ShouldTogglePin(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
@@ -318,8 +360,7 @@ func TestDetailFrame_WhenEPressed_ShouldEmitEditRequestMsg(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
@@ -344,8 +385,7 @@ func TestDetailFrame_Hints_ShouldIncludeWrapPinEditCancel(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	hints := p.stack.Hints()
@@ -362,8 +402,7 @@ func TestListFrame_WhenFilterSlashPressed_ShouldPushFilterFrame(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if p.stack.Peek().ID() != "filter" {
@@ -382,29 +421,11 @@ func TestListFrame_WhenCtrlTPressed_ShouldToggleTreeMode(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
-	if !p.treeMode {
-		t.Error("ctrl+t should toggle treeMode to true")
-	}
-}
-
-func TestListFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-	if !p.listPanel.WrapMode() {
-		t.Error("ctrl+w should toggle listWrap to true")
+	if !p.list.TreeMode() {
+		t.Error("ctrl+t should turn tree mode on")
 	}
 }
 
@@ -417,12 +438,11 @@ func TestListFrame_WhenCtrlPPressed_ShouldTogglePinnedOnly(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
-	if !p.pinnedOnly {
-		t.Error("ctrl+p should toggle pinnedOnly to true")
+	if !p.list.PinnedOnly() {
+		t.Error("ctrl+p should show the pinned changes only")
 	}
 }
 
@@ -434,8 +454,7 @@ func TestListFrame_WhenCtrlUPressed_ShouldClearPins(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"a"}
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
@@ -455,8 +474,7 @@ func TestListFrame_WhenTPressedDone_ShouldEmitTaintRequest(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
 	if cmd == nil {
@@ -476,8 +494,7 @@ func TestListFrame_WhenBigTPressedDone_ShouldEmitUntaintRequest(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
 	if cmd == nil {
@@ -520,8 +537,7 @@ func TestListFrame_WhenEPressedDone_ShouldEmitEditMsg(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
 	if cmd == nil {
@@ -537,172 +553,6 @@ func TestListFrame_WhenEPressedDone_ShouldEmitEditMsg(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenNavigateDown_ShouldMoveDown(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.navigate(1)
-	if p.tree.Cursor() != 1 {
-		t.Errorf("navigate(1): cursor = %d, want 1", p.tree.Cursor())
-	}
-}
-
-func TestPlugin_WhenNavigateUp_ShouldMoveUp(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
-
-	p.navigate(-1)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("navigate(-1): cursor = %d, want 0", p.tree.Cursor())
-	}
-}
-
-func TestPlugin_WhenPanListRight_ShouldIncrementHScroll(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-
-	p.panListRight()
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("panListRight(): listHScroll = %d, want 10", p.listPanel.HScroll())
-	}
-
-	p.panListRight()
-	if p.listPanel.HScroll() != 20 {
-		t.Errorf("panListRight() x2: listHScroll = %d, want 20", p.listPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanListLeft_ShouldDecrementHScroll(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.panListRight()
-	p.panListRight()
-
-	p.panListLeft()
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("panListLeft(): listHScroll = %d, want 10", p.listPanel.HScroll())
-	}
-
-	p.panListLeft()
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("panListLeft() x2: listHScroll = %d, want 0", p.listPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanListLeftAtZero_ShouldRemainZero(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-
-	p.panListLeft()
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("panListLeft() at 0: listHScroll = %d, want 0", p.listPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanDetailRight_ShouldIncrementHScroll(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.viewWidth = 100
-	p.detail = strings.Repeat("x", 200)
-
-	p.panDetailRight()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailRight(): detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanDetailRightAtMax_ShouldIncrementRegardless(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.viewWidth = 100
-	p.detail = "short"
-
-	p.panDetailRight()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailRight() short content: detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanDetailLeft_ShouldDecrementHScroll(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.panDetailRight()
-	p.panDetailRight()
-
-	p.panDetailLeft()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailLeft(): detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanDetailLeftAtZero_ShouldRemainZero(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-
-	p.panDetailLeft()
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("panDetailLeft() at 0: detailHScroll = %d, want 0", p.detailPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenSourceChangesWithNilSummary_ShouldReturnNil(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.summary = nil
-
-	result := p.sourceChanges()
-	if result != nil {
-		t.Errorf("sourceChanges() with nil summary = %v, want nil", result)
-	}
-}
-
-func TestPlugin_WhenSourceChangesNotPinnedOnly_ShouldReturnAllChanges(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.pinnedOnly = false
-
-	result := p.sourceChanges()
-	if len(result) != 2 {
-		t.Errorf("sourceChanges() not pinned only: len = %d, want 2", len(result))
-	}
-}
-
-func TestPlugin_WhenSourceChangesPinnedOnly_ShouldReturnOnlyPinned(t *testing.T) {
-	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-			{Resource: sdk.Resource{Address: "c"}},
-		},
-	}
-	h.Ctx.Pins = []string{"a", "c"}
-	p.pinnedOnly = true
-
-	result := p.sourceChanges()
-	if len(result) != 2 {
-		t.Errorf("sourceChanges() pinned only: len = %d, want 2", len(result))
-	}
-	if result[0].Resource.Address != "a" {
-		t.Errorf("sourceChanges()[0].Address = %q, want %q", result[0].Resource.Address, "a")
-	}
-	if result[1].Resource.Address != "c" {
-		t.Errorf("sourceChanges()[1].Address = %q, want %q", result[1].Resource.Address, "c")
-	}
-}
-
 func TestPlugin_WhenSetFilterEmpty_ShouldResetToAllChanges(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.summary = &sdk.PlanSummary{
@@ -711,20 +561,19 @@ func TestPlugin_WhenSetFilterEmpty_ShouldResetToAllChanges(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.SetFilter("aws")
-	if len(p.filtered) == 0 {
+	p.list.SetFilter("aws")
+	if len(p.list.Shown()) == 0 {
 		t.Fatal("SetFilter('aws') should match resources")
 	}
 
-	p.SetFilter("")
-	if len(p.filtered) != 2 {
-		t.Errorf("SetFilter(''): len(filtered) = %d, want 2", len(p.filtered))
+	p.list.SetFilter("")
+	if len(p.list.Shown()) != 2 {
+		t.Errorf("SetFilter(''): len(Shown()) = %d, want 2", len(p.list.Shown()))
 	}
-	if p.filterScores != nil {
-		t.Error("SetFilter(''): filterScores should be nil")
+	if hasScores(p) {
+		t.Error("SetFilter(''): scores should be nil")
 	}
 }
 
@@ -737,32 +586,30 @@ func TestPlugin_WhenSetFilterWithQuery_ShouldFilterResults(t *testing.T) {
 			{Resource: sdk.Resource{Address: "google_compute_instance.vm"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.SetFilter("aws")
-	if len(p.filtered) < 2 {
-		t.Errorf("SetFilter('aws'): len(filtered) = %d, want >= 2", len(p.filtered))
+	p.list.SetFilter("aws")
+	if len(p.list.Shown()) < 2 {
+		t.Errorf("SetFilter('aws'): len(Shown()) = %d, want >= 2", len(p.list.Shown()))
 	}
-	if p.filterScores == nil {
-		t.Error("SetFilter('aws'): filterScores should not be nil")
+	if !hasScores(p) {
+		t.Error("SetFilter('aws'): scores should not be nil")
 	}
 }
 
 func TestPlugin_WhenSetFilterInTreeMode_ShouldUseOriginalOrder(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}},
 			{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.SetFilter("aws")
-	if len(p.filtered) == 0 {
+	p.list.SetFilter("aws")
+	if len(p.list.Shown()) == 0 {
 		t.Fatal("SetFilter('aws') in tree mode should find results")
 	}
 }
@@ -777,49 +624,45 @@ func TestPlugin_WhenSetFilterPinnedOnly_ShouldFilterFromPinnedSubset(t *testing.
 		},
 	}
 	h.Ctx.Pins = []string{"aws_instance.web"}
-	p.pinnedOnly = true
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlP)
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.SetFilter("")
-	if len(p.filtered) != 1 {
-		t.Errorf("SetFilter('') with pinnedOnly: len(filtered) = %d, want 1", len(p.filtered))
+	p.list.SetFilter("")
+	if len(p.list.Shown()) != 1 {
+		t.Errorf("SetFilter('') with pinnedOnly: len(Shown()) = %d, want 1", len(p.list.Shown()))
 	}
 }
 
-func TestPlugin_WhenRebuildTreeInFlatMode_ShouldPreserveOrder(t *testing.T) {
+func TestPlugin_WhenItemsSetInFlatMode_ShouldPreserveOrder(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.treeMode = false
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}},
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	if p.tree.Cursor() != 0 {
-		t.Errorf("rebuildTree() flat mode: cursor = %d, want 0", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("SetItems() flat mode: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
-func TestPlugin_WhenRebuildTreeInTreeModeWithFilter_ShouldExpandAll(t *testing.T) {
+func TestPlugin_WhenItemsSetInTreeModeWithFilter_ShouldExpandAll(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.treeMode = true
-	p.filter = "vpc"
+	pressList(p, tea.KeyCtrlT)
+	p.list.SetFilter("vpc")
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}},
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.View(80, 24)
 	if view == "" {
-		t.Error("View after rebuildTree in tree mode with filter should not be empty")
+		t.Error("View after SetItems in tree mode with filter should not be empty")
 	}
 }
 
@@ -871,22 +714,20 @@ func TestPlugin_WhenClearAllPinsWithPinnedOnly_ShouldResetPinnedOnlyAndRefilter(
 			{Resource: sdk.Resource{Address: "b"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"a"}
-	p.pinnedOnly = true
-	p.SetFilter("")
+	pressList(p, tea.KeyCtrlP)
 
-	if len(p.filtered) != 1 {
-		t.Fatalf("before clearAllPins: len(filtered) = %d, want 1", len(p.filtered))
+	if len(p.list.Shown()) != 1 {
+		t.Fatalf("before ctrl+u: len(Shown()) = %d, want 1", len(p.list.Shown()))
 	}
 
-	p.clearAllPins()
-	if p.pinnedOnly {
-		t.Error("clearAllPins should set pinnedOnly to false")
+	pressList(p, tea.KeyCtrlU)
+	if p.list.PinnedOnly() {
+		t.Error("ctrl+u should leave the pinned-only view")
 	}
-	if len(p.filtered) != 2 {
-		t.Errorf("after clearAllPins: len(filtered) = %d, want 2", len(p.filtered))
+	if len(p.list.Shown()) != 2 {
+		t.Errorf("after ctrl+u: len(Shown()) = %d, want 2", len(p.list.Shown()))
 	}
 }
 
@@ -911,8 +752,7 @@ func TestPlugin_WhenInspectSelectedWithDiffs_ShouldPushDetailFrame(t *testing.T)
 			},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.inspectSelected()
 	if cmd != nil {
@@ -921,8 +761,8 @@ func TestPlugin_WhenInspectSelectedWithDiffs_ShouldPushDetailFrame(t *testing.T)
 	if p.stack.Peek().ID() != "inspect" {
 		t.Errorf("after inspectSelected: top frame = %q, want inspect", p.stack.Peek().ID())
 	}
-	if p.detailAddr != "aws_instance.web" {
-		t.Errorf("detailAddr = %q, want %q", p.detailAddr, "aws_instance.web")
+	if p.detail.Address() != "aws_instance.web" {
+		t.Errorf("detail.Address() = %q, want %q", p.detail.Address(), "aws_instance.web")
 	}
 }
 
@@ -938,8 +778,7 @@ func TestPlugin_WhenInspectSelectedPopsFilterFrame(t *testing.T) {
 		},
 	}
 	p.status = sdk.StatusDone
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if p.stack.Peek().ID() != "filter" {
@@ -1042,10 +881,9 @@ func TestPlugin_WhenViewDoneWithFilterActive_ShouldShowFilterLine(t *testing.T) 
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.stack.Push(&frames.FilterFrame{})
-	p.filter = "aws"
+	p.list.SetFilter("aws")
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "aws") {
@@ -1054,7 +892,8 @@ func TestPlugin_WhenViewDoneWithFilterActive_ShouldShowFilterLine(t *testing.T) 
 }
 
 func TestPlugin_WhenViewDoneWithFilterAndPinnedOnly_ShouldShowBothIndicators(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	h.Ctx.Pins = []string{"aws_instance.web"}
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -1062,15 +901,14 @@ func TestPlugin_WhenViewDoneWithFilterAndPinnedOnly_ShouldShowBothIndicators(t *
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.stack.Push(&frames.FilterFrame{})
-	p.pinnedOnly = true
-	p.filter = "web"
+	pressList(p, tea.KeyCtrlP)
+	p.list.SetFilter("web")
 
 	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View should not be empty")
+	if !strings.Contains(view, "/ web") || !strings.Contains(view, "[pinned]") {
+		t.Errorf("view = %q, want the filter text and [pinned]", view)
 	}
 }
 
@@ -1083,9 +921,8 @@ func TestPlugin_WhenViewDoneWithInactiveFilterText_ShouldShowFilterLabel(t *test
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.filter = "aws"
+	p.list.SetItems(p.summary.Changes, 0)
+	p.list.SetFilter("aws")
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "ᗊ:") {
@@ -1102,20 +939,20 @@ func TestPlugin_WhenViewDoneWithNoMatches_ShouldShowNoMatchingChanges(t *testing
 		},
 		ToCreate: 1,
 	}
-	p.filtered = nil
+	p.list.SetItems(p.summary.Changes, 0)
 	p.stack.Push(&frames.FilterFrame{})
-	p.filter = "nonexistent"
+	p.list.SetFilter("nonexistent")
 
 	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View with no matches should not be empty")
+	if !strings.Contains(view, "No matching changes.") {
+		t.Errorf("view = %q, want no matching changes", view)
 	}
 }
 
 func TestPlugin_WhenRenderResultsInTreeMode_ShouldRenderTree(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate, Risk: sdk.RiskLow},
@@ -1123,8 +960,7 @@ func TestPlugin_WhenRenderResultsInTreeMode_ShouldRenderTree(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.renderResults(80, 24)
 	if view == "" {
@@ -1135,17 +971,16 @@ func TestPlugin_WhenRenderResultsInTreeMode_ShouldRenderTree(t *testing.T) {
 func TestPlugin_WhenRenderResultsInTreeModeWithHScroll_ShouldApplyOffset(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+	pressList(p, tea.KeyCtrlT)
+	pressList(p, tea.KeyRight)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.very_long_name"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	view := p.renderResults(80, 24)
 	if view == "" {
@@ -1156,9 +991,9 @@ func TestPlugin_WhenRenderResultsInTreeModeWithHScroll_ShouldApplyOffset(t *test
 func TestPlugin_WhenRenderResultsInTreeModeWithHScrollBeyondContent_ShouldShowEmpty(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	for i := 0; i < 50; i++ {
-		p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+		pressList(p, tea.KeyRight)
 	}
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -1166,9 +1001,8 @@ func TestPlugin_WhenRenderResultsInTreeModeWithHScrollBeyondContent_ShouldShowEm
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	view := p.renderResults(80, 24)
 	if view == "" {
@@ -1179,16 +1013,15 @@ func TestPlugin_WhenRenderResultsInTreeModeWithHScrollBeyondContent_ShouldShowEm
 func TestPlugin_WhenRenderResultsInTreeModeWithPhantom_ShouldShowPhantomBadge(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.phantom"}, Action: sdk.ActionUpdate, IsPhantom: true},
 		},
 		ToUpdate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	view := p.renderResults(80, 24)
 	if view == "" {
@@ -1199,16 +1032,14 @@ func TestPlugin_WhenRenderResultsInTreeModeWithPhantom_ShouldShowPhantomBadge(t 
 func TestPlugin_WhenRenderFlatListWithHScroll_ShouldTruncateFromLeft(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = false
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+	pressList(p, tea.KeyRight)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.very_long_resource_name"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	result := p.renderResults(80, 20)
 	if result == "" {
@@ -1219,16 +1050,14 @@ func TestPlugin_WhenRenderFlatListWithHScroll_ShouldTruncateFromLeft(t *testing.
 func TestPlugin_WhenRenderFlatListWithWrap_ShouldNotTruncate(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = false
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	pressList(p, tea.KeyCtrlW)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	result := p.renderResults(80, 20)
 	if result == "" {
@@ -1236,7 +1065,7 @@ func TestPlugin_WhenRenderFlatListWithWrap_ShouldNotTruncate(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenFormatChangeRowWithRisk_ShouldIncludeRiskBadge(t *testing.T) {
+func TestPlugin_WhenRenderRowWithRisk_ShouldIncludeRiskBadge(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	change := sdk.PlanChange{
 		Resource: sdk.Resource{Address: "aws_instance.web"},
@@ -1244,13 +1073,13 @@ func TestPlugin_WhenFormatChangeRowWithRisk_ShouldIncludeRiskBadge(t *testing.T)
 		Risk:     sdk.RiskCritical,
 	}
 
-	row := p.formatChangeRow("[ ] ", change)
+	row := p.renderRow(change, change.Resource.Address)
 	if row == "" {
-		t.Error("formatChangeRow should not be empty")
+		t.Error("renderRow should not be empty")
 	}
 }
 
-func TestPlugin_WhenFormatChangeRowWithPhantom_ShouldIncludePhantomMarker(t *testing.T) {
+func TestPlugin_WhenRenderRowWithPhantom_ShouldIncludePhantomMarker(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	change := sdk.PlanChange{
 		Resource:  sdk.Resource{Address: "aws_instance.web"},
@@ -1258,30 +1087,24 @@ func TestPlugin_WhenFormatChangeRowWithPhantom_ShouldIncludePhantomMarker(t *tes
 		IsPhantom: true,
 	}
 
-	row := p.formatChangeRow("[ ] ", change)
+	row := p.renderRow(change, change.Resource.Address)
 	if row == "" {
-		t.Error("formatChangeRow should not be empty")
+		t.Error("renderRow should not be empty")
 	}
 }
 
-func TestPlugin_WhenFormatChangeRow_ShouldAlwaysIncludePinMark(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	change := sdk.PlanChange{
-		Resource: sdk.Resource{Address: "a"},
-		Action:   sdk.ActionCreate,
-	}
+func TestListRows_GivenAChange_ShouldAlwaysIncludePinMark(t *testing.T) {
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}})
 
-	row := p.formatChangeRow("[ ] ", change)
-	if !strings.Contains(row, "[ ] ") {
-		t.Error("formatChangeRow should always include pin mark")
+	if rows := p.list.Rows(); len(rows) != 1 || !strings.HasPrefix(rows[0], "[ ] ") {
+		t.Errorf("rows = %q, want one that starts with the pin mark", rows)
 	}
 }
 
 func TestPlugin_WhenRenderDetailWithWrap_ShouldWrapLongLines(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = strings.Repeat("abcdefghij", 20)
-	p.detailAddr = "aws_instance.web"
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	p.detail.Open("aws_instance.web", strings.Repeat("abcdefghij", 20))
+	p.detail.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
 
 	view := p.renderDetail(80, 24)
 	if view == "" {
@@ -1294,9 +1117,8 @@ func TestPlugin_WhenRenderDetailWithWrap_ShouldWrapLongLines(t *testing.T) {
 
 func TestPlugin_WhenRenderDetailWithHScroll_ShouldOffsetContent(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = strings.Repeat("x", 200)
-	p.detailAddr = "aws_instance.web"
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+	p.detail.Open("aws_instance.web", strings.Repeat("x", 200))
+	p.detail.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 
 	view := p.renderDetail(80, 24)
 	if view == "" {
@@ -1306,8 +1128,7 @@ func TestPlugin_WhenRenderDetailWithHScroll_ShouldOffsetContent(t *testing.T) {
 
 func TestPlugin_WhenRenderDetailWithPinnedAddress_ShouldShowPinIndicator(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.detail = "some detail"
-	p.detailAddr = "aws_instance.web"
+	p.detail.Open("aws_instance.web", "some detail")
 	h.Ctx.Pins = []string{"aws_instance.web"}
 
 	view := p.renderDetail(80, 24)
@@ -1318,20 +1139,20 @@ func TestPlugin_WhenRenderDetailWithPinnedAddress_ShouldShowPinIndicator(t *test
 
 func TestPlugin_WhenRenderDetailScrollClamped_ShouldNotExceedMax(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = "line1\nline2\nline3"
-	p.detailAddr = "test"
-	p.detailScroll = 100
+	p.detail.Open("test", strings.Repeat("long\n", 100))
+	p.renderDetail(80, 24)
+	p.detail.HandleKey(tea.KeyMsg{Type: tea.KeyEnd})
+	p.detail.SetText("line1\nline2\nline3")
 
 	view := p.renderDetail(80, 24)
-	if view == "" {
-		t.Error("renderDetail with clamped scroll should not be empty")
+	if !strings.Contains(view, "line1") || !strings.Contains(view, "line3") {
+		t.Errorf("view = %q, want the whole text", view)
 	}
 }
 
 func TestPlugin_WhenRenderDetailSmallHeight_ShouldClampToMinimum(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10"
-	p.detailAddr = "test"
+	p.detail.Open("test", "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10")
 
 	view := p.renderDetail(80, 3)
 	if view == "" {
@@ -1341,8 +1162,7 @@ func TestPlugin_WhenRenderDetailSmallHeight_ShouldClampToMinimum(t *testing.T) {
 
 func TestPlugin_WhenRenderDetailSmallWidth_ShouldUseMinWidth(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = "some content"
-	p.detailAddr = "test"
+	p.detail.Open("test", "some content")
 
 	view := p.renderDetail(20, 24)
 	if view == "" {
@@ -1470,8 +1290,7 @@ func TestPlanFilterFrame_WhenViewCalled_ShouldNotBeEmpty(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if p.stack.Peek().ID() != "filter" {
@@ -1493,8 +1312,7 @@ func TestPlanFilterFrame_WhenHintsCalled_ShouldReturnHints(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	hints := p.stack.Hints()
@@ -1506,42 +1324,19 @@ func TestPlanFilterFrame_WhenHintsCalled_ShouldReturnHints(t *testing.T) {
 func TestPlanFilterFrame_WhenHintsCalledInTreeMode_ShouldIncludeCollapseExpand(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	hints := p.stack.Hints()
 	if len(hints) == 0 {
 		t.Fatal("FilterFrame.Hints() in tree mode should return hints")
-	}
-}
-
-func TestPlanFilterFrame_WhenCtrlWPressed_ShouldToggleWrap(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
-	if !p.listPanel.WrapMode() {
-		t.Error("ctrl+w in filter frame should toggle listWrap to true")
-	}
-	if p.listPanel.HScroll() != 0 {
-		t.Error("ctrl+w should reset listHScroll to 0")
 	}
 }
 
@@ -1555,80 +1350,19 @@ func TestPlanFilterFrame_WhenCtrlPPressed_ShouldTogglePinnedOnly(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
-	if !p.pinnedOnly {
-		t.Error("ctrl+p in filter frame should toggle pinnedOnly to true")
-	}
-}
-
-func TestPlanFilterFrame_WhenRightPressed_ShouldPanListRight(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("right in filter frame: listHScroll = %d, want 10", p.listPanel.HScroll())
-	}
-}
-
-func TestPlanFilterFrame_WhenLeftPressed_ShouldPanListLeft(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.panListRight()
-	p.panListRight()
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("left in filter frame: listHScroll = %d, want 10", p.listPanel.HScroll())
-	}
-}
-
-func TestPlanFilterFrame_WhenRightPressedWithWrap_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("right with wrap in filter frame: listHScroll = %d, want 0", p.listPanel.HScroll())
+	if !p.list.PinnedOnly() {
+		t.Error("ctrl+p in filter frame should show the pinned changes only")
 	}
 }
 
 func TestPlanFilterFrame_WhenCloseBracketPressed_ShouldExpandAll(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -1636,8 +1370,7 @@ func TestPlanFilterFrame_WhenCloseBracketPressed_ShouldExpandAll(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
@@ -1646,7 +1379,7 @@ func TestPlanFilterFrame_WhenCloseBracketPressed_ShouldExpandAll(t *testing.T) {
 func TestPlanFilterFrame_WhenOpenBracketPressed_ShouldCollapseAll(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -1654,9 +1387,8 @@ func TestPlanFilterFrame_WhenOpenBracketPressed_ShouldCollapseAll(t *testing.T) 
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
@@ -1665,15 +1397,13 @@ func TestPlanFilterFrame_WhenOpenBracketPressed_ShouldCollapseAll(t *testing.T) 
 func TestPlanFilterFrame_WhenBracketPressedNotTreeMode_ShouldDoNothing(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = false
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
@@ -1689,8 +1419,7 @@ func TestPlanFilterFrame_WhenEscPressed_ShouldPopAndClearFiltering(t *testing.T)
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if p.stack.Peek().ID() != "filter" {
@@ -1709,7 +1438,7 @@ func TestPlanFilterFrame_WhenEscPressed_ShouldPopAndClearFiltering(t *testing.T)
 func TestListFrame_WhenEnterInTreeModeOnBranch_ShouldToggleBranch(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -1717,8 +1446,7 @@ func TestListFrame_WhenEnterInTreeModeOnBranch_ShouldToggleBranch(t *testing.T) 
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
@@ -1727,48 +1455,10 @@ func TestListFrame_WhenEnterInTreeModeOnBranch_ShouldToggleBranch(t *testing.T) 
 	}
 }
 
-func TestListFrame_WhenRightPressedWithWrap_ShouldNotPan(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("right with wrap: listHScroll = %d, want 0", p.listPanel.HScroll())
-	}
-}
-
-func TestListFrame_WhenLeftPressedWithWrapAtZero_ShouldRemainZero(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.listPanel.HScroll() != 0 {
-		t.Errorf("left with wrap at 0: listHScroll = %d, want 0", p.listPanel.HScroll())
-	}
-}
-
 func TestListFrame_WhenCloseBracketInTreeMode_ShouldExpandAll(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -1776,8 +1466,7 @@ func TestListFrame_WhenCloseBracketInTreeMode_ShouldExpandAll(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
 }
@@ -1785,7 +1474,7 @@ func TestListFrame_WhenCloseBracketInTreeMode_ShouldExpandAll(t *testing.T) {
 func TestListFrame_WhenOpenBracketInTreeMode_ShouldCollapseAll(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -1793,9 +1482,8 @@ func TestListFrame_WhenOpenBracketInTreeMode_ShouldCollapseAll(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
 }
@@ -1803,15 +1491,13 @@ func TestListFrame_WhenOpenBracketInTreeMode_ShouldCollapseAll(t *testing.T) {
 func TestListFrame_WhenBracketNotTreeMode_ShouldDoNothing(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = false
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
@@ -1820,13 +1506,14 @@ func TestListFrame_WhenBracketNotTreeMode_ShouldDoNothing(t *testing.T) {
 func TestListFrame_WhenHintsDoneInTreeModeWithPins_ShouldIncludeTreeAndClearPins(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"a"}
 
 	hints := p.stack.Hints()
@@ -1838,110 +1525,20 @@ func TestListFrame_WhenHintsDoneInTreeModeWithPins_ShouldIncludeTreeAndClearPins
 func TestPlugin_WhenRenderResultsWithListWrapInTreeMode_ShouldNotTruncate(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
-	p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	pressList(p, tea.KeyCtrlT)
+	pressList(p, tea.KeyCtrlW)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	view := p.renderResults(80, 24)
 	if view == "" {
 		t.Error("renderResults in tree mode with wrap should not be empty")
-	}
-}
-
-func TestDetailFrame_WhenRightPressedNoWrap_ShouldPanRight(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.viewWidth = 100
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource:       sdk.Resource{Address: "a"},
-				AttributeDiffs: []sdk.AttributeDiff{{Key: "x", OldValue: strings.Repeat("y", 200), NewValue: "z"}},
-			},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.detailPanel.HScroll() == 0 {
-		t.Error("right in detail frame should increment detailHScroll")
-	}
-}
-
-func TestDetailFrame_WhenLeftPressedNoWrap_ShouldPanLeft(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource:       sdk.Resource{Address: "a"},
-				AttributeDiffs: []sdk.AttributeDiff{{Key: "x"}},
-			},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	p.panDetailRight()
-	p.panDetailRight()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("left in detail frame: detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestDetailFrame_WhenRightPressedWithWrap_ShouldNotPan(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource:       sdk.Resource{Address: "a"},
-				AttributeDiffs: []sdk.AttributeDiff{{Key: "x"}},
-			},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("right with detailWrap: detailHScroll = %d, want 0", p.detailPanel.HScroll())
-	}
-}
-
-func TestDetailFrame_WhenLeftPressedWithWrapAtZero_ShouldRemainZero(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource:       sdk.Resource{Address: "a"},
-				AttributeDiffs: []sdk.AttributeDiff{{Key: "x"}},
-			},
-		},
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.detailPanel.HScroll() != 0 {
-		t.Errorf("left with detailWrap at 0: detailHScroll = %d, want 0", p.detailPanel.HScroll())
 	}
 }
 
@@ -1956,8 +1553,7 @@ func TestDetailFrame_WhenNonKeyMsg_ShouldReturnSelf(t *testing.T) {
 			},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
 	type customMsg struct{}
@@ -1979,8 +1575,7 @@ func TestPlanFilterFrame_WhenNonKeyMsgDelegated_ShouldReturnSelf(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	type customMsg struct{}
@@ -1996,7 +1591,6 @@ func TestPlanFilterFrame_WhenNonKeyMsgDelegated_ShouldReturnSelf(t *testing.T) {
 func TestPlugin_WhenRenderResultsWithPinnedOnlyIndicator_ShouldShowInView(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
@@ -2004,8 +1598,8 @@ func TestPlugin_WhenRenderResultsWithPinnedOnlyIndicator_ShouldShowInView(t *tes
 		ToCreate: 1,
 	}
 	h.Ctx.Pins = []string{"a"}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlP)
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "[pinned]") {
@@ -2019,8 +1613,7 @@ func TestPlugin_WhenRenderDetailWithScrollIndicator_ShouldShowPosition(t *testin
 	for i := 0; i < 50; i++ {
 		longContent += fmt.Sprintf("line %d\n", i)
 	}
-	p.detail = longContent
-	p.detailAddr = "test.resource"
+	p.detail.Open("test.resource", longContent)
 
 	view := p.renderDetail(80, 10)
 	if !strings.Contains(view, "/") {
@@ -2040,8 +1633,7 @@ func TestDetailFrame_WhenViewCalled_ShouldDelegateToRenderDetail(t *testing.T) {
 			},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if p.stack.Peek().ID() != "inspect" {
@@ -2063,7 +1655,6 @@ func TestListFrame_WhenTPressedWithNoSelection_ShouldDoNothing(t *testing.T) {
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{},
 	}
-	p.filtered = nil
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
 	if cmd != nil {
@@ -2077,7 +1668,6 @@ func TestListFrame_WhenBigTPressedWithNoSelection_ShouldDoNothing(t *testing.T) 
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{},
 	}
-	p.filtered = nil
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
 	if cmd != nil {
@@ -2091,7 +1681,6 @@ func TestListFrame_WhenEPressedWithNoSelection_ShouldDoNothing(t *testing.T) {
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{},
 	}
-	p.filtered = nil
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
 	if cmd != nil {
@@ -2131,8 +1720,7 @@ func TestPlugin_WhenViewWithStackedDetailFrame_ShouldDelegateToDetail(t *testing
 			},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.inspectSelected()
 
 	view := p.View(80, 24)
@@ -2141,30 +1729,7 @@ func TestPlugin_WhenViewWithStackedDetailFrame_ShouldDelegateToDetail(t *testing
 	}
 }
 
-func TestPlugin_WhenPanDetailRightWithSmallViewWidth_ShouldUseMinContentWidth(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.viewWidth = 10
-	p.detail = strings.Repeat("x", 200)
-
-	p.panDetailRight()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailRight with small viewWidth: detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenPanDetailRightExceedsMaxScroll_ShouldStillIncrement(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.viewWidth = 100
-	contentWidth := 100 - 6
-	p.detail = strings.Repeat("x", contentWidth+15)
-
-	p.panDetailRight()
-	if p.detailPanel.HScroll() != 10 {
-		t.Errorf("panDetailRight: detailHScroll = %d, want 10", p.detailPanel.HScroll())
-	}
-}
-
-func TestPlugin_WhenFormatChangeRow_ShouldIncludeFullAddress(t *testing.T) {
+func TestPlugin_WhenRenderRow_ShouldIncludeFullAddress(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	longAddr := strings.Repeat("x", 200)
 	change := sdk.PlanChange{
@@ -2172,47 +1737,9 @@ func TestPlugin_WhenFormatChangeRow_ShouldIncludeFullAddress(t *testing.T) {
 		Action:   sdk.ActionCreate,
 	}
 
-	row := p.formatChangeRow("[ ] ", change)
+	row := p.renderRow(change, change.Resource.Address)
 	if !strings.Contains(row, longAddr) {
-		t.Error("formatChangeRow should include full address without truncation")
-	}
-}
-
-func TestListFrame_WhenRightPressedNoWrap_ShouldPanRight(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("right key no wrap: listHScroll = %d, want 10", p.listPanel.HScroll())
-	}
-}
-
-func TestListFrame_WhenLeftPressedNoWrap_ShouldPanLeft(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.panListRight()
-	p.panListRight()
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyLeft})
-	if p.listPanel.HScroll() != 10 {
-		t.Errorf("left key no wrap: listHScroll = %d, want 10", p.listPanel.HScroll())
+		t.Error("renderRow should include full address without truncation")
 	}
 }
 
@@ -2225,8 +1752,7 @@ func TestPlugin_WhenRenderResultsWithNarrowWidth_ShouldUseMinContentWidth(t *tes
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.renderResults(20, 24)
 	if view == "" {
@@ -2236,9 +1762,8 @@ func TestPlugin_WhenRenderResultsWithNarrowWidth_ShouldUseMinContentWidth(t *tes
 
 func TestPlugin_WhenRenderDetailWithMultilineHScroll_ShouldOffsetAllLines(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = "short\n" + strings.Repeat("x", 100) + "\nend"
-	p.detailAddr = "test"
-	p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+	p.detail.Open("test", "short\n"+strings.Repeat("x", 100)+"\nend")
+	p.detail.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 
 	view := p.renderDetail(80, 24)
 	if view == "" {
@@ -2248,10 +1773,9 @@ func TestPlugin_WhenRenderDetailWithMultilineHScroll_ShouldOffsetAllLines(t *tes
 
 func TestPlugin_WhenRenderDetailWithHScrollBeyondLine_ShouldShowEmptyLine(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.detail = "hi\n" + strings.Repeat("y", 100)
-	p.detailAddr = "test"
+	p.detail.Open("test", "hi\n"+strings.Repeat("y", 100))
 	for i := 0; i < 5; i++ {
-		p.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+		p.detail.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 	}
 
 	view := p.renderDetail(80, 24)
@@ -2306,7 +1830,6 @@ func TestListFrame_WhenEnterPressedWithNoSelection_ShouldDoNothing(t *testing.T)
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-	p.filtered = nil
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd != nil {
@@ -2314,7 +1837,7 @@ func TestListFrame_WhenEnterPressedWithNoSelection_ShouldDoNothing(t *testing.T)
 	}
 }
 
-func TestPlugin_WhenFormatChangeRowLongAddress_ShouldReturnFullContent(t *testing.T) {
+func TestPlugin_WhenRenderRowLongAddress_ShouldReturnFullContent(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	longAddr := strings.Repeat("x", 200)
 	change := sdk.PlanChange{
@@ -2322,9 +1845,9 @@ func TestPlugin_WhenFormatChangeRowLongAddress_ShouldReturnFullContent(t *testin
 		Action:   sdk.ActionCreate,
 	}
 
-	row := p.formatChangeRow("[ ] ", change)
+	row := p.renderRow(change, change.Resource.Address)
 	if !strings.Contains(row, longAddr) {
-		t.Error("formatChangeRow should return full content for panel to handle")
+		t.Error("renderRow should return full content for panel to handle")
 	}
 }
 
@@ -2350,8 +1873,7 @@ func TestPlugin_WhenOutputTextWithCreateThenDelete_ShouldUseCorrectSymbol(t *tes
 func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldShowBothParts(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.filter = "aws"
-	p.pinnedOnly = true
+	p.list.SetFilter("aws")
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
@@ -2359,8 +1881,8 @@ func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldSho
 		ToCreate: 1,
 	}
 	h.Ctx.Pins = []string{"aws_instance.web"}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlP)
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "[pinned]") {
@@ -2374,8 +1896,6 @@ func TestPlugin_WhenRenderResultsWithFilterButNoFilteringAndPinnedOnly_ShouldSho
 func TestPlugin_WhenRenderResultsOnlyPinnedOnly_ShouldShowPinnedIndicator(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.filter = ""
-	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
@@ -2383,8 +1903,8 @@ func TestPlugin_WhenRenderResultsOnlyPinnedOnly_ShouldShowPinnedIndicator(t *tes
 		ToCreate: 1,
 	}
 	h.Ctx.Pins = []string{"a"}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlP)
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "[pinned]") {
@@ -2395,7 +1915,7 @@ func TestPlugin_WhenRenderResultsOnlyPinnedOnly_ShouldShowPinnedIndicator(t *tes
 func TestListFrame_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate,
@@ -2403,10 +1923,9 @@ func TestListFrame_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
-	p.Move(ui.MoveDown)
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
+	pressList(p, tea.KeyDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if p.stack.Peek().ID() != "inspect" {
@@ -2417,12 +1936,10 @@ func TestListFrame_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) {
 func TestListFrame_WhenEnterInTreeModeWithNilNode_ShouldCallInspect(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{},
 	}
-	p.filtered = nil
-	p.rebuildTree()
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd != nil {
@@ -2433,16 +1950,15 @@ func TestListFrame_WhenEnterInTreeModeWithNilNode_ShouldCallInspect(t *testing.T
 func TestPlugin_WhenRenderResultsTreeModeWithRiskInLeaf_ShouldShowRisk(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionDelete, Risk: sdk.RiskCritical},
 		},
 		ToDelete: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.tree.ExpandAll()
+	p.list.SetItems(p.summary.Changes, 0)
+	pressKeys(p, "]")
 
 	view := p.renderResults(80, 24)
 	if view == "" {
@@ -2475,7 +1991,7 @@ func TestListFrame_WhenAPressedWithEmptyChanges_ShouldDoNothing(t *testing.T) {
 func TestPlugin_WhenRenderResultsTreeModeWithSelectedStyle_ShouldHighlight(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -2485,8 +2001,7 @@ func TestPlugin_WhenRenderResultsTreeModeWithSelectedStyle_ShouldHighlight(t *te
 		ToCreate: 2,
 		ToUpdate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.renderResults(80, 24)
 	if view == "" {
@@ -2497,7 +2012,7 @@ func TestPlugin_WhenRenderResultsTreeModeWithSelectedStyle_ShouldHighlight(t *te
 func TestPlugin_WhenRenderResultsTreeModeWithPins_ShouldShowPinIndicators(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate},
@@ -2505,8 +2020,7 @@ func TestPlugin_WhenRenderResultsTreeModeWithPins_ShouldShowPinIndicators(t *tes
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"module.vpc.aws_subnet.a"}
 
 	view := p.renderResults(80, 24)
@@ -2518,7 +2032,7 @@ func TestPlugin_WhenRenderResultsTreeModeWithPins_ShouldShowPinIndicators(t *tes
 func TestPlanFilterFrame_WhenEnterPressedInTreeModeOnBranch_ShouldToggle(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.vpc.aws_subnet.a"}, Action: sdk.ActionCreate,
@@ -2528,8 +2042,7 @@ func TestPlanFilterFrame_WhenEnterPressedInTreeModeOnBranch_ShouldToggle(t *test
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if p.stack.Peek().ID() != "filter" {
@@ -2545,7 +2058,6 @@ func TestPlanFilterFrame_WhenEnterPressedInTreeModeOnBranch_ShouldToggle(t *test
 func TestPlanFilterFrame_WhenEnterPressedOnLeaf_ShouldInspect(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = false
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate,
@@ -2553,8 +2065,7 @@ func TestPlanFilterFrame_WhenEnterPressedOnLeaf_ShouldInspect(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
@@ -2572,8 +2083,7 @@ func TestPlanFilterFrame_WhenSpacePressed_ShouldTogglePin(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
@@ -2593,6 +2103,7 @@ func TestPlanFilterFrame_WhenSpacePressedWithNoNode_ShouldDoNothing(t *testing.T
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'z'}})
@@ -2605,19 +2116,17 @@ func TestPlanFilterFrame_WhenSpacePressedWithNoNode_ShouldDoNothing(t *testing.T
 func TestPlanFilterFrame_WhenCtrlTPressed_ShouldToggleTreeMode(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
-	p.treeMode = false
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
-	if !p.treeMode {
+	if !p.list.TreeMode() {
 		t.Error("ctrl+t in filter frame should toggle tree mode")
 	}
 }
@@ -2632,13 +2141,12 @@ func TestPlanFilterFrame_WhenDownPressed_ShouldNavigateDown(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.tree.Cursor() != 1 {
-		t.Errorf("down in filter frame: cursor = %d, want 1", p.tree.Cursor())
+	if cursorOf(p) != 1 {
+		t.Errorf("down in filter frame: cursor = %d, want 1", cursorOf(p))
 	}
 }
 
@@ -2652,14 +2160,13 @@ func TestPlanFilterFrame_WhenUpPressed_ShouldNavigateUp(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
+	p.list.SetItems(p.summary.Changes, 0)
+	pressList(p, tea.KeyDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.tree.Cursor() != 0 {
-		t.Errorf("up in filter frame: cursor = %d, want 0", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("up in filter frame: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -2673,16 +2180,15 @@ func TestPlanFilterFrame_WhenTyping_ShouldFilter(t *testing.T) {
 		},
 		ToCreate: 2,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 
-	if p.filter != "aws" {
-		t.Errorf("filter = %q, want %q", p.filter, "aws")
+	if p.list.Filter() != "aws" {
+		t.Errorf("filter = %q, want %q", p.list.Filter(), "aws")
 	}
 }
 
@@ -2695,8 +2201,7 @@ func TestPlugin_WhenRenderResultsVerySmallHeight_ShouldUseMinimumVisibleLines(t 
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	view := p.renderResults(80, 2)
 	if view == "" {
@@ -2714,8 +2219,7 @@ func TestListFrame_WhenIPressedWithDiffs_ShouldOpenInspect(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
 	if p.stack.Peek().ID() != "inspect" {
@@ -2743,9 +2247,8 @@ func TestListFrame_WhenTPressedDoneNoSelection_ShouldDoNothing(t *testing.T) {
 			{Resource: sdk.Resource{Address: "module.a.aws_instance.two"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.treeMode = true
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlT)
+	p.list.SetItems(p.summary.Changes, 0)
 	// Cursor is on branch node "module.a" - SelectedChange() returns nil
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
@@ -2763,9 +2266,8 @@ func TestListFrame_WhenBigTPressedDoneNoSelection_ShouldDoNothing(t *testing.T) 
 			{Resource: sdk.Resource{Address: "module.a.aws_instance.two"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.treeMode = true
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlT)
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
 	if cmd != nil {
@@ -2782,9 +2284,8 @@ func TestListFrame_WhenEPressedDoneNoSelection_ShouldDoNothing(t *testing.T) {
 			{Resource: sdk.Resource{Address: "module.a.aws_instance.two"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.treeMode = true
-	p.rebuildTree()
+	pressList(p, tea.KeyCtrlT)
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
 	if cmd != nil {
@@ -2800,8 +2301,7 @@ func TestFilterFrame_WhenSpacePressedWithNoResults_ShouldReturnNil(t *testing.T)
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// Enter filter mode
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
@@ -2823,12 +2323,12 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 		{Resource: sdk.Resource{Address: "aws_instance.a"}},
 		{Resource: sdk.Resource{Address: "aws_instance.b"}},
 	})
-	p.Move(ui.MoveDown)
+	pressList(p, tea.KeyDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 
-	if p.pinnedOnly || p.SelectedChange().Resource.Address != "aws_instance.b" {
-		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.pinnedOnly, p.SelectedChange().Resource.Address)
+	if p.list.PinnedOnly() || p.SelectedChange().Resource.Address != "aws_instance.b" {
+		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.list.PinnedOnly(), p.SelectedChange().Resource.Address)
 	}
 }
 

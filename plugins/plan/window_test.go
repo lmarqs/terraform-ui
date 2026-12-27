@@ -9,7 +9,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 func TestView_GivenWrapOn_ShouldWindowByWrappedLinesAndPlaceTheGutterThumbByThem(t *testing.T) {
@@ -41,20 +40,20 @@ func TestView_GivenWrapOn_ShouldWindowByWrappedLinesAndPlaceTheGutterThumbByThem
 				}
 			}
 			p, _ := newPlanPluginWithChanges(changes)
-			p.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+			pressList(p, tea.KeyCtrlW)
 			p.View(width, height)
 
 			// The window follows the frames drawn, so each move draws one.
 			for range tt.down {
-				p.Move(ui.MoveDown)
+				pressList(p, tea.KeyDown)
 				p.View(width, height)
 			}
 			if tt.toEnd {
-				p.Move(ui.MoveEnd)
+				pressList(p, tea.KeyEnd)
 				p.View(width, height)
 			}
 			for range tt.up {
-				p.Move(ui.MoveUp)
+				pressList(p, tea.KeyUp)
 				p.View(width, height)
 			}
 			view := ansi.Strip(p.View(width, height))

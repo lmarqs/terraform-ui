@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
@@ -27,13 +28,12 @@ func TestPolicyFailure_GivenReviewNavigation_ShouldRemainVisibleAndSuppressClass
 			deliverPlanResult(t, p, summary)
 			switch mode {
 			case "filtered":
-				p.SetFilter("no-match")
+				p.list.SetFilter("no-match")
 			case "tree":
-				p.treeMode = true
-				p.SetFilter("")
+				pressList(p, tea.KeyCtrlT)
+				p.list.SetFilter("")
 			case "flat":
-				p.treeMode = false
-				p.SetFilter("")
+				p.list.SetFilter("")
 			case "inspect":
 				p.inspectSelected()
 			}

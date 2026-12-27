@@ -34,14 +34,13 @@ func newActionFilterPlugin() *Plugin {
 func newActionFilterPluginWithHarness() (*Plugin, *sdktest.PluginDepsHarness) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.summary = &sdk.PlanSummary{Changes: actionFilterChanges()}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	return p, h
 }
 
 func filteredAddresses(p *Plugin) []string {
 	var got []string
-	for _, c := range p.filtered {
+	for _, c := range p.list.Shown() {
 		got = append(got, c.Resource.Address)
 	}
 	return got
@@ -60,8 +59,10 @@ func TestPlugin_SetFilter_WhenTextIsAnActionSymbol_ShouldKeepOnlyThatAction(t *t
 	for _, tt := range tests {
 		for _, treeMode := range []bool{false, true} {
 			p := newActionFilterPlugin()
-			p.treeMode = treeMode
-			p.SetFilter(tt.filter)
+			if treeMode {
+				pressList(p, tea.KeyCtrlT)
+			}
+			p.list.SetFilter(tt.filter)
 
 			if got := filteredAddresses(p); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("SetFilter(%q) treeMode=%v: filtered = %v, want %v", tt.filter, treeMode, got, tt.want)
@@ -69,11 +70,11 @@ func TestPlugin_SetFilter_WhenTextIsAnActionSymbol_ShouldKeepOnlyThatAction(t *t
 			if filtered, total := p.Count(); filtered != len(tt.want) || total != 6 {
 				t.Errorf("SetFilter(%q) treeMode=%v: Count() = (%d, %d), want (%d, 6)", tt.filter, treeMode, filtered, total, len(tt.want))
 			}
-			if got := p.tree.VisibleCount(); got < len(tt.want) {
-				t.Errorf("SetFilter(%q) treeMode=%v: tree shows %d rows, want at least %d", tt.filter, treeMode, got, len(tt.want))
+			if _, got := p.list.Position(); got < len(tt.want) {
+				t.Errorf("SetFilter(%q) treeMode=%v: list has %d cursor stops, want at least %d", tt.filter, treeMode, got, len(tt.want))
 			}
-			if p.filter != tt.filter {
-				t.Errorf("SetFilter(%q): filter = %q, want the typed text", tt.filter, p.filter)
+			if p.list.Filter() != tt.filter {
+				t.Errorf("SetFilter(%q): filter = %q, want the typed text", tt.filter, p.list.Filter())
 			}
 		}
 	}
@@ -81,21 +82,21 @@ func TestPlugin_SetFilter_WhenTextIsAnActionSymbol_ShouldKeepOnlyThatAction(t *t
 
 func TestPlugin_SetFilter_WhenTextIsAnActionSymbol_ShouldDropFuzzyScores(t *testing.T) {
 	p := newActionFilterPlugin()
-	p.SetFilter("instance.web")
-	if p.filterScores == nil {
-		t.Fatal("SetFilter(\"instance.web\"): filterScores = nil, want fuzzy scores")
+	p.list.SetFilter("instance.web")
+	if !hasScores(p) {
+		t.Fatal("SetFilter(\"instance.web\"): no scores, want fuzzy scores")
 	}
 
-	p.SetFilter("-")
-	if p.filterScores != nil {
-		t.Errorf("SetFilter(\"-\"): filterScores = %v, want nil so no row highlights the symbol", p.filterScores)
+	p.list.SetFilter("-")
+	if hasScores(p) {
+		t.Error("SetFilter(\"-\"): the fuzzy scores are still there")
 	}
 
-	p.SetFilter("instance.web")
-	if p.filterScores == nil {
-		t.Error("SetFilter(\"instance.web\") after \"-\": filterScores = nil, want fuzzy scores again")
+	p.list.SetFilter("instance.web")
+	if !hasScores(p) {
+		t.Error("SetFilter(\"instance.web\") after \"-\": no scores, want fuzzy scores again")
 	}
-	if got := len(p.filtered); got != 3 {
+	if got := len(p.list.Shown()); got != 3 {
 		t.Errorf("SetFilter(\"instance.web\") after \"-\": %d rows, want the 3 web addresses", got)
 	}
 }
@@ -103,7 +104,7 @@ func TestPlugin_SetFilter_WhenTextIsAnActionSymbol_ShouldDropFuzzyScores(t *test
 func TestPlugin_SetFilter_WhenTextIsNotExactlyAnActionSymbol_ShouldFuzzyMatchTheAddress(t *testing.T) {
 	for _, filter := range []string{"+aws", "~web", "--", "-/", "/+", "+/-", "web-", " -", "- ", "+ ", "+-"} {
 		p := newActionFilterPlugin()
-		p.SetFilter(filter)
+		p.list.SetFilter(filter)
 
 		ref := ui.NewFuzzyFilter(func(c sdk.PlanChange) string { return c.Resource.Address })
 		ref.SetItems(actionFilterChanges())
@@ -115,23 +116,23 @@ func TestPlugin_SetFilter_WhenTextIsNotExactlyAnActionSymbol_ShouldFuzzyMatchThe
 		if got := filteredAddresses(p); !reflect.DeepEqual(got, want) {
 			t.Errorf("SetFilter(%q): filtered = %v, want fuzzy result %v", filter, got, want)
 		}
-		if len(want) > 0 && p.filterScores == nil {
-			t.Errorf("SetFilter(%q): filterScores = nil, want fuzzy scores", filter)
+		if len(want) > 0 && !hasScores(p) {
+			t.Errorf("SetFilter(%q): no scores, want fuzzy scores", filter)
 		}
 	}
 }
 
 func TestPlugin_SetFilter_WhenPinnedOnlyAndActionSymbol_ShouldIntersect(t *testing.T) {
 	p, h := newActionFilterPluginWithHarness()
-	p.pinnedOnly = true
 	h.Ctx.Pins = []string{"aws_instance.web-1", "aws_instance.web-3", "aws_instance.db-1"}
+	pressList(p, tea.KeyCtrlP)
 
-	p.SetFilter("-")
+	p.list.SetFilter("-")
 	if got, want := filteredAddresses(p), []string{"aws_instance.web-3"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pinned-only SetFilter(\"-\"): filtered = %v, want %v", got, want)
 	}
 
-	p.SetFilter("-/+")
+	p.list.SetFilter("-/+")
 	if got, want := filteredAddresses(p), []string{"aws_instance.db-1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pinned-only SetFilter(\"-/+\"): filtered = %v, want %v", got, want)
 	}
@@ -143,11 +144,10 @@ func TestPlugin_SetFilter_WhenNoChangeHasTheAction_ShouldShowNoMatches(t *testin
 		{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 	}}
 	p.status = sdk.StatusDone
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.SetFilter("~")
-	if len(p.filtered) != 0 {
+	p.list.SetFilter("~")
+	if len(p.list.Shown()) != 0 {
 		t.Fatalf("SetFilter(\"~\"): filtered = %v, want none", filteredAddresses(p))
 	}
 	view := p.View(80, 20)
@@ -173,30 +173,30 @@ func TestPlugin_FilterFrame_WhenTypingActionSymbolKeyByKey_ShouldSwitchBetweenAc
 		key(step.typed)
 		if step.want != nil {
 			if got := filteredAddresses(p); !reflect.DeepEqual(got, step.want) {
-				t.Fatalf("after typing %q (filter %q): filtered = %v, want %v", step.typed, p.filter, got, step.want)
+				t.Fatalf("after typing %q (filter %q): filtered = %v, want %v", step.typed, p.list.Filter(), got, step.want)
 			}
 			continue
 		}
-		if p.filter != "-/" || len(p.filtered) != 0 {
-			t.Fatalf("after typing %q: filter = %q, filtered = %v, want \"-/\" matching no address", step.typed, p.filter, filteredAddresses(p))
+		if p.list.Filter() != "-/" || len(p.list.Shown()) != 0 {
+			t.Fatalf("after typing %q: filter = %q, filtered = %v, want \"-/\" matching no address", step.typed, p.list.Filter(), filteredAddresses(p))
 		}
 	}
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	if got := filteredAddresses(p); !reflect.DeepEqual(got, []string{"aws_instance.web-3"}) {
-		t.Errorf("after backspacing to %q: filtered = %v, want the delete", p.filter, got)
+		t.Errorf("after backspacing to %q: filtered = %v, want the delete", p.list.Filter(), got)
 	}
 
 	// Esc leaves filter mode and keeps the filter applied, as for a fuzzy filter.
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if p.Filtering() || p.filter != "-" || !reflect.DeepEqual(filteredAddresses(p), []string{"aws_instance.web-3"}) {
-		t.Errorf("after esc: filtering = %v, filter = %q, filtered = %v, want the delete kept", p.Filtering(), p.filter, filteredAddresses(p))
+	if p.Filtering() || p.list.Filter() != "-" || !reflect.DeepEqual(filteredAddresses(p), []string{"aws_instance.web-3"}) {
+		t.Errorf("after esc: filtering = %v, filter = %q, filtered = %v, want the delete kept", p.Filtering(), p.list.Filter(), filteredAddresses(p))
 	}
 
 	key('/')
-	if p.filter != "" || len(p.filtered) != 6 || p.filterScores != nil {
-		t.Errorf("after reopening the filter: filter = %q, rows = %d, scores = %v, want an empty filter and all 6 rows", p.filter, len(p.filtered), p.filterScores)
+	if p.list.Filter() != "" || len(p.list.Shown()) != 6 || hasScores(p) {
+		t.Errorf("after reopening the filter: filter = %q, rows = %d, scores = %t, want an empty filter and all 6 rows", p.list.Filter(), len(p.list.Shown()), hasScores(p))
 	}
 }
 
@@ -220,8 +220,8 @@ func TestPlugin_FilterFrame_WhenTextArrivesAsOneEvent_ShouldApplyTheQueryOnce(t 
 
 			p.stack.Update(tt.msg)
 
-			if p.filter != tt.want {
-				t.Fatalf("filter = %q, want %q", p.filter, tt.want)
+			if p.list.Filter() != tt.want {
+				t.Fatalf("filter = %q, want %q", p.list.Filter(), tt.want)
 			}
 			if got := filteredAddresses(p); tt.rows != nil && !reflect.DeepEqual(got, tt.rows) {
 				t.Errorf("filtered = %v, want %v", got, tt.rows)
@@ -320,7 +320,7 @@ func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
 				p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 			}
 			typed := p.Filter()
-			p.SetFilter("")
+			p.list.SetFilter("")
 
 			if typed != filter || !strings.Contains(log.String(), "msg=plan.filter results=") {
 				t.Errorf("log lacks plan.filter with its results:\n%s", log)
@@ -341,10 +341,11 @@ func TestPlugin_SetFilter_WhenTextIsAStateOnlySymbol_ShouldKeepOnlyThatAction(t 
 			{Resource: sdk.Resource{Address: `a.move["~.+."]`}, Action: sdk.ActionMove},
 			{Resource: sdk.Resource{Address: `a.import["~.+."]`}, Action: sdk.ActionImport},
 		}}
+		p.list.SetItems(p.summary.Changes, 0)
 
-		p.SetFilter(filter)
+		p.list.SetFilter(filter)
 
-		if len(p.filtered) != 1 || p.filtered[0].Action != action {
+		if len(p.list.Shown()) != 1 || p.list.Shown()[0].Action != action {
 			t.Errorf("SetFilter(%q): filtered = %v, want the %s", filter, filteredAddresses(p), action)
 		}
 	}

@@ -9,11 +9,10 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/browser"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
 // Input is the typed input port for the plan plugin. Callers populate this
@@ -52,80 +51,56 @@ type planJSONMsg struct {
 	run context.Context
 }
 
-// changeItem wraps sdk.PlanChange to implement tree.Item.
-type changeItem struct {
-	change sdk.PlanChange
-}
-
-func (c changeItem) Address() string { return c.change.Resource.Address }
-
 // Plugin implements the plan review feature.
 type Plugin struct {
 	sdk.PluginBase
-	stack        *sdk.Stack
-	fuzzy        *ui.FuzzyFilter[sdk.PlanChange]
-	timer        ui.Timer
-	status       sdk.Status
-	summary      *sdk.PlanSummary
-	filtered     []sdk.PlanChange
-	tree         *tree.Tree
-	treeMode     bool
-	filterScores map[string]int
-	filter       string
-	errMsg       string
-	assessment   *sdk.PolicyAssessment
-	rows         sdk.AssessmentRows
-	assessedRisk sdk.RiskLevel
-	assessing    bool
-	riskHint     string
-	requestRisk  func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
-	planCurrent  func(run sdk.AssessmentID) bool
-	pending      sdk.AssessmentID
-	lockInfo     *sdk.StateLock
-	outdated     bool // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; Reopen reads it, and Activate in JSON mode
-	listPanel    *ui.ContentPanel
-	listOffset   int        // the list's top row, as RenderWindow returned it
-	blocks       []ui.Block // the rows of each resource and output, as last drawn
-	pinnedOnly   bool
-	outputCursor int // the output under the cursor, from 1; 0 while it is on a resource row
-	cancelFn     context.CancelFunc
-	run          context.Context     // the plan run whose result the plugin awaits
-	lastStream   *frames.StreamFrame // retained for L key re-display after success
-	streamCh     <-chan string       // stored so callers can batch WaitForLine separately
-	planFile     sdk.PlanFile        // plan artifact produced by the most recent run
-	targeted     bool                // the latest plan was made for targets, which the pins no longer show once pruned
-	reviewed     sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
-	replanned    bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
-	// detail view state
-	detail        string
-	detailAddr    string
+	stack         *sdk.Stack
+	timer         ui.Timer
+	status        sdk.Status
+	summary       *sdk.PlanSummary
+	list          *browser.Browser[sdk.PlanChange]
+	detail        *browser.Detail
 	detailDeposed string
-	detailScroll  int
-	detailPanel   *ui.ContentPanel
-	viewWidth     int
-	input         Input  // typed input from cmd/tfui or app.go's typed dispatch
-	jsonBytes     []byte // captured raw bytes from svc.PlanJSON when input.JSON
+	errMsg        string
+	assessment    *sdk.PolicyAssessment
+	rows          sdk.AssessmentRows
+	assessedRisk  sdk.RiskLevel
+	assessing     bool
+	riskHint      string
+	requestRisk   func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
+	planCurrent   func(run sdk.AssessmentID) bool
+	pending       sdk.AssessmentID
+	lockInfo      *sdk.StateLock
+	outdated      bool // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; Reopen reads it, and Activate in JSON mode
+	cancelFn      context.CancelFunc
+	run           context.Context     // the plan run whose result the plugin awaits
+	lastStream    *frames.StreamFrame // retained for L key re-display after success
+	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
+	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
+	targeted      bool                // the latest plan was made for targets, which the pins no longer show once pruned
+	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
+	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
+	input         Input               // typed input from cmd/tfui or app.go's typed dispatch
+	jsonBytes     []byte              // captured raw bytes from svc.PlanJSON when input.JSON
 }
 
 // New creates a new plan plugin.
 func New(svc sdk.Service) sdk.Plugin {
-	listPanel := ui.NewContentPanel()
-	listPanel.SelectedStyle = func(s string, w int) string {
-		return sdk.StyleSelected.Width(w).Render(s)
-	}
-	detailPanel := ui.NewContentPanel()
-
 	p := &Plugin{
-		PluginBase:  sdk.NewPluginBase("plan", "Plan", "Review terraform plan changes"),
-		tree:        tree.New(nil),
-		listPanel:   listPanel,
-		detailPanel: detailPanel,
-		fuzzy: ui.NewFuzzyFilter(func(c sdk.PlanChange) string {
-			return c.Resource.Address
-		}),
+		PluginBase: sdk.NewPluginBase("plan", "Plan", "Review terraform plan changes"),
+		stack:      sdk.NewStack(),
 	}
 	p.Svc = svc
-	p.stack = sdk.NewStack()
+	p.list = browser.New(browser.Options[sdk.PlanChange]{
+		Plugin:   &p.PluginBase,
+		Stack:    p.stack,
+		Address:  func(c sdk.PlanChange) string { return c.Resource.Address },
+		Row:      p.renderRow,
+		Inspect:  p.inspectSelected,
+		Match:    matchAction,
+		Withheld: p.withheldHints,
+	})
+	p.detail = browser.NewDetail(&p.PluginBase)
 	p.stack.Push(&listFrame{plugin: p})
 	return p
 }
@@ -134,14 +109,10 @@ func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone && !e.a
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.status == sdk.StatusLoading }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
-func (e *Plugin) Filter() string     { return e.filter }
+func (e *Plugin) Filter() string     { return e.list.Filter() }
 
-// Filtering reports whether the filter takes the keys. The view draws the filter's
-// input line from it too, so an input on screen always has the keys.
-func (e *Plugin) Filtering() bool {
-	_, ok := e.stack.Peek().(*frames.FilterFrame)
-	return ok
-}
+// Filtering reports whether the filter takes the keys.
+func (e *Plugin) Filtering() bool { return e.list.Filtering() }
 
 // CapturesKeys implements sdk.KeyCapturer.
 func (e *Plugin) CapturesKeys() bool { return e.Filtering() }
@@ -160,7 +131,7 @@ func (e *Plugin) Count() (int, int) {
 	if e.summary == nil {
 		return 0, 0
 	}
-	return len(e.filtered), len(e.summary.Changes)
+	return len(e.list.Shown()), len(e.summary.Changes)
 }
 
 // Configure accepts no options.
@@ -193,34 +164,18 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 			// The plan stays current, so A applies all of it. Its changes can lie
 			// outside the pins, such as a target's dependency, and the pinned-only
 			// view would hide them.
-			if e.pinnedOnly {
+			if e.list.PinnedOnly() {
 				e.showEveryChange()
 			}
 			return
 		}
-		// In pinned-only view the filtered slice is derived from the pin set,
-		// so re-run the filter to drop newly-unpinned rows (and admit newly-
-		// pinned ones). Flat/full view reads pins live and needs no refilter.
-		if e.pinnedOnly {
-			e.pinnedOnly = e.HasPins()
-			e.SetFilter(e.filter)
-		}
+		e.list.PinsChanged()
 		// The host drops results requested before a pin toggle.
 		e.assessing = false
 	}, func() {
-		e.pinnedOnly = false
+		e.list.LeavePinnedOnly()
 		e.reset()
 	})
-}
-
-// togglePinnedOnly turns the pinned-only view on or off. Without a pin that view
-// would hide every row, so it stays off.
-func (e *Plugin) togglePinnedOnly() {
-	if !e.HasPins() {
-		return
-	}
-	e.pinnedOnly = !e.pinnedOnly
-	e.SetFilter(e.filter)
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
@@ -261,21 +216,14 @@ func (e *Plugin) reset() {
 	e.outdated = false
 	e.summary = nil
 	e.jsonBytes = nil
-	e.filtered = nil
-	e.tree = tree.New(nil)
-	e.filterScores = nil
 	e.errMsg = ""
 	e.lockInfo = nil
 	e.lastStream = nil
 	e.streamCh = nil
-	e.listPanel.ResetScroll()
-	e.detail = ""
-	e.detailAddr = ""
-	e.detailScroll = 0
-	e.detailPanel.ResetScroll()
-	e.fuzzy.SetItems(nil)
+	e.detail.Close()
+	e.list.ResetScroll()
+	e.list.Clear()
 	if !e.Filtering() {
-		e.filter = ""
 		e.stack.Clear()
 	}
 }
@@ -529,243 +477,53 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	e.rows = nil
 	if summary != nil {
 		e.targeted = e.targeted && !summary.Preseeded
-		e.SetFilter(e.filter)
+		e.list.SetItems(summary.Changes, len(summary.Outputs))
+	} else {
+		e.list.SetItems(nil, 0)
 	}
 	e.showList()
-}
-
-// --- Navigation ---
-
-// position is the cursor's place among the resource rows and the outputs after them.
-func (e *Plugin) position() int {
-	if e.outputCursor > 0 {
-		return e.tree.VisibleCount() + e.outputCursor - 1
-	}
-	return e.tree.Cursor()
-}
-
-// Move moves the cursor through the resource rows and the outputs after them, or scrolls
-// inside a row that wraps taller than the view.
-func (e *Plugin) Move(m ui.Move) {
-	e.moveTo(e.listPanel.Move(m, e.position(), e.itemCount(), e.blocks))
-}
-
-func (e *Plugin) itemCount() int { return e.tree.VisibleCount() + len(e.listedOutputs()) }
-
-// moveTo puts the cursor on the item at pos. While it is on an output, the tree's cursor
-// rests on the last resource row.
-func (e *Plugin) moveTo(pos int) {
-	resources, outputs := e.tree.VisibleCount(), len(e.listedOutputs())
-	e.tree.MoveTo(pos)
-	e.outputCursor = min(outputs, max(0, pos-resources+1))
-}
-
-// scrollDetail moves the detail view; renderDetail stops it at the last full screen.
-func (e *Plugin) scrollDetail(m ui.Move) {
-	e.detailScroll = e.detailPanel.ScrollText(m, e.detailScroll, strings.Count(e.detail, "\n")+1)
-}
-
-func (e *Plugin) navigate(dir int) {
-	step := ui.MoveUp
-	if dir > 0 {
-		step = ui.MoveDown
-	}
-	e.moveTo(step.Apply(e.position(), e.itemCount(), 1))
-}
-
-func (e *Plugin) panListRight() {
-	e.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-}
-
-func (e *Plugin) panListLeft() {
-	e.listPanel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-}
-
-func (e *Plugin) panDetailRight() {
-	e.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-}
-
-func (e *Plugin) panDetailLeft() {
-	e.detailPanel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-}
-
-// --- Filter ---
-
-func (e *Plugin) sourceChanges() []sdk.PlanChange {
-	if e.summary == nil {
-		return nil
-	}
-	if !e.pinnedOnly {
-		return e.summary.Changes
-	}
-	var result []sdk.PlanChange
-	for _, c := range e.summary.Changes {
-		if e.IsPinned(c.Resource.Address) {
-			result = append(result, c)
-		}
-	}
-	return result
 }
 
 // showEveryChange leaves the pinned-only view, drops the filter and expands the
 // tree, so no change stays behind a collapsed group. A filter the user is typing
 // in stays, over every change.
 func (e *Plugin) showEveryChange() {
-	e.pinnedOnly = false
-	e.dropFilterAndExpand()
-}
-
-// dropFilterAndExpand gives every change its own row, or every pinned change in
-// the pinned-only view.
-func (e *Plugin) dropFilterAndExpand() {
-	if !e.Filtering() {
-		e.filter = ""
-	}
-	e.SetFilter(e.filter)
-	if e.treeMode {
-		e.tree.ExpandAll()
-	}
+	e.list.LeavePinnedOnly()
+	e.list.Reveal()
 }
 
 // listHidesChanges reports whether the list leaves out a change of the plan. The
 // list only ever drops changes, so counting covers every filter, whatever its rule.
 func (e *Plugin) listHidesChanges() bool {
-	return len(e.filtered) < len(e.summary.Changes)
+	return len(e.list.Shown()) < len(e.summary.Changes)
 }
 
-func (e *Plugin) SetFilter(filter string) {
-	e.filter = filter
-	source := e.sourceChanges()
-	if filter == "" {
-		e.filtered = source
-		e.filterScores = nil
-		e.rebuildTree()
-		e.Log.Debug("plan.filter", "results", len(source))
-		return
-	}
-
-	if isActionFilter(filter) {
-		e.filtered = changesWithSymbol(source, filter)
-		e.filterScores = nil
-		e.rebuildTree()
-		e.Log.Debug("plan.filter", "results", len(e.filtered))
-		return
-	}
-
-	e.fuzzy.SetItems(source)
-	e.fuzzy.SetQuery(filter)
-	if e.treeMode {
-		e.filtered = e.fuzzy.OriginalOrder()
-	} else {
-		e.filtered = e.fuzzy.Results()
-	}
-
-	e.filterScores = make(map[string]int)
-	ordered := e.fuzzy.OriginalOrder()
-	for i, c := range ordered {
-		e.filterScores[c.Resource.Address] = e.fuzzy.ScoreAt(i)
-	}
-
-	e.rebuildTree()
-	e.Log.Debug("plan.filter", "results", len(e.filtered))
-}
-
-// isActionFilter reports whether the whole filter text is an action symbol.
+// matchAction selects by action when the whole filter text is an action symbol.
 // "-/+" keeps both replace variants (delete-then-create and create-then-delete),
 // which plainActionSymbol groups under one symbol.
-func isActionFilter(filter string) bool {
+func matchAction(filter string) func(sdk.PlanChange) bool {
 	switch filter {
 	case "+", "~", "-", "-/+", ".", "~.", "+.":
-		return true
-	}
-	return false
-}
-
-func changesWithSymbol(changes []sdk.PlanChange, symbol string) []sdk.PlanChange {
-	var result []sdk.PlanChange
-	for _, c := range changes {
-		if plainActionSymbol(c.Action) == symbol {
-			result = append(result, c)
-		}
-	}
-	return result
-}
-
-// --- Tree ---
-
-func (e *Plugin) rebuildTree() {
-	items := make([]tree.Item, len(e.filtered))
-	for i, c := range e.filtered {
-		items[i] = changeItem{change: c}
-	}
-	e.listOffset = 0
-	e.listPanel.ResetItemScroll()
-	if e.treeMode {
-		e.tree = tree.New(items)
-	} else {
-		e.tree = tree.New(items, tree.WithSplitFunc(func(addr string) []string {
-			return []string{addr}
-		}), tree.WithPreserveOrder())
-	}
-	if e.treeMode && e.filter != "" {
-		e.tree.ExpandAll()
-	}
-	e.outputCursor = e.firstOutputCursor()
-}
-
-// --- Selection ---
-
-func (e *Plugin) SelectedChange() *sdk.PlanChange {
-	if e.outputCursor > 0 {
-		return nil
-	}
-	item := e.tree.CursorItem()
-	if item != nil {
-		c := item.(changeItem).change
-		return &c
+		return func(c sdk.PlanChange) bool { return plainActionSymbol(c.Action) == filter }
 	}
 	return nil
 }
 
-func (e *Plugin) CursorNode() *tree.Node {
-	if e.outputCursor > 0 {
-		return nil
+// SelectedChange returns the change under the cursor, or nil on a module row and an output.
+func (e *Plugin) SelectedChange() *sdk.PlanChange {
+	if change, ok := e.list.Selected(); ok {
+		return &change
 	}
-	return e.tree.CursorNode()
+	return nil
 }
-
-// --- Pins ---
-//
-// Pins are owned by the immutable Context. The plugin emits a request to the
-// App and the next ContextChangedEvent (with OnlyPinsChanged=true) brings
-// back the new pinned set. We do NOT mutate any local pin state in place —
-// that's exactly the bug class ADR-0018 closes.
-
-func (e *Plugin) togglePin(addresses ...string) tea.Cmd {
-	e.Log.Debug("plan.pin.toggle.request", "addresses", addresses)
-	return e.PinFn(addresses...)
-}
-
-func (e *Plugin) clearAllPins() tea.Cmd {
-	if e.pinnedOnly {
-		e.pinnedOnly = false
-		e.SetFilter(e.filter)
-	}
-	e.Log.Debug("plan.pin.clear-all.request")
-	return e.ClearPinsFn()
-}
-
-// --- Detail ---
 
 func (e *Plugin) inspectSelected() tea.Cmd {
 	change := e.SelectedChange()
 	if change == nil {
 		return nil
 	}
-	e.detail = e.buildInspectContent(change)
-	e.detailAddr, e.detailDeposed = change.Resource.Address, change.Resource.Deposed
-	e.detailScroll = 0
-	e.detailPanel.ResetScroll()
+	e.detail.Open(change.Resource.Address, e.buildInspectContent(change))
+	e.detailDeposed = change.Resource.Deposed
 	if e.Filtering() {
 		e.stack.Pop()
 	}
@@ -827,15 +585,13 @@ func (e *Plugin) listOnTop() bool {
 }
 
 func (e *Plugin) View(width, height int) string {
-	e.viewWidth = width
-
 	if !e.listOnTop() {
 		return e.stack.Peek().View(width, height)
 	}
 
 	switch e.status {
 	case sdk.StatusIdle:
-		return e.openFilterLine(width) + sdk.StyleFaintItalic.Render("Ready to plan.")
+		return e.list.OpenFilterLine(width) + sdk.StyleFaintItalic.Render("Ready to plan.")
 
 	case sdk.StatusLoading:
 		return sdk.StyleFaintItalic.Render("Running terraform plan... " + e.timer.FormatElapsed())
@@ -859,7 +615,8 @@ func (e *Plugin) CursorPosition() (int, int) {
 	if e.status != sdk.StatusDone || !e.listOnTop() || e.summary == nil || e.summary.Empty() {
 		return 0, 0
 	}
-	return e.position() + 1, e.itemCount()
+	pos, count := e.list.Position()
+	return pos + 1, count
 }
 
 // listActions are the actions of the list. An open filter has none: it takes their
@@ -869,7 +626,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 		return nil
 	}
 	var chips []ui.ActionChip
-	if e.outputCursor == 0 {
+	if e.list.CursorNode() != nil {
 		chips = append(chips,
 			ui.ActionChip{Key: "e", Label: "edit"},
 			ui.ActionChip{Key: "t", Label: "taint"},
@@ -888,18 +645,6 @@ func (e *Plugin) listActions() []ui.ActionChip {
 	return chips
 }
 
-// openFilterLine renders the filter's input while it takes the keys, else "".
-func (e *Plugin) openFilterLine(width int) string {
-	if !e.Filtering() {
-		return ""
-	}
-	after := "█"
-	if e.pinnedOnly {
-		after += " " + sdk.StyleSuccess.Render("[pinned]")
-	}
-	return ui.FitLine(sdk.StyleKey.Render("/ "), e.filter, after, width) + "\n\n"
-}
-
 func (e *Plugin) renderResults(width, height int) string {
 	if e.summary == nil || e.summary.Empty() {
 		verdict := "No changes. Infrastructure is up-to-date."
@@ -913,19 +658,9 @@ func (e *Plugin) renderResults(width, height int) string {
 		return content
 	}
 
-	filterLine := e.openFilterLine(width)
-	if !e.Filtering() && (e.filter != "" || e.pinnedOnly) {
-		var before, after string
-		if e.filter != "" {
-			before = sdk.StyleKey.Render("ᗊ: ")
-		}
-		if e.pinnedOnly {
-			after = " " + sdk.StyleSuccess.Render("[pinned]")
-		}
-		filterLine = strings.TrimPrefix(ui.FitLine(before, e.filter, after, width), " ") + "\n\n"
-	}
-
-	if e.noMatches() && len(e.listedOutputs()) == 0 {
+	filterLine := e.list.FilterLine(width)
+	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
+	if noMatches && len(e.summary.Outputs) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
@@ -933,45 +668,11 @@ func (e *Plugin) renderResults(width, height int) string {
 		return filterLine + noChanges
 	}
 
-	var rows []string
-	if e.treeMode {
-		rows = e.tree.RenderRows(tree.RenderOpts{
-			RenderLeaf: func(node *tree.Node, pinned bool) string {
-				return e.formatChange(node.Label, node.Item.(changeItem).change)
-			},
-			RenderBranch: func(node *tree.Node, pinned bool) string {
-				indicator := "▶"
-				if node.Expanded {
-					indicator = "▼"
-				}
-				path := sdk.StyleKey.Render(node.Label)
-				count := sdk.StyleFaint.Render(fmt.Sprintf(" (%d)", node.Count))
-				return fmt.Sprintf("%s %s%s", indicator, path, count)
-			},
-			PinIndicators: &tree.PinIndicators{
-				None:    "[ ] ",
-				Full:    sdk.StyleSuccess.Render("[*] "),
-				Partial: sdk.StyleUpdate.Render("[-] "),
-			},
-			Pinned: e.PinnedLookup(),
-		})
-	} else {
-		rows = e.buildFlatRows()
-	}
-
-	if e.noMatches() {
+	rows := e.list.Rows()
+	if noMatches {
 		rows = append(rows, sdk.StyleFaintItalic.Render("No matching changes."))
 	}
 	rows = e.appendOutputRows(rows)
-	e.blocks = e.itemBlocks(len(rows))
-	cursor := e.blocks[e.position()]
-
-	// The window scrolls only to the cursor's row: bring back what is above it, the first
-	// output's heading or, for the first item, the top of the list.
-	if e.position() == 0 {
-		e.listOffset = 0
-	}
-	e.listOffset = min(e.listOffset, cursor.Start)
 
 	var header []string
 	if filterLine != "" {
@@ -985,15 +686,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		keep = len(wrapFooter(width, summary, notice))
 	}
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width), keep)
-	content, offset := e.listPanel.RenderWindow(ui.RenderWindowParams{
-		Rows:         rows,
-		Width:        width,
-		Height:       layout.bodyRows,
-		Cursor:       cursor.End - 1,
-		ScrollOffset: e.listOffset,
-	})
-	e.listOffset = offset
-	return layout.render(content)
+	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows)), width, layout.bodyRows))
 }
 
 // targetedLabel marks a plan that covers only its targets; for any other plan it
@@ -1005,25 +698,10 @@ func (e *Plugin) targetedLabel() string {
 	return " " + sdk.StyleUpdate.Render("[targeted]")
 }
 
-func (e *Plugin) buildFlatRows() []string {
-	rows := make([]string, 0, len(e.filtered))
-	for _, change := range e.filtered {
-		pinMark := "[ ] "
-		if e.IsPinned(change.Resource.Address) {
-			pinMark = sdk.StyleSuccess.Render("[*] ")
-		}
-		rows = append(rows, e.formatChangeRow(pinMark, change))
-	}
-	return rows
-}
-
-func (e *Plugin) formatChangeRow(pinMark string, change sdk.PlanChange) string {
-	return pinMark + e.formatChange(change.Resource.Address, change)
-}
-
-// formatChange is a change's row after its pin marker. The note is last because it
-// can be wider than the pane, which cuts the end of the row.
-func (e *Plugin) formatChange(label string, change sdk.PlanChange) string {
+// renderRow draws a change after its pin marker; label is its address, or the last part
+// of it in the tree. The note is last because it can be wider than the pane, which cuts
+// the end of the row.
+func (e *Plugin) renderRow(change sdk.PlanChange, label string) string {
 	row := sdk.ActionSymbol(change.Action) + " " + label
 	if risk := e.riskBadge(change); risk != "" {
 		row += " " + risk
@@ -1037,28 +715,12 @@ func (e *Plugin) formatChange(label string, change sdk.PlanChange) string {
 	return row
 }
 
-func (e *Plugin) detailActions() []ui.ActionChip {
-	return []ui.ActionChip{
-		{Key: "e", Label: "edit"},
-	}
-}
-
 func (e *Plugin) renderDetail(width, height int) string {
-	e.viewWidth = width
-	layout := layoutPane(height, []string{e.detailAddr}, nil, barRows(e.detailActions(), width), 0)
-
-	detail, top, last := e.detailPanel.RenderText(strings.Split(e.detail, "\n"), width, layout.bodyRows, e.detailScroll)
-	e.detailScroll = top
-
-	indicators := ""
-	if e.IsPinned(e.detailAddr) {
-		indicators = " " + sdk.StyleSuccess.Render("[pinned]")
-	}
-	if last > 0 {
-		indicators += sdk.StyleFaint.Render(fmt.Sprintf(" [%d/%d]", top+1, last+1))
-	}
-	layout.header[0] = sdk.StyleKey.Render(ui.FitLine("", e.detailAddr, "", width-ansi.StringWidth(indicators))) + indicators
-	return layout.render(detail)
+	bar := barRows([]ui.ActionChip{{Key: "e", Label: "edit"}}, width)
+	layout := layoutPane(height, []string{e.detail.Address()}, nil, bar, 0)
+	title, body := e.detail.Render("", width, layout.bodyRows)
+	layout.header[0] = title
+	return layout.render(body)
 }
 
 // reviewNotice tells the user who asked to apply a stale plan that nothing ran. The
@@ -1293,16 +955,13 @@ func (e *Plugin) startReplan(reread bool) tea.Cmd {
 	e.rows = nil
 	e.assessing = false
 	e.summary = nil
-	e.filtered = nil
 	e.errMsg = ""
 	e.lockInfo = nil
-	e.filter = ""
-	e.filterScores = nil
-	e.tree = tree.New(nil)
-	e.listPanel.ResetScroll()
-	e.detail = ""
-	e.detailAddr = ""
-	e.fuzzy.SetItems(nil)
+	e.detail.Close()
+	// The replan drops an open filter too, and Clear would keep its text.
+	e.stack.Clear()
+	e.list.ResetScroll()
+	e.list.Clear()
 	planCmd := e.runPlan(reread)
 	return tea.Batch(planCmd, frames.WaitForLine(e.streamCh), e.timer.Start())
 }

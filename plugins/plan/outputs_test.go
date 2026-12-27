@@ -35,7 +35,7 @@ func assertCursor(t *testing.T, p *Plugin, step string, position, navigable int,
 	if change := p.SelectedChange(); change != nil {
 		got = change.Resource.Address
 	}
-	if gotPosition != position || gotNavigable != navigable || got != address || (p.CursorNode() == nil) != (address == "") {
+	if gotPosition != position || gotNavigable != navigable || got != address || (p.list.CursorNode() == nil) != (address == "") {
 		t.Errorf("%s: cursor = [%d/%d] on %q, want [%d/%d] on %q", step, gotPosition, gotNavigable, got, position, navigable, address)
 	}
 }
@@ -63,7 +63,7 @@ func TestPlugin_Cursor_GivenResourcesAndOutputs_ShouldMoveThroughBoth(t *testing
 	}
 
 	pressKeys(p, "G")
-	p.SetFilter("+")
+	p.list.SetFilter("+")
 	assertCursor(t, p, "after a filter change", 1, 3, "aws_instance.a")
 }
 
@@ -86,7 +86,7 @@ func TestPlugin_Cursor_GivenNoOutputs_ShouldStayOnResources(t *testing.T) {
 
 func TestPlugin_View_GivenAFilterMatchingNoResource_ShouldKeepTheOutputs(t *testing.T) {
 	p := newOutputsPlugin(twoChanges(), "one")
-	p.SetFilter("-")
+	p.list.SetFilter("-")
 
 	view := ansi.Strip(p.View(80, 20))
 	for _, want := range []string{"No matching changes.", "Changes to Outputs:", "~ one", "1 output to change"} {
@@ -102,8 +102,9 @@ func TestPlugin_View_GivenANote_ShouldPutItAfterTheRiskAndPhantomMarkers(t *test
 	for _, treeMode := range []bool{false, true} {
 		p := newOutputsPlugin([]sdk.PlanChange{change})
 		classifyAsChangeRisk(p, change)
-		p.treeMode = treeMode
-		p.SetFilter("")
+		if treeMode {
+			pressList(p, tea.KeyCtrlT)
+		}
 
 		view := ansi.Strip(p.View(120, 20))
 		if want := "~ aws_instance.gone [HIGH] (phantom) (imported from abc-123)"; !strings.Contains(view, want) {

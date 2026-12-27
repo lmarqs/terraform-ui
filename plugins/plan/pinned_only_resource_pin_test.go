@@ -72,8 +72,9 @@ func TestPlugin_GivenAPinWithoutInstanceKey_ShouldMarkTheInstancesItSelects(t *t
 			{Resource: sdk.Resource{Address: "aws_iam_role.app"}, Action: sdk.ActionUpdate},
 		})
 		h.Ctx.Pins = []string{"aws_instance.web"}
-		p.treeMode = treeMode
-		p.SetFilter("")
+		if treeMode {
+			pressList(p, tea.KeyCtrlT)
+		}
 
 		view := p.View(120, 40)
 
@@ -111,7 +112,7 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newPlanPluginWithChanges(changes)
 			h.Ctx.Pins = tc.pins
-			p.SetFilter(tc.filter)
+			p.list.SetFilter(tc.filter)
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 			if view := p.stack.View(100, 24); !strings.Contains(view, tc.title) {
 				t.Errorf("palette lacks title %q:\n%s", tc.title, view)
@@ -149,14 +150,14 @@ func TestPlanPalette_GivenTargetsTheFilterHides_ShouldShowThemAndAskNothing(t *t
 	for _, key := range "tT" {
 		p, h := newPlanPluginWithChanges(changes)
 		h.Ctx.Pins = pins
-		p.pinnedOnly = true
-		p.SetFilter("aws_x.a[7]")
+		pressList(p, tea.KeyCtrlP)
+		p.list.SetFilter("aws_x.a[7]")
 
 		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 		if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); cmd != nil {
 			t.Errorf("%c answered %#v while the filter hides targets", key, cmd())
 		}
-		if !p.tree.ShowsAll(pins) || !p.pinnedOnly {
+		if !p.list.ShowsAll(pins) || !p.list.PinnedOnly() {
 			t.Errorf("%c does not list every pinned change in the pinned-only view", key)
 		}
 	}

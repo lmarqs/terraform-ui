@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
@@ -50,7 +50,7 @@ func TestCountable(t *testing.T) {
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}, {Resource: sdk.Resource{Address: "b"}}},
 	}
-	p.filtered = p.summary.Changes
+	p.list.SetItems(p.summary.Changes, 0)
 	filtered, total = c.Count()
 	if filtered != 2 || total != 2 {
 		t.Errorf("Count() = (%d, %d), want (2, 2)", filtered, total)
@@ -315,43 +315,42 @@ func TestUpdateKeyMsgNavigation(t *testing.T) {
 			{Resource: sdk.Resource{Address: "c"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// Move down
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if p.tree.Cursor() != 1 {
-		t.Errorf("after j: cursor = %d, want 1", p.tree.Cursor())
+	if cursorOf(p) != 1 {
+		t.Errorf("after j: cursor = %d, want 1", cursorOf(p))
 	}
 
 	// Move down again
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if p.tree.Cursor() != 2 {
-		t.Errorf("after j,j: cursor = %d, want 2", p.tree.Cursor())
+	if cursorOf(p) != 2 {
+		t.Errorf("after j,j: cursor = %d, want 2", cursorOf(p))
 	}
 
 	// Move down at boundary (should not go past last)
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if p.tree.Cursor() != 2 {
-		t.Errorf("after j,j,j: cursor = %d, want 2 (boundary)", p.tree.Cursor())
+	if cursorOf(p) != 2 {
+		t.Errorf("after j,j,j: cursor = %d, want 2 (boundary)", cursorOf(p))
 	}
 
 	// Move up
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if p.tree.Cursor() != 1 {
-		t.Errorf("after k: cursor = %d, want 1", p.tree.Cursor())
+	if cursorOf(p) != 1 {
+		t.Errorf("after k: cursor = %d, want 1", cursorOf(p))
 	}
 
 	// Move up to start
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if p.tree.Cursor() != 0 {
-		t.Errorf("after k,k: cursor = %d, want 0", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("after k,k: cursor = %d, want 0", cursorOf(p))
 	}
 
 	// Move up at boundary
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if p.tree.Cursor() != 0 {
-		t.Errorf("after k,k,k: cursor = %d, want 0 (boundary)", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("after k,k,k: cursor = %d, want 0 (boundary)", cursorOf(p))
 	}
 }
 
@@ -366,19 +365,18 @@ func TestUpdateKeyMsgMoveToEndAndStart(t *testing.T) {
 			{Resource: sdk.Resource{Address: "c"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// G moves to end
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}})
-	if p.tree.Cursor() != 2 {
-		t.Errorf("after G: cursor = %d, want 2", p.tree.Cursor())
+	if cursorOf(p) != 2 {
+		t.Errorf("after G: cursor = %d, want 2", cursorOf(p))
 	}
 
 	// g moves to start
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
-	if p.tree.Cursor() != 0 {
-		t.Errorf("after g: cursor = %d, want 0", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("after g: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -391,22 +389,87 @@ func TestUpdateKeyMsgInspect(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// Enter opens inspect frame
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	if p.stack.Peek().ID() != "inspect" {
 		t.Errorf("after enter: top frame = %q, want %q", p.stack.Peek().ID(), "inspect")
 	}
-	if p.detailAddr != "a" {
-		t.Errorf("detailAddr = %q, want %q", p.detailAddr, "a")
+	if p.detail.Address() != "a" {
+		t.Errorf("detail.Address() = %q, want %q", p.detail.Address(), "a")
 	}
 
 	// Esc closes inspect
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if p.stack.Peek().ID() != "list" {
 		t.Errorf("after esc: top frame = %q, want %q", p.stack.Peek().ID(), "list")
+	}
+}
+
+func TestUpdate_GivenAPlanWithoutSummary_WhenTreeToggled_ShouldListNothing(t *testing.T) {
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.old"}}})
+
+	p.Update(PlanResultMsg{})
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
+
+	if change := p.SelectedChange(); change != nil {
+		t.Errorf("selected = %q, want no change of the plan before", change.Resource.Address)
+	}
+}
+
+func TestReset_GivenANarrowedAndPannedList_ShouldShowTheNextPlanFromTheLeft(t *testing.T) {
+	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a" + wideText}}, {Resource: sdk.Resource{Address: "aws_instance.b"}}}
+	for name, reset := range map[string]func(p *Plugin){
+		"replan": func(p *Plugin) { p.Refresh() },
+		"chdir change": func(p *Plugin) {
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/other"}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h := newPlanPluginWithChanges(changes)
+			h.Ctx.Pins = []string{"aws_instance.b"}
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyRight})
+			if name == "chdir change" {
+				p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+			}
+			pressKeys(p, "/b")
+
+			reset(p)
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
+
+			if view := ansi.Strip(p.View(80, 20)); p.Filter() != "" || !strings.Contains(view, "[ ]   aws_instance.a") {
+				t.Errorf("filter = %q, want none and every row from its start:\n%s", p.Filter(), view)
+			}
+		})
+	}
+}
+
+func TestListActions_GivenCursorOnAnOutput_ShouldLeaveOutTheResourceActions(t *testing.T) {
+	p := newOutputsPlugin(twoChanges(), "one")
+	if view := ansi.Strip(p.View(80, 20)); !strings.Contains(view, "e edit") {
+		t.Fatalf("setup: no resource actions on a resource:\n%s", view)
+	}
+
+	pressKeys(p, "G")
+
+	view := ansi.Strip(p.View(80, 20))
+	for _, chip := range []string{"e edit", "t taint", "T untaint"} {
+		if strings.Contains(view, chip) {
+			t.Errorf("view offers %q on an output:\n%s", chip, view)
+		}
+	}
+}
+
+func TestSlash_GivenAFailedReplan_ShouldNotOpenTheFilterOnTheHiddenRows(t *testing.T) {
+	p, _ := newPlanPluginWithChanges(twoChanges())
+	p.status = sdk.StatusError
+
+	pressKeys(p, "/")
+
+	if p.Filtering() {
+		t.Error("/ opened a filter over the error")
 	}
 }
 
@@ -463,24 +526,23 @@ func TestMoveUpDown(t *testing.T) {
 			{Resource: sdk.Resource{Address: "b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.Move(ui.MoveDown)
-	if p.tree.Cursor() != 1 {
-		t.Errorf("MoveDown: cursor = %d, want 1", p.tree.Cursor())
+	pressList(p, tea.KeyDown)
+	if cursorOf(p) != 1 {
+		t.Errorf("MoveDown: cursor = %d, want 1", cursorOf(p))
 	}
-	p.Move(ui.MoveDown)
-	if p.tree.Cursor() != 1 {
-		t.Errorf("MoveDown (boundary): cursor = %d, want 1", p.tree.Cursor())
+	pressList(p, tea.KeyDown)
+	if cursorOf(p) != 1 {
+		t.Errorf("MoveDown (boundary): cursor = %d, want 1", cursorOf(p))
 	}
-	p.Move(ui.MoveUp)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("MoveUp: cursor = %d, want 0", p.tree.Cursor())
+	pressList(p, tea.KeyUp)
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveUp: cursor = %d, want 0", cursorOf(p))
 	}
-	p.Move(ui.MoveUp)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("MoveUp (boundary): cursor = %d, want 0", p.tree.Cursor())
+	pressList(p, tea.KeyUp)
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveUp (boundary): cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -488,9 +550,9 @@ func TestMoveDownNilSummary(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
 	p.summary = nil
-	p.Move(ui.MoveDown)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("MoveDown nil summary: cursor = %d, want 0", p.tree.Cursor())
+	pressList(p, tea.KeyDown)
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveDown nil summary: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -504,16 +566,15 @@ func TestMoveToStartEnd(t *testing.T) {
 			{Resource: sdk.Resource{Address: "c"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	p.Move(ui.MoveEnd)
-	if p.tree.Cursor() != 2 {
-		t.Errorf("MoveToEnd: cursor = %d, want 2", p.tree.Cursor())
+	pressList(p, tea.KeyEnd)
+	if cursorOf(p) != 2 {
+		t.Errorf("MoveToEnd: cursor = %d, want 2", cursorOf(p))
 	}
-	p.Move(ui.MoveStart)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("MoveToStart: cursor = %d, want 0", p.tree.Cursor())
+	pressList(p, tea.KeyHome)
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveToStart: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -521,9 +582,9 @@ func TestMoveToEndNilSummary(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
 	p.summary = nil
-	p.Move(ui.MoveEnd)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("MoveToEnd nil summary: cursor = %d, want 0", p.tree.Cursor())
+	pressList(p, tea.KeyEnd)
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveToEnd nil summary: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -531,9 +592,9 @@ func TestMoveToEndEmptyChanges(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
 	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-	p.Move(ui.MoveEnd)
-	if p.tree.Cursor() != 0 {
-		t.Errorf("MoveToEnd empty: cursor = %d, want 0", p.tree.Cursor())
+	pressList(p, tea.KeyEnd)
+	if cursorOf(p) != 0 {
+		t.Errorf("MoveToEnd empty: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -553,9 +614,8 @@ func TestSelectedChange(t *testing.T) {
 			{Resource: sdk.Resource{Address: "b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
+	p.list.SetItems(p.summary.Changes, 0)
+	pressList(p, tea.KeyDown)
 	sc := p.SelectedChange()
 	if sc == nil {
 		t.Fatal("SelectedChange: got nil")
@@ -581,8 +641,8 @@ func TestRefresh(t *testing.T) {
 	if p.status != sdk.StatusLoading {
 		t.Errorf("after Refresh: status = %v, want sdk.StatusLoading", p.status)
 	}
-	if p.tree.Cursor() != 0 {
-		t.Errorf("after Refresh: cursor = %d, want 0", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("after Refresh: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -713,8 +773,7 @@ func TestViewDoneWithInspectDetail(t *testing.T) {
 		},
 		ToUpdate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.inspectSelected()
 
 	view := p.renderDetail(80, 24)
@@ -741,10 +800,9 @@ func TestViewDoneScrolling(t *testing.T) {
 		}
 	}
 	p.summary = &sdk.PlanSummary{Changes: changes, ToCreate: 50}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	for i := 0; i < 45; i++ {
-		p.Move(ui.MoveDown)
+		pressList(p, tea.KeyDown)
 	}
 
 	view := p.View(80, 24)
@@ -906,12 +964,11 @@ func TestTreeCursor(t *testing.T) {
 			{Resource: sdk.Resource{Address: "b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
+	p.list.SetItems(p.summary.Changes, 0)
+	pressList(p, tea.KeyDown)
 
-	if p.tree.Cursor() != 1 {
-		t.Errorf("tree.Cursor() = %d, want 1", p.tree.Cursor())
+	if cursorOf(p) != 1 {
+		t.Errorf("tree.Cursor() = %d, want 1", cursorOf(p))
 	}
 }
 
@@ -938,6 +995,7 @@ func TestViewSmallHeight(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// Very small height
 	view := p.View(80, 5)
@@ -975,7 +1033,7 @@ func TestPlugin_GivenAShortPane_ShouldKeepTheReviewNotice(t *testing.T) {
 				{Resource: sdk.Resource{Address: cursorRow}, Action: sdk.ActionCreate},
 			})
 			p.summary.ToCreate = 3
-			p.SetFilter(tc.filter)
+			p.list.SetFilter(tc.filter)
 			pressKeys(p, "jj")
 			p.replanned = tc.replanned
 
@@ -1032,6 +1090,27 @@ func classifyAsChangeRisk(p *Plugin, changes ...sdk.PlanChange) {
 	p.setAssessment(&assessment)
 }
 
+// pressList gives keys to the list, whatever the status is and whatever covers it.
+func pressList(p *Plugin, keys ...tea.KeyType) tea.Cmd {
+	var cmd tea.Cmd
+	for _, key := range keys {
+		cmd, _ = p.list.HandleKey(tea.KeyMsg{Type: key})
+	}
+	return cmd
+}
+
+func cursorOf(p *Plugin) int {
+	pos, _ := p.list.Position()
+	return pos
+}
+
+func hasScores(p *Plugin) bool {
+	return slices.ContainsFunc(p.summary.Changes, func(c sdk.PlanChange) bool {
+		_, ok := p.list.Score(c.Resource.Address)
+		return ok
+	})
+}
+
 func newTestPlugin(svc sdk.Service) *Plugin {
 	p, _ := newTestPluginWithHarness(svc)
 	return p
@@ -1075,8 +1154,7 @@ func TestPlugin_WhenChdirChanged_ShouldResetState(t *testing.T) {
 	p := newTestPlugin(svc)
 	p.status = sdk.StatusDone
 	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}}}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.errMsg = "old error"
 
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{
@@ -1092,7 +1170,7 @@ func TestPlugin_WhenChdirChanged_ShouldResetState(t *testing.T) {
 	if p.summary != nil {
 		t.Error("summary != nil after reset")
 	}
-	if p.tree.Cursor() != 0 {
+	if cursorOf(p) != 0 {
 		t.Error("cursor != 0 after reset")
 	}
 	if p.errMsg != "" {
@@ -1793,16 +1871,15 @@ func TestPlugin_WhenTogglePin_ShouldRequestPinToggle(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	cmd := p.togglePin("aws_instance.web")
+	cmd := pressList(p, tea.KeySpace)
 	if cmd == nil {
-		t.Fatal("togglePin should return a cmd")
+		t.Fatal("space should return a cmd")
 	}
 	cmd()
 	if len(h.PinRequests) != 1 || h.PinRequests[0] != "aws_instance.web" {
-		t.Errorf("togglePin should request pin for 'aws_instance.web', got %v", h.PinRequests)
+		t.Errorf("space should request pin for 'aws_instance.web', got %v", h.PinRequests)
 	}
 }
 
@@ -2133,8 +2210,7 @@ func TestListFrame_WhenSpacePressed_ShouldTogglePin(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 	if cmd != nil {
@@ -2159,7 +2235,7 @@ func TestListFrame_WhenSpacePressedOnBranchRow_ShouldPinEveryDescendantLeaf(t *t
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.repositories.github_branch.main"}, Action: sdk.ActionCreate},
@@ -2167,10 +2243,9 @@ func TestListFrame_WhenSpacePressedOnBranchRow_ShouldPinEveryDescendantLeaf(t *t
 			{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
-	if node := p.CursorNode(); node == nil || node.Kind != tree.KindBranch {
+	if node := p.list.CursorNode(); node == nil || node.Kind != tree.KindBranch {
 		t.Fatalf("cursor row = %+v, want a branch row", node)
 	}
 
@@ -2193,15 +2268,14 @@ func TestListFrame_WhenBranchLeavesArePinned_ShouldRenderBranchAsFullyPinned(t *
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "module.repositories.github_branch.main"}, Action: sdk.ActionCreate},
 			{Resource: sdk.Resource{Address: "module.repositories.github_repository.this"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 	cmd()
@@ -2358,12 +2432,11 @@ func TestListFrame_WhenDownKeyPressed_ShouldMoveDown(t *testing.T) {
 			{Resource: sdk.Resource{Address: "b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if p.tree.Cursor() != 1 {
-		t.Errorf("after down: selected = %d, want 1", p.tree.Cursor())
+	if cursorOf(p) != 1 {
+		t.Errorf("after down: selected = %d, want 1", cursorOf(p))
 	}
 }
 
@@ -2376,13 +2449,12 @@ func TestListFrame_WhenUpKeyPressed_ShouldMoveUp(t *testing.T) {
 			{Resource: sdk.Resource{Address: "b"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
-	p.Move(ui.MoveDown)
+	p.list.SetItems(p.summary.Changes, 0)
+	pressList(p, tea.KeyDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if p.tree.Cursor() != 0 {
-		t.Errorf("after up: selected = %d, want 0", p.tree.Cursor())
+	if cursorOf(p) != 0 {
+		t.Errorf("after up: selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -2394,8 +2466,7 @@ func TestListFrame_WhenIKeyPressed_ShouldOpenInspect(t *testing.T) {
 			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
 	if p.stack.Peek().ID() != "inspect" {
@@ -2504,7 +2575,7 @@ func TestListFrame_WhenHintsCalledDoneWithChanges_ShouldIncludeUIHintsOnly(t *te
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.SetFilter("")
+	p.list.SetItems(p.summary.Changes, 0)
 
 	hints := p.stack.Hints()
 	hasPin := false
@@ -2614,11 +2685,12 @@ func TestPlugin_WhenPinnedResourceRendered_ShouldShowPinMark(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"aws_instance.web"}
 
 	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View with pinned resource returned empty")
+	if !strings.Contains(view, "[*] ") {
+		t.Errorf("view = %q, want the pin mark", view)
 	}
 }
 
@@ -2632,16 +2704,15 @@ func TestCursorPosition_WhenDoneWithChanges_ShouldReturnOneBasedPositionAndTotal
 			{Resource: sdk.Resource{Address: "c"}},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	pos, total := p.CursorPosition()
 	if pos != 1 || total != 3 {
 		t.Errorf("CursorPosition() = (%d, %d), want (1, 3)", pos, total)
 	}
 
-	p.tree.MoveDown()
-	p.tree.MoveDown()
+	pressList(p, tea.KeyDown)
+	pressList(p, tea.KeyDown)
 	pos, total = p.CursorPosition()
 	if pos != 3 || total != 3 {
 		t.Errorf("CursorPosition() after move = (%d, %d), want (3, 3)", pos, total)
@@ -2679,8 +2750,7 @@ func TestListFrame_WhenBangPressedWithPins_ShouldPushActionFrame(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.b"}, Action: sdk.ActionUpdate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
@@ -2698,8 +2768,7 @@ func TestListFrame_WhenBangPressedWithNoPins_ShouldDoNothing(t *testing.T) {
 			{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionCreate},
 		},
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 
@@ -2720,8 +2789,7 @@ func TestView_WhenFilterActive_ShouldShowListContent(t *testing.T) {
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 	p.stack.Push(&frames.FilterFrame{})
 
 	view := p.View(80, 20)
@@ -2854,6 +2922,7 @@ func TestListFrame_WhenHintsDoneWithChangesAndLastStream_ShouldIncludeLHint(t *t
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 	}
+	p.list.SetItems(p.summary.Changes, 0)
 	lw, ch := frames.NewLineWriter()
 	lw.Close()
 	p.lastStream = frames.NewStreamFrame("terraform plan", ch, nil)
@@ -2917,16 +2986,15 @@ func TestHandleContextChanged_WhenOnlyPinsChangeInTreeMode_ShouldRenderPinMarker
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	p.status = sdk.StatusDone
-	p.treeMode = true
+	pressList(p, tea.KeyCtrlT)
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
 	}
-	p.filtered = p.summary.Changes
 	// Fresh plan builds the tree with no pins.
-	p.rebuildTree()
+	p.list.SetItems(p.summary.Changes, 0)
 
 	// User pins the resource: Context gains the pin and the app fires a
 	// pins-only ContextChangedEvent.
@@ -2947,7 +3015,6 @@ func TestHandleContextChanged_WhenOnlyPinsChangeWithPinnedOnly_ShouldRefilter(t 
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	p.status = sdk.StatusDone
-	p.pinnedOnly = true
 	p.summary = &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionCreate},
@@ -2957,9 +3024,10 @@ func TestHandleContextChanged_WhenOnlyPinsChangeWithPinnedOnly_ShouldRefilter(t 
 	}
 	// Both pinned: the pinned-only view shows both rows.
 	h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.b"}
-	p.SetFilter("")
-	if len(p.filtered) != 2 {
-		t.Fatalf("precondition: pinned-only view should show 2 rows, got %d", len(p.filtered))
+	p.list.SetItems(p.summary.Changes, 0)
+	pressList(p, tea.KeyCtrlP)
+	if len(p.list.Shown()) != 2 {
+		t.Fatalf("precondition: pinned-only view should show 2 rows, got %d", len(p.list.Shown()))
 	}
 
 	// User unpins b; the app fires a pins-only ContextChangedEvent.
@@ -2970,11 +3038,11 @@ func TestHandleContextChanged_WhenOnlyPinsChangeWithPinnedOnly_ShouldRefilter(t 
 		Reason: sdk.ContextPinsChanged,
 	})
 
-	if len(p.filtered) != 1 {
-		t.Fatalf("pinned-only view should refilter to 1 row after unpin, got %d", len(p.filtered))
+	if len(p.list.Shown()) != 1 {
+		t.Fatalf("pinned-only view should refilter to 1 row after unpin, got %d", len(p.list.Shown()))
 	}
-	if p.filtered[0].Resource.Address != "aws_s3_bucket.a" {
-		t.Errorf("remaining row = %q, want aws_s3_bucket.a", p.filtered[0].Resource.Address)
+	if p.list.Shown()[0].Resource.Address != "aws_s3_bucket.a" {
+		t.Errorf("remaining row = %q, want aws_s3_bucket.a", p.list.Shown()[0].Resource.Address)
 	}
 }
 
@@ -2990,7 +3058,6 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newTestPluginWithHarness(&sdktest.MockService{})
-			p.pinnedOnly = true
 			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 				Changes: []sdk.PlanChange{
 					{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionCreate},
@@ -2999,9 +3066,10 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 				ToCreate: 2,
 			}})
 			h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.unchanged"}
-			p.SetFilter("bucket.a")
-			if len(p.filtered) != 1 {
-				t.Fatalf("precondition: the filtered pinned-only view should show 1 row, got %d", len(p.filtered))
+			pressList(p, tea.KeyCtrlP)
+			p.list.SetFilter("bucket.a")
+			if len(p.list.Shown()) != 1 {
+				t.Fatalf("precondition: the filtered pinned-only view should show 1 row, got %d", len(p.list.Shown()))
 			}
 			if tc.held != nil {
 				p.setAssessment(tc.held)
@@ -3021,8 +3089,8 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 			if p.assessing != (tc.held == nil) {
 				t.Errorf("assessing = %v after the plan's own prune, want %v", p.assessing, tc.held == nil)
 			}
-			if p.pinnedOnly || p.filter != "" || len(p.filtered) != 2 {
-				t.Errorf("pinnedOnly=%v filter=%q rows=%v, want every change without a filter", p.pinnedOnly, p.filter, p.filtered)
+			if p.list.PinnedOnly() || p.list.Filter() != "" || len(p.list.Shown()) != 2 {
+				t.Errorf("pinnedOnly=%v filter=%q rows=%v, want every change without a filter", p.list.PinnedOnly(), p.list.Filter(), p.list.Shown())
 			}
 			if findApplyRequest(p.requestApply()) == nil {
 				t.Error("no apply request after the plan's own prune, want the plan current")
@@ -3056,7 +3124,7 @@ func TestView_GivenPlanWithChanges_ShouldLabelATargetedRun(t *testing.T) {
 			p.Activate(tc.input)
 			p.Update(PlanResultMsg{Summary: summary})
 			h.Ctx.Pins = tc.left
-			p.SetFilter(tc.filter)
+			p.list.SetFilter(tc.filter)
 
 			view := p.View(120, 40)
 
@@ -3412,9 +3480,9 @@ func TestHints_GivenATree_ShouldOfferCollapseOnlyWithModules(t *testing.T) {
 		t.Run(address, func(t *testing.T) {
 			p := newTestPlugin(&sdktest.MockService{})
 			p.status = sdk.StatusDone
-			p.treeMode = true
+			pressList(p, tea.KeyCtrlT)
 			p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionCreate}}}
-			p.SetFilter("")
+			p.list.SetItems(p.summary.Changes, 0)
 
 			if got := hasHint(p.stack.Hints(), "["); got != want {
 				t.Errorf("hints = %v, want [ offered: %t", p.stack.Hints(), want)

@@ -282,9 +282,9 @@ func TestView_GivenPlanDoneAndAssessmentPending_ShouldShowRiskAssessmentInProgre
 				t.Fatalf("setup: status=%v busy=%v ready=%v; want Done, not busy and not ready while the assessment is pending", p.Status(), p.Busy(), p.Ready())
 			}
 			if tc.filter != "" {
-				p.SetFilter(tc.filter)
-				if len(p.filtered) != 0 {
-					t.Fatalf("setup: filter %q matched %d changes; want none", tc.filter, len(p.filtered))
+				p.list.SetFilter(tc.filter)
+				if len(p.list.Shown()) != 0 {
+					t.Fatalf("setup: filter %q matched %d changes; want none", tc.filter, len(p.list.Shown()))
 				}
 			}
 
