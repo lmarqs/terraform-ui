@@ -170,14 +170,16 @@ func (r *Recorder) recordResize(msg tea.WindowSizeMsg) {
 
 // writePrivateFile writes data to a file only the user can read.
 func writePrivateFile(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
 	info, err := f.Stat()
-	// Opening an existing file keeps its mode. A target such as /dev/stdout or /dev/null is not ours to chmod.
+	// A device or a pipe is not ours to chmod.
 	if err == nil && info.Mode().IsRegular() {
-		err = f.Chmod(0o600)
+		if err = f.Chmod(0o600); err == nil {
+			err = f.Truncate(0)
+		}
 	}
 	if err == nil {
 		_, err = f.Write(data)
