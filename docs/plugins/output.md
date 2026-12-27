@@ -65,8 +65,8 @@ tfui output -project ./infra -json
 tfui output -project ./infra -ci
 ```
 
-`tfui output -ci` prints one `name = value` line per output, with values as [in tfui](#how-values-show). A string keeps
-its own bytes, line breaks included; on screen its other control characters show as symbols, such as `␛`.
+`tfui output -ci` prints one `name = value` entry per output, with values as [in tfui](#how-values-show). A string
+keeps its own bytes, line breaks included; on screen its other control characters show as symbols, such as `␛`.
 
 `tfui output -json` prints terraform's own JSON, which **includes sensitive values**.
 
