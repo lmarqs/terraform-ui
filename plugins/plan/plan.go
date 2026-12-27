@@ -182,6 +182,7 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 		// Keep results visible; Activate() will re-plan on next entry. The host
 		// drops results requested before the invalidation.
 		e.assessing = false
+		e.setAssessment(nil)
 		e.outdated = true
 		return nil
 	}

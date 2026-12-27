@@ -171,3 +171,50 @@ func TestHandleRiskAssessed_GivenScrolledDetails_ShouldKeepTheScroll(t *testing.
 		t.Errorf("view = %q, want the risk that arrived", view)
 	}
 }
+
+func TestDeliveredAssessment_GivenStalePlan_ShouldShowRiskUnlessInvalidated(t *testing.T) {
+	high := sdk.RiskHigh
+	summary := &sdk.PlanSummary{ToUpdate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.reviewed"}, Action: sdk.ActionUpdate}}}
+	assessment := sdk.PolicyAssessment{Status: "complete", OverallLevel: &high, Resources: []sdk.PolicyResourceAssessment{{Address: "aws_instance.reviewed", Status: "classified", Level: &high}}}
+	for _, tc := range []struct {
+		name     string
+		stale    func(*Plugin, *sdktest.PluginDepsHarness)
+		keepRisk bool
+	}{
+		{"explicit clear of the pins", func(p *Plugin, h *sdktest.PluginDepsHarness) {
+			h.Ctx.Pins = nil
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx, Reason: sdk.ContextPinsChanged})
+		}, true},
+		{"plan invalidation", func(p *Plugin, _ *sdktest.PluginDepsHarness) {
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _, h := newAssessedPlugin(t, summary, assessment)
+			h.Ctx.Pins = []string{"aws_instance.reviewed"}
+			drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
+			p.inspectSelected()
+			if view := p.View(100, 30); !strings.Contains(view, "Risk:") {
+				t.Fatalf("precondition: details = %q, want the risk", view)
+			}
+
+			h.InvalidatePlan()
+			tc.stale(p, h)
+
+			if got := p.Assessment() != nil; got != tc.keepRisk {
+				t.Errorf("assessment held = %t, want %t", got, tc.keepRisk)
+			}
+			if view := p.View(100, 30); strings.Contains(view, "Risk:") != tc.keepRisk {
+				t.Errorf("open details = %q, want risk shown = %t", view, tc.keepRisk)
+			}
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+			view := p.View(100, 30)
+			if strings.Contains(view, "HIGH") != tc.keepRisk {
+				t.Errorf("list = %q, want the badge and overall risk shown = %t", view, tc.keepRisk)
+			}
+			if strings.Contains(view, "Risk not assessed yet") == tc.keepRisk {
+				t.Errorf("list = %q, want %q shown = %t", view, "Risk not assessed yet", !tc.keepRisk)
+			}
+		})
+	}
+}
