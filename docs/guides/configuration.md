@@ -66,7 +66,7 @@ member directory of its own, with its own `tfui.hcl`.
 |---|---|
 | `terraform { bin }` | The binary tfui runs; see [Binary resolution](#binary-resolution) |
 | `member "<dir>" {}` | A directory, relative to the project root, that tfui can run terraform in |
-| `defaults { parallelism }` | Passed to terraform as `-parallelism` |
+| `defaults { parallelism }` | Passed to terraform as `-parallelism`; `0` is terraform's default of 10, and a negative number is an error |
 | `defaults { lock }` | Passed to terraform as `-lock` |
 | `defaults { lock_timeout }` | Passed to terraform as `-lock-timeout`, a quoted duration such as `"30s"` |
 | `defaults { var_file "<path>" {} }` | Passed to terraform as `-var-file`, before the member's var-files |
@@ -144,7 +144,10 @@ hint: plugin "risk" reads enabled, threshold
   the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member, which it opens
   without asking unless you pass `-plan` or `-state`. The TUI checks any member you
   [switch to](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
-- **A malformed `workspace` pattern**, such as `workspace "dev-["`, is an error, because it could never match.
+- **A `workspace` block that could never match** is an error: an empty name, or a malformed pattern such as
+  `workspace "dev-["`.
+- **An empty or `null` value** is an error for `bin`, `lock`, `lock_timeout`, `parallelism` and `enabled`: remove the
+  argument to get its default.
 - **Repeated blocks** are errors: two `plugin` blocks with one ID, two `workspace` blocks with one name, or two `var`
   blocks with one name at the same level. A `var` at the top level and in a `workspace` block is fine.
 

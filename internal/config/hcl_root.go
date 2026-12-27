@@ -94,6 +94,10 @@ func decodeRoot(file *configFile) (*RootConfig, *ChildConfig, error) {
 		}
 	}
 
+	if err := file.rejectNull(); err != nil {
+		return nil, nil, err
+	}
+
 	var raw hclRootFile
 	if diags := gohcl.DecodeBody(file.body, nil, &raw); diags.HasErrors() {
 		return nil, nil, newDecodeError(file, diags)
@@ -146,6 +150,30 @@ func (f *configFile) rejectPlanTargets() error {
 		}
 	}
 	return nil
+}
+
+// rejectNull reports the first lock or enabled that is null, which gohcl reads as not
+// set. It rejects null for the other root arguments itself.
+func (f *configFile) rejectNull() error {
+	reads := map[string]string{"defaults": "lock", "plugin": "enabled"}
+	blocks := slices.Clone(f.body.Blocks)
+	for _, body := range f.defaultsBodies() {
+		blocks = append(blocks, body.Blocks...)
+	}
+	for _, block := range blocks {
+		attr, ok := block.Body.Attributes[reads[block.Type]]
+		if !ok {
+			continue
+		}
+		if val, diags := attr.Expr.Value(nil); !diags.HasErrors() && val.IsNull() {
+			return f.newArgumentError(attr.NameRange.Start.Line, attr.Name, "has no value", "remove it, or give it true or false")
+		}
+	}
+	return nil
+}
+
+func (f *configFile) newArgumentError(line int, name, problem, hint string) error {
+	return &FileError{Path: f.path, Line: line, Message: fmt.Sprintf("argument %q %s", name, problem), Hint: hint}
 }
 
 type unreadItem struct {
@@ -267,7 +295,8 @@ type hclRootFile struct {
 }
 
 type hclTerraformBlock struct {
-	Bin string `hcl:"bin,optional"`
+	Bin  string   `hcl:"bin,optional"`
+	Body hcl.Body `hcl:",body"`
 }
 
 type hclMemberBlock struct {
@@ -299,6 +328,9 @@ func convertRootFile(file *configFile, raw *hclRootFile) (*RootConfig, error) {
 	cfg := &RootConfig{}
 
 	if raw.Terraform != nil {
+		if attr, ok := raw.Terraform.Body.(*hclsyntax.Body).Attributes["bin"]; ok && raw.Terraform.Bin == "" {
+			return nil, file.newArgumentError(attr.NameRange.Start.Line, "bin", "is empty", "remove it to run terraform from your PATH")
+		}
 		cfg.Terraform.Bin = raw.Terraform.Bin
 	}
 
@@ -310,6 +342,10 @@ func convertRootFile(file *configFile, raw *hclRootFile) (*RootConfig, error) {
 	}
 
 	if raw.Defaults != nil {
+		if raw.Defaults.Parallelism < 0 {
+			attr := raw.Defaults.Body.(*hclsyntax.Body).Attributes["parallelism"]
+			return nil, file.newArgumentError(attr.NameRange.Start.Line, "parallelism", "must not be negative", "terraform takes 1 or more, and 0 for its default of 10")
+		}
 		cfg.Defaults.Parallelism = raw.Defaults.Parallelism
 		cfg.Defaults.Lock = raw.Defaults.Lock
 
@@ -318,7 +354,7 @@ func convertRootFile(file *configFile, raw *hclRootFile) (*RootConfig, error) {
 		}
 
 		if raw.Defaults.LockTimeout != nil {
-			lockTimeout, err := stringValue(file, raw.Defaults.LockTimeout)
+			lockTimeout, err := lockTimeoutValue(file, raw.Defaults.LockTimeout)
 			if err != nil {
 				return nil, err
 			}
@@ -388,6 +424,15 @@ func stringValue(file *configFile, attr *hcl.Attribute) (string, error) {
 		}
 	}
 	return val.AsString(), nil
+}
+
+// lockTimeoutValue rejects "", which terraform rejects and tfui would take for no setting.
+func lockTimeoutValue(file *configFile, attr *hcl.Attribute) (string, error) {
+	value, err := stringValue(file, attr)
+	if err == nil && value == "" {
+		err = file.newArgumentError(attr.NameRange.Start.Line, attr.Name, "is empty", `remove it, or give a duration such as "30s"`)
+	}
+	return value, err
 }
 
 // pluginOptionValue converts one HCL attribute into the plugin option types the

@@ -96,6 +96,12 @@ func TestLoadRoot_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 		{"defaults lock_timeout unquoted", "defaults {\n  lock_timeout = soon\n}", 2, `argument "lock_timeout": ` + noVars, quotes},
 		{"bin wrong type", "terraform {\n  bin = [\"tofu\"]\n}", 2, `argument "bin": Unsuitable value type: Unsuitable value: string required, but have tuple`, ""},
 		{"bin null", "terraform {\n  bin = null\n}", 2, `argument "bin": Unsuitable value type: Unsuitable value: null value is not allowed`, ""},
+		{"bin empty", "terraform {\n  bin = \"\"\n}", 2, `argument "bin" is empty`, "remove it to run terraform from your PATH"},
+		{"parallelism negative", "defaults {\n  parallelism = -1\n}", 2, `argument "parallelism" must not be negative`, "terraform takes 1 or more, and 0 for its default of 10"},
+		{"parallelism null", "defaults {\n  parallelism = null\n}", 2, `argument "parallelism": Unsuitable value type: Unsuitable value: null value is not allowed`, ""},
+		{"lock null", "defaults {\n  lock = null\n}", 2, `argument "lock" has no value`, "remove it, or give it true or false"},
+		{"plugin enabled null", "defaults {\n  plugin \"risk\" {\n    enabled = null\n  }\n}", 3, `argument "enabled" has no value`, "remove it, or give it true or false"},
+		{"defaults lock_timeout empty", "defaults {\n  lock_timeout = \"\"\n}", 2, `argument "lock_timeout" is empty`, `remove it, or give a duration such as "30s"`},
 		{"bin unquoted", "terraform {\n  bin = tofu\n}", 2, `argument "bin": ` + noVars, quotes},
 
 		{"var in defaults", "defaults {\n  var \"a\" { value = \"x\" }\n}", 2, `block "var" is not read here`, toMember},
@@ -131,6 +137,8 @@ func TestLoadChild_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 		{"workspace argument", "workspace \"prod\" {\n  lock_timeout = \"30s\"\n  color = 1\n}", 3, `Unsupported argument: An argument named "color" is not expected here.`, ""},
 		{"workspace block", "workspace \"prod\" {\n  chdir {}\n}", 2, `Unsupported block type: Blocks of type "chdir" are not expected here.`, ""},
 		{"lock_timeout number", "workspace \"prod\" {\n  lock_timeout = 30\n}", 2, `argument "lock_timeout" must be a string`, quotes},
+		{"lock_timeout empty", "workspace \"prod\" {\n  lock_timeout = \"\"\n}", 2, `argument "lock_timeout" is empty`, `remove it, or give a duration such as "30s"`},
+		{"workspace without a name", "\nworkspace \"\" {}", 2, `workspace "" matches no workspace`, `name a workspace, or give a pattern such as "dev-*"`},
 		{"lock_timeout unquoted", "workspace \"prod\" {\n  lock_timeout = soon\n}", 2, `argument "lock_timeout": ` + noVars, quotes},
 
 		{"lock", "\nlock = true", 2, `argument "lock" is not read here`, "move it into defaults { ... } in the root tfui.hcl"},
@@ -174,6 +182,17 @@ workspace "prod-eu" {
 		if got := Resolve(&RootConfig{}, child, workspace).Vars()["region"]; got != want {
 			t.Errorf("workspace %q: region = %q, want %q", workspace, got, want)
 		}
+	}
+}
+
+func TestLoadRoot_GivenParallelismZero_ShouldLeaveTerraformItsDefault(t *testing.T) {
+	dir := t.TempDir()
+	writeHCL(t, dir, "defaults {\n  parallelism = 0\n}")
+
+	cfg, err := LoadRoot(dir)
+
+	if err != nil || cfg.Defaults.Parallelism != 0 {
+		t.Errorf("LoadRoot() = %+v, %v, want parallelism 0", cfg, err)
 	}
 }
 

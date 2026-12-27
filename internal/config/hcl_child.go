@@ -79,6 +79,14 @@ func decodeMember(file *configFile) (*ChildConfig, error) {
 }
 
 func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error) {
+	if block.Labels[0] == "" {
+		return WorkspaceConfig{}, &FileError{
+			Path:    file.path,
+			Line:    block.LabelRanges[0].Start.Line,
+			Message: `workspace "" matches no workspace`,
+			Hint:    `name a workspace, or give a pattern such as "dev-*"`,
+		}
+	}
 	if _, err := filepath.Match(block.Labels[0], ""); err != nil {
 		return WorkspaceConfig{}, &FileError{
 			Path:    file.path,
@@ -97,7 +105,7 @@ func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error
 		RiskPolicy: file.redefinitions.readSelector(block.Body, content.Attributes[riskPolicyAttribute], file.dir),
 	}
 	if attr, ok := content.Attributes["lock_timeout"]; ok {
-		if ws.LockTimeout, err = stringValue(file, attr); err != nil {
+		if ws.LockTimeout, err = lockTimeoutValue(file, attr); err != nil {
 			return WorkspaceConfig{}, err
 		}
 	}
