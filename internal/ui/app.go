@@ -852,8 +852,8 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 
 // follow does what a change of view leaves to the App.
 func (a *App) follow(c navigation.Change) tea.Cmd {
-	if active := a.nav.Active(); active == nil || active.ID() != "chdir" {
-		a.startupPins = nil // a member picked later is not the startup pick
+	if !a.inMemberPicker() {
+		a.startupPins = nil
 	}
 	if c.Quits {
 		return a.quit()
@@ -869,6 +869,11 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 	return nil
 }
 
+func (a *App) inMemberPicker() bool {
+	active := a.nav.Active()
+	return active != nil && active.ID() == "chdir"
+}
+
 // clearPins removes every pin and ends the scope of a plan whose pins the App
 // pruned.
 func (a *App) clearPins() tea.Cmd {
@@ -881,8 +886,6 @@ func (a *App) clearPins() tea.Cmd {
 		// reason to report a refusal while a plugin is busy. Skip the Context
 		// replacement so we don't fire a redundant ContextChangedEvent — that would
 		// needlessly reset plugins, and if a handler re-emits clear it could loop.
-		// This guard is what makes the pin clear after an apply (#38) safe to fire
-		// unconditionally.
 		return nil
 	}
 	if !a.requireIdle("pin") {

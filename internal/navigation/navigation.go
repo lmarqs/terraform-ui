@@ -39,11 +39,11 @@ type Change struct {
 
 // Navigation is the active view and its return path. A nil view is Home.
 type Navigation struct {
-	cfg    Config
-	active sdk.Plugin
-	below  []sdk.Plugin // the return path, the next view to return to last
-	turn   uint64       // counts what ends earlier requests; see origin
-	pins   uint64       // counts the Context switches; see origin
+	cfg             Config
+	active          sdk.Plugin
+	below           []sdk.Plugin // the return path, the next view to return to last
+	turn            uint64       // counts what ends earlier requests; see origin
+	contextSwitches uint64
 }
 
 func New(cfg Config) *Navigation { return &Navigation{cfg: cfg} }
@@ -132,12 +132,15 @@ func (n *Navigation) PickerDone(id string) Change {
 	case n.active.ID() == id:
 		return n.back()
 	}
-	// Returning to the finished picker would activate it and switch the Context again.
-	n.below = slices.DeleteFunc(n.below, func(v sdk.Plugin) bool { return v != nil && v.ID() == id })
+	n.dropFinishedPicker(id)
 	if n.behavior(n.active) != plugin.NavPush {
 		return Change{}
 	}
 	return Change{View: n.active, Entry: resumed(n.active)}
+}
+
+func (n *Navigation) dropFinishedPicker(id string) {
+	n.below = slices.DeleteFunc(n.below, func(v sdk.Plugin) bool { return v != nil && v.ID() == id })
 }
 
 // PickerRefused goes back from the picker id after its Context switch was refused, unless

@@ -20,13 +20,12 @@ import (
 
 // origin is what the user acted on when a request was made. frame is nil for a view
 // without a frame stack. turn tells the same frame from itself after another view, a
-// prompt, the command bar, an operation or another Context took over. pins counts
-// the Context switches, which end the pins.
+// prompt, the command bar, an operation or another Context took over.
 type origin struct {
-	view  string
-	frame sdk.Frame
-	turn  uint64
-	pins  uint64
+	view            string
+	frame           sdk.Frame
+	turn            uint64
+	contextSwitches uint64
 }
 
 // ended reports whether request, made at o, must not act now.
@@ -34,7 +33,7 @@ func (o origin) ended(request tea.Msg, now origin) bool {
 	switch request.(type) {
 	case sdk.PinToggleRequestMsg:
 		// It opens nothing, so the user may move on before it arrives.
-		return o.pins != now.pins
+		return o.contextSwitches != now.contextSwitches
 	case sdk.ContextSwitchRequestMsg:
 		// A picker's choice lasts as long as the picker. A lone member is chosen
 		// without a picker, so nothing can take that choice back.
@@ -44,7 +43,7 @@ func (o origin) ended(request tea.Msg, now origin) bool {
 }
 
 func (n *Navigation) origin() origin {
-	o := origin{view: viewID(n.active), turn: n.turn, pins: n.pins}
+	o := origin{view: viewID(n.active), turn: n.turn, contextSwitches: n.contextSwitches}
 	if s, ok := n.active.(sdk.Stackable); ok {
 		o.frame = s.Stack().Peek()
 	}
@@ -74,7 +73,7 @@ func (n *Navigation) Supersede() { n.turn++ }
 // ContextSwitched ends the deferred requests and the pin requests.
 func (n *Navigation) ContextSwitched() {
 	n.turn++
-	n.pins++
+	n.contextSwitches++
 }
 
 // Accept unwraps a request that Tie tied. It is false when the request came too late

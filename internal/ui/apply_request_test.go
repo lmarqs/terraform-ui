@@ -251,8 +251,6 @@ func TestPinClear_GivenEveryPinPrunedAndPlanBusy_ShouldBeSilent(t *testing.T) {
 	}
 }
 
-// Keys can reach the App before the message of a Cmd that an earlier key
-// returned, so the plan and its pins must survive Home in that order too.
 func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldKeepThePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name string

@@ -15,8 +15,7 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
-// expectTargetedPlan opens Plan from Home and checks that it plans for web alone.
-func expectTargetedPlan(t *testing.T, d *appDriver, svc *sdktest.MockService) {
+func expectPlanFromHomeTargetsWeb(t *testing.T, d *appDriver, svc *sdktest.MockService) {
 	t.Helper()
 	d.expect(t, "")
 	d.drain(d.key('p'))
@@ -55,7 +54,7 @@ func TestHome_GivenAPin_WhenPlanOpens_ShouldTargetIt(t *testing.T) {
 			if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
 				t.Errorf("pins = %v on Home, want the pin kept", pins)
 			}
-			expectTargetedPlan(t, d, svc)
+			expectPlanFromHomeTargetsWeb(t, d, svc)
 		})
 	}
 }
@@ -74,7 +73,7 @@ func TestHome_GivenARootTarget_WhenConsoleIsLeftWithEsc_ShouldPlanWithIt(t *test
 	d.expect(t, "console")
 	d.drain(d.press(tea.KeyEsc))
 
-	expectTargetedPlan(t, d, svc)
+	expectPlanFromHomeTargetsWeb(t, d, svc)
 }
 
 func TestHome_GivenAPlanTheUserLeft_WhenItEnds_ShouldPruneOnlyThePinsItDoesNotChange(t *testing.T) {
@@ -84,7 +83,8 @@ func TestHome_GivenAPlanTheUserLeft_WhenItEnds_ShouldPruneOnlyThePinsItDoesNotCh
 	d.pin(pins...)
 	running := d.press(tea.KeyCtrlR)
 
-	d.drain(d.key('q')) // closes the log
+	d.drain(d.key('q'))
+	d.expect(t, "plan")
 	d.drain(d.key('q'))
 	d.expect(t, "")
 	if got := d.app.holder.current.Pins; !slices.Equal(got, pins) || d.app.commandError != "" {
