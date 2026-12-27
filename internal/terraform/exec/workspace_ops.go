@@ -93,11 +93,7 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 		return fmt.Errorf("creating workspace: %w", err)
 	}
 
-	var tfOpts []tfexec.WorkspaceNewCmdOption
-	for _, o := range lockOptions(s.settings) {
-		tfOpts = append(tfOpts, o)
-	}
-
+	tfOpts := settingOptions[tfexec.WorkspaceNewCmdOption](s.settings)
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.WorkspaceNew(ctx, name, tfOpts...)
 	})
@@ -118,12 +114,9 @@ func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk
 		return fmt.Errorf("deleting workspace: %w", err)
 	}
 
-	var tfOpts []tfexec.WorkspaceDeleteCmdOption
+	tfOpts := settingOptions[tfexec.WorkspaceDeleteCmdOption](s.settings)
 	if opts.Force {
 		tfOpts = append(tfOpts, tfexec.Force(true))
-	}
-	for _, o := range lockOptions(s.settings) {
-		tfOpts = append(tfOpts, o)
 	}
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {

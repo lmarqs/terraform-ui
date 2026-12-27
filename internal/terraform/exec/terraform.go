@@ -1,32 +1,27 @@
 package exec
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
 )
 
-// CheckEnv returns an error when the environment holds a variable that tfui cannot
-// honor. terraform-exec removes TF_WORKSPACE, and the commands started without
-// terraform-exec inherit it, so one session would work in two workspaces.
-func CheckEnv() error {
-	workspace := os.Getenv("TF_WORKSPACE")
-	if workspace == "" {
-		return nil
-	}
-	return fmt.Errorf("TF_WORKSPACE is set to %q, which tfui cannot pass on to every terraform command\n\n"+
-		"Unset it and choose the workspace with `terraform workspace select`", workspace)
-}
-
-// terraformCLI runs terraform through terraform-exec. run is the only way to reach
-// terraform-exec, so every operation survives a cancel at any moment.
+// terraformCLI runs terraform through terraform-exec, or with runArgs where
+// terraform-exec lacks an option. run is the only way to reach terraform-exec, so every
+// operation survives a cancel at any moment.
 type terraformCLI struct {
-	tf *tfexec.Terraform
+	tf     *tfexec.Terraform
+	output io.Writer // of terraform's stdout and stderr
 }
 
 func newTerraformCLI(workingDir, binaryPath string) (*terraformCLI, error) {
@@ -39,7 +34,7 @@ func newTerraformCLI(workingDir, binaryPath string) (*terraformCLI, error) {
 	if err := tf.SetWaitDelay(0); err != nil {
 		return nil, fmt.Errorf("creating terraform instance: %w", err)
 	}
-	return &terraformCLI{tf: tf}, nil
+	return &terraformCLI{tf: tf, output: io.Discard}, nil
 }
 
 // streamTo copies terraform's output to w, when there is one.
@@ -47,8 +42,22 @@ func (c *terraformCLI) streamTo(w io.Writer) {
 	if w == nil {
 		return
 	}
-	c.tf.SetStdout(w)
-	c.tf.SetStderr(w)
+	c.output = &lockedWriter{w: w}
+	c.tf.SetStdout(c.output)
+	c.tf.SetStderr(c.output)
+}
+
+// lockedWriter lets terraform's stdout and stderr, which are read at the same time,
+// share a writer.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // run calls one terraform-exec operation, which may start several commands. operation
@@ -58,6 +67,66 @@ func (c *terraformCLI) run(ctx context.Context, operation func(context.Context, 
 	defer started.release()
 	c.tf.SetLogger(started)
 	return withCause(operation(started, c.tf))
+}
+
+// runArgs runs terraform with args, as terraform-exec runs its own commands. A cancel
+// interrupts terraform and waits for it to stop on its own.
+func (c *terraformCLI) runArgs(ctx context.Context, args ...string) error {
+	cmd := exec.CommandContext(ctx, c.tf.ExecPath(), args...)
+	cmd.Dir = c.tf.WorkingDir()
+	cmd.Env = terraformEnv()
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	setOwnProcessGroup(cmd)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+
+	var failure bytes.Buffer
+	var reads sync.WaitGroup
+	reads.Go(func() { copyLines(c.output, stdout) })
+	reads.Go(func() { copyLines(io.MultiWriter(&failure, c.output), stderr) })
+	reads.Wait() // Wait closes the pipes
+	err = cmd.Wait()
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	default:
+		return fmt.Errorf("%w\n%s", err, failure.String())
+	}
+}
+
+// copyLines writes each line whole, so the lines of two streams do not mix. It reads r
+// to its end even when w fails: terraform would block on a full pipe.
+func copyLines(w io.Writer, r io.Reader) {
+	lines := bufio.NewReader(r)
+	for {
+		line, err := lines.ReadBytes('\n')
+		if len(line) > 0 {
+			_, _ = w.Write(line)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// terraformEnv is tfui's environment with the changes terraform-exec makes to it: the
+// selected workspace applies, and terraform's log stays out of its stderr.
+func terraformEnv() []string {
+	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, "TF_WORKSPACE=")
+	})
+	return append(env, "TF_IN_AUTOMATION=1", "TF_LOG=", "TF_LOG_CORE=", "TF_LOG_PATH=", "TF_LOG_PROVIDER=")
 }
 
 // startContext is its parent, except that a cancel waits while a command starts.

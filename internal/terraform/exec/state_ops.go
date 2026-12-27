@@ -57,7 +57,7 @@ func (s *ExecService) StateRm(ctx context.Context, address string) error {
 		return fmt.Errorf("removing from state: %w", err)
 	}
 
-	var rmOpts []tfexec.StateRmCmdOption
+	rmOpts := settingOptions[tfexec.StateRmCmdOption](s.settings)
 	if s.statePath != "" {
 		rmOpts = append(rmOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
@@ -88,7 +88,7 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 		return fmt.Errorf("moving state: %w", err)
 	}
 
-	var mvOpts []tfexec.StateMvCmdOption
+	mvOpts := settingOptions[tfexec.StateMvCmdOption](s.settings)
 	if s.statePath != "" {
 		mvOpts = append(mvOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
@@ -119,7 +119,7 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 		return fmt.Errorf("importing resource: %w", err)
 	}
 
-	var importOpts []tfexec.ImportOption
+	importOpts := settingOptions[tfexec.ImportOption](s.settings)
 	if s.statePath != "" {
 		importOpts = append(importOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
@@ -152,7 +152,7 @@ func (s *ExecService) Taint(ctx context.Context, address string) error {
 		return fmt.Errorf("tainting resource: %w", err)
 	}
 
-	var taintOpts []tfexec.TaintOption
+	taintOpts := settingOptions[tfexec.TaintOption](s.settings)
 	if s.statePath != "" {
 		taintOpts = append(taintOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}
@@ -184,7 +184,7 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 		return fmt.Errorf("untainting resource: %w", err)
 	}
 
-	var untaintOpts []tfexec.UntaintOption
+	untaintOpts := settingOptions[tfexec.UntaintOption](s.settings)
 	if s.statePath != "" {
 		untaintOpts = append(untaintOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
 	}

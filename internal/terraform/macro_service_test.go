@@ -344,7 +344,7 @@ func TestMacroService_PlanFlagsRecorded(t *testing.T) {
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1, got %d", len(cmds))
 	}
-	expected := "terraform plan -target=aws_instance.web -var-file=prod.tfvars -destroy -parallelism=5 -lock=false"
+	expected := "terraform plan -var-file=prod.tfvars -parallelism=5 -lock=false -target=aws_instance.web -destroy"
 	if cmds[0].String() != expected {
 		t.Errorf("got %q, want %q", cmds[0].String(), expected)
 	}
@@ -429,7 +429,7 @@ func TestMacroService_ApplyFlagsRecorded(t *testing.T) {
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1, got %d", len(cmds))
 	}
-	expected := "terraform apply /tmp/foo.tfplan -var-file=prod.tfvars"
+	expected := "terraform apply -var-file=prod.tfvars /tmp/foo.tfplan"
 	if cmds[0].String() != expected {
 		t.Errorf("got %q, want %q", cmds[0].String(), expected)
 	}
@@ -700,7 +700,7 @@ func TestBuildInitFlags_WhenAllOptionsSet_ShouldProduceCorrectFlags(t *testing.T
 		PluginDir:     []string{"/plugins"},
 	}
 
-	flags := buildInitFlags(opts)
+	flags := BuildInitFlags(opts)
 
 	expected := []string{
 		"-upgrade",
@@ -729,7 +729,7 @@ func TestBuildInitFlags_WhenBackendTrue_ShouldNotIncludeBackendFlag(t *testing.T
 		Backend: sdk.BackendEnabled,
 	}
 
-	flags := buildInitFlags(opts)
+	flags := BuildInitFlags(opts)
 	for _, f := range flags {
 		if f == "-backend=false" {
 			t.Error("flags should not include -backend=false when backend is true")
@@ -742,7 +742,7 @@ func TestBuildInitFlags_WhenBackendDefault_ShouldNotIncludeBackendFlag(t *testin
 		Backend: sdk.BackendDefault,
 	}
 
-	flags := buildInitFlags(opts)
+	flags := BuildInitFlags(opts)
 	for _, f := range flags {
 		if f == "-backend=false" {
 			t.Error("flags should not include -backend=false when backend is default")
@@ -754,7 +754,7 @@ func TestBuildInitFlags_WhenGetTrue_ShouldOmitFlags(t *testing.T) {
 	truePtr := true
 	opts := sdk.InitOptions{Get: &truePtr}
 
-	flags := buildInitFlags(opts)
+	flags := BuildInitFlags(opts)
 	for _, f := range flags {
 		if f == "-get=false" {
 			t.Errorf("flags should omit %q when get is true (terraform default)", f)
@@ -763,7 +763,7 @@ func TestBuildInitFlags_WhenGetTrue_ShouldOmitFlags(t *testing.T) {
 }
 
 func TestBuildInitFlags_WhenEmpty_ShouldReturnNil(t *testing.T) {
-	flags := buildInitFlags(sdk.InitOptions{})
+	flags := BuildInitFlags(sdk.InitOptions{})
 	if flags != nil {
 		t.Errorf("expected nil, got %v", flags)
 	}

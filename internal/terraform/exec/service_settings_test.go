@@ -1,0 +1,360 @@
+package exec
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/lmarqs/terraform-ui/internal/terraform"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+)
+
+// everySetting has a value for each setting that differs from terraform's default.
+var everySetting = sdk.TerraformSettings{
+	VarFiles:    []string{"a.tfvars", "b.tfvars"},
+	Vars:        map[string]string{"v": "x", "a": "y"},
+	Parallelism: 3,
+	Lock:        sdk.LockDisabled,
+	LockTimeout: "7s",
+}
+
+var (
+	variableFlags = []string{"-var a=y", "-var v=x", "-var-file=a.tfvars", "-var-file=b.tfvars"}
+	lockFlags     = []string{"-lock=false", "-lock-timeout=7s"}
+	allFlags      = slices.Concat(lockFlags, []string{"-parallelism=3"}, variableFlags)
+)
+
+type serviceCall struct {
+	command string                                   // the terraform command it runs, empty when it starts none
+	run     func(context.Context, sdk.Service) error // nil only for the methods in startsNothing
+	want    []string                                 // setting flags, sorted by name
+}
+
+// serviceCalls has a row for every method of sdk.Service.
+var serviceCalls = map[string]serviceCall{
+	"Plan": {"plan", func(ctx context.Context, s sdk.Service) error {
+		_, err := s.Plan(ctx, sdk.PlanOptions{})
+		return err
+	}, allFlags},
+	"PlanJSON": {"plan", func(ctx context.Context, s sdk.Service) error {
+		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
+		return err
+	}, allFlags},
+	"Apply":     {"apply", func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) }, allFlags},
+	"Refresh":   {"refresh", func(ctx context.Context, s sdk.Service) error { return s.Refresh(ctx) }, allFlags},
+	"Import":    {"import", func(ctx context.Context, s sdk.Service) error { return s.Import(ctx, "a.b", "id") }, slices.Concat(lockFlags, variableFlags)},
+	"Console":   {"console", func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err }, variableFlags},
+	"Init":      {"init", func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) }, lockFlags},
+	"Taint":     {"taint", func(ctx context.Context, s sdk.Service) error { return s.Taint(ctx, "a.b") }, lockFlags},
+	"Untaint":   {"untaint", func(ctx context.Context, s sdk.Service) error { return s.Untaint(ctx, "a.b") }, lockFlags},
+	"StateRm":   {"state rm", func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") }, lockFlags},
+	"StateMove": {"state mv", func(ctx context.Context, s sdk.Service) error { return s.StateMove(ctx, "a.b", "a.c") }, lockFlags},
+	"WorkspaceNew": {"workspace new", func(ctx context.Context, s sdk.Service) error {
+		return s.WorkspaceNew(ctx, "dev")
+	}, lockFlags},
+	"WorkspaceDelete": {"workspace delete", func(ctx context.Context, s sdk.Service) error {
+		return s.WorkspaceDelete(ctx, "dev", sdk.WorkspaceDeleteOptions{Force: true})
+	}, lockFlags},
+	"Workspace":       {"workspace show", func(ctx context.Context, s sdk.Service) error { _, err := s.Workspace(ctx); return err }, nil},
+	"WorkspaceList":   {"workspace list", func(ctx context.Context, s sdk.Service) error { _, err := s.WorkspaceList(ctx); return err }, nil},
+	"WorkspaceSelect": {"workspace select", func(ctx context.Context, s sdk.Service) error { return s.WorkspaceSelect(ctx, "dev") }, nil},
+	"StateList":       {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err }, nil},
+	"Show":            {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b"); return err }, nil},
+	"Output":          {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
+	"OutputJSON":      {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
+	"Validate":        {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},
+	"ValidateJSON":    {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err }, nil},
+	"Version":         {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err }, nil},
+	"VersionJSON":     {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err }, nil},
+	"ForceUnlock":     {"force-unlock", func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") }, nil},
+	"WithDir":         {},
+	"WithSettings":    {},
+}
+
+// startsNothing are the methods that only return another Service.
+var startsNothing = []string{"WithDir", "WithSettings"}
+
+// answeringTerraform returns a service whose terraform answers every command, and a
+// function that returns the arguments of each call.
+func answeringTerraform(t *testing.T) (*ExecService, func() []string) {
+	t.Helper()
+	svc, dir := newConsoleService(t, `echo "$*" >> "$(dirname "$0")/calls"
+case "$1 $2" in
+"version "*) echo '{"terraform_version":"1.14.0"}' ;;
+"plan "*) exit 2 ;;
+"show "*) echo '{"format_version":"1.2","resource_changes":[],"values":{"root_module":{"resources":[{"address":"a.b","mode":"managed","type":"a","name":"b","values":{}}]}}}' ;;
+"workspace show") echo default ;;
+"output "*|"validate "*) echo '{}' ;;
+esac`)
+	return svc, func() []string {
+		return strings.Split(strings.TrimSpace(string(readFile(t, filepath.Join(dir, "calls")))), "\n")
+	}
+}
+
+// settingFlagsOf returns the setting flags of a command, sorted by name.
+func settingFlagsOf(args []string) []string {
+	var flags []string
+	for i, arg := range args {
+		switch name, _, _ := strings.Cut(arg, "="); name {
+		case "-var":
+			flags = append(flags, arg+" "+args[i+1])
+		case "-var-file", "-parallelism", "-lock", "-lock-timeout":
+			flags = append(flags, arg)
+		}
+	}
+	name := func(flag string) string {
+		return strings.FieldsFunc(flag, func(r rune) bool { return r == '=' || r == ' ' })[0]
+	}
+	slices.SortStableFunc(flags, func(a, b string) int { return strings.Compare(name(a), name(b)) })
+	return flags
+}
+
+func TestService_WithSettings_ShouldGiveEachCommandTheSettingsItHasAFlagFor(t *testing.T) {
+	for method, call := range serviceCalls {
+		if call.run == nil {
+			continue
+		}
+		t.Run(method+"/exec", func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+
+			if err := call.run(context.Background(), svc.WithSettings(everySetting)); err != nil {
+				t.Fatal(err)
+			}
+
+			ran := 0
+			for _, line := range calls() {
+				var want []string
+				if strings.HasPrefix(line+" ", call.command+" ") {
+					ran++
+					want = call.want
+				}
+				if got := settingFlagsOf(strings.Fields(line)); !slices.Equal(got, want) {
+					t.Errorf("terraform %s: setting flags %q, want %q", line, got, want)
+				}
+			}
+			if ran == 0 {
+				t.Errorf("terraform ran %q, want %s", calls(), call.command)
+			}
+		})
+		t.Run(method+"/recorder", func(t *testing.T) {
+			svc := terraform.NewMacroService("", nil, "")
+
+			if err := call.run(context.Background(), svc.WithSettings(everySetting)); err != nil && !errors.Is(err, sdk.ErrNotRun) {
+				t.Fatal(err)
+			}
+
+			commands := svc.Commands()
+			if len(commands) == 0 && call.want != nil {
+				t.Fatalf("recorded nothing, want %s", call.command)
+			}
+			for _, command := range commands {
+				if got := settingFlagsOf(command.Flags); command.Verb != call.command || !slices.Equal(got, call.want) {
+					t.Errorf("recorded %q: setting flags %q, want those of %s: %q", command, got, call.command, call.want)
+				}
+			}
+		})
+	}
+}
+
+func TestService_GivenNoSettings_ShouldPassNoneToTerraform(t *testing.T) {
+	for method, call := range serviceCalls {
+		if call.run == nil {
+			continue
+		}
+		t.Run(method, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+			recorder := terraform.NewMacroService("", nil, "")
+			if err := call.run(context.Background(), svc); err != nil {
+				t.Fatal(err)
+			}
+			if err := call.run(context.Background(), recorder); err != nil && !errors.Is(err, sdk.ErrNotRun) {
+				t.Fatal(err)
+			}
+
+			for _, line := range calls() {
+				for _, flag := range settingFlagsOf(strings.Fields(line)) {
+					if slices.Contains(allFlags, flag) || strings.HasPrefix(flag, "-var") {
+						t.Errorf("terraform %s: has %s", line, flag)
+					}
+				}
+			}
+			for _, command := range recorder.Commands() {
+				if got := settingFlagsOf(command.Flags); got != nil {
+					t.Errorf("recorded %q: has %q", command, got)
+				}
+			}
+		})
+	}
+}
+
+func TestServiceCalls_ShouldListEveryMethodOfTheService(t *testing.T) {
+	service := reflect.TypeFor[sdk.Service]()
+	for i := range service.NumMethod() {
+		name := service.Method(i).Name
+		if call, ok := serviceCalls[name]; !ok || (call.run == nil) != slices.Contains(startsNothing, name) {
+			t.Errorf("serviceCalls has no row that runs %s: say which settings its command has a flag for", name)
+		}
+	}
+	for name := range serviceCalls {
+		if _, ok := service.MethodByName(name); !ok {
+			t.Errorf("sdk.Service has no method %s", name)
+		}
+	}
+}
+
+func TestEverySetting_ShouldSetEveryFieldOfTheSettings(t *testing.T) {
+	settings := reflect.ValueOf(everySetting)
+	for i := range settings.NumField() {
+		if settings.Field(i).IsZero() {
+			t.Errorf("everySetting has no %s, so no test shows which commands get it", settings.Type().Field(i).Name)
+		}
+	}
+}
+
+// TF_CLI_ARGS_init puts its flags ahead of tfui's, so a choice left out would be the
+// environment's.
+func TestExecServiceInit_ShouldSayWhetherToUseTheBackendGetModulesAndUpgrade(t *testing.T) {
+	yes, no := true, false
+	for name, tc := range map[string]struct {
+		opts                  sdk.InitOptions
+		backend, get, upgrade string
+	}{
+		"defaults":    {sdk.InitOptions{}, "true", "true", "false"},
+		"backend on":  {sdk.InitOptions{Backend: sdk.BackendEnabled}, "true", "true", "false"},
+		"backend off": {sdk.InitOptions{Backend: sdk.BackendDisabled}, "false", "true", "false"},
+		"get on":      {sdk.InitOptions{Get: &yes}, "true", "true", "false"},
+		"get off":     {sdk.InitOptions{Get: &no}, "true", "false", "false"},
+		"upgrade on":  {sdk.InitOptions{Upgrade: true}, "true", "true", "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+
+			if err := svc.Init(context.Background(), tc.opts); err != nil {
+				t.Fatal(err)
+			}
+
+			ran := calls()
+			last := map[string]string{}
+			for _, arg := range strings.Fields(ran[len(ran)-1]) {
+				flag, value, valued := strings.Cut(arg, "=")
+				if !valued {
+					value = "true"
+				}
+				last[flag] = value
+			}
+			for flag, want := range map[string]string{"-backend": tc.backend, "-get": tc.get, "-upgrade": tc.upgrade} {
+				if last[flag] != want {
+					t.Errorf("terraform %s: %s is %q, want %q", ran[len(ran)-1], flag, last[flag], want)
+				}
+			}
+		})
+	}
+}
+
+// A variable of a later flag wins in terraform, so a variable must follow the var-files.
+func TestExecService_WithSettings_ShouldPassTheVarFilesThenTheVariablesByName(t *testing.T) {
+	want := []string{"-var-file=a.tfvars", "-var-file=b.tfvars", "-var a=y", "-var v=x"}
+	for method, call := range serviceCalls {
+		if !slices.Contains(call.want, variableFlags[0]) {
+			continue
+		}
+		t.Run(method, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+			if err := call.run(context.Background(), svc.WithSettings(everySetting)); err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range calls() {
+				if !strings.HasPrefix(line, call.command+" ") {
+					continue
+				}
+				last := -1
+				for _, flag := range want {
+					at := strings.Index(line, " "+flag)
+					if at <= last {
+						t.Fatalf("terraform %s: want %q in this order", line, want)
+					}
+					last = at
+				}
+			}
+		})
+	}
+}
+
+func TestExecServiceInit_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
+	svc, dir := newConsoleService(t, `trap 'echo interrupted >> interrupts' INT
+: > started
+while [ ! -e interrupts ]; do sleep 0.02; done
+sleep 0.3
+: > ended
+exit 1`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- svc.Init(ctx, sdk.InitOptions{}) }()
+	awaitFile(t, filepath.Join(dir, "started"))
+
+	cancel()
+
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Errorf("Init() error = %v, want a cancellation", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ended")); err != nil {
+		t.Errorf("Init returned before terraform ended: %v", err)
+	}
+	if got := string(readFile(t, filepath.Join(dir, "interrupts"))); got != "interrupted\n" {
+		t.Errorf("terraform was %q, want interrupted once", got)
+	}
+}
+
+func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTerraformExec(t *testing.T) {
+	for name, value := range map[string]string{
+		"TF_WORKSPACE": "prod", "TF_IN_AUTOMATION": "", "TF_VAR_region": "eu",
+		"TF_LOG": "trace", "TF_LOG_CORE": "trace", "TF_LOG_PATH": "/tmp/tf.log", "TF_LOG_PROVIDER": "trace",
+	} {
+		t.Setenv(name, value)
+	}
+	const want = "TF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
+	for name, run := range map[string]func(*ExecService) error{
+		"init":    func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
+		"refresh": func(s *ExecService) error { return s.Refresh(context.Background()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `env | grep -E '^TF_(WORKSPACE|IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
+
+			if err := run(svc); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := string(readFile(t, filepath.Join(dir, "environment"))); got != want {
+				t.Errorf("terraform's environment has\n%swant\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestExecServiceInit_WhenTerraformFails_ShouldStreamWholeLinesAndReportItsErrors(t *testing.T) {
+	const lines = 300
+	svc, _ := newConsoleService(t, `count() { i=0; while [ $i -lt 300 ]; do printf 'line '; printf "of $1\n"; i=$((i+1)); done; }
+count stdout & count stderr >&2 & wait
+exit 1`)
+	var out strings.Builder // not safe for concurrent writes
+
+	err := svc.Init(context.Background(), sdk.InitOptions{Writer: &out})
+
+	if err == nil || !strings.HasPrefix(err.Error(), "running terraform init: exit status 1\nline of stderr\n") || strings.Contains(err.Error(), "stdout") {
+		t.Errorf("Init() error = %v, want the exit status and terraform's stderr", err)
+	}
+	got := map[string]int{}
+	for _, line := range strings.Split(out.String(), "\n") {
+		got[line]++
+	}
+	want := map[string]int{"line of stdout": lines, "line of stderr": lines}
+	if delete(got, ""); !reflect.DeepEqual(got, want) {
+		t.Errorf("streamed %v, want %v", got, want)
+	}
+}

@@ -131,6 +131,29 @@ func TestPlanCommandLine_GivenAFailedApply_WhenAskedToApplyAgain_ShouldPlanWithI
 	assertCommandLinePlan(t, d, svc, 2)
 }
 
+func TestPlanCommandLine_GivenAPlannedResource_WhenTaintedOrUntainted_ShouldLockAsTheCommandLineSays(t *testing.T) {
+	for key, verb := range map[rune]string{'t': "taint", 'T': "untaint"} {
+		t.Run(verb, func(t *testing.T) {
+			svc := listService()
+			d, first := newCommandLinePlanApp(t, svc)
+			d.drain(first)
+			log := d.app.holder.current.Service.(*boundService).log
+
+			d.drain(d.key(key))
+			d.expect(t, verb)
+			d.drain(d.key('y'))
+
+			ran := log.of(verb)
+			if len(ran) != 1 || len(svc.TaintCalls)+len(svc.UntaintCalls) != 1 {
+				t.Fatalf("%s ran %d times, want once:\n%s", verb, len(ran), d.screen())
+			}
+			if ran[0].Lock != sessionLock.Lock || ran[0].LockTimeout != sessionLock.LockTimeout {
+				t.Errorf("%s ran with lock %v, lock timeout %q; want %v, %q", verb, ran[0].Lock, ran[0].LockTimeout, sessionLock.Lock, sessionLock.LockTimeout)
+			}
+		})
+	}
+}
+
 // No user path gives Reopen an input: a verb's session opens none of these views,
 // and the full TUI has no command line. The test injects one to guard Reopen.
 func TestPlanCommandLine_GivenAnAnalysisViewOverAnInvalidatedPlan_WhenPlanIsAskedFor_ShouldPlanWithIt(t *testing.T) {

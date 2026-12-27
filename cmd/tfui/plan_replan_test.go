@@ -48,8 +48,8 @@ func recordedRun(t *testing.T, build func(*Session) *cobra.Command, tape string)
 
 func TestSessionReplan_GivenCommandLineFlags_ShouldRunEveryTerraformCallWithThem(t *testing.T) {
 	const (
-		plan  = "plan -out=X.tfplan -target=aws_instance.web -lock=false -lock-timeout=9s"
-		apply = "apply X.tfplan -lock=false -lock-timeout=9s"
+		plan  = "plan -lock=false -lock-timeout=9s -out=X.tfplan -target=aws_instance.web"
+		apply = "apply -lock=false -lock-timeout=9s X.tfplan"
 		// The tree starts on the module rows, so the first resource is three down.
 		onResource = "wait view aws_instance.web\nkey down\nkey down\nkey down\n"
 		replanned  = "wait ready\nkey esc\nwait ready\nsleep 200ms\n"
@@ -65,10 +65,10 @@ func TestSessionReplan_GivenCommandLineFlags_ShouldRunEveryTerraformCallWithThem
 		tape  string
 		want  []string
 	}{
-		{"plan, taint", buildPlanCommand, taint, []string{plan, "taint " + address, plan}},
+		{"plan, taint", buildPlanCommand, taint, []string{plan, "taint -lock=false -lock-timeout=9s " + address, plan}},
 		{"plan, untaint", buildPlanCommand,
 			onResource + "key T\nwait view Untaint\nkey y\n" + replanned,
-			[]string{plan, "untaint " + address, plan}},
+			[]string{plan, "untaint -lock=false -lock-timeout=9s " + address, plan}},
 		{"plan, taint declined then refresh", buildPlanCommand,
 			onResource + "key t\nwait view Taint\nkey n\nsleep 100ms\nkey esc\nsleep 100ms\nkey ctrl+r\nwait ready\nsleep 100ms\n",
 			[]string{plan, plan}},
@@ -80,7 +80,7 @@ func TestSessionReplan_GivenCommandLineFlags_ShouldRunEveryTerraformCallWithThem
 			[]string{plan, apply, plan}},
 		{"apply, taint then apply", buildApplyCommand,
 			taint + applied,
-			[]string{plan, "taint " + address, plan, apply}},
+			[]string{plan, "taint -lock=false -lock-timeout=9s " + address, plan, apply}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

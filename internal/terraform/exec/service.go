@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -209,18 +208,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	for _, t := range opts.Targets {
 		applyOpts = append(applyOpts, tfexec.Target(t))
 	}
-	for _, f := range s.settings.VarFiles {
-		applyOpts = append(applyOpts, tfexec.VarFile(f))
-	}
-	for _, name := range slices.Sorted(maps.Keys(s.settings.Vars)) {
-		applyOpts = append(applyOpts, tfexec.Var(name+"="+s.settings.Vars[name]))
-	}
-	if s.settings.Parallelism > 0 {
-		applyOpts = append(applyOpts, tfexec.Parallelism(s.settings.Parallelism))
-	}
-	for _, o := range lockOptions(s.settings) {
-		applyOpts = append(applyOpts, o)
-	}
+	applyOpts = append(applyOpts, settingOptions[tfexec.ApplyOption](s.settings)...)
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.Apply(ctx, applyOpts...)
@@ -339,11 +327,11 @@ func (s *ExecService) Refresh(ctx context.Context) error {
 		return fmt.Errorf("refreshing state: %w", err)
 	}
 
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		return tf.Refresh(ctx)
-	})
+	// terraform-exec has no option for the parallelism of a refresh.
+	args := []string{"refresh", "-no-color", "-input=false"}
+	err = tf.runArgs(ctx, append(args, terraform.SettingFlags("refresh", s.settings)...)...)
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "refresh", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "refresh", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("refreshing state: %w", err)
 	}
 
@@ -368,38 +356,14 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 
 	tf.streamTo(opts.Writer)
 
-	var initOpts []tfexec.InitOption
-	if opts.Upgrade {
-		initOpts = append(initOpts, tfexec.Upgrade(true))
-	}
-	if opts.Reconfigure {
-		initOpts = append(initOpts, tfexec.Reconfigure(true))
-	}
-	switch opts.Backend {
-	case sdk.BackendEnabled:
-		initOpts = append(initOpts, tfexec.Backend(true))
-	case sdk.BackendDisabled:
-		initOpts = append(initOpts, tfexec.Backend(false))
-	}
-	for _, bc := range opts.BackendConfig {
-		initOpts = append(initOpts, tfexec.BackendConfig(bc))
-	}
-	if opts.ForceCopy {
-		initOpts = append(initOpts, tfexec.ForceCopy(true))
-	}
-	if opts.Get != nil {
-		initOpts = append(initOpts, tfexec.Get(*opts.Get))
-	}
-	if opts.FromModule != "" {
-		initOpts = append(initOpts, tfexec.FromModule(opts.FromModule))
-	}
-	for _, dir := range opts.PluginDir {
-		initOpts = append(initOpts, tfexec.PluginDir(dir))
-	}
-
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		return tf.Init(ctx, initOpts...)
-	})
+	// terraform-exec refuses the lock options of init, which terraform and OpenTofu accept.
+	args := slices.Concat(
+		// The defaults are explicit so that opts win over TF_CLI_ARGS_init.
+		[]string{"init", "-no-color", "-input=false", "-backend=true", "-get=true", "-upgrade=false"},
+		terraform.BuildInitFlags(opts),
+		terraform.SettingFlags("init", s.settings),
+	)
+	err = tf.runArgs(ctx, args...)
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "init", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("running terraform init: %w", err)
@@ -487,7 +451,8 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	start := time.Now()
 
 	// tfexec has no console command.
-	cmd := exec.CommandContext(ctx, binary, "console", "-no-color")
+	args := []string{"console", "-no-color"}
+	cmd := exec.CommandContext(ctx, binary, append(args, terraform.SettingFlags("console", s.settings)...)...)
 	cmd.Dir = s.workingDir
 	cmd.Stdin = strings.NewReader(expression + "\n")
 	var stdout, stderr bytes.Buffer
@@ -549,12 +514,6 @@ func buildTfexecPlanOptions(opts sdk.PlanOptions, settings sdk.TerraformSettings
 	for _, t := range opts.Targets {
 		planOpts = append(planOpts, tfexec.Target(t))
 	}
-	for _, f := range settings.VarFiles {
-		planOpts = append(planOpts, tfexec.VarFile(f))
-	}
-	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
-		planOpts = append(planOpts, tfexec.Var(name+"="+settings.Vars[name]))
-	}
 	for _, r := range opts.Replace {
 		planOpts = append(planOpts, tfexec.Replace(r))
 	}
@@ -570,35 +529,7 @@ func buildTfexecPlanOptions(opts sdk.PlanOptions, settings sdk.TerraformSettings
 		planOpts = append(planOpts, tfexec.Refresh(false))
 	case sdk.RefreshDefault:
 	}
-	if settings.Parallelism > 0 {
-		planOpts = append(planOpts, tfexec.Parallelism(settings.Parallelism))
-	}
-	for _, o := range lockOptions(settings) {
-		planOpts = append(planOpts, o)
-	}
-	return planOpts
-}
-
-type lockOption interface {
-	tfexec.PlanOption
-	tfexec.ApplyOption
-	tfexec.WorkspaceNewCmdOption
-	tfexec.WorkspaceDeleteCmdOption
-}
-
-func lockOptions(settings sdk.TerraformSettings) []lockOption {
-	var opts []lockOption
-	switch settings.Lock {
-	case sdk.LockEnabled:
-		opts = append(opts, tfexec.Lock(true))
-	case sdk.LockDisabled:
-		opts = append(opts, tfexec.Lock(false))
-	case sdk.LockDefault:
-	}
-	if settings.LockTimeout != "" {
-		opts = append(opts, tfexec.LockTimeout(string(settings.LockTimeout)))
-	}
-	return opts
+	return append(planOpts, settingOptions[tfexec.PlanOption](settings)...)
 }
 
 // PlanJSON returns the plan seeded with -plan and its bytes. Without one it runs

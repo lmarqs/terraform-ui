@@ -2,8 +2,6 @@ package terraform
 
 import (
 	"context"
-	"fmt"
-	"maps"
 	"slices"
 	"sync"
 
@@ -68,13 +66,17 @@ func (r *MacroService) Commands() []sdk.Command {
 	return r.store.all()
 }
 
+// record adds a command with the settings it has a flag for, ahead of flags.
 func (r *MacroService) record(verb string, args, flags []string) {
 	r.store.append(sdk.Command{
 		Binary: r.binary,
 		Dir:    r.dir,
 		Verb:   verb,
 		Args:   args,
-		Flags:  flags,
+		Flags:  slices.Concat(SettingFlags(verb, r.settings), flags),
+		// Console reads stdin to its end, so in a script piped to a shell it would take
+		// the commands after it as expressions.
+		NoStdin: verb == "console",
 	})
 }
 
@@ -82,7 +84,7 @@ func (r *MacroService) record(verb string, args, flags []string) {
 func (r *MacroService) PlanSnapshot() bool { return r.cache.PlanSnapshot() }
 
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-	r.record("plan", nil, buildPlanFlags(opts, r.settings))
+	r.record("plan", nil, buildPlanFlags(opts))
 	if plan, ok, err := r.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
 	}
@@ -93,13 +95,17 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 // MacroService never executes terraform; an empty plan with placeholder JSON bytes
 // is returned.
 func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	flags := append(buildPlanFlags(opts, r.settings), "-json")
+	flags := append(buildPlanFlags(opts), "-json")
 	r.record("plan", nil, flags)
 	return &sdk.PlanSummary{}, []byte("{}"), nil
 }
 
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
-	r.record("apply", nil, buildApplyFlags(opts, r.settings))
+	var args []string
+	if opts.PlanFile != "" {
+		args = []string{opts.PlanFile}
+	}
+	r.record("apply", args, buildApplyFlags(opts))
 	return r.applyErr
 }
 
@@ -135,8 +141,12 @@ func (r *MacroService) WorkspaceNew(_ context.Context, name string) error {
 	return nil
 }
 
-func (r *MacroService) WorkspaceDelete(_ context.Context, name string, _ sdk.WorkspaceDeleteOptions) error {
-	r.record("workspace delete", []string{name}, nil)
+func (r *MacroService) WorkspaceDelete(_ context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
+	var flags []string
+	if opts.Force {
+		flags = []string{"-force"}
+	}
+	r.record("workspace delete", []string{name}, flags)
 	return nil
 }
 
@@ -193,11 +203,12 @@ func (r *MacroService) Refresh(_ context.Context) error {
 }
 
 func (r *MacroService) Init(_ context.Context, opts sdk.InitOptions) error {
-	r.record("init", nil, buildInitFlags(opts))
+	r.record("init", nil, BuildInitFlags(opts))
 	return nil
 }
 
-func buildInitFlags(opts sdk.InitOptions) []string {
+// BuildInitFlags returns the flags of opts for terraform init.
+func BuildInitFlags(opts sdk.InitOptions) []string {
 	var flags []string
 	if opts.Upgrade {
 		flags = append(flags, "-upgrade")
@@ -242,11 +253,9 @@ func (r *MacroService) ForceUnlock(_ context.Context, lockID string) error {
 }
 
 // Console records `terraform console` without the expression, which can hold a
-// secret. Console reads stdin to its end, so in a script piped to a shell it
-// would take the commands after it as expressions: it gets no stdin. There is no
-// result to return, and an empty one would read as terraform's.
+// secret. There is no result to return, and an empty one would read as terraform's.
 func (r *MacroService) Console(_ context.Context, _ string) (string, error) {
-	r.store.append(sdk.Command{Binary: r.binary, Dir: r.dir, Verb: "console", NoStdin: true})
+	r.record("console", nil, nil)
 	return "", sdk.ErrNotRun
 }
 
@@ -267,19 +276,13 @@ func (r *MacroService) WithSettings(settings sdk.TerraformSettings) sdk.Service 
 	return &next
 }
 
-func buildPlanFlags(opts sdk.PlanOptions, settings sdk.TerraformSettings) []string {
+func buildPlanFlags(opts sdk.PlanOptions) []string {
 	var flags []string
 	if opts.PlanFile != "" {
 		flags = append(flags, "-out="+opts.PlanFile)
 	}
 	for _, t := range opts.Targets {
 		flags = append(flags, "-target="+t)
-	}
-	for _, f := range settings.VarFiles {
-		flags = append(flags, "-var-file="+f)
-	}
-	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
-		flags = append(flags, "-var", name+"="+settings.Vars[name])
 	}
 	for _, r := range opts.Replace {
 		flags = append(flags, "-replace="+r)
@@ -296,52 +299,17 @@ func buildPlanFlags(opts sdk.PlanOptions, settings sdk.TerraformSettings) []stri
 		flags = append(flags, "-refresh=true")
 	case sdk.RefreshDefault:
 	}
-	if settings.Parallelism > 0 {
-		flags = append(flags, fmt.Sprintf("-parallelism=%d", settings.Parallelism))
-	}
-	switch settings.Lock {
-	case sdk.LockDisabled:
-		flags = append(flags, "-lock=false")
-	case sdk.LockEnabled:
-		flags = append(flags, "-lock=true")
-	case sdk.LockDefault:
-	}
-	if settings.LockTimeout != "" {
-		flags = append(flags, "-lock-timeout="+string(settings.LockTimeout))
-	}
 	flags = append(flags, opts.ExtraArgs...)
 	return flags
 }
 
-func buildApplyFlags(opts sdk.ApplyOptions, settings sdk.TerraformSettings) []string {
+func buildApplyFlags(opts sdk.ApplyOptions) []string {
 	var flags []string
-	if opts.PlanFile != "" {
-		flags = append(flags, opts.PlanFile)
-	}
 	for _, t := range opts.Targets {
 		flags = append(flags, "-target="+t)
 	}
 	if opts.AutoApprove {
 		flags = append(flags, "-auto-approve")
-	}
-	for _, f := range settings.VarFiles {
-		flags = append(flags, "-var-file="+f)
-	}
-	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
-		flags = append(flags, "-var", name+"="+settings.Vars[name])
-	}
-	if settings.Parallelism > 0 {
-		flags = append(flags, fmt.Sprintf("-parallelism=%d", settings.Parallelism))
-	}
-	switch settings.Lock {
-	case sdk.LockDisabled:
-		flags = append(flags, "-lock=false")
-	case sdk.LockEnabled:
-		flags = append(flags, "-lock=true")
-	case sdk.LockDefault:
-	}
-	if settings.LockTimeout != "" {
-		flags = append(flags, "-lock-timeout="+string(settings.LockTimeout))
 	}
 	flags = append(flags, opts.ExtraArgs...)
 	return flags

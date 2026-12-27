@@ -18,8 +18,8 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// terraformExecCalls are the operations that run terraform through terraform-exec.
-var terraformExecCalls = map[string]func(context.Context, *ExecService) error{
+// terraformCLICalls are the operations that run terraform through terraformCLI.
+var terraformCLICalls = map[string]func(context.Context, *ExecService) error{
 	"plan": func(ctx context.Context, s *ExecService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
 	"plan json": func(ctx context.Context, s *ExecService) error {
 		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
@@ -107,9 +107,9 @@ func cancelDuringStart(call func(context.Context) error, nth int) (starts int, e
 
 func TestExecService_WhenCancelledRightAfterAStart_ShouldReturnACancellationAndReapTerraform(t *testing.T) {
 	// A plan that fails is not followed by terraform show, which does not go through
-	// terraform-exec.
+	// terraformCLI.
 	dir, binary := overfillingTerraform(t, 1)
-	for name, call := range terraformExecCalls {
+	for name, call := range terraformCLICalls {
 		t.Run(name, func(t *testing.T) {
 			run := func(ctx context.Context) error {
 				return call(ctx, NewExecService(dir, binary, terraform.NewServiceCache()))
@@ -139,7 +139,7 @@ func TestExecService_WhenCancelledRightAfterAStart_ShouldReturnACancellationAndR
 
 func TestExecService_WhenCancelledAtAnyMoment_ShouldReturnAnErrorThatCanBeFormattedAndLeaveNoProcess(t *testing.T) {
 	dir, binary := overfillingTerraform(t, 0)
-	for name, call := range terraformExecCalls {
+	for name, call := range terraformCLICalls {
 		t.Run(name, func(t *testing.T) {
 			svc := NewExecService(dir, binary, terraform.NewServiceCache())
 			start := time.Now()

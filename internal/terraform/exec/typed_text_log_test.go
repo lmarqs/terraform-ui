@@ -11,7 +11,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// These values come from input prompts, and terraform's errors quote them.
+// These values come from input prompts and from the variables of tfui.hcl, and terraform's errors quote them.
 func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.T) {
 	const typed = "s3cr3t"
 	for name, call := range map[string]func(context.Context, *ExecService) error{
@@ -20,6 +20,13 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 		"force-unlock": func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, typed) },
 		"init": func(ctx context.Context, s *ExecService) error {
 			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
+		},
+		"refresh": func(ctx context.Context, s *ExecService) error {
+			return s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Refresh(ctx)
+		},
+		"console": func(ctx context.Context, s *ExecService) error {
+			_, err := s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Console(ctx, "1")
+			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

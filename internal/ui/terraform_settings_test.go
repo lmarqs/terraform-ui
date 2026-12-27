@@ -14,8 +14,8 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
-// boundService is a copy of a mock bound to settings. It logs the plans and applies
-// that ran on it.
+// boundService is a copy of a mock bound to settings. It logs the plans, applies, taints
+// and untaints that ran on it.
 type boundService struct {
 	*sdktest.MockService
 	settings sdk.TerraformSettings
@@ -56,6 +56,16 @@ func (s *boundService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk
 func (s *boundService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	s.log.add("apply", s.settings)
 	return s.MockService.Apply(ctx, opts)
+}
+
+func (s *boundService) Taint(ctx context.Context, address string) error {
+	s.log.add("taint", s.settings)
+	return s.MockService.Taint(ctx, address)
+}
+
+func (s *boundService) Untaint(ctx context.Context, address string) error {
+	s.log.add("untaint", s.settings)
+	return s.MockService.Untaint(ctx, address)
 }
 
 // logSettings makes svc give each Context its own bound copy, and returns their log.
