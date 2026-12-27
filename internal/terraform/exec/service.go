@@ -283,7 +283,10 @@ func (s *ExecService) Output(ctx context.Context) (map[string]sdk.OutputValue, e
 	for name, meta := range outputs {
 		var value interface{}
 		if len(meta.Value) > 0 {
-			_ = json.Unmarshal(meta.Value, &value)
+			dec := json.NewDecoder(bytes.NewReader(meta.Value))
+			// float64 would round large numbers and print them with exponents.
+			dec.UseNumber()
+			_ = dec.Decode(&value)
 		}
 		result[name] = sdk.OutputValue{
 			Name:      name,
