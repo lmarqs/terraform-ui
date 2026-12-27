@@ -50,7 +50,9 @@ Press `C` from any screen or type `:context` to open the Context dashboard.
 ```
 C (from any screen) → Context
   ├── Enter on Chdir → Chdir picker → select → chdir switches (workspace resets to `default`) → back here
-  ├── Enter on Workspace → Workspace picker → select → workspace switches → back here
+  ├── Enter on Workspace → Workspace picker
+  │     ├── Enter → workspace switches → back here
+  │     └── s → workspace switches → stays in the picker
   └── Esc / q → Home
 ```
 

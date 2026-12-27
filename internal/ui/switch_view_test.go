@@ -473,7 +473,8 @@ func TestSwitchView_GivenTheWorkspaceListLoads_WhenAnAnalysisViewCoversIt_Should
 	}
 }
 
-// The list loads again after s or a creation, but the Context has yet to follow.
+// The list is up after s, or loads again after a creation, but the Context has yet
+// to follow.
 func TestSwitchView_GivenTheListLoadsAfterAChange_WhenAnAnalysisViewIsOpened_ShouldRefuse(t *testing.T) {
 	for _, change := range []string{"s", "n"} {
 		for key, analysis := range analysisViews {
@@ -1207,5 +1208,99 @@ func TestSwitchView_GivenALoneMemberChosen_WhenPlanOpensFirst_ShouldNotPlanAgain
 	}
 	if planned != 0 {
 		t.Errorf("plans in the new directory = %d, want none until the user asks", planned)
+	}
+}
+
+func TestSwitchView_GivenAWorkspaceSwitchedWithS_ShouldStayInTheListOnIt(t *testing.T) {
+	for _, below := range []string{"state", "risk"} {
+		t.Run(below, func(t *testing.T) {
+			svc := listService()
+			plans := planCounter(svc)
+			d := newRoutedApp(t, svc, "")
+			d.visit(below)
+			d.pin(web)
+			d.visit("workspace")
+			d.key('j')
+
+			d.drain(d.key('s'))
+
+			d.expect(t, "workspace")
+			if got := d.app.holder.current.Workspace.String(); got != "staging" {
+				t.Errorf("Context workspace = %q, want the one terraform selected", got)
+			}
+			if pins := d.app.holder.current.Pins; pins.HasAny() {
+				t.Errorf("pins = %v, want them ended with the old Context", pins)
+			}
+			screen := d.screen()
+			if !strings.Contains(screen, "* staging") || !strings.Contains(screen, "Current: staging") || strings.Contains(screen, "Loading") {
+				t.Errorf("screen =\n%s\nwant the list on staging", screen)
+			}
+			if got := d.app.activePlugin.(*tfuiworkspace.Plugin).Selected(); got != 1 {
+				t.Errorf("cursor = %d, want it kept on staging", got)
+			}
+			if cmd := d.key('s'); cmd != nil {
+				t.Errorf("s on the current workspace started %T", firstResult(cmd))
+			}
+
+			planned := *plans
+			d.drain(d.press(tea.KeyEsc))
+
+			d.expect(t, below)
+			if below == "risk" && *plans != planned+1 {
+				t.Errorf("returning ran %d plans, want Risk to plan the new Context", *plans-planned)
+			}
+			if screen := d.screen(); below == "state" && !strings.Contains(screen, web) {
+				t.Errorf("screen =\n%s\nwant %s loaded", screen, web)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenAWorkspaceSwitchThatFails_ShouldStayInTheListWithTheError(t *testing.T) {
+	for _, change := range []string{"enter", "s"} {
+		t.Run(change, func(t *testing.T) {
+			svc := listService()
+			svc.WorkspaceSelectFn = func(context.Context, string) error { return errors.New("refused by the backend") }
+			d := newRoutedApp(t, svc, "")
+			d.visit("workspace")
+			d.key('j')
+
+			d.drain(pickerChanges[change](d))
+
+			d.expect(t, "workspace")
+			if screen := d.screen(); !strings.Contains(screen, "refused by the backend") {
+				t.Errorf("screen =\n%s\nwant the error", screen)
+			}
+			if got := d.app.holder.current.Workspace.String(); got != "default" {
+				t.Errorf("Context workspace = %q, want it unchanged", got)
+			}
+		})
+	}
+}
+
+func TestSwitchView_GivenAWorkspaceSwitchRunning_WhenTheUserLeftTheList_ShouldFollowItOnHome(t *testing.T) {
+	for _, change := range []string{"enter", "s"} {
+		t.Run(change, func(t *testing.T) {
+			svc := listService()
+			current := "default"
+			svc.WorkspaceFn = func(context.Context) (string, error) { return current, nil }
+			svc.WorkspaceSelectFn = func(_ context.Context, name string) error { current = name; return nil }
+			d := newRoutedApp(t, svc, "")
+			d.visit("workspace")
+			d.key('j')
+			switching := pickerChanges[change](d)
+
+			d.drain(d.key('q'))
+			d.drain(switching)
+
+			d.expect(t, "")
+			if got := d.app.holder.current.Workspace.String(); got != "staging" {
+				t.Errorf("Context workspace = %q, want the one terraform selected", got)
+			}
+			d.visit("workspace")
+			if screen := d.screen(); !strings.Contains(screen, "Current: staging") {
+				t.Errorf("screen =\n%s\nwant the list on staging", screen)
+			}
+		})
 	}
 }

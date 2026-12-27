@@ -61,7 +61,8 @@ Frame lifecycle:
 
 ```
 :state → :workspaces (NavPush, returnTo=state)
-  ├── User selects → ContextChangedEvent → popIfPushed → back to state
+  ├── User presses enter → ContextChangedEvent → request's `Closes` names the picker → back to state
+  ├── User presses s → ContextChangedEvent → `Closes` empty → stays in :workspaces, esc → back to state
   ├── User presses esc → DeactivateMsg → returnTo exists → back to state
   └── User presses q → global handler → home (returnTo cleared)
 ```

@@ -723,17 +723,15 @@ func TestKeyOrder_GivenADetectedLock_WhenATaintSucceeds_ShouldKeepTheLockForForc
 	}
 }
 
-func TestKeyOrder_GivenAWorkspaceSelected_WhenTheListArrivesBeforeTheContext_ShouldOfferOnlyKeysThatWork(t *testing.T) {
+func TestKeyOrder_GivenAWorkspaceSelected_WhenTheContextHasYetToFollow_ShouldOfferOnlyKeysThatWork(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("workspace")
 	d.key('j')
 	offered := hintedKeys(d.app)
 	queued := results(d.follow(d.key('s')))
-	if len(queued) != 2 {
-		t.Fatalf("setup: the selection returned %d messages, want the list and the Context", len(queued))
+	if len(queued) != 1 {
+		t.Fatalf("setup: the selection returned %d messages, want the Context alone", len(queued))
 	}
-
-	d.deliver(queued[0])
 
 	if !strings.Contains(d.screen(), "Current:") {
 		t.Fatalf("setup: screen =\n%s\nwant the list", d.screen())
@@ -741,7 +739,7 @@ func TestKeyOrder_GivenAWorkspaceSelected_WhenTheListArrivesBeforeTheContext_Sho
 	if got := hintedKeys(d.app); len(got) != 1 || got[0].Key != "q" {
 		t.Errorf("hints = %v, want only q while the App has yet to follow", got)
 	}
-	d.deliver(queued[1])
+	d.deliver(queued[0])
 	d.visit("workspace")
 	if got := hintedKeys(d.app); len(got) != len(offered)-1 { // the current workspace has no delete
 		t.Errorf("hints = %v, want them back", got)

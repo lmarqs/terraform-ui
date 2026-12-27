@@ -560,51 +560,48 @@ func TestSelectCurrent_GivenEmptyList_ShouldReturnNil(t *testing.T) {
 	}
 }
 
-func TestUpdate_GivenSelectSuccess_ShouldRefreshAndEmitContextSwitchRequest(t *testing.T) {
+func TestUpdate_GivenSelectSuccess_ShouldKeepTheListAndEmitContextSwitchRequest(t *testing.T) {
 	svc := mockSvc([]string{"default", "staging"}, "staging")
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	h.Ctx.Chdir = "modules/vpc"
 	p.Init(h.Deps)
 	p.status = sdk.StatusLoading
+	p.changing = true
+	p.workspaces = []string{"default", "staging"}
+	p.current = "default"
+	p.selected = 1
 
-	result, cmd := p.Update(WorkspaceSwitchMsg{Name: "staging", PopBack: false})
-	updated := result.(*Plugin)
+	_, cmd := p.Update(WorkspaceSwitchMsg{Name: "staging", PopBack: false})
 
-	if updated.current != "staging" {
-		t.Errorf("current = %q, want %q", updated.current, "staging")
-	}
-	if updated.status != sdk.StatusLoading {
-		t.Errorf("status = %v, want Loading (refreshing)", updated.status)
+	if p.status != sdk.StatusDone || !p.Busy() {
+		t.Errorf("status = %v, Busy() = %t; want Done and busy until the Context follows", p.status, p.Busy())
 	}
 	if cmd == nil {
-		t.Fatal("should return batch command (refresh + request)")
+		t.Fatal("successful select should emit context switch request")
+	}
+	req, ok := cmd().(sdk.ContextSwitchRequestMsg)
+	if !ok {
+		t.Fatalf("cmd returned %T, want ContextSwitchRequestMsg alone", cmd())
+	}
+	if req.Chdir != "modules/vpc" || req.Workspace != "staging" || req.Closes != "" {
+		t.Errorf("request = %+v, want modules/vpc, staging and no picker to close", req)
 	}
 
-	// Execute batch to verify context switch request is emitted
-	msg := cmd()
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("expected tea.BatchMsg, got %T", msg)
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Chdir: "modules/vpc", Workspace: "staging"}})
+
+	if p.Busy() {
+		t.Error("still busy once the Context followed")
 	}
-	foundReq := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		subMsg := subCmd()
-		if req, ok := subMsg.(sdk.ContextSwitchRequestMsg); ok {
-			foundReq = true
-			if req.Workspace != "staging" {
-				t.Errorf("request Workspace = %q, want %q", req.Workspace, "staging")
-			}
-			if req.Closes != "workspace" {
-				t.Errorf("request Closes = %q, want %q", req.Closes, "workspace")
-			}
-		}
+	if p.status != sdk.StatusDone || len(p.workspaces) != 2 || p.selected != 1 || p.current != "staging" {
+		t.Errorf("status = %v, workspaces = %v, selected = %d, current = %q; want the list kept",
+			p.status, p.workspaces, p.selected, p.current)
 	}
-	if !foundReq {
-		t.Error("batch should contain ContextSwitchRequestMsg")
+
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Chdir: "next", Workspace: "default"}})
+
+	if p.status != sdk.StatusIdle || p.workspaces != nil {
+		t.Errorf("status = %v, workspaces = %v; want the next switch to reset the list", p.status, p.workspaces)
 	}
 }
 

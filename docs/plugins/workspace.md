@@ -30,7 +30,7 @@ Press `w`, or pick Workspace in [Context](context.md), to open the Workspace vie
 | `PgUp` / `PgDn` | Move by a page | List |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | List |
 | `Enter` | Switch to selected workspace and go back | List |
-| `s` | Switch to selected workspace and go back, as `Enter` does; nothing on the current workspace | List |
+| `s` | Switch to selected workspace and stay in the list; nothing on the current workspace | List |
 | `n` | Create a new workspace | List |
 | `d` | Delete selected workspace (not the current or `default` workspace) | List |
 | `ctrl+r` | Refresh workspace list | List |
@@ -43,7 +43,7 @@ Press `w`, or pick Workspace in [Context](context.md), to open the Workspace vie
 Home ──w──→ Workspace (list)
                │
                ├── Enter → workspace switches → back to where you came from
-               ├── s → workspace switches → back to where you came from
+               ├── s → workspace switches → stays in the list, new workspace marked
                ├── n → Input name → Enter → workspace created
                ├── d → Confirm delete → deleted, refresh
                └── Esc → Cancel → back to where you came from

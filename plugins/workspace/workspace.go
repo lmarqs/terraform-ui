@@ -56,6 +56,9 @@ type Plugin struct {
 	// changing is set from the start of a select, create or delete until it fails or,
 	// for the first two, until the App's Context names the new workspace.
 	changing bool
+	// keepsList is set while the App has yet to follow a switch that stays in the
+	// list, so that its Context does not reset what is on the screen.
+	keepsList bool
 }
 
 // New creates a new workspaces plugin.
@@ -100,6 +103,10 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !e.HandleContextChangedDefault(ev) {
 		return nil
 	}
+	if e.keepsList {
+		e.keepsList, e.changing = false, false
+		return nil
+	}
 	e.reset()
 	return nil
 }
@@ -107,6 +114,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 // reset clears all plugin state to initial values.
 func (e *Plugin) reset() {
 	e.changing = false
+	e.keepsList = false
 	e.status = sdk.StatusIdle
 	e.workspaces = nil
 	e.current = ""
@@ -225,9 +233,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.current = msg.Name
 		if msg.PopBack {
 			e.status = sdk.StatusIdle
-			return e, e.requestContext(msg.Name)
+			return e, e.requestContext(msg.Name, e.ID())
 		}
-		return e, tea.Batch(e.Refresh(), e.requestContext(msg.Name))
+		e.status = sdk.StatusDone
+		e.keepsList = true
+		return e, e.requestContext(msg.Name, "")
 
 	case WorkspaceCreateMsg:
 		if e.superseded(msg.run) {
@@ -241,7 +251,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return e, nil
 		}
 		e.current = msg.Name
-		return e, tea.Batch(e.Refresh(), e.requestContext(msg.Name))
+		return e, tea.Batch(e.Refresh(), e.requestContext(msg.Name, e.ID()))
 
 	case WorkspaceDeleteMsg:
 		if e.superseded(msg.run) {
@@ -260,10 +270,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return e, nil
 }
 
-// requestContext asks the App to follow terraform to the workspace name.
-func (e *Plugin) requestContext(name string) tea.Cmd {
+// requestContext asks the App to follow terraform to the workspace name, and to
+// close the picker closes, if any.
+func (e *Plugin) requestContext(name, closes string) tea.Cmd {
 	return func() tea.Msg {
-		return sdk.ContextSwitchRequestMsg{Chdir: e.GetCtx().Chdir, Workspace: sdk.NewWorkspace(name), Selected: true, Closes: e.ID()}
+		return sdk.ContextSwitchRequestMsg{Chdir: e.GetCtx().Chdir, Workspace: sdk.NewWorkspace(name), Selected: true, Closes: closes}
 	}
 }
 

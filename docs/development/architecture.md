@@ -252,7 +252,9 @@ The app keeps the active plugin and a `navStack` of plugins to return to
   restarts the clock of one that still loads.
 - `dropNavStack()` cancels the views it discards and clears their frame stacks to the root, since a covered view may
   still load or have details or a confirmation open.
-- `popIfPushed(cmd)` pops a `NavPush` plugin after an event it raised, such as a context switch.
+- `closePicker(id)` runs on a Context switch. `ContextSwitchRequestMsg.Closes` names the picker that is done, and the
+  App goes back only if that picker is the active view. A `NavPush` view that stays is resumed, which loads it again
+  if the switch reset it. The workspace picker keeps its list over its own `s` switch, so nothing loads.
 - Workflow transitions push at runtime regardless of metadata: `ApplyRequestMsg` from plan pushes plan and activates
   apply.
 - Going home clears the pins. While terraform runs the busy-guard refuses that, so the App clears them when the result
@@ -388,7 +390,7 @@ Config is resolved from `tfui.hcl` at three levels: root defaults → member (`c
 by `config.Resolve(root, child, workspace)`.
 
 ```
-ContextSwitchRequestMsg{Chdir, Workspace}     (emitted by the chdir and workspace plugins)
+ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and workspace plugins)
   → requireIdle("context-switch")
   → config.LoadChild(member dir)              → childCfg
   → rebuildContext(chdir, absChdir, workspace)
