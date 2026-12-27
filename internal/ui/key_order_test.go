@@ -186,7 +186,7 @@ func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilIt
 	}
 }
 
-func TestKeyOrder_GivenPinsAndAChangeTheUserLeft_WhenItFails_ShouldClearThePins(t *testing.T) {
+func TestKeyOrder_GivenPinsAndAChangeTheUserLeft_WhenItFails_ShouldKeepThePins(t *testing.T) {
 	svc := listService()
 	svc.WorkspaceSelectFn = func(context.Context, string) error { return errors.New("refused by the backend") }
 	d := newRoutedApp(t, svc, "")
@@ -200,12 +200,12 @@ func TestKeyOrder_GivenPinsAndAChangeTheUserLeft_WhenItFails_ShouldClearThePins(
 	d.drain(running)
 
 	d.expect(t, "")
-	if d.app.holder.current.Pins.HasAny() {
-		t.Errorf("pins = %v on Home, want none", d.app.holder.current.Pins)
+	if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
+		t.Errorf("pins = %v on Home, want the pin kept", pins)
 	}
 }
 
-func TestKeyOrder_GivenPinsAndAPlanTheUserLeft_WhenItFails_ShouldClearThePins(t *testing.T) {
+func TestKeyOrder_GivenPinsAndAPlanTheUserLeft_WhenItFails_ShouldKeepThePins(t *testing.T) {
 	svc := listService()
 	d := newRoutedApp(t, svc, "")
 	d.visit("plan")
@@ -217,14 +217,11 @@ func TestKeyOrder_GivenPinsAndAPlanTheUserLeft_WhenItFails_ShouldClearThePins(t 
 
 	d.drain(d.key('q')) // closes the log
 	d.drain(d.key('q'))
-	if !d.app.holder.current.Pins.HasAny() {
-		t.Fatal("setup: the busy guard let the pins go")
-	}
 	d.drain(running)
 
 	d.expect(t, "")
-	if d.app.holder.current.Pins.HasAny() {
-		t.Errorf("pins = %v on Home, want none", d.app.holder.current.Pins)
+	if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
+		t.Errorf("pins = %v on Home, want the pin kept", pins)
 	}
 }
 
@@ -814,25 +811,41 @@ func TestKeyOrder_GivenAPromptOfTheOldContext_WhenTheContextSwitches_ShouldDropI
 	}
 }
 
-func TestKeyOrder_GivenAPinRequested_WhenItsSelectionEndsFirst_ShouldNotPin(t *testing.T) {
-	ends := map[string]func(d *appDriver){
-		"context switch": func(d *appDriver) { d.drain(d.chooseNext()) },
-		"home and back":  func(d *appDriver) { d.drain(d.key('q')); d.visit("state") },
+func TestKeyOrder_GivenAPinRequested_WhenTheContextSwitchesFirst_ShouldNotPin(t *testing.T) {
+	svc, _ := memberServices()
+	d := newRoutedApp(t, svc, "")
+	d.visit("state")
+
+	pin := d.press(tea.KeySpace)
+	d.drain(d.chooseNext())
+	d.drain(pin)
+
+	if pins := d.app.holder.current.Pins; pins.HasAny() {
+		t.Errorf("pins = %v, want none", pins)
 	}
-	for name, end := range ends {
-		t.Run(name, func(t *testing.T) {
-			svc, _ := memberServices()
-			d := newRoutedApp(t, svc, "")
-			d.visit("state")
+}
 
-			pin := d.press(tea.KeySpace)
-			end(d)
-			d.drain(pin)
+func TestKeyOrder_GivenAPinRequested_WhenTheUserGoesHomeFirst_ShouldPin(t *testing.T) {
+	for wait, hold := range waits {
+		for name, comeBack := range map[string]func(d *appDriver){
+			"home":          func(*appDriver) {},
+			"home and back": func(d *appDriver) { d.visit("state") },
+		} {
+			t.Run(name+"/"+wait, func(t *testing.T) {
+				d := newRoutedApp(t, listService(), "")
+				d.visit("state")
 
-			if pins := d.app.holder.current.Pins; pins.HasAny() {
-				t.Errorf("pins = %v, want none", pins)
-			}
-		})
+				arrive := hold(d, d.press(tea.KeySpace))
+				d.drain(d.key('q'))
+				d.expect(t, "")
+				comeBack(d)
+				arrive()
+
+				if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
+					t.Errorf("pins = %v, want the row that Space was pressed on", pins)
+				}
+			})
+		}
 	}
 }
 

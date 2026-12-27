@@ -85,9 +85,9 @@ listed instance of it: they all show as pinned, and `Space` on any one of them d
 
 The pins go to the member picked at startup: the directory you name, the one you pick in the Chdir screen, or a lone
 member.
-Leaving that screen any other way ends them. When startup picks no member (`-plan` or `-state` and no directory named), they
-stay on the startup directory. Later they end like every pin: on a chdir or workspace switch, on leaving a
-screen such as Plan, State or Console for Home, or when an apply finishes.
+Leaving that screen any other way keeps them on the startup directory, and a member picked later starts without them.
+When startup picks no member (`-plan` or `-state` and no directory named), they stay on the startup directory. Later
+they end like every pin: on a chdir or workspace switch, or when an apply finishes. Going Home keeps them.
 
 The command on the line decides the meaning of `-target`: with no command it pins (`tfui -target X`); with `plan` or
 `apply` it is that command's terraform target (`tfui plan -target X`), wherever it sits on the line. Any other

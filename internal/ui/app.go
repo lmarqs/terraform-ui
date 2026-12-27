@@ -371,11 +371,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
 		completed := a.bus.Dispatch(msg)
-		if a.nav.Active() == nil {
-			// The user left for home while the plan ran, when the busy guard
-			// refused to clear the pins.
-			return a, tea.Batch(prune, completed, a.clearPins())
-		}
 		if waiting == nil {
 			return a, tea.Batch(prune, completed)
 		}
@@ -387,13 +382,13 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Stale() {
 			return a, nil
 		}
-		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
+		return a, a.bus.Dispatch(msg.Event)
 
 	case riskassess.PlanResult:
 		if msg.Stale() {
 			return a, nil
 		}
-		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
+		return a, a.bus.Dispatch(msg.Event)
 
 	case sdk.PlanInvalidatedEvent:
 		return a, a.invalidatePlan()
@@ -428,8 +423,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.DeactivateMsg:
-		ended := a.endStartupPick()
-		return a, tea.Batch(ended, a.follow(a.nav.Deactivate()))
+		return a, a.follow(a.nav.Deactivate())
 
 	case sdk.RequestInputMsg:
 		a.nav.Supersede()
@@ -542,7 +536,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	// Broadcast result messages to all plugins — each handles only its own types
-	wasBusy := a.busyPlugin() != nil
 	var cmds []tea.Cmd
 	for _, p := range a.registry.All() {
 		_, cmd := p.Update(msg)
@@ -555,9 +548,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// apply the plan again or plan with the same pins.
 	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
 		cmds = append(cmds, a.clearPins(), a.invalidatePlan())
-	}
-	if wasBusy {
-		cmds = append(cmds, a.clearPinsLeftAtHome())
 	}
 	return a, tea.Batch(cmds...)
 }
@@ -782,13 +772,12 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if !stackable.Stack().IsEmpty() {
 				return a, cmd
 			}
-			ended := a.endStartupPick()
 			change := a.nav.LastFrameClosed()
 			if change.Quits && !a.requireIdle("quit") {
 				stackable.Stack().Push(top) // the refused quit leaves the frame open
 				return a, cmd
 			}
-			return a, tea.Batch(cmd, ended, a.follow(change))
+			return a, tea.Batch(cmd, a.follow(change))
 		}
 		_, cmd := active.Update(msg)
 		return a, cmd
@@ -858,22 +847,16 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if !a.requireIdle("navigate:" + p.ID()) {
 		return nil
 	}
-	var ended tea.Cmd
-	if p != a.nav.Active() {
-		ended = a.endStartupPick()
-	}
-	return tea.Batch(ended, a.follow(a.nav.Open(p)))
+	return a.follow(a.nav.Open(p))
 }
 
 // follow does what a change of view leaves to the App.
 func (a *App) follow(c navigation.Change) tea.Cmd {
-	switch {
-	case c.Quits:
+	if active := a.nav.Active(); active == nil || active.ID() != "chdir" {
+		a.startupPins = nil // a member picked later is not the startup pick
+	}
+	if c.Quits {
 		return a.quit()
-	case c.WentHome:
-		// Leaving the plan/re-plan workflow ends the targeting selection (#38). The pins
-		// end here, not in a message, because a key that reopens Plan can come first.
-		return a.clearPins()
 	}
 	switch c.Entry {
 	case navigation.Activate:
@@ -884,17 +867,6 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 		return func() tea.Msg { return sdkui.TimerTickMsg{} }
 	}
 	return nil
-}
-
-// endStartupPick clears the startup pins when the user leaves the chdir picker
-// without picking a member: a pick replaces the Context, and with it startupPins,
-// before the picker closes. It runs before navigation decides how the next view
-// continues, because the clear can reset that view.
-func (a *App) endStartupPick() tea.Cmd {
-	if a.startupPins == nil || a.nav.Active() == nil || a.nav.Active().ID() != "chdir" {
-		return nil
-	}
-	return a.clearPins()
 }
 
 // clearPins removes every pin and ends the scope of a plan whose pins the App
@@ -909,24 +881,14 @@ func (a *App) clearPins() tea.Cmd {
 		// reason to report a refusal while a plugin is busy. Skip the Context
 		// replacement so we don't fire a redundant ContextChangedEvent — that would
 		// needlessly reset plugins, and if a handler re-emits clear it could loop.
-		// This guard is what makes the return-to-home / apply-terminal pin clears
-		// (#38) safe to fire unconditionally.
+		// This guard is what makes the pin clear after an apply (#38) safe to fire
+		// unconditionally.
 		return nil
 	}
 	if !a.requireIdle("pin") {
 		return nil
 	}
 	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
-}
-
-// clearPinsLeftAtHome clears the pins that going home had to leave because terraform
-// ran, once it has ended. A request cancelled earlier can end while another
-// plan still runs, whose own end then clears them.
-func (a *App) clearPinsLeftAtHome() tea.Cmd {
-	if a.nav.Active() != nil || a.busyPlugin() != nil {
-		return nil
-	}
-	return a.clearPins()
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the

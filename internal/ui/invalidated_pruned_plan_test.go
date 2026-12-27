@@ -7,8 +7,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// Home ends the scope of a plan whose pins were all pruned. A state change has
-// already ended that plan here, so Home must leave what was planned since.
+// A state change ends a plan whose pins were all pruned, so what is planned since
+// covers everything and stays current.
 func TestHome_GivenAStateChangeEndedAFullyPrunedPlan_ShouldKeepTheNewRiskResultAndPlanWithoutTargets(t *testing.T) {
 	svc := listService()
 	d := newRoutedApp(t, svc, "")

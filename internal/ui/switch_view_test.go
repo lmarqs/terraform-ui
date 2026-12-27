@@ -182,7 +182,7 @@ func TestSwitchView_GivenAnAnalysisViewOverPlan_WhenAnotherOpens_ShouldReturnToP
 	}
 }
 
-func TestSwitchView_GivenRiskOverPlan_WhenQPressed_ShouldGoHomeAndClearThePins(t *testing.T) {
+func TestSwitchView_GivenRiskOverPlan_WhenQPressed_ShouldGoHomeWithThePins(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("plan")
 	d.pin(web)
@@ -193,8 +193,8 @@ func TestSwitchView_GivenRiskOverPlan_WhenQPressed_ShouldGoHomeAndClearThePins(t
 	d.drain(d.key('q'))
 
 	d.expect(t, "")
-	if len(d.app.nav.Below()) != 0 || d.app.holder.current.Pins.HasAny() {
-		t.Errorf("return path = %v, pins = %v; want none", d.app.nav.Below(), d.app.holder.current.Pins)
+	if pins := d.app.holder.current.Pins; len(d.app.nav.Below()) != 0 || !slices.Equal(pins, sdk.Pins{web}) {
+		t.Errorf("return path = %v, pins = %v; want no path and the pin kept", d.app.nav.Below(), pins)
 	}
 }
 
@@ -589,7 +589,7 @@ func TestSwitchView_GivenAPlanThatWouldRunAgain_WhenTheUserReturns_ShouldNotRunT
 	}
 }
 
-func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldClearThePins(t *testing.T) {
+func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldKeepThePins(t *testing.T) {
 	for key, analysis := range analysisViews {
 		for name, err := range map[string]error{"planned": nil, "failed": errors.New("plan failed")} {
 			t.Run(analysis+"/"+name, func(t *testing.T) {
@@ -602,14 +602,11 @@ func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldClearThePi
 				d.expect(t, analysis)
 				d.drain(d.key('q'))
 				d.expect(t, "")
-				if !d.app.holder.current.Pins.HasAny() {
-					t.Fatal("setup: the busy guard let the pins go")
-				}
 
 				d.drain(run)
 
-				if pins := d.app.holder.current.Pins; pins.HasAny() {
-					t.Errorf("pins = %v, want none once the plan ended", pins)
+				if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) || d.app.commandError != "" {
+					t.Errorf("pins = %v, commandError = %q once the plan ended; want the pin kept and no error", pins, d.app.commandError)
 				}
 			})
 		}
@@ -633,8 +630,8 @@ func TestSwitchView_GivenAHostPlanTheUserLeft_WhenACancelledOneEnds_ShouldNotRep
 		t.Errorf("commandError = %q for a key the user did not press", d.app.commandError)
 	}
 	d.drain(running)
-	if pins := d.app.holder.current.Pins; pins.HasAny() {
-		t.Errorf("pins = %v, want none once the running plan ended", pins)
+	if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
+		t.Errorf("pins = %v, want the pin kept once the running plan ended", pins)
 	}
 }
 

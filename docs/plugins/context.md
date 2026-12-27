@@ -67,7 +67,7 @@ The [configuration guide](../guides/configuration.md) covers the rest of `tfui.h
 tfui does not switch to a member when its `tfui.hcl` or the root one has
 [an error](../guides/configuration.md#what-stops-tfui), and runs nothing there. The bottom bar shows the error, and the directory, workspace, settings and pins stay as they were. The
 picker stays open so that you can pick another member; with a single member there is no list, so you return to the
-screen you came from. If that screen was still loading, you land on Home instead, which clears the pins.
+screen you came from. If that screen was still loading, you land on Home instead.
 
 The same holds for the member you are in: tfui reads both files again before it switches to or creates a workspace. If one
 has an error, terraform does not run and you stay on the workspace you were on, with the settings already loaded.

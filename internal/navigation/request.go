@@ -21,7 +21,7 @@ import (
 // origin is what the user acted on when a request was made. frame is nil for a view
 // without a frame stack. turn tells the same frame from itself after another view, a
 // prompt, the command bar, an operation or another Context took over. pins counts
-// what ends the pins: a Context switch and the end of the return path at Home.
+// the Context switches, which end the pins.
 type origin struct {
 	view  string
 	frame sdk.Frame

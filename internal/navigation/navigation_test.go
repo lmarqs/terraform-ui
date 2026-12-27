@@ -238,7 +238,7 @@ func TestExit_GivenNothingBelow_WhenTheViewEnds_ShouldEndTheReturnPathAtHome(t *
 			f := newFixture("")
 			f.path(f.menu)
 
-			expectChange(t, exit(f), navigation.Change{WentHome: true})
+			expectChange(t, exit(f), navigation.Change{})
 			f.expect(t, nil)
 		})
 	}
@@ -411,7 +411,7 @@ func TestPickerDone_GivenThePickerIsBelowAPushedView_ShouldDropItFromTheReturnPa
 	})
 }
 
-func TestPickerDone_GivenNothingBelowThePicker_ShouldShowHomeWithoutEndingAReturnPath(t *testing.T) {
+func TestPickerDone_GivenNothingBelowThePicker_ShouldShowHome(t *testing.T) {
 	f := newFixture("")
 	f.path(f.picker)
 
@@ -430,7 +430,7 @@ func TestPickerRefused_GivenAPickerWithoutAList_ShouldShowTheViewBelowWithoutAct
 			got := f.PickerRefused("picker")
 
 			if state.entry == navigation.Activate {
-				expectChange(t, got, navigation.Change{WentHome: true})
+				expectChange(t, got, navigation.Change{})
 				f.expect(t, nil)
 				return
 			}
@@ -460,7 +460,7 @@ func TestPickerRefused_GivenAPickerWithoutAList_ShouldShowTheViewBelowWithoutAct
 		f.picker.stack.Reset()
 		f.path(f.picker)
 
-		expectChange(t, f.PickerRefused("picker"), navigation.Change{WentHome: true})
+		expectChange(t, f.PickerRefused("picker"), navigation.Change{})
 		f.expect(t, nil)
 	})
 }

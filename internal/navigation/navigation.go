@@ -32,10 +32,9 @@ const (
 
 // Change is what a change of view leaves to the App.
 type Change struct {
-	View     sdk.Plugin // the view on the screen, nil for Home
-	Entry    Entry
-	WentHome bool // the return path ended, not merely popped to a Home it began on
-	Quits    bool // standalone: nothing is left; the active view stays, since its output is still read
+	View  sdk.Plugin // the view on the screen, nil for Home
+	Entry Entry
+	Quits bool // standalone: nothing is left; the active view stays, since its output is still read
 }
 
 // Navigation is the active view and its return path. A nil view is Home.
@@ -44,7 +43,7 @@ type Navigation struct {
 	active sdk.Plugin
 	below  []sdk.Plugin // the return path, the next view to return to last
 	turn   uint64       // counts what ends earlier requests; see origin
-	pins   uint64       // counts what ends the pins; see origin
+	pins   uint64       // counts the Context switches; see origin
 }
 
 func New(cfg Config) *Navigation { return &Navigation{cfg: cfg} }
@@ -192,9 +191,8 @@ func (n *Navigation) back() Change {
 
 func (n *Navigation) home() Change {
 	n.dropPath(n.active)
-	n.pins++
 	n.show(nil)
-	return Change{WentHome: true}
+	return Change{}
 }
 
 // leavesAsItWas reports whether the view directly below stays as it was when view

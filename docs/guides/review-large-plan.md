@@ -35,8 +35,8 @@ The JSON is for review only: tfui [does not apply it](../plugins/plan.md#a-plan-
 
 Press `Esc` if the filter is open, then `R`. Changes are grouped from critical to none, each with the reason for its level.
 Read every critical and high change in full before anything else. [Risk](../plugins/risk.md) covers the view, and
-[How a level is decided](../plugins/risk.md#how-a-level-is-decided) the rules. `Esc` returns to the plan and keeps your pins; `q`
-goes to Home and clears them.
+[How a level is decided](../plugins/risk.md#how-a-level-is-decided) the rules. `Esc` returns to the plan, `q`
+goes to Home; both keep the pins.
 
 ## 3. Set aside changes that do nothing
 

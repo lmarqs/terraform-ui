@@ -10,6 +10,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuichdir "github.com/lmarqs/terraform-ui/plugins/chdir"
+	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -158,15 +159,15 @@ func TestStartupPins_GivenChdirDisabled_ShouldStayOnTheStartupContextAndNotFollo
 	}
 }
 
-func TestStartupPins_GivenThePickerAbandoned_ShouldEndAndNotFollowALaterMemberPick(t *testing.T) {
+func TestStartupPins_GivenThePickerAbandoned_ShouldStayAndNotFollowALaterMemberPick(t *testing.T) {
 	app := startWithTarget(t, true)
 	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
 		t.Fatalf("startup did not open the chdir picker")
 	}
 
 	app = update(t, app, sdk.NavigateMsg{PluginID: "workspace"})
-	if got := app.holder.current.Pins; got.HasAny() {
-		t.Errorf("Pins after leaving the picker = %#v, want none", got)
+	if got, want := app.holder.current.Pins, (sdk.Pins{"aws_instance.web"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("Pins after leaving the picker = %#v, want %#v", got, want)
 	}
 	app = update(t, app, sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: sdk.WorkspaceDefault})
 	if got := app.holder.current.Pins; got.HasAny() {
@@ -207,6 +208,7 @@ func newPushedPickerApp(t *testing.T, pins ...string) (App, *pinRecordingPlugin)
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("chdir", tfuichdir.New, plugin.PluginMeta{Nav: plugin.NavPush})
 	registry.RegisterFactory("plan", func(_ terraform.Service) plugin.Plugin { return plan }, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
+	registry.RegisterFactory("workspace", tfuiworkspace.New, plugin.PluginMeta{Keybinding: "w", MenuVisible: true, Nav: plugin.NavPush})
 	registry.Build(nil, nil)
 	picker, _ := registry.ByID("chdir")
 	picker.(*tfuichdir.Plugin).SetMembers([]string{"modules/vpc", "modules/ecs"})
@@ -229,34 +231,49 @@ func TestStartupPins_GivenEnterOnThePushedPicker_ShouldCarryThemIntoThatMember(t
 	}
 }
 
-func TestStartupPins_GivenThePushedPickerLeftForHome_ShouldEndAndNotFollowALaterWorkspaceSwitch(t *testing.T) {
-	for _, tc := range []struct {
+func TestStartupPins_GivenThePushedPickerLeft_WhenTheContextSwitchesLater_ShouldStayUntilThen(t *testing.T) {
+	for _, leave := range []struct {
 		name string
-		msg  tea.Msg
+		do   func(d *appDriver) tea.Cmd
+		want string
 	}{
-		{name: "esc", msg: tea.KeyMsg{Type: tea.KeyEsc}},
-		{name: "q", msg: tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}},
-		{name: "deactivate", msg: sdk.DeactivateMsg{}},
+		{"esc", func(d *appDriver) tea.Cmd { return d.press(tea.KeyEsc) }, ""},
+		{"q", func(d *appDriver) tea.Cmd { return d.key('q') }, ""},
+		{"deactivate", func(d *appDriver) tea.Cmd { return d.send(sdk.DeactivateMsg{}) }, ""},
+		{":plan", func(d *appDriver) tea.Cmd { return d.open("plan") }, "plan"},
+		{":workspace", func(d *appDriver) tea.Cmd { return d.open("workspace") }, "workspace"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			app, _ := newPushedPickerApp(t, "aws_instance.web")
+		for _, later := range []struct {
+			name      string
+			do        func(d *appDriver)
+			chdir     sdk.Chdir
+			workspace sdk.Workspace
+		}{
+			{"member pick", func(d *appDriver) { d.visit("chdir"); d.drain(d.press(tea.KeyEnter)) }, "modules/vpc", sdk.WorkspaceDefault},
+			{"workspace switch", func(d *appDriver) {
+				d.drain(d.send(sdk.ContextSwitchRequestMsg{Chdir: d.app.holder.current.Chdir, Workspace: sdk.NewWorkspace("staging")}))
+			}, "", sdk.NewWorkspace("staging")},
+		} {
+			t.Run(leave.name+"/"+later.name, func(t *testing.T) {
+				app, _ := newPushedPickerApp(t, "aws_instance.web")
+				d := &appDriver{app}
 
-			app = update(t, app, tc.msg)
-			if app.nav.Active() != nil {
-				t.Fatalf("%q is active, want home", app.nav.Active().ID())
-			}
-			if got := app.holder.current.Pins; got.HasAny() {
-				t.Errorf("Pins at home = %#v, want none", got)
-			}
-			app = update(t, app, sdk.ContextSwitchRequestMsg{Chdir: app.holder.current.Chdir, Workspace: sdk.NewWorkspace("staging")})
-			if got := app.holder.current.Pins; got.HasAny() {
-				t.Errorf("Pins after a workspace switch = %#v, want none", got)
-			}
-		})
+				d.drain(leave.do(d))
+				d.expect(t, leave.want)
+				if got, want := d.app.holder.current.Pins, (sdk.Pins{"aws_instance.web"}); !reflect.DeepEqual(got, want) {
+					t.Errorf("Pins after leaving the picker = %#v, want %#v", got, want)
+				}
+
+				later.do(d)
+				if got := d.app.holder.current; got.Chdir != later.chdir || got.Workspace != later.workspace || got.Pins.HasAny() {
+					t.Errorf("chdir = %q, workspace = %q, pins = %#v; want %q, %q and no pins", got.Chdir, got.Workspace, got.Pins, later.chdir, later.workspace)
+				}
+			})
+		}
 	}
 }
 
-func TestStartupPins_GivenPlanTypedInThePicker_ShouldEndBeforePlanActivates(t *testing.T) {
+func TestStartupPins_GivenPlanTypedInThePicker_ShouldReachPlan(t *testing.T) {
 	app, plan := newPushedPickerApp(t, "aws_instance.web")
 
 	for _, key := range ":plan" {
@@ -266,8 +283,8 @@ func TestStartupPins_GivenPlanTypedInThePicker_ShouldEndBeforePlanActivates(t *t
 	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
 		t.Fatal(":plan did not open Plan")
 	}
-	if len(plan.activations) != 1 || plan.activations[0].HasAny() {
-		t.Errorf("pins at each Plan activation = %#v, want one activation without pins", plan.activations)
+	if want := []sdk.Pins{{"aws_instance.web"}}; !reflect.DeepEqual(plan.activations, want) {
+		t.Errorf("pins at each Plan activation = %#v, want %#v", plan.activations, want)
 	}
 }
 

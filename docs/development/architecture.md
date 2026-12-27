@@ -220,8 +220,8 @@ The App reports these to the module and asks it: it drops the `PlanCompletedEven
 late completion cannot restore results for a Context the user left, and starts Apply only while the plan of Plan's
 `ApplyRequestMsg`, which carries the same ID, is current. Plan asks it through `PluginDeps.PlanCurrent` whenever the
 answer matters and keeps none of its own: `a`, `A` and `Activate` run a new plan when the reviewed one is not current.
-The module also tells whether the current reviewed plan ran with pins. The plan's own unpin may have removed them all,
-and going home still ends such a plan, so the next one covers everything.
+The module also tells whether the current reviewed plan ran with pins. The plan's own unpin may have removed them all;
+clearing the pins still ends such a plan, so the next one covers everything.
 
 ### Risk assessment
 
@@ -265,7 +265,7 @@ routing, so plugins stay invocation-agnostic ([ADR-0006](../adr/0006-orthogonal-
 `internal/navigation` keeps the active view and its return path, the views to return to
 ([ADR-0004](../adr/0004-navigation-model.md)). It runs nothing itself. The App (`internal/ui/app.go`) tells it what the
 user or a plugin asked, and gets back a `Change`: the view on the screen and how it continues. `App.follow` carries it
-out in the same update: it quits, clears the pins, or activates, reopens or ticks the view.
+out in the same update: it quits, or activates, reopens or ticks the view.
 
 - `App.navigateTo(p)` passes the busy-guard and calls `Open(p)`. For `NavPush` that cancels the active view and puts it
   on the return path; for `NavReplace` it closes the active view and the return path.
@@ -295,10 +295,9 @@ out in the same update: it quits, clears the pins, or activates, reopens or tick
   It never activates the view, because that could run terraform in the refused member.
 - Workflow transitions use `Step`, which keeps the active view on the return path without cancelling it, whatever the
   metadata says: `ApplyRequestMsg`, `TaintRequestMsg`, `UntaintRequestMsg` and `ImportRequestMsg`.
-- The startup pins (`-target`) end when the user leaves the startup chdir picker without a pick. The App clears them
-  before it asks navigation, because the clear can reset the view that comes next.
-- Going home clears the pins. While terraform runs the busy-guard refuses that, so the App clears them when the result
-  arrives and no plugin is active.
+- The startup pins (`-target`) follow only the startup member pick. When the user leaves the startup chdir picker without
+  a pick, they stay in the startup Context, and `App.follow` drops the copy that the pick would have carried on.
+- Going Home keeps the pins.
 - Plugins request navigation with `NavigateMsg{PluginID}` and leave with `DeactivateMsg`; they never hold references to
   each other.
 - A key captures its target when it is pressed. The command it returns can run after later keys, so it reads no cursor
@@ -306,7 +305,7 @@ out in the same update: it quits, clears the pins, or activates, reopens or tick
 - A deferred request belongs to the frame that made it. `Tie` (`request.go`) ties each request to leave, open,
   edit, prompt or report a refusal to the view and its top frame, and `Accept` drops one that arrives after that frame
   closed, a prompt or the command bar opened, the Context switched or the view started a terraform operation. A switch that a picker
-  requests lasts as long as the picker's frame, and a pin until a Context switch or the return Home. A switch with
+  requests lasts as long as the picker's frame, and a pin until a Context switch. A switch with
   `Selected` set is never dropped, because terraform is already on that workspace.
 - `TestRandomOrder` (`random_order_test.go`) checks these rules with keys and results in random orders.
   `TFUI_RANDOM_SEEDS=<n>` runs more seeds.

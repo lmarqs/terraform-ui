@@ -63,8 +63,8 @@ func TestAccept_GivenARequest_WhenSomethingHappensBeforeItArrives_ShouldDropWhat
 		{"the view ends", func(f *fixture) { f.Deactivate() }, true, false, true},
 		{"its last frame closes", func(f *fixture) { f.LastFrameClosed() }, true, false, true},
 		{"another view starts", func(f *fixture) { f.Start(f.menu) }, true, false, true},
-		{"the user goes home", func(f *fixture) { f.GoHome() }, true, true, true},
-		{"the user goes home and comes back", func(f *fixture) { f.GoHome(); f.Open(f.picker) }, true, true, false},
+		{"the user goes home", func(f *fixture) { f.GoHome() }, true, false, true},
+		{"the user goes home and comes back", func(f *fixture) { f.GoHome(); f.Open(f.picker) }, true, false, false},
 		{"the Context switches", func(f *fixture) { f.ContextSwitched() }, true, true, false},
 	} {
 		for request, want := range map[string]struct {
@@ -100,16 +100,15 @@ func TestAccept_GivenARequest_WhenSomethingHappensBeforeItArrives_ShouldDropWhat
 	}
 }
 
-func TestAccept_GivenAPin_WhenTheReturnPathEndsAtHome_ShouldDropIt(t *testing.T) {
+func TestAccept_GivenAPin_WhenTheViewEndsAtHome_ShouldAcceptIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		below []sdk.Plugin
 		exit  func(*fixture)
-		late  bool
 	}{
-		"deactivate at the bottom":       {nil, func(f *fixture) { f.Deactivate() }, true},
-		"last frame at the bottom":       {nil, func(f *fixture) { f.LastFrameClosed() }, true},
-		"back to the home it began on":   {[]sdk.Plugin{nil}, func(f *fixture) { f.Deactivate() }, false},
-		"picker done with nothing below": {nil, func(f *fixture) { f.PickerDone("picker") }, false},
+		"deactivate at the bottom":       {nil, func(f *fixture) { f.Deactivate() }},
+		"last frame at the bottom":       {nil, func(f *fixture) { f.LastFrameClosed() }},
+		"back to the home it began on":   {[]sdk.Plugin{nil}, func(f *fixture) { f.Deactivate() }},
+		"picker done with nothing below": {nil, func(f *fixture) { f.PickerDone("picker") }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture("")
@@ -118,8 +117,8 @@ func TestAccept_GivenAPin_WhenTheReturnPathEndsAtHome_ShouldDropIt(t *testing.T)
 
 			tc.exit(f)
 
-			if _, inTime := f.Accept(msg); inTime == tc.late {
-				t.Errorf("in time = %t, want %t", inTime, !tc.late)
+			if _, inTime := f.Accept(msg); !inTime {
+				t.Error("the pin was dropped")
 			}
 		})
 	}
@@ -166,9 +165,10 @@ func TestTie_GivenEachRequest_ShouldTieItAndLeaveResultsAlone(t *testing.T) {
 		f.path(f.menu)
 		msg := f.Tie(returns(tc.msg))()
 		f.GoHome()
+		f.ContextSwitched()
 
 		if _, inTime := f.Accept(msg); inTime == tc.tied {
-			t.Errorf("%T: in time after the user left = %t, want %t", tc.msg, inTime, !tc.tied)
+			t.Errorf("%T: in time after the user left and the Context switched = %t, want %t", tc.msg, inTime, !tc.tied)
 		}
 	}
 }

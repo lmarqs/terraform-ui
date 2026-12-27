@@ -280,8 +280,8 @@ func TestMacro(t *testing.T) {
 			wantExit: 0,
 		},
 		{
-			name:     "home ends the pinned-only view with the pins",
-			tapeFile: tape("home_ends_pinned_only.tape"),
+			name:     "unpin all after home ends the pinned-only view",
+			tapeFile: tape("unpin_all_ends_pinned_only.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 		},

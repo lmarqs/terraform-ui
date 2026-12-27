@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -186,21 +187,32 @@ func TestApplyRequestMsg_GivenUserPinAfterPrune_ShouldReplanInsteadOfApplying(t 
 	}
 }
 
-// Leaving for home ends the targeted plan. A prune that removed every pin leaves
-// no pin to clear, yet the plan still covers only what it targeted.
-func TestPinClear_GivenEveryPinPrunedThenHome_ShouldReplanOnReopen(t *testing.T) {
+func TestHome_GivenAPlanWhoseEveryPinWasPruned_WhenPlanReopens_ShouldKeepThePlan(t *testing.T) {
 	app := newFullyPrunedPlanApp(t)
 	plan := app.ActivePlugin().(*tfuiplan.Plugin)
 
 	reopenPlanFromHome(t, &app)
 
-	if !plan.Busy() {
-		t.Fatal("Plan showed the targeted plan as covering the whole Context, want a replan")
+	if plan.Busy() || !app.review.Targeted() {
+		t.Fatalf("Busy() = %t, Targeted() = %t; want the targeted plan kept", plan.Busy(), app.review.Targeted())
 	}
 }
 
-// A plan run after the prune covers the whole Context, so home does not end it.
-func TestPinClear_GivenNewPlanAfterFullPruneThenHome_ShouldKeepThePlan(t *testing.T) {
+func TestPinClear_GivenAPlanWhoseEveryPinWasPruned_WhenPlanReopens_ShouldReplanEverything(t *testing.T) {
+	app := newFullyPrunedPlanApp(t)
+	plan := app.ActivePlugin().(*tfuiplan.Plugin)
+
+	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+	app = model.(App)
+	deliver(&app, flatten(cmd)...)
+	reopenPlanFromHome(t, &app)
+
+	if !plan.Busy() || app.review.Targeted() || app.holder.current.Pins.HasAny() {
+		t.Fatalf("Busy() = %t, Targeted() = %t, pins = %v; want a plan of everything", plan.Busy(), app.review.Targeted(), app.holder.current.Pins)
+	}
+}
+
+func TestPinClear_GivenNewPlanAfterFullPrune_ShouldKeepThePlan(t *testing.T) {
 	app := newFullyPrunedPlanApp(t)
 	plan := app.ActivePlugin().(*tfuiplan.Plugin)
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
@@ -214,6 +226,7 @@ func TestPinClear_GivenNewPlanAfterFullPruneThenHome_ShouldKeepThePlan(t *testin
 	app = model.(App)
 	deliver(&app, flatten(cmd)...)
 
+	deliver(&app, sdk.PinClearRequestMsg{})
 	reopenPlanFromHome(t, &app)
 
 	if plan.Busy() {
@@ -239,8 +252,8 @@ func TestPinClear_GivenEveryPinPrunedAndPlanBusy_ShouldBeSilent(t *testing.T) {
 }
 
 // Keys can reach the App before the message of a Cmd that an earlier key
-// returned, so leaving for home must end the targeted plan before p is handled.
-func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldReplan(t *testing.T) {
+// returned, so the plan and its pins must survive Home in that order too.
+func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldKeepThePlan(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		app  func(*testing.T) App
@@ -251,13 +264,17 @@ func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldReplan(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := tc.app(t)
 			plan := app.ActivePlugin().(*tfuiplan.Plugin)
+			pins := app.holder.current.Pins
 
 			model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 			model, _ = model.(App).Update(sdk.NavigateMsg{PluginID: "plan"})
 			app = model.(App)
 
-			if app.ActivePlugin() != sdk.Plugin(plan) || !plan.Busy() {
-				t.Fatal("Plan reopened on the targeted plan, want a replan")
+			if app.ActivePlugin() != sdk.Plugin(plan) || plan.Busy() {
+				t.Fatal("want Plan reopened on the plan as it was")
+			}
+			if got := app.holder.current.Pins; !slices.Equal(got, pins) {
+				t.Errorf("pins = %v, want %v", got, pins)
 			}
 		})
 	}
@@ -404,17 +421,16 @@ func TestApplyRequestMsg_GivenAFilterHidesADeletion_ShouldShowItThenApplyTheRevi
 	}
 }
 
-// The busy guard refuses the pin clear of a user who leaves for home while the
-// plan runs, so its completion must end the targeted plan.
-func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReplanWithoutPinsOnReopen(t *testing.T) {
+func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReopenItWithThePinsItChanges(t *testing.T) {
 	const kept = "aws_s3_bucket.logs"
 	for _, tc := range []struct {
 		name string
 		pins []string
+		want sdk.Pins
 	}{
-		{"every pin pruned", []string{prunedPin}},
-		{"one pin left", []string{kept, prunedPin}},
-		{"nothing to prune", []string{kept}},
+		{"every pin pruned", []string{prunedPin}, nil},
+		{"one pin left", []string{kept, prunedPin}, sdk.Pins{kept}},
+		{"nothing to prune", []string{kept}, sdk.Pins{kept}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newMockService("default", nil)
@@ -444,11 +460,11 @@ func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReplanWithoutPinsOnReope
 			}
 			pressKey('p')
 
-			if app.ActivePlugin() != sdk.Plugin(plan) || !plan.Busy() {
-				t.Fatal("Plan reopened on the targeted plan, want a replan")
+			if app.ActivePlugin() != sdk.Plugin(plan) || plan.Busy() {
+				t.Fatal("want Plan reopened on the plan that completed")
 			}
-			if app.holder.current.Pins.HasAny() {
-				t.Fatalf("the replan targets %v, want no pins", app.holder.current.Pins)
+			if got := app.holder.current.Pins; !slices.Equal(got, tc.want) {
+				t.Errorf("pins = %v, want %v", got, tc.want)
 			}
 		})
 	}

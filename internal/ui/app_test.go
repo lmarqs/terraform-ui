@@ -5545,7 +5545,7 @@ func appCmdEmits[T tea.Msg](cmd tea.Cmd) bool {
 	return ok
 }
 
-func TestApp_HandleKey_WhenReturnToHome_ShouldClearPins(t *testing.T) {
+func TestApp_HandleKey_WhenReturnToHome_ShouldKeepPins(t *testing.T) {
 	app := setupTestApp()
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
@@ -5563,8 +5563,8 @@ func TestApp_HandleKey_WhenReturnToHome_ShouldClearPins(t *testing.T) {
 	if app.nav.Active() != nil {
 		t.Error("q should return to home")
 	}
-	if app.holder.current.Pins.HasAny() {
-		t.Errorf("Pins = %v, want none — the plan/re-plan cycle ended (#38)", app.holder.current.Pins)
+	if want := (sdk.Pins{"aws_instance.web"}); !reflect.DeepEqual(app.holder.current.Pins, want) {
+		t.Errorf("Pins = %v, want %v", app.holder.current.Pins, want)
 	}
 }
 
@@ -5589,7 +5589,7 @@ func TestApp_Update_WhenDeactivatePopsToPlugin_ShouldPreservePins(t *testing.T) 
 		t.Fatalf("DeactivateMsg with return path should pop to plan, got %v", app.nav.Active())
 	}
 	if appCmdEmits[sdk.PinClearRequestMsg](cmd) {
-		t.Error("popping back to plan (not home) must NOT clear pins — re-plan needs them")
+		t.Error("popping back to plan must NOT clear pins — re-plan needs them")
 	}
 	if len(app.holder.current.Pins) != 1 {
 		t.Errorf("pins should be preserved on pop-to-plugin, got %v", app.holder.current.Pins)

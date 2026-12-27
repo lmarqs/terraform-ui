@@ -13,17 +13,15 @@ import (
 // shows aws_instance.web, the only pin.
 var pinRoutes = []struct {
 	name       string
-	fullOnly   bool // standalone, q quits instead of going home
 	withFilter bool // the route works while the filter is open
 	unpin      func(d *appDriver)
 }{
-	{"home", true, false, func(d *appDriver) { d.key('q') }},
-	{"unpin", false, true, func(d *appDriver) { d.follow(d.press(tea.KeySpace)) }},
-	{"unpin all", false, false, func(d *appDriver) { d.follow(d.press(tea.KeyCtrlU)) }},
-	{"prune", false, true, func(d *appDriver) {
+	{"unpin", true, func(d *appDriver) { d.follow(d.press(tea.KeySpace)) }},
+	{"unpin all", false, func(d *appDriver) { d.follow(d.press(tea.KeyCtrlU)) }},
+	{"prune", true, func(d *appDriver) {
 		d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: changes("aws_s3_bucket.data"), Request: issueRun(&d.app)})
 	}},
-	{"context switch", false, true, func(d *appDriver) { d.switchContext(d.app.svc) }},
+	{"context switch", true, func(d *appDriver) { d.switchContext(d.app.svc) }},
 }
 
 func TestApp_GivenPinnedOnly_WhenTheLastPinGoes_ShouldListEveryRowAfterTheNextLoad(t *testing.T) {
@@ -31,7 +29,7 @@ func TestApp_GivenPinnedOnly_WhenTheLastPinGoes_ShouldListEveryRowAfterTheNextLo
 		for _, route := range pinRoutes {
 			for _, standalone := range []bool{false, true} {
 				for _, filter := range []string{"", "/aws"} {
-					if standalone && route.fullOnly || filter != "" && !route.withFilter {
+					if filter != "" && !route.withFilter {
 						continue
 					}
 					t.Run(fmt.Sprintf("%s/%s/filter=%s/standalone=%t", v.id, route.name, filter, standalone), func(t *testing.T) {

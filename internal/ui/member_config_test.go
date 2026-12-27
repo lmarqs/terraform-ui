@@ -355,8 +355,8 @@ func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatStillLoaded_ShouldGoH
 	if got := activeID(m.app); got != "home" {
 		t.Errorf("on %s, want Home: the picker cancelled the load", got)
 	}
-	if got := m.app.holder.current; got.Chdir != "lone" || got.Pins.HasAny() {
-		t.Errorf("Context = %+v, want the member without pins, as after any return Home", got)
+	if got := m.app.holder.current; got.Chdir != "lone" || !got.Pins.Contains("aws_instance.web") {
+		t.Errorf("Context = %+v, want the member with its pin", got)
 	}
 	assertFitsShowing(t, m, m.memberError(t, "lone"))
 	drainPolicyAppCommand(&m.app, load)

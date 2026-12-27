@@ -62,8 +62,7 @@ Risk provides review and reporting; it adds no Apply action.
 ### Assessment states
 
 While Risk loads, `Esc` cancels the request and leaves Risk. A result that arrives after it is ignored, so the next
-`R` requests again. While the host runs `terraform plan` for Risk, `q` goes Home without cancelling it,
-and any pins are cleared when that plan ends.
+`R` requests again. While the host runs `terraform plan` for Risk, `q` goes Home without cancelling it.
 
 A complete nonempty assessment shows its maximum level and groups the classified mutations. An explicit
 `none` is a policy classification, not a safety guarantee. With no eligible mutations, the view instead shows
