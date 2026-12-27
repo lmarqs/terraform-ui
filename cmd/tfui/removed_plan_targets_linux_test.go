@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,17 +116,34 @@ func waitForExit(t *testing.T, done <-chan error, controller *os.File, screen *l
 	}
 }
 
-func TestApplyCommand_GivenAutoApproveAndNoTarget_ShouldPassNoTarget(t *testing.T) {
-	s := newSeededApply(t, sessionPlanJSON)
-	writeProjectConfig(t, s, "defaults {\n  plugin \"plan\" {}\n}\n")
+func TestApplyCommand_GivenAutoApprove_ShouldPassExactlyTheTargetFlags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{name: "no --target"},
+		{name: "--target", args: []string{"--target", "aws_instance.web"}, want: []string{"-target=aws_instance.web"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSeededApply(t, sessionPlanJSON)
+			writeProjectConfig(t, s, "defaults {\n  plugin \"plan\" {}\n}\n")
 
-	code, message, _ := runSeededApplyCLI(t, s, "--auto-approve")
+			code, message, _ := runSeededApplyCLI(t, s, append([]string{"--auto-approve"}, tc.args...)...)
 
-	calls := s.calls(t)
-	if code != 0 || !strings.Contains("\n"+calls, "\napply ") {
-		t.Fatalf("exit %d message %q terraform calls %q, want an apply", code, message, calls)
-	}
-	if strings.Contains(calls, "-target") {
-		t.Errorf("terraform calls = %q, want no -target", calls)
+			calls := s.calls(t)
+			if code != 0 || !strings.Contains("\n"+calls, "\napply ") {
+				t.Fatalf("exit %d message %q terraform calls %q, want an apply", code, message, calls)
+			}
+			var got []string
+			for _, arg := range strings.Fields(calls) {
+				if strings.Contains(arg, "-target") {
+					got = append(got, arg)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("terraform calls = %q, want exactly the target flags %q", calls, tc.want)
+			}
+		})
 	}
 }

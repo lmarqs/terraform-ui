@@ -39,7 +39,7 @@ type PluginDeps struct {
 	// the Update loop (Init, Update, Activate or an event handler), never inside a
 	// Cmd: it captures the active Context and numbers the request.
 	RequestAssessment func(summary *PlanSummary) (AssessmentID, tea.Cmd)
-	// RequestPlan asks the host to plan the active Context with Plan's default
+	// RequestPlan asks the host to plan the active Context, with its pins as the
 	// targets, without loading a risk policy. It returns the request's ID at once;
 	// the result arrives as a PlanFetchedEvent carrying that ID. Every host
 	// provides it, and it follows RequestAssessment's calling rules. A plan that
