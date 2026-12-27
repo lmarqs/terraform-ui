@@ -9,7 +9,7 @@ description: "tfui CI/CD: build, test and release workflow stages, semantic-rele
 
 ```
 PR / push to main → main.yaml
-  ├── build.yaml    lint → unit tests → coverage → binaries (ubuntu+macos)
+  ├── build.yaml    lint → unit tests → release tests → coverage → binaries (ubuntu+macos)
   ├── test.yaml     macro tapes (built artifacts) + integration tests + demo stitcher tests
   └── release.yaml  semantic-release → goreleaser (if new version)
 ```
@@ -30,12 +30,13 @@ In order:
 3. `mise run release:prepare` saves the version's section to `reports/release-notes.md`, and stops the release when the section is missing
 4. it makes the release commit, then the tag
 5. `mise run release:publish` runs goreleaser, which builds the binaries and creates the GitHub release with that file as its body
+6. `successCmd` writes the version to `$GITHUB_OUTPUT`; without it, `release.yaml` skips the Docker image and the Pages deploy
 
 Config:
-- `.releaserc.cjs`: the plugins, the trailer filter and the commands of steps 3 and 5
+- `.releaserc.cjs`: the plugins, the trailer filter and the commands of steps 3, 5 and 6
 - `.goreleaser.yaml`: leave `changelog.disable` unset, because goreleaser reads `--release-notes` in its changelog step and ignores the file when that step is disabled
 
-`mise run test:release` tests the trailer filter and the section extraction.
+`mise run test:release` tests the trailer filter, the section extraction and the version output.
 
 ## Versioning
 

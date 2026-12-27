@@ -3,16 +3,20 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { PassThrough } = require("node:stream");
 const test = require("node:test");
 
 const root = path.join(__dirname, "..", "..");
 
-async function generate(message) {
+function optionsOf(name) {
   const { plugins } = require("../../.releaserc.cjs");
+  return plugins.find((entry) => entry[0] === name)[1];
+}
+
+async function generate(message) {
   const name = "@semantic-release/release-notes-generator";
-  const plugin = plugins.find((entry) => [entry].flat()[0] === name);
   const { generateNotes } = await import(name);
-  return generateNotes([plugin].flat()[1] ?? {}, {
+  return generateNotes(optionsOf(name), {
     cwd: root,
     commits: [{ hash: "0123456789abcdef", message }],
     lastRelease: { gitTag: "v1.0.0" },
@@ -171,4 +175,22 @@ test("does not publish without notes", (t) => {
     assert.equal(stdout, "");
     assert.equal(stderr, "release notes: reports/release-notes.md is missing or empty\n");
   }
+});
+
+test("gives the workflow the version it released", async (t) => {
+  const name = "@semantic-release/exec";
+  const { success } = await import(name);
+  const cwd = tempDir(t);
+  const output = path.join(cwd, "output");
+
+  await success(optionsOf(name), {
+    cwd,
+    env: { ...process.env, GITHUB_OUTPUT: output },
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    logger: { log() {} },
+    nextRelease: { version: "2.0.0" },
+  });
+
+  assert.equal(fs.readFileSync(output, "utf8"), "version=2.0.0\n");
 });

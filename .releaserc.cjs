@@ -18,7 +18,9 @@ module.exports = {
     "@semantic-release/changelog",
     ["@semantic-release/exec", {
       "prepareCmd": "mise run release:prepare ${nextRelease.version}",
-      "publishCmd": "mise run release:publish"
+      "publishCmd": "mise run release:publish",
+      // release.yaml publishes the Docker image and the site only when this wrote a version.
+      "successCmd": "echo version=${nextRelease.version} >> \"$GITHUB_OUTPUT\""
     }],
     ["@semantic-release/git", {
       "assets": ["CHANGELOG.md", "VERSION"],

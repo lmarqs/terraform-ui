@@ -21,29 +21,20 @@ jobs:
       - uses: ./.github/actions/prepare-env
 
       - name: Release
+        id: release
         run: mise run release:run
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Get release version
-        id: version
-        run: |
-          if [ -f VERSION ]; then
-            echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
-            echo "released=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "released=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Login to Docker Hub
-        if: steps.version.outputs.released == 'true'
+        if: steps.release.outputs.version
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push Docker image
-        if: steps.version.outputs.released == 'true'
+        if: steps.release.outputs.version
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -51,10 +42,10 @@ jobs:
           push: true
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/terraform-ui:demo
-            ${{ secrets.DOCKERHUB_USERNAME }}/terraform-ui:demo-${{ steps.version.outputs.version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/terraform-ui:demo-${{ steps.release.outputs.version }}
 
       - name: Trigger pages deploy
-        if: steps.version.outputs.released == 'true'
+        if: steps.release.outputs.version
         run: gh workflow run pages.yaml --ref main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - ".mise/tasks/docs/**"
+      - "mise.toml"
       - ".github/workflows/pages.yaml"
   pull_request:
     paths:
