@@ -96,7 +96,7 @@ runs in: the `-chdir` member, else the `basedir`, else the `-project` directory.
 
 Macro mode never runs the terraform binary. Plan, apply, state rm, taint, import and the other operations are recorded and printed to stdout; the user chooses whether to execute them by piping to `sh`.
 
-Reads (plan data, state list, show) come from the `-plan`/`-state` data; without it they return empty results, and the workspace reads as `default`.
+Reads (plan data, state list, show) come from the `-plan`/`-state` data; without it they return empty results, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
 
 ## Tape Format
 
