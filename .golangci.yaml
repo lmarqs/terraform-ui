@@ -8,7 +8,20 @@ linters:
     - staticcheck
     - unused
     - depguard
+    - forbidigo
   settings:
+    forbidigo:
+      analyze-types: true # an import alias does not hide the package
+      forbid:
+        - pattern: ^os\.(Symlink|Lstat|Readlink|SameFile|ModeSymlink)$
+          pkg: ^os$
+          msg: &links "tfui does not treat links: use the path as given and let the error surface"
+        - pattern: ^fs\.ModeSymlink$
+          pkg: ^io/fs$
+          msg: *links
+        - pattern: ^filepath\.EvalSymlinks$
+          pkg: ^path/filepath$
+          msg: *links
     depguard:
       rules:
         plugins:
@@ -54,6 +67,7 @@ linters:
       - path: _test\.go
         linters:
           - errcheck
+          - forbidigo
 
 formatters:
   enable:

@@ -12,8 +12,7 @@ Stack: Go 1.25 with BubbleTea, Lipgloss and Cobra (`go.mod`); golangci-lint 2.12
 - Build: `mise run check:build` to compile; `mise run build` for the cross-platform binaries (goreleaser)
 - Test one file: `mise run test:unit ./<package>/...` (Go tests run per package)
 - Lint or format one file: `mise run fmt <file.go>`; lint runs repo-wide, `mise run check:lint`
-- Generate code: none
-- Local services: none
+- Generate code, local services: none
 <!-- cook:begin io.github.lmarqs.cookbook:git#worktrees/worktrees -->
 <!-- io.github.lmarqs.cookbook:git#worktrees --instructions=AGENTS.md -->
 - Worktrees: branch `<branch>` is checked out at `.worktrees/<branch>`; `.worktrees/README.md` says how to
@@ -21,7 +20,7 @@ Stack: Go 1.25 with BubbleTea, Lipgloss and Cobra (`go.mod`); golangci-lint 2.12
 <!-- cook:end io.github.lmarqs.cookbook:git#worktrees/worktrees -->
 - Quick check, seconds on what changed: `mise run check:build && mise run test:unit ./<package>/...`
 - Done check, which must pass before a change is done: `mise run check:lint && mise run test:unit && mise run check:build && mise run test:demo`,
-  about 50 seconds, no services; for UI changes also `mise run test:macro`.
+  about 50 seconds; for UI changes also `mise run test:macro`.
 - Other tasks: `mise tasks`.
 
 ## Boundaries
@@ -56,7 +55,7 @@ Enforced by none.
   calls `Init()`, as `plugins/version/version_test.go` does; integration tests in `tests/integration/`.
 - Settings: `tfui.hcl` per project ([configuration](docs/guides/configuration.md)).
 - Decisions and domain rules: `docs/adr/` and the glossary in `CONTEXT.md`.
-- Other documentation: use the map in [docs/README.md](docs/README.md).
+- Other documentation: [docs/README.md](docs/README.md).
 - A procedure an agent repeats: a skill in `.agents/skills/`.
 - A trap in one area: `.agents/memory/`, listed under Deep dive.
 
@@ -66,14 +65,14 @@ Enforced by none.
 - Comments record only reasons the code cannot show.
 - Change only what the task needs, matching the surrounding code.
 - Plugins import only `pkg/sdk`; `internal/` belongs to the app.
+- Production code treats no symlinks: use the path as given, let the error surface.
 - tfui is a pass-through layer: every line serves a current use case, terraform validates its own inputs, tfui warns
   on stderr when helpful, and terraform's error reaches the user as is. The `tfui-conventions` skill lists what
   speculative code looks like.
 - Commits: conventional commits (`feat:`, `fix:`, `test:`, `ci:`, `refactor:`, `docs:`, `chore:`); break large
   changes into reviewable chunks; planned work and reported bugs are GitHub issues, small known bugs are in the
   maintainer's Beads store (`docs/development/backlog.md`).
-- Deploy: a push to `main` runs semantic-release, which tags, writes `CHANGELOG.md` and runs goreleaser; the
-  `tfui-ci` skill has the pipeline.
+- Deploy: a push to `main` runs semantic-release, which tags, writes `CHANGELOG.md` and runs goreleaser.
 
 ## Gotchas
 
