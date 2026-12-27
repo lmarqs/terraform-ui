@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
+	tfexecservice "github.com/lmarqs/terraform-ui/internal/terraform/exec"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -76,4 +78,30 @@ func TestSettingFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Terraform from 1.10 on needs an ephemeral variable again when it applies a saved plan.
+func TestApply_GivenAnEphemeralVariableSetAtPlan_ShouldApplyThePlanFile(t *testing.T) {
+	dir := t.TempDir()
+	main := "variable \"size\" {}\nvariable \"token\" {\n  ephemeral = true\n}\n\nresource \"terraform_data\" \"web\" {\n  input = var.size\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte(main), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initInDir(t, dir)
+	binary, err := exec.LookPath("terraform")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := tfexecservice.NewExecService(dir, binary, nil).
+		WithSettings(sdk.TerraformSettings{Vars: map[string]string{"size": "small", "token": "t"}})
+	planFile := filepath.Join(dir, "reviewed.tfplan")
+	if _, err := svc.Plan(context.Background(), sdk.PlanOptions{PlanFile: planFile}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.Apply(context.Background(), sdk.ApplyOptions{PlanFile: planFile}); err != nil {
+		t.Fatal(err)
+	}
+
+	assertStateEquals(t, dir, []string{"terraform_data.web"})
 }

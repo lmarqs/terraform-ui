@@ -399,3 +399,76 @@ func TestExecServiceWorkspace_WhenTerraformFails_ShouldReportItsErrors(t *testin
 		})
 	}
 }
+
+func TestExecServiceApply_GivenAPlanFileAndVariables_ShouldLeaveThemOutWhereTerraformRefusesThem(t *testing.T) {
+	const (
+		without = "apply -lock=false -lock-timeout=7s -parallelism=3"
+		with    = without + " -var a=y -var v=x -var-file=a.tfvars -var-file=b.tfvars"
+	)
+	for name, tc := range map[string]struct {
+		version string // what `version` does
+		want    string
+	}{
+		"OpenTofu 1.6.2":   {"echo 'OpenTofu v1.6.2'", without},
+		"OpenTofu 1.10.6":  {"echo 'OpenTofu v1.10.6'", without},
+		"Terraform 0.15.5": {"echo 'Terraform v0.15.5'", without},
+		"Terraform 1.9.8":  {"echo 'Terraform v1.9.8'", without},
+		"after a warning":  {"echo 'Warning: unreadable CLI configuration' >&2\necho 'Terraform v1.9.8'", without},
+		"OpenTofu 1.11.4":  {"echo 'OpenTofu v1.11.4'", with},
+		"Terraform 1.10.5": {"echo 'Terraform v1.10.5'", with},
+		"Terraform 1.14.9": {"echo 'Terraform v1.14.9'", with},
+		"unknown text":     {"echo 'terragrunt version v0.67.0'", with},
+		"version fails":    {"echo 'Terraform v1.9.8'\nexit 1", with},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `echo "$*" >> "$(dirname "$0")/calls"
+if [ "$1" = version ]; then
+`+tc.version+`
+fi`)
+			var out strings.Builder
+
+			err := svc.WithSettings(everySetting).Apply(context.Background(), sdk.ApplyOptions{PlanFile: "p.tfplan", Writer: &out})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := strings.Split(strings.TrimSpace(string(readFile(t, filepath.Join(dir, "calls")))), "\n")
+			if len(calls) != 2 || calls[0] != "version" {
+				t.Fatalf("terraform ran %q, want version then apply", calls)
+			}
+			command, _, _ := strings.Cut(calls[1], " ")
+			got := strings.Join(append([]string{command}, settingFlagsOf(strings.Fields(calls[1]))...), " ")
+			if got != tc.want {
+				t.Errorf("terraform %s: got %q, want %q", calls[1], got, tc.want)
+			}
+			if out.Len() != 0 {
+				t.Errorf("the writer got %q, want nothing of version's output", out.String())
+			}
+		})
+	}
+}
+
+func TestExecServiceApply_GivenNoPlanFileOrNoVariables_ShouldNotAskForTheVersion(t *testing.T) {
+	noVariables := everySetting
+	noVariables.Vars, noVariables.VarFiles = nil, nil
+	for name, tc := range map[string]struct {
+		settings sdk.TerraformSettings
+		planFile string
+	}{
+		"no plan file": {everySetting, ""},
+		"no variables": {noVariables, "p.tfplan"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+
+			err := svc.WithSettings(tc.settings).Apply(context.Background(), sdk.ApplyOptions{PlanFile: tc.planFile})
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := calls(); len(got) != 1 || !strings.HasPrefix(got[0], "apply ") {
+				t.Errorf("terraform ran %q, want only apply", got)
+			}
+		})
+	}
+}

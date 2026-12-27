@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"sync"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
@@ -113,6 +114,20 @@ func (c *terraformCLI) runArgs(ctx context.Context, args ...string) error {
 	default:
 		return fmt.Errorf("%w\n%s", err, failure.String())
 	}
+}
+
+// These versions refuse variables with a saved plan, and have no ephemeral variables,
+// whose values newer ones need again at apply.
+var refusingVersion = regexp.MustCompile(`(?m)^(?:Terraform v(?:0|1\.[0-9])\.|OpenTofu v1\.(?:[0-9]|10)\.)`)
+
+// refusesVariablesWithPlan reports false when `version` cannot tell.
+func (c *terraformCLI) refusesVariablesWithPlan(ctx context.Context) bool {
+	var output bytes.Buffer
+	probe := &terraformCLI{tf: c.tf, output: &lockedWriter{w: &output}}
+	if err := probe.runArgs(ctx, "version"); err != nil {
+		return false
+	}
+	return refusingVersion.Match(output.Bytes())
 }
 
 // copyLines writes each line whole, so the lines of two streams do not mix. It reads r

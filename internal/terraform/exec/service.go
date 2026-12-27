@@ -213,7 +213,12 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	for _, t := range opts.Targets {
 		applyOpts = append(applyOpts, tfexec.Target(t))
 	}
-	applyOpts = append(applyOpts, settingOptions[tfexec.ApplyOption](s.settings)...)
+	settings := s.settings
+	hasVariables := len(settings.Vars) > 0 || len(settings.VarFiles) > 0
+	if opts.PlanFile != "" && hasVariables && tf.refusesVariablesWithPlan(ctx) {
+		settings.Vars, settings.VarFiles = nil, nil
+	}
+	applyOpts = append(applyOpts, settingOptions[tfexec.ApplyOption](settings)...)
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.Apply(ctx, applyOpts...)

@@ -201,6 +201,9 @@ A setting reaches every terraform command in its row, whether you start it from 
 `plan` stands for every plan tfui runs, such as the one [Risk](../plugins/risk.md) asks for. The other commands get none
 of these settings. OpenTofu gets the same flags as terraform.
 
+Applying a reviewed plan gets no `var` or `var_file` on terraform before 1.10 and OpenTofu before 1.11, which refuse
+them there. The plan already holds the values.
+
 ## Binary resolution
 
 | Configured | Binary tfui runs |
