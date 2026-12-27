@@ -19,4 +19,5 @@ sleep 500ms
 key enter
 sleep 1200ms
 key y
-sleep 4s
+wait view Imported
+sleep 3s
