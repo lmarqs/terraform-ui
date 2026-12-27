@@ -245,6 +245,11 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Label:    "move",
 			Disabled: multiTarget,
 			Handler: func() tea.Cmd {
+				// Terraform moves every instance of an address without its key.
+				if e.HasPins() && len(marked) == 0 {
+					reason := fmt.Sprintf("Nothing moved: %s matches no listed resource", address)
+					return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
+				}
 				return e.requestMove(address, true)
 			},
 		},

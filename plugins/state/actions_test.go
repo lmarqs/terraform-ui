@@ -999,3 +999,42 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldPassThe
 		t.Errorf("passed to terraform = %q, want %q", svc.StateRmCalls, want)
 	}
 }
+
+func TestStatePaletteMove_GivenASinglePin_ShouldAskOnlyWhenItSelectsAListedResource(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		listed  string
+		pin     string
+		refusal string
+		source  string
+	}{
+		{
+			"unlisted resource", "aws_instance.db", "aws_instance.gone",
+			"Nothing moved: aws_instance.gone matches no listed resource", "",
+		},
+		{
+			"unlisted instance", "aws_instance.db", "aws_instance.gone[0]",
+			"Nothing moved: aws_instance.gone[0] matches no listed resource", "",
+		},
+		{"pin without its instance key", "aws_instance.web[0]", "aws_instance.web", "", "aws_instance.web[0]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: tc.listed}})
+			h.Ctx.Pins = sdk.Pins{tc.pin}
+
+			var refusal, source string
+			switch msg := pressBatch(p, 'm').(type) {
+			case sdk.ActionRefusedMsg:
+				refusal = msg.Reason
+			case sdk.RequestInputMsg:
+				if msg.Request.Prompt == "Move to:" {
+					source = msg.Request.Default
+				}
+			}
+
+			if refusal != tc.refusal || source != tc.source {
+				t.Errorf("refusal = %q, source = %q; want %q and %q", refusal, source, tc.refusal, tc.source)
+			}
+		})
+	}
+}
