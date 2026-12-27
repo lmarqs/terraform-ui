@@ -170,13 +170,13 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 		return err
 	})
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "plan", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "plan", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return nil, fmt.Errorf("running terraform plan: %w", err)
 	}
 
 	data, err := s.runRawJSON(ctx, "show", "-json", planFilePath)
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "plan", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "plan", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return nil, fmt.Errorf("reading plan file: %w", err)
 	}
 
@@ -219,7 +219,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 		return tf.Apply(ctx, applyOpts...)
 	})
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "apply", "error", err.Error(), "duration", time.Since(start).String())
+		logging.Logger().Debug("terraform.result", "cmd", "apply", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("running terraform apply: %w", err)
 	}
 
@@ -476,7 +476,7 @@ func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, e
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("terraform %s: %w: %s", args[0], err, stderr.String())
+		return nil, fmt.Errorf("terraform %s: %w\n%s", args[0], err, stderr.String())
 	}
 	if stderr.Len() > 0 {
 		logging.Logger().Debug("terraform.stderr", "cmd", args[0], "stderr", stderr.String())

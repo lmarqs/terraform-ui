@@ -212,8 +212,9 @@ func withCause(err error) error {
 	return err
 }
 
-// failureWithoutOutput describes err for the log of a command that runs on values the
-// user typed into a prompt. Terraform's output, which err holds, can quote them.
+// failureWithoutOutput describes err for the log of a command that runs on the user's
+// values, typed into a prompt or set as variables. Terraform's output, which err holds,
+// can quote them.
 func failureWithoutOutput(err error) string { return rootCause(err).Error() }
 
 func rootCause(err error) error {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 var logger *slog.Logger
@@ -62,9 +63,9 @@ func emptyPrivately(f *os.File) error {
 // If debug is true, the handler is set to LevelDebug and session metadata is
 // logged. Returns the configured logger without modifying global state.
 func InitWithWriter(w io.Writer, debug bool, version, dir, binary string) *slog.Logger {
-	var opts *slog.HandlerOptions
+	opts := &slog.HandlerOptions{ReplaceAttr: firstLineOfError}
 	if debug {
-		opts = &slog.HandlerOptions{Level: slog.LevelDebug}
+		opts.Level = slog.LevelDebug
 	}
 
 	handler := slog.NewJSONHandler(w, opts)
@@ -80,6 +81,16 @@ func InitWithWriter(w io.Writer, debug bool, version, dir, binary string) *slog.
 	}
 
 	return l
+}
+
+// firstLineOfError cuts an error at its first line break: terraform's output follows
+// it, and can quote a variable's value.
+func firstLineOfError(_ []string, attr slog.Attr) slog.Attr {
+	if attr.Key == "error" && attr.Value.Kind() == slog.KindString {
+		line, _, _ := strings.Cut(attr.Value.String(), "\n")
+		attr.Value = slog.StringValue(line)
+	}
+	return attr
 }
 
 // Logger returns the global logger instance. If Init has not been called, it

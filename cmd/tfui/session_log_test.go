@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -201,4 +202,49 @@ func requireSubmitted(t *testing.T, typed, received string, recorder *terraform.
 		}
 	}
 	t.Fatalf("setup: recorded %+v, want a command with %q", recorder.Commands(), typed)
+}
+
+// The Plan plugin logs the error of a failed plan too, and terraform's output follows
+// its first line.
+func TestDebugLog_WhenPlanFails_ShouldNeverHoldWhatTerraformPrints(t *testing.T) {
+	const value = "s3cr3t"
+	dir, logDir := t.TempDir(), t.TempDir()
+	binary := filepath.Join(dir, "terraform")
+	for path, body := range map[string]string{
+		filepath.Join(dir, "main.tf"):  `variable "password" {}`,
+		filepath.Join(dir, "tfui.hcl"): `var "password" { value = "` + value + `" }`,
+		binary: `#!/bin/sh
+case "$1" in
+  version) echo '{"terraform_version":"1.14.0"}' ;;
+  workspace) echo default ;;
+  *) printf 'Error: cannot plan\n\n%s\n' "$*" >&2; exit 1 ;;
+esac
+`,
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { logging.Init(false, "", "", "", "") })
+	root, session, _ := buildRoot()
+	addCommands(root, session)
+	var stdout, stderr bytes.Buffer
+	session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
+	root.SetArgs([]string{"plan", "--ci", "--project", dir, "--terraform-bin", binary, "--record", logDir})
+
+	code, _ := exitStatus(root.Execute())
+
+	if code != 1 || !strings.Contains(stderr.String(), value) {
+		t.Fatalf("exit %d stderr %q, want exit 1 and terraform's error for the user", code, stderr.String())
+	}
+	log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), `"msg":"plan.error"`) {
+		t.Errorf("log misses the plugin's failure: %s", log)
+	}
+	if strings.Contains(string(log), value) {
+		t.Errorf("the log holds what terraform printed: %s", log)
+	}
 }

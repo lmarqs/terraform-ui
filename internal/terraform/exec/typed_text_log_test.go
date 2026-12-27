@@ -25,19 +25,39 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 			_, err := s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Console(ctx, "1")
 			return err
 		},
+		"plan": func(ctx context.Context, s *ExecService) error {
+			_, err := s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Plan(ctx, sdk.PlanOptions{})
+			return err
+		},
+		"apply": func(ctx context.Context, s *ExecService) error {
+			return s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Apply(ctx, sdk.ApplyOptions{})
+		},
+		"plan show": func(ctx context.Context, s *ExecService) error {
+			_, err := s.Plan(ctx, sdk.PlanOptions{})
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			logDir := t.TempDir()
 			logging.Init(true, "test", "", "", logDir)
 			t.Cleanup(func() { logging.Init(false, "", "", "", "") })
-			svc, _ := newConsoleService(t, `[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
+			script := `[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
 echo "Error: cannot use $*" >&2
-exit 1`)
+exit 1`
+			if name == "plan show" { // show gets no value of its own to quote
+				script = `[ "$1" = plan ] && exit 0
+echo "Error: cannot use ` + typed + `" >&2
+exit 1`
+			}
+			svc, _ := newConsoleService(t, script)
 
 			err := call(context.Background(), svc)
 
 			if err == nil || !strings.Contains(err.Error(), typed) {
 				t.Fatalf("error = %v, want terraform's own for the user", err)
+			}
+			if strings.HasPrefix(name, "plan") || name == "apply" {
+				logging.Logger().Debug("plan.error", "error", err.Error()) // as the Plan plugin does
 			}
 			log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
 			if err != nil {
