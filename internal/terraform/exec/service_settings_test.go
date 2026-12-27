@@ -313,7 +313,7 @@ exit 1`)
 func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTerraformExec(t *testing.T) {
 	for name, value := range map[string]string{
 		"TF_IN_AUTOMATION": "", "TF_VAR_region": "eu",
-		"TF_LOG": "trace", "TF_LOG_CORE": "trace", "TF_LOG_PATH": "/tmp/tf.log", "TF_LOG_PROVIDER": "trace",
+		"TF_LOG": "trace", "TF_LOG_CORE": "trace", "TF_LOG_PATH": "", "TF_LOG_PROVIDER": "trace",
 	} {
 		t.Setenv(name, value)
 	}

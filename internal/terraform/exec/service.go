@@ -38,8 +38,13 @@ type ExecService struct {
 	refusal    *error // why this service and its WithSettings copies start no terraform; points to nil if they may
 }
 
-// NewExecService creates an ExecService with the given cache.
+// NewExecService creates an ExecService with the given cache. It warns on stderr, so a
+// session calls it before its screen starts.
 func NewExecService(workingDir, binaryPath string, cache *terraform.ServiceCache) *ExecService {
+	if name := logLevelVariable(); name != "" && os.Getenv("TF_LOG_PATH") == "" {
+		fmt.Fprintf(os.Stderr, "Warning: %s is set without TF_LOG_PATH, so terraform writes no log file. "+
+			"Set TF_LOG_PATH to a file to get one.\n", name)
+	}
 	if cache == nil {
 		cache = terraform.NewServiceCache()
 	}

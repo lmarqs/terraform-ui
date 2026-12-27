@@ -77,7 +77,40 @@ func (c *terraformCLI) run(ctx context.Context, operation func(context.Context, 
 	started := newStartContext(ctx)
 	defer started.release()
 	c.tf.SetLogger(started)
+	if err := c.passOnLog(started); err != nil {
+		return withCause(err)
+	}
 	return withCause(operation(started, c.tf))
+}
+
+// logLevelVariable names the first set variable that makes terraform log, or "".
+func logLevelVariable() string {
+	for _, name := range []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER"} {
+		if os.Getenv(name) != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// passOnLog gives terraform-exec the log variables, which it otherwise blanks.
+func (c *terraformCLI) passOnLog(ctx context.Context) error {
+	// With a path and no level, SetLogPath would turn on TRACE.
+	path := os.Getenv("TF_LOG_PATH")
+	if path == "" || logLevelVariable() == "" {
+		return nil
+	}
+	// The setters need terraform's version, and unless it is known they ask for it
+	// with a context that cannot be cancelled.
+	if _, _, err := c.tf.Version(ctx, false); err != nil {
+		return err
+	}
+	return errors.Join(
+		c.tf.SetLog(os.Getenv("TF_LOG")),
+		c.tf.SetLogCore(os.Getenv("TF_LOG_CORE")),
+		c.tf.SetLogProvider(os.Getenv("TF_LOG_PROVIDER")),
+		c.tf.SetLogPath(path), // last: it turns on TRACE when no level is set yet
+	)
 }
 
 // runArgs runs terraform with args, as terraform-exec runs its own commands. A cancel
@@ -145,10 +178,14 @@ func copyLines(w io.Writer, r io.Reader) {
 	}
 }
 
-// terraformEnv is tfui's environment with the changes terraform-exec makes to it, which
-// keep terraform's log out of its stderr.
+// terraformEnv is tfui's environment with the changes terraform-exec makes to it.
+// Without TF_LOG_PATH they keep terraform's log out of its stderr.
 func terraformEnv() []string {
-	return append(os.Environ(), "TF_IN_AUTOMATION=1", "TF_LOG=", "TF_LOG_CORE=", "TF_LOG_PATH=", "TF_LOG_PROVIDER=")
+	env := append(os.Environ(), "TF_IN_AUTOMATION=1")
+	if os.Getenv("TF_LOG_PATH") == "" {
+		env = append(env, "TF_LOG=", "TF_LOG_CORE=", "TF_LOG_PATH=", "TF_LOG_PROVIDER=")
+	}
+	return env
 }
 
 // startContext is its parent, except that a cancel waits while a command starts.

@@ -347,6 +347,22 @@ argument: `json`, `lock`, `destroy`, `refresh-only`, `compact-warnings`, `upgrad
 Everything after `--` is passed through to terraform: under `-macro` or `-dry-run` it is appended to the recorded
 `terraform plan` and `terraform apply` commands. A live run does not forward it and says so on stderr.
 
+### Terraform's log
+
+Set `TF_LOG_PATH` to a file, with `TF_LOG`, `TF_LOG_CORE` or `TF_LOG_PROVIDER`, to get
+[terraform's log](https://developer.hashicorp.com/terraform/internals/debugging): every terraform command that tfui
+runs gets the four variables and appends to that file. A relative path is relative to the directory terraform runs
+in. The log can hold values from your configuration.
+
+With `TF_LOG_PATH` and no level, terraform logs nothing. With a level and no `TF_LOG_PATH`, tfui warns on stderr and
+no log file is written. `plan`, `apply`, `init` and the state and workspace commands then run without the levels.
+`console`, the `show -json` that reads a plan, and `validate`, `output` and `version` with `-json` keep them, so
+terraform's log can be part of the error message of one that fails.
+
+```bash
+TF_LOG=DEBUG TF_LOG_PATH="$PWD/terraform.log" tfui plan -ci
+```
+
 ### Pre-seeded data (`-plan`, `-state`)
 
 `-plan` takes plan JSON, the output of `terraform show -json <planfile>`; a

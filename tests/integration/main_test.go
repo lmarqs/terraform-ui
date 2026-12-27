@@ -20,10 +20,10 @@ import (
 var binaryPath string
 
 func TestMain(m *testing.M) {
-	os.Exit(run(m))
-}
-
-func run(m *testing.M) int {
+	// The developer's log variables make tfui warn on stderr.
+	for _, name := range []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH"} {
+		_ = os.Unsetenv(name)
+	}
 	if _, err := exec.LookPath("terraform"); err != nil {
 		fmt.Println("skipping integration tests: terraform not found")
 		return 0
