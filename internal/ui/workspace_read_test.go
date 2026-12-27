@@ -228,3 +228,52 @@ func TestMemberPick_GivenAnUnknownWorkspace_ShouldStayInThePicker(t *testing.T) 
 		t.Errorf("error = %q", m.app.commandError)
 	}
 }
+
+// A request that comes while an earlier pick waits for terraform takes its place, also
+// when the App refuses the request.
+func TestMemberPick_GivenALaterRequestBeforeTheWorkspaceIsKnown_ShouldDropTheEarlierPick(t *testing.T) {
+	broken := map[string]string{"tfui.hcl": threeMembersGood["tfui.hcl"], "good/tfui.hcl": goodWithStaging, "other/tfui.hcl": unterminated}
+	for name, tc := range map[string]struct {
+		files  map[string]string
+		later  sdk.ContextSwitchRequestMsg
+		before func(m *memberApp)
+		want   string
+	}{
+		"a member that does not load": {files: broken, later: sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"}},
+		"refused while a view is busy": {files: threeMembersGood, later: sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"},
+			before: func(m *memberApp) { m.counter.busy = true }},
+		"a workspace that terraform selected": {files: threeMembersGood, want: "other",
+			later: sdk.ContextSwitchRequestMsg{Chdir: "other", Workspace: "staging", Selected: true}},
+	} {
+		for _, answerFirst := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				m := pickApp(t)
+				for file, source := range tc.files {
+					writePolicyFile(t, m.dir, file, source)
+				}
+				answer := m.update(sdk.ContextSwitchRequestMsg{Chdir: "good", Closes: "chdir"})
+				if tc.before != nil {
+					tc.before(m)
+				}
+				var result tea.Msg
+				if answerFirst { // terraform answered, and its message is queued behind the request
+					result = answer()
+				}
+				refusal := m.update(tc.later)
+				if result == nil {
+					result = answer()
+				}
+				drainPolicyAppCommand(&m.app, refusal)
+				shown := m.app.commandError
+				m.send(result)
+
+				if got := m.app.holder.current.Chdir.String(); got != tc.want || m.app.holder.reading != nil {
+					t.Errorf("in %q, want %q; reading %v", got, tc.want, m.app.holder.reading)
+				}
+				if (shown == "") != (tc.want != "") || m.app.commandError != shown {
+					t.Errorf("error = %q, then %q", shown, m.app.commandError)
+				}
+			})
+		}
+	}
+}

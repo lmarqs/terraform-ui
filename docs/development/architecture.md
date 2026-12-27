@@ -433,8 +433,10 @@ by `config.Resolve(root, child, workspace)`.
 
 ```
 ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and workspace plugins)
+  → ends the workspaceRead of an earlier pick, even if this request is refused
   → requireIdle("context-switch")
   → config.LoadMember(project dir, member dir)  → member settings; on an error the switch is refused.
+                                                 A project root with a root block is checked, and has none
                                                  With Selected set, the sender loaded them through
                                                  deps.ReloadSettings before terraform changed the workspace
   → Workspace empty: Service.Workspace in the member dir (workspaceRead), while keys do nothing

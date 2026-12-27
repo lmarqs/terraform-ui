@@ -343,6 +343,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// old context. Reject upfront with a uniform message. A workspace that
 		// terraform already selected is the exception: refusing it would leave the
 		// App on the old one.
+		a.holder.reading = nil // an earlier pick ends here, even if this one is refused
 		if !msg.Selected && !a.requireIdle("context-switch") {
 			return a, nil
 		}
@@ -566,7 +567,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
 	read := msg.read
 	if read != a.holder.reading {
-		return nil // a later pick replaced it
+		return nil // a later request ended it
 	}
 	a.holder.reading = nil
 	var err error

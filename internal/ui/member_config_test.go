@@ -34,7 +34,10 @@ const (
 type switchCounter struct {
 	mockPlugin
 	changes int
+	busy    bool
 }
+
+func (c *switchCounter) Busy() bool { return c.busy }
 
 func (c *switchCounter) HandleContextChanged(sdk.ContextChangedEvent) tea.Cmd {
 	c.changes++
