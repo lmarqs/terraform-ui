@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -75,5 +76,23 @@ func TestActivate_GivenAContextSwitch_WhenReentered_ShouldPlanWithoutTheCommandL
 				}
 			})
 		}
+	}
+}
+
+func TestRefresh_GivenACancelledCommandLinePlan_ShouldPlanWithItAgain(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := newTestPlugin(svc)
+	p.Activate(commandLine)
+	p.Cancel()
+
+	p.Refresh()().(tea.BatchMsg)[0]()
+
+	if len(svc.PlanCalls) != 1 {
+		t.Fatalf("plans run = %d, want the refresh's only", len(svc.PlanCalls))
+	}
+	got := svc.PlanCalls[0]
+	assertTargets(t, got.Targets, commandLine.Targets)
+	if got.Lock != commandLine.Lock || got.LockTimeout != commandLine.LockTimeout {
+		t.Errorf("lock %v, lock timeout %q; want %v, %q", got.Lock, got.LockTimeout, commandLine.Lock, commandLine.LockTimeout)
 	}
 }

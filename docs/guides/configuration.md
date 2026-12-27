@@ -123,7 +123,7 @@ root defaults → member top level → matching workspace block → CLI flags
 - **Var-files** stack in that order, all of them passed to terraform.
 - **Variables** merge by name; a later level wins.
 - **`lock`** comes from the root `defaults`, and `lock_timeout` from the workspace block; `tfui plan -lock=false`
-  and `-lock-timeout=<duration>` override them for that command's session, until you switch member or workspace.
+  and `-lock-timeout=<duration>` override them for [that command's session](../reference/cli-reference.md#tfui-plan).
 
 ## Binary resolution
 

@@ -101,8 +101,8 @@ func TestPlanCommandLine_GivenAFailedApply_WhenAskedToApplyAgain_ShouldPlanWithI
 	assertCommandLinePlan(t, d, svc, 2)
 }
 
-// No verb's session opens these views, so only the full TUI reaches Reopen with
-// an input.
+// No user path gives Reopen an input: a verb's session opens none of these views,
+// and the full TUI has no command line. The test injects one to guard Reopen.
 func TestPlanCommandLine_GivenAnAnalysisViewOverAnInvalidatedPlan_WhenPlanIsAskedFor_ShouldPlanWithIt(t *testing.T) {
 	for key, analysis := range analysisViews {
 		t.Run(analysis, func(t *testing.T) {
