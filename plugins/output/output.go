@@ -1,7 +1,9 @@
 package output
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -296,7 +298,15 @@ func FormatValue(o sdk.OutputValue) string {
 	if o.Sensitive {
 		return "(sensitive)"
 	}
-	return fmt.Sprintf("%v", o.Value)
+	if s, ok := o.Value.(string); ok {
+		return s
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	// The value was decoded from JSON, so encoding it cannot fail.
+	_ = enc.Encode(o.Value)
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // View renders the output plugin's UI.
@@ -379,11 +389,7 @@ func (p *Plugin) Stdout() ([]byte, error) {
 	copy(sorted, p.outputs)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
 	for _, o := range sorted {
-		val := "(sensitive)"
-		if !o.Sensitive {
-			val = fmt.Sprintf("%v", o.Value)
-		}
-		fmt.Fprintf(&b, "%s = %s\n", o.Name, val)
+		fmt.Fprintf(&b, "%s = %s\n", o.Name, FormatValue(o))
 	}
 	return []byte(b.String()), nil
 }
@@ -405,10 +411,19 @@ func (p *Plugin) ExitCode() int {
 	return 0
 }
 
+// compactType puts terraform's indented type JSON on one line.
+func compactType(t string) string {
+	var b bytes.Buffer
+	if err := json.Compact(&b, []byte(t)); err != nil {
+		return t
+	}
+	return b.String()
+}
+
 func (p *Plugin) renderOutputRow(o sdk.OutputValue) string {
 	name := o.Name
-	typeStr := sdk.StyleFaint.Render(o.Type)
-	value := FormatValue(o)
+	typeStr := sdk.StyleFaint.Render(compactType(o.Type))
+	value := ui.VisibleText(FormatValue(o))
 	if o.Sensitive {
 		value = sdk.StyleFaintItalic.Render(value)
 	}

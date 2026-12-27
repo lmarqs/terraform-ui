@@ -3,6 +3,7 @@ package output
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -747,16 +748,71 @@ func TestFormatValue_GivenOutputValue_ShouldReturnFormattedString(t *testing.T) 
 		{
 			name:     "list value",
 			output:   sdk.OutputValue{Name: "ids", Value: []interface{}{"a", "b"}, Type: "list", Sensitive: false},
-			expected: "[a b]",
+			expected: `["a","b"]`,
 		},
 		{
 			name:     "nil value",
 			output:   sdk.OutputValue{Name: "empty", Value: nil, Type: "string", Sensitive: false},
-			expected: "<nil>",
+			expected: "null",
 		},
 		{
 			name:     "sensitive list is redacted",
 			output:   sdk.OutputValue{Name: "secrets", Value: []interface{}{"x"}, Type: "list", Sensitive: true},
+			expected: "(sensitive)",
+		},
+		{
+			name:     "list element with a space",
+			output:   sdk.OutputValue{Value: []interface{}{"a b"}},
+			expected: `["a b"]`,
+		},
+		{
+			name:     "nested map has sorted keys",
+			output:   sdk.OutputValue{Value: map[string]interface{}{"b": map[string]interface{}{"z": json.Number("1"), "a": nil}, "a": true}},
+			expected: `{"a":true,"b":{"a":null,"z":1}}`,
+		},
+		{
+			name:     "no HTML escaping",
+			output:   sdk.OutputValue{Value: []interface{}{"<x> & y"}},
+			expected: `["<x> & y"]`,
+		},
+		{
+			name:     "newline inside a list stays escaped",
+			output:   sdk.OutputValue{Value: []interface{}{"l1\nl2"}},
+			expected: `["l1\nl2"]`,
+		},
+		{
+			name:     "large number",
+			output:   sdk.OutputValue{Value: json.Number("1000000")},
+			expected: "1000000",
+		},
+		{
+			name:     "integer beyond float64",
+			output:   sdk.OutputValue{Value: json.Number("12345678901234567890123")},
+			expected: "12345678901234567890123",
+		},
+		{
+			name:     "long fraction",
+			output:   sdk.OutputValue{Value: json.Number("0.1234567890123456789012345")},
+			expected: "0.1234567890123456789012345",
+		},
+		{
+			name:     "number nested in a list",
+			output:   sdk.OutputValue{Value: []interface{}{json.Number("9007199254740993")}},
+			expected: "[9007199254740993]",
+		},
+		{
+			name:     "bool",
+			output:   sdk.OutputValue{Value: true},
+			expected: "true",
+		},
+		{
+			name:     "multi-line string stays bare",
+			output:   sdk.OutputValue{Value: "line1\nline2"},
+			expected: "line1\nline2",
+		},
+		{
+			name:     "sensitive map is redacted",
+			output:   sdk.OutputValue{Value: map[string]interface{}{"p": "hunter2"}, Sensitive: true},
 			expected: "(sensitive)",
 		},
 	}
@@ -1697,5 +1753,46 @@ func TestOutputPort_GivenLoads_ShouldReportTheLastOne(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestStdout_GivenTextMode_ShouldPrintTheFormattedValueOfEveryOutput(t *testing.T) {
+	outputs := []sdk.OutputValue{
+		{Name: "ids", Value: []interface{}{"a b"}},
+		{Name: "empty", Value: nil},
+		{Name: "count", Value: json.Number("12345678901234567890123")},
+		{Name: "cert", Value: "line1\r\nline2"},
+		{Name: "secret", Value: map[string]interface{}{"p": "hunter2"}, Sensitive: true},
+	}
+	p := doneWith(t, outputs)
+
+	data, err := p.Stdout()
+	if err != nil {
+		t.Fatalf("Stdout() error = %v", err)
+	}
+
+	want := "cert = line1\r\nline2\n" +
+		"count = 12345678901234567890123\n" +
+		"empty = null\n" +
+		"ids = [\"a b\"]\n" +
+		"secret = (sensitive)\n"
+	if string(data) != want {
+		t.Errorf("Stdout() = %q, want %q", data, want)
+	}
+}
+
+func TestStdout_GivenJSONMode_ShouldReturnTheServiceBytesUnchanged(t *testing.T) {
+	want := []byte("{\n  \"n\": {\n    \"value\": [\"<x>\", 1000000]\n  }\n}\n")
+	p := doneWith(t, nil)
+	p.Init(sdktest.NewDeps(p.Svc).Deps)
+	p.input = Input{JSON: true}
+	p.Update(outputJSONMsg{Data: want})
+
+	data, err := p.Stdout()
+	if err != nil {
+		t.Fatalf("Stdout() error = %v", err)
+	}
+	if string(data) != string(want) {
+		t.Errorf("Stdout() = %q, want %q", data, want)
 	}
 }

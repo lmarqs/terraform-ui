@@ -378,3 +378,50 @@ func TestUpdate_GivenGOrShiftGOnAnOversizedValue_ShouldJumpToTheListsFirstOrLast
 		})
 	}
 }
+
+func TestView_GivenAStructuredType_ShouldTakeOneRowWithCompactTypeAndValue(t *testing.T) {
+	p := doneWith(t, []sdk.OutputValue{{Name: "ids", Type: "[\n      \"list\",\n      \"string\"\n    ]", Value: []interface{}{"a b"}}})
+
+	view := ansi.Strip(p.View(80, 18))
+
+	if want := `ids  ["list","string"]  = ["a b"]`; !strings.Contains(view, want) {
+		t.Errorf("View() = %q, want a row containing %q", view, want)
+	}
+}
+
+func TestView_GivenCarriageReturns_ShouldDrawNoneAndKeepOneRowPerLine(t *testing.T) {
+	p := doneWith(t, []sdk.OutputValue{{Name: "cert", Type: "string", Value: "one\r\ntwo\rthree"}})
+
+	view := p.View(80, 18)
+
+	if strings.Contains(view, "\r") {
+		t.Errorf("View() = %q, want no carriage return", view)
+	}
+	rows := strings.Split(ansi.Strip(view), "\n")
+	if len(rows) < 2 || !strings.Contains(rows[0], "one") || !strings.Contains(rows[1], "two␍three") {
+		t.Errorf("View() rows = %q, want \"one\" then \"two␍three\"", rows)
+	}
+}
+
+func TestView_GivenAnEscapeSequenceInAValue_ShouldShowItAsText(t *testing.T) {
+	p := doneWith(t, []sdk.OutputValue{{Name: "banner", Type: "string", Value: "a\x1b[2Jb"}})
+
+	view := p.View(80, 18)
+
+	if strings.Contains(view, "\x1b[2J") {
+		t.Errorf("View() = %q, want the escape sequence not sent to the screen", view)
+	}
+	if !strings.Contains(ansi.Strip(view), "a␛[2Jb") {
+		t.Errorf("View() = %q, want it to show a␛[2Jb", view)
+	}
+}
+
+func TestView_GivenASensitiveMap_ShouldRedactIt(t *testing.T) {
+	p := doneWith(t, []sdk.OutputValue{{Name: "creds", Type: "map", Value: map[string]interface{}{"p": "hunter2"}, Sensitive: true}})
+
+	view := ansi.Strip(p.View(80, 18))
+
+	if !strings.Contains(view, "(sensitive)") || strings.Contains(view, "hunter2") {
+		t.Errorf("View() = %q, want (sensitive) and not the value", view)
+	}
+}

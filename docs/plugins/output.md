@@ -32,6 +32,15 @@ Press `o` on Home.
 
 Values come from `terraform output -json`.
 
+### How values show
+
+- A string shows bare, without quotes.
+- A list, map or object shows as compact JSON on one line, with sorted keys.
+- Null shows as `null`.
+- A number keeps every digit terraform gives.
+- A multi-line string takes one row per line.
+- A sensitive value shows as `(sensitive)`.
+
 ### Keys
 
 | Key | Action | When |
@@ -55,6 +64,11 @@ tfui output -project ./infra
 tfui output -project ./infra -json
 tfui output -project ./infra -ci
 ```
+
+`tfui output -ci` prints one `name = value` line per output, with the same text as [in tfui](#how-values-show); a
+multi-line string keeps its own line breaks.
+
+`tfui output -json` prints terraform's own JSON, which **includes sensitive values**.
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
