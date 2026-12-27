@@ -80,6 +80,8 @@ Flag scoping:
   a module path exits 1); on `plan` and `apply` it is that command's terraform target
 - Root flags (`-project`, `-terraform-bin`, `-config`, `-chdir`, `-ci`, `-json`): persistent (available everywhere)
 - Command-specific flags (`-target`, `-risk-threshold`, `-lock`, `-force`, `-backend`, …): local to their command
+- `-lock` and `-lock-timeout` of `plan` and `apply` (`Config.LockFlags`) go over the `tfui.hcl` settings of the Context
+  the session starts in, for every command that has a lock flag, and end when it switches (ADR-0019)
 - Every novel flag must combine validly with every other flag — no conditional validity (see ADR-0017)
 
 Binary resolution:
@@ -124,6 +126,10 @@ Two modes:
 In both, `-chdir` may name any existing directory that holds `.tf` or `.tofu` files, declared as a `member` or not.
 
 Resolution chain: Root defaults → Child top-level → Workspace block → CLI flags → `--` passthrough
+
+`docs/guides/configuration.md#which-commands-get-each-setting` lists the terraform commands that get each setting; the
+code's table is `internal/terraform/setting_flags.go`. A command that runs terraform without a plugin uses
+`configuredService` when terraform has a flag for a setting, else `imperativeService`.
 
 Anything tfui does not read in a `tfui.hcl` that the command checks exits 1 before terraform runs, except an invalid
 `risk_policy`, which makes only risk unavailable: `docs/guides/configuration.md#what-stops-tfui`. That section also

@@ -16,13 +16,14 @@ harness is in `docs/development/testing.md` § Plugin Test Harness, the tape lan
 - `sdk.Context` is immutable. Anything that shapes a terraform command lives on it; plugins never mutate it and react
   through `ContextChangedHandler`. Pins change only through `deps.Pin` / `deps.ClearPins`. (§ PluginDeps and Context,
   ADR-0018)
-- Run terraform through `Context().Service`, scoped to the active chdir; `deps.Service` is the unscoped fallback.
+- Run terraform through `Context().Service`, scoped to the active chdir and bound to its `tfui.hcl` settings: pass no
+  setting in the options of a call. `deps.Service` is the unscoped fallback. (ADR-0018)
 - Pins become `-target` only in `Context.PlanOptions()`; `ApplyOptions()` never carries targets. (ADR-0019)
 - Every action that starts a terraform call or changes its inputs goes through the app's `requireIdle`. UI-only
   actions bypass it. (§ Navigation, ADR-0016)
 - The frame stack routes input, not rendering: a `Stackable` plugin's `View()` delegates to its top frame.
-- A new `Service` method is implemented on `ExecService`, `MacroService` and `sdktest.MockService` (the
-  `add-terraform-feature` skill).
+- A new `Service` method is implemented on `ExecService`, `MacroService` and `sdktest.MockService`, and has a row in
+  the settings table test (the `add-terraform-feature` skill).
 - A new subcommand parses flags into the plugin's `Input` and calls `Session.RunPlugin` (the `add-command` skill).
 - A plugin test uses `sdktest.NewDeps(svc)` and calls `Init`.
 

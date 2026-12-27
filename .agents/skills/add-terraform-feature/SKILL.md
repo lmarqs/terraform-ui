@@ -15,8 +15,14 @@ Steps:
    (`state_ops.go`, `workspace_ops.go`) or in `service.go`.
 4. Implement it on `MacroService` in `internal/terraform/macro_service.go`: a mutation records an `sdk.Command` and
    touches nothing, a read serves the cache.
-5. Implement it on `MockService` in `pkg/sdk/sdktest/mock_service.go` so plugin tests can stub it.
-6. Run `mise run test:unit ./pkg/... ./internal/terraform/...`.
+5. If `terraform <command> -help` lists `-var`, `-var-file`, `-parallelism`, `-lock` or `-lock-timeout`, add the command to
+   `internal/terraform/setting_flags.go` and pass `settingOptions` to terraform-exec; where terraform-exec lacks the
+   option, run the command with `runArgs`. Add the command to the table in `docs/guides/configuration.md`.
+6. Give every new method a row in `serviceCalls` in `internal/terraform/exec/service_settings_test.go`, with no flags
+   when its command takes none, and one in `workspace_env_test.go` beside it: a test fails without the row. List every
+   new command in `tests/integration/settings_test.go`.
+7. Implement it on `MockService` in `pkg/sdk/sdktest/mock_service.go` so plugin tests can stub it.
+8. Run `mise run test:unit ./pkg/... ./internal/terraform/...`.
 
 Key patterns:
 - Domain types plugins see live in `pkg/sdk/` (`resource.go`, `change.go`); parse terraform's JSON with

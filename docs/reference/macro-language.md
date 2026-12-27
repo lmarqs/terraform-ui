@@ -98,6 +98,8 @@ Macro mode never runs the terraform binary. Plan, apply, state rm, taint, import
 
 Reads (plan data, state list, show) come from the `-plan`/`-state` data; without it they return empty results, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
 
+They also carry the values of the `var` blocks in `tfui.hcl`, so a saved recording holds them in plain text: set a secret in the environment as `TF_VAR_<name>` instead.
+
 ## Tape Format
 
 One command per line. Empty lines and lines starting with `#` are ignored.
