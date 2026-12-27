@@ -14,10 +14,10 @@ func TestStart_GivenWhatTheUserNamed_ShouldResolveItToOnePath(t *testing.T) {
 		{"basedir", "", "m", Place{"m", "/p/root/m"}, true},
 		{"both", "m", "n", Place{"m", "/p/root/m"}, true},
 		{"the project", ".", "", Place{".", "/p/root"}, true},
-		{"slash at the end", "", "a/m/", Place{"a/m", "/p/root/a/m"}, true},
-		{"parent and back", "n/../m", "", Place{"m", "/p/root/m"}, true},
+		{"slash at the end", "", "a/m/", Place{"a/m/", "/p/root/a/m"}, true},
+		{"parent and back", "n/../m", "", Place{"n/../m", "/p/root/m"}, true},
 		{"outside", "../other", "", Place{"../other", "/p/other"}, true},
-		{"absolute inside", "", "/p/root/m/", Place{"m", "/p/root/m"}, true},
+		{"absolute inside", "", "/p/root/m/", Place{"/p/root/m/", "/p/root/m/"}, true},
 		{"absolute outside", "/srv/m", "", Place{"/srv/m", "/srv/m"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

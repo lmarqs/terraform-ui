@@ -56,11 +56,6 @@ func (p directoryProject) create(t *testing.T) seededApply {
 			t.Fatal(err)
 		}
 	}
-	for link, target := range map[string]string{"to-m": "m", "to-root": "."} {
-		if err := os.Symlink(target, filepath.Join(s.dir, link)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return s
 }
 
@@ -85,19 +80,11 @@ func plansOf(t *testing.T, s seededApply) []string {
 	var plans []string
 	for _, call := range callsOf(t, s, "plan") {
 		dir, _, _ := strings.Cut(call, " ")
-		real, err := filepath.EvalSymlinks(dir)
+		relative, err := filepath.Rel(s.dir, dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		root, err := filepath.EvalSymlinks(s.dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		relative, err := filepath.Rel(root, real)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if real == root+"-out" {
+		if dir == s.dir+"-out" {
 			relative = "out"
 		}
 		where, parallelism := "", ""
@@ -141,10 +128,10 @@ func TestDirectory_GivenHowItIsNamed_ShouldRunTerraformThereWithItsSettings(t *t
 	var rows []row
 	for project := range directoryProjects {
 		rows = append(rows, row{project, "", "", "."}, row{project, "chdir", "m", "m"}, row{project, "basedir", "m", "m"},
-			row{project, "basedir", "ROOT/m", "m"}, row{project, "chdir", ".", "."}, row{project, "basedir", "ROOT/to-root", "."})
+			row{project, "basedir", "ROOT/m", "m"}, row{project, "chdir", ".", "."}, row{project, "basedir", "ROOT", "."})
 	}
 	for _, by := range []string{"chdir", "basedir"} {
-		for _, path := range []string{"ROOT/m", "n/../m", "to-m", "ROOT/to-m", "m/", "ROOT/m/"} {
+		for _, path := range []string{"ROOT/m", "n/../m", "ROOT/n/../m", "m/", "ROOT/m/"} {
 			if by == "chdir" || path != "ROOT/m" {
 				rows = append(rows, row{"several members", by, path, "m"})
 			}

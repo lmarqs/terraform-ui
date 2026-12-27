@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 )
 
@@ -48,7 +47,7 @@ func loadSettings(projectDir, dir string, checkPlugins PluginCheck) (*Settings, 
 			return nil, err
 		}
 	}
-	if sameDir(projectDir, dir) {
+	if filepath.Clean(projectDir) == filepath.Clean(dir) {
 		return &Settings{Root: root, Member: ownMember}, nil
 	}
 	member, err := loadChild(dir)
@@ -56,13 +55,6 @@ func loadSettings(projectDir, dir string, checkPlugins PluginCheck) (*Settings, 
 		return nil, err
 	}
 	return &Settings{Root: root, Member: member}, nil
-}
-
-// sameDir follows links: a root file is no member file, whatever path leads to it.
-func sameDir(a, b string) bool {
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
-	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 // Resolve combines the settings for workspace.

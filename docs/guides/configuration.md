@@ -127,10 +127,9 @@ run terraform fails with the same error: `tfui plan -plan plan.json` works, and 
 
 ## What stops tfui
 
-tfui never skips a setting in a file it checks. When the file does not parse, cannot be read (a symbolic link to a
-missing file, for example), or holds a block, argument, plugin ID or plugin option that tfui does not read there, or a
-value of the wrong type, tfui exits 1 before it runs terraform. The error names the file, and the line when there is
-one, and says what to do when tfui knows:
+tfui never skips a setting in a file it checks. When the file does not parse, cannot be read, or holds a block,
+argument, plugin ID or plugin option that tfui does not read there, or a value of the wrong type, tfui exits 1 before it
+runs terraform. The error names the file, and the line when there is one, and says what to do when tfui knows:
 
 ```
 Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
@@ -194,9 +193,9 @@ tfui -chdir modules/vpc    # starts in modules/vpc, without the picker
 ### Name the directory
 
 `-chdir <dir>` names the directory terraform runs in, and so does `-config basedir=<dir>`; `-chdir` wins when both are
-given. The path is absolute or relative to the project directory, and may lead through a symbolic link or out of the
-project. tfui starts in a directory you name even when the project has one member or several, and opens no picker.
-Without one, a command runs in the project directory, and plain `tfui` opens the only member or the member picker.
+given. An absolute path goes to terraform as given; a relative one is joined to the project directory. tfui starts in a
+directory you name even when the project has one member or several, and opens no picker. Without one, a command runs in
+the project directory, and plain `tfui` opens the only member or the member picker.
 
 Press `C` in tfui to switch member or workspace. Every command and flag is in the
 [CLI reference](../reference/cli-reference.md).

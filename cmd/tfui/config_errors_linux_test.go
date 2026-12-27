@@ -291,25 +291,6 @@ func assertStoppedBeforeTerraform(t *testing.T, s seededApply, terminal bool, wa
 	}
 }
 
-func TestRoot_GivenAConfigLinkWithoutTarget_ShouldStopBeforeTerraform(t *testing.T) {
-	for _, linked := range []string{"", "m"} {
-		for _, args := range [][]string{{"apply", "--auto-approve"}, {"apply", "--auto-approve", "--json"}, {"workspace", "show"}} {
-			t.Run(strings.Join(append(args, "in", "project", linked), " "), func(t *testing.T) {
-				s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": ""})
-				path := filepath.Join(s.dir, linked, "tfui.hcl")
-				if err := os.Remove(path); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Symlink("gone.hcl", path); err != nil {
-					t.Fatal(err)
-				}
-
-				assertStoppedBeforeTerraform(t, s, false, path+" is a symbolic link to a file that does not exist", append(args, "--chdir", "m")...)
-			})
-		}
-	}
-}
-
 func TestRoot_GivenAMalformedWorkspacePattern_ShouldStopBeforeTerraform(t *testing.T) {
 	const block = "\nworkspace \"dev-[\" {\n  var \"size\" {\n    value = \"large\"\n  }\n}\n"
 	want := ":2: workspace \"dev-[\" is not a valid name or pattern\n\nhint: in a pattern, close [ with ] and do not end with \\"

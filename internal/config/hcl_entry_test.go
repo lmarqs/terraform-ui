@@ -8,29 +8,22 @@ import (
 )
 
 func TestLoad_GivenAnEntryThatCannotBeRead_ShouldNotTakeItForNoFile(t *testing.T) {
-	for name, create := range map[string]func(path string) error{
-		"link without target": func(path string) error { return os.Symlink("gone.hcl", path) },
-		"directory":           func(path string) error { return os.Mkdir(path, 0o700) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			dir := t.TempDir()
-			path := filepath.Join(dir, HCLConfigFileName)
-			if err := create(path); err != nil {
-				t.Fatal(err)
-			}
+	dir := t.TempDir()
+	path := filepath.Join(dir, HCLConfigFileName)
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
 
-			_, rootErr := LoadRoot(dir)
-			_, memberErr := LoadMember(t.TempDir(), dir)
+	_, rootErr := LoadRoot(dir)
+	_, memberErr := LoadMember(t.TempDir(), dir)
 
-			for _, err := range []error{rootErr, memberErr} {
-				if err == nil || isConfigNotFound(err) || !strings.Contains(err.Error(), path) {
-					t.Errorf("error = %v, want one that names %s", err, path)
-				}
-			}
-			if !HasConfigFile(dir) {
-				t.Error("HasConfigFile = false, want true")
-			}
-		})
+	for _, err := range []error{rootErr, memberErr} {
+		if err == nil || isConfigNotFound(err) || !strings.Contains(err.Error(), path) {
+			t.Errorf("error = %v, want one that names %s", err, path)
+		}
+	}
+	if !HasConfigFile(dir) {
+		t.Error("HasConfigFile = false, want true")
 	}
 }
 

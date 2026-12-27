@@ -5,7 +5,7 @@ import "path/filepath"
 // Place is a directory that terraform runs in. Only this file makes one from a path that
 // the user or tfui.hcl gives: everything else takes Dir as it is and joins it to nothing.
 type Place struct {
-	Name string // relative to the project directory when Dir is inside it; "" when nobody named one
+	Name string // the path as given; "" when nobody named one
 	Dir  string
 }
 
@@ -19,15 +19,11 @@ func (c Config) Start() (place Place, named bool) {
 	if path == "" {
 		return Place{Dir: c.Dir}, false
 	}
-	dir := filepath.Clean(path)
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(c.Dir, dir)
+	dir := path
+	if !filepath.IsAbs(path) {
+		dir = filepath.Join(c.Dir, path)
 	}
-	name := filepath.Clean(path)
-	if relative, err := filepath.Rel(c.Dir, dir); err == nil && filepath.IsLocal(relative) {
-		name = relative
-	}
-	return Place{Name: name, Dir: dir}, true
+	return Place{Name: path, Dir: dir}, true
 }
 
 // Member returns the place of a member block's path, which is relative to the project
