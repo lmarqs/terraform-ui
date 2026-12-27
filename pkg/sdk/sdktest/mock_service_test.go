@@ -3,6 +3,7 @@ package sdktest
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -47,7 +48,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("WorkspaceSelect() = %v, want nil", err)
 	}
 
-	if err := m.WorkspaceNew(ctx, "dev", sdk.WorkspaceNewOptions{}); err != nil {
+	if err := m.WorkspaceNew(ctx, "dev"); err != nil {
 		t.Errorf("WorkspaceNew() = %v, want nil", err)
 	}
 
@@ -112,6 +113,20 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 	}
 }
 
+func TestMockService_WithSettings_ShouldRecordThemAndReturnTheMockUnlessAFunctionIsSet(t *testing.T) {
+	settings := sdk.TerraformSettings{Parallelism: 4}
+	m := &MockService{}
+	if svc := m.WithSettings(settings); svc != m || !reflect.DeepEqual(m.Settings, settings) {
+		t.Errorf("WithSettings() = %v with settings %+v, want the mock with %+v", svc, m.Settings, settings)
+	}
+
+	bound := &MockService{}
+	m = &MockService{WithSettingsFn: func(sdk.TerraformSettings) sdk.Service { return bound }}
+	if svc := m.WithSettings(settings); svc != bound || !reflect.DeepEqual(m.Settings, settings) {
+		t.Errorf("WithSettings() = %v with settings %+v, want the function's service and %+v", svc, m.Settings, settings)
+	}
+}
+
 func TestMockService_WhenFnSet_ShouldDelegateToFn(t *testing.T) {
 	expectedErr := errors.New("planned")
 	m := &MockService{
@@ -160,7 +175,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		WorkspaceFn:       func(_ context.Context) (string, error) { return "ws", e },
 		WorkspaceListFn:   func(_ context.Context) ([]string, error) { return []string{"a"}, e },
 		WorkspaceSelectFn: func(_ context.Context, _ string) error { return e },
-		WorkspaceNewFn:    func(_ context.Context, _ string, _ sdk.WorkspaceNewOptions) error { return e },
+		WorkspaceNewFn:    func(_ context.Context, _ string) error { return e },
 		WorkspaceDeleteFn: func(_ context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return e },
 		StateRmFn:         func(_ context.Context, _ string) error { return e },
 		StateMoveFn:       func(_ context.Context, _, _ string) error { return e },
@@ -194,7 +209,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if err := m.WorkspaceSelect(ctx, "x"); err != e {
 		t.Errorf("WorkspaceSelect() = %v, want %v", err, e)
 	}
-	if err := m.WorkspaceNew(ctx, "x", sdk.WorkspaceNewOptions{}); err != e {
+	if err := m.WorkspaceNew(ctx, "x"); err != e {
 		t.Errorf("WorkspaceNew() = %v, want %v", err, e)
 	}
 	if err := m.WorkspaceDelete(ctx, "x", sdk.WorkspaceDeleteOptions{}); err != e {

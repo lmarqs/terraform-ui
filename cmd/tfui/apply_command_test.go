@@ -195,11 +195,4 @@ func TestPlanInputForApply(t *testing.T) {
 			}
 		})
 	}
-
-	t.Run("lock flags carried", func(t *testing.T) {
-		got := planInputForApply(apply.Input{Lock: sdk.LockDisabled, LockTimeout: "30s"})
-		if got.Lock != sdk.LockDisabled || got.LockTimeout != "30s" {
-			t.Errorf("Lock, LockTimeout = %v, %q, want LockDisabled, 30s", got.Lock, got.LockTimeout)
-		}
-	})
 }

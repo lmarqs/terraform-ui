@@ -26,12 +26,6 @@ type Input struct {
 	// JSON, when true, returns the raw bytes from `terraform show -json
 	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
 	JSON bool
-	// Lock overrides the state-locking mode resolved from config for this run.
-	// LockDefault — the zero value — means the caller passed no --lock flag.
-	Lock sdk.LockMode
-	// LockTimeout overrides the resolved -lock-timeout for this run. Empty means
-	// the caller passed no --lock-timeout flag.
-	LockTimeout sdk.LockTimeout
 }
 
 // PlanResultMsg is sent when the plan operation completes.
@@ -177,7 +171,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	}, func() {
 		e.list.LeavePinnedOnly()
 		e.reset()
-		// The flags' addresses and lock settings mean the Context they were given for.
+		// The flags' addresses mean the Context they were given for.
 		e.input = Input{JSON: e.input.JSON}
 	})
 }
@@ -320,10 +314,6 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	// for the other, so the plan covers the union.
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	e.targeted = len(opts.Targets) > 0
-	// Locking is a single decision, not a union: an explicit flag replaces the
-	// value resolved from config, and its absence leaves that value alone.
-	opts.Lock = e.input.Lock.Or(opts.Lock)
-	opts.LockTimeout = e.input.LockTimeout.Or(opts.LockTimeout)
 	opts.PlanFile = e.allocPlanFile()
 	opts.Reread = reread
 
@@ -771,8 +761,7 @@ func (e *Plugin) renderOverallRisk() string {
 
 // ApplyRequestMsg signals the app to apply the plan artifact produced by the
 // most recent plan run. PlanFile is the path to the saved plan; AutoApprove
-// short-circuits the confirmation prompt when true. Lock and LockTimeout are
-// the per-run overrides the plan ran with, so the apply locks state the same way.
+// short-circuits the confirmation prompt when true.
 // Request identifies the plan run as its PlanCompletedEvent did: the App starts
 // no Apply once that plan is no longer current, which a pin change other than the
 // plan's own unpin, a plan invalidation or a newer plan completion causes.
@@ -782,8 +771,6 @@ type ApplyRequestMsg struct {
 	PlanFile    string
 	Request     sdk.AssessmentID
 	AutoApprove bool
-	Lock        sdk.LockMode
-	LockTimeout sdk.LockTimeout
 	Plan        *sdk.PlanSummary
 	Risk        string
 	Targeted    bool
@@ -799,8 +786,6 @@ func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg
 		PlanFile:    planFile,
 		Request:     e.reviewed,
 		AutoApprove: autoApprove,
-		Lock:        e.input.Lock,
-		LockTimeout: e.input.LockTimeout,
 		Plan:        e.summary,
 		Risk:        risk,
 		Targeted:    e.targeted,

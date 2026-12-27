@@ -410,7 +410,7 @@ func TestCreateWorkspaceCmd_ShouldReturnCreateMsg(t *testing.T) {
 
 func TestCreateWorkspaceCmd_GivenServiceError_ShouldReturnError(t *testing.T) {
 	svc := &sdktest.MockService{
-		WorkspaceNewFn: func(_ context.Context, _ string, _ sdk.WorkspaceNewOptions) error { return errors.New("exists") },
+		WorkspaceNewFn: func(_ context.Context, _ string) error { return errors.New("exists") },
 	}
 	p := New(svc).(*Plugin)
 	p.Svc = svc
@@ -1580,7 +1580,7 @@ func TestUpdate_GivenANewerChange_WhenAnEarlierOneEnds_ShouldIgnoreItsResult(t *
 				WorkspaceListFn:   func(context.Context) ([]string, error) { return []string{"default"}, fails },
 				WorkspaceSelectFn: func(context.Context, string) error { return fails },
 				WorkspaceDeleteFn: func(context.Context, string, sdk.WorkspaceDeleteOptions) error { return fails },
-				WorkspaceNewFn:    func(context.Context, string, sdk.WorkspaceNewOptions) error { return fails },
+				WorkspaceNewFn:    func(context.Context, string) error { return fails },
 			}
 			p := New(svc).(*Plugin)
 			p.Init(sdktest.NewDeps(svc).Deps)
@@ -1703,7 +1703,7 @@ func TestChange_GivenATerraformError_ShouldFollowOnlyWhenTheWorkspaceChanged(t *
 			svc := &sdktest.MockService{
 				WorkspaceFn:       func(context.Context) (string, error) { return tc.selected, tc.showErr },
 				WorkspaceSelectFn: func(context.Context, string) error { return failure },
-				WorkspaceNewFn:    func(context.Context, string, sdk.WorkspaceNewOptions) error { return failure },
+				WorkspaceNewFn:    func(context.Context, string) error { return failure },
 			}
 			p := New(svc).(*Plugin)
 			p.current = "default"

@@ -506,7 +506,7 @@ func TestRunApply_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
 	}
 }
 
-func TestRunApply_WhenOptionsResolved_ShouldPassVarsAndVarFiles(t *testing.T) {
+func TestRunApply_ShouldPassTheExtraArgsAndThePlanFile(t *testing.T) {
 	var got sdk.ApplyOptions
 	svc := &sdktest.MockService{
 		ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
@@ -516,8 +516,6 @@ func TestRunApply_WhenOptionsResolved_ShouldPassVarsAndVarFiles(t *testing.T) {
 	}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
-	h.Ctx.VarFiles = []string{"prod.tfvars"}
-	h.Ctx.Vars = map[string]string{"env": "prod"}
 	h.Ctx.ExtraArgs = []string{"-no-color"}
 	p.Init(h.Deps)
 	p.planFile = "/tmp/x.tfplan"
@@ -525,12 +523,6 @@ func TestRunApply_WhenOptionsResolved_ShouldPassVarsAndVarFiles(t *testing.T) {
 	cmd := p.runApply()
 	collectApplyResult(t, cmd)
 
-	if len(got.VarFiles) != 1 || got.VarFiles[0] != "prod.tfvars" {
-		t.Errorf("VarFiles = %v, want [prod.tfvars]", got.VarFiles)
-	}
-	if got.Vars["env"] != "prod" {
-		t.Errorf("Vars[env] = %q, want prod", got.Vars["env"])
-	}
 	if len(got.ExtraArgs) != 1 || got.ExtraArgs[0] != "-no-color" {
 		t.Errorf("ExtraArgs = %v, want [-no-color]", got.ExtraArgs)
 	}
@@ -863,71 +855,6 @@ func TestActivate_WhenNoAutoApproveAndNoPlanFile_ShouldStayIdleWithoutPlanning(t
 	}
 }
 
-// TestApplyPlan_WhenApplyConfirmed_ShouldOverrideTheResolvedMode covers
-// the CLI's --lock/--lock-timeout reaching apply through the plan handoff
-// (ADR-0019: data flows Plan → Apply).
-func TestApplyPlan_WhenApplyConfirmed_ShouldOverrideTheResolvedMode(t *testing.T) {
-	tests := []struct {
-		name        string
-		ctxLock     sdk.LockMode
-		ctxTimeout  sdk.LockTimeout
-		lock        sdk.LockMode
-		timeout     sdk.LockTimeout
-		wantLock    sdk.LockMode
-		wantTimeout sdk.LockTimeout
-	}{
-		{
-			name:        "overrides replace an enabled default",
-			ctxLock:     sdk.LockEnabled,
-			ctxTimeout:  sdk.LockTimeout("5s"),
-			lock:        sdk.LockDisabled,
-			timeout:     sdk.LockTimeout("30s"),
-			wantLock:    sdk.LockDisabled,
-			wantTimeout: sdk.LockTimeout("30s"),
-		},
-		{
-			name:     "lock override enables against a disabled default",
-			ctxLock:  sdk.LockDisabled,
-			lock:     sdk.LockEnabled,
-			wantLock: sdk.LockEnabled,
-		},
-		{
-			name:        "zero overrides keep the resolved default",
-			ctxLock:     sdk.LockDisabled,
-			ctxTimeout:  sdk.LockTimeout("5s"),
-			wantLock:    sdk.LockDisabled,
-			wantTimeout: sdk.LockTimeout("5s"),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var got sdk.ApplyOptions
-			svc := &sdktest.MockService{
-				ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
-					got = opts
-					return nil
-				},
-			}
-			p := New(svc).(*Plugin)
-			h := sdktest.NewDeps(svc)
-			h.Ctx.Lock = tt.ctxLock
-			h.Ctx.LockTimeout = tt.ctxTimeout
-			p.Init(h.Deps)
-
-			p.ApplyPlan("/tmp/staged.tfplan", Input{Lock: tt.lock, LockTimeout: tt.timeout})
-			collectApplyResult(t, p.Confirm())
-
-			if got.Lock != tt.wantLock {
-				t.Errorf("ApplyOptions.Lock = %v, want %v", got.Lock, tt.wantLock)
-			}
-			if got.LockTimeout != tt.wantTimeout {
-				t.Errorf("ApplyOptions.LockTimeout = %q, want %q", got.LockTimeout, tt.wantTimeout)
-			}
-		})
-	}
-}
-
 // TestApplyPlan_WhenPlanHandedOver_ShouldStageThePlanAndActivate covers the
 // plan plugin's handoff: staging the plan file and activating apply is one step
 // (ADR-0019: data flows Plan → Apply).
@@ -1128,69 +1055,6 @@ func TestActivate_WhenTargetsProvided_ShouldPassThroughToApply(t *testing.T) {
 	if len(got.Targets) != 1 || got.Targets[0] != "aws_instance.web" {
 		t.Errorf("ApplyOptions.Targets = %v, want [aws_instance.web]", got.Targets)
 	}
-}
-
-// TestApply_WhenInputCarriesLock_ShouldOverrideTheResolvedMode covers the
-// per-invocation lock flags on a one-shot apply (lmarqs/terraform-ui#58).
-func TestApply_WhenInputCarriesLock_ShouldOverrideTheResolvedMode(t *testing.T) {
-	tests := []struct {
-		name        string
-		ctxLock     sdk.LockMode
-		ctxTimeout  sdk.LockTimeout
-		input       Input
-		wantLock    sdk.LockMode
-		wantTimeout sdk.LockTimeout
-	}{
-		{
-			name:     "flag disables locking against an enabled default",
-			ctxLock:  sdk.LockEnabled,
-			input:    Input{Lock: sdk.LockDisabled},
-			wantLock: sdk.LockDisabled,
-		},
-		{
-			name:     "no flag keeps the resolved default",
-			ctxLock:  sdk.LockDisabled,
-			input:    Input{},
-			wantLock: sdk.LockDisabled,
-		},
-		{
-			name:        "timeout flag overrides the resolved timeout",
-			ctxTimeout:  sdk.LockTimeout("30s"),
-			input:       Input{LockTimeout: sdk.LockTimeout("5s")},
-			wantTimeout: sdk.LockTimeout("5s"),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var applyOpts sdk.ApplyOptions
-			svc := &sdktest.MockService{
-				ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
-					applyOpts = opts
-					return nil
-				},
-			}
-			p := New(svc).(*Plugin)
-			h := sdktest.NewDeps(svc)
-			h.Ctx.Lock = tt.ctxLock
-			h.Ctx.LockTimeout = tt.ctxTimeout
-			p.Init(h.Deps)
-
-			collectApplyResult(t, p.Activate(withAutoApprove(tt.input)))
-
-			if applyOpts.Lock != tt.wantLock {
-				t.Errorf("ApplyOptions.Lock = %v, want %v", applyOpts.Lock, tt.wantLock)
-			}
-			if applyOpts.LockTimeout != tt.wantTimeout {
-				t.Errorf("ApplyOptions.LockTimeout = %q, want %q", applyOpts.LockTimeout, tt.wantTimeout)
-			}
-		})
-	}
-}
-
-func withAutoApprove(in Input) Input {
-	in.AutoApprove = true
-	return in
 }
 
 func TestActivate_WhenNoTargetsProvided_ShouldApplyWithoutTargets(t *testing.T) {

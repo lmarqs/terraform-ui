@@ -3,6 +3,8 @@ package terraform
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -32,6 +34,7 @@ func (s *commandStore) all() []sdk.Command {
 type MacroService struct {
 	binary   string
 	dir      string
+	settings sdk.TerraformSettings
 	cache    *ServiceCache
 	store    *commandStore
 	applyErr error
@@ -79,7 +82,7 @@ func (r *MacroService) record(verb string, args, flags []string) {
 func (r *MacroService) PlanSnapshot() bool { return r.cache.PlanSnapshot() }
 
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-	r.record("plan", nil, buildPlanFlags(opts))
+	r.record("plan", nil, buildPlanFlags(opts, r.settings))
 	if plan, ok, err := r.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
 	}
@@ -90,13 +93,13 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 // MacroService never executes terraform; an empty plan with placeholder JSON bytes
 // is returned.
 func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	flags := append(buildPlanFlags(opts), "-json")
+	flags := append(buildPlanFlags(opts, r.settings), "-json")
 	r.record("plan", nil, flags)
 	return &sdk.PlanSummary{}, []byte("{}"), nil
 }
 
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
-	r.record("apply", nil, buildApplyFlags(opts))
+	r.record("apply", nil, buildApplyFlags(opts, r.settings))
 	return r.applyErr
 }
 
@@ -127,7 +130,7 @@ func (r *MacroService) WorkspaceSelect(_ context.Context, name string) error {
 	return nil
 }
 
-func (r *MacroService) WorkspaceNew(_ context.Context, name string, _ sdk.WorkspaceNewOptions) error {
+func (r *MacroService) WorkspaceNew(_ context.Context, name string) error {
 	r.record("workspace new", []string{name}, nil)
 	return nil
 }
@@ -256,7 +259,15 @@ func (r *MacroService) WithDir(dir string) sdk.Service {
 	}
 }
 
-func buildPlanFlags(opts sdk.PlanOptions) []string {
+// WithSettings returns a MacroService that records settings on its commands. It shares
+// the cache and the recorded commands.
+func (r *MacroService) WithSettings(settings sdk.TerraformSettings) sdk.Service {
+	next := *r
+	next.settings = settings
+	return &next
+}
+
+func buildPlanFlags(opts sdk.PlanOptions, settings sdk.TerraformSettings) []string {
 	var flags []string
 	if opts.PlanFile != "" {
 		flags = append(flags, "-out="+opts.PlanFile)
@@ -264,11 +275,11 @@ func buildPlanFlags(opts sdk.PlanOptions) []string {
 	for _, t := range opts.Targets {
 		flags = append(flags, "-target="+t)
 	}
-	for _, f := range opts.VarFiles {
+	for _, f := range settings.VarFiles {
 		flags = append(flags, "-var-file="+f)
 	}
-	for k, v := range opts.Vars {
-		flags = append(flags, "-var", k+"="+v)
+	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
+		flags = append(flags, "-var", name+"="+settings.Vars[name])
 	}
 	for _, r := range opts.Replace {
 		flags = append(flags, "-replace="+r)
@@ -285,24 +296,24 @@ func buildPlanFlags(opts sdk.PlanOptions) []string {
 		flags = append(flags, "-refresh=true")
 	case sdk.RefreshDefault:
 	}
-	if opts.Parallelism > 0 {
-		flags = append(flags, fmt.Sprintf("-parallelism=%d", opts.Parallelism))
+	if settings.Parallelism > 0 {
+		flags = append(flags, fmt.Sprintf("-parallelism=%d", settings.Parallelism))
 	}
-	switch opts.Lock {
+	switch settings.Lock {
 	case sdk.LockDisabled:
 		flags = append(flags, "-lock=false")
 	case sdk.LockEnabled:
 		flags = append(flags, "-lock=true")
 	case sdk.LockDefault:
 	}
-	if opts.LockTimeout != "" {
-		flags = append(flags, "-lock-timeout="+string(opts.LockTimeout))
+	if settings.LockTimeout != "" {
+		flags = append(flags, "-lock-timeout="+string(settings.LockTimeout))
 	}
 	flags = append(flags, opts.ExtraArgs...)
 	return flags
 }
 
-func buildApplyFlags(opts sdk.ApplyOptions) []string {
+func buildApplyFlags(opts sdk.ApplyOptions, settings sdk.TerraformSettings) []string {
 	var flags []string
 	if opts.PlanFile != "" {
 		flags = append(flags, opts.PlanFile)
@@ -313,24 +324,24 @@ func buildApplyFlags(opts sdk.ApplyOptions) []string {
 	if opts.AutoApprove {
 		flags = append(flags, "-auto-approve")
 	}
-	for _, f := range opts.VarFiles {
+	for _, f := range settings.VarFiles {
 		flags = append(flags, "-var-file="+f)
 	}
-	for k, v := range opts.Vars {
-		flags = append(flags, "-var", k+"="+v)
+	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
+		flags = append(flags, "-var", name+"="+settings.Vars[name])
 	}
-	if opts.Parallelism > 0 {
-		flags = append(flags, fmt.Sprintf("-parallelism=%d", opts.Parallelism))
+	if settings.Parallelism > 0 {
+		flags = append(flags, fmt.Sprintf("-parallelism=%d", settings.Parallelism))
 	}
-	switch opts.Lock {
+	switch settings.Lock {
 	case sdk.LockDisabled:
 		flags = append(flags, "-lock=false")
 	case sdk.LockEnabled:
 		flags = append(flags, "-lock=true")
 	case sdk.LockDefault:
 	}
-	if opts.LockTimeout != "" {
-		flags = append(flags, "-lock-timeout="+string(opts.LockTimeout))
+	if settings.LockTimeout != "" {
+		flags = append(flags, "-lock-timeout="+string(settings.LockTimeout))
 	}
 	flags = append(flags, opts.ExtraArgs...)
 	return flags

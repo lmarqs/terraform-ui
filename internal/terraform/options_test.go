@@ -63,17 +63,17 @@ func TestPlanOptions_WhenTargetsProvided_ShouldEmitTargetFlags(t *testing.T) {
 func TestPlanOptions_WhenVarFilesProvided_ShouldEmitVarFileFlags(t *testing.T) {
 	tests := []struct {
 		name     string
-		opts     sdk.PlanOptions
+		settings sdk.TerraformSettings
 		expected string
 	}{
 		{
 			"ShouldEmitSingleVarFile",
-			sdk.PlanOptions{VarFiles: []string{"dev.tfvars"}},
+			sdk.TerraformSettings{VarFiles: []string{"dev.tfvars"}},
 			"terraform plan -var-file=dev.tfvars",
 		},
 		{
 			"ShouldEmitMultipleVarFiles",
-			sdk.PlanOptions{VarFiles: []string{"common.tfvars", "env.tfvars"}},
+			sdk.TerraformSettings{VarFiles: []string{"common.tfvars", "env.tfvars"}},
 			"terraform plan -var-file=common.tfvars -var-file=env.tfvars",
 		},
 	}
@@ -81,7 +81,7 @@ func TestPlanOptions_WhenVarFilesProvided_ShouldEmitVarFileFlags(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := newRecorder()
-			_, _ = svc.Plan(context.Background(), tt.opts)
+			_, _ = svc.WithSettings(tt.settings).Plan(context.Background(), sdk.PlanOptions{})
 			cmds := svc.Commands()
 			if len(cmds) != 1 {
 				t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -95,8 +95,8 @@ func TestPlanOptions_WhenVarFilesProvided_ShouldEmitVarFileFlags(t *testing.T) {
 
 func TestPlanOptions_WhenVarsProvided_ShouldEmitVarFlags(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{Vars: map[string]string{"region": "us-east-1"}}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{Vars: map[string]string{"region": "us-east-1"}}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -223,8 +223,8 @@ func TestPlanOptions_WhenRefreshEnabled_ShouldEmitRefreshTrueFlag(t *testing.T) 
 
 func TestPlanOptions_WhenParallelismSet_ShouldEmitParallelismFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{Parallelism: 5}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{Parallelism: 5}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -236,8 +236,8 @@ func TestPlanOptions_WhenParallelismSet_ShouldEmitParallelismFlag(t *testing.T) 
 
 func TestPlanOptions_WhenParallelismZero_ShouldNotEmitParallelismFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{Parallelism: 0}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{Parallelism: 0}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -249,8 +249,8 @@ func TestPlanOptions_WhenParallelismZero_ShouldNotEmitParallelismFlag(t *testing
 
 func TestPlanOptions_WhenLockDisabled_ShouldEmitLockFalseFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{Lock: sdk.LockDisabled}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{Lock: sdk.LockDisabled}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -262,8 +262,8 @@ func TestPlanOptions_WhenLockDisabled_ShouldEmitLockFalseFlag(t *testing.T) {
 
 func TestPlanOptions_WhenLockDefault_ShouldNotEmitLockFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{Lock: sdk.LockDefault}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{Lock: sdk.LockDefault}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -275,8 +275,8 @@ func TestPlanOptions_WhenLockDefault_ShouldNotEmitLockFlag(t *testing.T) {
 
 func TestPlanOptions_WhenLockTimeoutSet_ShouldEmitLockTimeoutFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{LockTimeout: "30s"}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{LockTimeout: "30s"}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -288,8 +288,8 @@ func TestPlanOptions_WhenLockTimeoutSet_ShouldEmitLockTimeoutFlag(t *testing.T) 
 
 func TestPlanOptions_WhenLockTimeoutEmpty_ShouldNotEmitLockTimeoutFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{LockTimeout: ""}
-	_, _ = svc.Plan(context.Background(), opts)
+	settings := sdk.TerraformSettings{LockTimeout: ""}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), sdk.PlanOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -314,18 +314,20 @@ func TestPlanOptions_WhenExtraArgsProvided_ShouldAppendRaw(t *testing.T) {
 
 func TestPlanOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.PlanOptions{
-		Targets:     []string{"aws_instance.web"},
+	settings := sdk.TerraformSettings{
 		VarFiles:    []string{"prod.tfvars"},
 		Vars:        map[string]string{"env": "prod"},
-		Replace:     []string{"aws_instance.old"},
-		Destroy:     true,
 		Parallelism: 2,
 		Lock:        sdk.LockDisabled,
 		LockTimeout: "10s",
-		ExtraArgs:   []string{"-no-color"},
 	}
-	_, _ = svc.Plan(context.Background(), opts)
+	opts := sdk.PlanOptions{
+		Targets:   []string{"aws_instance.web"},
+		Replace:   []string{"aws_instance.old"},
+		Destroy:   true,
+		ExtraArgs: []string{"-no-color"},
+	}
+	_, _ = svc.WithSettings(settings).Plan(context.Background(), opts)
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -380,8 +382,8 @@ func TestApplyOptions_WhenPlanFileProvided_ShouldEmitPlanFilePositional(t *testi
 
 func TestApplyOptions_WhenVarFilesProvided_ShouldEmitVarFileFlags(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.ApplyOptions{VarFiles: []string{"prod.tfvars", "secrets.tfvars"}}
-	_ = svc.Apply(context.Background(), opts)
+	settings := sdk.TerraformSettings{VarFiles: []string{"prod.tfvars", "secrets.tfvars"}}
+	_ = svc.WithSettings(settings).Apply(context.Background(), sdk.ApplyOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -393,8 +395,8 @@ func TestApplyOptions_WhenVarFilesProvided_ShouldEmitVarFileFlags(t *testing.T) 
 
 func TestApplyOptions_WhenVarsProvided_ShouldEmitVarFlags(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.ApplyOptions{Vars: map[string]string{"name": "test"}}
-	_ = svc.Apply(context.Background(), opts)
+	settings := sdk.TerraformSettings{Vars: map[string]string{"name": "test"}}
+	_ = svc.WithSettings(settings).Apply(context.Background(), sdk.ApplyOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -410,8 +412,8 @@ func TestApplyOptions_WhenVarsProvided_ShouldEmitVarFlags(t *testing.T) {
 
 func TestApplyOptions_WhenParallelismSet_ShouldEmitParallelismFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.ApplyOptions{Parallelism: 10}
-	_ = svc.Apply(context.Background(), opts)
+	settings := sdk.TerraformSettings{Parallelism: 10}
+	_ = svc.WithSettings(settings).Apply(context.Background(), sdk.ApplyOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -423,8 +425,8 @@ func TestApplyOptions_WhenParallelismSet_ShouldEmitParallelismFlag(t *testing.T)
 
 func TestApplyOptions_WhenLockDisabled_ShouldEmitLockFalseFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.ApplyOptions{Lock: sdk.LockDisabled}
-	_ = svc.Apply(context.Background(), opts)
+	settings := sdk.TerraformSettings{Lock: sdk.LockDisabled}
+	_ = svc.WithSettings(settings).Apply(context.Background(), sdk.ApplyOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -436,8 +438,8 @@ func TestApplyOptions_WhenLockDisabled_ShouldEmitLockFalseFlag(t *testing.T) {
 
 func TestApplyOptions_WhenLockTimeoutSet_ShouldEmitLockTimeoutFlag(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.ApplyOptions{LockTimeout: "1m"}
-	_ = svc.Apply(context.Background(), opts)
+	settings := sdk.TerraformSettings{LockTimeout: "1m"}
+	_ = svc.WithSettings(settings).Apply(context.Background(), sdk.ApplyOptions{})
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))
@@ -493,16 +495,18 @@ func TestApplyOptions_WhenAutoApprove_ShouldEmitFlag(t *testing.T) {
 
 func TestApplyOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T) {
 	svc := newRecorder()
-	opts := sdk.ApplyOptions{
-		PlanFile:    "/tmp/foo.tfplan",
+	settings := sdk.TerraformSettings{
 		VarFiles:    []string{"prod.tfvars"},
 		Vars:        map[string]string{"env": "prod"},
 		Parallelism: 3,
 		Lock:        sdk.LockDisabled,
 		LockTimeout: "5s",
-		ExtraArgs:   []string{"-no-color"},
 	}
-	_ = svc.Apply(context.Background(), opts)
+	opts := sdk.ApplyOptions{
+		PlanFile:  "/tmp/foo.tfplan",
+		ExtraArgs: []string{"-no-color"},
+	}
+	_ = svc.WithSettings(settings).Apply(context.Background(), opts)
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
 		t.Fatalf("expected 1 command, got %d", len(cmds))

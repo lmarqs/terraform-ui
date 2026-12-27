@@ -242,7 +242,7 @@ func (s *nopService) WorkspaceList(_ context.Context) ([]string, error) {
 	return []string{"default"}, nil
 }
 func (s *nopService) WorkspaceSelect(_ context.Context, _ string) error { return nil }
-func (s *nopService) WorkspaceNew(_ context.Context, _ string, _ sdk.WorkspaceNewOptions) error {
+func (s *nopService) WorkspaceNew(_ context.Context, _ string) error {
 	return nil
 }
 func (s *nopService) WorkspaceDelete(_ context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error {
@@ -273,3 +273,4 @@ func (s *nopService) ValidateJSON(_ context.Context) ([]byte, error) { return ni
 func (s *nopService) OutputJSON(_ context.Context) ([]byte, error)   { return nil, nil }
 func (s *nopService) VersionJSON(_ context.Context) ([]byte, error)  { return nil, nil }
 func (s *nopService) WithDir(_ string) sdk.Service                   { return s }
+func (s *nopService) WithSettings(sdk.TerraformSettings) sdk.Service { return s }

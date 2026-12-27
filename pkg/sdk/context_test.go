@@ -5,15 +5,10 @@ import (
 	"testing"
 )
 
-func TestContext_PlanOptions_ShouldIncludeAllExecFields(t *testing.T) {
+func TestContext_PlanOptions_ShouldHoldThePinsAndTheExtraArgs(t *testing.T) {
 	ctx := &Context{
-		Pins:        []string{"aws_instance.web"},
-		VarFiles:    []string{"prod.tfvars"},
-		Vars:        map[string]string{"env": "prod"},
-		ExtraArgs:   []string{"-no-color"},
-		Parallelism: 5,
-		Lock:        LockEnabled,
-		LockTimeout: "30s",
+		Pins:      []string{"aws_instance.web"},
+		ExtraArgs: []string{"-no-color"},
 	}
 
 	opts := ctx.PlanOptions()
@@ -21,67 +16,37 @@ func TestContext_PlanOptions_ShouldIncludeAllExecFields(t *testing.T) {
 	if !reflect.DeepEqual(opts.Targets, []string{"aws_instance.web"}) {
 		t.Errorf("Targets = %v, want [aws_instance.web]", opts.Targets)
 	}
-	if !reflect.DeepEqual(opts.VarFiles, []string{"prod.tfvars"}) {
-		t.Errorf("VarFiles = %v, want [prod.tfvars]", opts.VarFiles)
-	}
-	if opts.Vars["env"] != "prod" {
-		t.Errorf("Vars[env] = %q, want prod", opts.Vars["env"])
-	}
 	if !reflect.DeepEqual(opts.ExtraArgs, []string{"-no-color"}) {
 		t.Errorf("ExtraArgs = %v, want [-no-color]", opts.ExtraArgs)
 	}
-	if opts.Parallelism != 5 {
-		t.Errorf("Parallelism = %d, want 5", opts.Parallelism)
-	}
-	if opts.Lock != LockEnabled {
-		t.Errorf("Lock = %v, want LockEnabled", opts.Lock)
-	}
-	if opts.LockTimeout != "30s" {
-		t.Errorf("LockTimeout = %q, want 30s", opts.LockTimeout)
-	}
 }
 
-func TestContext_ApplyOptions_ShouldIncludeAllExecFields(t *testing.T) {
+func TestContext_ApplyOptions_ShouldHoldTheExtraArgsAndNoTargets(t *testing.T) {
 	ctx := &Context{
-		Pins:        []string{"aws_instance.web"},
-		VarFiles:    []string{"staging.tfvars"},
-		Vars:        map[string]string{"region": "us-west-2"},
-		ExtraArgs:   []string{"-compact-warnings"},
-		Parallelism: 10,
-		Lock:        LockDisabled,
-		LockTimeout: "1m",
+		Pins:      []string{"aws_instance.web"},
+		ExtraArgs: []string{"-compact-warnings"},
 	}
 
 	opts := ctx.ApplyOptions()
 
-	if !reflect.DeepEqual(opts.VarFiles, []string{"staging.tfvars"}) {
-		t.Errorf("VarFiles = %v, want [staging.tfvars]", opts.VarFiles)
-	}
-	if opts.Vars["region"] != "us-west-2" {
-		t.Errorf("Vars[region] = %q, want us-west-2", opts.Vars["region"])
+	if len(opts.Targets) != 0 {
+		t.Errorf("Targets = %v, want none", opts.Targets)
 	}
 	if !reflect.DeepEqual(opts.ExtraArgs, []string{"-compact-warnings"}) {
 		t.Errorf("ExtraArgs = %v, want [-compact-warnings]", opts.ExtraArgs)
-	}
-	if opts.Parallelism != 10 {
-		t.Errorf("Parallelism = %d, want 10", opts.Parallelism)
-	}
-	if opts.Lock != LockDisabled {
-		t.Errorf("Lock = %v, want LockDisabled", opts.Lock)
-	}
-	if opts.LockTimeout != "1m" {
-		t.Errorf("LockTimeout = %q, want 1m", opts.LockTimeout)
 	}
 }
 
 func TestContext_WithPins_ShouldReturnFreshSnapshotWithoutMutatingOriginal(t *testing.T) {
 	original := &Context{
-		WorkingDir:  "/tmp/project",
-		Workspace:   WorkspaceDefault,
-		VarFiles:    []string{"common.tfvars"},
-		Vars:        map[string]string{"env": "prod"},
-		Parallelism: 5,
-		Pins:        Pins{"aws_instance.original"},
+		WorkingDir: "/tmp/project",
+		Workspace:  WorkspaceDefault,
+		Pins:       Pins{"aws_instance.original"},
+		TerraformSettings: TerraformSettings{
+			VarFiles:    []string{"common.tfvars"},
+			Vars:        map[string]string{"env": "prod"},
+			Parallelism: 5,
+		},
 	}
 
 	next := original.WithPins(Pins{"aws_instance.new"})
@@ -101,8 +66,8 @@ func TestContext_WithPins_ShouldReturnFreshSnapshotWithoutMutatingOriginal(t *te
 	if next.Workspace != original.Workspace {
 		t.Errorf("next.Workspace = %v, want %v", next.Workspace, original.Workspace)
 	}
-	if next.Parallelism != original.Parallelism {
-		t.Errorf("next.Parallelism = %d, want %d", next.Parallelism, original.Parallelism)
+	if !reflect.DeepEqual(next.TerraformSettings, original.TerraformSettings) {
+		t.Errorf("next's settings = %+v, want %+v", next.TerraformSettings, original.TerraformSettings)
 	}
 }
 
@@ -139,7 +104,7 @@ func TestContext_TogglePin_ShouldHandleEmptyPins(t *testing.T) {
 func TestContext_PlanOptions_GivenEmptyContext_ShouldReturnEmptyOptions(t *testing.T) {
 	ctx := &Context{}
 	opts := ctx.PlanOptions()
-	if len(opts.Targets) != 0 || len(opts.VarFiles) != 0 || len(opts.Vars) != 0 || opts.Parallelism != 0 {
+	if !reflect.DeepEqual(opts, PlanOptions{}) {
 		t.Errorf("empty Context PlanOptions = %+v, want zero values", opts)
 	}
 }
@@ -147,7 +112,7 @@ func TestContext_PlanOptions_GivenEmptyContext_ShouldReturnEmptyOptions(t *testi
 func TestContext_PlanOptions_GivenNilReceiver_ShouldReturnZeroValue(t *testing.T) {
 	var ctx *Context
 	opts := ctx.PlanOptions()
-	if opts.Parallelism != 0 || len(opts.Targets) != 0 {
+	if !reflect.DeepEqual(opts, PlanOptions{}) {
 		t.Errorf("nil receiver PlanOptions = %+v, want zero PlanOptions", opts)
 	}
 }
@@ -155,7 +120,7 @@ func TestContext_PlanOptions_GivenNilReceiver_ShouldReturnZeroValue(t *testing.T
 func TestContext_ApplyOptions_GivenNilReceiver_ShouldReturnZeroValue(t *testing.T) {
 	var ctx *Context
 	opts := ctx.ApplyOptions()
-	if opts.Parallelism != 0 || len(opts.VarFiles) != 0 {
+	if !reflect.DeepEqual(opts, ApplyOptions{}) {
 		t.Errorf("nil receiver ApplyOptions = %+v, want zero ApplyOptions", opts)
 	}
 }
@@ -207,5 +172,60 @@ func TestContextChangedEvent_OnlyPinsChanged_ShouldReportFalseForZeroReason(t *t
 	ev := ContextChangedEvent{Next: &Context{WorkingDir: "/p"}}
 	if ev.OnlyPinsChanged() {
 		t.Error("OnlyPinsChanged() = true for zero-value Reason; want false (defaults to switch)")
+	}
+}
+
+// bindingService counts how often it is bound, and to what.
+type bindingService struct {
+	Service
+	bound []TerraformSettings
+}
+
+func (s *bindingService) WithSettings(settings TerraformSettings) Service {
+	s.bound = append(s.bound, settings)
+	return &bindingService{}
+}
+
+func TestContext_WithSettings_ShouldSetThemAndBindTheServiceInAFreshSnapshot(t *testing.T) {
+	settings := TerraformSettings{
+		VarFiles:    []string{"next.tfvars"},
+		Vars:        map[string]string{"env": "next"},
+		Parallelism: 7,
+		Lock:        LockDisabled,
+		LockTimeout: "9s",
+	}
+	svc := &bindingService{}
+	original := &Context{
+		WorkingDir:        "/p",
+		Service:           svc,
+		Pins:              Pins{"aws_instance.web"},
+		ExtraArgs:         []string{"-no-color"},
+		TerraformSettings: TerraformSettings{VarFiles: []string{"old.tfvars"}, Vars: map[string]string{"old": "1"}, Parallelism: 2, Lock: LockEnabled, LockTimeout: "1s"},
+	}
+	before := *original
+
+	next := original.WithSettings(settings)
+
+	if !reflect.DeepEqual(*original, before) || original.Service != Service(svc) {
+		t.Errorf("the receiver changed: %+v, want %+v", *original, before)
+	}
+	if !reflect.DeepEqual(next.TerraformSettings, settings) {
+		t.Errorf("settings = %+v, want %+v", next.TerraformSettings, settings)
+	}
+	if !reflect.DeepEqual(svc.bound, []TerraformSettings{settings}) {
+		t.Errorf("the service was bound to %+v, want once to %+v", svc.bound, settings)
+	}
+	if next.Service == original.Service {
+		t.Error("the new Context has the unbound service")
+	}
+	if next.WorkingDir != "/p" || !reflect.DeepEqual(next.Pins, original.Pins) || !reflect.DeepEqual(next.ExtraArgs, original.ExtraArgs) {
+		t.Errorf("next = %+v, want the receiver's directory, pins and extra args", next)
+	}
+}
+
+func TestContext_WithSettings_GivenNoService_ShouldKeepNone(t *testing.T) {
+	next := (&Context{}).WithSettings(TerraformSettings{Parallelism: 3})
+	if next.Service != nil || next.Parallelism != 3 {
+		t.Errorf("next = %+v, want parallelism 3 and no service", next)
 	}
 }

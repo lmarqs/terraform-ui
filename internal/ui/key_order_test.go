@@ -157,7 +157,7 @@ func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilIt
 					svc := listService()
 					plans := planCounter(svc)
 					svc.WorkspaceSelectFn = func(ctx context.Context, _ string) error { return errors.Join(ctx.Err(), err) }
-					svc.WorkspaceNewFn = func(ctx context.Context, _ string, _ sdk.WorkspaceNewOptions) error {
+					svc.WorkspaceNewFn = func(ctx context.Context, _ string) error {
 						return errors.Join(ctx.Err(), err)
 					}
 					svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error {
@@ -465,7 +465,7 @@ func TestKeyOrder_GivenAPromptOrEscQueuedInThePicker_WhenAChangeStartsFirst_Shou
 					}
 					svc.WorkspaceSelectFn = func(ctx context.Context, _ string) error { return ctx.Err() }
 					svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return ctx.Err() }
-					svc.WorkspaceNewFn = func(context.Context, string, sdk.WorkspaceNewOptions) error {
+					svc.WorkspaceNewFn = func(context.Context, string) error {
 						t.Error("the dropped prompt created a workspace")
 						return nil
 					}

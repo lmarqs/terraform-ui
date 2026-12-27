@@ -1,5 +1,7 @@
 package config
 
+import "github.com/lmarqs/terraform-ui/pkg/sdk"
+
 type RootTerraformConfig struct {
 	Bin string
 }
@@ -104,6 +106,18 @@ func (r *ResolvedConfig) Vars() map[string]string { return r.vars }
 func (r *ResolvedConfig) Parallelism() int        { return r.parallelism }
 func (r *ResolvedConfig) Lock() *bool             { return r.lock }
 func (r *ResolvedConfig) LockTimeout() string     { return r.lockTimeout }
+
+// TerraformSettings returns the settings terraform runs with: flags, where set, over
+// what tfui.hcl resolved.
+func (r *ResolvedConfig) TerraformSettings(flags LockFlags) sdk.TerraformSettings {
+	return sdk.TerraformSettings{
+		VarFiles:    r.varFiles,
+		Vars:        r.vars,
+		Parallelism: r.parallelism,
+		Lock:        flags.Lock.Or(sdk.LockModeFromPtr(r.lock)),
+		LockTimeout: flags.LockTimeout.Or(sdk.LockTimeout(r.lockTimeout)),
+	}
+}
 
 // RiskPolicy returns the selector of the last layer that declares one, or nil.
 func (r *ResolvedConfig) RiskPolicy() *PolicySelector { return r.riskPolicy }

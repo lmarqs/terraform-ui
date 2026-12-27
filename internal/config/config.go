@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // Config holds runtime configuration for the tfui application.
@@ -20,6 +22,14 @@ type Config struct {
 	ExtraArgs     []string
 	// Pins are the root -target addresses the TUI session starts with pinned.
 	Pins []string
+	// LockFlags hold for the Context the session starts in (ADR-0019).
+	LockFlags LockFlags
+}
+
+// LockFlags are the state-locking flags of a command line. A zero field was not given.
+type LockFlags struct {
+	Lock        sdk.LockMode
+	LockTimeout sdk.LockTimeout
 }
 
 type LoggerConfig struct {

@@ -83,7 +83,7 @@ func (s *ExecService) WorkspaceSelect(ctx context.Context, name string) error {
 }
 
 // WorkspaceNew creates a new workspace and switches to it.
-func (s *ExecService) WorkspaceNew(ctx context.Context, name string, opts sdk.WorkspaceNewOptions) error {
+func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
@@ -94,15 +94,8 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string, opts sdk.Wo
 	}
 
 	var tfOpts []tfexec.WorkspaceNewCmdOption
-	switch opts.Lock {
-	case sdk.LockEnabled:
-		tfOpts = append(tfOpts, tfexec.Lock(true))
-	case sdk.LockDisabled:
-		tfOpts = append(tfOpts, tfexec.Lock(false))
-	case sdk.LockDefault:
-	}
-	if opts.LockTimeout != "" {
-		tfOpts = append(tfOpts, tfexec.LockTimeout(string(opts.LockTimeout)))
+	for _, o := range lockOptions(s.settings) {
+		tfOpts = append(tfOpts, o)
 	}
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
@@ -129,15 +122,8 @@ func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk
 	if opts.Force {
 		tfOpts = append(tfOpts, tfexec.Force(true))
 	}
-	switch opts.Lock {
-	case sdk.LockEnabled:
-		tfOpts = append(tfOpts, tfexec.Lock(true))
-	case sdk.LockDisabled:
-		tfOpts = append(tfOpts, tfexec.Lock(false))
-	case sdk.LockDefault:
-	}
-	if opts.LockTimeout != "" {
-		tfOpts = append(tfOpts, tfexec.LockTimeout(string(opts.LockTimeout)))
+	for _, o := range lockOptions(s.settings) {
+		tfOpts = append(tfOpts, o)
 	}
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {

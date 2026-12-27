@@ -40,7 +40,7 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 		"workspace list":   func(ctx context.Context, s *ExecService) error { _, err := s.WorkspaceList(ctx); return err },
 		"workspace select": func(ctx context.Context, s *ExecService) error { return s.WorkspaceSelect(ctx, "w") },
 		"workspace new": func(ctx context.Context, s *ExecService) error {
-			return s.WorkspaceNew(ctx, "w", sdk.WorkspaceNewOptions{})
+			return s.WorkspaceNew(ctx, "w")
 		},
 		"workspace delete": func(ctx context.Context, s *ExecService) error {
 			return s.WorkspaceDelete(ctx, "w", sdk.WorkspaceDeleteOptions{})

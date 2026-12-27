@@ -42,7 +42,7 @@ var terraformExecCalls = map[string]func(context.Context, *ExecService) error{
 	"workspace list":   func(ctx context.Context, s *ExecService) error { _, err := s.WorkspaceList(ctx); return err },
 	"workspace select": func(ctx context.Context, s *ExecService) error { return s.WorkspaceSelect(ctx, "dev") },
 	"workspace new": func(ctx context.Context, s *ExecService) error {
-		return s.WorkspaceNew(ctx, "dev", sdk.WorkspaceNewOptions{})
+		return s.WorkspaceNew(ctx, "dev")
 	},
 	"workspace delete": func(ctx context.Context, s *ExecService) error {
 		return s.WorkspaceDelete(ctx, "dev", sdk.WorkspaceDeleteOptions{})

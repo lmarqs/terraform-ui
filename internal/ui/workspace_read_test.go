@@ -96,12 +96,13 @@ func TestStartup_GivenKeysBeforeTheWorkspaceIsKnown_ShouldIgnoreThemAndLookItUpO
 
 func TestStartup_GivenAKeyAfterTheWorkspaceIsKnown_ShouldPlanInTheMember(t *testing.T) {
 	m, answer := newStartingApp(t, memberRun{loads: true, files: startupCases["lone member"].run.files})
+	log := logSettings(m.svc)
 	answer("staging", nil)
 
 	m.press("p")
 
-	if len(m.svc.PlanCalls) != 1 || strings.Join(m.svc.PlanCalls[0].VarFiles, " ") != "good.tfvars staging.tfvars" {
-		t.Errorf("plans = %+v, want one with the settings of staging", m.svc.PlanCalls)
+	if len(log.settings) != 1 || strings.Join(log.settings[0].VarFiles, " ") != "good.tfvars staging.tfvars" {
+		t.Errorf("plans = %+v, want one with the settings of staging", log.settings)
 	}
 }
 

@@ -271,7 +271,7 @@ func (s *contextSpyService) WorkspaceSelect(ctx context.Context, _ string) error
 	s.recordCtx(ctx)
 	return nil
 }
-func (s *contextSpyService) WorkspaceNew(ctx context.Context, _ string, _ sdk.WorkspaceNewOptions) error {
+func (s *contextSpyService) WorkspaceNew(ctx context.Context, _ string) error {
 	s.recordCtx(ctx)
 	return nil
 }
@@ -344,6 +344,8 @@ func (s *contextSpyService) VersionJSON(ctx context.Context) ([]byte, error) {
 	return nil, nil
 }
 func (s *contextSpyService) WithDir(_ string) sdk.Service { return s }
+
+func (s *contextSpyService) WithSettings(sdk.TerraformSettings) sdk.Service { return s }
 
 // execCmd executes a tea.Cmd, unwrapping tea.BatchMsg recursively.
 func execCmd(cmd tea.Cmd) {

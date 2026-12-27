@@ -13,14 +13,17 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
-// commandLine is the input of `tfui plan -target=… -lock=false -lock-timeout=9s`.
-var commandLine = tfuiplan.Input{Targets: []string{web}, Lock: sdk.LockDisabled, LockTimeout: "9s"}
+// commandLine is the input of `tfui plan -target=… -lock=false -lock-timeout=9s`, whose
+// lock flags are sessionLock.
+var commandLine = tfuiplan.Input{Targets: []string{web}}
 
 // newCommandLinePlanApp returns the App of `tfui plan` with commandLine, and the
 // command of its first plan, which the caller runs.
 func newCommandLinePlanApp(t *testing.T, svc *sdktest.MockService) (*appDriver, tea.Cmd) {
 	t.Helper()
 	d := newRoutedApp(t, svc, "plan")
+	d.app.cfg.LockFlags = sessionLock
+	logSettings(svc)
 	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
 		return p.(*tfuiplan.Plugin).Activate(commandLine)
 	}
@@ -47,9 +50,11 @@ func assertCommandLinePlan(t *testing.T, d *appDriver, svc *sdktest.MockService,
 		t.Fatalf("plans = %d, want %d:\n%s", len(svc.PlanCalls), plans, d.screen())
 	}
 	got := svc.PlanCalls[plans-1]
-	if !slices.Equal(got.Targets, commandLine.Targets) || got.Lock != commandLine.Lock || got.LockTimeout != commandLine.LockTimeout {
+	ran := d.app.holder.current.Service.(*boundService).log.settings
+	settings := ran[len(ran)-1]
+	if !slices.Equal(got.Targets, commandLine.Targets) || settings.Lock != sessionLock.Lock || settings.LockTimeout != sessionLock.LockTimeout {
 		t.Errorf("plan %d ran with targets %v, lock %v, lock timeout %q; want %v, %v, %q",
-			plans, got.Targets, got.Lock, got.LockTimeout, commandLine.Targets, commandLine.Lock, commandLine.LockTimeout)
+			plans, got.Targets, settings.Lock, settings.LockTimeout, commandLine.Targets, sessionLock.Lock, sessionLock.LockTimeout)
 	}
 	if screen := d.screen(); !strings.Contains(screen, "[targeted]") {
 		t.Errorf("the screen does not say the plan is targeted:\n%s", screen)
@@ -62,6 +67,28 @@ func TestPlanCommandLine_GivenAFailedPlan_WhenRefreshed_ShouldPlanWithItAgain(t 
 	d, first := newCommandLinePlanApp(t, svc)
 	d.drain(first)
 
+	d.drain(d.press(tea.KeyCtrlR))
+
+	assertCommandLinePlan(t, d, svc, 2)
+}
+
+func TestPlanCommandLine_GivenACancelledPlan_WhenRefreshed_ShouldPlanWithItAgain(t *testing.T) {
+	svc := listService()
+	d, _ := newCommandLinePlanApp(t, svc)
+	plan, _ := d.app.registry.ByID("plan")
+	plan.(*tfuiplan.Plugin).Cancel()
+
+	d.drain(d.press(tea.KeyCtrlR))
+
+	assertCommandLinePlan(t, d, svc, 1)
+}
+
+func TestPlanCommandLine_GivenAPinnedResource_WhenRefreshed_ShouldKeepTheLockFlags(t *testing.T) {
+	svc := listService()
+	d, first := newCommandLinePlanApp(t, svc)
+	d.drain(first)
+
+	d.pin(web)
 	d.drain(d.press(tea.KeyCtrlR))
 
 	assertCommandLinePlan(t, d, svc, 2)
@@ -108,6 +135,9 @@ func TestPlanCommandLine_GivenAnAnalysisViewOverAnInvalidatedPlan_WhenPlanIsAske
 		t.Run(analysis, func(t *testing.T) {
 			svc := listService()
 			d := newRoutedApp(t, svc, "")
+			d.app.cfg.LockFlags = sessionLock
+			logSettings(svc)
+			d.drain(d.app.bus.Dispatch(d.app.replaceContext(d.app.startupContext(sdk.WorkspaceDefault), sdk.ContextSwitched)()))
 			d.visit("plan")
 			plan, _ := d.app.registry.ByID("plan")
 			d.drain(plan.(*tfuiplan.Plugin).Activate(commandLine))

@@ -19,7 +19,8 @@ type Context struct {
 	WorkingDir string
 	// Workspace is the active terraform workspace.
 	Workspace Workspace
-	// Service is the terraform service scoped to WorkingDir.
+	// Service is the terraform service scoped to WorkingDir and bound to
+	// TerraformSettings.
 	Service Service
 
 	// Pins are the user-selected resource addresses scoped to this Context.
@@ -27,40 +28,30 @@ type Context struct {
 	// Pins die on context switch — they are part of the snapshot, not a sidecar.
 	Pins Pins
 
-	// VarFiles are the resolved -var-file paths for this Context.
-	VarFiles []string
-	// Vars are the resolved -var key=value entries for this Context.
-	Vars map[string]string
 	// ExtraArgs is the CLI passthrough (-- args) carried into terraform.
 	ExtraArgs []string
 
-	// Parallelism is the resolved -parallelism value (0 = terraform default).
-	Parallelism int
-	// Lock is the resolved -lock mode.
-	Lock LockMode
-	// LockTimeout is the resolved -lock-timeout duration string.
-	LockTimeout LockTimeout
+	// TerraformSettings are the resolved settings of this Context. Set them with
+	// WithSettings, which binds Service to them.
+	TerraformSettings
 }
 
-// PlanOptions builds a PlanOptions from the Context's resolved fields. The
-// caller may override individual fields (Writer, PlanFile, Replace, Destroy,
-// Refresh) on the returned struct before passing to Service.
+// PlanOptions builds a PlanOptions from the Context's pins and extra arguments.
+// Its settings reach terraform through Service. The caller may override individual
+// fields (Writer, PlanFile, Replace, Destroy, Refresh) on the returned struct
+// before passing to Service.
 func (c *Context) PlanOptions() PlanOptions {
 	if c == nil {
 		return PlanOptions{}
 	}
 	return PlanOptions{
-		Targets:     []string(c.Pins),
-		VarFiles:    c.VarFiles,
-		Vars:        c.Vars,
-		ExtraArgs:   c.ExtraArgs,
-		Parallelism: c.Parallelism,
-		Lock:        c.Lock,
-		LockTimeout: c.LockTimeout,
+		Targets:   []string(c.Pins),
+		ExtraArgs: c.ExtraArgs,
 	}
 }
 
-// ApplyOptions builds an ApplyOptions from the Context's resolved fields.
+// ApplyOptions builds an ApplyOptions from the Context's extra arguments. Its
+// settings reach terraform through Service.
 // Apply receives the plan file separately from the plan plugin — it is not
 // a Context concern (ADR-0019). Targets do not appear here: apply runs
 // `terraform apply <planfile>` and any targeting was already baked into
@@ -69,14 +60,7 @@ func (c *Context) ApplyOptions() ApplyOptions {
 	if c == nil {
 		return ApplyOptions{}
 	}
-	return ApplyOptions{
-		VarFiles:    c.VarFiles,
-		Vars:        c.Vars,
-		ExtraArgs:   c.ExtraArgs,
-		Parallelism: c.Parallelism,
-		Lock:        c.Lock,
-		LockTimeout: c.LockTimeout,
-	}
+	return ApplyOptions{ExtraArgs: c.ExtraArgs}
 }
 
 // WithPins returns a fresh Context snapshot with the supplied pins,
@@ -85,6 +69,16 @@ func (c *Context) ApplyOptions() ApplyOptions {
 func (c *Context) WithPins(pins Pins) *Context {
 	next := *c
 	next.Pins = pins.Clone()
+	return &next
+}
+
+// WithSettings returns a fresh Context with settings, whose Service is bound to them.
+func (c *Context) WithSettings(settings TerraformSettings) *Context {
+	next := *c
+	next.TerraformSettings = settings
+	if c.Service != nil {
+		next.Service = c.Service.WithSettings(settings)
+	}
 	return &next
 }
 

@@ -536,7 +536,7 @@ func (s *session) service(dir string) *sdktest.MockService {
 			}
 			return err
 		},
-		WorkspaceNewFn: func(ctx context.Context, name string, _ sdk.WorkspaceNewOptions) error {
+		WorkspaceNewFn: func(ctx context.Context, name string) error {
 			err := s.terraform(ctx, "ws new", dir, name)
 			if err == nil {
 				s.selected[dir] = name

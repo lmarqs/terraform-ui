@@ -3734,15 +3734,15 @@ workspace "default" {
 			if target.ctxAtActivate == nil {
 				t.Fatal("standalone startup should activate the plugin with a Context")
 			}
-			want := sdk.PlanOptions{
+			want := sdk.TerraformSettings{
 				VarFiles:    []string{"common.tfvars", "app.tfvars"},
 				Vars:        map[string]string{"region": "us-east-1"},
 				Parallelism: 7,
 				Lock:        sdk.LockDisabled,
 				LockTimeout: sdk.LockTimeout("5m"),
 			}
-			if got := target.ctxAtActivate.PlanOptions(); !reflect.DeepEqual(got, want) {
-				t.Errorf("PlanOptions() at Activate = %+v, want %+v (tfui.hcl settings)", got, want)
+			if got := target.ctxAtActivate.TerraformSettings; !reflect.DeepEqual(got, want) || !reflect.DeepEqual(svc.Settings, want) {
+				t.Errorf("at Activate the Context has %+v and its Service %+v, want %+v (tfui.hcl settings)", got, svc.Settings, want)
 			}
 		})
 	}
@@ -3988,32 +3988,6 @@ func TestApp_Update_WhenStandaloneDeactivateMsg_ShouldQuitPerActivePlugin(t *tes
 				t.Errorf("ActivePlugin() = %v, want %s, whose output is still read", got, ended.ID())
 			}
 		})
-	}
-}
-
-func TestApp_Update_WhenApplyRequestMsgCarriesLockOverrides_ShouldApplyWithThem(t *testing.T) {
-	svc := &sdktest.MockService{}
-	app := newStandaloneApplyViaPlanApp(t, svc, func(sdk.Plugin) tea.Cmd { return nil })
-
-	model, _ := app.Update(tfuiplan.ApplyRequestMsg{
-		PlanFile:    "x.tfplan",
-		Request:     issueRun(&app),
-		Lock:        sdk.LockDisabled,
-		LockTimeout: sdk.LockTimeout("30s"),
-	})
-	app = model.(App)
-	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'y'}})
-
-	if !appCmdEmits[tfuiapply.ApplyResultMsg](cmd) {
-		t.Fatal("confirming the apply should run terraform apply")
-	}
-	if len(svc.ApplyCalls) != 1 {
-		t.Fatalf("Apply called %d times, want 1", len(svc.ApplyCalls))
-	}
-	got := svc.ApplyCalls[0]
-	if got.Lock != sdk.LockDisabled || got.LockTimeout != sdk.LockTimeout("30s") {
-		t.Errorf("ApplyOptions Lock = %v, LockTimeout = %q, want LockDisabled, \"30s\" (the plan's overrides)",
-			got.Lock, got.LockTimeout)
 	}
 }
 

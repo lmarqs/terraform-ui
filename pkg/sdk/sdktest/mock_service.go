@@ -17,7 +17,7 @@ type MockService struct {
 	WorkspaceFn       func(ctx context.Context) (string, error)
 	WorkspaceListFn   func(ctx context.Context) ([]string, error)
 	WorkspaceSelectFn func(ctx context.Context, name string) error
-	WorkspaceNewFn    func(ctx context.Context, name string, opts sdk.WorkspaceNewOptions) error
+	WorkspaceNewFn    func(ctx context.Context, name string) error
 	WorkspaceDeleteFn func(ctx context.Context, name string, opts sdk.WorkspaceDeleteOptions) error
 	StateRmFn         func(ctx context.Context, address string) error
 	StateMoveFn       func(ctx context.Context, source, dest string) error
@@ -35,6 +35,7 @@ type MockService struct {
 	OutputJSONFn      func(ctx context.Context) ([]byte, error)
 	VersionJSONFn     func(ctx context.Context) ([]byte, error)
 	WithDirFn         func(dir string) sdk.Service
+	WithSettingsFn    func(settings sdk.TerraformSettings) sdk.Service
 	ConsoleFn         func(ctx context.Context, expression string) (string, error)
 
 	PlanCalls            []sdk.PlanOptions
@@ -63,6 +64,9 @@ type MockService struct {
 	VersionJSONCalls     int
 	WithDirCalls         []string
 	ConsoleCalls         []string
+
+	// Settings are those of the last WithSettings call.
+	Settings sdk.TerraformSettings
 }
 
 func (m *MockService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
@@ -121,10 +125,10 @@ func (m *MockService) WorkspaceSelect(ctx context.Context, name string) error {
 	return nil
 }
 
-func (m *MockService) WorkspaceNew(ctx context.Context, name string, opts sdk.WorkspaceNewOptions) error {
+func (m *MockService) WorkspaceNew(ctx context.Context, name string) error {
 	m.WorkspaceNewCalls = append(m.WorkspaceNewCalls, name)
 	if m.WorkspaceNewFn != nil {
-		return m.WorkspaceNewFn(ctx, name, opts)
+		return m.WorkspaceNewFn(ctx, name)
 	}
 	return nil
 }
@@ -269,6 +273,14 @@ func (m *MockService) WithDir(dir string) sdk.Service {
 	m.WithDirCalls = append(m.WithDirCalls, dir)
 	if m.WithDirFn != nil {
 		return m.WithDirFn(dir)
+	}
+	return m
+}
+
+func (m *MockService) WithSettings(settings sdk.TerraformSettings) sdk.Service {
+	m.Settings = settings
+	if m.WithSettingsFn != nil {
+		return m.WithSettingsFn(settings)
 	}
 	return m
 }

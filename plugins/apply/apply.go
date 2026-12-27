@@ -137,8 +137,7 @@ func (e *Plugin) Configure(map[string]interface{}) error { return nil }
 
 // Init wires the plugin to its shared dependencies. Apply rebinds its
 // Service via HandleContextChanged on every chdir/workspace switch and
-// reads var-files / vars / parallelism / lock fresh from deps.Context()
-// at every apply.
+// reads its options fresh from deps.Context() at every apply.
 func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	e.InitBase(deps)
 	return nil
@@ -247,8 +246,6 @@ func (e *Plugin) runApply() tea.Cmd {
 		opts.Targets = e.input.Targets
 	}
 	opts.AutoApprove = e.input.AutoApprove
-	opts.Lock = e.input.Lock.Or(opts.Lock)
-	opts.LockTimeout = e.input.LockTimeout.Or(opts.LockTimeout)
 	// The tally rides the same output terraform streams to the UI, so the result
 	// message can describe what happened without waiting on the message loop.
 	tally := &sdk.ApplyTally{}

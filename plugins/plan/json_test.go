@@ -177,7 +177,7 @@ func assertRefuses(t *testing.T, p *Plugin, key, want string) {
 
 func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAgainOnlyAfterAnInvalidation(t *testing.T) {
 	const first, second = `{"run":1}`, `{"run":2}`
-	started := Input{JSON: true, Targets: []string{jsonAddress}, Lock: sdk.LockDisabled, LockTimeout: "5s"}
+	started := Input{JSON: true, Targets: []string{jsonAddress}}
 	enter := map[string]func(p *Plugin) tea.Cmd{
 		"Activate": func(p *Plugin) tea.Cmd { return p.Activate(Input{}) },
 		"Reopen":   (*Plugin).Reopen,
@@ -207,9 +207,6 @@ func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAga
 			}
 			again := svc.PlanJSONCalls[1]
 			assertTargets(t, again.Targets, started.Targets)
-			if again.Lock != started.Lock || again.LockTimeout != started.LockTimeout {
-				t.Errorf("lock = %v, %q; want %v, %q", again.Lock, again.LockTimeout, started.Lock, started.LockTimeout)
-			}
 		})
 	}
 }

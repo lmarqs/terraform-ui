@@ -44,7 +44,7 @@ func TestTerraformService_WhenNewTerraformFails_ShouldWrapErrorWithOperationCont
 		},
 		{
 			"ShouldWrapWorkspaceNewError",
-			func() error { return svc.WorkspaceNew(ctx, "new-ws", sdk.WorkspaceNewOptions{}) },
+			func() error { return svc.WorkspaceNew(ctx, "new-ws") },
 			"creating workspace",
 		},
 		{

@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,10 +32,11 @@ type ExecService struct {
 	workingDir string
 	binaryPath string
 	statePath  string
+	settings   sdk.TerraformSettings
 	cache      *terraform.ServiceCache
 	dirLock    *DirLock
 	runs       *Runs
-	refusal    error // why this service starts no terraform, nil if it may
+	refusal    *error // why this service and its WithSettings copies start no terraform; points to nil if they may
 }
 
 // NewExecService creates an ExecService with the given cache.
@@ -47,6 +50,7 @@ func NewExecService(workingDir, binaryPath string, cache *terraform.ServiceCache
 		cache:      cache,
 		dirLock:    NewDirLock(),
 		runs:       NewRuns(),
+		refusal:    new(error),
 	}
 }
 
@@ -59,20 +63,24 @@ func (s *ExecService) WithDir(dir string) sdk.Service {
 		cache:      terraform.NewServiceCache(),
 		dirLock:    s.dirLock,
 		runs:       s.runs,
+		refusal:    new(error),
 	}
+}
+
+// WithSettings returns an ExecService whose commands get settings. It shares
+// everything else with s.
+func (s *ExecService) WithSettings(settings sdk.TerraformSettings) sdk.Service {
+	next := *s
+	next.settings = settings
+	return &next
 }
 
 // RefuseTerraform makes every call that would start terraform fail with err. What was
 // read from a plan or state file is still served. A WithDir copy is not affected.
-func (s *ExecService) RefuseTerraform(err error) { s.refusal = err }
+func (s *ExecService) RefuseTerraform(err error) { *s.refusal = err }
 
 // binary returns the terraform to start. Every command gets it here.
-func (s *ExecService) binary() (string, error) {
-	if err := CheckEnv(); err != nil {
-		return "", err
-	}
-	return s.binaryPath, s.refusal
-}
+func (s *ExecService) binary() (string, error) { return s.binaryPath, *s.refusal }
 
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (s *ExecService) PlanSnapshot() bool { return s.cache.PlanSnapshot() }
@@ -151,7 +159,7 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 	}
 
 	tf.streamTo(opts.Writer)
-	planOpts := buildTfexecPlanOptions(opts, planFilePath)
+	planOpts := buildTfexecPlanOptions(opts, s.settings, planFilePath)
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		_, err := tf.Plan(ctx, planOpts...)
@@ -201,16 +209,16 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	for _, t := range opts.Targets {
 		applyOpts = append(applyOpts, tfexec.Target(t))
 	}
-	for _, f := range opts.VarFiles {
+	for _, f := range s.settings.VarFiles {
 		applyOpts = append(applyOpts, tfexec.VarFile(f))
 	}
-	for k, v := range opts.Vars {
-		applyOpts = append(applyOpts, tfexec.Var(k+"="+v))
+	for _, name := range slices.Sorted(maps.Keys(s.settings.Vars)) {
+		applyOpts = append(applyOpts, tfexec.Var(name+"="+s.settings.Vars[name]))
 	}
-	if opts.Parallelism > 0 {
-		applyOpts = append(applyOpts, tfexec.Parallelism(opts.Parallelism))
+	if s.settings.Parallelism > 0 {
+		applyOpts = append(applyOpts, tfexec.Parallelism(s.settings.Parallelism))
 	}
-	for _, o := range lockOptions(opts.Lock, opts.LockTimeout) {
+	for _, o := range lockOptions(s.settings) {
 		applyOpts = append(applyOpts, o)
 	}
 
@@ -536,16 +544,16 @@ func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, e
 	return stdout.Bytes(), nil
 }
 
-func buildTfexecPlanOptions(opts sdk.PlanOptions, planFilePath string) []tfexec.PlanOption {
+func buildTfexecPlanOptions(opts sdk.PlanOptions, settings sdk.TerraformSettings, planFilePath string) []tfexec.PlanOption {
 	planOpts := []tfexec.PlanOption{tfexec.Out(planFilePath)}
 	for _, t := range opts.Targets {
 		planOpts = append(planOpts, tfexec.Target(t))
 	}
-	for _, f := range opts.VarFiles {
+	for _, f := range settings.VarFiles {
 		planOpts = append(planOpts, tfexec.VarFile(f))
 	}
-	for k, v := range opts.Vars {
-		planOpts = append(planOpts, tfexec.Var(k+"="+v))
+	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
+		planOpts = append(planOpts, tfexec.Var(name+"="+settings.Vars[name]))
 	}
 	for _, r := range opts.Replace {
 		planOpts = append(planOpts, tfexec.Replace(r))
@@ -562,10 +570,10 @@ func buildTfexecPlanOptions(opts sdk.PlanOptions, planFilePath string) []tfexec.
 		planOpts = append(planOpts, tfexec.Refresh(false))
 	case sdk.RefreshDefault:
 	}
-	if opts.Parallelism > 0 {
-		planOpts = append(planOpts, tfexec.Parallelism(opts.Parallelism))
+	if settings.Parallelism > 0 {
+		planOpts = append(planOpts, tfexec.Parallelism(settings.Parallelism))
 	}
-	for _, o := range lockOptions(opts.Lock, opts.LockTimeout) {
+	for _, o := range lockOptions(settings) {
 		planOpts = append(planOpts, o)
 	}
 	return planOpts
@@ -574,19 +582,21 @@ func buildTfexecPlanOptions(opts sdk.PlanOptions, planFilePath string) []tfexec.
 type lockOption interface {
 	tfexec.PlanOption
 	tfexec.ApplyOption
+	tfexec.WorkspaceNewCmdOption
+	tfexec.WorkspaceDeleteCmdOption
 }
 
-func lockOptions(mode sdk.LockMode, timeout sdk.LockTimeout) []lockOption {
+func lockOptions(settings sdk.TerraformSettings) []lockOption {
 	var opts []lockOption
-	switch mode {
+	switch settings.Lock {
 	case sdk.LockEnabled:
 		opts = append(opts, tfexec.Lock(true))
 	case sdk.LockDisabled:
 		opts = append(opts, tfexec.Lock(false))
 	case sdk.LockDefault:
 	}
-	if timeout != "" {
-		opts = append(opts, tfexec.LockTimeout(string(timeout)))
+	if settings.LockTimeout != "" {
+		opts = append(opts, tfexec.LockTimeout(string(settings.LockTimeout)))
 	}
 	return opts
 }
@@ -615,7 +625,7 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 		planFilePath = filepath.Join(s.workingDir, planFileName)
 	}
 
-	planOpts := buildTfexecPlanOptions(opts, planFilePath)
+	planOpts := buildTfexecPlanOptions(opts, s.settings, planFilePath)
 
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		_, err := tf.Plan(ctx, planOpts...)

@@ -494,8 +494,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.nav.Step(p)
 			return a, p.(*tfuiapply.Plugin).ApplyPlan(msg.PlanFile, tfuiapply.Input{
 				AutoApprove: msg.AutoApprove,
-				Lock:        msg.Lock,
-				LockTimeout: msg.LockTimeout,
 				Plan:        msg.Plan,
 				Risk:        msg.Risk,
 				Targeted:    msg.Targeted,
@@ -926,19 +924,24 @@ func (a *App) clearPinsLeftAtHome() tea.Cmd {
 // app's config + the supplied place/workspace. It populates ALL six
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
 // lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
+// The command line's lock flags end here: they belong to the Context the session
+// started in (ADR-0019).
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
 // selection (Pins defaults to nil). The caller adds startupPins for the startup
 // member pick.
-func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.Context {
-	next := &sdk.Context{
-		Chdir:      sdk.Chdir(place.Name),
-		WorkingDir: place.Dir,
+func (a *App) rebuildContext(chdir sdk.Chdir, absChdir string, workspace sdk.Workspace) *sdk.Context {
+	scopedSvc := a.svc
+	if absChdir != "" {
+		scopedSvc = a.svc.WithDir(absChdir)
+	}
+	next := a.withResolvedConfig(&sdk.Context{
+		Chdir:      chdir,
+		WorkingDir: absChdir,
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
 		ExtraArgs:  a.cfg.ExtraArgs,
-	}
-	next = a.withResolvedConfig(next)
+	}, config.LockFlags{})
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", place.Name,
 		"var_files", len(next.VarFiles),
@@ -947,20 +950,16 @@ func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.C
 	return next
 }
 
-// withResolvedConfig fills next's terraform-affecting exec settings (var-files,
-// vars, parallelism, lock, lock-timeout) from tfui.hcl for next's workspace.
-func (a *App) withResolvedConfig(next *sdk.Context) *sdk.Context {
+// withResolvedConfig returns next with the tfui.hcl settings of its workspace, and
+// flags over them.
+func (a *App) withResolvedConfig(next *sdk.Context, flags config.LockFlags) *sdk.Context {
 	resolved := a.holder.settings.Resolve(next.Workspace.String())
-	next.VarFiles = resolved.VarFiles()
-	next.Vars = resolved.Vars()
-	next.Parallelism = resolved.Parallelism()
-	next.Lock = sdk.LockModeFromPtr(resolved.Lock())
-	next.LockTimeout = sdk.LockTimeout(resolved.LockTimeout())
-	return next
+	return next.WithSettings(resolved.TerraformSettings(flags))
 }
 
 // startupContext is the Context the session starts in, in workspace, with that
-// workspace's tfui.hcl settings. Its service keeps the pre-seeded cache.
+// workspace's tfui.hcl settings and the command line's lock flags over them. Its
+// service keeps the pre-seeded cache.
 func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 	return a.withResolvedConfig(&sdk.Context{
 		Chdir:      sdk.Chdir(a.start.place.Name),
@@ -969,7 +968,7 @@ func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 		Service:    a.start.svc,
 		ExtraArgs:  a.cfg.ExtraArgs,
 		Pins:       a.startupPins.Clone(),
-	})
+	}, a.cfg.LockFlags)
 }
 
 // startupPinsFrom pins each -target address once, in the order given.

@@ -368,7 +368,7 @@ func (e *Plugin) createWorkspace(name string) tea.Cmd {
 	ctx := e.startChange()
 	svc, before := e.Svc, e.current
 	return func() tea.Msg {
-		err := unlessSelected(svc, before, name, svc.WorkspaceNew(ctx, name, sdk.WorkspaceNewOptions{}))
+		err := unlessSelected(svc, before, name, svc.WorkspaceNew(ctx, name))
 		return WorkspaceCreateMsg{Name: name, Err: err, run: ctx}
 	}
 }

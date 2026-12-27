@@ -6,10 +6,10 @@ import (
 )
 
 // bindLockFlags registers terraform's two state-locking flags on a command.
-// The bool lands in a caller-owned variable rather than the plugin Input,
-// because the plugin models locking as a tri-state: only lockModeFrom, which
-// consults Changed(), can tell "the user asked for -lock=true" apart from "the
-// user said nothing, keep whatever tfui.hcl resolved".
+// The bool lands in a caller-owned variable rather than the settings, because
+// they model locking as a tri-state: only lockModeFrom, which consults
+// Changed(), can tell "the user asked for -lock=true" apart from "the user said
+// nothing, keep whatever tfui.hcl resolved".
 func bindLockFlags(c *cobra.Command, lock *bool, lockTimeout *string) {
 	c.Flags().BoolVar(lock, "lock", true, "Lock state during the operation (--lock=false to skip)")
 	c.Flags().StringVar(lockTimeout, "lock-timeout", "", "Duration to retry a state lock (e.g. 30s)")

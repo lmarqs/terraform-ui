@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -14,17 +15,18 @@ import (
 // apply plugin with its typed Input (cobra binds --auto-approve and --target;
 // the root-persistent --json value is copied into Input.JSON at RunE time).
 // Without it, the run enters through the plan plugin, which receives the
-// targets and lock overrides and hands the saved plan over to apply.
+// targets and hands the saved plan over to apply.
 func buildApplyCommand(s *Session) *cobra.Command {
 	var input apply.Input
 	var lock bool
+	var lockTimeout string
 	c := &cobra.Command{
 		Use:   "apply",
 		Short: "Run terraform apply (with plan file or directly with targets)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			input.JSON = s.JSONStdout()
-			input.Lock = lockModeFrom(cmd, lock)
+			s.cfg.LockFlags = config.LockFlags{Lock: lockModeFrom(cmd, lock), LockTimeout: sdk.LockTimeout(lockTimeout)}
 			if err := requireApplyConfirmable(s, input.AutoApprove); err != nil {
 				return err
 			}
@@ -41,14 +43,14 @@ func buildApplyCommand(s *Session) *cobra.Command {
 	}
 	c.Flags().BoolVar(&input.AutoApprove, "auto-approve", false, "Skip confirmation prompt")
 	c.Flags().StringArrayVar(&input.Targets, "target", nil, "Resource target, repeatable and taken verbatim (plans+applies in one shot)")
-	bindLockFlags(c, &lock, (*string)(&input.LockTimeout))
+	bindLockFlags(c, &lock, &lockTimeout)
 	return c
 }
 
 // planInputForApply maps the interactive `tfui apply` flags onto the plan run
 // that produces the plan file apply consumes.
 func planInputForApply(input apply.Input) tfuiplan.Input {
-	return tfuiplan.Input{Targets: input.Targets, Lock: input.Lock, LockTimeout: input.LockTimeout}
+	return tfuiplan.Input{Targets: input.Targets}
 }
 
 // requireApplyConfirmable mirrors terraform's own behavior: `terraform apply`

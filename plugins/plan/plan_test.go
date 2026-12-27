@@ -1546,77 +1546,6 @@ func TestRunPlan_WhenInputTargetRepeatsAPin_ShouldNotDuplicateIt(t *testing.T) {
 	assertTargets(t, svc.PlanCalls[0].Targets, []string{"aws_instance.web"})
 }
 
-// TestRunPlan_WhenInputCarriesLock_ShouldOverrideTheResolvedMode covers the
-// per-invocation lock flags: an explicit --lock / --lock-timeout wins over the
-// value resolved from tfui.hcl defaults, and absence leaves the resolved value
-// alone (lmarqs/terraform-ui#58).
-func TestRunPlan_WhenInputCarriesLock_ShouldOverrideTheResolvedMode(t *testing.T) {
-	tests := []struct {
-		name            string
-		ctxLock         sdk.LockMode
-		ctxTimeout      sdk.LockTimeout
-		input           Input
-		wantLock        sdk.LockMode
-		wantLockTimeout sdk.LockTimeout
-	}{
-		{
-			name:     "flag disables locking against an enabled default",
-			ctxLock:  sdk.LockEnabled,
-			input:    Input{Lock: sdk.LockDisabled},
-			wantLock: sdk.LockDisabled,
-		},
-		{
-			name:     "flag enables locking against a disabled default",
-			ctxLock:  sdk.LockDisabled,
-			input:    Input{Lock: sdk.LockEnabled},
-			wantLock: sdk.LockEnabled,
-		},
-		{
-			name:     "no flag keeps the resolved default",
-			ctxLock:  sdk.LockDisabled,
-			input:    Input{},
-			wantLock: sdk.LockDisabled,
-		},
-		{
-			name:            "timeout flag overrides the resolved timeout",
-			ctxTimeout:      sdk.LockTimeout("30s"),
-			input:           Input{LockTimeout: sdk.LockTimeout("5s")},
-			wantLockTimeout: sdk.LockTimeout("5s"),
-		},
-		{
-			name:            "no timeout flag keeps the resolved timeout",
-			ctxTimeout:      sdk.LockTimeout("30s"),
-			input:           Input{},
-			wantLockTimeout: sdk.LockTimeout("30s"),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			svc := &sdktest.MockService{
-				PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-					return &sdk.PlanSummary{}, nil
-				},
-			}
-			p, h := newTestPluginWithHarness(svc)
-			h.Ctx.Lock = tt.ctxLock
-			h.Ctx.LockTimeout = tt.ctxTimeout
-
-			drainActivate(t, p, tt.input)
-
-			if len(svc.PlanCalls) == 0 {
-				t.Fatal("expected at least one Plan call")
-			}
-			if got := svc.PlanCalls[0].Lock; got != tt.wantLock {
-				t.Errorf("PlanOptions.Lock = %v, want %v", got, tt.wantLock)
-			}
-			if got := svc.PlanCalls[0].LockTimeout; got != tt.wantLockTimeout {
-				t.Errorf("PlanOptions.LockTimeout = %q, want %q", got, tt.wantLockTimeout)
-			}
-		})
-	}
-}
-
 func TestRunPlan_GivenPinsAndNoInputTargets_ShouldPlanThePins(t *testing.T) {
 	svc := &sdktest.MockService{
 		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
@@ -1991,61 +1920,6 @@ func TestPlugin_WhenRequestAutoApply_WhileStale_ShouldReplanAndShowWithoutApplyi
 	}
 	if !req.AutoApprove || req.PlanFile != planPath {
 		t.Errorf("ApplyRequestMsg = {AutoApprove: %v, PlanFile: %q}, want {true, %q}", req.AutoApprove, req.PlanFile, planPath)
-	}
-}
-
-// TestPlugin_WhenApplyRequested_ShouldCarryInputLockOverrides covers ADR-0019's
-// Plan → Apply data flow: the CLI's --lock/--lock-timeout reach apply only
-// through the handoff message.
-func TestPlugin_WhenApplyRequested_ShouldCarryInputLockOverrides(t *testing.T) {
-	overrides := Input{Lock: sdk.LockDisabled, LockTimeout: sdk.LockTimeout("30s")}
-	tests := []struct {
-		name        string
-		input       Input
-		stale       bool
-		autoApprove bool
-	}{
-		{name: "fresh plan with overrides", input: overrides},
-		{name: "fresh plan auto-approve with overrides", input: overrides, autoApprove: true},
-		{name: "replanned plan with overrides", input: overrides, stale: true},
-		{name: "fresh plan without overrides", input: Input{}},
-		{name: "replanned plan without overrides", input: Input{}, stale: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			changes := []sdk.PlanChange{
-				{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-			}
-			svc := &sdktest.MockService{
-				PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-					return &sdk.PlanSummary{Changes: changes, ToCreate: 1}, nil
-				},
-			}
-			p, h := newTestPluginWithHarness(svc)
-			drainActivate(t, p, tt.input)
-			if tt.stale {
-				h.InvalidatePlan()
-			}
-
-			cmd := p.applyOrReplan(tt.autoApprove)
-			if tt.stale {
-				drainAndAssertNoApply(t, cmd)
-				p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes, ToCreate: 1}})
-				cmd = p.applyOrReplan(tt.autoApprove)
-			}
-
-			req := findApplyRequest(cmd)
-			if req == nil {
-				t.Fatal("ApplyRequestMsg not emitted")
-			}
-			if req.Lock != tt.input.Lock {
-				t.Errorf("ApplyRequestMsg.Lock = %v, want %v", req.Lock, tt.input.Lock)
-			}
-			if req.LockTimeout != tt.input.LockTimeout {
-				t.Errorf("ApplyRequestMsg.LockTimeout = %q, want %q", req.LockTimeout, tt.input.LockTimeout)
-			}
-		})
 	}
 }
 

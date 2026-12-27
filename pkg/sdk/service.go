@@ -78,7 +78,7 @@ type Service interface {
 	WorkspaceSelect(ctx context.Context, name string) error
 
 	// WorkspaceNew creates a new terraform workspace and switches to it.
-	WorkspaceNew(ctx context.Context, name string, opts WorkspaceNewOptions) error
+	WorkspaceNew(ctx context.Context, name string) error
 
 	// WorkspaceDelete deletes the specified terraform workspace.
 	WorkspaceDelete(ctx context.Context, name string, opts WorkspaceDeleteOptions) error
@@ -132,8 +132,13 @@ type Service interface {
 	// terraform produced. The schema is terraform's, not tfui's.
 	VersionJSON(ctx context.Context) ([]byte, error)
 
-	// WithDir returns a new Service instance scoped to the given working directory.
+	// WithDir returns a new Service instance scoped to the given working directory. It
+	// has no settings: they belong to a directory.
 	WithDir(dir string) Service
+
+	// WithSettings returns a copy whose commands get each of settings they have a flag
+	// for, in place of the receiver's own. It shares the receiver's cache.
+	WithSettings(settings TerraformSettings) Service
 }
 
 // CommandRecorder is an optional interface of a Service that records terraform

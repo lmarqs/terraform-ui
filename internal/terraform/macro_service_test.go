@@ -84,7 +84,7 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 		if err := svc.WorkspaceSelect(ctx, "x"); err != nil {
 			t.Errorf("WorkspaceSelect: %v", err)
 		}
-		if err := svc.WorkspaceNew(ctx, "x", sdk.WorkspaceNewOptions{}); err != nil {
+		if err := svc.WorkspaceNew(ctx, "x"); err != nil {
 			t.Errorf("WorkspaceNew: %v", err)
 		}
 		if err := svc.WorkspaceDelete(ctx, "x", sdk.WorkspaceDeleteOptions{}); err != nil {
@@ -201,7 +201,7 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 		{"Plan", func() { svc.Plan(ctx, sdk.PlanOptions{}) }, "terraform plan"},
 		{"Apply", func() { svc.Apply(ctx, sdk.ApplyOptions{}) }, "terraform apply"},
 		{"WorkspaceSelect", func() { svc.WorkspaceSelect(ctx, "prod") }, "terraform workspace select prod"},
-		{"WorkspaceNew", func() { svc.WorkspaceNew(ctx, "staging", sdk.WorkspaceNewOptions{}) }, "terraform workspace new staging"},
+		{"WorkspaceNew", func() { svc.WorkspaceNew(ctx, "staging") }, "terraform workspace new staging"},
 		{"WorkspaceDelete", func() { svc.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{}) }, "terraform workspace delete old"},
 		{"StateRm", func() { svc.StateRm(ctx, "aws_instance.web") }, "terraform state rm aws_instance.web"},
 		{"StateMove", func() { svc.StateMove(ctx, "old", "new") }, "terraform state mv old new"},
@@ -329,14 +329,16 @@ func TestMacroService_PlanFlagsRecorded(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "")
 	ctx := context.Background()
 
-	opts := sdk.PlanOptions{
-		Targets:     []string{"aws_instance.web"},
+	settings := sdk.TerraformSettings{
 		VarFiles:    []string{"prod.tfvars"},
-		Destroy:     true,
 		Parallelism: 5,
 		Lock:        sdk.LockDisabled,
 	}
-	svc.Plan(ctx, opts)
+	opts := sdk.PlanOptions{
+		Targets: []string{"aws_instance.web"},
+		Destroy: true,
+	}
+	svc.WithSettings(settings).Plan(ctx, opts)
 
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
@@ -352,20 +354,22 @@ func TestMacroService_PlanFlagsAllBranches(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "")
 	ctx := context.Background()
 
-	opts := sdk.PlanOptions{
-		PlanFile:    "/tmp/plan.out",
-		Targets:     []string{"aws_instance.web"},
+	settings := sdk.TerraformSettings{
 		VarFiles:    []string{"prod.tfvars"},
 		Vars:        map[string]string{"region": "us-east-1"},
-		Replace:     []string{"aws_instance.old"},
-		Destroy:     true,
-		Refresh:     sdk.RefreshEnabled,
 		Parallelism: 5,
 		Lock:        sdk.LockEnabled,
 		LockTimeout: sdk.LockTimeout("10s"),
-		ExtraArgs:   []string{"-input=false"},
 	}
-	svc.Plan(ctx, opts)
+	opts := sdk.PlanOptions{
+		PlanFile:  "/tmp/plan.out",
+		Targets:   []string{"aws_instance.web"},
+		Replace:   []string{"aws_instance.old"},
+		Destroy:   true,
+		Refresh:   sdk.RefreshEnabled,
+		ExtraArgs: []string{"-input=false"},
+	}
+	svc.WithSettings(settings).Plan(ctx, opts)
 
 	cmds := svc.Commands()
 	cmd := cmds[0].String()
@@ -413,11 +417,13 @@ func TestMacroService_ApplyFlagsRecorded(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "")
 	ctx := context.Background()
 
-	opts := sdk.ApplyOptions{
-		PlanFile: "/tmp/foo.tfplan",
+	settings := sdk.TerraformSettings{
 		VarFiles: []string{"prod.tfvars"},
 	}
-	svc.Apply(ctx, opts)
+	opts := sdk.ApplyOptions{
+		PlanFile: "/tmp/foo.tfplan",
+	}
+	svc.WithSettings(settings).Apply(ctx, opts)
 
 	cmds := svc.Commands()
 	if len(cmds) != 1 {
@@ -433,17 +439,19 @@ func TestMacroService_ApplyFlagsAllBranches(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "")
 	ctx := context.Background()
 
-	opts := sdk.ApplyOptions{
-		Targets:     []string{"aws_instance.web"},
-		AutoApprove: true,
+	settings := sdk.TerraformSettings{
 		VarFiles:    []string{"prod.tfvars"},
 		Vars:        map[string]string{"env": "prod"},
 		Parallelism: 8,
 		Lock:        sdk.LockEnabled,
 		LockTimeout: sdk.LockTimeout("30s"),
+	}
+	opts := sdk.ApplyOptions{
+		Targets:     []string{"aws_instance.web"},
+		AutoApprove: true,
 		ExtraArgs:   []string{"-input=false"},
 	}
-	svc.Apply(ctx, opts)
+	svc.WithSettings(settings).Apply(ctx, opts)
 
 	cmd := svc.Commands()[0].String()
 	for _, want := range []string{
@@ -526,7 +534,7 @@ func TestMacroService_MutationsNeverExecute(t *testing.T) {
 	svc.Taint(ctx, "aws_instance.web")
 	svc.Untaint(ctx, "aws_instance.web")
 	svc.WorkspaceSelect(ctx, "prod")
-	svc.WorkspaceNew(ctx, "staging", sdk.WorkspaceNewOptions{})
+	svc.WorkspaceNew(ctx, "staging")
 	svc.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{})
 	svc.Init(ctx, sdk.InitOptions{})
 	svc.ForceUnlock(ctx, "lock-id")

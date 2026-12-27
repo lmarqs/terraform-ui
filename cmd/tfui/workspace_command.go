@@ -89,11 +89,11 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			opts := sdk.WorkspaceNewOptions{
+			bound := svc.WithSettings(sdk.TerraformSettings{
 				Lock:        lockModeFrom(cmd, newLock),
 				LockTimeout: sdk.LockTimeout(newLockTimeout),
-			}
-			if err := svc.WorkspaceNew(context.Background(), args[0], opts); err != nil {
+			})
+			if err := bound.WorkspaceNew(context.Background(), args[0]); err != nil {
 				return fmt.Errorf("workspace new failed: %w", err)
 			}
 			fmt.Fprintf(os.Stderr, "Created and switched to workspace %q!\n", args[0])
@@ -114,12 +114,12 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			opts := sdk.WorkspaceDeleteOptions{
-				Force:       deleteForce,
+			bound := svc.WithSettings(sdk.TerraformSettings{
 				Lock:        lockModeFrom(cmd, deleteLock),
 				LockTimeout: sdk.LockTimeout(deleteLockTimeout),
-			}
-			if err := svc.WorkspaceDelete(context.Background(), args[0], opts); err != nil {
+			})
+			opts := sdk.WorkspaceDeleteOptions{Force: deleteForce}
+			if err := bound.WorkspaceDelete(context.Background(), args[0], opts); err != nil {
 				return fmt.Errorf("workspace delete failed: %w", err)
 			}
 			fmt.Fprintf(os.Stderr, "Deleted workspace %q!\n", args[0])
