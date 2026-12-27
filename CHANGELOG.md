@@ -1,3 +1,12 @@
+## [1.42.1](https://github.com/lmarqs/terraform-ui/compare/v1.42.0...v1.42.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** deliver a plan that finished before an earlier one unpinned ([fc5c933](https://github.com/lmarqs/terraform-ui/commit/fc5c933f37b2ff92e4dd3172ad6a2802dfde890c))
+* **app:** end what an early key planned when a standalone verb learns its workspace ([27b7db6](https://github.com/lmarqs/terraform-ui/commit/27b7db6ee352d6bb0361e97f63b280abd4249318))
+* **app:** keep results planned after an invalidation when the user goes home ([957ec41](https://github.com/lmarqs/terraform-ui/commit/957ec41bf5dba8a21748cc5d9a4d429f2577240c))
+
 # [1.42.0](https://github.com/lmarqs/terraform-ui/compare/v1.41.2...v1.42.0) (2026-12-27)
 
 
