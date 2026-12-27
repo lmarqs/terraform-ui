@@ -3744,6 +3744,9 @@ workspace "default" {
 			if got := target.ctxAtActivate.TerraformSettings; !reflect.DeepEqual(got, want) || !reflect.DeepEqual(svc.Settings, want) {
 				t.Errorf("at Activate the Context has %+v and its Service %+v, want %+v (tfui.hcl settings)", got, svc.Settings, want)
 			}
+			if got := target.ctxAtActivate.PlanOptions(); !reflect.DeepEqual(got, sdk.PlanOptions{}) {
+				t.Errorf("at Activate the Context plans with %+v, want no option", got)
+			}
 		})
 	}
 }

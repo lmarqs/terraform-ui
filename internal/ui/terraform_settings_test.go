@@ -32,6 +32,17 @@ func (l *settingsLog) add(verb string, settings sdk.TerraformSettings) {
 	l.settings = append(l.settings, settings)
 }
 
+// of returns the settings of each run of verb.
+func (l *settingsLog) of(verb string) []sdk.TerraformSettings {
+	var settings []sdk.TerraformSettings
+	for i, ran := range l.verbs {
+		if ran == verb {
+			settings = append(settings, l.settings[i])
+		}
+	}
+	return settings
+}
+
 func (s *boundService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
 	s.log.add("plan", s.settings)
 	return s.MockService.Plan(ctx, opts)

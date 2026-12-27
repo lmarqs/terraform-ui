@@ -50,8 +50,11 @@ func assertCommandLinePlan(t *testing.T, d *appDriver, svc *sdktest.MockService,
 		t.Fatalf("plans = %d, want %d:\n%s", len(svc.PlanCalls), plans, d.screen())
 	}
 	got := svc.PlanCalls[plans-1]
-	ran := d.app.holder.current.Service.(*boundService).log.settings
-	settings := ran[len(ran)-1]
+	bound := d.app.holder.current.Service.(*boundService).log.of("plan")
+	if len(bound) != plans {
+		t.Fatalf("%d of %d plans ran on the Service of a Context", len(bound), plans)
+	}
+	settings := bound[plans-1]
 	if !slices.Equal(got.Targets, commandLine.Targets) || settings.Lock != sessionLock.Lock || settings.LockTimeout != sessionLock.LockTimeout {
 		t.Errorf("plan %d ran with targets %v, lock %v, lock timeout %q; want %v, %v, %q",
 			plans, got.Targets, settings.Lock, settings.LockTimeout, commandLine.Targets, sessionLock.Lock, sessionLock.LockTimeout)
