@@ -84,6 +84,10 @@ func LoadRoot(dir string) (*RootConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeRoot(file)
+}
+
+func decodeRoot(file *configFile) (*RootConfig, error) {
 	if err := file.rejectPlanTargets(); err != nil {
 		return nil, err
 	}
@@ -106,7 +110,7 @@ func LoadRoot(dir string) (*RootConfig, error) {
 		return nil, err
 	}
 	if raw.Defaults != nil {
-		cfg.Defaults.RiskPolicy = file.redefinitions.readSelector(raw.Defaults.Body, raw.Defaults.RiskPolicy, dir)
+		cfg.Defaults.RiskPolicy = file.redefinitions.readSelector(raw.Defaults.Body, raw.Defaults.RiskPolicy, file.dir)
 	}
 	if file.redefinitions.pending.HasErrors() {
 		return nil, newSyntaxError(file.path, file.redefinitions.pending)

@@ -107,6 +107,7 @@ func fakeTerraform(t *testing.T, doc string) string {
 	script := fmt.Sprintf(`#!/bin/sh
 case "$1" in
 version) echo '{"terraform_version": "1.5.0"}' ;;
+workspace) echo default ;;
 show) cat '%s' ;;
 esac
 `, planPath)

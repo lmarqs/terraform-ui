@@ -2,13 +2,15 @@ package exec
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// Workspace returns the current workspace name.
+// Workspace returns the current workspace name. A blank answer is an error: the settings
+// to use depend on the name.
 func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
@@ -28,6 +30,9 @@ func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("getting current workspace: %w", err)
 	}
+	if workspace == "" {
+		return "", errors.New("getting current workspace: terraform workspace show printed no name")
+	}
 
 	return workspace, nil
 }
@@ -44,26 +49,13 @@ func (s *ExecService) WorkspaceList(ctx context.Context) ([]string, error) {
 	}
 
 	var workspaces []string
-	var current string
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		var err error
-		workspaces, current, err = tf.WorkspaceList(ctx)
+		workspaces, _, err = tf.WorkspaceList(ctx)
 		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
-	}
-
-	// Ensure the current workspace is included in the list
-	found := false
-	for _, ws := range workspaces {
-		if ws == current {
-			found = true
-			break
-		}
-	}
-	if !found {
-		workspaces = append(workspaces, current)
 	}
 
 	return workspaces, nil

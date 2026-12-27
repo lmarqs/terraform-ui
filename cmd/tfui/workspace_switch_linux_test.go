@@ -186,13 +186,20 @@ func TestRoot_GivenTerraformAlreadyOnAWorkspace_ShouldPlanWithItsSettings(t *tes
 	}
 }
 
-// newUnnamedWorkspaceProject is a project whose terraform cannot name the workspace, and
-// whose member "m" needs it.
-func newUnnamedWorkspaceProject(t *testing.T) (s seededApply, plan, state string) {
+// unnamed holds the ways terraform fails to name the workspace, as shell commands, by the
+// text of the error they lead to.
+var unnamed = map[string]string{
+	"no backend":      "echo 'no backend' >&2; exit 1",
+	"printed no name": "echo",
+}
+
+// newUnnamedWorkspaceProject is a project whose terraform fails to name the workspace with
+// the error reason, and whose member "m" needs it.
+func newUnnamedWorkspaceProject(t *testing.T, reason string) (s seededApply, plan, state string) {
 	t.Helper()
 	s = newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": prodMember})
 	script := "#!/bin/sh\necho \"$(pwd) $*\" >> '" + s.ran + "'\n" +
-		"case \"$1\" in version*) echo '{\"terraform_version\":\"1.14.0\"}' ;; workspace) echo 'no backend' >&2; exit 1 ;; esac\n"
+		"case \"$1\" in version*) echo '{\"terraform_version\":\"1.14.0\"}' ;; workspace) " + unnamed[reason] + " ;; esac\n"
 	if err := os.WriteFile(s.bin, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -225,39 +232,77 @@ func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldRunOnlyWhatReadsTheGi
 		"version": {"version"},
 	}
 	readsPlan := []string{"plan", "plan json", "risk"}
-	for name, args := range commands {
-		for _, given := range []string{"", "plan", "state", "plan and state"} {
-			t.Run(name+" given "+given, func(t *testing.T) {
-				s, plan, state := newUnnamedWorkspaceProject(t)
-				run := append(slices.Clone(args), "--chdir", "m")
-				if strings.Contains(given, "plan") {
-					run = append(run, "--plan", plan)
-				}
-				if strings.Contains(given, "state") {
-					run = append(run, "--state", state)
-				}
-
-				code, message, stdout, _ := runRoot(t, s, false, run...)
-
-				assertOnlyAskedTheWorkspace(t, s)
-				if strings.Contains(given, "plan") && slices.Contains(readsPlan, name) {
-					if code == 1 || stdout == "" {
-						t.Errorf("exit %d message %q stdout %q, want the given plan", code, message, stdout)
-					}
-					return
-				}
-				if code != 1 || name != "apply" && !strings.Contains(message, "no backend") {
-					t.Errorf("exit %d message %q, want exit 1 with terraform's error", code, message)
-				}
-			})
+	type run struct{ name, given, reason string }
+	var runs []run
+	for name := range commands {
+		for reason := range unnamed {
+			for _, given := range []string{"", "plan", "state", "plan and state"} {
+				runs = append(runs, run{name, given, reason})
+			}
 		}
+	}
+	for _, tc := range runs {
+		t.Run(tc.name+" given "+tc.given+": "+tc.reason, func(t *testing.T) {
+			s, plan, state := newUnnamedWorkspaceProject(t, tc.reason)
+			args := append(slices.Clone(commands[tc.name]), "--chdir", "m")
+			if strings.Contains(tc.given, "plan") {
+				args = append(args, "--plan", plan)
+			}
+			if strings.Contains(tc.given, "state") {
+				args = append(args, "--state", state)
+			}
+
+			code, message, stdout, _ := runRoot(t, s, false, args...)
+
+			assertOnlyAskedTheWorkspace(t, s)
+			if strings.Contains(tc.given, "plan") && slices.Contains(readsPlan, tc.name) {
+				if code == 1 || stdout == "" {
+					t.Errorf("exit %d message %q stdout %q, want the given plan", code, message, stdout)
+				}
+				return
+			}
+			// apply refuses a JSON plan before it looks at the workspace.
+			if code != 1 || !strings.Contains(message, tc.reason) && !strings.Contains(message, "a JSON plan cannot be applied") {
+				t.Errorf("exit %d message %q, want exit 1 with %q", code, message, tc.reason)
+			}
+		})
+	}
+}
+
+func TestWorkspaceCommand_GivenABlankName_ShouldFail(t *testing.T) {
+	for _, verb := range []string{"show", "list"} {
+		s, _, _ := newUnnamedWorkspaceProject(t, "printed no name")
+
+		code, message, stdout, _ := runRoot(t, s, false, "workspace", verb, "--chdir", "m")
+
+		if code != 1 || !strings.Contains(message, "printed no name") || strings.TrimSpace(stdout) != "" {
+			t.Errorf("%s: exit %d message %q stdout %q, want exit 1 and no name", verb, code, message, stdout)
+		}
+	}
+}
+
+func TestRoot_GivenAProjectRootThatBreaksWhileItIsOpen_ShouldNotSelectAWorkspace(t *testing.T) {
+	s := newWorkspaceProject(t, prodMember, nil, nil)
+	r := startTUI(t, s)
+	waitFor(t, r.screen, "Press a key")
+	r.press("w", "prod")
+	if err := os.WriteFile(filepath.Join(s.dir, "tfui.hcl"), []byte("defaults {\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r.press("j", "[2/2]")
+	r.press("s", "check HCL syntax")
+	r.quit()
+
+	if calls := s.calls(t); strings.Contains(calls, "workspace select") {
+		t.Errorf("terraform ran %q", calls)
 	}
 }
 
 func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldEndTheTUI(t *testing.T) {
 	for _, args := range [][]string{{}, {"--chdir", "m"}, {"plan", "--chdir", "m"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			s, _, _ := newUnnamedWorkspaceProject(t)
+			s, _, _ := newUnnamedWorkspaceProject(t, "no backend")
 
 			code, message, _, _ := runRoot(t, s, true, args...)
 
@@ -271,7 +316,7 @@ func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldEndTheTUI(t *testing.
 }
 
 func TestRoot_GivenDataAndAWorkspaceThatTerraformCannotName_ShouldOnlyReadItInTheTUI(t *testing.T) {
-	s, plan, state := newUnnamedWorkspaceProject(t)
+	s, plan, state := newUnnamedWorkspaceProject(t, "no backend")
 	files := map[string]string{} // the content of each given file
 	for name, fixture := range map[string]string{"plan.json": plan, "state.json": state} {
 		data, err := os.ReadFile(fixture)

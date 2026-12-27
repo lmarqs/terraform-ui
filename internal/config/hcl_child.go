@@ -17,7 +17,7 @@ func LoadChild(dir string) (*ChildConfig, error) {
 
 // LoadMember returns the settings the member directory dir declares, or nil when
 // it declares none. The project directory's file is a member file only while it
-// has no root block.
+// has no root block; with one, it is still checked, as LoadRoot checks it.
 func LoadMember(projectDir, dir string) (*ChildConfig, error) {
 	file, err := parseConfigFile(dir)
 	if isConfigNotFound(err) {
@@ -27,7 +27,8 @@ func LoadMember(projectDir, dir string) (*ChildConfig, error) {
 		return nil, err
 	}
 	if filepath.Clean(projectDir) == filepath.Clean(dir) && file.declaresRootBlock() {
-		return nil, nil
+		_, err := decodeRoot(file)
+		return nil, err
 	}
 	return decodeMember(file)
 }

@@ -1783,3 +1783,27 @@ func assertOptionStrings(t *testing.T, opts map[string]interface{}, key string, 
 		}
 	}
 }
+
+// A root that is its own member can be edited while tfui is open.
+func TestLoadMember_GivenABrokenFileOfTheProjectRoot_ShouldFail(t *testing.T) {
+	for name, tc := range map[string]struct{ content, want string }{
+		"unclosed root block":        {"defaults {\n", "check HCL syntax"},
+		"syntax error after one":     {"defaults {}\nvar \"x\" {\n", "check HCL syntax"},
+		"unread setting in defaults": {"defaults {\n  threshhold = 3\n}\n", "threshhold"},
+		"member setting beside one":  {"defaults {}\nworkspace \"prod\" {}\n", "workspace"},
+		"plan targets":               {"defaults {\n  plugin \"plan\" {\n    targets = []\n  }\n}\n", "targets"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, HCLConfigFileName), []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			member, err := LoadMember(dir, dir)
+
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("LoadMember() = %+v, %v, want an error with %q", member, err, tc.want)
+			}
+		})
+	}
+}
