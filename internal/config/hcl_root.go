@@ -43,7 +43,13 @@ func LoadRoot(dir string) (*RootConfig, error) {
 		return nil, fmt.Errorf("parsing %s: %w", path, diags)
 	}
 
-	if err := rejectPlanTargets(raw.Defaults, path); err != nil {
+	// Plugin blocks outside defaults are not read, but one that sets targets
+	// would leave its author believing that an apply is limited.
+	pluginBodies := []hcl.Body{file.Body}
+	if raw.Defaults != nil {
+		pluginBodies = append(pluginBodies, raw.Defaults.Body)
+	}
+	if err := rejectPlanTargets(path, pluginBodies...); err != nil {
 		return nil, err
 	}
 
@@ -57,19 +63,20 @@ func LoadRoot(dir string) (*RootConfig, error) {
 	return cfg, nil
 }
 
-func rejectPlanTargets(defaults *hclDefaultsBlock, path string) error {
-	if defaults == nil {
-		return nil
-	}
-	for _, plugin := range defaults.Plugins {
-		if plugin.Name != "plan" {
-			continue
-		}
-		// A nested block makes JustAttributes report an error, and it still
-		// returns the attributes.
-		attrs, _ := plugin.Remain.JustAttributes()
-		if attr, ok := attrs["targets"]; ok {
-			return &RemovedPlanTargetsError{Path: path, Line: attr.NameRange.Start.Line}
+// rejectPlanTargets ignores diagnostics: HCL reports what it does not expect in
+// a body and still returns the blocks and attributes it found.
+func rejectPlanTargets(path string, bodies ...hcl.Body) error {
+	schema := &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "plugin", LabelNames: []string{"name"}}}}
+	for _, body := range bodies {
+		content, _, _ := body.PartialContent(schema)
+		for _, plugin := range content.Blocks {
+			if plugin.Labels[0] != "plan" {
+				continue
+			}
+			attrs, _ := plugin.Body.JustAttributes()
+			if attr, ok := attrs["targets"]; ok {
+				return &RemovedPlanTargetsError{Path: path, Line: attr.NameRange.Start.Line}
+			}
 		}
 	}
 	return nil

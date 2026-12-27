@@ -2110,6 +2110,49 @@ func TestLoadRoot_GivenPlanTargets_ShouldRejectTheRemovedOption(t *testing.T) {
 	}
 }
 
+func TestLoadRoot_GivenPlanTargetsOutsideDefaults_ShouldRejectTheRemovedOption(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string
+		line   int
+	}{
+		{name: "no defaults block", config: "plugin \"plan\" {\n  targets = [\"module.vpc\"]\n}\n", line: 2},
+		{name: "beside a defaults block", config: "defaults {\n  plugin \"plan\" {}\n}\nplugin \"plan\" {\n  targets = []\n}\n", line: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeHCL(t, dir, tc.config)
+
+			_, err := LoadRoot(dir)
+
+			var removed *RemovedPlanTargetsError
+			if !errors.As(err, &removed) {
+				t.Fatalf("LoadRoot() error = %v, want a *RemovedPlanTargetsError", err)
+			}
+			if path := filepath.Join(dir, "tfui.hcl"); removed.Path != path || removed.Line != tc.line {
+				t.Errorf("error points at %s:%d, want %s:%d", removed.Path, removed.Line, path, tc.line)
+			}
+		})
+	}
+}
+
+func TestLoadRoot_GivenAnotherPluginBlockOutsideDefaults_ShouldLoad(t *testing.T) {
+	for name, config := range map[string]string{
+		"plan without targets": "plugin \"plan\" {\n  enabled = \"x\"\n}\n",
+		"another plugin":       "plugin \"risk\" {\n  targets = [\"a\"]\n}\n",
+		"no label":             "plugin {\n  targets = [\"a\"]\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeHCL(t, dir, config)
+
+			if _, err := LoadRoot(dir); err != nil {
+				t.Errorf("LoadRoot() error = %v, want none", err)
+			}
+		})
+	}
+}
+
 func TestLoadRoot_GivenTargetsOnAnotherPlugin_ShouldLoad(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, `

@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"io"
 	"os"
 	"path/filepath"
@@ -40,10 +41,13 @@ func useTerminal(t *testing.T) (controller, terminal *os.File, screen *lockedBuf
 }
 
 func TestRoot_GivenConfigWithPlanTargets_ShouldStopBeforeTerraform(t *testing.T) {
+	inDefaults := "defaults {\n  plugin \"plan\" {\n    targets = [\"module.vpc\"]\n  }\n}\n"
+	outsideDefaults := "\nplugin \"plan\" {\n  targets = [\"module.vpc\"]\n}\n"
 	for _, tc := range []struct {
 		name     string
 		args     []string
-		terminal bool // without the rejection, the run starts a TUI
+		config   string // sets targets on line 3; inDefaults when empty
+		terminal bool   // without the rejection, the run starts a TUI
 	}{
 		{name: "the TUI", terminal: true},
 		{name: "plan --ci", args: []string{"plan", "--ci"}},
@@ -51,12 +55,13 @@ func TestRoot_GivenConfigWithPlanTargets_ShouldStopBeforeTerraform(t *testing.T)
 		{name: "apply", args: []string{"apply"}, terminal: true},
 		{name: "apply --auto-approve", args: []string{"apply", "--auto-approve"}},
 		{name: "apply --auto-approve --json", args: []string{"apply", "--auto-approve", "--json"}},
+		{name: "apply --auto-approve, outside defaults", args: []string{"apply", "--auto-approve"}, config: outsideDefaults},
 		{name: "risk --ci", args: []string{"risk", "--ci"}},
 		{name: "state --ci", args: []string{"state", "--ci"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newSeededApply(t, sessionPlanJSON)
-			path := writeProjectConfig(t, s, "defaults {\n  plugin \"plan\" {\n    targets = [\"module.vpc\"]\n  }\n}\n")
+			path := writeProjectConfig(t, s, cmp.Or(tc.config, inDefaults))
 			root, session, _ := buildRoot()
 			root.AddCommand(buildPlanCommand(session), buildApplyCommand(session), buildRiskCommand(session), buildStateCommand(session))
 			root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, tc.args...))

@@ -11,17 +11,24 @@ import (
 )
 
 func TestPluginConfig_GivenPlanTargets_ShouldExitBeforeTerraform(t *testing.T) {
+	block := "plugin \"plan\" {\n  targets = [\"terraform_data.scoped\"]\n}\n"
 	for _, tc := range []struct {
-		name string
-		args []string
+		name            string
+		args            []string
+		outsideDefaults bool
 	}{
 		{name: "no command"},
 		{name: "plan -ci", args: []string{"plan", "-ci"}},
 		{name: "plan -json", args: []string{"plan", "-json"}},
 		{name: "apply -auto-approve", args: []string{"apply", "-auto-approve"}},
+		{name: "apply -auto-approve, outside defaults", args: []string{"apply", "-auto-approve"}, outsideDefaults: true},
 		{name: "risk -ci", args: []string{"risk", "-ci"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			config := "defaults {\n" + block + "}\n"
+			if tc.outsideDefaults {
+				config = block
+			}
 			project := t.TempDir()
 			bin := filepath.Join(project, "terraform.sh")
 			ran := filepath.Join(project, "ran.log")
@@ -29,16 +36,7 @@ func TestPluginConfig_GivenPlanTargets_ShouldExitBeforeTerraform(t *testing.T) {
 			for path, content := range map[string]string{
 				bin:                               "#!/bin/sh\necho \"$@\" >> '" + ran + "'\n",
 				filepath.Join(project, "main.tf"): "# plan targets\n",
-				configPath: fmt.Sprintf(`terraform {
-  bin = %q
-}
-
-defaults {
-  plugin "plan" {
-    targets = ["terraform_data.scoped"]
-  }
-}
-`, bin),
+				configPath:                        fmt.Sprintf("terraform {\n  bin = %q\n}\n\n%s", bin, config),
 			} {
 				if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
 					t.Fatal(err)
