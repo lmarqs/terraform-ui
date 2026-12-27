@@ -6,11 +6,13 @@
 # -target= on apply, since terraform forbids it with a plan file).
 #
 # Pre-condition: launched with -plan and -state. User pins a
-# resource, then asks to apply twice: the first ask shows the targeted plan.
+# resource, then asks to apply twice: the first ask plans again and shows the
+# fixture's full plan; only the recorded -target flag tells that the plan is
+# targeted.
 #
 # Expected:
 #   - Pin aws_instance.web (first resource in list)
-#   - Press 'a': the targeted plan shows, with nothing applied
+#   - Press 'a': the full plan of the fixture shows, with nothing applied
 #   - Press 'a' again to ask for its apply
 #   - Single confirmation: "Are you sure"
 #   - stdout includes "terraform -chdir=<dir> plan -target=aws_instance.web"
