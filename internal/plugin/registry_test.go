@@ -226,6 +226,9 @@ func TestBuild_GivenUnusableConfig_ShouldReturnTheErrorAtItsLine(t *testing.T) {
 				return &optionPlugin{options: []string{"threshold"}, err: tc.configure}
 			}, PluginMeta{})
 
+			if err := r.Check(tc.configs); err == nil || err.Error() != tc.want {
+				t.Errorf("Check() = %v, want %q", err, tc.want)
+			}
 			err := r.Build(nil, tc.configs)
 
 			var located *config.FileError
@@ -233,6 +236,25 @@ func TestBuild_GivenUnusableConfig_ShouldReturnTheErrorAtItsLine(t *testing.T) {
 				t.Fatalf("Build() = %v, want a FileError %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestCheck_GivenABuiltRegistry_ShouldLeaveItsPluginsAsTheyAre(t *testing.T) {
+	r := NewRegistry()
+	r.RegisterFactory("risk", func(_ terraform.Service) Plugin {
+		return &optionPlugin{options: []string{"threshold"}}
+	}, PluginMeta{})
+	if err := r.Build(nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := r.ByID("risk")
+	disabled := false
+
+	err := r.Check(map[string]config.PluginConfig{"risk": {Enabled: &disabled, Options: map[string]interface{}{"threshold": "high"}}})
+
+	after, ok := r.ByID("risk")
+	if err != nil || !ok || after != before || after.(*optionPlugin).configured != nil {
+		t.Errorf("Check() = %v and plugin %+v, want no error and the same plugin", err, after)
 	}
 }
 

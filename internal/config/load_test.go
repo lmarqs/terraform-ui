@@ -1,8 +1,11 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"testing"
 )
 
 // LoadRoot is Load for tests of the root file.
@@ -27,4 +30,41 @@ func LoadMember(projectDir, dir string) (*ChildConfig, error) {
 		return nil, err
 	}
 	return settings.Member, nil
+}
+
+func TestLoad_GivenAMemberFileWithoutARootFile_ShouldSayThatItIsNotRead(t *testing.T) {
+	project := t.TempDir()
+	member := filepath.Join(project, "m")
+	if err := os.Mkdir(member, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeHCL(t, member, "")
+
+	_, err := Load(project, member, nil)
+
+	want := filepath.Join(member, HCLConfigFileName) + " is not read: "
+	if err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("Load() error = %v, want prefix %q", err, want)
+	}
+}
+
+func TestLoad_GivenPluginBlocks_ShouldReturnTheErrorOfTheirCheck(t *testing.T) {
+	dir := t.TempDir()
+	writeHCL(t, dir, "defaults {\n  plugin \"risk\" {}\n}")
+	refused := errors.New("refused")
+	for _, want := range []error{nil, refused} {
+		var checked map[string]PluginConfig
+
+		settings, err := Load(dir, dir, func(plugins map[string]PluginConfig) error {
+			checked = plugins
+			return want
+		})
+
+		if _, ok := checked["risk"]; !ok || len(checked) != 1 {
+			t.Errorf("checked %v, want the risk block", checked)
+		}
+		if !errors.Is(err, want) || (settings == nil) != (want != nil) {
+			t.Errorf("Load() = %v, %v, want error %v", settings, err, want)
+		}
+	}
 }
