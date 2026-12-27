@@ -21,6 +21,10 @@ var binaryPath string
 
 func TestMain(m *testing.M) {
 	unsetDeveloperLogVariables()
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
 	if _, err := exec.LookPath("terraform"); err != nil {
 		fmt.Println("skipping integration tests: terraform not found")
 		return 0

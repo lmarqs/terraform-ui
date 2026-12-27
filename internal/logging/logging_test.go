@@ -352,3 +352,32 @@ func TestInitWithWriter_WhenAnErrorHasSeveralLines_ShouldLogOnlyTheFirst(t *test
 		})
 	}
 }
+
+func TestInit_GivenASessionLogOthersCanRead_ShouldMakeItPrivate(t *testing.T) {
+	resetLogger(t)
+	logDir := t.TempDir()
+	logPath := filepath.Join(logDir, "session.log")
+	if err := os.WriteFile(logPath, bytes.Repeat([]byte("old session\n"), 100), 0o644); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+	if err := os.Chmod(logPath, 0o644); err != nil {
+		t.Fatalf("Chmod failed: %v", err)
+	}
+
+	Init(true, "1.0.0", "/work", "terraform", logDir)
+
+	info, err := os.Stat(logPath)
+	if err != nil {
+		t.Fatalf("Stat failed: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Errorf("log file permissions = %o, want 0600", perm)
+	}
+	content, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatalf("ReadFile failed: %v", err)
+	}
+	if bytes.Contains(content, []byte("old session")) || !bytes.Contains(content, []byte("session.start")) {
+		t.Errorf("log content = %q, want the new session only", content)
+	}
+}

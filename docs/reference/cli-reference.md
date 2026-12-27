@@ -73,7 +73,8 @@ for each pin, and apply runs the plan file that plan produced. With `-dry-run`, 
 carries the pins as `-target` flags.
 
 With `-plan`, the pins mark their rows but do not narrow Plan while [the loaded plan](#pre-seeded-data--plan--state)
-answers it: Plan shows every change in the file, without the `[targeted]` label.
+answers it: Plan shows every change in the file, with the `[targeted]` label only when the file's JSON has
+`"complete": false`.
 
 Repeat the flag per address; each value is taken verbatim, as on `tfui plan`. Each value is a resource address, as
 you would pin in the TUI: a resource instance (`aws_instance.web[0]`) or a resource (`aws_instance.web`, all its
