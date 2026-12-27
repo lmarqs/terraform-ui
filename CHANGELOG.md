@@ -1,3 +1,24 @@
+# [2.0.0](https://github.com/lmarqs/terraform-ui/compare/v1.42.2...v2.0.0) (2026-12-27)
+
+
+* feat(config)!: reject the targets option of plugin "plan" ([9f74bd2](https://github.com/lmarqs/terraform-ui/commit/9f74bd25e4d1878c409006c1c870b5e7d989c20b))
+
+
+### Bug Fixes
+
+* **app:** quit a standalone verb when Esc closes its last frame ([38fb429](https://github.com/lmarqs/terraform-ui/commit/38fb429696df58987ac4b22f46221b3eb6bb4c87))
+* **app:** start a standalone verb once a change begun from Home has ended ([85eb310](https://github.com/lmarqs/terraform-ui/commit/85eb310742f74bd978ba615f51d98900769a13cb))
+* **app:** start a standalone verb without the views opened before it ([ad4fdf0](https://github.com/lmarqs/terraform-ui/commit/ad4fdf078c923703b2a9e52d676f7dbd67c9a631))
+* **config:** reject plan targets set outside defaults ([e81e69f](https://github.com/lmarqs/terraform-ui/commit/e81e69f62a9b6b2cc8a69cea201ec710b9d2cdb6))
+* **plan:** print the plan given with -plan for plan -json ([6a13853](https://github.com/lmarqs/terraform-ui/commit/6a13853c11741329cf87a47eda8398e067b75103))
+
+
+### BREAKING CHANGES
+
+* tfui stops with an error when tfui.hcl sets `targets` on plugin "plan". Remove the option, and use -target or pins to plan or apply only some resources.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
 ## [1.42.2](https://github.com/lmarqs/terraform-ui/compare/v1.42.1...v1.42.2) (2026-12-27)
 
 
