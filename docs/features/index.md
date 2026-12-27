@@ -1,17 +1,19 @@
 ---
 layout: default
-title: "Terraform UI Features: Every Screen and Its Key"
+title: "Terraform UI Features: Plan Review, State Browser, Risk"
 nav_order: 3
 has_children: true
 seo:
-  description: "Everything terraform-ui does: review a Terraform plan by risk, apply it, browse and edit state, switch workspaces, read outputs, evaluate expressions and more."
+  description: "Features of tfui, a terminal UI for Terraform, OpenTofu and Terragrunt: review a plan by risk, apply it, browse state and outputs, and switch workspaces."
 description: "Lists every feature with the key that opens it, and how to turn one off."
 audience: "Users looking for the screen that does a task, or turning one off"
 ---
 
-# Features
+# Terraform UI features
 
-Each screen does one job, and most open with one key from Home. Each card says how to open its screen.
+terraform-ui (`tfui`) is a terminal UI for Terraform, OpenTofu and Terragrunt. Use it to review a plan by risk, apply it,
+browse and edit state, read outputs and switch workspaces. Most screens open with one key from Home, and each card says
+how to open its screen.
 {%- assign features = site.data.nav | where: "section", "Features" | first %}
 {%- assign open = false %}
 {% for f in features.pages %}{% if f.group %}{% if open %}</div>
@@ -47,4 +49,4 @@ defaults {
 |---|---|
 {% for f in features.pages %}{% if f.summary %}{% assign target = site.pages | where: "path", f.path | first %}| {{ f.title }} | `{{ target.id }}` |
 {% endif %}{% endfor %}
-[Plan](../plugins/plan.md#configuration) and [Risk](../plugins/risk.md#configuration) have settings of their own.
+[Plan review](../plugins/plan.md#configuration) and [Risk analysis](../plugins/risk.md#configuration) have settings of their own.

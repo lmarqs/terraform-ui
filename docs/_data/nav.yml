@@ -18,12 +18,12 @@
   pages:
     - title: All features
       path: features/index.md
-    - title: Plan
+    - title: Plan review
       path: plugins/plan.md
       group: Review a plan
       icon: list-tree
       summary: "The plan as a tree, with a risk badge on each change."
-    - title: Risk
+    - title: Risk analysis
       path: plugins/risk.md
       icon: shield-alert
       summary: "Changes grouped from critical to low, with the reason."
@@ -61,9 +61,9 @@
       icon: lock
       opens: "u on a lock error"
       summary: "Remove a stale state lock."
-    - title: State
+    - title: State browser
       path: plugins/state.md
-      group: Look around
+      group: Explore state and outputs
       icon: database
       summary: "Browse, search and edit the resources in the state."
     - title: Outputs
@@ -76,7 +76,7 @@
       summary: "Evaluate expressions against your state."
     - title: Context
       path: plugins/context.md
-      group: Set up and switch
+      group: "Set up, check and switch workspaces"
       icon: map
       summary: "Where tfui is working, and how to change it."
     - title: Workspaces
