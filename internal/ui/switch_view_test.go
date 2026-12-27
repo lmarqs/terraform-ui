@@ -194,7 +194,7 @@ func TestSwitchView_GivenRiskOverPlan_WhenQPressed_ShouldGoHomeAndClearThePins(t
 
 	d.expect(t, "")
 	if len(d.app.nav.Below()) != 0 || d.app.holder.current.Pins.HasAny() {
-		t.Errorf("navStack = %v, pins = %v; want none", d.app.nav.Below(), d.app.holder.current.Pins)
+		t.Errorf("return path = %v, pins = %v; want none", d.app.nav.Below(), d.app.holder.current.Pins)
 	}
 }
 
@@ -221,7 +221,7 @@ func TestSwitchView_GivenRisk_WhenRPressed_ShouldChangeNothing(t *testing.T) {
 
 	d.expect(t, "risk")
 	if d.screen() != before || len(d.app.nav.Below()) != 1 {
-		t.Errorf("navStack = %v, screen =\n%s\nwant\n%s", d.app.nav.Below(), d.screen(), before)
+		t.Errorf("return path = %v, screen =\n%s\nwant\n%s", d.app.nav.Below(), d.screen(), before)
 	}
 }
 

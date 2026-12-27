@@ -246,7 +246,7 @@ routing, so plugins stay invocation-agnostic ([ADR-0006](../adr/0006-orthogonal-
 |-------|---------|
 | `Keybinding` | Key that opens it from home, and from any menu view for `NavSwitch` |
 | `MenuVisible` | Listed on the home menu |
-| `Nav` | `NavReplace` (lateral switch, history cleared), `NavPush` (the view it leaves goes onto the return stack) or `NavSwitch` (opens over a menu view, which stays as it is) |
+| `Nav` | `NavReplace` (lateral switch, return path dropped), `NavPush` (the view it leaves goes onto the return path) or `NavSwitch` (opens over a menu view, which stays as it is) |
 
 ## Navigation (`internal/navigation`)
 
