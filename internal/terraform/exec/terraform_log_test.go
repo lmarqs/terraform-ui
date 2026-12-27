@@ -5,6 +5,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -80,6 +82,38 @@ func TestExecService_GivenLogPath_ShouldGiveTerraformTheLogVariables(t *testing.
 				}
 			})
 		}
+	}
+}
+
+func TestExecService_GivenLogPath_ShouldStreamOnlyWhatPlanAndApplyPrint(t *testing.T) {
+	calls := map[string]func(*ExecService, io.Writer) error{
+		"plan": func(s *ExecService, w io.Writer) error {
+			_, err := s.Plan(context.Background(), sdk.PlanOptions{Writer: w})
+			return err
+		},
+		"apply": func(s *ExecService, w io.Writer) error {
+			return s.Apply(context.Background(), sdk.ApplyOptions{Writer: w})
+		},
+	}
+	for command, call := range calls {
+		t.Run(command, func(t *testing.T) {
+			setOnlyLogVariables(t, map[string]string{"TF_LOG": "DEBUG", "TF_LOG_PATH": os.DevNull})
+			svc, _ := newConsoleService(t, `case $1 in
+version) echo '{"terraform_version":"1.14.0"}'; echo "version warning" >&2 ;;
+show) echo '{"format_version":"1.2"}' ;;
+*) echo "$1 output"; echo "$1 warning" >&2 ;;
+esac`)
+			var out strings.Builder
+
+			if err := call(svc, &out); err != nil {
+				t.Fatal(err)
+			}
+
+			got := slices.Sorted(strings.Lines(out.String()))
+			if want := []string{command + " output\n", command + " warning\n"}; !slices.Equal(got, want) {
+				t.Errorf("the writer got %q, want %q", got, want)
+			}
+		})
 	}
 }
 

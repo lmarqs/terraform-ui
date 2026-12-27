@@ -100,7 +100,7 @@ func (c *terraformCLI) unblankLogVariables(ctx context.Context) error {
 	}
 	// The setters need terraform's version, and unless it is known they ask for it
 	// with a context that cannot be cancelled.
-	if _, _, err := c.tf.Version(ctx, false); err != nil {
+	if err := c.readVersionUnstreamed(ctx); err != nil {
 		return err
 	}
 	return errors.Join(
@@ -109,6 +109,15 @@ func (c *terraformCLI) unblankLogVariables(ctx context.Context) error {
 		c.tf.SetLogProvider(os.Getenv("TF_LOG_PROVIDER")),
 		c.tf.SetLogPath(path),
 	)
+}
+
+func (c *terraformCLI) readVersionUnstreamed(ctx context.Context) error {
+	c.tf.SetStdout(io.Discard)
+	c.tf.SetStderr(io.Discard)
+	defer c.tf.SetStdout(c.output)
+	defer c.tf.SetStderr(c.output)
+	_, _, err := c.tf.Version(ctx, false)
+	return err
 }
 
 // runArgs runs terraform with args, as terraform-exec runs its own commands. A cancel
