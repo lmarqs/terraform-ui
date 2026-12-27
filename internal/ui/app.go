@@ -164,10 +164,11 @@ func (a App) Init() tea.Cmd {
 
 	holder := a.holder
 	deps := plugin.PluginDeps{
-		Logger:  logging.Logger(),
-		Service: a.holder.current.Service,
-		Context: func() *sdk.Context { return holder.current },
-		Screen:  func() sdk.Screen { return holder.screen },
+		Logger:      logging.Logger(),
+		Service:     a.holder.current.Service,
+		Context:     func() *sdk.Context { return holder.current },
+		Screen:      func() sdk.Screen { return holder.screen },
+		PlanCurrent: a.review.Current,
 		Pin: func(addresses ...string) tea.Cmd {
 			return func() tea.Msg { return sdk.PinToggleRequestMsg{Addresses: addresses} }
 		},
@@ -472,8 +473,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tfuiplan.ApplyRequestMsg:
 		if !a.review.Current(msg.Request) {
-			// A pin change or invalidation also marked the plan stale in Plan, so the
-			// user's next A replans; a newer completion leaves Plan showing the newer plan.
+			// Plan asks the same module, so the user's next A replans, or applies the
+			// newer plan that Plan shows.
 			logging.Logger().Debug("apply.stale_plan", "plan", msg.PlanFile)
 			return a, nil
 		}

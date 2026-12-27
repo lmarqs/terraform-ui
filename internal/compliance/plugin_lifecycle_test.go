@@ -85,6 +85,7 @@ func initPlugin(p sdk.Plugin) {
 		Pin:               func(_ ...string) tea.Cmd { return nil },
 		ClearPins:         func() tea.Cmd { return nil },
 		RequestAssessment: func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd) { return 1, nil },
+		PlanCurrent:       func(sdk.AssessmentID) bool { return true },
 		RequestPlan:       func() (sdk.PlanRequestID, tea.Cmd) { return 1, nil },
 	})
 }

@@ -24,13 +24,11 @@ func TestPlugin_GivenPinnedOnlyViewWithAPinWithoutInstanceKey_ShouldShowEveryCha
 		t.Run(string(tc.key), func(t *testing.T) {
 			p, h := newTestPluginWithHarness(&sdktest.MockService{})
 			h.Ctx.Pins = []string{"aws_instance.web"}
-			p.status = sdk.StatusDone
 			p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-			p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
 				{Resource: sdk.Resource{Address: "aws_instance.web[0]"}, Action: sdk.ActionUpdate},
 				{Resource: sdk.Resource{Address: "aws_iam_role.web"}, Action: sdk.ActionUpdate},
-			}, ToUpdate: 2}
-			p.SetFilter("")
+			}, ToUpdate: 2}})
 
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 

@@ -65,9 +65,9 @@ func TestRequestApply_GivenAReviewedPlan_ShouldCarryThePlanAndItsRisk(t *testing
 // A request on the new plan can leave before its assessment, so it must not carry
 // the risk of the plan it replaces.
 func TestRequestApply_GivenAStalePlan_ShouldCarryTheReplanAsNotAssessed(t *testing.T) {
-	p, _, _ := newAssessedPlugin(t, deletionSummary(), classifiedAt(sdk.RiskLow))
+	p, _, h := newAssessedPlugin(t, deletionSummary(), classifiedAt(sdk.RiskLow))
 	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	h.InvalidatePlan()
 	p.requestApply()
 	if !p.Busy() {
 		t.Fatal("setup: the stale plan was not replanned")

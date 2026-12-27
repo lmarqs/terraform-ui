@@ -290,8 +290,7 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
 				{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 			}}})
-			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-			p.Activate(Input{})
+			p.Refresh()
 			p.Cancel()
 
 			msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}

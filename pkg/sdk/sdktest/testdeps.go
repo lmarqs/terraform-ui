@@ -30,6 +30,7 @@ type PluginDepsHarness struct {
 	// AssessmentRequests records the summary of every deps.RequestAssessment run.
 	AssessmentRequests []*sdk.PlanSummary
 	lastAssessment     sdk.AssessmentID
+	invalidatedThrough sdk.AssessmentID
 	// PlanEvent is the canned result deps.RequestPlan emits, its Request set to
 	// the ID that call returned.
 	PlanEvent sdk.PlanFetchedEvent
@@ -75,6 +76,7 @@ func NewDeps(svc sdk.Service) *PluginDepsHarness {
 				return ev
 			}
 		},
+		PlanCurrent: func(run sdk.AssessmentID) bool { return run > h.invalidatedThrough },
 		RequestPlan: func() (sdk.PlanRequestID, tea.Cmd) {
 			h.lastPlan++
 			id := h.lastPlan
@@ -88,3 +90,7 @@ func NewDeps(svc sdk.Service) *PluginDepsHarness {
 	}
 	return h
 }
+
+// InvalidatePlan makes deps.PlanCurrent answer false for every run up to the last
+// assessment requested. It sends the plugin no event, and a later run is current.
+func (h *PluginDepsHarness) InvalidatePlan() { h.invalidatedThrough = h.lastAssessment }

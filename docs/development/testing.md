@@ -547,6 +547,7 @@ func newTestPlugin(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
 | `h.ClearPinsCount` | How many times `deps.ClearPins()` ran |
 | `h.AssessmentEvent` | The `RiskAssessedEvent` that the Cmd returned by `deps.RequestAssessment()` emits, with `Request` set to the ID that call returned |
 | `h.AssessmentRequests` | The summary of every `deps.RequestAssessment()` Cmd that ran |
+| `h.InvalidatePlan()` | Makes `deps.PlanCurrent()` answer false for every run up to the last assessment requested, and true for later ones; it sends the plugin no event |
 | `h.PlanEvent` | The `PlanFetchedEvent` that the Cmd returned by `deps.RequestPlan()` emits, with `Request` set to the ID that call returned |
 | `h.PlanRequests` | How many `deps.RequestPlan()` Cmds ran |
 

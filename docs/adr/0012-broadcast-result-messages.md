@@ -22,7 +22,7 @@ Plugin async operations (plan, state list, apply) produce result messages that m
 - **Timer ticks route only to the active plugin.** Broadcasting them would grow them exponentially when several timers run at once.
 - **Stream messages are broadcast.** A plugin's log keeps being read while the user is elsewhere. Each `StreamLineMsg` and `StreamDoneMsg` names its stream, and a `StreamFrame` ignores those of another. A plugin must never wait on a nil channel: the macro driver processes batch commands sequentially (each `Cmd` blocks until it returns a `Msg`), so one such `Cmd` blocks the entire event loop.
 - **Plugins must tolerate receiving messages they didn't request.** The default `Update()` switch must fall through cleanly for unrecognized types (already true by convention, now load-bearing).
-- **Stale flag pattern for invalidation.** When a plugin has visible results (`StatusDone`) and receives an invalidation event, it preserves results and sets a `stale` flag. `Activate()` re-runs the operation on next entry; `ctrl+r` works for immediate refresh.
+- **Stale flag pattern for invalidation.** When a plugin has visible results (`StatusDone`) and receives an invalidation event, it preserves results and sets a `stale` flag. `Activate()` re-runs the operation on next entry; `ctrl+r` works for immediate refresh. Plan keeps no such flag: it asks the host through `PluginDeps.PlanCurrent`.
 
 ## Considered Options
 

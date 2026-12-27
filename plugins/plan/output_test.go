@@ -491,15 +491,13 @@ func TestListFrame_WhenBigTPressedDone_ShouldEmitUntaintRequest(t *testing.T) {
 
 func TestListFrame_WhenBigAPressed_ShouldRequestAutoApply(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
-	}
-	p.SetFilter("")
+	}})
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
 	if cmd == nil {

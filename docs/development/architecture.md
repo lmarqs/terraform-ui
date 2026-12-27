@@ -149,6 +149,7 @@ Plugins are:
 | `ClearPins` | Removes every pin |
 | `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
+| `PlanCurrent` | Reports whether the plan of a run, named by its `PlanCompletedEvent.Request`, may still be applied |
 | `RequestPlan` | Asks the host to plan the active Context with Plan's default targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
 
 `sdk.Context` (`pkg/sdk/context.go`) is an immutable snapshot of everything that shapes a terraform command: `Chdir`,
@@ -182,8 +183,8 @@ interface ([ADR-0003](../adr/0003-typed-event-bus.md)):
 | `StateRefreshedEvent` | `StateRefreshedHandler` |
 
 `ContextChangedEvent` carries `Prev`, `Next` and a `Reason`; `OnlyPinsChanged()` lets plan tell a pin toggle (keep UI
-state, mark stale) from a chdir or workspace switch (full reset). The unpin a completed plan causes
-(`ContextPinsPruned`) is a pins-only change that leaves Plan current and keeps its assessment.
+state) from a chdir or workspace switch (full reset). The unpin a completed plan causes
+(`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before
@@ -201,9 +202,10 @@ moment its run is numbered until one of these:
 
 The App reports these to the module and asks it: it drops the `PlanCompletedEvent` of a plan that is not current, so a
 late completion cannot restore results for a Context the user left, and starts Apply only while the plan of Plan's
-`ApplyRequestMsg`, which carries the same ID, is current. The module also tells whether the current reviewed plan ran
-with pins. The plan's own unpin may have removed them all, and going home still ends such a plan, so the next one covers
-everything.
+`ApplyRequestMsg`, which carries the same ID, is current. Plan asks it through `PluginDeps.PlanCurrent` whenever the
+answer matters and keeps none of its own: `a`, `A` and `Activate` run a new plan when the reviewed one is not current.
+The module also tells whether the current reviewed plan ran with pins. The plan's own unpin may have removed them all,
+and going home still ends such a plan, so the next one covers everything.
 
 ### Risk assessment
 
@@ -487,9 +489,9 @@ User presses 'p' → Plan plugin activates
   → Shows changes with risk badges, plan saved to a plan file
 
 User presses 'space' on resources → deps.Pin(...) → Context replaced with the new Pins
-  → ContextChangedEvent (OnlyPinsChanged) → plan keeps its view and marks itself stale
+  → ContextChangedEvent (OnlyPinsChanged) → Plan keeps its view; the host no longer calls the plan current
   → the next plan runs with -target for each pin
-  → except the unpin a completed plan causes (ContextPinsPruned): Plan stays current and keeps its assessment
+  → except the unpin a completed plan causes (ContextPinsPruned): the plan stays current and Plan keeps its assessment
 
 User presses 'a' or 'A' on a stale plan → Plan replans and shows the new plan; it requests no apply
 

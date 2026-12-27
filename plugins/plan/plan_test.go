@@ -1000,14 +1000,12 @@ func TestPlugin_GivenAShortPane_ShouldKeepTheReviewNotice(t *testing.T) {
 func TestRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
-	}
-	p.SetFilter("")
+	}})
 
 	cmd := p.requestApply()
 	if cmd == nil {
@@ -1105,14 +1103,11 @@ func TestPlugin_WhenChdirChanged_ShouldResetState(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenPlanInvalidated_WhileDone_ShouldMarkStale(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}}}
-	p.filtered = p.summary.Changes
-	p.rebuildTree()
+func TestPlugin_WhenPlanInvalidated_WhileDone_ShouldKeepTheResultsUntilThePlanRunsAgain(t *testing.T) {
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}}}})
 
+	h.InvalidatePlan()
 	cmd := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 
 	if cmd != nil {
@@ -1124,8 +1119,8 @@ func TestPlugin_WhenPlanInvalidated_WhileDone_ShouldMarkStale(t *testing.T) {
 	if p.summary == nil {
 		t.Error("summary = nil, want preserved")
 	}
-	if !p.stale {
-		t.Error("stale = false, want true")
+	if p.Activate(Input{}); !p.Busy() {
+		t.Error("Activate() after the invalidation did not plan again")
 	}
 }
 
@@ -1176,9 +1171,9 @@ func TestPlugin_WhenActivatedWhileStale_ShouldReplan(t *testing.T) {
 			return &sdk.PlanSummary{}, nil
 		},
 	}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.stale = true
+	p, h := newTestPluginWithHarness(svc)
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
+	h.InvalidatePlan()
 
 	cmd := p.Activate(Input{})
 	if cmd == nil {
@@ -1187,8 +1182,9 @@ func TestPlugin_WhenActivatedWhileStale_ShouldReplan(t *testing.T) {
 	if p.status != sdk.StatusLoading {
 		t.Errorf("status = %v, want Loading", p.status)
 	}
-	if p.stale {
-		t.Error("stale should be cleared after Activate")
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
+	if p.Activate(Input{}); p.Busy() {
+		t.Error("Activate() on the replanned plan planned again, want that plan current")
 	}
 }
 
@@ -1846,15 +1842,13 @@ func TestPlugin_WhenTogglePin_ShouldRequestPinToggle(t *testing.T) {
 func TestPlugin_WhenRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
-	}
-	p.SetFilter("")
+	}})
 
 	cmd := p.requestApply()
 	if cmd == nil {
@@ -1877,15 +1871,14 @@ func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndShowWithoutApplying(t
 			}, nil
 		},
 	}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.stale = true
+	p, h := newTestPluginWithHarness(svc)
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
 		},
-	}
+	}})
+	h.InvalidatePlan()
 
 	cmd := p.requestApply()
 	if cmd == nil {
@@ -1922,11 +1915,10 @@ func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndShowWithoutApplying(t
 // reviewed, so it must not apply until a fresh A on that plan.
 func TestPlugin_WhenRequestAutoApply_WhileStale_ShouldReplanAndShowWithoutApplying(t *testing.T) {
 	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.stale = true
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.summary = &sdk.PlanSummary{Changes: changes}
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
+	h.InvalidatePlan()
 
 	cmd := p.requestAutoApply()
 	if cmd == nil {
@@ -1986,8 +1978,11 @@ func TestPlugin_WhenApplyRequested_ShouldCarryInputLockOverrides(t *testing.T) {
 					return &sdk.PlanSummary{Changes: changes, ToCreate: 1}, nil
 				},
 			}
-			p := drainActivate(t, newTestPlugin(svc), tt.input)
-			p.stale = tt.stale
+			p, h := newTestPluginWithHarness(svc)
+			drainActivate(t, p, tt.input)
+			if tt.stale {
+				h.InvalidatePlan()
+			}
 
 			cmd := p.applyOrReplan(tt.autoApprove)
 			if tt.stale {
@@ -2016,13 +2011,12 @@ func TestPlugin_WhenStaleReplanFails_ShouldNotEmitApplyRequest(t *testing.T) {
 			return nil, errors.New("boom")
 		},
 	}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.stale = true
+	p, h := newTestPluginWithHarness(svc)
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}},
-	}
+	}})
+	h.InvalidatePlan()
 
 	if cmd := p.requestApply(); cmd == nil {
 		t.Fatal("requestApply() while stale returned nil cmd")
@@ -2074,13 +2068,12 @@ func TestPlugin_WhenStaleReplanIsCancelled_ShouldIgnoreItsResult(t *testing.T) {
 
 // newStalePlugin returns Plan on a finished plan with a change that went stale.
 func newStalePlugin() *Plugin {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.stale = true
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}},
-	}
+	}})
+	h.InvalidatePlan()
 	return p
 }
 
@@ -2271,15 +2264,13 @@ func TestListFrame_WhenSpacePressedWithNoSelection_ShouldDoNothing(t *testing.T)
 func TestListFrame_WhenAPressedWithResults_ShouldRequestApply(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
-	}
-	p.SetFilter("")
+	}})
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	if cmd == nil {
@@ -2298,16 +2289,15 @@ func TestListFrame_WhenAPressedWhileStaleWithResults_ShouldStartReplan(t *testin
 			return &sdk.PlanSummary{}, nil
 		},
 	}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.stale = true
+	p, h := newTestPluginWithHarness(svc)
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.summary = &sdk.PlanSummary{
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
 		},
 		ToCreate: 1,
-	}
+	}})
+	h.InvalidatePlan()
 
 	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 	if cmd == nil {
@@ -2934,13 +2924,12 @@ func TestHandleContextChanged_WhenChdirChanges_ShouldFullReset(t *testing.T) {
 	}
 }
 
-func TestHandleContextChanged_WhenOnlyPinsChange_ShouldMarkStaleAndPreserveUI(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
+func TestHandleContextChanged_WhenOnlyPinsChange_ShouldPreserveUIUntilThePlanRunsAgain(t *testing.T) {
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	summary := &sdk.PlanSummary{}
-	p.summary = summary
+	p.Update(PlanResultMsg{Summary: summary})
 
+	h.InvalidatePlan()
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{
 		Prev:   &sdk.Context{Pins: []string{"a"}},
 		Next:   &sdk.Context{Pins: []string{"a", "b"}},
@@ -2949,11 +2938,11 @@ func TestHandleContextChanged_WhenOnlyPinsChange_ShouldMarkStaleAndPreserveUI(t 
 	if cmd != nil {
 		t.Error("HandleContextChanged returned non-nil cmd")
 	}
-	if !p.stale {
-		t.Error("stale should be true after pin-only change")
-	}
 	if p.summary != summary {
 		t.Error("summary should be preserved on pin-only change (UI state intact)")
+	}
+	if p.Activate(Input{}); !p.Busy() {
+		t.Error("Activate() after the pin change did not plan again")
 	}
 }
 
@@ -3034,15 +3023,14 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newTestPluginWithHarness(&sdktest.MockService{})
-			p.status = sdk.StatusDone
 			p.pinnedOnly = true
-			p.summary = &sdk.PlanSummary{
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 				Changes: []sdk.PlanChange{
 					{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionCreate},
 					{Resource: sdk.Resource{Address: "aws_s3_bucket.b"}, Action: sdk.ActionCreate},
 				},
 				ToCreate: 2,
-			}
+			}})
 			h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.unchanged"}
 			p.SetFilter("bucket.a")
 			if len(p.filtered) != 1 {
@@ -3060,9 +3048,6 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 				Reason: sdk.ContextPinsPruned,
 			})
 
-			if p.stale {
-				t.Error("stale = true after the plan's own prune, want the plan current")
-			}
 			if p.assessment != tc.held {
 				t.Errorf("assessment = %v after the plan's own prune, want %v", p.assessment, tc.held)
 			}
@@ -3071,6 +3056,9 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 			}
 			if p.pinnedOnly || p.filter != "" || len(p.filtered) != 2 {
 				t.Errorf("pinnedOnly=%v filter=%q rows=%v, want every change without a filter", p.pinnedOnly, p.filter, p.filtered)
+			}
+			if findApplyRequest(p.requestApply()) == nil {
+				t.Error("no apply request after the plan's own prune, want the plan current")
 			}
 		})
 	}
@@ -3422,11 +3410,10 @@ func TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying(t 
 						return &sdk.PlanSummary{Changes: changes}, nil
 					},
 				}
-				p := newTestPlugin(svc)
-				p.status = sdk.StatusDone
-				p.stale = true
+				p, h := newTestPluginWithHarness(svc)
 				p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-				p.summary = &sdk.PlanSummary{Changes: changes}
+				p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
+				h.InvalidatePlan()
 
 				p.requestAutoApply()
 				tt.end(p)
@@ -3477,18 +3464,23 @@ func TestListFrame_WhenEnterPressedWhileIdle_ShouldPlan(t *testing.T) {
 
 func TestPlugin_Reopen_ShouldPlanOnlyWithoutACurrentPlan(t *testing.T) {
 	for name, tc := range map[string]struct {
-		prepare func(p *Plugin)
+		prepare func(p *Plugin, h *sdktest.PluginDepsHarness)
 		plans   bool
 	}{
-		"current":     {func(*Plugin) {}, false},
-		"pinned":      {func(p *Plugin) { p.stale = true }, false},
-		"invalidated": {func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }, true},
-		"failed":      {func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("plan failed")}) }, true},
+		"current": {func(*Plugin, *sdktest.PluginDepsHarness) {}, false},
+		"pinned":  {func(_ *Plugin, h *sdktest.PluginDepsHarness) { h.InvalidatePlan() }, false},
+		"invalidated": {func(p *Plugin, h *sdktest.PluginDepsHarness) {
+			h.InvalidatePlan()
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+		}, true},
+		"failed": {func(p *Plugin, _ *sdktest.PluginDepsHarness) {
+			p.Update(PlanResultMsg{Err: errors.New("plan failed")})
+		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := newTestPlugin(&sdktest.MockService{})
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
 			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
-			tc.prepare(p)
+			tc.prepare(p, h)
 
 			cmd := p.Reopen()
 

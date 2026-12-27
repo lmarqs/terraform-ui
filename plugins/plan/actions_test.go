@@ -17,11 +17,9 @@ func newPlanPluginWithChanges(changes []sdk.PlanChange) (*Plugin, *sdktest.Plugi
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
-	p.status = sdk.StatusDone
 	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.summary = &sdk.PlanSummary{Changes: changes}
-	p.filtered = changes
-	p.rebuildTree()
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
+	p.assessing = false // no test here answers the request, whose wait takes a row of the view
 	return p, h
 }
 
@@ -214,7 +212,7 @@ func TestBuildActionFrame_WhenBatchWithPins_ShouldTargetAllPinned(t *testing.T) 
 
 // newPartlyHiddenPlan returns a current plan whose pinned-only view, when
 // pinnedOnly is set, hides the dependency its saved plan also changes.
-func newPartlyHiddenPlan(t *testing.T, pinnedOnly bool) *Plugin {
+func newPartlyHiddenPlan(t *testing.T, pinnedOnly bool) (*Plugin, *sdktest.PluginDepsHarness) {
 	t.Helper()
 	p, h := newPlanPluginWithChanges([]sdk.PlanChange{
 		{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionUpdate},
@@ -228,7 +226,7 @@ func newPartlyHiddenPlan(t *testing.T, pinnedOnly bool) *Plugin {
 			t.Fatal("setup: the pinned-only view shows the dependency")
 		}
 	}
-	return p
+	return p, h
 }
 
 func pressKeys(p *Plugin, keys string) tea.Cmd {
@@ -322,7 +320,10 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 		name  string
 		setup func(*testing.T) *Plugin
 	}{
-		{"every change listed", func(t *testing.T) *Plugin { return newPartlyHiddenPlan(t, false) }},
+		{"every change listed", func(t *testing.T) *Plugin {
+			p, _ := newPartlyHiddenPlan(t, false)
+			return p
+		}},
 		{"every change pinned", func(*testing.T) *Plugin {
 			p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
 			h.Ctx.Pins = []string{"aws_instance.a"}
@@ -330,7 +331,7 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 			return p
 		}},
 		{"filter that matches every change", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
+			p, _ := newPartlyHiddenPlan(t, false)
 			for _, key := range filterKeys("~") {
 				p.stack.Update(key)
 			}
@@ -365,14 +366,13 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 			return p
 		}},
 		{"failed plan", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
+			p, _ := newPartlyHiddenPlan(t, false)
 			p.Update(PlanResultMsg{Err: errors.New("boom")})
 			return p
 		}},
 		{"result not in yet", func(t *testing.T) *Plugin {
-			p := newPartlyHiddenPlan(t, false)
-			p.stale = true
-			p.Activate(Input{})
+			p, _ := newPartlyHiddenPlan(t, false)
+			p.Refresh()
 			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 			return p
@@ -428,10 +428,9 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResourc
 	}{
 		{"no plan yet", func(p *Plugin) { p.reset() }},
 		{"failed plan", func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }},
-		{"cancelled plan", func(p *Plugin) { p.stale = true; p.Activate(Input{}); p.Cancel() }},
+		{"cancelled plan", func(p *Plugin) { p.Refresh(); p.Cancel() }},
 		{"result not in yet", func(p *Plugin) {
-			p.stale = true
-			p.Activate(Input{})
+			p.Refresh()
 			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 		}},
@@ -462,9 +461,9 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResourc
 }
 
 func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
-	current := newPartlyHiddenPlan(t, true)
-	stale := newPartlyHiddenPlan(t, false)
-	stale.stale = true
+	current, _ := newPartlyHiddenPlan(t, true)
+	stale, staleHarness := newPartlyHiddenPlan(t, false)
+	staleHarness.InvalidatePlan()
 	single, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
 	h.Ctx.Pins = []string{"aws_instance.a"}
 	oneOutput := newOutputsPlugin(twoChanges(), "one")

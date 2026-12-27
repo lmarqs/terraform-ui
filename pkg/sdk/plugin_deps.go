@@ -45,6 +45,11 @@ type PluginDeps struct {
 	// provides it, and it follows RequestAssessment's calling rules. A plan that
 	// completes meanwhile cancels the request, so handle PlanCompletedEvent too.
 	RequestPlan func() (PlanRequestID, tea.Cmd)
+	// PlanCurrent reports whether the plan of the PlanCompletedEvent whose Request
+	// is run may still be applied. Ask when it matters and keep no copy: a pin
+	// change, an invalidation or a newer plan changes the answer. Call it only on
+	// the Update loop.
+	PlanCurrent func(run AssessmentID) bool
 	// Pin toggles resource addresses into or out of the active Context's Pins
 	// as one group (see Pins.Toggle). Returns a tea.Cmd that emits the request
 	// to the App; the actual Pins change becomes visible to the plugin on the

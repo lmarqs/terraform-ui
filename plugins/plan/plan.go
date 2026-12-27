@@ -79,10 +79,10 @@ type Plugin struct {
 	assessing    bool
 	riskHint     string
 	requestRisk  func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
+	planCurrent  func(run sdk.AssessmentID) bool
 	pending      sdk.AssessmentID
 	lockInfo     *sdk.StateLock
-	stale        bool
-	outdated     bool // stale because the configuration or the state changed, not only the pins
+	outdated     bool // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; only Reopen reads it
 	listPanel    *ui.ContentPanel
 	listOffset   int        // the list's top row, as RenderWindow returned it
 	blocks       []ui.Block // the rows of each resource and output, as last drawn
@@ -94,8 +94,8 @@ type Plugin struct {
 	streamCh     <-chan string       // stored so callers can batch WaitForLine separately
 	planFile     sdk.PlanFile        // plan artifact produced by the most recent run
 	targeted     bool                // the latest plan was made for targets, which the pins no longer show once pruned
-	reviewed     sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request
-	replanned    bool                // the latest plan replaced a stale one the user asked to apply, and no request followed
+	reviewed     sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
+	replanned    bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
 	// detail view state
 	detail        string
 	detailAddr    string
@@ -179,6 +179,7 @@ func (e *Plugin) Configure(cfg map[string]interface{}) error {
 func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	e.InitBase(deps)
 	e.requestRisk = deps.RequestAssessment
+	e.planCurrent = deps.PlanCurrent
 	e.reset()
 	return nil
 }
@@ -191,9 +192,8 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 }
 
 // HandleContextChanged implements sdk.ContextChangedHandler. When only the
-// pinned targets changed (same chdir + workspace), UI state is preserved and the
-// cached plan summary becomes stale, unless the App pruned pins the plan does not
-// change; on chdir or workspace changes the plugin fully resets.
+// pinned targets changed (same chdir + workspace), UI state is preserved; on chdir
+// or workspace changes the plugin fully resets.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return e.ReactToContext(ev, func() {
 		frames.CloseActions(e.stack)
@@ -215,7 +215,6 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		}
 		// The host drops results requested before a pin toggle.
 		e.assessing = false
-		e.stale = true
 	}, func() {
 		e.pinnedOnly = false
 		e.reset()
@@ -238,7 +237,7 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 		// Keep results visible; Activate() will re-plan on next entry. The host
 		// drops results requested before the invalidation.
 		e.assessing = false
-		e.stale, e.outdated = true, true
+		e.outdated = true
 		return nil
 	}
 	e.reset()
@@ -265,8 +264,9 @@ func (e *Plugin) reset() {
 	e.assessing = false
 	e.planFile.Cleanup()
 	e.planFile = sdk.PlanFile{}
+	e.reviewed = 0
 	e.status = sdk.StatusIdle
-	e.stale, e.outdated = false, false
+	e.outdated = false
 	e.summary = nil
 	e.jsonBytes = nil
 	e.jsonChanges = 0
@@ -292,11 +292,10 @@ func (e *Plugin) reset() {
 // Activate stores the typed input and returns the initial command.
 func (e *Plugin) Activate(input Input) tea.Cmd {
 	e.input = input
-	if e.status == sdk.StatusIdle || e.status == sdk.StatusError || e.stale {
+	if e.status == sdk.StatusIdle || e.status == sdk.StatusError || e.holdsStalePlan() {
 		// Re-entering after an error is a retry: a plan file that failed to
 		// read must not give way to the plan cached before it.
 		reread := e.status == sdk.StatusError
-		e.stale, e.outdated = false, false
 		e.status = sdk.StatusLoading
 		e.Log.Debug("plan.start", "json", input.JSON)
 		planCmd := e.runPlan(reread)
@@ -334,7 +333,6 @@ func (e *Plugin) Cancel() {
 		e.timer.Stop()
 		e.status = sdk.StatusError
 		e.errMsg = "cancelled"
-		e.stale = true
 		e.showList()
 	}
 }
@@ -358,7 +356,8 @@ func (e *Plugin) cancelInflight() {
 
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.cancelInflight()
-	e.replanned = false
+	e.reviewed = 0
+	e.outdated, e.replanned = false, false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn, e.run = cancel, ctx
 
@@ -492,9 +491,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.status = sdk.StatusError
-			// startReplan cleared stale, but no plan file was written: the next
-			// apply request must plan again, not hand Apply the missing file.
-			e.stale = true
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
 			e.Log.Debug("plan.error", "error", msg.Err.Error())
@@ -1077,7 +1073,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 // reviewNotice tells the user who asked to apply a stale plan that nothing ran. The
 // replan can return the same plan, as one loaded with -plan does.
 func (e *Plugin) reviewNotice() string {
-	if !e.replanned || e.stale {
+	if !e.replanned || !e.canApplySavedPlan() {
 		return ""
 	}
 	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
@@ -1227,13 +1223,12 @@ func plainActionSymbol(action sdk.Action) string {
 	}
 }
 
-// requestApply emits ApplyRequestMsg directly when the plan artifact is fresh.
-// If the plugin is stale (the user changed pins since the last plan, or it was
-// invalidated by a state-mutating op), it instead replans and shows the new plan,
-// which the user has not reviewed; a new request on that plan applies it. Plan owns
-// all planning (CONTEXT.md, ADR-0019). On a fresh plan the request only shows the
-// changes the list hides, if any: apply runs all of them, and its confirmation
-// lists only those it destroys or replaces, at most 10.
+// requestApply emits ApplyRequestMsg directly when the reviewed plan is current.
+// Otherwise it replans and shows the new plan, which the user has not reviewed; a
+// new request on that plan applies it. Plan owns all planning (CONTEXT.md,
+// ADR-0019). On a current plan the request only shows the changes the list hides,
+// if any: apply runs all of them, and its confirmation lists only those it destroys
+// or replaces, at most 10.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
@@ -1251,7 +1246,13 @@ func (e *Plugin) offersApply() bool {
 // canApplySavedPlan reports whether an apply request runs the saved plan file
 // instead of planning again.
 func (e *Plugin) canApplySavedPlan() bool {
-	return !e.stale && !e.planFile.IsZero()
+	return e.reviewed != 0 && e.planCurrent(e.reviewed)
+}
+
+// holdsStalePlan reports whether the user reviews a plan that an apply request
+// would replace. It is false while a run replaces that plan.
+func (e *Plugin) holdsStalePlan() bool {
+	return e.reviewed != 0 && !e.planCurrent(e.reviewed)
 }
 
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
@@ -1277,7 +1278,6 @@ func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
 // replan. Used both by Refresh and by an apply request on a stale plan;
 // only Refresh sets reread.
 func (e *Plugin) startReplan(reread bool) tea.Cmd {
-	e.stale, e.outdated = false, false
 	e.status = sdk.StatusLoading
 	e.assessment = nil
 	e.rows = nil
