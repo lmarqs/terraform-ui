@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 func writeProjectConfig(t *testing.T, s seededApply, content string) string {
@@ -162,9 +164,7 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code int, message, stdout, drawn string) {
 	t.Helper()
 	root, session, _ := buildRoot()
-	root.AddCommand(buildPlanCommand(session), buildApplyCommand(session), buildRiskCommand(session), buildStateCommand(session),
-		buildWorkspaceCommand(session), buildForceUnlockCommand(session), buildTaintCommand(session), buildUntaintCommand(session),
-		buildImportCommand(session), buildInitCommand(session), buildValidateCommand(session), buildOutputCommand(session), buildVersionCommand(session))
+	addVerbs(root, session)
 	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
 	var out, errOut bytes.Buffer
 	session.effects = Effects{Stdout: &out, Stderr: &errOut}
@@ -180,6 +180,12 @@ func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code i
 	go func() { done <- root.Execute() }()
 	code, message = exitStatus(waitForExit(t, done, controller, screen))
 	return code, errOut.String() + message, out.String() + processStdout(), screen.String()
+}
+
+func addVerbs(root *cobra.Command, session *Session) {
+	root.AddCommand(buildPlanCommand(session), buildApplyCommand(session), buildRiskCommand(session), buildStateCommand(session),
+		buildWorkspaceCommand(session), buildForceUnlockCommand(session), buildTaintCommand(session), buildUntaintCommand(session),
+		buildImportCommand(session), buildInitCommand(session), buildValidateCommand(session), buildOutputCommand(session), buildVersionCommand(session))
 }
 
 // newMemberProject is a project with the given members, by path, whose fake terraform

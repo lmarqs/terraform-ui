@@ -24,7 +24,7 @@ func newCommandLinePlanApp(t *testing.T, svc *sdktest.MockService) (*appDriver, 
 	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
 		return p.(*tfuiplan.Plugin).Activate(commandLine)
 	}
-	return d, d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	return d, d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault))
 }
 
 // failFirstPlan makes svc's first plan fail with err, and the later ones succeed.

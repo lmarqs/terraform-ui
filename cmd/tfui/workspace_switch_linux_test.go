@@ -55,6 +55,7 @@ type tuiRun struct {
 func startTUI(t *testing.T, s seededApply, args ...string) *tuiRun {
 	t.Helper()
 	root, session, _ := buildRoot()
+	addVerbs(root, session)
 	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
 	controller, terminal, screen := useTerminal(t)
 	session.effects = Effects{Stdout: terminal, Stderr: terminal}
@@ -410,4 +411,51 @@ func TestRoot_GivenAKeyWhileTheWorkspaceIsRead_ShouldNotActOnIt(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A Context change ends the input of a verb, so the startup Context has to come first.
+func TestVerb_GivenATargetOnANonDefaultWorkspace_ShouldKeepItForEveryPlan(t *testing.T) {
+	for _, verb := range []string{"plan", "apply"} {
+		t.Run(verb, func(t *testing.T) {
+			s := newWorkspaceProject(t, "member \"m\" {}\n", map[string]string{"m": prodMember}, map[string]string{"m": "prod"})
+			r := startTUI(t, s, verb, "--chdir", "m", "--target", "aws_instance.web")
+			waitFor(t, r.screen, "auto-apply")
+			shown := filepath.Join(s.dir, "shown.json")
+			plan, err := os.ReadFile(shown)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(shown, []byte(strings.ReplaceAll(string(plan), "aws_s3_bucket.data", "aws_s3_bucket.replanned")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			r.press("\x12", "replanned") // ctrl+r
+
+			r.press("a", "Are you sure")
+			r.press("y", "Apply complete")
+			if _, err := r.controller.WriteString(keyCtrlC); err != nil {
+				t.Fatal(err)
+			}
+			_ = waitForExit(t, r.done, r.controller, r.screen) // plan reports its changes in the exit code
+
+			plans := callsOf(t, s, "plan")
+			if len(plans) != 2 {
+				t.Fatalf("plans = %q, want the first one and a replan", plans)
+			}
+			for _, plan := range plans {
+				if !strings.Contains(plan, "-target=aws_instance.web") || !strings.Contains(plan, "-var size=large") {
+					t.Errorf("ran %q, want the target and the settings of prod", plan)
+				}
+			}
+		})
+	}
+	t.Run("apply -auto-approve", func(t *testing.T) {
+		s := newWorkspaceProject(t, "member \"m\" {}\n", map[string]string{"m": prodMember}, map[string]string{"m": "prod"})
+
+		code, message, _, _ := runRoot(t, s, false, "apply", "--auto-approve", "--chdir", "m", "--target", "aws_instance.web")
+
+		applies := callsOf(t, s, "apply")
+		if code != 0 || len(applies) != 1 || !strings.Contains(applies[0], "-target=aws_instance.web") || !strings.Contains(applies[0], "-var size=large") {
+			t.Errorf("exit %d message %q applies %q, want one with the target and the settings of prod", code, message, applies)
+		}
+	})
 }
