@@ -34,16 +34,28 @@ func Init(debug bool, version, dir, binary, logDir string) {
 	}
 
 	logPath := filepath.Join(logDir, "session.log")
-	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
-		err = f.Chmod(0o600)
+		err = emptyPrivately(f)
 	}
 	if err != nil {
+		_ = f.Close()
 		logger = InitWithWriter(io.Discard, false, version, dir, binary)
 		return
 	}
 
 	logger = InitWithWriter(f, true, version, dir, binary)
+}
+
+func emptyPrivately(f *os.File) error {
+	info, err := f.Stat()
+	// A device or a pipe is not ours to chmod.
+	if err == nil && info.Mode().IsRegular() {
+		if err = f.Chmod(0o600); err == nil {
+			err = f.Truncate(0)
+		}
+	}
+	return err
 }
 
 // InitWithWriter creates a configured logger writing to the given writer.

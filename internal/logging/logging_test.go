@@ -334,7 +334,7 @@ func TestInit_GivenASessionLogOthersCanRead_ShouldMakeItPrivate(t *testing.T) {
 	resetLogger(t)
 	logDir := t.TempDir()
 	logPath := filepath.Join(logDir, "session.log")
-	if err := os.WriteFile(logPath, []byte("old session\n"), 0o644); err != nil {
+	if err := os.WriteFile(logPath, bytes.Repeat([]byte("old session\n"), 100), 0o644); err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
 	if err := os.Chmod(logPath, 0o644); err != nil {
