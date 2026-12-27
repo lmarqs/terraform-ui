@@ -39,8 +39,8 @@ Only resources are cursor items; group headings are skipped. The title shows the
 gutter appears when the list exceeds the viewport.
 
 Open Risk after Plan to reuse the reviewed evidence without generating a second plan. Without a current plan,
-tfui acquires one for Risk using the active Context's plan options, targeting what `:plan` would (pins, or Plan's
-`targets` default when nothing is pinned), and cleans up its temporary saved artifact.
+tfui acquires one for Risk using the active Context's plan options, targeting the pins, like `:plan`, and cleans
+up its temporary saved artifact.
 Risk provides review and reporting; it adds no Apply action.
 
 ### Keys

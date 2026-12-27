@@ -152,7 +152,7 @@ Plugins are:
 | `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
 | `PlanCurrent` | Reports whether the plan of a run, named by its `PlanCompletedEvent.Request`, may still be applied |
-| `RequestPlan` | Asks the host to plan the active Context with Plan's default targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
+| `RequestPlan` | Asks the host to plan the active Context with its pins as targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
 
 `sdk.Context` (`pkg/sdk/context.go`) is an immutable snapshot of everything that shapes a terraform command: `Chdir`,
 `WorkingDir`, `Workspace`, a `Service` scoped to the working directory, `Pins`, `VarFiles`, `Vars`, `ExtraArgs`,
@@ -161,8 +161,8 @@ Plugins are:
 `ContextChangedHandler`. `WithPins` and `TogglePins` return a fresh snapshot.
 
 Pins are the UI selection; targets are terraform's `-target=` flags. The boundary is `Context.PlanOptions()`, which
-sets `Targets` from `Pins`. `PlanOptions.WithDefaultTargets` falls back to Plan's configured `targets` when nothing
-is pinned; the Plan plugin and the risk coordinator both use it. `Context.ApplyOptions()` carries no targets, because
+sets `Targets` from `Pins`; the Plan plugin and the risk coordinator both use it, and the Plan plugin adds the
+`-target` flags of its command. `Context.ApplyOptions()` carries no targets, because
 apply runs a saved plan file
 ([ADR-0019](../adr/0019-unidirectional-data-flow.md)). Pins are always resource addresses: a tree row resolves to them
 through `Tree.PinAddresses(node)` in `pkg/sdk/ui/tree/` (a leaf gives its own address, a branch every descendant leaf), and the tree keeps no
@@ -232,7 +232,7 @@ request's result; the requester ignores it by `AssessmentID`.
 
 A plugin that needs a plan and no risk, as Phantom does on a cold open, calls `PluginDeps.RequestPlan` instead. The
 same coordinator runs it with the same rules: one pending request per plugin, cancelled and made stale the same way,
-and the plan uses Plan's default targets when nothing is pinned. It loads no policy, so a broken risk policy cannot
+and the plan targets the pins. It loads no policy, so a broken risk policy cannot
 stop it, and its result is a `PlanFetchedEvent` that carries a `PlanRequestID`. When Plan completes a plan, the App
 cancels every pending `RequestPlan` before it dispatches `PlanCompletedEvent`, whose plan the requester takes instead.
 

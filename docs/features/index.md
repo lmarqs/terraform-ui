@@ -49,4 +49,4 @@ defaults {
 |---|---|
 {% for f in features.pages %}{% if f.summary %}{% assign target = site.pages | where: "path", f.path | first %}| {{ f.title }} | `{{ target.id }}` |
 {% endif %}{% endfor %}
-[Plan review](../plugins/plan.md#configuration) and [Risk analysis](../plugins/risk.md#configuration) have settings of their own.
+Only [Risk analysis](../plugins/risk.md#configuration) has settings of its own.

@@ -81,7 +81,7 @@ To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picki
 
 ### Targeted plans
 
-A plan that ran with targets (pins, `-target` or the configured `targets`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
+A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
 A plan loaded with `-plan` ignores those targets, so it never shows `[targeted]` or the targeted message, even when it was itself made with `-target`: tfui does not read the scope of a loaded plan.
 
@@ -182,29 +182,6 @@ Replacements count under "change". The `Risk:` line shows the highest risk among
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, and moves and imports with no other change count, although the tree view on stdout does not list them.
-
-## Configuration
-
-```hcl
-# tfui.hcl (project root)
-defaults {
-  plugin "plan" {
-    targets = ["module.networking", "aws_instance.web"]
-  }
-}
-```
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `targets` | list | `[]` | Default resource targets for plan, and for a one-shot `tfui apply -auto-approve` |
-
-`targets` is a project default, used only when the run carries no explicit
-selection. An explicit `-target` flag or a TUI pin **replaces** it. A one-shot
-apply has no plan to review, so it takes the same list: the default scope is set
-in one place. The plan tfui runs when Risk or Phantom Changes opens with no plan
-in this session takes the same targets as `:plan`. With Plan disabled,
-neither uses its `targets`. To turn it off, see
-[Turn a feature off](../features/index.md#turn-a-feature-off).
 
 ## Related
 

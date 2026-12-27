@@ -72,6 +72,8 @@ Plugin settings are read only from `plugin` blocks inside the root file's `defau
 the plugin out of tfui: its key does nothing, and its command reports that it is disabled and exits 1. Each
 [feature page](../features/index.md) lists the options that plugin reads.
 
+A `targets` option on `plugin "plan"` stops tfui with an error: remove it, and use `-target` or pins.
+
 ## A member's tfui.hcl
 
 A `tfui.hcl` inside a member directory adds var-files, variables and per-workspace settings for that member:
