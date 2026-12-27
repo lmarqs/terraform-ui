@@ -45,8 +45,8 @@ func main() {
 		buildValidateCommand(session),
 		buildOutputCommand(session),
 		buildVersionCommand(session),
-		buildWorkspaceCommand(&session.cfg),
-		buildForceUnlockCommand(&session.cfg),
+		buildWorkspaceCommand(session),
+		buildForceUnlockCommand(session),
 		buildScaffoldCommand(session),
 	)
 

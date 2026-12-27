@@ -5,12 +5,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
 
-func buildWorkspaceCommand(cfg *config.Config) *cobra.Command {
+func buildWorkspaceCommand(session *Session) *cobra.Command {
 	wsCmd := &cobra.Command{
 		Use:   "workspace",
 		Short: "Terraform workspace operations",
@@ -21,7 +20,7 @@ func buildWorkspaceCommand(cfg *config.Config) *cobra.Command {
 		Short: "Show current workspace name",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			svc, err := imperativeService(cfg)
+			svc, err := imperativeService(session)
 			if err != nil {
 				return err
 			}
@@ -39,7 +38,7 @@ func buildWorkspaceCommand(cfg *config.Config) *cobra.Command {
 		Short: "List workspaces",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			svc, err := imperativeService(cfg)
+			svc, err := imperativeService(session)
 			if err != nil {
 				return err
 			}
@@ -67,7 +66,7 @@ func buildWorkspaceCommand(cfg *config.Config) *cobra.Command {
 		Short: "Select a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			svc, err := imperativeService(cfg)
+			svc, err := imperativeService(session)
 			if err != nil {
 				return err
 			}
@@ -86,7 +85,7 @@ func buildWorkspaceCommand(cfg *config.Config) *cobra.Command {
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := imperativeService(cfg)
+			svc, err := imperativeService(session)
 			if err != nil {
 				return err
 			}
@@ -111,7 +110,7 @@ func buildWorkspaceCommand(cfg *config.Config) *cobra.Command {
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := imperativeService(cfg)
+			svc, err := imperativeService(session)
 			if err != nil {
 				return err
 			}

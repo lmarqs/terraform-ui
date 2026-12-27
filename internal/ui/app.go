@@ -69,6 +69,7 @@ type App struct {
 	sourceIndex *terraform.SourceIndex
 	rootCfg     *config.RootConfig
 	childCfg    *config.ChildConfig
+	configErr   error
 	standalone  *StandaloneConfig
 	width       int
 	height      int
@@ -110,16 +111,20 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 
 	bus := sdk.NewEventBus(registry.All())
 
-	var childCfg *config.ChildConfig
-	if rootCfg != nil {
-		childCfg, _ = config.LoadChild(startupDir(cfg))
-	}
-
 	var sc *StandaloneConfig
 	var verb string
 	if len(standalone) > 0 && standalone[0] != nil {
 		sc = standalone[0]
 		verb = sc.PluginID
+	}
+
+	var childCfg *config.ChildConfig
+	var configErr error
+	if rootCfg != nil {
+		childCfg, configErr = config.LoadMember(cfg.Dir, startupDir(cfg))
+		if member, ok := loneMemberPick(cfg, rootCfg, registry); ok && sc == nil && configErr == nil {
+			_, configErr = config.LoadMember(cfg.Dir, filepath.Join(cfg.Dir, member))
+		}
 	}
 
 	review := planreview.New()
@@ -134,6 +139,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		sourceIndex:   sourceIndex,
 		rootCfg:       rootCfg,
 		childCfg:      childCfg,
+		configErr:     configErr,
 		standalone:    sc,
 		startupPins:   startupPinsFrom(cfg.Pins),
 		header:        header,
@@ -149,6 +155,21 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		IsRequest: func(msg tea.Msg) bool { _, ok := msg.(tfuiplan.ApplyRequestMsg); return ok },
 	})
 	return app
+}
+
+// loneMemberPick returns the member that the full TUI picks at startup without
+// asking: the project's only one.
+func loneMemberPick(cfg config.Config, rootCfg *config.RootConfig, registry *plugin.Registry) (string, bool) {
+	if _, picks := registry.ByID("chdir"); !picks || cfg.Chdir != "" || cfg.PreloadedData || len(rootCfg.Members) != 1 {
+		return "", false
+	}
+	return rootCfg.Members[0].Path, true
+}
+
+// ConfigError is why the member the session starts in cannot be used. The App must
+// not run when it is non-nil: terraform would run without that member's settings.
+func (a App) ConfigError() error {
+	return a.configErr
 }
 
 // ActivePlugin returns the currently active plugin (for output extraction after TUI exit).
@@ -340,20 +361,30 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		chdir := msg.Chdir
 		workspace := msg.Workspace
 		absChdir := filepath.Join(a.cfg.Dir, chdir.String())
+		var followError string
+		if a.rootCfg != nil {
+			childCfg, err := config.LoadMember(a.cfg.Dir, absChdir)
+			switch {
+			case err == nil:
+				a.childCfg = childCfg
+			case !msg.Selected:
+				a.commandError = err.Error()
+				return a, a.closeEmptyPicker(msg.Closes)
+			default:
+				// Staying behind would run the old workspace's settings on the new one.
+				followError = err.Error() + "\n\ntfui keeps the settings it loaded before"
+			}
+		}
 		a.activeChdir = chdir
 		a.activeWorkspace = workspace
 		a.lockInfo = nil
 		a.staleState = false
-		if a.rootCfg != nil {
-			childCfg, err := config.LoadChild(absChdir)
-			if err != nil {
-				logging.Logger().Debug("config.load_child", "dir", absChdir, "err", err)
-			}
-			a.childCfg = childCfg
-		}
 		a.header = a.header.WithChdir(chdir.String()).WithWorkspace(workspace.String()).WithLockInfo(nil).WithStale(false)
 		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
 		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
+		if followError != "" {
+			a.commandError = followError
+		}
 		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.follow(a.nav.PickerDone(msg.Closes)))
 
 	case sdk.PlanCompletedEvent:
@@ -773,6 +804,16 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 		return func() tea.Msg { return sdkui.TimerTickMsg{} }
 	}
 	return nil
+}
+
+// closeEmptyPicker goes back from the picker id if it has no list to choose again
+// from: a lone member is picked without one.
+func (a *App) closeEmptyPicker(id string) tea.Cmd {
+	picker, ok := a.nav.Active().(sdk.Stackable)
+	if !ok || a.nav.Active().ID() != id || !picker.Stack().IsEmpty() {
+		return nil
+	}
+	return a.follow(a.nav.PickerDone(id))
 }
 
 // endStartupPick clears the startup pins when the user leaves the chdir picker

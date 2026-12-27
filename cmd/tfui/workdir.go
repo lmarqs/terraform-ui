@@ -22,16 +22,20 @@ func effectiveWorkDir(cfg config.Config) string {
 // (force-unlock, workspace). Routing every one of them through here is what
 // keeps --chdir handling from drifting per subcommand: the member directory is
 // resolved and validated exactly as Session does before dispatching a plugin.
-func imperativeService(cfg *config.Config) (*tfexec.ExecService, error) {
+func imperativeService(session *Session) (*tfexec.ExecService, error) {
+	cfg := session.cfg
 	if cfg.Chdir != "" {
-		if err := validateChdir(*cfg); err != nil {
+		if err := validateChdir(cfg); err != nil {
 			return nil, err
 		}
 	}
-	if err := tfexec.CheckEnv(); err != nil {
-		return nil, err
+	workDir := effectiveWorkDir(cfg)
+	if session.rootCfg != nil {
+		if _, err := config.LoadMember(cfg.Dir, workDir); err != nil {
+			return nil, err
+		}
 	}
-	return tfexec.NewExecService(effectiveWorkDir(*cfg), cfg.TerraformBinary(), nil), nil
+	return tfexec.NewExecService(workDir, cfg.TerraformBinary(), nil), nil
 }
 
 func validateChdir(cfg config.Config) error {

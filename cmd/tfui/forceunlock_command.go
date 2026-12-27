@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/spf13/cobra"
 )
 
-func buildForceUnlockCommand(cfg *config.Config) *cobra.Command {
+func buildForceUnlockCommand(session *Session) *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "force-unlock <lock-id>",
@@ -17,7 +16,7 @@ func buildForceUnlockCommand(cfg *config.Config) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			lockID := args[0]
-			svc, err := imperativeService(cfg)
+			svc, err := imperativeService(session)
 			if err != nil {
 				return err
 			}

@@ -1,0 +1,387 @@
+package ui
+
+import (
+	"context"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuichdir "github.com/lmarqs/terraform-ui/plugins/chdir"
+	tfuicontext "github.com/lmarqs/terraform-ui/plugins/context"
+	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
+)
+
+const (
+	unterminated = `var_file "lost.tfvars" {`
+	rootOnly     = "defaults {\n  parallelism = 3\n}\n"
+)
+
+// switchCounter counts the Context changes that reach plugins.
+type switchCounter struct {
+	mockPlugin
+	changes int
+}
+
+func (c *switchCounter) HandleContextChanged(sdk.ContextChangedEvent) tea.Cmd {
+	c.changes++
+	return nil
+}
+
+type memberApp struct {
+	stateActionsApp
+	svc     *sdktest.MockService
+	counter *switchCounter
+	dir     string
+}
+
+type memberRun struct {
+	files      map[string]string
+	cfg        config.Config
+	standalone *StandaloneConfig
+	noChdir    bool
+	noRoot     bool
+}
+
+func newMemberApp(t *testing.T, run memberRun) *memberApp {
+	t.Helper()
+	m := &memberApp{dir: t.TempDir(), counter: &switchCounter{mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"}}}
+	for name, source := range run.files {
+		writePolicyFile(t, m.dir, name, source)
+	}
+	var rootCfg *config.RootConfig
+	var members []string
+	if !run.noRoot {
+		var err error
+		if rootCfg, err = config.LoadRoot(m.dir); err != nil {
+			t.Fatal(err)
+		}
+		for _, member := range rootCfg.Members {
+			members = append(members, member.Path)
+		}
+	}
+	m.svc = newMockService("default", nil)
+	m.svc.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "staging"}, nil }
+
+	registry := plugin.NewRegistry()
+	registry.RegisterFactory("context", tfuicontext.New, plugin.PluginMeta{Keybinding: "C", MenuVisible: true})
+	if !run.noChdir {
+		registry.RegisterFactory("chdir", func(svc sdk.Service) sdk.Plugin {
+			p := tfuichdir.New(svc)
+			p.(*tfuichdir.Plugin).SetMembers(members)
+			return p
+		}, plugin.PluginMeta{Nav: plugin.NavPush})
+	}
+	registry.RegisterFactory("workspace", tfuiworkspace.New, plugin.PluginMeta{Keybinding: "w", MenuVisible: true, Nav: plugin.NavPush})
+	registry.RegisterFactory("state", func(sdk.Service) sdk.Plugin { return m.counter }, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
+	if err := registry.Build(m.svc, nil); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := registry.ByID("context"); ok {
+		p.(*tfuicontext.Plugin).SetMembers(members)
+		p.(*tfuicontext.Plugin).SetProjectDir(m.dir)
+	}
+	run.cfg.Dir = m.dir
+	m.app = NewApp(run.cfg, m.svc, registry, rootCfg, run.standalone)
+	return m
+}
+
+func (m *memberApp) begin() {
+	m.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	drainPolicyAppCommand(&m.app, m.app.Init())
+}
+
+func (m *memberApp) enter() { m.send(tea.KeyMsg{Type: tea.KeyEnter}) }
+
+func (m *memberApp) varFiles() string {
+	files := m.app.holder.current.VarFiles
+	names := make([]string, len(files))
+	for i, file := range files {
+		names[i] = filepath.Base(file)
+	}
+	return strings.Join(names, " ")
+}
+
+// terraformCalls counts what the App and its plugins ask of terraform in these tests.
+func (m *memberApp) terraformCalls() int {
+	return m.svc.WorkspaceCalls + m.svc.WorkspaceListCalls + m.svc.StateListCalls + len(m.svc.PlanCalls) + len(m.svc.WithDirCalls)
+}
+
+func (m *memberApp) memberError(t *testing.T, member string) string {
+	t.Helper()
+	_, err := config.LoadMember(m.dir, filepath.Join(m.dir, member))
+	if err == nil {
+		t.Fatalf("%s loads, want an error", member)
+	}
+	return err.Error()
+}
+
+func assertFitsShowing(t *testing.T, m *memberApp, text string) {
+	t.Helper()
+	view := m.app.View()
+	if got := lipgloss.Height(view); got > m.app.height {
+		t.Errorf("the view has %d rows, want at most %d:\n%s", got, m.app.height, ansi.Strip(view))
+	}
+	squash := func(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), "") }
+	if !strings.Contains(squash(view), squash(text)) {
+		t.Errorf("the view lacks %q:\n%s", text, ansi.Strip(view))
+	}
+}
+
+func activeID(a App) string {
+	if a.nav.Active() == nil {
+		return "home"
+	}
+	return a.nav.Active().ID()
+}
+
+func threeMembers(broken string) map[string]string {
+	return map[string]string{
+		"tfui.hcl":        "member \"good\" {}\nmember \"broken\" {}\nmember \"other\" {}\n",
+		"good/tfui.hcl":   `var_file "good.tfvars" {}`,
+		"broken/tfui.hcl": broken,
+		"other/tfui.hcl":  `var_file "other.tfvars" {}`,
+	}
+}
+
+func TestContextSwitch_GivenAMemberFileThatDoesNotLoad_ShouldStayOnTheCurrentContext(t *testing.T) {
+	for name, broken := range map[string]string{"syntax error": unterminated, "root-only block": rootOnly} {
+		t.Run(name, func(t *testing.T) {
+			m := newMemberApp(t, memberRun{files: threeMembers(broken), cfg: config.Config{Chdir: "good"}})
+			m.begin()
+			m.send(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
+			m.send(sdk.PlanInvalidatedEvent{})
+			m.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{Who: "ana"}})
+			m.send(sdk.NavigateMsg{PluginID: "chdir"})
+			before, calls, changes := m.app, m.terraformCalls(), m.counter.changes
+			current := m.app.holder.current
+
+			m.press("j")
+			m.enter()
+
+			if m.app.holder.current != current || m.app.childCfg != before.childCfg || m.app.activeChdir != "good" {
+				t.Errorf("Context = %+v in %q, want the one before", m.app.holder.current, m.app.activeChdir)
+			}
+			if !slices.Equal(current.Pins, sdk.Pins{"aws_instance.web"}) || m.varFiles() != "good.tfvars" {
+				t.Errorf("pins %q and var files %q, want both kept", current.Pins, m.varFiles())
+			}
+			if m.app.header != before.header || m.app.lockInfo == nil || !m.app.staleState {
+				t.Errorf("header %+v lock %v stale %t, want all kept", m.app.header, m.app.lockInfo, m.app.staleState)
+			}
+			if got := m.terraformCalls(); got != calls {
+				t.Errorf("the refused switch made %d terraform calls", got-calls)
+			}
+			if got := m.counter.changes; got != changes {
+				t.Errorf("the refused switch told plugins of %d changes", got-changes)
+			}
+			if want := m.memberError(t, "broken"); m.app.commandError != want {
+				t.Errorf("error = %q, want %q", m.app.commandError, want)
+			}
+			if got := activeID(m.app); got != "chdir" {
+				t.Fatalf("on %s, want the picker still open", got)
+			}
+			assertFitsShowing(t, m, m.app.commandError)
+			for _, member := range []string{"good", "broken", "other"} {
+				assertFitsShowing(t, m, member)
+			}
+
+			m.press("j")
+			m.enter()
+
+			if got := m.app.holder.current; got.Chdir != "other" || m.varFiles() != "other.tfvars" || got.Pins.HasAny() {
+				t.Errorf("Context = %+v, want the member picked next", got)
+			}
+			if m.app.commandError != "" || activeID(m.app) != "home" {
+				t.Errorf("on %s with error %q, want Home without one", activeID(m.app), m.app.commandError)
+			}
+		})
+	}
+}
+
+func TestContextSwitch_GivenARefusedStartupPick_ShouldCarryTheTargetsIntoTheNextPick(t *testing.T) {
+	m := newMemberApp(t, memberRun{files: threeMembers(unterminated), cfg: config.Config{Pins: []string{"aws_instance.web"}}})
+	m.begin()
+	m.press("j")
+	m.enter()
+	if m.app.commandError == "" || activeID(m.app) != "chdir" {
+		t.Fatalf("on %s with error %q, want the picker and the error", activeID(m.app), m.app.commandError)
+	}
+
+	m.press("j")
+	m.enter()
+
+	if got := m.app.holder.current; got.Chdir != "other" || !slices.Equal(got.Pins, sdk.Pins{"aws_instance.web"}) {
+		t.Errorf("Context = %+v, want the member with the -target pins", got)
+	}
+}
+
+func TestContextSwitch_GivenALoneMemberThatNoLongerLoads_ShouldCloseItsEmptyPicker(t *testing.T) {
+	for from, open := range map[string]func(*memberApp){
+		"home": func(m *memberApp) { m.send(sdk.NavigateMsg{PluginID: "chdir"}) },
+		"context": func(m *memberApp) {
+			m.press("C")
+			m.enter()
+		},
+	} {
+		t.Run(from, func(t *testing.T) {
+			m := newMemberApp(t, memberRun{files: map[string]string{
+				"tfui.hcl":      `member "lone" {}`,
+				"lone/tfui.hcl": `var_file "lone.tfvars" {}`,
+			}})
+			m.begin()
+			current := m.app.holder.current
+			if m.varFiles() != "lone.tfvars" || activeID(m.app) != "home" {
+				t.Fatalf("started on %s with var files %q", activeID(m.app), m.varFiles())
+			}
+			writePolicyFile(t, m.dir, "lone/tfui.hcl", unterminated)
+
+			open(m)
+
+			if got := activeID(m.app); got != from {
+				t.Errorf("on %s, want %s", got, from)
+			}
+			if m.app.holder.current != current || m.varFiles() != "lone.tfvars" {
+				t.Errorf("Context = %+v, want the one before", m.app.holder.current)
+			}
+			assertFitsShowing(t, m, m.memberError(t, "lone"))
+		})
+	}
+}
+
+func TestContextSwitch_GivenTerraformAlreadySwitched_ShouldFollowWithTheSettingsLoadedBefore(t *testing.T) {
+	for _, tc := range []struct{ name, key, view string }{
+		{"enter closes the picker", "enter", "home"},
+		{"s stays in the list", "s", "workspace"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMemberApp(t, memberRun{cfg: config.Config{Chdir: "good"}, files: map[string]string{
+				"tfui.hcl":      "member \"good\" {}\nmember \"other\" {}\n",
+				"good/tfui.hcl": "var_file \"good.tfvars\" {}\nworkspace \"staging\" {\n  var_file \"staging.tfvars\" {}\n}\n",
+			}})
+			m.begin()
+			writePolicyFile(t, m.dir, "good/tfui.hcl", unterminated)
+			m.press("wj")
+
+			if tc.key == "enter" {
+				m.enter()
+			} else {
+				m.press(tc.key)
+			}
+
+			if !slices.Equal(m.svc.WorkspaceSelectCalls, []string{"staging"}) {
+				t.Fatalf("selected %q, want staging", m.svc.WorkspaceSelectCalls)
+			}
+			if got := m.app.holder.current; got.Workspace != "staging" || got.Chdir != "good" || m.varFiles() != "good.tfvars staging.tfvars" {
+				t.Errorf("Context = %+v, want staging with its settings", got)
+			}
+			want := m.memberError(t, "good") + "\n\ntfui keeps the settings it loaded before"
+			if m.app.commandError != want {
+				t.Errorf("error = %q, want %q", m.app.commandError, want)
+			}
+			if got := activeID(m.app); got != tc.view {
+				t.Errorf("on %s, want %s", got, tc.view)
+			}
+			assertFitsShowing(t, m, want)
+		})
+	}
+}
+
+func TestContextSwitch_GivenAMemberFileThatLoadsOrIsAbsent_ShouldUseItsSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, root, chdir, want string
+	}{
+		{"member without a file", "defaults {\n  var_file \"root.tfvars\" {}\n}\nmember \"good\" {}\nmember \"bare\" {}\n", "bare", "root.tfvars"},
+		{"root file that is its own member", `var_file "own.tfvars" {}`, ".", "own.tfvars"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMemberApp(t, memberRun{files: map[string]string{"tfui.hcl": tc.root, "good/tfui.hcl": `var_file "good.tfvars" {}`}})
+			m.begin()
+
+			m.send(sdk.ContextSwitchRequestMsg{Chdir: sdk.Chdir(tc.chdir), Workspace: sdk.WorkspaceDefault, Closes: "chdir"})
+
+			if got := m.app.holder.current; got.Chdir.String() != tc.chdir || m.varFiles() != tc.want || m.app.commandError != "" {
+				t.Errorf("Context = %+v with error %q, want var files %q", got, m.app.commandError, tc.want)
+			}
+		})
+	}
+}
+
+func TestConfigError_GivenABrokenMember_ShouldReportTheOneTheSessionStartsIn(t *testing.T) {
+	lone := map[string]string{"tfui.hcl": `member "broken" {}`, "broken/tfui.hcl": unterminated}
+	verb := &StandaloneConfig{PluginID: "state"}
+	for _, tc := range []struct {
+		name string
+		run  memberRun
+		want bool
+	}{
+		{"-chdir", memberRun{files: threeMembers(unterminated), cfg: config.Config{Chdir: "broken"}}, true},
+		{"-chdir, root-only block", memberRun{files: threeMembers(rootOnly), cfg: config.Config{Chdir: "broken"}}, true},
+		{"-chdir, one command", memberRun{files: lone, cfg: config.Config{Chdir: "broken"}, standalone: verb}, true},
+		{"-chdir, preloaded data", memberRun{files: lone, cfg: config.Config{Chdir: "broken", PreloadedData: true}}, true},
+		{"lone member", memberRun{files: lone}, true},
+		{"one of several", memberRun{files: threeMembers(unterminated)}, false},
+		{"-chdir to another", memberRun{files: threeMembers(unterminated), cfg: config.Config{Chdir: "good"}}, false},
+		{"lone member, one command in the project", memberRun{files: lone, standalone: verb}, false},
+		{"lone member, preloaded data", memberRun{files: lone, cfg: config.Config{PreloadedData: true}}, false},
+		{"lone member, chdir disabled", memberRun{files: lone, noChdir: true}, false},
+		{"no root file", memberRun{files: map[string]string{"broken/tfui.hcl": unterminated}, cfg: config.Config{Chdir: "broken"}, noRoot: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMemberApp(t, tc.run)
+
+			got := ""
+			if err := m.app.ConfigError(); err != nil {
+				got = err.Error()
+			}
+
+			want := ""
+			if tc.want {
+				want = m.memberError(t, "broken")
+			}
+			if got != want {
+				t.Errorf("ConfigError() = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestView_GivenAnErrorOfManyRows_ShouldKeepTheScreenWithinTheTerminal(t *testing.T) {
+	message := "/" + strings.Repeat("a-long-directory/", 20) + "tfui.hcl:1: Unclosed block\n\nhint: check HCL syntax in tfui.hcl"
+	open := map[string]func(*memberApp){
+		"home":      func(*memberApp) {},
+		"context":   func(m *memberApp) { m.press("C") },
+		"chdir":     func(m *memberApp) { m.send(sdk.NavigateMsg{PluginID: "chdir"}) },
+		"workspace": func(m *memberApp) { m.press("w") },
+		"command":   func(m *memberApp) { m.press(":") },
+		"overlay":   func(m *memberApp) { m.app.activeOverlay = &mockOverlay{id: "overlay"} },
+	}
+	for _, standalone := range []*StandaloneConfig{nil, {PluginID: "chdir"}} {
+		for view, show := range open {
+			if standalone != nil && view != "chdir" && view != "overlay" {
+				continue
+			}
+			name := view
+			if standalone != nil {
+				name = "standalone " + view
+			}
+			t.Run(name, func(t *testing.T) {
+				m := newMemberApp(t, memberRun{files: threeMembers(rootOnly), cfg: config.Config{Chdir: "good"}, standalone: standalone})
+				m.begin()
+				if standalone == nil || view == "overlay" {
+					show(m)
+				}
+
+				m.app.commandError = message
+
+				assertFitsShowing(t, m, message)
+			})
+		}
+	}
+}

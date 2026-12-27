@@ -72,6 +72,9 @@ func (s *Session) runApp() error {
 	s.guard = guard
 	defer shutdown()
 	app := s.buildApp(svc, registry)
+	if err := app.ConfigError(); err != nil {
+		return err
+	}
 	_, err = s.present(app, tape, guard)
 	sig, cutShort := guard.Finish(false)
 	if cutShort {
@@ -298,6 +301,9 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 		},
 	}
 	app := ui.NewApp(s.cfg, svc, registry, s.rootCfg, standalone)
+	if err := app.ConfigError(); err != nil {
+		return err
+	}
 
 	watch := &resultWatch{pending: func() bool {
 		return !activated || resultPending(registry, pluginID, entryID)

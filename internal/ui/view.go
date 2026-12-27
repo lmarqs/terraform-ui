@@ -120,11 +120,21 @@ func (a App) renderOverlay(statusBar string) string {
 		Width(a.width / 2).
 		MaxHeight(a.height - 4).
 		Render(a.activeOverlay.View(a.width, a.height))
-	overlayView := lipgloss.Place(a.width, a.height-1, lipgloss.Center, lipgloss.Center, box)
 	if hints := a.activeOverlay.Hints(); hints != nil {
 		statusBar = a.statusBar.RenderHints(hints, a.width)
 	}
+	overlayView := lipgloss.Place(a.width, a.height-a.footerHeight(statusBar), lipgloss.Center, lipgloss.Center, box)
 	return overlayView + "\n" + statusBar
+}
+
+// footerHeight is how many rows of the screen statusBar takes from the view above it.
+// An open question takes only one: it is worded to push the header off the top, so
+// that the pinned rows it points to stay on the screen.
+func (a App) footerHeight(statusBar string) int {
+	if a.input.isOpen() {
+		return 1
+	}
+	return lipgloss.Height(statusBar)
 }
 
 func (a App) View() string {
@@ -139,8 +149,9 @@ func (a App) View() string {
 		return a.viewStandalone()
 	}
 
+	statusBar := a.renderStatusBar(homeHints)
 	headerHeight := 3
-	footerHeight := 1
+	footerHeight := a.footerHeight(statusBar)
 	borderChrome := 2
 	commandBarHeight := 0
 	if a.commandMode {
@@ -176,8 +187,6 @@ func (a App) View() string {
 	header := a.header.Render(a.width)
 	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderChrome)
 
-	statusBar := a.renderStatusBar(homeHints)
-
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
 	}
@@ -193,8 +202,9 @@ func (a App) View() string {
 }
 
 func (a App) viewStandalone() string {
+	statusBar := a.renderStatusBar(nil)
 	headerHeight := 1
-	footerHeight := 1
+	footerHeight := a.footerHeight(statusBar)
 	padding := 2 // blank row after header + blank row before footer
 	contentHeight := a.height - headerHeight - footerHeight - padding
 
@@ -230,7 +240,6 @@ func (a App) viewStandalone() string {
 		content = active.View(a.width, contentHeight)
 	}
 
-	statusBar := a.renderStatusBar(nil)
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
 	}

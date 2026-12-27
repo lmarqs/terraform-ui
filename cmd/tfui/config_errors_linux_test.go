@@ -138,40 +138,215 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newSeededApply(t, sessionPlanJSON)
 			path := writeProjectConfig(t, s, tc.config)
-			root, session, _ := buildRoot()
-			root.AddCommand(buildPlanCommand(session), buildApplyCommand(session), buildRiskCommand(session), buildStateCommand(session),
-				buildWorkspaceCommand(&session.cfg), buildForceUnlockCommand(&session.cfg))
-			root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, tc.args...))
-			var stdout, stderr bytes.Buffer
-			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
-			var controller *os.File
-			screen := &lockedBuffer{}
-			processStdout := func() string { return "" }
-			if tc.terminal {
-				controller, session.effects.Stderr, screen = useTerminal(t)
-			} else {
-				processStdout = captureProcessStdout(t)
-			}
+			code, message, stdout, drawn := runRoot(t, s, tc.terminal, tc.args...)
 
-			done := make(chan error, 1)
-			go func() { done <- root.Execute() }()
-			err := waitForExit(t, done, controller, screen)
-
-			code, message := exitStatus(err)
 			want := "Error: " + path + ":" + tc.want + "\n"
 			if code != 1 || message != want {
 				t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
 			}
-			if got := stdout.String() + processStdout(); got != "" {
-				t.Errorf("stdout = %q, want none", got)
+			if stdout != "" {
+				t.Errorf("stdout = %q, want none", stdout)
 			}
-			if drawn := screen.String(); drawn != "" {
+			if drawn != "" {
 				t.Errorf("a TUI started and drew %d bytes on the terminal", len(drawn))
 			}
 			if got := s.calls(t); got != "" {
 				t.Errorf("terraform ran: %q", got)
 			}
 		})
+	}
+}
+
+// runRoot runs tfui in the project of s until it exits. On a terminal a TUI can
+// start; drawn is what it draws there.
+func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code int, message, stdout, drawn string) {
+	t.Helper()
+	root, session, _ := buildRoot()
+	root.AddCommand(buildPlanCommand(session), buildApplyCommand(session), buildRiskCommand(session), buildStateCommand(session),
+		buildWorkspaceCommand(session), buildForceUnlockCommand(session))
+	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	var out, errOut bytes.Buffer
+	session.effects = Effects{Stdout: &out, Stderr: &errOut}
+	var controller *os.File
+	screen := &lockedBuffer{}
+	processStdout := func() string { return "" }
+	if terminal {
+		controller, session.effects.Stderr, screen = useTerminal(t)
+	} else {
+		processStdout = captureProcessStdout(t)
+	}
+	done := make(chan error, 1)
+	go func() { done <- root.Execute() }()
+	code, message = exitStatus(waitForExit(t, done, controller, screen))
+	return code, message, out.String() + processStdout(), screen.String()
+}
+
+// newMemberProject is a project with the given members, by path, whose fake terraform
+// logs the directory of every call before its arguments.
+func newMemberProject(t *testing.T, rootConfig string, members map[string]string) seededApply {
+	t.Helper()
+	s := newSeededApply(t, sessionPlanJSON)
+	writeProjectConfig(t, s, rootConfig)
+	files := map[string]string{s.bin: "#!/bin/sh\necho \"$(pwd) $*\" >> '" + s.ran + "'\n" +
+		`case "$1" in version) echo '{"terraform_version":"1.14.0"}' ;; workspace) echo default ;; esac` + "\n"}
+	for member, content := range members {
+		dir := filepath.Join(s.dir, member)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		files[filepath.Join(dir, "main.tf")] = "# member\n"
+		files[filepath.Join(dir, "tfui.hcl")] = content
+	}
+	for path, content := range files {
+		if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s
+}
+
+const (
+	unterminatedMember = "var_file \"m.tfvars\" {}\nvar \"region\" {\n"
+	rootOnlyMember     = "var_file \"m.tfvars\" {}\ndefaults {\n  parallelism = 3\n}\n"
+)
+
+func TestRoot_GivenAMemberFileThatDoesNotLoad_ShouldStopBeforeTerraform(t *testing.T) {
+	const lone, two = "member \"m\" {}\n", "member \"m\" {}\nmember \"good\" {}\n"
+	for _, tc := range []struct {
+		name     string
+		root     string
+		args     []string
+		terminal bool // without the rejection, the run starts a TUI
+	}{
+		{name: "apply --auto-approve", root: two, args: []string{"apply", "--auto-approve", "--chdir", "m"}},
+		{name: "apply --auto-approve --json", root: two, args: []string{"apply", "--auto-approve", "--json", "--chdir", "m"}},
+		{name: "apply", root: two, args: []string{"apply", "--chdir", "m"}, terminal: true},
+		{name: "plan --ci", root: two, args: []string{"plan", "--ci", "--chdir", "m"}},
+		{name: "the TUI with --chdir", root: two, args: []string{"--chdir", "m"}, terminal: true},
+		{name: "the TUI with a lone member", root: lone, terminal: true},
+		{name: "workspace show", root: two, args: []string{"workspace", "show", "--chdir", "m"}},
+		{name: "force-unlock --force", root: two, args: []string{"force-unlock", "--force", "x", "--chdir", "m"}},
+	} {
+		for _, broken := range []struct{ name, content, want string }{
+			{"syntax error", unterminatedMember, "2: Unclosed configuration block: "},
+			{"root-only block", rootOnlyMember, "2: block \"defaults\" is not allowed in a member's tfui.hcl\n\nhint: move it to the root tfui.hcl\n"},
+		} {
+			t.Run(tc.name+", "+broken.name, func(t *testing.T) {
+				members := map[string]string{"m": broken.content}
+				if tc.root == two {
+					members["good"] = ""
+				}
+				s := newMemberProject(t, tc.root, members)
+
+				code, message, stdout, drawn := runRoot(t, s, tc.terminal, tc.args...)
+
+				want := "Error: " + filepath.Join(s.dir, "m", "tfui.hcl") + ":" + broken.want
+				if code != 1 || !strings.HasPrefix(message, want) {
+					t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
+				}
+				if stdout != "" {
+					t.Errorf("stdout = %q, want none", stdout)
+				}
+				if drawn != "" {
+					t.Errorf("a TUI started and drew %d bytes on the terminal", len(drawn))
+				}
+				if got := s.calls(t); got != "" {
+					t.Errorf("terraform ran: %q", got)
+				}
+			})
+		}
+	}
+}
+
+func TestRoot_GivenABrokenMemberFileThatIsNotRead_ShouldRun(t *testing.T) {
+	for _, tc := range []struct{ name, chdir string }{{"another member", "good"}, {"no root tfui.hcl", "m"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newMemberProject(t, "member \"m\" {}\nmember \"good\" {}\n", map[string]string{"m": unterminatedMember, "good": ""})
+			if tc.chdir == "m" {
+				if err := os.Remove(filepath.Join(s.dir, "tfui.hcl")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, args := range [][]string{{"apply", "--auto-approve"}, {"workspace", "show"}} {
+				code, message, _, _ := runRoot(t, s, false, append(args, "--chdir", tc.chdir)...)
+
+				want := filepath.Join(s.dir, tc.chdir) + " " + args[0]
+				if code != 0 || !strings.Contains(s.calls(t), want) {
+					t.Errorf("exit %d message %q terraform calls %q, want %q", code, message, s.calls(t), want)
+				}
+			}
+		})
+	}
+}
+
+func TestRoot_GivenAChdirThatIsNoMemberDirectory_ShouldSayThatFirst(t *testing.T) {
+	s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": unterminatedMember})
+	if err := os.Remove(filepath.Join(s.dir, "m", "main.tf")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"apply", "--auto-approve"}, {"workspace", "show"}} {
+		code, message, _, _ := runRoot(t, s, false, append(args, "--chdir", "m")...)
+
+		if code != 1 || !strings.HasPrefix(message, `Error: chdir "m" has no .tf files`) {
+			t.Errorf("%v: exit %d message %q, want the chdir error", args, code, message)
+		}
+	}
+}
+
+func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingThere(t *testing.T) {
+	for _, broken := range []struct{ name, content, hint string }{
+		{"syntax error", unterminatedMember, "check HCL syntax"},
+		{"root-only block", rootOnlyMember, "move it to the root"},
+	} {
+		t.Run(broken.name, func(t *testing.T) {
+			s := newMemberProject(t, "member \"good\" {}\nmember \"m\" {}\n", map[string]string{"good": "", "m": broken.content})
+			root, session, _ := buildRoot()
+			root.SetArgs([]string{"--project", s.dir, "--terraform-bin", s.bin})
+			controller, terminal, screen := useTerminal(t)
+			session.effects = Effects{Stdout: terminal, Stderr: terminal}
+			press := func(key string) {
+				if _, err := controller.WriteString(key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := make(chan error, 1)
+			go func() { done <- root.Execute() }()
+
+			waitFor(t, screen, "good")
+			press("j")
+			waitFor(t, screen, "▸ m")
+			press("\r")
+			waitFor(t, screen, broken.hint)
+			press("k")
+			press("\r")
+			waitFor(t, screen, "Press a key")
+			press("s")
+			waitForCall(t, s, filepath.Join(s.dir, "good")+" ")
+			press(keyCtrlC)
+
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Errorf("tfui ended with %v", err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("tfui did not exit; the terminal shows %q", screen.String())
+			}
+			if got := s.calls(t); strings.Contains(got, filepath.Join(s.dir, "m")+" ") {
+				t.Errorf("terraform ran in the refused member: %q", got)
+			}
+		})
+	}
+}
+
+func waitForCall(t *testing.T, s seededApply, call string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(s.calls(t), call) {
+		if time.Now().After(deadline) {
+			t.Fatalf("terraform calls = %q, want %q", s.calls(t), call)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

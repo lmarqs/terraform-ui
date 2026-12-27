@@ -102,6 +102,49 @@ func TestPluginConfig_GivenBlockNobodyReads_ShouldExitBeforeTerraform(t *testing
 	}
 }
 
+func TestMemberConfig_GivenAFileThatDoesNotLoad_ShouldExitBeforeTerraform(t *testing.T) {
+	for _, tc := range []struct{ name, member, want string }{
+		{
+			name:   "root-only block",
+			member: "var_file \"m.tfvars\" {}\ndefaults {\n  parallelism = 3\n}\n",
+			want:   "2: block \"defaults\" is not allowed in a member's tfui.hcl\n\nhint: move it to the root tfui.hcl\n",
+		},
+		{
+			name:   "syntax error",
+			member: "var_file \"m.tfvars\" {}\nvar \"region\" {\n",
+			want:   "2: Unclosed configuration block: ",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project, ran := projectWithFakeTerraform(t, "member \"m\" {}\nmember \"other\" {}\n")
+			member := filepath.Join(project, "m")
+			if err := os.Mkdir(member, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for name, content := range map[string]string{"main.tf": "# never read\n", "tfui.hcl": tc.member} {
+				if err := os.WriteFile(filepath.Join(member, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			stdout, stderr, err := runTfui("apply", "-auto-approve", "-chdir", "m", "-project", project)
+
+			if !isExitCode(err, 1) {
+				t.Errorf("tfui ended with %v, want exit code 1", err)
+			}
+			if want := "Error: " + filepath.Join(member, "tfui.hcl") + ":" + tc.want; !strings.HasPrefix(stderr, want) {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want none", stdout)
+			}
+			if calls, err := os.ReadFile(ran); !os.IsNotExist(err) {
+				t.Errorf("terraform ran: %q (read error %v)", calls, err)
+			}
+		})
+	}
+}
+
 // projectWithFakeTerraform writes a project whose terraform only appends its
 // arguments to the file ran. config follows a terraform block of four lines.
 func projectWithFakeTerraform(t *testing.T, config string) (project, ran string) {

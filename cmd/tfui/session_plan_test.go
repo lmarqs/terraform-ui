@@ -138,7 +138,6 @@ func TestRunPlugin_GivenPolicySourceFailure_ShouldPreserveSeededPlanReview(t *te
 		{"empty source", `defaults { risk_policy = "policy.rego" }`, "", "", "source_invalid"},
 		{"malformed member selector", `defaults { risk_policy = "policy.rego" }`, `risk_policy = null`, "package example", "configuration_invalid"},
 		{"malformed root selector", `defaults { risk_policy = null }`, "", "package example", "configuration_invalid"},
-		{"malformed member HCL", `defaults { risk_policy = "policy.rego" }`, `risk_policy = "unterminated`, "package example", "configuration_invalid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
