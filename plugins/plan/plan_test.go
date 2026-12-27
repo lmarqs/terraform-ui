@@ -462,6 +462,43 @@ func TestListActions_GivenCursorOnAnOutput_ShouldLeaveOutTheResourceActions(t *t
 	}
 }
 
+func TestListActions_GivenCursorOnATreeRow_ShouldOfferResourceActionsOnlyOnAResource(t *testing.T) {
+	tests := []struct {
+		name string
+		keys string
+		kind tree.NodeKind
+		want bool
+	}{
+		{name: "module row", kind: tree.KindBranch},
+		{name: "resource", keys: "]j", kind: tree.KindLeaf, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, _ := newPlanPluginWithChanges([]sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "module.net.aws_instance.a"}, Action: sdk.ActionCreate},
+			})
+			pressList(p, tea.KeyCtrlT)
+			pressKeys(p, tt.keys)
+			if node := p.list.CursorNode(); node == nil || node.Kind != tt.kind {
+				t.Fatalf("setup: cursor node = %+v, want kind %v", node, tt.kind)
+			}
+
+			view := ansi.Strip(p.View(80, 20))
+
+			for _, chip := range []string{"e edit", "t taint", "T untaint"} {
+				if strings.Contains(view, chip) != tt.want {
+					t.Errorf("offers %q = %t, want %t:\n%s", chip, !tt.want, tt.want, view)
+				}
+			}
+			for _, chip := range []string{"a apply", "A auto-apply"} {
+				if !strings.Contains(view, chip) {
+					t.Errorf("view lacks %q:\n%s", chip, view)
+				}
+			}
+		})
+	}
+}
+
 func TestSlash_GivenAFailedReplan_ShouldNotOpenTheFilterOnTheHiddenRows(t *testing.T) {
 	p, _ := newPlanPluginWithChanges(twoChanges())
 	p.status = sdk.StatusError

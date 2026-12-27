@@ -622,7 +622,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 		return nil
 	}
 	var chips []ui.ActionChip
-	if e.list.CursorNode() != nil {
+	if e.SelectedChange() != nil {
 		chips = append(chips,
 			ui.ActionChip{Key: "e", Label: "edit"},
 			ui.ActionChip{Key: "t", Label: "taint"},
