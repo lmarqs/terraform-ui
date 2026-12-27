@@ -1,6 +1,7 @@
 package sdktest
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -87,5 +88,30 @@ func TestNewDeps_ClearPinsRecordsAndEmitsRequest(t *testing.T) {
 	}
 	if h.ClearPinsCount != 1 {
 		t.Errorf("ClearPinsCount = %d, want 1", h.ClearPinsCount)
+	}
+}
+
+func TestNewDeps_GivenSettingsError_ShouldReturnItFromReloadSettings(t *testing.T) {
+	broken := errors.New("broken settings")
+
+	tests := []struct {
+		name string
+		set  error
+	}{
+		{name: "nil by default"},
+		{name: "the error the test set", set: broken},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewDeps(&MockService{})
+			if tt.set != nil {
+				h.SettingsError = tt.set
+			}
+
+			if got := h.Deps.ReloadSettings(); got != tt.set {
+				t.Errorf("ReloadSettings() = %v, want %v", got, tt.set)
+			}
+		})
 	}
 }

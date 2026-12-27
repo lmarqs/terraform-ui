@@ -3,6 +3,7 @@ package riskassess
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/riskpolicy"
@@ -198,6 +199,31 @@ func TestRequestAssessment_GivenCompleteAssessment_ShouldEvaluateOnceForRepeated
 
 	if calls != 1 {
 		t.Fatalf("a complete assessment evaluated %d times for three requests, want 1", calls)
+	}
+}
+
+func TestRequestAssessment_GivenHostPlanEqualToTheAssessedOne_ShouldReuseTheAssessment(t *testing.T) {
+	svc := &sdktest.MockService{}
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return reviewedRiskSummary(), nil }
+	h := newHarness(t, t.TempDir(), svc)
+	calls := 0
+	evaluator := func(context.Context, riskpolicy.Policy, sdk.PolicyEvidence) sdk.PolicyAssessment {
+		calls++
+		low := sdk.RiskLow
+		return sdk.PolicyAssessment{Status: sdk.AssessmentComplete, OverallLevel: &low}
+	}
+
+	first := requestRisk(t, h, h.requestWith(nil, evaluator))
+	second := requestRisk(t, h, h.request(nil))
+
+	if len(svc.PlanCalls) != 2 {
+		t.Fatalf("Service.Plan ran %d times, want 2: a nil-summary request plans", len(svc.PlanCalls))
+	}
+	if calls != 1 {
+		t.Fatalf("an equal plan evaluated %d times, want 1", calls)
+	}
+	if !reflect.DeepEqual(second.Assessment, first.Assessment) {
+		t.Fatalf("second assessment %+v differs from the first %+v", second.Assessment, first.Assessment)
 	}
 }
 
