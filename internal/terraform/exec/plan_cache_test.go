@@ -195,3 +195,63 @@ func writePlanFile(t *testing.T, path string, addresses ...string) {
 		t.Fatal(err)
 	}
 }
+
+func TestApplyRefusal_GivenAPlanSource_ShouldRefuseOnlyASeededPlan(t *testing.T) {
+	const reason = "a JSON plan cannot be applied"
+	fromFile := func(t *testing.T) (*ExecService, string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "plan.json")
+		writePlanFile(t, path, "null_resource.a")
+		cache := terraform.NewServiceCache()
+		if err := cache.SeedPlan(path, nil); err != nil {
+			t.Fatal(err)
+		}
+		return NewExecService(t.TempDir(), "/nonexistent/terraform", cache), path
+	}
+	tests := []struct {
+		name    string
+		service func(t *testing.T) sdk.Service
+		want    string
+	}{
+		{"File", func(t *testing.T) sdk.Service {
+			svc, _ := fromFile(t)
+			return svc
+		}, reason},
+		{"Stdin", func(t *testing.T) sdk.Service {
+			cache := terraform.NewServiceCache()
+			if err := cache.SeedPlan("", []byte(`{"format_version":"1.0","resource_changes":[]}`)); err != nil {
+				t.Fatal(err)
+			}
+			return NewExecService(t.TempDir(), "/nonexistent/terraform", cache)
+		}, reason},
+		{"FileRereadFailed", func(t *testing.T) sdk.Service {
+			svc, path := fromFile(t)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Plan(context.Background(), sdk.PlanOptions{Reread: true}); err == nil {
+				t.Fatal("setup: the re-read of a removed file succeeded")
+			}
+			return svc
+		}, reason},
+		{"Empty", func(t *testing.T) sdk.Service {
+			return NewExecService(t.TempDir(), "/nonexistent/terraform", terraform.NewServiceCache())
+		}, ""},
+		{"OtherDirectory", func(t *testing.T) sdk.Service {
+			svc, _ := fromFile(t)
+			return svc.WithDir(t.TempDir())
+		}, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, ok := tc.service(t).(*ExecService)
+			if !ok {
+				t.Fatal("setup: not an ExecService")
+			}
+
+			if got := svc.ApplyRefusal(); got != tc.want {
+				t.Errorf("ApplyRefusal() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

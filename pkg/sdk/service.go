@@ -143,3 +143,19 @@ type PlanSnapshotter interface {
 	// PlanSnapshot reports whether the plan the Service serves is such a snapshot.
 	PlanSnapshot() bool
 }
+
+// ApplyRefuser is implemented by a Service whose plan may have no file that can
+// be applied, such as one seeded with -plan.
+type ApplyRefuser interface {
+	// ApplyRefusal says why the plan the Service serves cannot be applied, and is
+	// empty when it can.
+	ApplyRefusal() string
+}
+
+// ApplyRefusal returns svc's ApplyRefusal, empty when svc is not an ApplyRefuser.
+func ApplyRefusal(svc Service) string {
+	if refuser, ok := svc.(ApplyRefuser); ok {
+		return refuser.ApplyRefusal()
+	}
+	return ""
+}

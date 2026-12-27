@@ -29,6 +29,8 @@ terraform show -json tfplan > plan.json
 tfui -plan ./plan.json
 ```
 
+The JSON is for review only: tfui [does not apply it](../plugins/plan.md#a-plan-loaded-with--plan).
+
 ## 2. Read the riskiest changes first
 
 Press `Esc` if the filter is open, then `R`. Changes are grouped from critical to none, each with the reason for its level.
@@ -48,7 +50,8 @@ Press `B`, from any of these views. Modules are sorted by impact, so one you did
 
 ## 5. Apply only what you reviewed
 
-Press `Esc` to return to the plan. Press `Space` on each change you are ready to apply, then `a`. tfui plans again
+This step needs a plan tfui made. If you opened a JSON plan, run `tfui` without `-plan` and press `p`; otherwise press
+`Esc` to return to the plan. Press `Space` on each change you are ready to apply, then `a`. tfui plans again
 with only those resources as targets and shows that plan. Review it, then press `a` again to confirm the apply. [Apply](../plugins/apply.md#targeting) covers targeting.
 
 A targeted apply leaves the rest of the plan pending. Finish with a full plan, so nothing is forgotten.

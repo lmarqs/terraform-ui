@@ -24,3 +24,27 @@ func TestApplyStateListOptions_WithSkipCache(t *testing.T) {
 		t.Error("SkipCache option should make ShouldSkipCache() true")
 	}
 }
+
+type applyService struct{ Service }
+
+type refusingApplyService struct{ Service }
+
+func (refusingApplyService) ApplyRefusal() string { return "no plan file" }
+
+func TestApplyRefusal(t *testing.T) {
+	tests := []struct {
+		name string
+		svc  Service
+		want string
+	}{
+		{"without the interface", applyService{}, ""},
+		{"with a reason", refusingApplyService{}, "no plan file"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ApplyRefusal(tc.svc); got != tc.want {
+				t.Errorf("ApplyRefusal() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

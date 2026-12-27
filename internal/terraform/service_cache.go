@@ -182,6 +182,14 @@ func (c *ServiceCache) PlanSnapshot() bool {
 	return c.planSource.kind == sourceStdin
 }
 
+// PlanSeeded reports whether the plan comes from a file or stdin, also after a
+// failed re-read of the file.
+func (c *ServiceCache) PlanSeeded() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.planSource.kind != sourceNone
+}
+
 // GetResources returns the cached resources or (nil, false) if not available.
 func (c *ServiceCache) GetResources() ([]sdk.Resource, bool) {
 	c.mu.RLock()

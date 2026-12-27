@@ -48,12 +48,12 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
-| `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
-| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation (such as after an apply, even a failed or cancelled one), or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
+| `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
+| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation (such as after an apply, even a failed or cancelled one), or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
-| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers) | List (when pins > 0) |
+| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
 | `ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
@@ -69,9 +69,15 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 Nothing applied yet: review this plan, then press a or A again.
 ```
 
-In a short pane, once the list is down to the row under the cursor, the risk goes first, then the actions bar, then the summary. This line goes last, from its start where it wraps, so the filter line and the row under the cursor stay. A plan loaded with `-plan` can come back unchanged.
+In a short pane, once the list is down to the row under the cursor, the risk goes first, then the actions bar, then the summary. This line goes last, from its start where it wraps, so the filter line and the row under the cursor stay. In a macro or dry run, a plan loaded with `-plan` can come back unchanged.
 
 `a` on that plan opens Apply's confirmation, and `A` applies it. The line goes away once you ask, when the plan goes stale and when Plan runs again. A replan with nothing to change shows only its verdict, and a failed one its error. If you leave Plan before the replan ends, nothing opens when it does.
+
+### A plan loaded with `-plan`
+
+A plan loaded with `-plan` is JSON, so there is no plan file for terraform to apply. `a` and `A` change nothing and say `Nothing applied: a JSON plan cannot be applied`. The actions bar leaves both out, and the `!` palette shows the reason instead of them.
+
+To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan.
 
 ### Targeted plans
 

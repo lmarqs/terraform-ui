@@ -28,7 +28,7 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 
 ## In tfui
 
-Press `a` in Plan after reviewing the changes. Opened from Home, Apply has no reviewed plan and stays idle until Plan hands it one.
+Press `a` in Plan after reviewing the changes. Opened from Home, Apply has no reviewed plan and stays idle until Plan hands it one. Plan hands it none for [a plan loaded with `-plan`](plan.md#a-plan-loaded-with--plan).
 
 Apply runs every change in the plan and shows the elapsed time. Pins become terraform targets of the plan, which also covers what they depend on.
 

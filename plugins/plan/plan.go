@@ -887,10 +887,12 @@ func (e *Plugin) listActions() []ui.ActionChip {
 			ui.ActionChip{Key: "T", Label: "untaint"},
 		)
 	}
-	chips = append(chips,
-		ui.ActionChip{Key: "a", Label: "apply"},
-		ui.ActionChip{Key: "A", Label: "auto-apply"},
-	)
+	if sdk.ApplyRefusal(e.Svc) == "" {
+		chips = append(chips,
+			ui.ActionChip{Key: "a", Label: "apply"},
+			ui.ActionChip{Key: "A", Label: "auto-apply"},
+		)
+	}
 	if e.PinnedCount() > 0 {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
@@ -1071,7 +1073,8 @@ func (e *Plugin) renderDetail(width, height int) string {
 }
 
 // reviewNotice tells the user who asked to apply a stale plan that nothing ran. The
-// replan can return the same plan, as one loaded with -plan does.
+// replan can return the same plan, as a macro or dry run does with one loaded with
+// -plan.
 func (e *Plugin) reviewNotice() string {
 	if !e.replanned || !e.canApplySavedPlan() {
 		return ""
@@ -1228,7 +1231,7 @@ func plainActionSymbol(action sdk.Action) string {
 // new request on that plan applies it. Plan owns all planning (CONTEXT.md,
 // ADR-0019). On a current plan the request only shows the changes the list hides,
 // if any: apply runs all of them, and its confirmation lists only those it destroys
-// or replaces, at most 10.
+// or replaces, at most 10. A plan the Service cannot apply is refused before any of that.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
@@ -1256,6 +1259,9 @@ func (e *Plugin) holdsStalePlan() bool {
 }
 
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
+	if reason := sdk.ApplyRefusal(e.Svc); reason != "" {
+		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: "Nothing applied: " + reason} }
+	}
 	if e.canApplySavedPlan() {
 		if e.listHidesChanges() {
 			e.Log.Debug("plan.apply.show_hidden")

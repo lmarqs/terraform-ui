@@ -14,14 +14,15 @@ audience: "Contributors changing input flags or the service cache"
 
 When the user provides `-plan` or `-state` at startup, the data is loaded into the global state (ServiceCache) before the service is created. The remaining lifecycle is identical -- plugins are unaware of whether data came from pre-seeding or a live terraform call.
 
-Pre-seeding is simply how initial state arrives. Plugins should never branch on "was this pre-seeded?" -- they read from the single source of truth and behave identically regardless of origin. The one exception is in Consequences.
+Pre-seeding is simply how initial state arrives. Plugins should never branch on "was this pre-seeded?" -- they read from the single source of truth and behave identically regardless of origin. The exceptions are in Consequences.
 
 Macro mode (MacroService) is a separate, orthogonal concept -- it records commands instead of executing them. It is not "read-only" either; it's a different runtime strategy (see ADR-0002).
 
 ## Consequences
 
-- If a mutation is attempted and there's no terraform binary or the cache has no plan file to apply, it fails the same way any failed terraform call would.
-- The one place a plugin asks where the plan came from: Plan hides `^r` for a plan seeded from stdin (`sdk.PlanSnapshotter`), since a snapshot cannot be read again. An explicit refresh sets `PlanOptions.Reread`, and the service reads a file-seeded plan from its file instead of the cache.
+- If a mutation is attempted and there's no terraform binary, it fails the same way any failed terraform call would.
+- A seeded plan has no plan file to apply. The service answers whether its plan can be applied (`sdk.ApplyRefuser`), and Plan asks that, not where the plan came from. The recording service has no refusal.
+- Plan asks where the plan came from in two places. It hides `^r` for a plan seeded from stdin (`sdk.PlanSnapshotter`), since a snapshot cannot be read again. It leaves `[targeted]` out for a seeded plan (`PlanSummary.Preseeded`). An explicit refresh sets `PlanOptions.Reread`, and the service reads a file-seeded plan from its file instead of the cache.
 - Any documentation or code referencing "read-only mode" as a distinct concept is wrong and gets cleaned up.
 
 ## Considered Options

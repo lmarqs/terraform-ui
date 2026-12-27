@@ -1257,3 +1257,35 @@ func TestServiceCache_Preseeded_ShouldMarkOnlyAPlanLoadedWithThePlanFlag(t *test
 		t.Errorf("LoadPlan() = %+v, %v; want a plan not marked preseeded", made, err)
 	}
 }
+
+func TestServiceCache_PlanSeeded_GivenAPlanSource_ShouldBeTrueForAFileOrStdin(t *testing.T) {
+	tests := []struct {
+		name string
+		seed func(t *testing.T, c *ServiceCache)
+		want bool
+	}{
+		{"Empty", func(*testing.T, *ServiceCache) {}, false},
+		{"File", func(t *testing.T, c *ServiceCache) { seedPlanFile(t, c, planJSONOf("null_resource.a")) }, true},
+		{"Stdin", func(t *testing.T, c *ServiceCache) {
+			if err := c.SeedPlan("", []byte(minimalPlanJSON)); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"FileRereadFailed", func(t *testing.T, c *ServiceCache) {
+			seedPlanFile(t, c, planJSONOf("null_resource.a"))(nil)
+			if _, _, err := c.SeededPlan(true); err == nil {
+				t.Fatal("setup: the re-read of a removed file succeeded")
+			}
+		}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewServiceCache()
+			tc.seed(t, c)
+
+			if got := c.PlanSeeded(); got != tc.want {
+				t.Errorf("PlanSeeded() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

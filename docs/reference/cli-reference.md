@@ -336,7 +336,7 @@ output of `terraform show -json` or `terraform state pull`.
 
 Pre-seeded state answers the state reads (resource list and inspect), and a
 pre-seeded plan answers Plan and Risk acquisition, instead of terraform, for
-the whole session. `tfui plan -json` returns the original Terraform show JSON bytes; `tfui risk -json` returns
+the whole session, or until you pick a directory in the Chdir screen. tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes; `tfui risk -json` returns
 the [risk report](risk-policy-contract.md#command-threshold-and-report-v1).
 
 ```bash

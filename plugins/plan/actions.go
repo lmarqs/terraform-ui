@@ -108,11 +108,15 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 
 	var actions []frames.Action
 	if e.offersApply() {
-		title += "\n" + e.applyScope()
-		actions = append(actions,
-			frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},
-			frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply},
-		)
+		if reason := sdk.ApplyRefusal(e.Svc); reason != "" {
+			title += "\n" + reason
+		} else {
+			title += "\n" + e.applyScope()
+			actions = append(actions,
+				frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},
+				frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply},
+			)
+		}
 	}
 	actions = append(actions,
 		frames.Action{
