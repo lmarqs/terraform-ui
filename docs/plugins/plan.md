@@ -107,6 +107,8 @@ The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts
 
 The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on an output, the actions bar leaves out `edit`, `taint` and `untaint`.
 
+The provider actions that applying invokes are listed last, after `Actions to invoke:`, each as its address and, in parentheses, the event and resource that invoke it, as in `action.local_command.hello (AfterCreate of terraform_data.a)`. One asked for with `-invoke` has no parentheses, and no row shows a value of the action's configuration. These rows behave as output rows do: they cannot be pinned, tainted, untainted, edited or inspected, and a filter never leaves one out.
+
 In a short terminal the list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays. While Plan asks you to review a new plan, [another order](#applying-a-stale-plan) applies.
 
 A pin becomes a `-target` of the next plan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
@@ -187,7 +189,7 @@ In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a r
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, and moves and imports with no other change count, although the tree view on stdout does not list them.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
 
 ## Related
 

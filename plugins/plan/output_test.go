@@ -2404,6 +2404,10 @@ func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
 			name:    "output change",
 			summary: &sdk.PlanSummary{Outputs: []sdk.OutputChange{{Name: "url", Action: sdk.ActionUpdate}}},
 		},
+		{
+			name:    "action invocation",
+			summary: &sdk.PlanSummary{Invocations: []sdk.ActionInvocation{{Address: "action.a.b"}}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

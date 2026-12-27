@@ -127,7 +127,7 @@ Add one block to your project's `CLAUDE.md` (or `AGENTS.md`):
 Use `tfui` instead of raw `terraform` for read/review operations:
 
 - `tfui plan` — one line per create, update, delete or replace + summary + risk level (exit 2 = changes present;
-  forgets, moves, imports and output changes have no line, `tfui plan -json` has them)
+  forgets, moves, imports, output changes and action invocations have no line, `tfui plan -json` has them)
 - `tfui validate` — compact diagnostics (exit 1 = invalid)
 - `tfui state` — resource addresses, one per line
 - `tfui output` — key=value pairs

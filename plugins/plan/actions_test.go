@@ -468,7 +468,9 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	h.Ctx.Pins = []string{"aws_instance.a"}
 	oneOutput := newOutputsPlugin(twoChanges(), "one")
 	outputsOnly := newOutputsPlugin(nil, "one", "two")
-	for _, plugin := range []*Plugin{oneOutput, outputsOnly} {
+	oneOfEach := newSectionsPlugin(twoChanges()[:1], []string{"one"}, sdk.ActionInvocation{Address: "action.a.b"})
+	invocationsOnly := newSectionsPlugin(nil, nil, sdk.ActionInvocation{Address: "action.a.b"}, sdk.ActionInvocation{Address: "action.a.c"})
+	for _, plugin := range []*Plugin{oneOutput, outputsOnly, oneOfEach, invocationsOnly} {
 		plugin.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
 	}
 	for _, tc := range []struct {
@@ -478,6 +480,8 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	}{
 		{"one output", oneOutput, []string{"apply runs the whole plan: 2 changes, 1 output change "}},
 		{"outputs only", outputsOnly, []string{"apply runs the whole plan: 0 changes, 2 output changes"}},
+		{"one of each", oneOfEach, []string{"apply runs the whole plan: 1 change, 1 output change, 1 action to invoke"}},
+		{"invocations only", invocationsOnly, []string{"apply runs the whole plan: 0 changes, 2 actions to invoke"}},
 		{"current plan", current, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
 		{"single change", single, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
 		{"stale plan", stale, []string{"2 pinned resources", "apply plans again first"}},

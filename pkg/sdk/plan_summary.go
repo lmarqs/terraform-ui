@@ -12,6 +12,12 @@ type OutputChange struct {
 	Action Action
 }
 
+// ActionInvocation is a provider action that applying the plan invokes.
+type ActionInvocation struct {
+	Address string
+	Trigger string // e.g. "AfterCreate of aws_instance.web"; empty for one asked for with -invoke
+}
+
 // PlanSummary holds the resource and output changes from a terraform plan
 // along with aggregate counts by action type.
 type PlanSummary struct {
@@ -26,6 +32,7 @@ type PlanSummary struct {
 	ToMove         int
 	ToImport       int
 	Outputs        []OutputChange
+	Invocations    []ActionInvocation
 	// Preseeded marks a plan loaded with -plan instead of made by terraform for
 	// the request, so the request's options, such as its targets, say nothing
 	// about what it covers.
@@ -65,6 +72,12 @@ func (s *PlanSummary) SummaryLine() string {
 		parts = append(parts, StyleKey.Render("1 output to change"))
 	case outputs > 1:
 		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d outputs to change", outputs)))
+	}
+	switch invocations := len(s.Invocations); {
+	case invocations == 1:
+		parts = append(parts, StyleKey.Render("1 action to invoke"))
+	case invocations > 1:
+		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d actions to invoke", invocations)))
 	}
 	if len(parts) == 0 {
 		return StyleFaint.Render("Plan: no changes")
@@ -110,7 +123,7 @@ func (s *PlanSummary) Mutations() []PlanChange {
 	return mutations
 }
 
-// Empty reports that applying the plan changes no resource and no output.
+// Empty reports that applying the plan changes and invokes nothing.
 func (s *PlanSummary) Empty() bool {
-	return len(s.Changes) == 0 && len(s.Outputs) == 0
+	return len(s.Changes) == 0 && len(s.Outputs) == 0 && len(s.Invocations) == 0
 }

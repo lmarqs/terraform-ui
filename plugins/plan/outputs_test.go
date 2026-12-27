@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -11,7 +12,11 @@ import (
 )
 
 func newOutputsPlugin(changes []sdk.PlanChange, outputs ...string) *Plugin {
-	summary := &sdk.PlanSummary{Changes: changes}
+	return newSectionsPlugin(changes, outputs)
+}
+
+func newSectionsPlugin(changes []sdk.PlanChange, outputs []string, invocations ...sdk.ActionInvocation) *Plugin {
+	summary := &sdk.PlanSummary{Changes: changes, Invocations: invocations}
 	for _, name := range outputs {
 		summary.Outputs = append(summary.Outputs, sdk.OutputChange{Name: name, Action: sdk.ActionUpdate})
 	}
@@ -224,6 +229,141 @@ func TestPlugin_View_GivenFewerRowsThanItsParts_ShouldGiveUpTheListThenTheSummar
 			if strings.Contains(view, not) {
 				t.Errorf("height %d: has %q:\n%s", tc.height, not, view)
 			}
+		}
+	}
+}
+
+func invocations(count int) []sdk.ActionInvocation {
+	list := make([]sdk.ActionInvocation, count)
+	for i := range list {
+		list[i] = sdk.ActionInvocation{Address: fmt.Sprintf("action.local_command.n%d", i)}
+	}
+	return list
+}
+
+func trimmedView(p *Plugin, width, height int) string {
+	lines := strings.Split(ansi.Strip(p.View(width, height)), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestPlugin_View_GivenInvocations_ShouldDrawThemLastWithTheirTrigger(t *testing.T) {
+	hello := sdk.ActionInvocation{Address: "action.local_command.hello", Trigger: "AfterCreate of terraform_data.a"}
+	asked := sdk.ActionInvocation{Address: "action.local_command.bye"}
+	rows := []string{"Actions to invoke:", "  action.local_command.hello (AfterCreate of terraform_data.a)", "  action.local_command.bye\n"}
+	for name, tc := range map[string]struct {
+		changes []sdk.PlanChange
+		outputs []string
+		want    []string
+	}{
+		"with resources": {twoChanges(), nil, append([]string{"aws_instance.b", ""}, rows...)},
+		"with outputs":   {twoChanges(), []string{"one"}, append([]string{"aws_instance.b", "", "Changes to Outputs:", "  ~ one", ""}, rows...)},
+		"alone":          {nil, nil, rows},
+	} {
+		p := newSectionsPlugin(tc.changes, tc.outputs, hello, asked)
+
+		view := trimmedView(p, 80, 20)
+
+		if want := strings.Join(tc.want, "\n"); !strings.Contains(view, want) {
+			t.Errorf("%s: View() is missing %q:\n%s", name, want, view)
+		}
+		if strings.Contains(view, "up-to-date") {
+			t.Errorf("%s: View() says up-to-date:\n%s", name, view)
+		}
+	}
+}
+
+func TestPlugin_Cursor_GivenOutputsAndInvocations_ShouldReachEveryRowAndActOnNone(t *testing.T) {
+	p := newSectionsPlugin(twoChanges(), []string{"one"}, invocations(2)...)
+	assertCursor(t, p, "start", 1, 5, "aws_instance.a")
+
+	pressKeys(p, "G")
+	assertCursor(t, p, "G", 5, 5, "")
+	if view := ansi.Strip(p.View(80, 20)); strings.Contains(view, "taint") {
+		t.Errorf("View() offers taint on an invocation:\n%s", view)
+	}
+	for _, key := range []string{"e", "t", "T", " "} {
+		if cmd := pressKeys(p, key); cmd != nil {
+			t.Errorf("%q on an invocation returned %#v", key, cmd())
+		}
+	}
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if !p.listOnTop() {
+		t.Error("enter on an invocation left the list")
+	}
+}
+
+func TestPlugin_GivenOnlyInvocations_ShouldOfferApplyAndExitTwo(t *testing.T) {
+	p := newSectionsPlugin(nil, nil, invocations(1)...)
+
+	assertCursor(t, p, "start", 1, 1, "")
+	view := ansi.Strip(p.View(80, 20))
+	for _, want := range []string{"Plan: 1 action to invoke", "a apply", "A auto-apply"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("View() is missing %q:\n%s", want, view)
+		}
+	}
+	if !p.offersApply() {
+		t.Error("offersApply() = false, want true")
+	}
+	if code := p.ExitCode(); code != 2 {
+		t.Errorf("ExitCode() = %d, want 2", code)
+	}
+}
+
+func TestPlugin_View_GivenAFilterMatchingNoResource_ShouldKeepTheInvocations(t *testing.T) {
+	for name, outputs := range map[string][]string{"alone": nil, "with outputs": {"one"}} {
+		p := newSectionsPlugin(twoChanges(), outputs, invocations(1)...)
+		p.list.SetFilter("-")
+
+		view := ansi.Strip(p.View(80, 20))
+
+		for _, want := range []string{"No matching changes.", "Actions to invoke:", "action.local_command.n0", "1 action to invoke"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("%s: View() is missing %q:\n%s", name, want, view)
+			}
+		}
+		assertCursor(t, p, name, 1, len(outputs)+1, "")
+	}
+}
+
+func TestPlugin_View_GivenAShortPane_WhenTheCursorIsBackOnTheFirstOfASection_ShouldShowItsHeading(t *testing.T) {
+	const count = 12
+	names := strings.Split("a b c d e f g h i j k l", " ")
+	for _, tc := range []struct {
+		name    string
+		changes []sdk.PlanChange
+		outputs []string
+		heading string
+		first   string
+		back    int
+		filter  string
+	}{
+		{"invocations alone", nil, nil, "Actions to invoke:", "action.local_command.n0", count - 1, ""},
+		{"invocations under resources", twoChanges(), nil, "Actions to invoke:", "action.local_command.n0", count - 1, ""},
+		{"invocations under outputs", twoChanges(), names, "Actions to invoke:", "action.local_command.n0", count - 1, ""},
+		{"outputs over invocations", twoChanges(), names, "Changes to Outputs:", "~ a", 2*count - 1, ""},
+		{"invocations under no matching change", twoChanges(), nil, "Actions to invoke:", "action.local_command.n0", count - 1, "-"},
+		{"invocations under outputs and no matching change", twoChanges(), names, "Actions to invoke:", "action.local_command.n0", count - 1, "-"},
+		{"outputs under no matching change", twoChanges(), names, "Changes to Outputs:", "~ a", 2*count - 1, "-"},
+	} {
+		p := newSectionsPlugin(tc.changes, tc.outputs, invocations(count)...)
+		p.list.SetFilter(tc.filter)
+		pressKeys(p, "G")
+		if view := ansi.Strip(p.View(80, 12)); strings.Contains(view, tc.heading) {
+			t.Fatalf("%s: setup: the heading did not scroll away:\n%s", tc.name, view)
+		}
+
+		for range tc.back {
+			pressKeys(p, "k")
+			p.View(80, 12)
+		}
+
+		view := ansi.Strip(p.View(80, 12))
+		if !strings.Contains(view, tc.heading) || !strings.Contains(view, tc.first) {
+			t.Errorf("%s: want %q over %q:\n%s", tc.name, tc.heading, tc.first, view)
 		}
 	}
 }

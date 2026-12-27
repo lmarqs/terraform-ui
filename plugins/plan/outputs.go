@@ -1,40 +1,65 @@
 package plan
 
 import (
+	"slices"
+
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// appendOutputRows adds the outputs section under the resource rows.
-func (e *Plugin) appendOutputRows(rows []string) []string {
-	if len(e.summary.Outputs) == 0 {
-		return rows
-	}
-	if len(rows) > 0 {
-		rows = append(rows, "")
-	}
-	rows = append(rows, sdk.StyleKey.Render("Changes to Outputs:"))
+type section struct {
+	heading string
+	rows    []string
+}
+
+func (e *Plugin) sections() []section {
+	outputs := section{heading: "Changes to Outputs:"}
 	for _, output := range e.summary.Outputs {
-		rows = append(rows, "  "+sdk.ActionSymbol(output.Action)+" "+output.Name)
+		outputs.rows = append(outputs.rows, "  "+sdk.ActionSymbol(output.Action)+" "+output.Name)
+	}
+	invocations := section{heading: "Actions to invoke:"}
+	for _, invocation := range e.summary.Invocations {
+		row := "  " + invocation.Address
+		if invocation.Trigger != "" {
+			row += " (" + invocation.Trigger + ")"
+		}
+		invocations.rows = append(invocations.rows, row)
+	}
+	return slices.DeleteFunc([]section{outputs, invocations}, func(s section) bool { return len(s.rows) == 0 })
+}
+
+func sectionStops(summary *sdk.PlanSummary) int {
+	return len(summary.Outputs) + len(summary.Invocations)
+}
+
+func (e *Plugin) appendSectionRows(rows []string) []string {
+	for _, s := range e.sections() {
+		if len(rows) > 0 {
+			rows = append(rows, "")
+		}
+		rows = append(rows, sdk.StyleKey.Render(s.heading))
+		rows = append(rows, s.rows...)
 	}
 	return rows
 }
 
-// itemBlocks returns the rows of each cursor stop in a list of count rows, of which the
-// outputs are the last. The first output's include the heading above it.
+// The first stop of a section includes its heading. Blocks are counted from the end
+// because "No matching changes." can precede the sections without being a stop.
 func (e *Plugin) itemBlocks(count int) []ui.Block {
+	const blankAndHeadingRows = 2
 	_, stops := e.list.Position()
-	firstOutput := stops - len(e.summary.Outputs)
 	blocks := make([]ui.Block, stops)
-	for i := range blocks {
-		row := i
-		if i >= firstOutput {
-			row += count - stops
+	stop, row := stops, count
+	for _, s := range slices.Backward(e.sections()) {
+		stop, row = stop-len(s.rows), row-len(s.rows)
+		for i := range s.rows {
+			blocks[stop+i] = ui.Block{Start: row + i, End: row + i + 1}
 		}
-		blocks[i] = ui.Block{Start: row, End: row + 1}
-		if i == firstOutput {
-			blocks[i].Start--
-		}
+		blocks[stop].Start--
+		row -= blankAndHeadingRows
+	}
+	for i := range stop {
+		blocks[i] = ui.Block{Start: i, End: i + 1}
 	}
 	return blocks
 }

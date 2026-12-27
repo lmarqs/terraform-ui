@@ -86,6 +86,9 @@ func (e *Plugin) applyScope() string {
 	if outputs := len(e.summary.Outputs); outputs > 0 {
 		scope += ", " + counted(outputs, "output change")
 	}
+	if invocations := len(e.summary.Invocations); invocations > 0 {
+		scope += ", " + counted(invocations, "action") + " to invoke"
+	}
 	return scope
 }
 

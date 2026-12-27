@@ -61,6 +61,23 @@ func TestPlanSummary_SummaryLine_GivenOnlyOutputs_ShouldCountThem(t *testing.T) 
 	}
 }
 
+func TestPlanSummary_SummaryLine_GivenActionInvocations_ShouldCountThemAfterTheOutputs(t *testing.T) {
+	output := []OutputChange{{Name: "a", Action: ActionCreate}}
+	one := []ActionInvocation{{Address: "action.a.b"}}
+	for _, tc := range []struct {
+		summary PlanSummary
+		want    string
+	}{
+		{PlanSummary{Invocations: one}, "Plan: 1 action to invoke"},
+		{PlanSummary{Invocations: append(one, one...)}, "Plan: 2 actions to invoke"},
+		{PlanSummary{Outputs: output, Invocations: one}, "Plan: 1 output to change, 1 action to invoke"},
+	} {
+		if got := ansi.Strip(tc.summary.SummaryLine()); got != tc.want {
+			t.Errorf("SummaryLine() = %q, want %q", got, tc.want)
+		}
+	}
+}
+
 func TestPlanSummary_Mutations_GivenEffects_ShouldLeaveOutForgetMoveAndImport(t *testing.T) {
 	s := &PlanSummary{}
 	for _, action := range []Action{ActionForget, ActionCreate, ActionMove, ActionUpdate, ActionImport, ActionDelete} {
@@ -85,6 +102,7 @@ func TestPlanSummary_Empty_GivenChangesOrOutputs_ShouldReportThem(t *testing.T) 
 		{"nothing", PlanSummary{ToRead: 1}, true},
 		{"a change", PlanSummary{Changes: []PlanChange{{Action: ActionForget}}}, false},
 		{"an output", PlanSummary{Outputs: []OutputChange{{Name: "a", Action: ActionCreate}}}, false},
+		{"an action invocation", PlanSummary{Invocations: []ActionInvocation{{Address: "action.a.b"}}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

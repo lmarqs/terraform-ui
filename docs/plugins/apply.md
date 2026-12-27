@@ -44,7 +44,7 @@ Destroys or replaces:
 [y]es / [n]o
 ```
 
-- The counts, the `[targeted]` mark and the risk are those of the Plan view. The counts include forgets, moves, imports and output changes, as in `Plan: 1 to forget, 1 output to change`; Plan's list names them. The line reads `Risk not assessed yet`, and stays so, when you ask to apply before the assessment ends.
+- The counts, the `[targeted]` mark and the risk are those of the Plan view. The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`; Plan's list names them. The line reads `Risk not assessed yet`, and stays so, when you ask to apply before the assessment ends.
 - `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
 - On a short terminal the blank row goes first, then a list that does not fit whole becomes its number, as in `Destroys or replaces: 2`, and then the counts row goes, with its `[targeted]` mark; make the terminal taller to see the list. The smallest terminals show only the question, the risk and `[y]es / [n]o`.
 - Leaving the confirmation, with `n`, `Esc`, `q` or by opening another view, ends the request. Press `a` in Plan to ask again.

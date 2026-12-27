@@ -82,6 +82,7 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 		}
 	}
 	summary.Outputs = parseOutputChanges(plan.OutputChanges)
+	summary.Invocations = parseActionInvocations(plan.ActionInvocations)
 	summary.Incomplete = plan.Complete != nil && !*plan.Complete
 
 	return summary
@@ -127,6 +128,22 @@ func parseOutputChanges(changes map[string]*tfjson.Change) []sdk.OutputChange {
 	}
 	slices.SortFunc(outputs, func(a, b sdk.OutputChange) int { return strings.Compare(a.Name, b.Name) })
 	return outputs
+}
+
+// Config values are left out: they may be sensitive.
+func parseActionInvocations(invocations []*tfjson.ActionInvocation) []sdk.ActionInvocation {
+	var actions []sdk.ActionInvocation
+	for _, invocation := range invocations {
+		if invocation == nil {
+			continue
+		}
+		action := sdk.ActionInvocation{Address: invocation.Address}
+		if trigger := invocation.LifecycleActionTrigger; trigger != nil {
+			action.Trigger = trigger.ActionTriggerEvent + " of " + trigger.TriggeringResourceAddress
+		}
+		actions = append(actions, action)
+	}
+	return actions
 }
 
 // mapActions maps terraform's action list to the Action tfui models.

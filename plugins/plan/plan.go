@@ -473,7 +473,7 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	e.rows = nil
 	if summary != nil {
 		e.targeted = summary.Incomplete || e.targeted && !summary.Preseeded
-		e.list.SetItems(summary.Changes, len(summary.Outputs))
+		e.list.SetItems(summary.Changes, sectionStops(summary))
 	} else {
 		e.list.SetItems(nil, 0)
 	}
@@ -505,7 +505,7 @@ func matchAction(filter string) func(sdk.PlanChange) bool {
 	return nil
 }
 
-// SelectedChange returns the change under the cursor, or nil on a module row and an output.
+// SelectedChange returns nil when the cursor is not on a change.
 func (e *Plugin) SelectedChange() *sdk.PlanChange {
 	if change, ok := e.list.Selected(); ok {
 		return &change
@@ -656,7 +656,7 @@ func (e *Plugin) renderResults(width, height int) string {
 
 	filterLine := e.list.FilterLine(width)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
-	if noMatches && len(e.summary.Outputs) == 0 {
+	if noMatches && sectionStops(e.summary) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
@@ -668,7 +668,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	if noMatches {
 		rows = append(rows, sdk.StyleFaintItalic.Render("No matching changes."))
 	}
-	rows = e.appendOutputRows(rows)
+	rows = e.appendSectionRows(rows)
 
 	var header []string
 	if filterLine != "" {

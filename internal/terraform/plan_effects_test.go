@@ -245,3 +245,34 @@ func TestLoadPlan_GivenTheCompleteField_ShouldMarkOnlyAFalseOneIncomplete(t *tes
 		})
 	}
 }
+
+func TestLoadPlan_GivenActionInvocations_ShouldListThemInTerraformsOrderWithoutValues(t *testing.T) {
+	lifecycle := func(address, event string) string {
+		return fmt.Sprintf(`{"address":%q,"type":"local_command","config_values":{"command":"hunter2"},`+
+			`"lifecycle_action_trigger":{"triggering_resource_address":"terraform_data.a","action_trigger_event":%q,"action_trigger_block_index":0,"actions_list_index":0}}`, address, event)
+	}
+	source := `{"format_version":"1.2","action_invocations":[` +
+		lifecycle("action.local_command.hello", "BeforeCreate") + `,` +
+		lifecycle("action.local_command.hello", "AfterCreate") + `,` +
+		`null,` +
+		lifecycle("action.local_command.bye", "BeforeCreate") + `,` +
+		`{"address":"action.local_command.hello","config_values":{"command":"hunter2"},"invoke_action_trigger":{}}]}`
+
+	summary, err := LoadPlan([]byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []sdk.ActionInvocation{
+		{Address: "action.local_command.hello", Trigger: "BeforeCreate of terraform_data.a"},
+		{Address: "action.local_command.hello", Trigger: "AfterCreate of terraform_data.a"},
+		{Address: "action.local_command.bye", Trigger: "BeforeCreate of terraform_data.a"},
+		{Address: "action.local_command.hello"},
+	}
+	if !reflect.DeepEqual(summary.Invocations, want) {
+		t.Errorf("Invocations = %+v, want %+v", summary.Invocations, want)
+	}
+	if len(summary.Changes) != 0 || summary.Empty() {
+		t.Errorf("changes = %+v, Empty() = %v; want no changes in a non-empty plan", summary.Changes, summary.Empty())
+	}
+}
