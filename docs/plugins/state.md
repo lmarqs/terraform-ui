@@ -44,19 +44,19 @@ Press `s` on Home. tfui loads the current state.
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | List & detail |
 | `Enter` / `i` | Inspect resource detail | List |
 | `/` | Enter filter mode | List |
-| `Space` | Pin/unpin resource | List |
+| `Space` | Pin/unpin resource | List & detail |
 | `Ctrl+t` | Toggle tree/flat mode | List |
 | `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
 | `Ctrl+u` | Clear all pins | List |
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
-| `Ctrl+w` | Toggle line wrap | Detail |
-| `d` | Delete from state | List (cursor item) |
-| `m` | Move (rename address) | List (cursor item) |
-| `t` | Taint → opens Taint | List (cursor item) |
-| `T` | Untaint → opens Untaint | List (cursor item) |
-| `n` | Import → opens Import | List (cursor item) |
-| `e` | Edit in $EDITOR | List (cursor item) |
+| `Ctrl+w` | Toggle line wrap | List & detail |
+| `d` | Delete from state | List (cursor item) & detail |
+| `m` | Move (rename address) | List (cursor item) & detail |
+| `t` | Taint → opens Taint | List (cursor item) & detail |
+| `T` | Untaint → opens Untaint | List (cursor item) & detail |
+| `n` | Import → opens Import | List (cursor item) & detail |
+| `e` | Edit in $EDITOR | List (cursor item) & detail |
 | `!` | Batch action palette | List (when pins > 0) |
 | `ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
