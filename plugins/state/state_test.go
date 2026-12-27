@@ -1955,6 +1955,26 @@ func TestOutput_WhenTextWithNilResources_ShouldReturnEmpty(t *testing.T) {
 	}
 }
 
+func TestOutput_WhenStateListFailed_ShouldWriteNothing(t *testing.T) {
+	for name, input := range map[string]Input{"json": {JSON: true}, "text": {}} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.Activate(input)
+			p.Update(StateListMsg{Err: errors.New("terraform failed"), read: p.reads})
+
+			data, err := p.Stdout()
+			if err != nil {
+				t.Fatalf("Stdout() error = %v", err)
+			}
+			if len(data) != 0 {
+				t.Errorf("Stdout() = %q, want empty", data)
+			}
+		})
+	}
+}
+
 func TestUpdate_WhenStateListMsgSuccess_ShouldClearMutating(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
