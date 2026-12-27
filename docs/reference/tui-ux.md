@@ -402,7 +402,6 @@ For async pickers, the loading state follows §5 exactly:
 
 ```go
 []sdk.KeyHint{
-    {Key: "↑↓", Description: "navigate"},
     {Key: "Enter", Description: "select"},
     {Key: "esc", Description: "back"},
 }
