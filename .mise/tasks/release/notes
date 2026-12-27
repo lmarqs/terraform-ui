@@ -4,6 +4,11 @@
 
 set -euo pipefail
 
+if [[ ! -f CHANGELOG.md ]]; then
+  echo "release notes: CHANGELOG.md does not exist" >&2
+  exit 1
+fi
+
 notes=$(awk '
   # A version heading ends in its date; a note may hold headings of its own.
   /^##? \[?[0-9]+\.[0-9]+\.[0-9]+.*[0-9]+-[0-9]+-[0-9]+\)?$/ {

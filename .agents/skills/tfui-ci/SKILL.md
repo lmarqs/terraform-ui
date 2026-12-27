@@ -9,7 +9,7 @@ description: "tfui CI/CD: build, test and release workflow stages, semantic-rele
 
 ```
 PR / push to main → main.yaml
-  ├── build.yaml    lint → unit tests (ubuntu+macos) → coverage → binaries
+  ├── build.yaml    lint → unit tests → coverage → binaries (ubuntu+macos)
   ├── test.yaml     macro tapes (built artifacts) + integration tests + demo stitcher tests
   └── release.yaml  semantic-release → goreleaser (if new version)
 ```

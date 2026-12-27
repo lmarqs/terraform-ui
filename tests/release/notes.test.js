@@ -1,5 +1,3 @@
-// Tests for the release notes: the generator options in .releaserc.cjs and the
-// release:notes task. Run with: mise run test:release
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -82,12 +80,21 @@ const headings = {
   "0.29.0": "## 0.29.0 — 2025-05-09",
 };
 
+function tempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-"));
+  t.after(() => fs.rmSync(dir, { recursive: true }));
+  return dir;
+}
+
 function notesOf(t, version) {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "notes-"));
-  t.after(() => fs.rmSync(cwd, { recursive: true }));
+  const cwd = tempDir(t);
   const order = ["2.0.10", "2.0.1", "2.0.0", "1.0.1", "0.29.0"];
   const changelog = order.map((v) => `${headings[v]}\n\n\n${sections[v]}\n\n`).join("");
   fs.writeFileSync(path.join(cwd, "CHANGELOG.md"), changelog);
+  return runNotes(cwd, version);
+}
+
+function runNotes(cwd, version) {
   return spawnSync(path.join(root, ".mise", "tasks", "release", "notes"), {
     cwd,
     env: { ...process.env, usage_version: version },
@@ -124,4 +131,12 @@ test("fails when the version has no notes", (t) => {
     assert.equal(stdout, "", version);
     assert.equal(stderr, `release notes: CHANGELOG.md has no notes for version ${version}\n`);
   }
+});
+
+test("fails when there is no changelog", (t) => {
+  const { status, stdout, stderr } = runNotes(tempDir(t), "2.0.0");
+
+  assert.equal(status, 1);
+  assert.equal(stdout, "");
+  assert.equal(stderr, "release notes: CHANGELOG.md does not exist\n");
 });
