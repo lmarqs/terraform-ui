@@ -47,6 +47,10 @@ func TestPlan_GivenATargetAndATaint_ShouldReplanAndApplyOnlyTheTarget(t *testing
 	tui.press("a")
 	confirmation := tui.await("[y]es")
 	assertTargetedToAlpha(t, "apply confirmation", confirmation)
+	// The confirmation names no updated resource: only its counts would show beta.
+	if !strings.Contains(confirmation, "Plan: 1 to replace [targeted]") {
+		t.Errorf("apply confirmation counts more than alpha's replacement:\n%s", confirmation)
+	}
 	tui.press("y")
 	tui.await("Apply complete.")
 	assertInput(t, dir, "terraform_data.alpha", "new")
@@ -95,7 +99,8 @@ type tuiSession struct {
 	t          *testing.T
 	controller *os.File
 	screen     *syncBuffer
-	exited     chan error
+	exited     chan struct{}
+	exitErr    error
 	mark       int // where the output written after the latest key starts
 }
 
@@ -116,9 +121,59 @@ func startTUI(t *testing.T, args ...string) *tuiSession {
 		t.Fatalf("starting tfui: %v", err)
 	}
 
-	s := &tuiSession{t: t, controller: controller, screen: screen, exited: make(chan error, 1)}
-	go func() { s.exited <- cmd.Wait() }()
+	s := &tuiSession{t: t, controller: controller, screen: screen, exited: make(chan struct{})}
+	go func() {
+		s.exitErr = cmd.Wait()
+		close(s.exited)
+	}()
+	t.Cleanup(func() { s.stop(cmd.Process) })
 	return s
+}
+
+func (s *tuiSession) stop(tfui *os.Process) {
+	_ = tfui.Signal(syscall.SIGTERM)
+	select {
+	case <-s.exited:
+	case <-time.After(10 * time.Second):
+		_ = tfui.Kill()
+		<-s.exited
+	}
+	s.killSession(tfui.Pid)
+}
+
+// terraform has its own process group, but Setsid keeps it in tfui's session.
+func (s *tuiSession) killSession(sid int) {
+	deadline := time.Now().Add(10 * time.Second)
+	for left := sessionProcesses(sid); len(left) > 0; left = sessionProcesses(sid) {
+		if time.Now().After(deadline) {
+			s.t.Errorf("processes of tfui's session still running: %v", left)
+			return
+		}
+		for _, pid := range left {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func sessionProcesses(sid int) []int {
+	stats, _ := filepath.Glob("/proc/[0-9]*/stat")
+	var pids []int
+	for _, path := range stats {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		// After the command name, which may hold spaces: state ppid pgrp session.
+		fields := strings.Fields(string(data[bytes.LastIndexByte(data, ')')+1:]))
+		if fields[0] == "Z" || fields[3] != strconv.Itoa(sid) {
+			continue
+		}
+		if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(path))); err == nil {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
 }
 
 // openTerminal returns both ends of a pseudo-terminal wide and tall enough to
@@ -163,6 +218,13 @@ func (s *tuiSession) await(texts ...string) string {
 	s.t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for {
+		exited := false
+		select {
+		case <-s.exited:
+			exited = true
+			time.Sleep(100 * time.Millisecond) // for the last output to be read
+		default:
+		}
 		shown := ansi.Strip(s.screen.String()[s.mark:])
 		missing := ""
 		for _, text := range texts {
@@ -172,6 +234,9 @@ func (s *tuiSession) await(texts ...string) string {
 		}
 		if missing == "" {
 			return shown
+		}
+		if exited {
+			s.t.Fatalf("tfui exited (%v) without showing %q; since the latest key:\n%s", s.exitErr, missing, shown)
 		}
 		if time.Now().After(deadline) {
 			s.t.Fatalf("terminal never showed %q; since the latest key:\n%s", missing, shown)
@@ -184,9 +249,9 @@ func (s *tuiSession) quit() {
 	s.t.Helper()
 	s.press("\x03")
 	select {
-	case err := <-s.exited:
-		if err != nil {
-			s.t.Fatalf("tfui exited with %v", err)
+	case <-s.exited:
+		if s.exitErr != nil {
+			s.t.Fatalf("tfui exited with %v", s.exitErr)
 		}
 	case <-time.After(10 * time.Second):
 		s.t.Fatal("tfui did not exit after ctrl+c")

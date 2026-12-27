@@ -43,10 +43,15 @@ func TestActivate_GivenAContextSwitch_WhenReentered_ShouldPlanWithoutTheCommandL
 			}
 			t.Run(name+"/"+format, func(t *testing.T) {
 				var calls []sdk.PlanOptions
-				svc := &sdktest.MockService{PlanJSONFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-					calls = append(calls, opts)
-					return &sdk.PlanSummary{}, []byte("{}"), nil
-				}}
+				svc := &sdktest.MockService{
+					PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+						return jsonSummary(), nil
+					},
+					PlanJSONFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+						calls = append(calls, opts)
+						return jsonSummary(), []byte("{}"), nil
+					},
+				}
 				p, h := newTestPluginWithHarness(svc)
 				h.Ctx = &sdk.Context{WorkingDir: "/project"}
 				input := commandLine
