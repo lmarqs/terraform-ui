@@ -565,6 +565,20 @@ func TestWindow_GivenMoves_ShouldScrollOnlyAsFarAsTheCursorNeeds(t *testing.T) {
 	assertEqual(t, "top row of new items", top(), "disk.n00")
 }
 
+func TestWindow_GivenPaneWithoutRows_ShouldKeepTheScroll(t *testing.T) {
+	h := newHost(numbered(20), 0)
+	h.draw(40, 4)
+	h.press("G")
+	assertEqual(t, "window at the end", strings.Contains(h.draw(40, 4), "disk.n16"), true)
+
+	h.press("g")
+	h.draw(40, 0)
+	h.press("down")
+
+	top := strings.Fields(h.draw(40, 4))[2]
+	assertEqual(t, "top row, reached from below", top, "disk.n01")
+}
+
 func TestWindow_GivenRebuildWhileScrolled_ShouldStartFromTheTop(t *testing.T) {
 	h := newHost(numbered(20), 0)
 	h.draw(40, 4)

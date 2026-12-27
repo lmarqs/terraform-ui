@@ -348,7 +348,7 @@ func (b *Browser[T]) Hints() []sdk.KeyHint {
 	if b.Plugin.HasPins() {
 		set |= sdk.HintSetClearPins
 	}
-	return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode, WrapMode: b.panel.WrapMode(), PinnedFilter: b.pinnedOnly})
+	return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode})
 }
 
 func (b *Browser[T]) rowHints() sdk.HintSet {
@@ -438,18 +438,19 @@ func (b *Browser[T]) Window(rows []string, blocks []ui.Block, width, height int)
 	cursor := ui.Block{Start: pos, End: pos + 1}
 	if blocks != nil {
 		cursor = blocks[pos]
-	}
-	// RenderWindow scrolls only to the cursor's row: bring back what is above it, the rest
-	// of its block or, for the first stop, the top of the list.
-	if pos == 0 {
-		b.offset = 0
+		// RenderWindow scrolls only to the cursor's row: bring back what is above it, the
+		// rest of its block or, for the first stop, the top of the list.
+		b.offset = min(b.offset, cursor.Start)
+		if pos == 0 {
+			b.offset = 0
+		}
 	}
 	content, offset := b.panel.RenderWindow(ui.RenderWindowParams{
 		Rows:         rows,
 		Width:        width,
 		Height:       height,
 		Cursor:       cursor.End - 1,
-		ScrollOffset: min(b.offset, cursor.Start),
+		ScrollOffset: b.offset,
 	})
 	b.offset = offset
 	return content
