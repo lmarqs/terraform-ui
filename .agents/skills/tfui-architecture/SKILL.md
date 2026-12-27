@@ -34,7 +34,8 @@ harness is in `docs/development/testing.md` § Plugin Test Harness, the tape lan
 | PluginDeps, Context, Pins | `pkg/sdk/plugin_deps.go`, `context.go`, `pins.go` | PluginDeps and Context |
 | Events and handlers | `pkg/sdk/bus.go`, `events.go` | Event Bus |
 | Registration, `PluginMeta` | `cmd/tfui/registry.go`, `internal/plugin/registry.go` | Plugin Loading |
-| Navigation, busy-guard, Context ownership | `internal/ui/app.go` | Navigation; Config Resolution |
+| Navigation: active view, return path, late requests | `internal/navigation/` | Navigation |
+| Busy-guard, Context ownership | `internal/ui/app.go` | Config Resolution |
 | Action mode | `pkg/sdk/action_runner.go` | Action Mode |
 | Overlays, input, frames | `pkg/sdk/overlay.go`, `input.go`, `frames/` | Overlays, Input and Frames |
 | Service, cache, sources | `pkg/sdk/service.go`, `internal/terraform/`, `internal/source/` | Terraform Integration |

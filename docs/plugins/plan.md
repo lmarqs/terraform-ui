@@ -75,7 +75,7 @@ In a short pane, once the list is down to the row under the cursor, the risk goe
 
 ### A plan loaded with `-plan`
 
-A plan loaded with `-plan` is JSON, so there is no plan file for terraform to apply. `a` and `A` change nothing and say `Nothing applied: a JSON plan cannot be applied`. The actions bar leaves both out, and the `!` palette shows the reason instead of them.
+A plan loaded with `-plan` is JSON, so there is no plan file for terraform to apply. `a` and `A` change nothing and say `Nothing applied: a JSON plan cannot be applied`. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
 
 To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan.
 
@@ -181,7 +181,7 @@ Replacements count under "change". The `Risk:` line shows the highest risk among
 
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
 
-In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a risk assessment, and prints the document when you quit. It applies nothing: `a` and `A` say `Nothing applied: plan -json only prints the plan`, the actions bar leaves both out, and the `!` palette shows the reason instead of them. With `-plan`, the reason is that of [a loaded plan](#a-plan-loaded-with--plan).
+In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a risk assessment, and prints the document when you quit. It applies nothing: `a` and `A` say `Nothing applied: plan -json only prints the plan`, the actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them. With `-plan`, the reason is that of [a loaded plan](#a-plan-loaded-with--plan).
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 
