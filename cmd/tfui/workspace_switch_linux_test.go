@@ -221,3 +221,15 @@ func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldStopWhenTheSettingsDe
 		})
 	}
 }
+
+func TestRoot_GivenAChdirAndAPlanFile_ShouldShowThatPlan(t *testing.T) {
+	s := newWorkspaceProject(t, "member \"m\" {}\n", map[string]string{"m": prodMember}, map[string]string{"m": "prod"})
+	r := startTUI(t, s, "--chdir", "m", "--plan", filepath.Join(s.dir, "shown.json"))
+	waitFor(t, r.screen, "Press a key")
+	r.press("p", "aws_instance.web")
+	r.quit()
+
+	if plans := callsOf(t, s, "plan"); len(plans) != 0 {
+		t.Errorf("tfui ran %q instead of showing the plan it was given", plans)
+	}
+}
