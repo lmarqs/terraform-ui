@@ -43,13 +43,13 @@ Press `~` from the home menu, type an expression and press `Enter`.
 
 ## Details and limits
 
-Each expression runs in its own `terraform console` call, with the configured terraform binary against the current chdir, so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error, from its heading down.
+Each expression runs in its own `terraform console` call, with the configured terraform binary against the current chdir and with the var-files and variables of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting), so each `Enter` pays terraform's startup time. An invalid expression shows terraform's error, from its heading down.
 
 A result longer than the screen shows its end. `PgUp` and `PgDn` scroll the whole history, the prompt stays on screen, and the next result scrolls into view. A tab shows as 4 spaces, and a control character as its symbol, such as `␛` for escape, so output cannot disturb the screen.
 
 Leaving Console with `Esc`, or quitting tfui, cancels a running evaluation. tfui interrupts terraform and, if it has not stopped after 10 seconds, kills it. Pressing `Ctrl+C` again while tfui waits kills it at once. `terraform console` holds the state lock while it evaluates, so a killed one can leave a lock behind, in a remote backend too: later commands then report the lock and its ID, and [Force Unlock](forceunlock.md) removes it. Check first that nobody else holds it.
 
-Under `-dry-run` and `-macro` no terraform runs: Console records `terraform console </dev/null`, without the expression, and shows `Not evaluated: this session only records terraform commands.` in place of a result. The prompt says so too, as `not evaluated > `, or as `not run > ` or `off>` on a narrow screen, and the hint bar reads `Enter record`.
+Under `-dry-run` and `-macro` no terraform runs: Console records `terraform console </dev/null`, with its var-file and variable flags but without the expression, and shows `Not evaluated: this session only records terraform commands.` in place of a result. The prompt says so too, as `not evaluated > `, or as `not run > ` or `off>` on a narrow screen, and the hint bar reads `Enter record`.
 
 ## On the command line
 

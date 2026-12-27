@@ -112,8 +112,10 @@ tfui plan -lock-timeout=30s         # Retry a held lock for 30s
 index keys work as typed: `-target='module.a["x y"]'`. There is no
 comma-separated form — a comma is part of an address, not a separator.
 
-Every plan of the session, replans included, keeps `-target`, `-lock` and `-lock-timeout`, and adds the pins to the
-targets.
+Every plan of the session, replans included, keeps `-target` and adds the pins to the targets. `-lock` and
+`-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for every command of the session that
+[takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
+untaint you start from them. All three flags end when you switch member or workspace.
 
 ### `tfui risk`
 
@@ -148,10 +150,9 @@ tfui apply -lock=false              # Skip state locking for this run
 tfui apply -lock-timeout=30s        # Retry a held lock for 30s
 ```
 
-`-lock` and `-lock-timeout` apply to the plans and the apply alike, and
-override `defaults { lock }` / `defaults { lock_timeout }` from `tfui.hcl`.
-Omitting them keeps whatever the config resolved. The plans keep these flags and
-`-target` as [`tfui plan`](#tfui-plan) does.
+`-lock` and `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for the
+[commands that take them](../guides/configuration.md#which-commands-get-each-setting), the plans and the apply alike.
+Omitting them keeps what `tfui.hcl` says. They and `-target` last as long as those of [`tfui plan`](#tfui-plan) do.
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved
@@ -251,6 +252,8 @@ tfui init -ci                       # Headless: start at once, no TUI
 | `-backend` | `true` | Configure backend (`-backend=false` to skip) |
 | `-backend-config` | — | Backend configuration values (repeatable) |
 
+Init locks the state as [`tfui.hcl` says](../guides/configuration.md#which-commands-get-each-setting).
+
 ### `tfui version`
 
 Show version information. Opens the version plugin TUI.
@@ -277,9 +280,13 @@ tfui workspace delete <name> -force    # delete non-empty workspace
 
 | Flag | Applies to | Description |
 |------|-----------|-------------|
-| `-lock` | `new`, `delete` | Lock state during operation (default: true) |
-| `-lock-timeout` | `new`, `delete` | Duration to wait for a state lock |
+| `-lock` | `new`, `delete` | Whether to lock the state; overrides `lock` from `tfui.hcl` |
+| `-lock-timeout` | `new`, `delete` | How long to retry a held lock, such as `30s`; overrides `lock_timeout` from `tfui.hcl` |
 | `-force` | `delete` | Force deletion of a non-empty workspace |
+
+`new` and `delete` first ask terraform for the selected workspace, whose
+[lock settings](../guides/configuration.md#which-commands-get-each-setting) they use. When terraform does not name it,
+they change nothing and exit 1 with `terraform does not say which workspace is selected in <dir>`.
 
 `plan` and `apply` accept `-lock` and `-lock-timeout` too — see their sections above.
 

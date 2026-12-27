@@ -65,8 +65,11 @@ internal/
       service.go           — ExecService (implements sdk.Service via terraform-exec)
       state_ops.go         — State operations (rm, mv, import, taint, untaint)
       workspace_ops.go     — Workspace operations
+      setting_options.go   — The settings as terraform-exec options
+      terraform.go         — Runs terraform through terraform-exec, or with tfui's own arguments
       dir_lock.go          — Non-reentrant per-directory lock (ADR-0016)
     macro_service.go       — MacroService (records commands, reads from cache)
+    setting_flags.go       — Which settings each terraform command has a flag for
     service_cache.go       — ServiceCache (typed, source-aware data cache)
     loader.go              — LoadPlan / LoadState from raw bytes
     plan_parser.go         — Plan JSON parsing
@@ -158,8 +161,9 @@ Plugins are:
 | `RequestPlan` | Asks the host to plan the active Context with its pins as targets, loading no risk policy; returns the request's `PlanRequestID`, and the result arrives as a `PlanFetchedEvent` carrying it |
 
 `sdk.Context` (`pkg/sdk/context.go`) is an immutable snapshot of everything that shapes a terraform command: `Chdir`,
-`WorkingDir`, `Workspace`, a `Service` scoped to the working directory, `Pins`, `VarFiles`, `Vars`, `ExtraArgs`,
-`Parallelism`, `Lock` and `LockTimeout`. The app replaces it whole on every chdir, workspace or pin change
+`WorkingDir`, `Workspace`, `Pins`, `ExtraArgs`, the `TerraformSettings` (`VarFiles`, `Vars`, `Parallelism`, `Lock` and
+`LockTimeout`), and a `Service` scoped to the working directory and bound to those settings. A plugin therefore calls
+`Context().Service` without passing any setting. The app replaces it whole on every chdir, workspace or pin change
 ([ADR-0018](../adr/0018-atomic-context-replacement.md)); plugins never mutate it and react through
 `ContextChangedHandler`. `WithPins` and `TogglePins` return a fresh snapshot.
 
@@ -360,20 +364,34 @@ first and passes the rest on. Plan draws its output rows itself, and the browser
 
 Two sibling implementations of `sdk.Service` exist as a strategy pattern, selected once at startup; plugins never know
 which one runs ([ADR-0002](../adr/0002-dual-runtime-strategy.md)).
-A new `Service` method is implemented on `ExecService`, `MacroService` and `sdktest.MockService`.
+A new `Service` method is implemented on `ExecService`, `MacroService` and `sdktest.MockService`, and gets a row in the
+table of `internal/terraform/exec/service_settings_test.go` that says which settings its command has a flag for.
 
 ### ExecService (live execution)
 
 `internal/terraform/exec/service.go` shells out to the terraform (or tofu) binary via `hashicorp/terraform-exec`.
 Every call is serialized per working directory by a non-reentrant `DirLock`
 ([ADR-0016](../adr/0016-non-reentrant-dir-lock.md)). `WithDir()` returns a service scoped to another directory with a
-fresh cache. Reads go through the `ServiceCache`; when it is pre-seeded, reads are served without shelling out.
+fresh cache and no settings, because settings belong to a directory. `WithSettings()` returns a copy, on the same cache,
+whose commands get each of the settings they have a flag for. Reads go through the `ServiceCache`; when it is pre-seeded,
+reads are served without shelling out.
+
+Three kinds of command run without terraform-exec:
+
+- `init` and `refresh` run through `terraformCLI.runArgs`, because terraform-exec refuses the lock options of `init` and
+  has no parallelism option for `refresh`. `runArgs` starts, interrupts and waits for terraform as terraform-exec does.
+- `console` has no terraform-exec method.
+- `show`, `validate`, `output` and `version` with `-json` return terraform's bytes as they are (`runRawJSON`).
+
+For the other commands the option types of terraform-exec decide which settings they get (`settingOptions`). `init`,
+`refresh`, `console` and `MacroService` use the table in `setting_flags.go`.
 
 ### MacroService (recording)
 
-`internal/terraform/macro_service.go` records every mutation as an `sdk.Command` without executing anything and serves
-plan and state reads from the same `ServiceCache`. After macro playback the recorded commands are printed to stdout.
-Macros are deterministic and safe: the UI renders real data from the cache, and mutations never touch infrastructure.
+`internal/terraform/macro_service.go` records every mutation as an `sdk.Command`, with the flags of its settings,
+without executing anything and serves plan and state reads from the same `ServiceCache`. After macro playback the
+recorded commands are printed to stdout. Macros are deterministic and safe: the UI renders real data from the cache, and
+mutations never touch infrastructure.
 
 ### ServiceCache (shared state)
 
@@ -407,8 +425,9 @@ OpenTofu is supported via explicit `terraform.bin = "tofu"` in HCL config, or by
 ## Entry Point (`cmd/tfui/`)
 
 Most subcommands are `build<Plugin>Command(s *Session)` in their own file. Their `RunE` fills the plugin's Input from
-flags and calls `Session.RunPlugin(ctx, "<id>", activate)`. `workspace` and `force-unlock` take the config instead and
-run terraform directly through `imperativeService(cfg)`. The bare `tfui` command calls `Session.Run()`.
+flags and calls `Session.RunPlugin(ctx, "<id>", activate)`. `workspace` and `force-unlock` run
+terraform directly, on the service of `imperativeService`. `workspace new` and `delete` use `configuredService`, which
+also binds the settings of the selected workspace. The bare `tfui` command calls `Session.Run()`.
 
 ### Session pipeline (`session.go`)
 
@@ -451,14 +470,17 @@ ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and wor
   → rebuildContext(place, workspace)
       Service.WithDir(place.Dir)
       settings.Resolve(workspace)
-        → VarFiles, Vars, Parallelism, Lock, LockTimeout
+        → TerraformSettings: VarFiles, Vars, Parallelism, Lock, LockTimeout
+      Context.WithSettings(settings)            → the Context's fields and Service.WithSettings, together
       ExtraArgs from the CLI -- passthrough
       Pins empty: a switch ends the targeting selection
   → the startup member pick adds the root -target pins; no later switch does
   → replaceContext(next, reason)              → ContextChangedEvent{Prev, Next, Reason}
 ```
 
-`ExtraArgs` (from CLI `--` passthrough) is set once at boot and carried into every snapshot.
+`ExtraArgs` (from CLI `--` passthrough) is set once at boot and carried into every snapshot. The command line's `-lock`
+and `-lock-timeout` (`Config.LockFlags`) go over the settings of the startup Context only, so a switch ends them
+([ADR-0019](../adr/0019-unidirectional-data-flow.md)).
 
 ## Bubbletea Model/Update/View
 

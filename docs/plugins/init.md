@@ -63,6 +63,8 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 | plugin-dir | `-plugin-dir=...` | (empty) |
 | backend-config | `-backend-config=...` | (empty) |
 
+Init also locks the state as [`tfui.hcl` says](../guides/configuration.md#which-commands-get-each-setting); the form has no field for it.
+
 ## On the command line
 
 ```bash

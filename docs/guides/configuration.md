@@ -121,7 +121,8 @@ A `workspace` block matches the selected workspace by name, or by a glob pattern
 - Among globs, the first one declared wins.
 - With no match, only the member's top-level settings apply.
 
-tfui asks terraform for the selected workspace before it runs anything else there. When terraform cannot name it,
+tfui asks terraform for the selected workspace before it runs a command there, except for
+`tfui workspace show`, `list` and `select` and `tfui force-unlock`, which use no setting. When terraform cannot name it,
 or prints no name, tfui exits 1. With `-plan` or `-state` it still shows what that file holds, with the settings of `default`, but whatever would
 run terraform fails with the same error: `tfui plan -plan plan.json` works, and `tfui apply -state state.json` exits 1.
 
@@ -180,8 +181,24 @@ root defaults → member top level → matching workspace block → CLI flags
 - **Var-files** stack in that order, all of them passed to terraform.
 - **Variables** merge by name; a later level wins.
 - **`lock`** comes from the root `defaults`, and `lock_timeout` from the matching workspace block or else the root
-  `defaults`; `tfui plan -lock=false` and `-lock-timeout=<duration>` override them for
-  [that command's session](../reference/cli-reference.md#tfui-plan).
+  `defaults`. The `-lock` and `-lock-timeout` flags override them:
+  - those of [`tfui plan`](../reference/cli-reference.md#tfui-plan) and
+    [`tfui apply`](../reference/cli-reference.md#tfui-apply) for every command of that session, a taint included;
+  - those of [`tfui workspace new` and `delete`](../reference/cli-reference.md#tfui-workspace) for that command. Without
+    a flag, these two use the settings of the selected workspace, not of the one they create or delete.
+
+### Which commands get each setting
+
+A setting reaches every terraform command in its row, whether you start it from the TUI or as a `tfui` command:
+
+| Setting | Terraform commands |
+|---|---|
+| `var_file`, `var` | `plan`, `apply`, `import`, `console` |
+| `parallelism` | `plan`, `apply` |
+| `lock`, `lock_timeout` | `plan`, `apply`, `import`, `init`, `taint`, `untaint`, `state rm`, `state mv`, `workspace new`, `workspace delete` |
+
+`plan` stands for every plan tfui runs, such as the one [Risk](../plugins/risk.md) asks for. The other commands get none
+of these settings. OpenTofu gets the same flags as terraform.
 
 ## Binary resolution
 

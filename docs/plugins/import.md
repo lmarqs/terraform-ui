@@ -49,7 +49,7 @@ Prompts → Confirming → Loading → Done/Error
 
 1. tfui asks "Resource address:" (filled in when you came from State), then "Resource ID:".
 2. It asks "Import \<id\> as \<address\>?"
-3. On `y`, it runs `terraform import <address> <id>`.
+3. On `y`, it runs `terraform import <address> <id>` with the var-files, variables and lock settings of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting).
 4. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 
 ## On the command line
