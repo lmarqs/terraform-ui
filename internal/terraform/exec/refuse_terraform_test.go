@@ -25,7 +25,6 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 		"output json":      func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err },
 		"version":          func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err },
 		"version json":     func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },
-		"refresh":          func(ctx context.Context, s sdk.Service) error { return s.Refresh(ctx) },
 		"init":             func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
 		"force-unlock":     func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") },
 		"console":          func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },

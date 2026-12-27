@@ -21,9 +21,6 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 		"init": func(ctx context.Context, s *ExecService) error {
 			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
 		},
-		"refresh": func(ctx context.Context, s *ExecService) error {
-			return s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Refresh(ctx)
-		},
 		"console": func(ctx context.Context, s *ExecService) error {
 			_, err := s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Console(ctx, "1")
 			return err

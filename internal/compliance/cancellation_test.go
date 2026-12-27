@@ -307,10 +307,6 @@ func (s *contextSpyService) Output(ctx context.Context) (map[string]sdk.OutputVa
 	s.recordCtx(ctx)
 	return nil, nil
 }
-func (s *contextSpyService) Refresh(ctx context.Context) error {
-	s.recordCtx(ctx)
-	return nil
-}
 func (s *contextSpyService) Init(ctx context.Context, _ sdk.InitOptions) error {
 	s.recordCtx(ctx)
 	return nil

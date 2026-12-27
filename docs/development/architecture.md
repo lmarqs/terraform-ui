@@ -377,13 +377,13 @@ reads are served without shelling out.
 
 Three kinds of command run without terraform-exec:
 
-- `init` and `refresh` run through `terraformCLI.runArgs`, because terraform-exec refuses the lock options of `init` and
-  has no parallelism option for `refresh`. `runArgs` starts, interrupts and waits for terraform as terraform-exec does.
+- `init` runs through `terraformCLI.runArgs`, because terraform-exec refuses its lock options. `runArgs` starts,
+  interrupts and waits for terraform as terraform-exec does.
 - `console` has no terraform-exec method.
 - `show`, `validate`, `output` and `version` with `-json` return terraform's bytes as they are (`runRawJSON`).
 
 For the other commands the option types of terraform-exec decide which settings they get (`settingOptions`). `init`,
-`refresh`, `console` and `MacroService` use the table in `setting_flags.go`.
+`console` and `MacroService` use the table in `setting_flags.go`.
 
 ### MacroService (recording)
 
@@ -401,7 +401,7 @@ mutations never touch infrastructure.
 - Three source kinds: `file` (re-reads on invalidate), `stdin` (immutable), `exec` (state read from terraform, cleared
   on invalidate)
 - State-mutating operations (`StateRm`, `StateMove`, `Import`, `Taint`, `Untaint`) invalidate the state cache
-- `Refresh()`, `Init()` and `WorkspaceSelect()` invalidate everything
+- `Init()` and `WorkspaceSelect()` invalidate everything
 - Plugins bypass it with `StateList(ctx, sdk.SkipCache())` for an explicit refresh (ctrl+r); the variadic option keeps
   cache semantics out of the interface ([ADR-0007](../adr/0007-no-cache-semantics-in-sdk.md))
 

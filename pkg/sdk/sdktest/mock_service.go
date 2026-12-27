@@ -26,7 +26,6 @@ type MockService struct {
 	UntaintFn         func(ctx context.Context, address string) error
 	ValidateFn        func(ctx context.Context) ([]sdk.Diagnostic, error)
 	OutputFn          func(ctx context.Context) (map[string]sdk.OutputValue, error)
-	RefreshFn         func(ctx context.Context) error
 	InitFn            func(ctx context.Context, opts sdk.InitOptions) error
 	ForceUnlockFn     func(ctx context.Context, lockID string) error
 	VersionFn         func(ctx context.Context) (*sdk.VersionInfo, error)
@@ -54,7 +53,6 @@ type MockService struct {
 	UntaintCalls         []string
 	ValidateCalls        int
 	OutputCalls          int
-	RefreshCalls         int
 	InitCalls            []sdk.InitOptions
 	ForceUnlockCalls     []string
 	VersionCalls         int
@@ -195,14 +193,6 @@ func (m *MockService) Output(ctx context.Context) (map[string]sdk.OutputValue, e
 		return m.OutputFn(ctx)
 	}
 	return nil, nil
-}
-
-func (m *MockService) Refresh(ctx context.Context) error {
-	m.RefreshCalls++
-	if m.RefreshFn != nil {
-		return m.RefreshFn(ctx)
-	}
-	return nil
 }
 
 func (m *MockService) Init(ctx context.Context, opts sdk.InitOptions) error {

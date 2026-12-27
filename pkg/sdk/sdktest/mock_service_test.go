@@ -86,10 +86,6 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("Output() = (%v, %v), want (nil, nil)", outputs, err)
 	}
 
-	if err := m.Refresh(ctx); err != nil {
-		t.Errorf("Refresh() = %v, want nil", err)
-	}
-
 	if err := m.Init(ctx, sdk.InitOptions{}); err != nil {
 		t.Errorf("Init() = %v, want nil", err)
 	}
@@ -183,7 +179,6 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		UntaintFn:         func(_ context.Context, _ string) error { return e },
 		ValidateFn:        func(_ context.Context) ([]sdk.Diagnostic, error) { return nil, e },
 		OutputFn:          func(_ context.Context) (map[string]sdk.OutputValue, error) { return nil, e },
-		RefreshFn:         func(_ context.Context) error { return e },
 		InitFn:            func(_ context.Context, _ sdk.InitOptions) error { return e },
 		ForceUnlockFn:     func(_ context.Context, _ string) error { return e },
 		VersionFn:         func(_ context.Context) (*sdk.VersionInfo, error) { return nil, e },
@@ -232,9 +227,6 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	}
 	if _, err := m.Output(ctx); err != e {
 		t.Errorf("Output() err = %v, want %v", err, e)
-	}
-	if err := m.Refresh(ctx); err != e {
-		t.Errorf("Refresh() = %v, want %v", err, e)
 	}
 	if err := m.Init(ctx, sdk.InitOptions{}); err != e {
 		t.Errorf("Init() = %v, want %v", err, e)

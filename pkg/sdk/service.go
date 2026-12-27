@@ -112,9 +112,6 @@ type Service interface {
 	// terraform produced. The schema is terraform's, not tfui's.
 	OutputJSON(ctx context.Context) ([]byte, error)
 
-	// Refresh refreshes the state to match real infrastructure.
-	Refresh(ctx context.Context) error
-
 	// Init runs terraform init in the working directory.
 	Init(ctx context.Context, opts InitOptions) error
 

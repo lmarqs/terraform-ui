@@ -48,7 +48,7 @@ func TestSettingFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 		VarFiles: []string{"a.tfvars"}, Vars: map[string]string{"a": "b"}, Parallelism: 3, Lock: sdk.LockDisabled, LockTimeout: "7s",
 	}
 	for _, command := range []string{
-		"plan", "apply", "refresh", "import", "console", "init", "taint", "untaint", "state rm", "state mv",
+		"plan", "apply", "import", "console", "init", "taint", "untaint", "state rm", "state mv",
 		"workspace new", "workspace delete", "workspace show", "workspace list", "workspace select",
 		"show", "output", "validate", "version", "force-unlock",
 	} {

@@ -259,7 +259,6 @@ func (s *nopService) Validate(_ context.Context) ([]sdk.Diagnostic, error) {
 func (s *nopService) Output(_ context.Context) (map[string]sdk.OutputValue, error) {
 	return nil, nil
 }
-func (s *nopService) Refresh(_ context.Context) error                 { return nil }
 func (s *nopService) Init(_ context.Context, _ sdk.InitOptions) error { return nil }
 func (s *nopService) ForceUnlock(_ context.Context, _ string) error   { return nil }
 func (s *nopService) Console(_ context.Context, _ string) (string, error) {

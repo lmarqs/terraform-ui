@@ -196,12 +196,6 @@ func (r *MacroService) OutputJSON(_ context.Context) ([]byte, error) {
 	return []byte("{}"), nil
 }
 
-func (r *MacroService) Refresh(_ context.Context) error {
-	r.record("refresh", nil, nil)
-	r.cache.InvalidateAll()
-	return nil
-}
-
 func (r *MacroService) Init(_ context.Context, opts sdk.InitOptions) error {
 	r.record("init", nil, BuildInitFlags(opts))
 	return nil

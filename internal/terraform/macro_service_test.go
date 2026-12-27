@@ -105,9 +105,6 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 		if err := svc.Untaint(ctx, "x"); err != nil {
 			t.Errorf("Untaint: %v", err)
 		}
-		if err := svc.Refresh(ctx); err != nil {
-			t.Errorf("Refresh: %v", err)
-		}
 		if err := svc.Init(ctx, sdk.InitOptions{}); err != nil {
 			t.Errorf("Init: %v", err)
 		}
@@ -208,7 +205,6 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 		{"Import", func() { svc.Import(ctx, "aws_instance.web", "i-123") }, "terraform import aws_instance.web i-123"},
 		{"Taint", func() { svc.Taint(ctx, "aws_instance.web") }, "terraform taint aws_instance.web"},
 		{"Untaint", func() { svc.Untaint(ctx, "aws_instance.web") }, "terraform untaint aws_instance.web"},
-		{"Refresh", func() { svc.Refresh(ctx) }, "terraform refresh"},
 		{"Init", func() { svc.Init(ctx, sdk.InitOptions{}) }, "terraform init"},
 		{"ForceUnlock", func() { svc.ForceUnlock(ctx, "abc-123") }, "terraform force-unlock -force abc-123"},
 		{"Console", func() { svc.Console(ctx, "var.secret") }, "terraform console </dev/null"},
@@ -513,7 +509,7 @@ func TestMacroService_DefaultBinary(t *testing.T) {
 	svc := NewMacroService("", nil, "")
 	ctx := context.Background()
 
-	svc.Refresh(ctx)
+	svc.Init(ctx, sdk.InitOptions{})
 	cmds := svc.Commands()
 	if cmds[0].Binary != "terraform" {
 		t.Errorf("binary = %q, want terraform", cmds[0].Binary)

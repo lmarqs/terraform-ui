@@ -318,33 +318,6 @@ func (s *ExecService) Output(ctx context.Context) (map[string]sdk.OutputValue, e
 	return result, nil
 }
 
-// Refresh refreshes terraform state.
-func (s *ExecService) Refresh(ctx context.Context) error {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "refresh", "dir", s.workingDir)
-	start := time.Now()
-
-	tf, err := s.newTerraform()
-	if err != nil {
-		return fmt.Errorf("refreshing state: %w", err)
-	}
-
-	// terraform-exec has no option for the parallelism of a refresh.
-	args := []string{"refresh", "-no-color", "-input=false"}
-	err = tf.runArgs(ctx, append(args, terraform.SettingFlags("refresh", s.settings)...)...)
-	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "refresh", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
-		return fmt.Errorf("refreshing state: %w", err)
-	}
-
-	s.cache.InvalidateAll()
-	logging.Logger().Debug("terraform.result", "cmd", "refresh", "duration", time.Since(start).String())
-	return nil
-}
-
 // Init runs terraform init.
 func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 	ctx, done := s.runs.Track(ctx)

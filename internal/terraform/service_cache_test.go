@@ -1120,7 +1120,7 @@ func TestServiceCache_SeededPlan_WhenRereadFailed_ShouldReportTheReadErrorUntilT
 	}
 }
 
-// Refresh, init and workspace select invalidate the cache while the plan file may
+// Init and workspace select invalidate the cache while the plan file may
 // be unreadable. The file stays the source, as after a failed re-read, so the
 // next request reports the read error (ok true) instead of running terraform plan.
 func TestServiceCache_SeededPlan_WhenInvalidatedWithABrokenFile_ShouldReportTheReadErrorUntilTheFileIsFixed(t *testing.T) {

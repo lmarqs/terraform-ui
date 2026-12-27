@@ -17,6 +17,7 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 const shortConsoleGrace = 100 * time.Millisecond
@@ -217,10 +218,10 @@ while [ ! -e release ]; do sleep 0.02; done
 			defer shutdown()
 			ended := make(chan struct{})
 			guard.Watch(func() { close(ended) })
-			refreshed := make(chan struct{})
+			initialized := make(chan struct{})
 			go func() {
-				defer close(refreshed)
-				_ = svc.Refresh(context.Background())
+				defer close(initialized)
+				_ = svc.Init(context.Background(), sdk.InitOptions{})
 			}()
 			waitForFile(t, filepath.Join(dir, "started"))
 
@@ -247,7 +248,7 @@ while [ ! -e release ]; do sleep 0.02; done
 			if sig := awaitInterrupt(t, finished, "Finish"); sig != tc.sig {
 				t.Errorf("Finish() signal = %v, want %v", sig, tc.sig)
 			}
-			awaitInterrupt(t, refreshed, "Refresh to return")
+			awaitInterrupt(t, initialized, "Init to return")
 			if _, err := os.Stat(filepath.Join(dir, "finished")); err != nil {
 				t.Errorf("terraform was killed before it finished: %v", err)
 			}

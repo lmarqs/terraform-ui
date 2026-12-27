@@ -22,7 +22,6 @@ const (
 var settingsOf = map[string]settingSet{
 	"plan":             variables | parallelism | locking,
 	"apply":            variables | parallelism | locking,
-	"refresh":          variables | parallelism | locking,
 	"import":           variables | locking,
 	"console":          variables,
 	"init":             locking,

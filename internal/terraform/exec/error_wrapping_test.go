@@ -88,11 +88,6 @@ func TestTerraformService_WhenNewTerraformFails_ShouldWrapErrorWithOperationCont
 			"getting output",
 		},
 		{
-			"ShouldWrapRefreshError",
-			func() error { return svc.Refresh(ctx) },
-			"refreshing state",
-		},
-		{
 			"ShouldWrapInitError",
 			func() error { return svc.Init(ctx, sdk.InitOptions{}) },
 			"initializing",

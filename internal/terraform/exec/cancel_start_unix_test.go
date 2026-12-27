@@ -29,7 +29,6 @@ var terraformCLICalls = map[string]func(context.Context, *ExecService) error{
 	"state":            func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
 	"validate":         func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
 	"output":           func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
-	"refresh":          func(ctx context.Context, s *ExecService) error { return s.Refresh(ctx) },
 	"init":             func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
 	"version":          func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
 	"force-unlock":     func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, "id") },

@@ -46,7 +46,6 @@ var serviceCalls = map[string]serviceCall{
 		return err
 	}, allFlags},
 	"Apply":     {"apply", func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) }, allFlags},
-	"Refresh":   {"refresh", func(ctx context.Context, s sdk.Service) error { return s.Refresh(ctx) }, allFlags},
 	"Import":    {"import", func(ctx context.Context, s sdk.Service) error { return s.Import(ctx, "a.b", "id") }, slices.Concat(lockFlags, variableFlags)},
 	"Console":   {"console", func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err }, variableFlags},
 	"Init":      {"init", func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) }, lockFlags},
@@ -320,8 +319,7 @@ func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTer
 	}
 	const want = "TF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
 	for name, run := range map[string]func(*ExecService) error{
-		"init":    func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
-		"refresh": func(s *ExecService) error { return s.Refresh(context.Background()) },
+		"init": func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
