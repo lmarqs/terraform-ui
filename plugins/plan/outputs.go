@@ -32,8 +32,8 @@ func sectionStops(summary *sdk.PlanSummary) int {
 	return len(summary.Outputs) + len(summary.Invocations)
 }
 
-func (e *Plugin) appendSectionRows(rows []string) []string {
-	for _, s := range e.sections() {
+func appendSectionRows(rows []string, sections []section) []string {
+	for _, s := range sections {
 		if len(rows) > 0 {
 			rows = append(rows, "")
 		}
@@ -45,12 +45,12 @@ func (e *Plugin) appendSectionRows(rows []string) []string {
 
 // The first stop of a section includes its heading. Blocks are counted from the end
 // because "No matching changes." can precede the sections without being a stop.
-func (e *Plugin) itemBlocks(count int) []ui.Block {
+func (e *Plugin) itemBlocks(count int, sections []section) []ui.Block {
 	const blankAndHeadingRows = 2
 	_, stops := e.list.Position()
 	blocks := make([]ui.Block, stops)
 	stop, row := stops, count
-	for _, s := range slices.Backward(e.sections()) {
+	for _, s := range slices.Backward(sections) {
 		stop, row = stop-len(s.rows), row-len(s.rows)
 		for i := range s.rows {
 			blocks[stop+i] = ui.Block{Start: row + i, End: row + i + 1}

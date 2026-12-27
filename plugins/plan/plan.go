@@ -667,7 +667,8 @@ func (e *Plugin) renderResults(width, height int) string {
 	if noMatches {
 		rows = append(rows, sdk.StyleFaintItalic.Render("No matching changes."))
 	}
-	rows = e.appendSectionRows(rows)
+	sections := e.sections()
+	rows = appendSectionRows(rows, sections)
 
 	var header []string
 	if filterLine != "" {
@@ -681,7 +682,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		keep = len(wrapFooter(width, summary, notice))
 	}
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width), keep)
-	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows)), width, layout.bodyRows))
+	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows), sections), width, layout.bodyRows))
 }
 
 // targetedLabel marks a plan that covers only its targets; for any other plan it
