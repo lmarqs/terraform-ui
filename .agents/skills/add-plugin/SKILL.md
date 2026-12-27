@@ -31,7 +31,7 @@ Create a new plugin that implements the `Plugin` interface from `pkg/sdk/plugin.
    }
    ```
 
-   Optional interfaces: `Activatable`, `Countable`, `Hintable`, `Pinnable`, `Stackable`.
+   Optional interfaces: `Activatable`, `Countable`, `Hintable`, `OptionReader`, `Pinnable`, `Stackable`.
 
    Reference implementation: `plugins/state/state.go`
 
@@ -82,6 +82,9 @@ Create a new plugin that implements the `Plugin` interface from `pkg/sdk/plugin.
        return ""
    }
    ```
+
+   A plugin that reads options of its `plugin` block also implements `sdk.OptionReader`: `Options() []string` names each
+   one. tfui exits 1 on any other option; `enabled` is read for every plugin.
 
 4. **Register the plugin factory in `cmd/tfui/main.go`**
 

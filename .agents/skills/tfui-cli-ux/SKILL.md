@@ -118,12 +118,18 @@ defaults {
 ```
 
 Two modes:
-- Zero-config (no tfui.hcl): CWD = terraform dir, `-chdir` = raw passthrough
-- Project (tfui.hcl found): full resolution, chdir validated against members
+- Zero-config (no tfui.hcl): the project directory is the terraform directory, with no settings
+- Project (tfui.hcl found): full resolution
+
+In both, `-chdir` may name any existing directory that holds `.tf` or `.tofu` files, declared as a `member` or not.
 
 Resolution chain: Root defaults → Child top-level → Workspace block → CLI flags → `--` passthrough
 
-Key functions: `config.LoadRoot(dir)`, `config.LoadChild(dir)`, `config.Resolve(root, child, workspace)`
+Anything tfui does not read in a `tfui.hcl` that the command checks exits 1 before terraform runs, except an invalid
+`risk_policy`, which makes only risk unavailable: `docs/guides/configuration.md#what-stops-tfui`. That section also
+lists the commands that run beside a rejected file.
+
+Key functions: `config.Load(projectDir, dir, checkPlugins)`, `Settings.Resolve(workspace)`
 
 Risk settings: `docs/reference/risk-policy-contract.md#command-threshold-and-report-v1` owns threshold values,
 precedence, and the rejection of the `level` key with an error that names `threshold`. The complete-policy selector is
