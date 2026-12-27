@@ -95,8 +95,8 @@ func (e *Plugin) deletePinned() tea.Cmd {
 		}
 	}
 	if len(addresses) == 0 {
-		err := fmt.Errorf("nothing removed: %s matches no listed resource", strings.Join(skipped, ", "))
-		return func() tea.Msg { return StateListMsg{Err: err} }
+		reason := fmt.Sprintf("Nothing removed: %s matches no listed resource", strings.Join(skipped, ", "))
+		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
 	}
 	note := skippedNote(skipped)
 	if refusal := e.Screen().RefuseBatch(sdk.BatchRemove, addresses, marked, note); refusal != nil {

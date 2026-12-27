@@ -912,10 +912,11 @@ func TestStatePalette_GivenOnlyAnUnlistedWholeResource_ShouldRemoveNothingAndSay
 	h.Ctx.Pins = sdk.Pins{"aws_instance.gone"}
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 
-	msg, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(StateListMsg)
+	msg := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})()
 
-	if want := "nothing removed: aws_instance.gone matches no listed resource"; !ok || msg.Err == nil || msg.Err.Error() != want {
-		t.Errorf("delete answered %#v, want the error %q", msg, want)
+	want := sdk.ActionRefusedMsg{Reason: "Nothing removed: aws_instance.gone matches no listed resource"}
+	if msg != want {
+		t.Errorf("delete answered %#v, want %#v", msg, want)
 	}
 }
 
