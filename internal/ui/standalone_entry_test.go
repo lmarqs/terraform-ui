@@ -37,16 +37,27 @@ func TestStandalone_GivenAChangeStartedBeforeTheWorkspaceIsKnown_WhenTheWorkspac
 			d.drain(d.key('i'))
 			return d.press(tea.KeyEnter)
 		}},
+		"workspace": {view: "workspace", start: func(d *appDriver) tea.Cmd {
+			d.drain(d.key('w'))
+			d.key('j')
+			return d.press(tea.KeyEnter)
+		}},
 	}
 	for name, tc := range changes {
 		t.Run(name, func(t *testing.T) {
 			svc := listService()
-			svc.WorkspaceFn = func(context.Context) (string, error) { return "staging", nil }
+			selected := "staging"
+			if name == "workspace" {
+				selected = "default" // the change selects staging
+			}
+			svc.WorkspaceFn = func(context.Context) (string, error) { return selected, nil }
+			svc.WorkspaceSelectFn = func(_ context.Context, name string) error { selected = name; return nil }
 			d := newRoutedApp(t, svc, "plan")
 			d.app.standalone.Activate = activatePlan
+			loaded := workspaceLoadedMsg{workspace: sdk.NewWorkspace(selected)}
 			change := tc.start(d)
 
-			d.drain(d.send(workspaceLoadedMsg{workspace: sdk.NewWorkspace("staging")}))
+			d.drain(d.send(loaded))
 
 			d.expect(t, tc.view)
 			if p, _ := d.app.registry.ByID(tc.view); !isBusy(p) {
@@ -74,6 +85,31 @@ func TestStandalone_GivenAChangeStartedBeforeTheWorkspaceIsKnown_WhenTheWorkspac
 			}
 			if got := d.app.holder.current.Workspace.String(); got != "staging" {
 				t.Errorf("workspace = %q, want staging", got)
+			}
+		})
+	}
+}
+
+func TestStandalone_GivenAnAnalysisViewPlansBeforeTheWorkspaceIsKnown_WhenTheWorkspaceLoads_ShouldStartTheEntryAtOnce(t *testing.T) {
+	for key, analysis := range analysisViews {
+		t.Run(analysis, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "plan")
+			d.app.standalone.Activate = activatePlan
+			early := d.key(key)
+			if p, _ := d.app.registry.ByID(analysis); !isBusy(p) {
+				t.Fatalf("setup: %s runs no plan", analysis)
+			}
+
+			load := d.send(workspaceLoadedMsg{workspace: sdk.NewWorkspace("staging")})
+
+			d.expect(t, "plan")
+			d.drain(early)
+			if status := statusOf(t, d.app); status != sdk.StatusLoading {
+				t.Errorf("status = %v, want the entry's own plan still loading", status)
+			}
+			d.drain(load)
+			if screen := d.screen(); !strings.Contains(screen, web) {
+				t.Errorf("want the plan, with %q:\n%s", web, screen)
 			}
 		})
 	}
