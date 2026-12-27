@@ -40,6 +40,12 @@ func TestRequest_ShouldIssueDistinctNonzeroIDsAcrossInvalidationsAndCarryThemOnT
 		if got := cmd().(Result).Event.Request; got != id {
 			t.Fatalf("event Request = %d, want the issued ID %d", got, id)
 		}
+
+		planID, _ := h.coord.RequestPlan(requester, h.current)
+		if shared := sdk.AssessmentID(planID); shared == 0 || seen[shared] {
+			t.Fatalf("issued plan ID %d after %v; want a nonzero ID never issued before", planID, seen)
+		}
+		seen[sdk.AssessmentID(planID)] = true
 	}
 }
 
