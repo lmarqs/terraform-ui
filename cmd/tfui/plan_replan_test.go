@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,14 +19,19 @@ var (
 	recordedPlanFile = regexp.MustCompile(`[^\s=]+\.tfplan`)
 )
 
-// recordedRun runs a verb on the fixtures with its command-line flags and a tape,
-// and returns every terraform call it recorded, without the binary, -chdir and
-// the plan file's name.
+// recordedRun runs a verb on the fixtures with its command-line flags and a tape, in a
+// project whose tfui.hcl has other lock settings. It returns every terraform call it
+// recorded, without the binary, -chdir and the plan file's name.
 func recordedRun(t *testing.T, build func(*Session) *cobra.Command, tape string) []string {
 	t.Helper()
+	dir := t.TempDir()
+	settings := "defaults {\n  parallelism = 3\n  lock = true\n  lock_timeout = \"1s\"\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, config.HCLConfigFileName), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	stdout := &bytes.Buffer{}
 	session := &Session{
-		cfg:     config.Config{Dir: t.TempDir()},
+		cfg:     config.Config{Dir: dir},
 		sources: PreseedSources{Plan: "../../tests/fixtures/plan.json", State: "../../tests/fixtures/state.json"},
 		macro:   MacroSpec{TapeURI: writeTempTape(t, tape)},
 		effects: Effects{Stdout: stdout, Stderr: io.Discard},
@@ -48,14 +55,15 @@ func recordedRun(t *testing.T, build func(*Session) *cobra.Command, tape string)
 
 func TestSessionReplan_GivenCommandLineFlags_ShouldRunEveryTerraformCallWithThem(t *testing.T) {
 	const (
-		plan  = "plan -lock=false -lock-timeout=9s -out=X.tfplan -target=aws_instance.web"
-		apply = "apply -lock=false -lock-timeout=9s X.tfplan"
+		plan  = "plan -parallelism=3 -lock=false -lock-timeout=9s -out=X.tfplan -target=aws_instance.web"
+		apply = "apply -parallelism=3 -lock=false -lock-timeout=9s X.tfplan"
 		// The tree starts on the module rows, so the first resource is three down.
 		onResource = "wait view aws_instance.web\nkey down\nkey down\nkey down\n"
 		replanned  = "wait ready\nkey esc\nwait ready\nsleep 200ms\n"
 		applied    = "key a\nwait view sure\nkey y\nwait view Apply complete\n"
 		declined   = "key a\nwait view sure\nkey n\nsleep 100ms\n"
 	)
+	untaint := "key T\nwait view Untaint\nkey y\n" + replanned
 	taint := onResource + "key t\nwait view Taint\nkey y\n" + replanned
 	const address = "aws_s3_bucket.data" // the resource three rows down
 
@@ -67,8 +75,11 @@ func TestSessionReplan_GivenCommandLineFlags_ShouldRunEveryTerraformCallWithThem
 	}{
 		{"plan, taint", buildPlanCommand, taint, []string{plan, "taint -lock=false -lock-timeout=9s " + address, plan}},
 		{"plan, untaint", buildPlanCommand,
-			onResource + "key T\nwait view Untaint\nkey y\n" + replanned,
+			onResource + untaint,
 			[]string{plan, "untaint -lock=false -lock-timeout=9s " + address, plan}},
+		// The replan puts the cursor on the first resource.
+		{"plan, taint, untaint", buildPlanCommand, taint + untaint,
+			[]string{plan, "taint -lock=false -lock-timeout=9s " + address, plan, "untaint -lock=false -lock-timeout=9s aws_instance.web", plan}},
 		{"plan, taint declined then refresh", buildPlanCommand,
 			onResource + "key t\nwait view Taint\nkey n\nsleep 100ms\nkey esc\nsleep 100ms\nkey ctrl+r\nwait ready\nsleep 100ms\n",
 			[]string{plan, plan}},
