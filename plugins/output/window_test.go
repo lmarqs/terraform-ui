@@ -381,13 +381,64 @@ func TestUpdate_GivenGOrShiftGOnAnOversizedValue_ShouldJumpToTheListsFirstOrLast
 	}
 }
 
-func TestView_GivenAStructuredType_ShouldTakeOneRowWithCompactTypeAndValue(t *testing.T) {
-	p := doneWith(t, []sdk.OutputValue{{Name: "ids", Type: "[\n      \"list\",\n      \"string\"\n    ]", Value: []interface{}{"a b"}}})
+// terraformObjectType is an object type as terraform output -json indents it.
+func terraformObjectType(keys ...string) string {
+	fields := make([]string, len(keys))
+	for i, key := range keys {
+		fields[i] = fmt.Sprintf("        %q: \"string\"", key)
+	}
+	return "[\n      \"object\",\n      {\n" + strings.Join(fields, ",\n") + "\n      }\n    ]"
+}
+
+func TestView_GivenTerraformType_ShouldShowOnlyItsConstructorBeforeTheValue(t *testing.T) {
+	for _, tc := range []struct{ name, typ, want string }{
+		{"primitive", `"string"`, `out  string  = ["a b"]`},
+		{"dynamic", `"dynamic"`, `out  dynamic  = ["a b"]`},
+		{"list", "[\n      \"list\",\n      \"string\"\n    ]", `out  list  = ["a b"]`},
+		{"tuple of objects", "[\n      \"tuple\",\n      [\n        [\n          \"object\",\n          {}\n        ]\n      ]\n    ]", `out  tuple  = ["a b"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := doneWith(t, []sdk.OutputValue{{Name: "out", Type: tc.typ, Value: []interface{}{"a b"}}})
+
+			row := strings.Split(ansi.Strip(p.View(80, 18)), "\n")[0]
+
+			if got := strings.TrimSpace(row); got != tc.want {
+				t.Errorf("row = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestView_GivenAnObjectOfSeveralFields_ShouldShowTheStartOfItsValueAtWidth80(t *testing.T) {
+	keys := []string{"availability_zone", "endpoint", "engine_version", "instance_class", "port"}
+	value := map[string]interface{}{}
+	for _, key := range keys {
+		value[key] = "v"
+	}
+	p := doneWith(t, []sdk.OutputValue{{Name: "database", Type: terraformObjectType(keys...), Value: value}})
 
 	view := ansi.Strip(p.View(80, 18))
 
-	if want := `ids  ["list","string"]  = ["a b"]`; !strings.Contains(view, want) {
-		t.Errorf("View() = %q, want a row containing %q", view, want)
+	if want := `database  object  = {"availability_zone":"v","endpoint":"v"`; !strings.Contains(view, want) {
+		t.Errorf("View() = %q, want it to contain %q", view, want)
+	}
+}
+
+func TestOutput_GivenASensitiveObjectWithASecretKey_ShouldShowNoPartOfTheKey(t *testing.T) {
+	p := doneWith(t, []sdk.OutputValue{{
+		Name: "tokens", Type: terraformObjectType("hunter2-token"), Value: map[string]interface{}{"hunter2-token": "x"}, Sensitive: true,
+	}})
+	printed, err := p.Stdout()
+	if err != nil {
+		t.Fatalf("Stdout() error = %v", err)
+	}
+	screen := ansi.Strip(p.View(200, 18))
+	press(p, keyWrap)
+
+	for name, text := range map[string]string{"screen": screen, "wrapped screen": ansi.Strip(p.View(200, 18)), "text": string(printed)} {
+		if strings.Contains(text, "hunter2") || strings.Contains(text, "-token") || !strings.Contains(text, "(sensitive)") {
+			t.Errorf("%s = %q, want (sensitive) and no part of the key", name, text)
+		}
 	}
 }
 

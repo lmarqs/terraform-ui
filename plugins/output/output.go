@@ -1,7 +1,6 @@
 package output
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -417,18 +416,13 @@ func (p *Plugin) ExitCode() int {
 	return 0
 }
 
-// compactType puts terraform's indented type JSON on one line.
-func compactType(t string) string {
-	var b bytes.Buffer
-	if err := json.Compact(&b, []byte(t)); err != nil {
-		return t
-	}
-	return b.String()
-}
+// typeConstructor is the first word of terraform's type JSON. The rest names an object's
+// keys, which can be secret in a sensitive output.
+var typeConstructor = regexp.MustCompile(`[a-z]+`)
 
 func (p *Plugin) renderOutputRow(o sdk.OutputValue) string {
 	name := o.Name
-	typeStr := sdk.StyleFaint.Render(compactType(o.Type))
+	typeStr := sdk.StyleFaint.Render(typeConstructor.FindString(o.Type))
 	value := ui.VisibleText(FormatValue(o))
 	if o.Sensitive {
 		value = sdk.StyleFaintItalic.Render(value)
