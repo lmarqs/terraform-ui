@@ -222,24 +222,31 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenResourceDetailError_ShouldSayWhy(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	pp := p.(*Plugin)
-	pp.status = sdk.StatusDone
+func TestUpdate_WhenResourceDetailError_ShouldSayWhyInTheList(t *testing.T) {
+	for _, tc := range []struct{ name, filter, err, want string }{
+		{"one line", "", "not found", "Cannot inspect aws_instance.web: not found"},
+		{
+			"diagnostic under a filter", "web", "running terraform show: exit status 1\n\nError: No state\n\nRead the docs.",
+			"Cannot inspect aws_instance.web: Error: No state",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTestPluginWithHarness([]sdk.Resource{{Address: "aws_instance.web"}})
+			p.list.SetFilter(tc.filter)
+			p.status = sdk.StatusLoading
 
-	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New("not found"), read: pp.reads})
+			_, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New(tc.err), read: p.reads})
 
-	if updated := result.(*Plugin); updated.status != sdk.StatusDone {
-		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
-	}
-	if cmd == nil {
-		t.Fatal("Update(ResourceDetailMsg) cmd = nil, want the refusal")
-	}
-	want := sdk.ActionRefusedMsg{Reason: "Cannot inspect aws_instance.web: not found"}
-	if got := cmd(); got != want {
-		t.Errorf("cmd() = %#v, want %#v", got, want)
+			if cmd != nil {
+				t.Errorf("cmd = %T, want the error in State only", cmd())
+			}
+			if p.status != sdk.StatusDone {
+				t.Errorf("status = %v, want sdk.StatusDone", p.status)
+			}
+			if view := p.View(80, 10); !strings.Contains(view, tc.want) {
+				t.Errorf("view lacks %q:\n%s", tc.want, view)
+			}
+		})
 	}
 }
 

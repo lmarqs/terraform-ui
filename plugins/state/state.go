@@ -67,6 +67,7 @@ type Plugin struct {
 	invalidating bool   // the plan invalidation of State's own delete or move is on the way
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
+	notice       string // says in the list why a resource could not be shown, until the next key
 	lockInfo     *sdk.StateLock
 	cancelFn     context.CancelFunc
 	input        Input
@@ -184,6 +185,7 @@ func (e *Plugin) reset() {
 	e.resources = nil
 	e.errMsg = ""
 	e.partial = ""
+	e.notice = ""
 	e.detail.Close()
 	e.list.Clear()
 	if !e.Filtering() {
@@ -298,6 +300,7 @@ func (e *Plugin) Refresh() tea.Cmd {
 // shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
 	e.cancelInflight()
+	e.notice = ""
 	if e.status != sdk.StatusLoading || e.mutating {
 		return
 	}
@@ -439,8 +442,8 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.status = sdk.StatusDone
 		if msg.Err != nil {
 			e.Log.Debug("state.inspect.error", "address", msg.Address, "error", msg.Err.Error())
-			reason := "Cannot inspect " + msg.Address + ": " + msg.Err.Error()
-			return e, func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
+			e.notice = "Cannot inspect " + msg.Address + ": " + errorLine(msg.Err)
+			return e, nil
 		}
 		e.detail.Open(msg.Address, msg.Detail)
 		e.Log.Debug("state.inspect", "address", msg.Address)
@@ -452,6 +455,17 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return e, cmd
 	}
 	return e, nil
+}
+
+// errorLine returns the line of err that says what went wrong: the first one of
+// terraform's diagnostic, which follows its exit status, or else of err itself.
+func errorLine(err error) string {
+	text := err.Error()
+	if _, diagnostic, ok := strings.Cut(text, "\nError: "); ok {
+		text = "Error: " + diagnostic
+	}
+	line, _, _ := strings.Cut(text, "\n")
+	return line
 }
 
 // SelectedResource returns the currently selected resource (empty if on branch node).
@@ -562,7 +576,18 @@ func (e *Plugin) renderResources(width, height int) string {
 		height -= 2
 	}
 	rows := e.list.Window(e.list.Rows(), nil, width, ui.HeightBudget(height, ui.ActionsBarHeight))
-	return filterLine + rows + ui.RenderActionsBar(e.listActions(), width)
+	bar := ui.RenderActionsBar(e.listActions(), width)
+	if e.notice != "" {
+		// It takes a blank line, so that no row makes room for it. A short pane draws the
+		// one under the filter, but not always the one above the actions bar.
+		notice := "\n" + sdk.StyleError.Render(ansi.Truncate(ui.VisibleText(e.notice), width, "…"))
+		if filterLine != "" {
+			filterLine = strings.TrimSuffix(filterLine, "\n\n") + notice + "\n"
+		} else {
+			bar = notice + strings.TrimPrefix(bar, "\n")
+		}
+	}
+	return filterLine + rows + bar
 }
 
 // renderRow draws a resource after its pin marker; label is its address, or the last part

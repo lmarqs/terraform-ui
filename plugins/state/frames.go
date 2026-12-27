@@ -18,6 +18,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	if !ok {
 		return f, nil
 	}
+	f.plugin.notice = ""
 
 	if f.plugin.status != sdk.StatusDone && needsRows(keyMsg.String()) {
 		return f, nil
