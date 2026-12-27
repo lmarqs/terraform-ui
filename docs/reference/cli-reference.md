@@ -72,10 +72,8 @@ remove pins as usual. A pin is not a target until you plan: opening Plan runs `t
 for each pin, and apply runs the plan file that plan produced. With `-dry-run`, the recorded `terraform plan`
 carries the pins as `-target` flags.
 
-With `-plan` and no member picked, the loaded plan answers Plan instead of terraform, so the pins mark their rows but
-do not narrow it: Plan shows every change in the file, with the `[targeted]` label only when the file's JSON has
-`"complete": false`. Once a member is picked, with
-`-chdir` or in the Chdir screen, tfui does not use the loaded plan: Plan runs terraform there with the pins as targets.
+With `-plan`, the pins mark their rows but do not narrow Plan while [the loaded plan](#pre-seeded-data--plan--state)
+answers it: Plan shows every change in the file, without the `[targeted]` label.
 
 Repeat the flag per address; each value is taken verbatim, as on `tfui plan`. Each value is a resource address, as
 you would pin in the TUI: a resource instance (`aws_instance.web[0]`) or a resource (`aws_instance.web`, all its
@@ -370,8 +368,11 @@ binary plan file is rejected with a hint to convert it. `-state` takes the
 output of `terraform show -json` or `terraform state pull`.
 
 Pre-seeded state answers the state reads (resource list and inspect), and a
-pre-seeded plan answers Plan and Risk acquisition, instead of terraform, for
-the whole session, or until you pick a directory in the Chdir screen. tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes; `tfui risk -json` returns
+pre-seeded plan answers Plan and Risk acquisition, instead of terraform. The
+loaded data belongs to the directory the session starts in, `-chdir` included,
+until you pick a directory in the Chdir screen or switch the workspace, after
+which terraform runs.
+tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes; `tfui risk -json` returns
 the [risk report](risk-policy-contract.md#command-threshold-and-report-v1).
 
 ```bash
