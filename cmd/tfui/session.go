@@ -13,6 +13,7 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
+	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
 	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -106,21 +107,10 @@ func (s *Session) validate() error {
 
 func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
 	cache := terraform.NewServiceCache()
-	var svc sdk.Service
-	var recorder *terraform.MacroService
-	if s.recordsCommands() {
-		logging.Logger().Debug("session.backend", "type", "recording", "macro", s.macro.Active(), "dry_run", s.dryRun)
-		place, _ := s.cfg.Start()
-		recorder = terraform.NewMacroService(s.cfg.TerraformBinary(), cache, place.Dir)
-		svc = recorder
-	} else {
-		logging.Logger().Debug("session.backend", "type", "exec")
-		// Before Seed, which reads a piped plan or state until its writer closes it.
-		live, err := s.execService(cache)
-		if err != nil {
-			return nil, nil, err
-		}
-		svc = live
+	// Before Seed, which reads a piped plan or state until its writer closes it.
+	svc, recorder, err := s.backend(cache)
+	if err != nil {
+		return nil, nil, err
 	}
 	if !s.sources.Empty() {
 		if err := s.sources.Seed(cache); err != nil {
@@ -128,6 +118,24 @@ func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
 		}
 	}
 	return svc, recorder, nil
+}
+
+// backend builds the service of the session, in the directory the run starts in. Every
+// command gets its service here, so that none can start terraform while the session
+// records; recorder is nil when it does not. It asks CheckEnv although every terraform
+// command does, because a session that only shows a -plan or -state file may start none.
+func (s *Session) backend(cache *terraform.ServiceCache) (svc sdk.Service, recorder *terraform.MacroService, err error) {
+	place, _ := s.cfg.Start()
+	if s.recordsCommands() {
+		logging.Logger().Debug("session.backend", "type", "recording", "macro", s.macro.Active(), "dry_run", s.dryRun)
+		recorder = terraform.NewMacroService(s.cfg.TerraformBinary(), cache, place.Dir)
+		return recorder, recorder, nil
+	}
+	logging.Logger().Debug("session.backend", "type", "exec")
+	if err := tfexec.CheckEnv(); err != nil {
+		return nil, nil, err
+	}
+	return tfexec.NewExecService(place.Dir, s.cfg.TerraformBinary(), cache), nil, nil
 }
 
 func (s *Session) recordsCommands() bool {

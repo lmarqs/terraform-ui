@@ -21,7 +21,7 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 				return err
 			}
 
-			if !force && hasTTY() {
+			if !force && svc.recorder == nil && hasTTY() {
 				fmt.Fprintf(os.Stderr, "Terraform state has been locked. Force-unlock will remove the lock.\n")
 				fmt.Fprintf(os.Stderr, "This may cause data corruption if another operation is in progress.\n\n")
 				fmt.Fprintf(os.Stderr, "  Lock ID: %s\n\n", lockID)
@@ -33,12 +33,13 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 				}
 			}
 
-			fmt.Fprintf(os.Stderr, "Removing lock %s...\n", lockID)
+			if svc.recorder == nil {
+				fmt.Fprintf(os.Stderr, "Removing lock %s...\n", lockID)
+			}
 			if err := svc.ForceUnlock(context.Background(), lockID); err != nil {
 				return fmt.Errorf("force-unlock failed: %w", err)
 			}
-			fmt.Fprintf(os.Stderr, "Lock %s removed successfully.\n", lockID)
-			return nil
+			return svc.report("Lock %s removed successfully.\n", lockID)
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -74,8 +73,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err := svc.WorkspaceSelect(context.Background(), args[0]); err != nil {
 				return fmt.Errorf("workspace select failed: %w", err)
 			}
-			fmt.Fprintf(os.Stderr, "Switched to workspace %q.\n", args[0])
-			return nil
+			return svc.report("Switched to workspace %q.\n", args[0])
 		},
 	}
 
@@ -94,8 +92,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err := svc.WorkspaceNew(context.Background(), args[0]); err != nil {
 				return fmt.Errorf("workspace new failed: %w", err)
 			}
-			fmt.Fprintf(os.Stderr, "Created and switched to workspace %q!\n", args[0])
-			return nil
+			return svc.report("Created and switched to workspace %q!\n", args[0])
 		},
 	}
 	bindLockFlags(newCmd, &newLock, &newLockTimeout)
@@ -117,8 +114,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err := svc.WorkspaceDelete(context.Background(), args[0], opts); err != nil {
 				return fmt.Errorf("workspace delete failed: %w", err)
 			}
-			fmt.Fprintf(os.Stderr, "Deleted workspace %q!\n", args[0])
-			return nil
+			return svc.report("Deleted workspace %q!\n", args[0])
 		},
 	}
 	deleteCmd.Flags().BoolVar(&deleteForce, "force", false, "Force deletion of a non-empty workspace")

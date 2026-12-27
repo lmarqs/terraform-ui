@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lmarqs/terraform-ui/internal/macro"
+	"github.com/spf13/cobra"
 )
 
 var version string
@@ -33,6 +34,17 @@ func resolveVersion(ldflagVersion string, info *debug.BuildInfo, ok bool) string
 func main() {
 	rootCmd, session, extraArgsDst := buildRoot()
 
+	addCommands(rootCmd, session)
+
+	os.Args, *extraArgsDst = splitPassthrough(os.Args)
+	os.Args = normalizeArgs(os.Args)
+
+	code, stderr := exitStatus(rootCmd.Execute())
+	fmt.Fprint(os.Stderr, stderr)
+	os.Exit(session.exitCode(code))
+}
+
+func addCommands(rootCmd *cobra.Command, session *Session) {
 	rootCmd.AddCommand(
 		buildPlanCommand(session),
 		buildRiskCommand(session),
@@ -49,13 +61,6 @@ func main() {
 		buildForceUnlockCommand(session),
 		buildScaffoldCommand(session),
 	)
-
-	os.Args, *extraArgsDst = splitPassthrough(os.Args)
-	os.Args = normalizeArgs(os.Args)
-
-	code, stderr := exitStatus(rootCmd.Execute())
-	fmt.Fprint(os.Stderr, stderr)
-	os.Exit(session.exitCode(code))
 }
 
 // exitError ends a verb run with a non-zero exit code. The run already wrote

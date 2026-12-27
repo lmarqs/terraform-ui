@@ -14,25 +14,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildFullRoot is the root command with every subcommand main adds.
+// buildFullRoot is the root command that main runs.
 func buildFullRoot() (*cobra.Command, *Session) {
 	root, session, _ := buildRoot()
-	root.AddCommand(
-		buildPlanCommand(session),
-		buildRiskCommand(session),
-		buildApplyCommand(session),
-		buildStateCommand(session),
-		buildTaintCommand(session),
-		buildUntaintCommand(session),
-		buildImportCommand(session),
-		buildInitCommand(session),
-		buildValidateCommand(session),
-		buildOutputCommand(session),
-		buildVersionCommand(session),
-		buildWorkspaceCommand(session),
-		buildForceUnlockCommand(session),
-		buildScaffoldCommand(session),
-	)
+	addCommands(root, session)
 	return root, session
 }
 
