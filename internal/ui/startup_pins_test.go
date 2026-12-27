@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
@@ -268,6 +270,56 @@ func TestStartupPins_GivenPlanTypedInThePicker_ShouldEndBeforePlanActivates(t *t
 	}
 	if len(plan.activations) != 1 || plan.activations[0].HasAny() {
 		t.Errorf("pins at each Plan activation = %#v, want one activation without pins", plan.activations)
+	}
+}
+
+func TestStartupPins_GivenThePickerReopenedByName_WhenAMemberIsPicked_ShouldNotCarryThem(t *testing.T) {
+	app, _ := newPushedPickerApp(t, "aws_instance.web")
+	d := &appDriver{app}
+
+	d.typeKeys(":chdir")
+	d.press(tea.KeyEnter)
+	d.expect(t, "chdir")
+	d.drain(d.press(tea.KeyEnter))
+
+	if got := d.app.holder.current; got.Chdir != "modules/vpc" || got.Pins.HasAny() {
+		t.Errorf("chdir = %q, pins = %#v, want modules/vpc without pins", got.Chdir, got.Pins)
+	}
+}
+
+// The startup picker is refused while Risk plans, so its pins stay pending. Leaving a
+// later picker clears them, and that resets Output.
+func TestStartupPins_GivenAPickerOverRiskOverOutput_WhenOutputIsOpenedByName_ShouldLoadIt(t *testing.T) {
+	reads := 0
+	svc := listService()
+	svc.OutputFn = func(context.Context) (map[string]sdk.OutputValue, error) {
+		reads++
+		return map[string]sdk.OutputValue{"endpoint": {Name: "endpoint", Value: "https://example.com"}}, nil
+	}
+	d := newRoutedApp(t, svc, "")
+	d.app.startupPins = sdk.Pins{web}
+	d.app.holder.current = d.app.startupContext(sdk.WorkspaceDefault)
+	d.visit("output")
+	hostPlan := d.key('R')
+	d.drain(d.send(openContextOnStartupMsg{}))
+	d.expect(t, "risk")
+	d.drain(hostPlan)
+	d.typeKeys(":chdir")
+	d.drain(d.press(tea.KeyEnter))
+	d.expect(t, "chdir")
+	if reads != 1 || !d.app.startupPins.HasAny() {
+		t.Fatalf("setup: outputs read %d times, startup pins = %v; want one read and pending pins", reads, d.app.startupPins)
+	}
+
+	d.typeKeys(":output")
+	d.drain(d.press(tea.KeyEnter))
+
+	d.expect(t, "output")
+	if reads != 2 || !strings.Contains(d.screen(), "https://example.com") {
+		t.Errorf("outputs read %d times, want 2, screen =\n%s", reads, d.screen())
+	}
+	if got := d.app.holder.current.Pins; got.HasAny() {
+		t.Errorf("Pins after leaving the picker = %#v, want none", got)
 	}
 }
 
