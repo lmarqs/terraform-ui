@@ -99,6 +99,12 @@ func (s *Session) validate() error {
 }
 
 func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
+	if !s.recordsCommands() {
+		// Before Seed, which reads a piped plan or state until its writer closes it.
+		if err := tfexec.CheckEnv(); err != nil {
+			return nil, nil, err
+		}
+	}
 	cache := terraform.NewServiceCache()
 	if !s.sources.Empty() {
 		if err := s.sources.Seed(cache); err != nil {
@@ -111,9 +117,6 @@ func (s *Session) buildService() (sdk.Service, *terraform.MacroService, error) {
 		return svc, svc, nil
 	}
 	logging.Logger().Debug("session.backend", "type", "exec")
-	if err := tfexec.CheckEnv(); err != nil {
-		return nil, nil, err
-	}
 	svc := tfexec.NewExecService(effectiveWorkDir(s.cfg), s.cfg.TerraformBinary(), cache)
 	return svc, nil, nil
 }

@@ -115,7 +115,7 @@ A `workspace` block matches the selected workspace by name, or by a glob pattern
 - With no match, only the member's top-level settings apply.
 
 tfui works in the workspace that terraform has selected, and exits 1 before it starts terraform when
-`TF_WORKSPACE` is set: unset it and use `terraform workspace select`.
+`TF_WORKSPACE` is set to a non-empty value: unset it and use `terraform workspace select`.
 
 ## How the levels combine
 

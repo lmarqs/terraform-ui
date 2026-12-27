@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tfexec "github.com/lmarqs/terraform-ui/internal/terraform/exec"
 	"github.com/spf13/cobra"
@@ -123,6 +124,45 @@ func TestRoot_GivenTFWorkspace_ShouldExit1BeforeTerraform(t *testing.T) {
 			}
 			if drawn := screen.String(); drawn != "" {
 				t.Errorf("the run drew on the terminal: %q", drawn)
+			}
+			if got := s.calls(t); got != "" {
+				t.Errorf("terraform ran: %q", got)
+			}
+		})
+	}
+}
+
+func TestRoot_GivenTFWorkspaceAndAnOpenStdin_ShouldExit1WithoutReadingToTheEnd(t *testing.T) {
+	for _, flag := range []string{"--plan", "--state"} {
+		t.Run(flag, func(t *testing.T) {
+			t.Setenv("TF_WORKSPACE", "prod")
+			s := newSeededApply(t, sessionPlanJSON)
+			stdin, producer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = producer.Close(), stdin.Close() })
+			if _, err := producer.WriteString(sessionPlanJSON); err != nil {
+				t.Fatal(err)
+			}
+			replaceStdin(t, stdin)
+			root, session := buildFullRoot()
+			session.effects = Effects{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+			root.SetArgs([]string{"risk", "--ci", "--project", s.dir, "--terraform-bin", s.bin, flag, "-"})
+
+			done := make(chan error, 1)
+			go func() { done <- root.Execute() }()
+			select {
+			case err = <-done:
+			case <-time.After(10 * time.Second):
+				_ = producer.Close()
+				<-done
+				t.Fatal("tfui waited for the end of stdin")
+			}
+
+			code, message := exitStatus(err)
+			if want := "Error: " + tfexec.CheckEnv().Error() + "\n"; code != 1 || message != want {
+				t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
 			}
 			if got := s.calls(t); got != "" {
 				t.Errorf("terraform ran: %q", got)
