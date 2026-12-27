@@ -711,6 +711,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if stackable, ok := a.activePlugin.(sdk.Stackable); ok {
 			wasEmpty := stackable.Stack().IsEmpty()
 			if !wasEmpty {
+				top := stackable.Stack().Peek()
 				cmd := stackable.Stack().Update(msg)
 				if stackable.Stack().IsEmpty() {
 					if _, ok := a.activePlugin.(*tfuiapply.Plugin); ok {
@@ -719,6 +720,13 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					if len(a.navStack) > 0 {
 						ended := a.navigateBack()
 						return a, tea.Batch(cmd, ended, a.activate(a.activePlugin))
+					}
+					if a.standalone != nil {
+						quit := a.cmdQuit()
+						if quit == nil {
+							stackable.Stack().Push(top) // the refused quit leaves the frame open
+						}
+						return a, tea.Batch(cmd, quit)
 					}
 					return a, tea.Batch(cmd, a.goHome(a.activePlugin.ID()))
 				}
