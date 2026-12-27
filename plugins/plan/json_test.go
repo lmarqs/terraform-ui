@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -171,5 +172,44 @@ func assertRefuses(t *testing.T, p *Plugin, key, want string) {
 	}
 	if got := cmd(); got != (sdk.ActionRefusedMsg{Reason: want}) {
 		t.Errorf("%q returned %T %+v, want the refusal %q", key, got, got, want)
+	}
+}
+
+func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAgainOnlyAfterAnInvalidation(t *testing.T) {
+	const first, second = `{"run":1}`, `{"run":2}`
+	started := Input{JSON: true, Targets: []string{jsonAddress}, Lock: sdk.LockDisabled, LockTimeout: "5s"}
+	enter := map[string]func(p *Plugin) tea.Cmd{
+		"Activate": func(p *Plugin) tea.Cmd { return p.Activate(Input{}) },
+		"Reopen":   (*Plugin).Reopen,
+	}
+	for name, enter := range enter {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			svc.PlanJSONFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+				if len(svc.PlanJSONCalls) == 1 {
+					return jsonSummary(), []byte(first), nil
+				}
+				return jsonSummary(), []byte(second), nil
+			}
+			p := drainActivate(t, newTestPlugin(svc), started)
+
+			if cmd := enter(p); cmd != nil || len(svc.PlanJSONCalls) != 1 {
+				t.Fatalf("without an invalidation: cmd = %t, PlanJSON calls = %d; want none and 1", cmd != nil, len(svc.PlanJSONCalls))
+			}
+			assertStdout(t, p, first)
+
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+			p.Update(jsonMsgFrom(t, enter(p)))
+
+			assertStdout(t, p, second)
+			if len(svc.PlanJSONCalls) != 2 || len(svc.PlanCalls) != 0 {
+				t.Fatalf("PlanJSON ran %d times and Plan %d, want 2 and 0", len(svc.PlanJSONCalls), len(svc.PlanCalls))
+			}
+			again := svc.PlanJSONCalls[1]
+			assertTargets(t, again.Targets, started.Targets)
+			if again.Lock != started.Lock || again.LockTimeout != started.LockTimeout {
+				t.Errorf("lock = %v, %q; want %v, %q", again.Lock, again.LockTimeout, started.Lock, started.LockTimeout)
+			}
+		})
 	}
 }

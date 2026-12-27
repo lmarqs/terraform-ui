@@ -82,7 +82,7 @@ type Plugin struct {
 	planCurrent  func(run sdk.AssessmentID) bool
 	pending      sdk.AssessmentID
 	lockInfo     *sdk.StateLock
-	outdated     bool // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; only Reopen reads it
+	outdated     bool // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; Reopen reads it, and Activate in JSON mode
 	listPanel    *ui.ContentPanel
 	listOffset   int        // the list's top row, as RenderWindow returned it
 	blocks       []ui.Block // the rows of each resource and output, as last drawn
@@ -280,17 +280,21 @@ func (e *Plugin) reset() {
 	}
 }
 
-// Activate stores the typed input and returns the initial command.
+// Activate stores the typed input and returns the initial command. A session
+// started with -json keeps the input it started with: the App passes the default
+// one when it returns to Plan.
 func (e *Plugin) Activate(input Input) tea.Cmd {
-	e.input = input
+	if !e.input.JSON {
+		e.input = input
+	}
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError || e.holdsStalePlan() {
 		// Re-entering after an error is a retry: a plan file that failed to
 		// read must not give way to the plan cached before it.
 		reread := e.status == sdk.StatusError
 		e.status = sdk.StatusLoading
-		e.Log.Debug("plan.start", "json", input.JSON)
+		e.Log.Debug("plan.start", "json", e.input.JSON)
 		planCmd := e.runPlan(reread)
-		if input.JSON {
+		if e.input.JSON {
 			return tea.Batch(planCmd, e.timer.Start())
 		}
 		return tea.Batch(planCmd, frames.WaitForLine(e.streamCh), e.timer.Start())
@@ -1236,9 +1240,13 @@ func (e *Plugin) canApplySavedPlan() bool {
 	return e.reviewed != 0 && e.planCurrent(e.reviewed)
 }
 
-// holdsStalePlan reports whether the user reviews a plan that an apply request
-// would replace. It is false while a run replaces that plan.
+// holdsStalePlan reports whether the user reviews a plan that entering Plan
+// replaces. It is false while a run replaces that plan. In JSON mode the App does
+// not know the plan, so only an invalidation makes it stale.
 func (e *Plugin) holdsStalePlan() bool {
+	if e.input.JSON {
+		return e.outdated
+	}
 	return e.reviewed != 0 && !e.planCurrent(e.reviewed)
 }
 
