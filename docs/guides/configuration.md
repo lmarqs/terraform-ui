@@ -134,10 +134,10 @@ hint: plugin "risk" reads enabled, threshold
 ```
 
 - **The root file** is checked by every command, the options of disabled plugins included.
-- **A member's file** is checked by every command that runs terraform with `-chdir <member>`. A command without `-chdir`
-  runs in the project root and reads no other member's file. The TUI also checks the only member, which it opens without
-  asking unless you pass `-plan` or `-state`, and any other member when you
-  [switch to it](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
+- **A member's file** is checked by every command that runs terraform in that member's directory: the `-chdir` one, else
+  the `-config basedir=<dir>` one, else the project root. Plain `tfui` also checks the only member, which it opens
+  without asking unless you pass `-plan` or `-state`. The TUI checks any member you
+  [switch to](../plugins/context.md#when-a-members-tfuihcl-does-not-load).
 - **Repeated blocks** are errors: two `plugin` blocks with one ID, two `workspace` blocks with one name, or two `var`
   blocks with one name at the same level. A `var` at the top level and in a `workspace` block is fine.
 
