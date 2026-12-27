@@ -858,7 +858,10 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if !a.requireIdle("navigate:" + p.ID()) {
 		return nil
 	}
-	ended := a.endStartupPick()
+	var ended tea.Cmd
+	if p != a.nav.Active() {
+		ended = a.endStartupPick()
+	}
 	return tea.Batch(ended, a.follow(a.nav.Open(p)))
 }
 

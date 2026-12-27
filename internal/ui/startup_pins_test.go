@@ -271,7 +271,7 @@ func TestStartupPins_GivenPlanTypedInThePicker_ShouldEndBeforePlanActivates(t *t
 	}
 }
 
-func TestStartupPins_GivenThePickerReopenedByName_WhenAMemberIsPicked_ShouldNotCarryThem(t *testing.T) {
+func TestStartupPins_GivenThePickerReopenedByName_WhenAMemberIsPicked_ShouldCarryThem(t *testing.T) {
 	app, _ := newPushedPickerApp(t, "aws_instance.web")
 	d := &appDriver{app}
 
@@ -280,8 +280,8 @@ func TestStartupPins_GivenThePickerReopenedByName_WhenAMemberIsPicked_ShouldNotC
 	d.expect(t, "chdir")
 	d.drain(d.press(tea.KeyEnter))
 
-	if got := d.app.holder.current; got.Chdir != "modules/vpc" || got.Pins.HasAny() {
-		t.Errorf("chdir = %q, pins = %#v, want modules/vpc without pins", got.Chdir, got.Pins)
+	if got := d.app.holder.current; got.Chdir != "modules/vpc" || !reflect.DeepEqual(got.Pins, sdk.Pins{"aws_instance.web"}) {
+		t.Errorf("chdir = %q, pins = %#v, want modules/vpc with aws_instance.web", got.Chdir, got.Pins)
 	}
 }
 
