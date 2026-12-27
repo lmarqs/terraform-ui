@@ -31,19 +31,6 @@ func newReportPlugin(t *testing.T, assessment sdk.PolicyAssessment) *Plugin {
 	return p
 }
 
-// configureAsHost applies settings to p and makes p's host answer as the App
-// does for those settings: unavailable with the settings' code and hint.
-func configureAsHost(t *testing.T, p *Plugin, settings map[string]interface{}) error {
-	t.Helper()
-	err := p.Configure(settings)
-	if err != nil {
-		h := sdktest.NewDeps(&sdktest.MockService{})
-		h.AssessmentEvent = sdk.RiskAssessedEvent{Summary: p.summary, Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorConfigurationInvalid}, Hint: sdk.DiagnosticHint(err)}
-		runLifecycleCmd(p, p.Init(h.Deps))
-	}
-	return err
-}
-
 func reportStdout(t *testing.T, p *Plugin) ([]byte, error) {
 	t.Helper()
 	emitter, ok := any(p).(sdk.StdoutEmitter)
@@ -210,15 +197,8 @@ func TestReport_GivenPartialAssessment_ShouldEmitNoStdoutAndFirstFailureByAddres
 func TestConfigure_GivenInvalidRiskSettings_ShouldRejectConfiguration(t *testing.T) {
 	for _, settings := range []map[string]interface{}{{"threshold": "urgent"}, {"threshold": true}, {"level": "high"}} {
 		p := newReportPlugin(t, reportAssessment(sdk.RiskLow))
-		if err := configureAsHost(t, p, settings); err == nil {
+		if err := p.Configure(settings); err == nil {
 			t.Errorf("Configure(%v) accepted unsupported risk settings", settings)
-		}
-		runLifecycleCmd(p, p.Activate(Input{}))
-		if p.ExitCode() != 1 || !strings.HasPrefix(string(p.Stderr()), "risk unavailable: configuration_invalid") {
-			t.Errorf("invalid settings did not remain unavailable: exit %d stderr %q", p.ExitCode(), p.Stderr())
-		}
-		if _, legacy := settings["level"]; legacy && !strings.Contains(string(p.Stderr()), "\n\nhint: risk setting level is unsupported; use threshold") {
-			t.Errorf("legacy setting omitted migration hint: %q", p.Stderr())
 		}
 	}
 }
@@ -230,22 +210,6 @@ func TestOptions_GivenRisk_ShouldListOnlyThreshold(t *testing.T) {
 	}
 	if got := reader.Options(); !reflect.DeepEqual(got, []string{"threshold"}) {
 		t.Fatalf("Options() = %q, want threshold alone", got)
-	}
-}
-
-func TestActivate_GivenLegacySettingAndInvalidOverride_ShouldRetainMigrationHint(t *testing.T) {
-	p := newReportPlugin(t, reportAssessment(sdk.RiskLow))
-	if err := configureAsHost(t, p, map[string]interface{}{"level": "high"}); err == nil {
-		t.Fatal("legacy level must be rejected")
-	}
-	runLifecycleCmd(p, p.Activate(Input{Threshold: ptr("urgent")}))
-	want := "risk unavailable: configuration_invalid\n\nhint: risk setting level is unsupported; use threshold\n"
-	if got := string(p.Stderr()); got != want {
-		t.Fatalf("invalid override replaced actionable legacy diagnostic: got %q, want %q", got, want)
-	}
-	out, err := reportStdout(t, p)
-	if err != nil || len(out) != 0 || p.ExitCode() != 1 {
-		t.Fatalf("invalid settings emitted report %q, error %v, exit %d", out, err, p.ExitCode())
 	}
 }
 

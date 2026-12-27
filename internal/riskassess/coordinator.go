@@ -72,7 +72,7 @@ type pending struct {
 	planOnly bool
 }
 
-// New returns a Coordinator that reads policy selection and risk settings from
+// New returns a Coordinator that reads the policy selection from
 // cfg and issues its requests from review.
 func New(cfg config.Config, review *planreview.Review) *Coordinator {
 	return &Coordinator{cfg: cfg, review: review, requests: map[string]pending{}, assess: assessPolicy, compile: riskpolicy.Compile}
@@ -178,7 +178,6 @@ func (c *Coordinator) run(ctx context.Context, current *sdk.Context, summary *sd
 	selection, snapshot, failure := c.loadPolicy(current)
 	if failure != "" {
 		event.Assessment = unavailable(failure)
-		event.Hint = sdk.DiagnosticHint(sdk.RiskSettingsError(c.cfg.Plugins["risk"].Options))
 		return event
 	}
 	if summary != nil {
@@ -234,9 +233,6 @@ func errorCode(err error, fallback sdk.ErrorCode) sdk.ErrorCode {
 }
 
 func (c *Coordinator) loadPolicy(current *sdk.Context) (config.RiskPolicySelection, riskpolicy.Snapshot, sdk.ErrorCode) {
-	if err := sdk.RiskSettingsError(c.cfg.Plugins["risk"].Options); err != nil {
-		return config.RiskPolicySelection{}, riskpolicy.Snapshot{}, sdk.ErrorConfigurationInvalid
-	}
 	selection, err := config.ResolveRiskPolicy(c.cfg.Dir, current.WorkingDir, current.Workspace.String())
 	if err != nil {
 		return config.RiskPolicySelection{}, riskpolicy.Snapshot{}, errorCode(err, sdk.ErrorConfigurationInvalid)

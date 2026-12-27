@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/riskpolicy"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -19,25 +18,6 @@ func failingPlanService(t *testing.T) *sdktest.MockService {
 		return nil, errors.New("plan must not run")
 	}
 	return svc
-}
-
-func TestRequestAssessment_GivenInvalidComparisonSettings_ShouldPublishUnavailableWithoutPlanOrEvaluation(t *testing.T) {
-	for _, settings := range []map[string]interface{}{{"level": "high"}, {"threshold": "urgent"}} {
-		svc := failingPlanService(t)
-		h := newHarness(t, t.TempDir(), svc)
-		h.coord.cfg.Plugins = map[string]config.PluginConfig{"risk": {Options: settings}}
-		ev := requestRisk(t, h, h.request(nil))
-		got := ev.Assessment
-		if got.Status != "unavailable" || got.ErrorCode != "configuration_invalid" || got.OverallLevel != nil || len(got.Resources) != 0 || ev.Err != nil {
-			t.Fatalf("invalid settings %v retained publishable classification or noncanonical code: %+v", settings, ev)
-		}
-		if want := sdk.DiagnosticHint(sdk.RiskSettingsError(settings)); ev.Hint != want {
-			t.Fatalf("invalid settings %v hint = %q, want %q", settings, ev.Hint, want)
-		}
-		if _, legacy := settings["level"]; legacy && (sdk.DiagnosticError{Code: got.ErrorCode, Hint: ev.Hint}).Error() != sdk.RiskSettingsError(settings).Error() {
-			t.Fatalf("legacy level event %+v does not carry the settings hint", ev)
-		}
-	}
 }
 
 func TestRequestAssessment_GivenSelectedSourceEdits_ShouldReloadClassificationAndProvenance(t *testing.T) {

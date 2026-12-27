@@ -27,24 +27,23 @@ type riskGroup struct {
 // Plugin implements the risk analysis feature.
 type Plugin struct {
 	sdk.PluginBase
-	stack           *sdk.Stack
-	panel           *ui.ContentPanel
-	offset          int
-	blocks          []ui.Block // the rows of each item, as last drawn
-	outcome         outcome
-	groups          []riskGroup
-	items           []riskItem
-	selected        int
-	summary         *sdk.PlanSummary
-	assessment      *sdk.PolicyAssessment
-	requestRisk     func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
-	pending         sdk.AssessmentID
-	requested       *sdk.Context
-	input           Input
-	configured      *sdk.RiskLevel
-	threshold       *sdk.RiskLevel
-	settingsInvalid bool
-	timer           ui.Timer
+	stack       *sdk.Stack
+	panel       *ui.ContentPanel
+	offset      int
+	blocks      []ui.Block // the rows of each item, as last drawn
+	outcome     outcome
+	groups      []riskGroup
+	items       []riskItem
+	selected    int
+	summary     *sdk.PlanSummary
+	assessment  *sdk.PolicyAssessment
+	requestRisk func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
+	pending     sdk.AssessmentID
+	requested   *sdk.Context
+	input       Input
+	configured  *sdk.RiskLevel
+	threshold   *sdk.RiskLevel
+	timer       ui.Timer
 }
 
 // New creates a new risk analysis plugin.
@@ -111,9 +110,8 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 	e.input = input
 	e.resetDerived()
 	e.threshold = e.configured
-	// The host never sees the CLI threshold. Invalid settings defer to the host,
-	// whose answer carries their hint.
-	if input.Threshold != nil && !e.settingsInvalid {
+	// The host never sees the CLI threshold.
+	if input.Threshold != nil {
 		threshold, valid := parseThreshold(*input.Threshold)
 		if !valid {
 			e.outcome = outcome{kind: outcomeInvalidThreshold, diagnostic: unavailable(string(sdk.ErrorConfigurationInvalid))}

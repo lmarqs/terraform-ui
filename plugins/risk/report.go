@@ -20,9 +20,8 @@ type Input struct {
 }
 
 func (e *Plugin) configureReport(cfg map[string]interface{}) error {
-	e.configured, e.settingsInvalid = nil, false
+	e.configured = nil
 	if err := sdk.RiskSettingsError(cfg); err != nil {
-		e.settingsInvalid = true
 		return err
 	}
 	// RiskSettingsError accepts only a valid threshold name.
