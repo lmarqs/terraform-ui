@@ -581,12 +581,10 @@ func TestPlanOptions_WhenOnlyTargets_ShouldBeBackwardCompatible(t *testing.T) {
 }
 
 func TestPlanOptions_WhenPreLoadedPlan_ShouldReturnPlanData(t *testing.T) {
-	plan := &sdk.PlanSummary{
-		Changes:  []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate}},
-		ToCreate: 1,
-	}
 	cache := NewServiceCache()
-	cache.SetPlan(plan)
+	if err := cache.SeedPlan("", planJSONOf("aws_instance.web")); err != nil {
+		t.Fatal(err)
+	}
 	svc := NewMacroService("terraform", cache, "")
 	got, err := svc.Plan(context.Background(), sdk.PlanOptions{Destroy: true})
 	if err != nil {

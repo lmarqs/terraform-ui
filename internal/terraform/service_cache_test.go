@@ -87,36 +87,6 @@ func TestNewServiceCache_WhenCreated_ShouldReturnEmptyCache(t *testing.T) {
 			t.Errorf("GetState() = %v, want nil", state)
 		}
 	})
-
-	t.Run("ShouldReturnNilForGetOutputs", func(t *testing.T) {
-		outputs, ok := c.GetOutputs()
-		if ok {
-			t.Error("GetOutputs() ok = true, want false")
-		}
-		if outputs != nil {
-			t.Errorf("GetOutputs() = %v, want nil", outputs)
-		}
-	})
-
-	t.Run("ShouldReturnNilForGetDiagnostics", func(t *testing.T) {
-		diagnostics, ok := c.GetDiagnostics()
-		if ok {
-			t.Error("GetDiagnostics() ok = true, want false")
-		}
-		if diagnostics != nil {
-			t.Errorf("GetDiagnostics() = %v, want nil", diagnostics)
-		}
-	})
-
-	t.Run("ShouldReturnNilForGetWorkspaces", func(t *testing.T) {
-		workspaces, ok := c.GetWorkspaces()
-		if ok {
-			t.Error("GetWorkspaces() ok = true, want false")
-		}
-		if workspaces != nil {
-			t.Errorf("GetWorkspaces() = %v, want nil", workspaces)
-		}
-	})
 }
 
 func TestServiceCache_WhenSeedPlanFromFile_ShouldCachePlan(t *testing.T) {
@@ -319,38 +289,6 @@ func TestServiceCache_WhenSeedStateFromNonexistentFile_ShouldReturnError(t *test
 	}
 }
 
-func TestServiceCache_WhenSetPlan_ShouldStoreExecSourcedPlan(t *testing.T) {
-	c := NewServiceCache()
-	plan := &sdk.PlanSummary{
-		ToCreate: 3,
-		ToUpdate: 1,
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-		},
-	}
-
-	c.SetPlan(plan)
-
-	t.Run("ShouldReturnStoredPlan", func(t *testing.T) {
-		got, ok := c.GetPlan()
-		if !ok {
-			t.Fatal("GetPlan() ok = false, want true")
-		}
-		if got.ToCreate != 3 {
-			t.Errorf("plan.ToCreate = %d, want 3", got.ToCreate)
-		}
-		if got.ToUpdate != 1 {
-			t.Errorf("plan.ToUpdate = %d, want 1", got.ToUpdate)
-		}
-	})
-
-	t.Run("ShouldSetSourceExec", func(t *testing.T) {
-		if c.planSource.kind != sourceExec {
-			t.Errorf("planSource.kind = %v, want sourceExec", c.planSource.kind)
-		}
-	})
-}
-
 func TestServiceCache_WhenSetState_ShouldStoreExecSourcedState(t *testing.T) {
 	c := NewServiceCache()
 	resources := []sdk.Resource{
@@ -396,20 +334,9 @@ func TestServiceCache_WhenSetState_ShouldStoreExecSourcedState(t *testing.T) {
 
 func TestServiceCache_WhenInvalidateAll_ShouldClearExecSourcedData(t *testing.T) {
 	c := NewServiceCache()
-	c.SetPlan(&sdk.PlanSummary{ToCreate: 1})
 	c.SetState([]sdk.Resource{{Address: "a"}}, &tfjson.State{})
 
 	c.InvalidateAll()
-
-	t.Run("ShouldClearExecPlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
-		if ok {
-			t.Error("GetPlan() ok = true after invalidation of exec-sourced plan")
-		}
-		if plan != nil {
-			t.Errorf("GetPlan() = %v, want nil", plan)
-		}
-	})
 
 	t.Run("ShouldClearExecState", func(t *testing.T) {
 		resources, ok := c.GetResources()
@@ -571,7 +498,9 @@ func TestServiceCache_WhenInvalidateAll_ShouldReReadFileSourcedData(t *testing.T
 
 func TestServiceCache_WhenInvalidateState_ShouldOnlyAffectState(t *testing.T) {
 	c := NewServiceCache()
-	c.SetPlan(&sdk.PlanSummary{ToCreate: 5})
+	if err := c.SeedPlan("", planJSONOf("null_resource.a", "null_resource.b", "null_resource.c", "null_resource.d", "null_resource.e")); err != nil {
+		t.Fatal(err)
+	}
 	c.SetState([]sdk.Resource{{Address: "a"}}, &tfjson.State{})
 
 	c.InvalidateState()
@@ -674,109 +603,6 @@ func TestServiceCache_WhenInvalidateState_ShouldReReadFileState(t *testing.T) {
 	}
 }
 
-func TestServiceCache_WhenClear_ShouldWipeEverything(t *testing.T) {
-	c := NewServiceCache()
-
-	if err := c.SeedPlan("", []byte(minimalPlanJSON)); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SeedState("", []byte(minimalStateJSON)); err != nil {
-		t.Fatal(err)
-	}
-
-	c.Clear()
-
-	t.Run("ShouldClearStdinPlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
-		if ok {
-			t.Error("GetPlan() ok = true after Clear")
-		}
-		if plan != nil {
-			t.Errorf("GetPlan() = %v, want nil", plan)
-		}
-	})
-
-	t.Run("ShouldClearStdinResources", func(t *testing.T) {
-		resources, ok := c.GetResources()
-		if ok {
-			t.Error("GetResources() ok = true after Clear")
-		}
-		if resources != nil {
-			t.Errorf("GetResources() = %v, want nil", resources)
-		}
-	})
-
-	t.Run("ShouldClearStdinState", func(t *testing.T) {
-		state, ok := c.GetState()
-		if ok {
-			t.Error("GetState() ok = true after Clear")
-		}
-		if state != nil {
-			t.Errorf("GetState() = %v, want nil", state)
-		}
-	})
-}
-
-func TestServiceCache_WhenClear_ShouldWipeFileSourcedData(t *testing.T) {
-	dir := t.TempDir()
-	planFile := filepath.Join(dir, "plan.json")
-	stateFile := filepath.Join(dir, "state.json")
-	if err := os.WriteFile(planFile, []byte(minimalPlanJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(stateFile, []byte(minimalStateJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	c := NewServiceCache()
-	if err := c.SeedPlan(planFile, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.SeedState(stateFile, nil); err != nil {
-		t.Fatal(err)
-	}
-
-	c.Clear()
-
-	t.Run("ShouldClearFilePlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
-		if ok {
-			t.Error("GetPlan() ok = true after Clear")
-		}
-		if plan != nil {
-			t.Errorf("GetPlan() = %v, want nil", plan)
-		}
-	})
-
-	t.Run("ShouldClearFileState", func(t *testing.T) {
-		resources, ok := c.GetResources()
-		if ok {
-			t.Error("GetResources() ok = true after Clear")
-		}
-		if resources != nil {
-			t.Errorf("GetResources() = %v, want nil", resources)
-		}
-	})
-}
-
-func TestServiceCache_WhenClear_ShouldWipeExecSourcedData(t *testing.T) {
-	c := NewServiceCache()
-	c.SetPlan(&sdk.PlanSummary{ToCreate: 1})
-	c.SetState([]sdk.Resource{{Address: "a"}}, &tfjson.State{})
-
-	c.Clear()
-
-	plan, ok := c.GetPlan()
-	if ok || plan != nil {
-		t.Error("GetPlan() should be (nil, false) after Clear")
-	}
-
-	resources, rok := c.GetResources()
-	if rok || resources != nil {
-		t.Error("GetResources() should be (nil, false) after Clear")
-	}
-}
-
 func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 	c := NewServiceCache()
 	if err := c.SeedPlan("", []byte(minimalPlanJSON)); err != nil {
@@ -789,7 +615,7 @@ func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 	var wg sync.WaitGroup
 	const goroutines = 50
 
-	wg.Add(goroutines * 12)
+	wg.Add(goroutines * 6)
 
 	for i := 0; i < goroutines; i++ {
 		go func() {
@@ -806,35 +632,13 @@ func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			c.GetOutputs()
-		}()
-		go func() {
-			defer wg.Done()
-			c.GetDiagnostics()
-		}()
-		go func() {
-			defer wg.Done()
-			c.GetWorkspaces()
-		}()
-		go func() {
-			defer wg.Done()
-			c.SetPlan(&sdk.PlanSummary{ToCreate: 1})
+			if err := c.SeedPlan("", []byte(minimalPlanJSON)); err != nil {
+				t.Error(err)
+			}
 		}()
 		go func() {
 			defer wg.Done()
 			c.SetState([]sdk.Resource{{Address: "x"}}, &tfjson.State{})
-		}()
-		go func() {
-			defer wg.Done()
-			c.SetOutputs(map[string]sdk.OutputValue{"x": {Name: "x"}})
-		}()
-		go func() {
-			defer wg.Done()
-			c.SetDiagnostics([]sdk.Diagnostic{{Severity: "warning"}})
-		}()
-		go func() {
-			defer wg.Done()
-			c.SetWorkspaces([]string{"default"})
 		}()
 		go func() {
 			defer wg.Done()
@@ -1161,138 +965,6 @@ func TestServiceCache_WhenInvalidateStateWithDeletedFile_ShouldClearData(t *test
 	}
 }
 
-// --- Outputs ---
-
-func TestServiceCache_WhenSetOutputs_ShouldStoreExecSourcedOutputs(t *testing.T) {
-	c := NewServiceCache()
-	outputs := map[string]sdk.OutputValue{
-		"url": {Name: "url", Value: "http://localhost", Type: "string"},
-	}
-
-	c.SetOutputs(outputs)
-
-	t.Run("ShouldReturnStoredOutputs", func(t *testing.T) {
-		got, ok := c.GetOutputs()
-		if !ok {
-			t.Fatal("GetOutputs() ok = false, want true")
-		}
-		if len(got) != 1 {
-			t.Fatalf("len(outputs) = %d, want 1", len(got))
-		}
-	})
-
-	t.Run("ShouldSetSourceExec", func(t *testing.T) {
-		if c.outputsSource.kind != sourceExec {
-			t.Errorf("outputsSource.kind = %v, want sourceExec", c.outputsSource.kind)
-		}
-	})
-}
-
-// --- Diagnostics ---
-
-func TestServiceCache_WhenSetDiagnostics_ShouldStoreExecSourcedDiagnostics(t *testing.T) {
-	c := NewServiceCache()
-	diags := []sdk.Diagnostic{
-		{Severity: "error", Summary: "Missing provider"},
-	}
-
-	c.SetDiagnostics(diags)
-
-	t.Run("ShouldReturnStoredDiagnostics", func(t *testing.T) {
-		got, ok := c.GetDiagnostics()
-		if !ok {
-			t.Fatal("GetDiagnostics() ok = false, want true")
-		}
-		if len(got) != 1 {
-			t.Fatalf("len(diagnostics) = %d, want 1", len(got))
-		}
-		if got[0].Severity != "error" {
-			t.Errorf("diagnostics[0].Severity = %q, want %q", got[0].Severity, "error")
-		}
-	})
-
-	t.Run("ShouldSetSourceExec", func(t *testing.T) {
-		if c.diagnosticsSource.kind != sourceExec {
-			t.Errorf("diagnosticsSource.kind = %v, want sourceExec", c.diagnosticsSource.kind)
-		}
-	})
-}
-
-// --- Workspaces ---
-
-func TestServiceCache_WhenSetWorkspaces_ShouldStoreExecSourcedWorkspaces(t *testing.T) {
-	c := NewServiceCache()
-	ws := []string{"default", "dev"}
-
-	c.SetWorkspaces(ws)
-
-	t.Run("ShouldReturnStoredWorkspaces", func(t *testing.T) {
-		got, ok := c.GetWorkspaces()
-		if !ok {
-			t.Fatal("GetWorkspaces() ok = false, want true")
-		}
-		if len(got) != 2 {
-			t.Fatalf("len(workspaces) = %d, want 2", len(got))
-		}
-		if got[1] != "dev" {
-			t.Errorf("workspaces[1] = %q, want %q", got[1], "dev")
-		}
-	})
-
-	t.Run("ShouldSetSourceExec", func(t *testing.T) {
-		if c.workspacesSource.kind != sourceExec {
-			t.Errorf("workspacesSource.kind = %v, want sourceExec", c.workspacesSource.kind)
-		}
-	})
-}
-
-// --- InvalidateAll for new data types ---
-
-func TestServiceCache_WhenInvalidateAll_ShouldClearExecSourcedOutputs(t *testing.T) {
-	c := NewServiceCache()
-	c.SetOutputs(map[string]sdk.OutputValue{"x": {Name: "x"}})
-
-	c.InvalidateAll()
-
-	outputs, ok := c.GetOutputs()
-	if ok {
-		t.Error("GetOutputs() ok = true after invalidation of exec-sourced outputs")
-	}
-	if outputs != nil {
-		t.Errorf("GetOutputs() = %v, want nil", outputs)
-	}
-}
-
-func TestServiceCache_WhenInvalidateAll_ShouldClearExecSourcedDiagnostics(t *testing.T) {
-	c := NewServiceCache()
-	c.SetDiagnostics([]sdk.Diagnostic{{Severity: "error", Summary: "test"}})
-
-	c.InvalidateAll()
-
-	diags, ok := c.GetDiagnostics()
-	if ok {
-		t.Error("GetDiagnostics() ok = true after invalidation of exec-sourced diagnostics")
-	}
-	if diags != nil {
-		t.Errorf("GetDiagnostics() = %v, want nil", diags)
-	}
-}
-
-func TestServiceCache_WhenInvalidateAll_ShouldClearExecSourcedWorkspaces(t *testing.T) {
-	c := NewServiceCache()
-	c.SetWorkspaces([]string{"default", "dev"})
-
-	c.InvalidateAll()
-
-	ws, ok := c.GetWorkspaces()
-	if ok {
-		t.Error("GetWorkspaces() ok = true after invalidation of exec-sourced workspaces")
-	}
-	if ws != nil {
-		t.Errorf("GetWorkspaces() = %v, want nil", ws)
-	}
-}
-
 func planJSONOf(addresses ...string) []byte {
 	var changes []string
 	for _, addr := range addresses {
@@ -1327,15 +999,6 @@ func TestServiceCache_ReloadPlan(t *testing.T) {
 				if err := c.SeedPlan("", planJSONOf("null_resource.a")); err != nil {
 					t.Fatal(err)
 				}
-				return nil
-			},
-			wantOK:      true,
-			wantChanges: 1,
-		},
-		{
-			name: "Exec_ShouldReturnCachedPlan",
-			seed: func(t *testing.T, c *ServiceCache) func([]byte) {
-				c.SetPlan(&sdk.PlanSummary{Changes: []sdk.PlanChange{{}}})
 				return nil
 			},
 			wantOK:      true,
@@ -1501,7 +1164,6 @@ func TestServiceCache_ReloadPlan_WhenSourceIsNotAFile_ShouldKeepThePlan(t *testi
 				t.Fatal(err)
 			}
 		}},
-		{"Exec", func(_ *testing.T, c *ServiceCache) { c.SetPlan(&sdk.PlanSummary{Changes: []sdk.PlanChange{{}}}) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1557,7 +1219,6 @@ func TestServiceCache_PlanSnapshot(t *testing.T) {
 			}
 		}, true},
 		{"File", func(t *testing.T, c *ServiceCache) { seedPlanFile(t, c, planJSONOf("null_resource.a")) }, false},
-		{"Exec", func(_ *testing.T, c *ServiceCache) { c.SetPlan(&sdk.PlanSummary{}) }, false},
 		{"Empty", func(*testing.T, *ServiceCache) {}, false},
 	}
 	for _, tc := range tests {

@@ -19,7 +19,9 @@ var _ sdk.Service = (*MacroService)(nil)
 
 func TestMacroService_ReadsFromCache(t *testing.T) {
 	cache := NewServiceCache()
-	cache.SetPlan(&sdk.PlanSummary{ToCreate: 3, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}}})
+	if err := cache.SeedPlan("", planJSONOf("null_resource.a", "null_resource.b", "null_resource.c")); err != nil {
+		t.Fatal(err)
+	}
 	cache.SetState([]sdk.Resource{{Address: "r1"}}, nil)
 
 	svc := NewMacroService("terraform", cache, "")
@@ -119,8 +121,8 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 		if err != nil {
 			t.Errorf("Validate: %v", err)
 		}
-		if got == nil {
-			t.Error("Validate returned nil")
+		if !reflect.DeepEqual(got, []sdk.Diagnostic{}) {
+			t.Errorf("Validate() = %#v, want an empty non-nil slice", got)
 		}
 	})
 
@@ -129,65 +131,10 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 		if err != nil {
 			t.Errorf("Output: %v", err)
 		}
-		if got == nil {
-			t.Error("Output returned nil")
+		if !reflect.DeepEqual(got, map[string]sdk.OutputValue{}) {
+			t.Errorf("Output() = %#v, want an empty non-nil map", got)
 		}
 	})
-}
-
-func TestMacroService_WhenOutputsCached_ShouldReturnFromCache(t *testing.T) {
-	cache := NewServiceCache()
-	cache.SetOutputs(map[string]sdk.OutputValue{
-		"url": {Name: "url", Value: "http://localhost", Type: "string"},
-	})
-
-	svc := NewMacroService("terraform", cache, "")
-	got, err := svc.Output(context.Background())
-	if err != nil {
-		t.Fatalf("Output() error = %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("len(outputs) = %d, want 1", len(got))
-	}
-	if got["url"].Value != "http://localhost" {
-		t.Errorf("outputs[\"url\"].Value = %v, want %q", got["url"].Value, "http://localhost")
-	}
-}
-
-func TestMacroService_WhenDiagnosticsCached_ShouldReturnFromCache(t *testing.T) {
-	cache := NewServiceCache()
-	cache.SetDiagnostics([]sdk.Diagnostic{
-		{Severity: "warning", Summary: "Deprecated"},
-	})
-
-	svc := NewMacroService("terraform", cache, "")
-	got, err := svc.Validate(context.Background())
-	if err != nil {
-		t.Fatalf("Validate() error = %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("len(diagnostics) = %d, want 1", len(got))
-	}
-	if got[0].Summary != "Deprecated" {
-		t.Errorf("diagnostics[0].Summary = %q, want %q", got[0].Summary, "Deprecated")
-	}
-}
-
-func TestMacroService_WhenWorkspacesCached_ShouldReturnFromCache(t *testing.T) {
-	cache := NewServiceCache()
-	cache.SetWorkspaces([]string{"default", "staging", "production"})
-
-	svc := NewMacroService("terraform", cache, "")
-	got, err := svc.WorkspaceList(context.Background())
-	if err != nil {
-		t.Fatalf("WorkspaceList() error = %v", err)
-	}
-	if len(got) != 3 {
-		t.Fatalf("len(workspaces) = %d, want 3", len(got))
-	}
-	if got[1] != "staging" {
-		t.Errorf("workspaces[1] = %q, want %q", got[1], "staging")
-	}
 }
 
 func TestMacroService_ReturnsEmptyWhenCacheEmpty(t *testing.T) {

@@ -329,8 +329,8 @@ fresh cache. Reads go through the `ServiceCache`; when it is pre-seeded, reads a
 ### MacroService (recording)
 
 `internal/terraform/macro_service.go` records every mutation as an `sdk.Command` without executing anything and serves
-reads from the same `ServiceCache`. After macro playback the recorded commands are printed to stdout. Macros are
-deterministic and safe: the UI renders real data from the cache, and mutations never touch infrastructure.
+plan and state reads from the same `ServiceCache`. After macro playback the recorded commands are printed to stdout.
+Macros are deterministic and safe: the UI renders real data from the cache, and mutations never touch infrastructure.
 
 ### ServiceCache (shared state)
 
@@ -338,7 +338,8 @@ deterministic and safe: the UI renders real data from the cache, and mutations n
 
 - Pre-seeded at startup from `-plan`/`-state` ([ADR-0005](../adr/0005-cache-preseeding.md)): `PreseedSources.Seed`
   (`cmd/tfui/sources.go`) fills the cache before the service that wraps it is built
-- Three source kinds: `file` (re-reads on invalidate), `stdin` (immutable), `exec` (cleared on invalidate)
+- Three source kinds: `file` (re-reads on invalidate), `stdin` (immutable), `exec` (state read from terraform, cleared
+  on invalidate)
 - State-mutating operations (`StateRm`, `StateMove`, `Import`, `Taint`, `Untaint`) invalidate the state cache
 - `Refresh()`, `Init()` and `WorkspaceSelect()` invalidate everything
 - Plugins bypass it with `StateList(ctx, sdk.SkipCache())` for an explicit refresh (ctrl+r); the variadic option keeps
