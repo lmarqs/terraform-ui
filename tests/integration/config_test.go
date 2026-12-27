@@ -3,8 +3,8 @@
 package integration
 
 import (
-	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
@@ -14,22 +14,25 @@ func configFixtureDir(name string) string {
 	return filepath.Join(findProjectRoot(), "tests", "fixtures", "config", name)
 }
 
-func TestConfig_NoConfigDir_ShouldReturnNotFoundError(t *testing.T) {
-	_, err := config.LoadRoot(configFixtureDir("no-config"))
-	if err == nil {
-		t.Fatal("expected error for directory with no tfui.hcl")
+func loadConfig(t *testing.T, projectDir, dir string) *config.Settings {
+	t.Helper()
+	settings, err := config.Load(projectDir, dir, nil)
+	if err != nil {
+		t.Fatalf("Load error: %v", err)
 	}
-	var notFound *config.ConfigNotFoundError
-	if !errors.As(err, &notFound) {
-		t.Errorf("expected ConfigNotFoundError, got %T: %v", err, err)
+	return settings
+}
+
+func TestConfig_NoConfigDir_ShouldReturnNoSettings(t *testing.T) {
+	dir := configFixtureDir("no-config")
+	if settings := loadConfig(t, dir, dir); settings.Root != nil || settings.Member != nil {
+		t.Errorf("settings = %+v, want none without a tfui.hcl", settings)
 	}
 }
 
 func TestConfig_EmptyConfig_ShouldReturnEmptyRootConfig(t *testing.T) {
-	cfg, err := config.LoadRoot(configFixtureDir("empty-config"))
-	if err != nil {
-		t.Fatalf("LoadRoot error: %v", err)
-	}
+	dir := configFixtureDir("empty-config")
+	cfg := loadConfig(t, dir, dir).Root
 	if cfg.Terraform.Bin != "" {
 		t.Errorf("Terraform.Bin = %q, want empty", cfg.Terraform.Bin)
 	}
@@ -39,10 +42,8 @@ func TestConfig_EmptyConfig_ShouldReturnEmptyRootConfig(t *testing.T) {
 }
 
 func TestConfig_SingleModule_ShouldParseBinary(t *testing.T) {
-	cfg, err := config.LoadRoot(configFixtureDir("single-module"))
-	if err != nil {
-		t.Fatalf("LoadRoot error: %v", err)
-	}
+	dir := configFixtureDir("single-module")
+	cfg := loadConfig(t, dir, dir).Root
 	if cfg.Terraform.Bin != "terraform" {
 		t.Errorf("Terraform.Bin = %q, want %q", cfg.Terraform.Bin, "terraform")
 	}
@@ -53,10 +54,7 @@ func TestConfig_SingleModule_ShouldParseBinary(t *testing.T) {
 
 func TestConfig_Monorepo_ShouldParseFullConfig(t *testing.T) {
 	dir := configFixtureDir("monorepo")
-	cfg, err := config.LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot error: %v", err)
-	}
+	cfg := loadConfig(t, dir, dir).Root
 
 	if cfg.Terraform.Bin != "terraform" {
 		t.Errorf("Terraform.Bin = %q, want %q", cfg.Terraform.Bin, "terraform")
@@ -73,11 +71,8 @@ func TestConfig_Monorepo_ShouldParseFullConfig(t *testing.T) {
 }
 
 func TestConfig_Monorepo_ChildConfig_ShouldLoad(t *testing.T) {
-	dir := filepath.Join(configFixtureDir("monorepo"), "modules", "vpc")
-	child, err := config.LoadChild(dir)
-	if err != nil {
-		t.Fatalf("LoadChild error: %v", err)
-	}
+	dir := configFixtureDir("monorepo")
+	child := loadConfig(t, dir, filepath.Join(dir, "modules", "vpc")).Member
 
 	if len(child.VarFiles) != 1 || child.VarFiles[0] != "base.tfvars" {
 		t.Errorf("VarFiles = %v, want [base.tfvars]", child.VarFiles)
@@ -89,18 +84,9 @@ func TestConfig_Monorepo_ChildConfig_ShouldLoad(t *testing.T) {
 
 func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.T) {
 	dir := configFixtureDir("monorepo")
-	root, err := config.LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot error: %v", err)
-	}
+	settings := loadConfig(t, dir, filepath.Join(dir, "modules", "vpc"))
 
-	childDir := filepath.Join(dir, "modules", "vpc")
-	child, err := config.LoadChild(childDir)
-	if err != nil {
-		t.Fatalf("LoadChild error: %v", err)
-	}
-
-	resolved := config.Resolve(root, child, "production")
+	resolved := settings.Resolve("production")
 
 	varFiles := resolved.VarFiles()
 	expected := []string{"common/tags.tfvars", "base.tfvars", "prod.tfvars"}
@@ -121,18 +107,9 @@ func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.
 
 func TestConfig_Monorepo_ResolveDevGlob_ShouldMatchWorkspace(t *testing.T) {
 	dir := configFixtureDir("monorepo")
-	root, err := config.LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot error: %v", err)
-	}
+	settings := loadConfig(t, dir, filepath.Join(dir, "modules", "vpc"))
 
-	childDir := filepath.Join(dir, "modules", "vpc")
-	child, err := config.LoadChild(childDir)
-	if err != nil {
-		t.Fatalf("LoadChild error: %v", err)
-	}
-
-	resolved := config.Resolve(root, child, "dev-us-east-1")
+	resolved := settings.Resolve("dev-us-east-1")
 
 	vars := resolved.Vars()
 	if vars["environment"] != "dev" {
@@ -141,32 +118,27 @@ func TestConfig_Monorepo_ResolveDevGlob_ShouldMatchWorkspace(t *testing.T) {
 }
 
 func TestConfig_LockedFieldViolation_ShouldRejectChildConfig(t *testing.T) {
-	dir := filepath.Join(configFixtureDir("locked-violation"), "modules", "bad")
-	_, err := config.LoadChild(dir)
-	if err == nil {
-		t.Fatal("expected error for child with terraform block")
+	dir := configFixtureDir("locked-violation")
+	_, err := config.Load(dir, filepath.Join(dir, "modules", "bad"), nil)
+	if err == nil || !strings.Contains(err.Error(), "is not allowed in a member's tfui.hcl") {
+		t.Fatalf("Load error = %v, want one for the root block of the member", err)
 	}
 }
 
-func TestConfig_Monorepo_NoChildConfig_ShouldReturnNotFound(t *testing.T) {
-	dir := filepath.Join(configFixtureDir("monorepo"), "modules", "ecs")
-	_, err := config.LoadChild(dir)
-	if err == nil {
-		t.Fatal("expected ConfigNotFoundError for ecs (no child tfui.hcl)")
-	}
-	var notFound *config.ConfigNotFoundError
-	if !errors.As(err, &notFound) {
-		t.Errorf("expected ConfigNotFoundError, got %T: %v", err, err)
+func TestConfig_Monorepo_NoChildConfig_ShouldReturnNoMemberSettings(t *testing.T) {
+	dir := configFixtureDir("monorepo")
+	settings := loadConfig(t, dir, filepath.Join(dir, "modules", "ecs"))
+	if settings.Root == nil || settings.Member != nil {
+		t.Errorf("settings = %+v, want only the root's for ecs (no child tfui.hcl)", settings)
 	}
 }
 
 func TestConfig_Monorepo_ResolveStagingWorkspace_ShouldSwitchVarFiles(t *testing.T) {
 	dir := configFixtureDir("monorepo")
-	root, _ := config.LoadRoot(dir)
-	child, _ := config.LoadChild(filepath.Join(dir, "modules", "vpc"))
+	settings := loadConfig(t, dir, filepath.Join(dir, "modules", "vpc"))
 
-	prodResolved := config.Resolve(root, child, "production")
-	stagingResolved := config.Resolve(root, child, "staging")
+	prodResolved := settings.Resolve("production")
+	stagingResolved := settings.Resolve("staging")
 
 	prodFiles := prodResolved.VarFiles()
 	stagingFiles := stagingResolved.VarFiles()
