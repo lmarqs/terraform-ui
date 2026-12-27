@@ -1,3 +1,10 @@
+## [2.0.3](https://github.com/lmarqs/terraform-ui/compare/v2.0.2...v2.0.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **plan:** keep the command line's targets and lock flags on a replan ([1d6e400](https://github.com/lmarqs/terraform-ui/commit/1d6e400105e5f18395a2d52f5723e17f8a481d12))
+
 ## [2.0.2](https://github.com/lmarqs/terraform-ui/compare/v2.0.1...v2.0.2) (2026-12-27)
 
 
