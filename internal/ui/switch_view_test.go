@@ -1164,3 +1164,48 @@ func TestSwitchView_GivenRiskDetailsOverState_ShouldHintEscOnce(t *testing.T) {
 		t.Errorf("hint bar = %q, want Esc back once", bar)
 	}
 }
+
+func TestSwitchView_GivenALoneMemberChosen_WhenWorkspaceOpensFirst_ShouldKeepItAndLoadTheNewDirectory(t *testing.T) {
+	svc, next := memberServices()
+	next.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "next-workspace"}, nil }
+	d := newRoutedApp(t, svc, "")
+	chdir, _ := d.app.registry.ByID("chdir")
+	chdir.(*tfuichdir.Plugin).SetMembers([]string{"next"})
+	d.visit("state")
+	chosen := d.open("chdir")
+	d.visit("workspace")
+
+	d.drain(chosen)
+
+	d.expect(t, "workspace")
+	if got := d.app.holder.current.Chdir; got != "next" {
+		t.Errorf("Context chdir = %q, want the chosen member", got)
+	}
+	if screen := d.screen(); !strings.Contains(screen, "next-workspace") || strings.Contains(screen, "Loading") {
+		t.Errorf("screen =\n%s\nwant the new directory's workspaces", screen)
+	}
+}
+
+func TestSwitchView_GivenALoneMemberChosen_WhenPlanOpensFirst_ShouldNotPlanAgain(t *testing.T) {
+	svc, next := memberServices()
+	planned := 0
+	next.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		planned++
+		return changes(web), nil
+	}
+	d := newRoutedApp(t, svc, "")
+	chdir, _ := d.app.registry.ByID("chdir")
+	chdir.(*tfuichdir.Plugin).SetMembers([]string{"next"})
+	chosen := d.open("chdir")
+	d.visit("plan")
+
+	d.drain(chosen)
+
+	d.expect(t, "plan")
+	if got := d.app.holder.current.Chdir; got != "next" {
+		t.Errorf("Context chdir = %q, want the chosen member", got)
+	}
+	if planned != 0 {
+		t.Errorf("plans in the new directory = %d, want none until the user asks", planned)
+	}
+}

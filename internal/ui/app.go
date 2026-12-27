@@ -333,7 +333,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.header = a.header.WithChdir(chdir.String()).WithWorkspace(workspace.String()).WithLockInfo(nil).WithStale(false)
 		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
 		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
-		return a, a.popIfPushed(a.bus.Dispatch(ctxCmd()))
+		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.closePicker(msg.Closes))
 
 	case sdk.PlanCompletedEvent:
 		if msg.Context != a.holder.current || !a.planCurrent(msg.Request) {
@@ -1158,15 +1158,21 @@ func contextTargetCount(c *sdk.Context) int {
 	return c.Pins.Count()
 }
 
-func (a *App) popIfPushed(busCmd tea.Cmd) tea.Cmd {
-	if a.activePlugin != nil && a.registry.NavBehaviorFor(a.activePlugin.ID()) == plugin.NavPush {
-		if len(a.navStack) > 0 {
-			ended := a.navigateBack()
-			return tea.Batch(busCmd, ended, a.activate(a.activePlugin))
-		}
-		a.activePlugin = nil
+// closePicker goes back from the picker id. Another pushed view stays on the screen,
+// and is loaded again if the Context switch reset it. Any other view is left as the
+// switch left it, because loading Plan or Risk runs terraform unasked.
+func (a *App) closePicker(id string) tea.Cmd {
+	if a.activePlugin == nil {
+		return nil
 	}
-	return busCmd
+	if a.activePlugin.ID() == id {
+		ended := a.navigateBack()
+		return tea.Batch(ended, a.activate(a.activePlugin))
+	}
+	if a.navOf(a.activePlugin) == plugin.NavPush {
+		return a.resume(a.activePlugin)
+	}
+	return nil
 }
 
 func (a App) activate(p sdk.Plugin) tea.Cmd {

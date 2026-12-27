@@ -306,6 +306,9 @@ func TestUpdate_GivenSwitchSuccess_WithPopBack_ShouldEmitContextSwitchRequest(t 
 	if req.Workspace != "staging" {
 		t.Errorf("request Workspace = %q, want %q", req.Workspace, "staging")
 	}
+	if req.Closes != "workspace" {
+		t.Errorf("request Closes = %q, want %q", req.Closes, "workspace")
+	}
 }
 
 func TestUpdate_GivenSwitchError_ShouldSetErrorStatus(t *testing.T) {
@@ -594,6 +597,9 @@ func TestUpdate_GivenSelectSuccess_ShouldRefreshAndEmitContextSwitchRequest(t *t
 			foundReq = true
 			if req.Workspace != "staging" {
 				t.Errorf("request Workspace = %q, want %q", req.Workspace, "staging")
+			}
+			if req.Closes != "workspace" {
+				t.Errorf("request Closes = %q, want %q", req.Closes, "workspace")
 			}
 		}
 	}
@@ -1372,6 +1378,9 @@ func TestUpdate_GivenCreateSuccess_BatchContainsCreatedEvent(t *testing.T) {
 			foundReq = true
 			if req.Workspace != "new-ws" {
 				t.Errorf("request Workspace = %q, want %q", req.Workspace, "new-ws")
+			}
+			if req.Closes != "workspace" {
+				t.Errorf("request Closes = %q, want %q", req.Closes, "workspace")
 			}
 		}
 	}

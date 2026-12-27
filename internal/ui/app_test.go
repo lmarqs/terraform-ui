@@ -567,7 +567,7 @@ func TestApp_Update_WhenContextSwitchRequest_ShouldDeactivatePlugin(t *testing.T
 	}
 
 	// ContextSwitchRequestMsg should deactivate the plugin and return to home
-	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default"})
+	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default", Closes: "chdir"})
 	updated := model.(App)
 
 	if updated.activePlugin != nil {
@@ -986,7 +986,7 @@ func TestApp_Update_WhenChdirSelected_ShouldNavigateBackToPrevious(t *testing.T)
 	}
 
 	// Send ContextSwitchRequestMsg (simulates user selecting a directory)
-	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default"})
+	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default", Closes: "chdir"})
 	app = model.(App)
 
 	if app.activePlugin == nil {
@@ -1009,7 +1009,7 @@ func TestApp_Update_WhenChdirSelectedWithNoPrevious_ShouldNavigateToHome(t *test
 	}
 
 	// Send ContextSwitchRequestMsg with no previous plugin set
-	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default"})
+	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default", Closes: "chdir"})
 	app = model.(App)
 
 	if app.activePlugin != nil {
@@ -1043,7 +1043,7 @@ func TestApp_Update_WhenWorkspaceSelected_ShouldNavigateBackToPrevious(t *testin
 	}
 
 	// Send ContextSwitchRequestMsg (simulates user selecting a workspace)
-	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "", Workspace: "staging"})
+	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "", Workspace: "staging", Closes: "workspace"})
 	app = model.(App)
 
 	if app.activePlugin == nil {
@@ -1425,7 +1425,7 @@ func TestApp_Update_WhenWorkspaceCreatedSwitch_ShouldUpdateHeaderAndPopBack(t *t
 	}
 
 	// Workspace creation now flows through ContextSwitchRequestMsg same as switch
-	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "", Workspace: "new-feature"})
+	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "", Workspace: "new-feature", Closes: "workspace"})
 	app = model.(App)
 
 	// Header should show new workspace
@@ -2657,68 +2657,6 @@ func TestApp_NavigateBack_WhenReturnToNil_ShouldGoHome(t *testing.T) {
 
 	if app.activePlugin != nil {
 		t.Errorf("navigateBack with empty navStack should go home, got %v", app.activePlugin)
-	}
-}
-
-// --- Tests for popIfPushed ---
-
-func TestApp_PopIfPushed_WhenActiveIsNavPushWithReturnTo_ShouldNavigateBack(t *testing.T) {
-	app := setupTestAppWithTransientPlugins()
-
-	statePlugin, _ := app.registry.ByID("state")
-	chdirPlugin, _ := app.registry.ByID("chdir")
-	app.activePlugin = chdirPlugin
-	app.navStack = []sdk.Plugin{statePlugin}
-
-	cmd := app.popIfPushed(nil)
-
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
-		t.Errorf("popIfPushed should navigate back, got %v", app.activePlugin)
-	}
-	_ = cmd
-}
-
-func TestApp_PopIfPushed_WhenActiveIsNavPushWithNilReturnTo_ShouldGoHome(t *testing.T) {
-	app := setupTestAppWithTransientPlugins()
-
-	chdirPlugin, _ := app.registry.ByID("chdir")
-	app.activePlugin = chdirPlugin
-	app.navStack = nil
-
-	app.popIfPushed(nil)
-
-	if app.activePlugin != nil {
-		t.Errorf("popIfPushed with empty navStack should deactivate, got %v", app.activePlugin)
-	}
-}
-
-func TestApp_PopIfPushed_WhenActiveIsNavReplace_ShouldNotPop(t *testing.T) {
-	app := setupTestAppWithTransientPlugins()
-
-	statePlugin, _ := app.registry.ByID("state")
-	app.activePlugin = statePlugin
-
-	app.popIfPushed(nil)
-
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
-		t.Errorf("popIfPushed with NavReplace plugin should not pop, got %v", app.activePlugin)
-	}
-}
-
-func TestApp_PopIfPushed_WhenNoActivePlugin_ShouldReturnBusCmd(t *testing.T) {
-	app := setupTestApp()
-	app.activePlugin = nil
-
-	cmdCalled := false
-	busCmd := func() tea.Msg { cmdCalled = true; return nil }
-	result := app.popIfPushed(busCmd)
-
-	if result == nil {
-		t.Error("popIfPushed with no active plugin should return busCmd")
-	}
-	result()
-	if !cmdCalled {
-		t.Error("returned cmd should be the original busCmd")
 	}
 }
 

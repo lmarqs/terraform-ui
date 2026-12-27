@@ -263,7 +263,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 // requestContext asks the App to follow terraform to the workspace name.
 func (e *Plugin) requestContext(name string) tea.Cmd {
 	return func() tea.Msg {
-		return sdk.ContextSwitchRequestMsg{Chdir: e.GetCtx().Chdir, Workspace: sdk.NewWorkspace(name), Selected: true}
+		return sdk.ContextSwitchRequestMsg{Chdir: e.GetCtx().Chdir, Workspace: sdk.NewWorkspace(name), Selected: true, Closes: e.ID()}
 	}
 }
 

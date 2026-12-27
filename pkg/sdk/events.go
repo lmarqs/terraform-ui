@@ -23,6 +23,9 @@ type ContextSwitchRequestMsg struct {
 	// from its terraform command until the Context changes, so nothing else runs,
 	// and the App follows without its busy-guard.
 	Selected bool
+	// Closes is the ID of the picker that is done, so the App goes back from it if
+	// it is still on the screen. Empty keeps the view open.
+	Closes string
 }
 
 // PinToggleRequestMsg asks the App to toggle a group of pinned addresses on the

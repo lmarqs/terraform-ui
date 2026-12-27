@@ -87,6 +87,9 @@ func TestPlugin_WhenSingleMember_ShouldAutoSelect(t *testing.T) {
 	if req.Workspace != "default" {
 		t.Errorf("req.Workspace = %q, want default", req.Workspace)
 	}
+	if req.Closes != "chdir" {
+		t.Errorf("req.Closes = %q, want chdir", req.Closes)
+	}
 }
 
 func TestPlugin_WhenEnterPressed_ShouldEmitContextSwitchRequest(t *testing.T) {
@@ -113,6 +116,9 @@ func TestPlugin_WhenEnterPressed_ShouldEmitContextSwitchRequest(t *testing.T) {
 	}
 	if req.Workspace != "default" {
 		t.Errorf("req.Workspace = %q, want default", req.Workspace)
+	}
+	if req.Closes != "chdir" {
+		t.Errorf("req.Closes = %q, want chdir", req.Closes)
 	}
 }
 
