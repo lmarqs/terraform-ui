@@ -19,30 +19,37 @@ import (
 var binaryPath string
 
 func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
 	if _, err := exec.LookPath("terraform"); err != nil {
 		fmt.Println("skipping integration tests: terraform not found")
-		os.Exit(0)
+		return 0
 	}
 
-	projectRoot := findProjectRoot()
-	binaryPath = filepath.Join(projectRoot, "dist", "tfui-integration-test")
+	runDir, err := os.MkdirTemp("", "tfui-integration-*")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create the run directory: %v\n", err)
+		return 1
+	}
+	defer os.RemoveAll(runDir)
+
+	binaryPath = filepath.Join(runDir, "tfui-integration-test")
 	if runtime.GOOS == "windows" {
 		binaryPath += ".exe"
 	}
 
 	buildCmd := exec.Command("go", "build", "-ldflags", "-X main.version=0.0.0-test", "-o", binaryPath, "./cmd/tfui")
-	buildCmd.Dir = projectRoot
+	buildCmd.Dir = findProjectRoot()
 	buildCmd.Stdout = os.Stdout
 	buildCmd.Stderr = os.Stderr
 	if err := buildCmd.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "failed to build binary: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
-	code := m.Run()
-
-	os.Remove(binaryPath)
-	os.Exit(code)
+	return m.Run()
 }
 
 func findProjectRoot() string {
