@@ -190,9 +190,11 @@ interface ([ADR-0003](../adr/0003-typed-event-bus.md)):
 `ContextChangedEvent` carries `Prev`, `Next` and a `Reason`; `OnlyPinsChanged()` lets plan tell a pin toggle (keep UI
 state) from a chdir or workspace switch (full reset). The unpin a completed plan causes
 (`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment. The session
-starts with a workspace switch, once terraform has named the selected workspace. No key acts under the bootstrap Context
-before that: the full TUI holds keys for the view that follows, and a standalone verb drops them, because its first view
-can be a question that the user has not seen.
+starts in one order: choose the directory (`newStartup`: `-chdir`, else the only member, else the project), load its
+settings, ask terraform for the workspace (`workspaceRead`), replace the bootstrap Context, then start the verb or open
+the member picker. A pick takes the same steps. While a `workspaceRead` is pending, no key but `Ctrl+C` acts. When
+terraform cannot name the workspace, the session ends, unless it has a plan or state file to read: then
+`ExecService.RefuseTerraform` makes every call that would start terraform fail, and only the file is served.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before
@@ -435,7 +437,7 @@ ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and wor
   → config.LoadMember(project dir, member dir)  → member settings; on an error the switch is refused.
                                                  With Selected set, the sender loaded them through
                                                  deps.ReloadSettings before terraform changed the workspace
-  → Workspace empty: Service.Workspace in the member dir (workspaceRead), while keys are held
+  → Workspace empty: Service.Workspace in the member dir (workspaceRead), while keys do nothing
   → rebuildContext(chdir, absChdir, workspace)
       Service.WithDir(absChdir)
       config.Resolve(rootCfg, member settings, workspace)

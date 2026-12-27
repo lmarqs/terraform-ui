@@ -76,8 +76,8 @@ file has an error, terraform does not run and you stay on the workspace you were
 
 tfui asks terraform which workspace is selected in the member's directory, at startup and after each pick, and applies
 the [settings of that workspace](../guides/configuration.md#workspace-matching). Until terraform answers, the bottom bar
-shows "Reading the selected workspace…" and no other terraform command starts. The keys you press meanwhile act on the
-screen that follows; only `Ctrl+C` acts at once.
+shows "Reading the selected workspace…", no other terraform command starts, and no key does anything except `Ctrl+C`,
+which quits. When terraform cannot name the workspace after a pick, tfui shows the error and stays where it was.
 
 ## Moving between screens
 
