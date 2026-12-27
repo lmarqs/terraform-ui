@@ -226,6 +226,38 @@ func TestHandleContextChanged_WhenEvaluating_ShouldDropTheResultAndAcceptInput(t
 	}
 }
 
+func TestHandleContextChanged_GivenOnlyThePinsChanged_WhenEvaluating_ShouldKeepTheSession(t *testing.T) {
+	for name, reason := range map[string]sdk.ContextChangeReason{
+		"pins changed": sdk.ContextPinsChanged,
+		"pins pruned":  sdk.ContextPinsPruned,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin()
+			p.Activate()
+			p.input = "1"
+			_, first := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			p.Update(first())
+			p.input = "2"
+			_, second := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			p.input = "typed"
+
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/tmp/test"}, Reason: reason})
+			p.Update(second())
+
+			if p.HistoryLen() != 2 {
+				t.Errorf("history has %d entries, want 2", p.HistoryLen())
+			}
+			if p.Input() != "typed" {
+				t.Errorf("input = %q, want %q", p.Input(), "typed")
+			}
+			p.Update(tea.KeyMsg{Type: tea.KeyUp})
+			if p.Input() != "2" {
+				t.Errorf("recalled input = %q, want %q", p.Input(), "2")
+			}
+		})
+	}
+}
+
 func TestUpdate_WhenReplResultSuccess_ShouldAddToHistory(t *testing.T) {
 	p := newTestPlugin()
 	p.status = StatusEvaluating

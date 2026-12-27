@@ -116,15 +116,13 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if !p.HandleContextChangedDefault(ev) {
-		return nil
-	}
-	p.Cancel()
-	if p.status == StatusEvaluating {
-		p.status = sdk.StatusDone
-	}
-	p.reset()
-	return nil
+	return p.ReactToContext(ev, nil, func() {
+		p.Cancel()
+		if p.status == StatusEvaluating {
+			p.status = sdk.StatusDone
+		}
+		p.reset()
+	})
 }
 
 // reset clears repl-specific state.

@@ -88,9 +88,9 @@ func (b *PluginBase) InitBase(deps *PluginDeps) {
 // almost every plugin needs. Returns true if the embedder should proceed with
 // its own reset / refresh; false if the event is a no-op (Next == nil).
 //
-// Pins-unaware plugins (console, output, validate, …) call this directly and
+// Pins-unaware plugins (output, validate, …) call this directly and
 // full-reset on true. Plugins that distinguish a pin toggle from a switch
-// (plan, apply, state) go through ReactToContext, which calls this on the
+// (plan, apply, console, state) go through ReactToContext, which calls this on the
 // switch path.
 func (b *PluginBase) HandleContextChangedDefault(ev ContextChangedEvent) bool {
 	if ev.Next == nil {
@@ -104,7 +104,7 @@ func (b *PluginBase) HandleContextChangedDefault(ev ContextChangedEvent) bool {
 
 // ReactToContext is the canonical shape for reacting to a Context replacement,
 // shared by the plugins that distinguish a pin toggle from a chdir/workspace
-// switch (plan, apply, state). It:
+// switch (plan, apply, console, state). It:
 //   - no-ops when Next is nil;
 //   - on a pins-only change (OnlyPinsChanged), runs onPins and preserves state —
 //     the service is unchanged, so it is not rebound;
