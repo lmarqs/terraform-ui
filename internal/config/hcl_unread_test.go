@@ -50,6 +50,7 @@ func TestLoadRoot_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 		toMember   = "move it into the member's own tfui.hcl"
 		rootReads  = "the root tfui.hcl reads terraform, member and defaults blocks"
 		noVars     = "Variables not allowed: Variables may not be used here."
+		quotes     = "put the value in quotes"
 	)
 	assertFileErrors(t, []fileErrorCase{
 		{"plugin", "terraform {}\nplugin \"risk\" {\n  enabled = false\n}", 2, `block "plugin" is not read here`, `move it into defaults { plugin "risk" { ... } }`},
@@ -78,14 +79,28 @@ func TestLoadRoot_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 		{"member argument", "member \"a\" {\n  bin = \"tofu\"\n}", 2, `Unsupported argument: An argument named "bin" is not expected here.`, ""},
 		{"member block", "member \"a\" {\n  var_file \"x\" {}\n}", 2, `Unsupported block type: Blocks of type "var_file" are not expected here.`, ""},
 		{"defaults argument", "defaults {\n  color = 1\n}", 2, `Unsupported argument: An argument named "color" is not expected here.`, ""},
-		{"defaults block", "defaults {\n  workspace \"prod\" {}\n}", 2, `Unsupported block type: Blocks of type "workspace" are not expected here.`, ""},
+		{"defaults block", "defaults {\n  chdir {}\n}", 2, `Unsupported block type: Blocks of type "chdir" are not expected here.`, ""},
 		{"first of several defaults arguments", "defaults {\n  aa = 1\n  bb = 1\n  cc = 1\n  dd = 1\n}", 2, `Unsupported argument: An argument named "aa" is not expected here.`, ""},
 		{"defaults var_file argument", "defaults {\n  var_file \"a\" {\n    x = 1\n  }\n}", 3, `Unsupported argument: An argument named "x" is not expected here.`, ""},
 		{"defaults lock_timeout number", "defaults {\n  lock_timeout = 30\n}", 2, `argument "lock_timeout" must be a string`, "put the value in quotes"},
 
 		{"plugin nested block", "defaults {\n  plugin \"risk\" {\n    nested \"x\" {}\n  }\n}", 3, `Unexpected "nested" block: Blocks are not allowed here.`, ""},
-		{"plugin option unquoted", "defaults {\n  plugin \"risk\" {\n    label     = \"ok\"\n    threshold = high\n  }\n}", 4, noVars, ""},
-		{"plugin option template", "defaults {\n  plugin \"risk\" {\n    threshold = \"a-${high}\"\n  }\n}", 3, noVars, ""},
+		{"plugin option unquoted", "defaults {\n  plugin \"risk\" {\n    label     = \"ok\"\n    threshold = high\n  }\n}", 4, `plugin "risk" option "threshold": ` + noVars, quotes},
+		{"plugin option template", "defaults {\n  plugin \"risk\" {\n    threshold = \"a-${high}\"\n  }\n}", 3, `plugin "risk" option "threshold": ` + noVars, ""},
+		{"plugin option list with an unquoted word", "defaults {\n  plugin \"risk\" {\n    threshold = [\n      high\n    ]\n  }\n}", 4, `plugin "risk" option "threshold": ` + noVars, ""},
+		{"plugin enabled wrong type", "defaults {\n  plugin \"risk\" {\n    enabled = \"maybe\"\n  }\n}", 3, `argument "enabled": Unsuitable value type: Unsuitable value: a bool is required`, ""},
+		{"plugin enabled unquoted", "defaults {\n  plugin \"risk\" {\n    enabled = maybe\n  }\n}", 3, `argument "enabled": ` + noVars, ""},
+		{"lock wrong type", "defaults {\n  lock = \"x\"\n}", 2, `argument "lock": Unsuitable value type: Unsuitable value: a bool is required`, ""},
+		{"lock unquoted", "defaults {\n  lock = yes\n}", 2, `argument "lock": ` + noVars, ""},
+		{"parallelism wrong type", "defaults {\n  parallelism = \"many\"\n}", 2, `argument "parallelism": Unsuitable value type: Unsuitable value: a number is required`, ""},
+		{"defaults lock_timeout unquoted", "defaults {\n  lock_timeout = soon\n}", 2, `argument "lock_timeout": ` + noVars, quotes},
+		{"bin wrong type", "terraform {\n  bin = [\"tofu\"]\n}", 2, `argument "bin": Unsuitable value type: Unsuitable value: string required, but have tuple`, ""},
+		{"bin null", "terraform {\n  bin = null\n}", 2, `argument "bin": Unsuitable value type: Unsuitable value: null value is not allowed`, ""},
+		{"bin unquoted", "terraform {\n  bin = tofu\n}", 2, `argument "bin": ` + noVars, quotes},
+
+		{"var in defaults", "defaults {\n  var \"a\" { value = \"x\" }\n}", 2, `block "var" is not read here`, toMember},
+		{"workspace in defaults", "defaults {\n  color = 1\n  workspace \"prod\" {}\n}", 3, `block "workspace" is not read here`, toMember},
+		{"bin in defaults", "defaults {\n  bin = \"tofu\"\n}", 2, `argument "bin" is not read here`, "move it into terraform { ... }"},
 		{"second block of a plugin", "defaults {\n  plugin \"risk\" {}\n  plugin \"plan\" {}\n  plugin \"risk\" {}\n}", 4, `plugin "risk" is configured twice`, "merge it with the block on line 2"},
 
 		{"syntax", "terraform {\n  bin = \"terraform\"\n  this is {{{{ not valid\n}", 3, "Argument or block definition required: An argument or block definition is required here.", "check HCL syntax in tfui.hcl"},
@@ -116,12 +131,21 @@ func TestLoadChild_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 		{"workspace argument", "workspace \"prod\" {\n  lock_timeout = \"30s\"\n  color = 1\n}", 3, `Unsupported argument: An argument named "color" is not expected here.`, ""},
 		{"workspace block", "workspace \"prod\" {\n  chdir {}\n}", 2, `Unsupported block type: Blocks of type "chdir" are not expected here.`, ""},
 		{"lock_timeout number", "workspace \"prod\" {\n  lock_timeout = 30\n}", 2, `argument "lock_timeout" must be a string`, quotes},
-		{"lock_timeout unquoted", "workspace \"prod\" {\n  lock_timeout = soon\n}", 2, noVars, ""},
+		{"lock_timeout unquoted", "workspace \"prod\" {\n  lock_timeout = soon\n}", 2, `argument "lock_timeout": ` + noVars, quotes},
+
+		{"lock", "\nlock = true", 2, `argument "lock" is not read here`, "move it into defaults { ... } in the root tfui.hcl"},
+		{"parallelism", "\nparallelism = 5", 2, `argument "parallelism" is not read here`, "move it into defaults { ... } in the root tfui.hcl"},
+		{"bin", "\nbin = \"tofu\"", 2, `argument "bin" is not read here`, "move it into terraform { ... } in the root tfui.hcl"},
+		{"lock_timeout at the top level", "\nlock_timeout = \"30s\"", 2, `argument "lock_timeout" is not read here`, "move it into a workspace block"},
+
+		{"second workspace of a name", "workspace \"p\" {}\nworkspace \"q\" {}\nworkspace \"p\" {}", 3, `workspace "p" is configured twice`, "merge it with the block on line 1"},
+		{"second var of a name", "var \"a\" { value = \"1\" }\nvar \"a\" { value = \"2\" }", 2, `var "a" is configured twice`, "remove one; the other is on line 1"},
+		{"second var of a name in a workspace", "workspace \"p\" {\n  var \"a\" { value = \"1\" }\n  var \"a\" { value = \"2\" }\n}", 3, `var "a" is configured twice`, "remove one; the other is on line 2"},
 
 		{"var without a value", "\nvar \"a\" {}", 2, noValue, ""},
 		{"var number", "var \"a\" {\n  value = 42\n}", 2, `argument "value" must be a string`, quotes},
 		{"var null", "var \"a\" {\n  value = null\n}", 2, `argument "value" must be a string`, quotes},
-		{"var unquoted", "var \"a\" {\n  value = east\n}", 2, noVars, ""},
+		{"var unquoted", "var \"a\" {\n  value = east\n}", 2, `argument "value": ` + noVars, quotes},
 		{"var argument", "var \"a\" {\n  value = \"x\"\n  extra = 1\n}", 3, `Unsupported argument: An argument named "extra" is not expected here.`, ""},
 		{"var in a workspace", "workspace \"prod\" {\n  var \"a\" {\n    value = 42\n  }\n}", 3, `argument "value" must be a string`, quotes},
 		{"var_file argument", "var_file \"a\" {\n  optional = true\n}", 2, `Unsupported argument: An argument named "optional" is not expected here.`, ""},
@@ -129,6 +153,28 @@ func TestLoadChild_GivenUnreadSetting_ShouldNameFileLineAndPlace(t *testing.T) {
 
 		{"syntax", "\nvar \"a\" {{", 2, "Argument or block definition required: An argument or block definition is required here.", "check HCL syntax in tfui.hcl"},
 	}, func(dir string) error { _, err := LoadChild(dir); return err })
+}
+
+func TestLoadChild_GivenOneNameAtTwoLevels_ShouldLetTheMoreSpecificWin(t *testing.T) {
+	dir := t.TempDir()
+	writeHCL(t, dir, `var "region" { value = "top" }
+workspace "prod-*" {
+  var "region" { value = "glob" }
+}
+workspace "prod-eu" {
+  var "region" { value = "exact" }
+}`)
+
+	child, err := LoadChild(dir)
+	if err != nil {
+		t.Fatalf("LoadChild() error = %v", err)
+	}
+
+	for workspace, want := range map[string]string{"": "top", "prod-us": "glob", "prod-eu": "exact"} {
+		if got := Resolve(&RootConfig{}, child, workspace).Vars()["region"]; got != want {
+			t.Errorf("workspace %q: region = %q, want %q", workspace, got, want)
+		}
+	}
 }
 
 func TestLoadRoot_GivenOnlyMemberSettings_ShouldLoad(t *testing.T) {

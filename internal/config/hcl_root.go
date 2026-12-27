@@ -60,6 +60,16 @@ func (f *configFile) declaresRootBlock() bool {
 	})
 }
 
+func (f *configFile) defaultsBodies() []*hclsyntax.Body {
+	var bodies []*hclsyntax.Body
+	for _, block := range f.body.Blocks {
+		if block.Type == "defaults" {
+			bodies = append(bodies, block.Body)
+		}
+	}
+	return bodies
+}
+
 func LoadRoot(dir string) (*RootConfig, error) {
 	file, err := parseConfigFile(dir)
 	if err != nil {
@@ -72,11 +82,17 @@ func LoadRoot(dir string) (*RootConfig, error) {
 		return nil, newSyntaxError(file.path, file.syntax)
 	}
 
+	for _, body := range file.defaultsBodies() {
+		if err := file.rejectUnread(unreadItems(body, nil, defaultsPlacementHint)); err != nil {
+			return nil, err
+		}
+	}
+
 	var raw hclRootFile
 	if diags := gohcl.DecodeBody(file.body, nil, &raw); diags.HasErrors() {
-		return nil, newDiagnosticError(file.path, diags)
+		return nil, newDecodeError(file, diags)
 	}
-	cfg, err := convertRootFile(file.path, &raw)
+	cfg, err := convertRootFile(file, &raw)
 	if err != nil {
 		return nil, err
 	}
@@ -102,12 +118,7 @@ func LoadRoot(dir string) (*RootConfig, error) {
 // errors, because targets left its author believing that an apply is limited. It
 // ignores diagnostics: HCL still returns the blocks and attributes it found.
 func (f *configFile) rejectPlanTargets() error {
-	bodies := []*hclsyntax.Body{f.body}
-	for _, block := range f.body.Blocks {
-		if block.Type == "defaults" {
-			bodies = append(bodies, block.Body)
-		}
-	}
+	bodies := append([]*hclsyntax.Body{f.body}, f.defaultsBodies()...)
 	schema := &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "plugin", LabelNames: []string{"name"}}}}
 	for _, body := range bodies {
 		content, _, _ := body.PartialContent(schema)
@@ -136,35 +147,31 @@ type unreadItem struct {
 	at   hcl.Pos
 }
 
-// rejectUnreadAtRoot reports the first top-level item that no part of tfui reads
-// from a root file. Without a root block the member settings are read, except
-// risk_policy, which ResolveRiskPolicy takes from the defaults block alone.
-func (f *configFile) rejectUnreadAtRoot() error {
-	reads := rootBlocks
-	if !f.declaresRootBlock() {
-		reads = []string{"var_file", "var", "workspace"}
-	}
-
+// unreadItems lists the arguments and the blocks of body that are not in reads
+// and that placementHint has a hint for.
+func unreadItems(body *hclsyntax.Body, reads []string, placementHint func(name string, labels []string) string) []unreadItem {
 	var unread []unreadItem
-	for name, attr := range f.body.Attributes {
-		unread = append(unread, unreadItem{"argument", name, rootPlacementHint(name, nil), attr.NameRange.Start})
+	add := func(kind, name string, labels []string, at hcl.Pos) {
+		if hint := placementHint(name, labels); hint != "" {
+			unread = append(unread, unreadItem{kind, name, hint, at})
+		}
 	}
-	for _, block := range f.body.Blocks {
+	for name, attr := range body.Attributes {
+		add("argument", name, nil, attr.NameRange.Start)
+	}
+	for _, block := range body.Blocks {
 		if !slices.Contains(reads, block.Type) {
-			unread = append(unread, unreadItem{"block", block.Type, rootPlacementHint(block.Type, block.Labels), block.TypeRange.Start})
-			continue
-		}
-		if block.Type != "workspace" {
-			continue
-		}
-		if attr, ok := block.Body.Attributes[riskPolicyAttribute]; ok {
-			unread = append(unread, unreadItem{"argument", attr.Name, rootPlacementHint(attr.Name, nil), attr.NameRange.Start})
+			add("block", block.Type, block.Labels, block.TypeRange.Start)
 		}
 	}
+	return unread
+}
+
+// rejectUnread reports the first item in source order.
+func (f *configFile) rejectUnread(unread []unreadItem) error {
 	if len(unread) == 0 {
 		return nil
 	}
-
 	first := slices.MinFunc(unread, func(a, b unreadItem) int { return cmp.Compare(a.at.Byte, b.at.Byte) })
 	return &FileError{
 		Path:    f.path,
@@ -172,6 +179,44 @@ func (f *configFile) rejectUnreadAtRoot() error {
 		Message: fmt.Sprintf("%s %q is not read here", first.kind, first.name),
 		Hint:    first.hint,
 	}
+}
+
+// rejectUnreadAtRoot reports the first top-level item that no part of tfui reads
+// from a root file. Without a root block the member settings are read, except
+// risk_policy, which ResolveRiskPolicy takes from the defaults block alone.
+func (f *configFile) rejectUnreadAtRoot() error {
+	if f.declaresRootBlock() {
+		return f.rejectUnread(unreadItems(f.body, rootBlocks, rootPlacementHint))
+	}
+	unread := unreadItems(f.body, []string{"var_file", "var", "workspace"}, rootPlacementHint)
+	for _, block := range f.body.Blocks {
+		if attr, ok := block.Body.Attributes[riskPolicyAttribute]; ok && block.Type == "workspace" {
+			unread = append(unread, unreadItem{"argument", attr.Name, rootPlacementHint(attr.Name, nil), attr.NameRange.Start})
+		}
+	}
+	return f.rejectUnread(unread)
+}
+
+// rejectRepeated reports the second block of blockType that has the same label.
+// hint takes the line of the first one.
+func (f *configFile) rejectRepeated(body hcl.Body, blockType, hint string) error {
+	lines := make(map[string]int)
+	for _, block := range body.(*hclsyntax.Body).Blocks {
+		if block.Type != blockType {
+			continue
+		}
+		label, line := block.Labels[0], block.TypeRange.Start.Line
+		if first, ok := lines[label]; ok {
+			return &FileError{
+				Path:    f.path,
+				Line:    line,
+				Message: fmt.Sprintf("%s %q is configured twice", blockType, label),
+				Hint:    fmt.Sprintf(hint, first),
+			}
+		}
+		lines[label] = line
+	}
+	return nil
 }
 
 func rootPlacementHint(name string, labels []string) string {
@@ -194,6 +239,16 @@ func rootPlacementHint(name string, labels []string) string {
 		return "move it into defaults { ... }, or into a workspace block of the member's tfui.hcl"
 	}
 	return "the root tfui.hcl reads terraform, member and defaults blocks"
+}
+
+// defaultsPlacementHint knows the settings whose place is outside defaults; HCL
+// reports the other unread ones.
+func defaultsPlacementHint(name string, labels []string) string {
+	switch name {
+	case "var", "workspace", "bin":
+		return rootPlacementHint(name, labels)
+	}
+	return ""
 }
 
 type hclRootFile struct {
@@ -232,7 +287,7 @@ type hclPluginBlock struct {
 	TypeRange hcl.Range `hcl:",type_range"`
 }
 
-func convertRootFile(path string, raw *hclRootFile) (*RootConfig, error) {
+func convertRootFile(file *configFile, raw *hclRootFile) (*RootConfig, error) {
 	cfg := &RootConfig{}
 
 	if raw.Terraform != nil {
@@ -255,14 +310,17 @@ func convertRootFile(path string, raw *hclRootFile) (*RootConfig, error) {
 		}
 
 		if raw.Defaults.LockTimeout != nil {
-			lockTimeout, err := stringValue(path, raw.Defaults.LockTimeout)
+			lockTimeout, err := stringValue(file, raw.Defaults.LockTimeout)
 			if err != nil {
 				return nil, err
 			}
 			cfg.Defaults.LockTimeout = lockTimeout
 		}
 
-		plugins, err := convertPluginBlocks(path, raw.Defaults.Plugins)
+		if err := file.rejectRepeated(raw.Defaults.Body, "plugin", mergeHint); err != nil {
+			return nil, err
+		}
+		plugins, err := convertPluginBlocks(file, raw.Defaults.Plugins)
 		if err != nil {
 			return nil, err
 		}
@@ -272,29 +330,20 @@ func convertRootFile(path string, raw *hclRootFile) (*RootConfig, error) {
 	return cfg, nil
 }
 
-func convertPluginBlocks(path string, blocks []hclPluginBlock) (map[string]PluginSettings, error) {
+func convertPluginBlocks(file *configFile, blocks []hclPluginBlock) (map[string]PluginSettings, error) {
 	if len(blocks) == 0 {
 		return nil, nil
 	}
 	plugins := make(map[string]PluginSettings, len(blocks))
 	for _, block := range blocks {
-		line := block.TypeRange.Start.Line
-		if first, ok := plugins[block.Name]; ok {
-			return nil, &FileError{
-				Path:    path,
-				Line:    line,
-				Message: fmt.Sprintf("plugin %q is configured twice", block.Name),
-				Hint:    fmt.Sprintf("merge it with the block on line %d", first.Source.Line),
-			}
-		}
 		options, lines, diags := extractPluginOptions(block.Remain)
 		if diags.HasErrors() {
-			return nil, newDiagnosticError(path, diags)
+			return nil, newDecodeError(file, diags)
 		}
 		plugins[block.Name] = PluginSettings{
 			Enabled: block.Enabled == nil || *block.Enabled,
 			Options: options,
-			Source:  PluginSource{Path: path, Line: line, OptionLines: lines},
+			Source:  PluginSource{Path: file.path, Line: block.TypeRange.Start.Line, OptionLines: lines},
 		}
 	}
 	return plugins, nil
@@ -317,17 +366,17 @@ func extractPluginOptions(body hcl.Body) (map[string]interface{}, map[string]int
 }
 
 // stringValue reads an argument that takes a string and nothing else.
-func stringValue(path string, attr *hcl.Attribute) (string, error) {
+func stringValue(file *configFile, attr *hcl.Attribute) (string, error) {
 	val, diags := attr.Expr.Value(nil)
 	if diags.HasErrors() {
-		return "", newDiagnosticError(path, diags)
+		return "", newDecodeError(file, diags)
 	}
 	if val.IsNull() || val.Type() != cty.String {
 		return "", &FileError{
-			Path:    path,
+			Path:    file.path,
 			Line:    attr.NameRange.Start.Line,
 			Message: fmt.Sprintf("argument %q must be a string", attr.Name),
-			Hint:    "put the value in quotes",
+			Hint:    quoteHint,
 		}
 	}
 	return val.AsString(), nil

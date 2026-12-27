@@ -65,7 +65,10 @@ func decodeMember(file *configFile) (*ChildConfig, error) {
 	if file.syntax.HasErrors() {
 		return nil, newSyntaxError(file.path, file.syntax)
 	}
-	content, err := memberContent(file.path, file.body, memberSchema)
+	if err := file.rejectUnread(unreadItems(file.body, nil, memberPlacementHint)); err != nil {
+		return nil, err
+	}
+	content, err := memberContent(file, file.body, memberSchema)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +87,7 @@ func decodeMember(file *configFile) (*ChildConfig, error) {
 		return nil, newSyntaxError(file.path, file.redefinitions.pending)
 	}
 
-	cfg.VarFiles, cfg.Vars, err = decodeVariables(file.path, content.Blocks)
+	cfg.VarFiles, cfg.Vars, err = decodeVariables(file, content.Blocks)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +95,7 @@ func decodeMember(file *configFile) (*ChildConfig, error) {
 }
 
 func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error) {
-	content, err := memberContent(file.path, block.Body, workspaceSchema)
+	content, err := memberContent(file, block.Body, workspaceSchema)
 	if err != nil {
 		return WorkspaceConfig{}, err
 	}
@@ -102,20 +105,20 @@ func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error
 		RiskPolicy: file.redefinitions.readSelector(block.Body, content.Attributes[riskPolicyAttribute], file.dir),
 	}
 	if attr, ok := content.Attributes["lock_timeout"]; ok {
-		if ws.LockTimeout, err = stringValue(file.path, attr); err != nil {
+		if ws.LockTimeout, err = stringValue(file, attr); err != nil {
 			return WorkspaceConfig{}, err
 		}
 	}
-	if ws.VarFiles, ws.Vars, err = decodeVariables(file.path, content.Blocks); err != nil {
+	if ws.VarFiles, ws.Vars, err = decodeVariables(file, content.Blocks); err != nil {
 		return WorkspaceConfig{}, err
 	}
 	return ws, nil
 }
 
-func memberContent(path string, body hcl.Body, schema *hcl.BodySchema) (*hcl.BodyContent, error) {
+func memberContent(file *configFile, body hcl.Body, schema *hcl.BodySchema) (*hcl.BodyContent, error) {
 	content, diags := body.Content(schema)
 	if diags.HasErrors() {
-		return nil, newDiagnosticError(path, diags)
+		return nil, newDecodeError(file, diags)
 	}
 	for _, block := range content.Blocks {
 		var hint string
@@ -128,20 +131,38 @@ func memberContent(path string, body hcl.Body, schema *hcl.BodySchema) (*hcl.Bod
 			continue
 		}
 		return nil, &FileError{
-			Path:    path,
+			Path:    file.path,
 			Line:    block.TypeRange.Start.Line,
 			Message: fmt.Sprintf("block %q is not allowed in a member's tfui.hcl", block.Type),
 			Hint:    hint,
 		}
 	}
+	if err := file.rejectRepeated(body, "workspace", mergeHint); err != nil {
+		return nil, err
+	}
+	if err := file.rejectRepeated(body, "var", "remove one; the other is on line %d"); err != nil {
+		return nil, err
+	}
 	return content, nil
 }
 
-func decodeVariables(path string, blocks hcl.Blocks) ([]string, map[string]string, error) {
+// memberPlacementHint knows the settings a member file could mean for another
+// place; HCL reports the other unread ones.
+func memberPlacementHint(name string, labels []string) string {
+	switch name {
+	case "lock", "parallelism", "bin":
+		return rootPlacementHint(name, labels) + " in the root tfui.hcl"
+	case "lock_timeout":
+		return "move it into a workspace block"
+	}
+	return ""
+}
+
+func decodeVariables(file *configFile, blocks hcl.Blocks) ([]string, map[string]string, error) {
 	var varFiles []string
 	for _, block := range blocks.OfType("var_file") {
 		if _, diags := block.Body.Content(&hcl.BodySchema{}); diags.HasErrors() {
-			return nil, nil, newDiagnosticError(path, diags)
+			return nil, nil, newDecodeError(file, diags)
 		}
 		varFiles = append(varFiles, block.Labels[0])
 	}
@@ -150,9 +171,9 @@ func decodeVariables(path string, blocks hcl.Blocks) ([]string, map[string]strin
 	for _, block := range blocks.OfType("var") {
 		content, diags := block.Body.Content(varSchema)
 		if diags.HasErrors() {
-			return nil, nil, newDiagnosticError(path, diags)
+			return nil, nil, newDecodeError(file, diags)
 		}
-		value, err := stringValue(path, content.Attributes["value"])
+		value, err := stringValue(file, content.Attributes["value"])
 		if err != nil {
 			return nil, nil, err
 		}
