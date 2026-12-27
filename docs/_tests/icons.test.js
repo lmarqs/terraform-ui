@@ -7,6 +7,7 @@ const test = require("node:test");
 const icons = path.join(__dirname, "..", "_includes", "icons");
 
 // Browsers draw nothing, and report nothing, for a shape that lacks one of these.
+// image and use are absent because they draw without a width and height.
 const required = {
   rect: ["width", "height"],
   foreignObject: ["width", "height"],
@@ -20,7 +21,7 @@ const required = {
 function undrawnShapes(svg) {
   return [...svg.matchAll(/<([a-zA-Z]+)([^>]*)>/g)].flatMap(([tag, name, attributes]) => {
     const missing = (required[name] ?? []).filter((attribute) => {
-      const value = attributes.match(new RegExp(`\\s${attribute}="([^"]*)"`))?.[1].trim();
+      const value = attributes.match(new RegExp(`\\s${attribute}\\s*=\\s*(["'])(.*?)\\1`, "s"))?.[2].trim();
       return !value || Number(value) === 0;
     });
     return missing.length ? [`${tag} needs ${missing.join(" and ")}`] : [];
