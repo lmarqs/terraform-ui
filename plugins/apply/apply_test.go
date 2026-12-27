@@ -160,34 +160,14 @@ func flattenCmd(cmd tea.Cmd) []tea.Msg {
 	return []tea.Msg{msg}
 }
 
-func hasMsg[T tea.Msg](msgs []tea.Msg) bool {
-	for _, m := range msgs {
-		if _, ok := m.(T); ok {
-			return true
-		}
-	}
-	return false
-}
-
-func TestUpdate_WhenApplyResultSuccess_ShouldClearPins(t *testing.T) {
+func TestUpdate_WhenApplyResultSuccess_ShouldEndTheRun(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
-	h := sdktest.NewDeps(&sdktest.MockService{})
-	p.Init(h.Deps)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
 	p.status = sdk.StatusLoading
 	p.planFile = "/tmp/foo.tfplan"
 	p.timer.Start()
 
-	result, cmd := p.Update(ApplyResultMsg{Err: nil, Duration: 5 * time.Second})
-	if cmd == nil {
-		t.Fatal("Update(ApplyResultMsg) cmd = nil, want the pin clear")
-	}
-	msgs := flattenCmd(cmd)
-	if !hasMsg[sdk.PinClearRequestMsg](msgs) {
-		t.Errorf("terminal cmd should clear pins on apply success, got %v", msgs)
-	}
-	if h.ClearPinsCount != 1 {
-		t.Errorf("ClearPinsCount = %d, want 1 (pins cleared on apply success)", h.ClearPinsCount)
-	}
+	result, _ := p.Update(ApplyResultMsg{Err: nil, Duration: 5 * time.Second})
 
 	updated := result.(*Plugin)
 	if updated.status != sdk.StatusDone {
@@ -204,20 +184,12 @@ func TestUpdate_WhenApplyResultSuccess_ShouldClearPins(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenApplyResultError_ShouldTransitionToErrorAndClearPins(t *testing.T) {
+func TestUpdate_WhenApplyResultError_ShouldTransitionToError(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
-	h := sdktest.NewDeps(&sdktest.MockService{})
-	p.Init(h.Deps)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
 	p.status = sdk.StatusLoading
 
-	result, cmd := p.Update(ApplyResultMsg{Err: errors.New("apply failed"), Duration: 3 * time.Second})
-	msgs := flattenCmd(cmd)
-	if !hasMsg[sdk.PinClearRequestMsg](msgs) {
-		t.Errorf("terminal cmd should clear pins on apply error, got %v", msgs)
-	}
-	if h.ClearPinsCount != 1 {
-		t.Errorf("ClearPinsCount = %d, want 1 (pins cleared on apply error)", h.ClearPinsCount)
-	}
+	result, _ := p.Update(ApplyResultMsg{Err: errors.New("apply failed"), Duration: 3 * time.Second})
 	updated := result.(*Plugin)
 	if updated.status != sdk.StatusError {
 		t.Errorf("status = %v, want sdk.StatusError", updated.status)

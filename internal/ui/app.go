@@ -552,10 +552,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	}
-	// A failed apply can have changed part of the infrastructure too. The plan ends
-	// here, since an event would let a key that is already queued apply it again.
+	// Even a failed apply uses up the plan and its pins. Both end here, once Apply is
+	// no longer busy: a key that is already queued would come before a message, and
+	// apply the plan again or plan with the same pins.
 	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
-		cmds = append(cmds, a.invalidatePlan())
+		cmds = append(cmds, a.clearPins(), a.invalidatePlan())
 	}
 	if wasBusy {
 		cmds = append(cmds, a.clearPinsLeftAtHome())

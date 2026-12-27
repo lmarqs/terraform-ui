@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -370,59 +372,76 @@ Lock Info:
 	}
 }
 
-// Keys can reach the App between the result of an apply and what the result
-// causes, and the plan file is used by then.
-func TestApp_GivenAnApplyResult_WhenKeysComeBeforeWhatItCauses_ShouldNotApplyThePlanAgain(t *testing.T) {
-	ends := map[string]struct {
-		err     error
-		applies int
-	}{
-		"error":     {errors.New("quota exceeded"), 1},
-		"cancelled": {context.Canceled, 1},
-		// Esc plans again after a success, so A applies that new plan.
-		"success": {nil, 2},
-	}
-	for name, end := range ends {
-		t.Run(name, func(t *testing.T) {
-			d, svc := newFailingApplyApp(t, end.err, nil)
-			d.drain(d.key('a'))
-			caused := deliverApplyResult(t, d, d.key('y'))
+// Keys can reach the App right after the result of an apply, before any command the
+// result returns has run. The plan file and the pins are used by then.
+func TestApp_GivenAnApplyResult_WhenKeysComeBeforeWhatItCauses_ShouldPlanAgainWithoutTheUsedPins(t *testing.T) {
+	ends := map[string]error{"error": errors.New("quota exceeded"), "cancelled": context.Canceled, "success": nil}
+	for name, err := range ends {
+		for scope, pins := range map[string][]string{"no pins": nil, "pinned": {web}} {
+			for _, key := range []rune{'a', 'A'} {
+				for _, logEndsFirst := range []bool{true, false} {
+					t.Run(fmt.Sprintf("%s/%s/%c/log ends first %v", name, scope, key, logEndsFirst), func(t *testing.T) {
+						t.Parallel() // each run waits for a tick of the clock
+						d, svc := newFailingApplyApp(t, err, pins)
+						if got := svc.PlanCalls[0].Targets; !slices.Equal(got, pins) {
+							t.Fatalf("setup: targets = %v, want %v", got, pins)
+						}
+						d.drain(d.key('a'))
+						result, log := splitApplyResult(t, d.key('y'))
+						if logEndsFirst {
+							d.deliver(log...)
+							log = nil
+						}
+						caused := results(d.send(result))
+						if len(caused) != 0 {
+							t.Errorf("the result left %+v to happen after the next key", caused)
+						}
 
-			d.drain(d.press(tea.KeyEsc))
-			d.drain(d.key('A'))
-			d.drain(caused)
+						// Esc plans again by itself only after a success.
+						replan := d.follow(d.press(tea.KeyEsc))
+						if err != nil {
+							d.drain(replan)
+							replan = d.key(key)
+						}
+						d.deliver(caused...)
+						d.deliver(log...)
+						d.drain(replan)
 
-			if len(svc.PlanCalls) != 2 || len(svc.ApplyCalls) != end.applies {
-				t.Fatalf("plans = %d, applies = %d, want 2 and %d:\n%s", len(svc.PlanCalls), len(svc.ApplyCalls), end.applies, d.screen())
-			}
-			for i, call := range svc.ApplyCalls {
-				if want := svc.PlanCalls[i].PlanFile; call.PlanFile != want {
-					t.Errorf("apply %d used plan file %q, want %q", i+1, call.PlanFile, want)
+						if len(svc.PlanCalls) != 2 || len(svc.ApplyCalls) != 1 {
+							t.Fatalf("plans = %d, applies = %d, want 2 and 1:\n%s", len(svc.PlanCalls), len(svc.ApplyCalls), d.screen())
+						}
+						if got := svc.PlanCalls[1].Targets; len(got) != 0 {
+							t.Errorf("the new plan targets %v, want the pins cleared", got)
+						}
+						if screen := d.screen(); err != nil && !strings.Contains(screen, stalePlanNotice) {
+							t.Errorf("want the new plan to review:\n%s", screen)
+						}
+
+						d.drain(d.key('A'))
+						if len(svc.ApplyCalls) != 2 || svc.ApplyCalls[1].PlanFile != svc.PlanCalls[1].PlanFile {
+							t.Errorf("applies = %+v, want the second to use the new plan file %q", svc.ApplyCalls, svc.PlanCalls[1].PlanFile)
+						}
+					})
 				}
 			}
-			if screen := d.screen(); end.err != nil && !strings.Contains(screen, stalePlanNotice) {
-				t.Errorf("want the new plan to review:\n%s", screen)
-			}
-		})
+		}
 	}
 }
 
-// deliverApplyResult runs an apply, delivers its log and then its result, and
-// returns the command the result caused.
-func deliverApplyResult(t *testing.T, d *appDriver, run tea.Cmd) tea.Cmd {
+// splitApplyResult runs an apply and separates its result from its log messages.
+func splitApplyResult(t *testing.T, run tea.Cmd) (result tea.Msg, log []tea.Msg) {
 	t.Helper()
-	var result tea.Msg
 	for _, msg := range results(run) {
 		if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
 			result = msg
 			continue
 		}
-		d.deliver(msg)
+		log = append(log, msg)
 	}
 	if result == nil {
 		t.Fatal("setup: the apply produced no result")
 	}
-	return d.send(result)
+	return result, log
 }
 
 func TestApp_GivenTheLogOfAFinishedApply_WhenTheUserPressesEsc_ShouldReturnToTheResult(t *testing.T) {
@@ -436,10 +455,14 @@ func TestApp_GivenTheLogOfAFinishedApply_WhenTheUserPressesEsc_ShouldReturnToThe
 	for name, end := range ends {
 		for _, standalone := range []string{"", "apply"} {
 			for order, run := range map[string]func(t *testing.T, d *appDriver, cmd tea.Cmd){
-				"log ends first":     func(t *testing.T, d *appDriver, cmd tea.Cmd) { d.drain(deliverApplyResult(t, d, cmd)) },
+				"log ends first": func(t *testing.T, d *appDriver, cmd tea.Cmd) {
+					result, log := splitApplyResult(t, cmd)
+					d.deliver(append(log, result)...)
+				},
 				"result comes first": func(_ *testing.T, d *appDriver, cmd tea.Cmd) { d.drain(cmd) },
 			} {
 				t.Run(name+"/"+standalone+"/"+order, func(t *testing.T) {
+					t.Parallel()
 					svc := listService()
 					svc.ApplyFn = func(context.Context, sdk.ApplyOptions) error { return end.err }
 					d := newRoutedApp(t, svc, "")
