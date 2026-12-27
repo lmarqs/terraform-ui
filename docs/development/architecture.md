@@ -186,11 +186,10 @@ state, mark stale) from a chdir or workspace switch (full reset). The unpin a co
 (`ContextPinsPruned`) is a pins-only change that leaves Plan current and keeps its assessment.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
-`AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. The
-App drops one whose Context was replaced since, so a late completion cannot restore results for a Context the user
-left. Before dispatching a completion, the App unpins
-the addresses the plan no longer changes (a pin on a resource without its instance key counts as changed while one of
-its instances changes); that pin change lands first, so plugins that reset on it keep the plan.
+`AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before
+dispatching a completion, the App unpins the addresses the plan no longer changes (a pin on a resource without its
+instance key counts as changed while one of its instances changes); that pin change lands first, so plugins that reset
+on it keep the plan.
 
 `internal/planreview` alone decides whether a plan is current, which means that it may still be applied. It numbers
 every host request, so a plan run's ID orders it against invalidations and other plans. A plan is current from the
@@ -200,10 +199,11 @@ moment its run is numbered until one of these:
 - a Context change, except the unpin a completed plan causes (`ContextPinsPruned`)
 - the completion of a newer plan
 
-The App reports these to the module and asks it: it drops the `PlanCompletedEvent` of a plan that is not current, and
-starts Apply only while the plan of Plan's `ApplyRequestMsg`, which carries the same ID, is current. The module also
-tells whether the current reviewed plan ran with pins. Its own unpin may have removed them all, and going home still
-ends such a plan, so the next one covers everything.
+The App reports these to the module and asks it: it drops the `PlanCompletedEvent` of a plan that is not current, so a
+late completion cannot restore results for a Context the user left, and starts Apply only while the plan of Plan's
+`ApplyRequestMsg`, which carries the same ID, is current. The module also tells whether the current reviewed plan ran
+with pins. Its own unpin may have removed them all, and going home still ends such a plan, so the next one covers
+everything.
 
 ### Risk assessment
 
@@ -219,10 +219,10 @@ nonzero and never reused, so a plugin records the ID of its pending request and 
 
 The App routes: it starts requests and drops a result that is stale. A request takes its ID and its context from
 `internal/planreview`, which ends that context at a plan invalidation or a Context change other than the unpin a
-completed plan causes. That cancels every pending request and makes its result stale. Each plugin holds at most
-one pending request: a new request cancels its previous one, and cancelling a plugin cancels its own request, both the
-plan the host runs for a nil summary and the policy evaluation, and no other plugin's. The App still dispatches a
-cancelled request's result; the requester ignores it by `AssessmentID`.
+completed plan causes. That cancels every pending request and makes its result stale. Each plugin holds at most one
+pending request: a new request cancels its previous one, and cancelling a plugin cancels its own request, both the plan
+the host runs for a nil summary and the policy evaluation, and no other plugin's. The App still dispatches a cancelled
+request's result; the requester ignores it by `AssessmentID`.
 
 A plugin that needs a plan and no risk, as Phantom does on a cold open, calls `PluginDeps.RequestPlan` instead. The
 same coordinator runs it with the same rules: one pending request per plugin, cancelled and made stale the same way,

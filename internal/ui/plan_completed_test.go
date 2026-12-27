@@ -247,3 +247,33 @@ func TestPlanCompletedEvent_GivenPins_ShouldUnpinOnlyAddressesThePlanNoLongerCha
 		})
 	}
 }
+
+// Plan 1's completion can still be queued when plan 2 finishes in the same
+// Context. The unpin that plan 1 causes then replaces the Context plan 2 ran in.
+func TestPlanCompleted_GivenAnEarlierCompletionPrunesAfterTheNextPlanFinished_ShouldStillDeliverTheNextPlan(t *testing.T) {
+	app, msgs := newPlanCompletionApp(t)
+	first, _ := splitCompletion(t, msgs)
+	plan := app.ActivePlugin().(*tfuiplan.Plugin)
+	plan.Refresh()
+	if !plan.Busy() {
+		t.Fatal("setup: Plan is not running its second plan")
+	}
+	next := reviewedPlanOf("next-plan", "aws_s3_bucket.logs", prunedPin)
+	model, cmd := app.Update(tfuiplan.PlanResultMsg{Summary: next})
+	app = model.(App)
+	second, _ := splitCompletion(t, flatten(cmd))
+	if second.Context != first.Context {
+		t.Fatal("setup: the plans ran in different Contexts")
+	}
+
+	deliver(&app, first)
+	if app.holder.current.Pins.Contains(prunedPin) {
+		t.Fatal("setup: the first completion unpinned nothing")
+	}
+	deliver(&app, second)
+
+	p, _ := app.registry.ByID("phantom")
+	if got := p.(*tfuiphantom.Plugin).TotalCount(); got != len(next.Changes) {
+		t.Errorf("Phantom holds a plan of %d changes, want the next plan's %d", got, len(next.Changes))
+	}
+}

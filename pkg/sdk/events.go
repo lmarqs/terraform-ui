@@ -129,8 +129,8 @@ type ContextChangedHandler interface {
 }
 
 // PlanCompletedEvent publishes the plan Plan reviewed. Context is the Context
-// the plan ran against: the App drops the event once that Context is replaced,
-// and before dispatching it unpins the addresses the plan no longer changes.
+// the plan ran against. Before dispatching the event, the App unpins the
+// addresses the plan no longer changes.
 //
 // Request identifies the plan run: it is the ID of the RequestAssessment call
 // Plan made when the plan finished. That request's RiskAssessedEvent may never
@@ -138,8 +138,8 @@ type ContextChangedHandler interface {
 // with every request, so it orders the plan against other plans and against
 // invalidations: the App also drops the event when a newer plan's completion, a
 // plan invalidation or a Context change came after that request. The one
-// Context change that does not count is the unpin of addresses the plan no
-// longer changes, which the App makes itself before dispatching the event.
+// Context change that does not count is the unpin of addresses that this plan or
+// an earlier one no longer changes, which the App makes itself.
 type PlanCompletedEvent struct {
 	Context       *Context
 	Request       AssessmentID

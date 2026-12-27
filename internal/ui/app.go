@@ -331,7 +331,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.closePicker(msg.Closes))
 
 	case sdk.PlanCompletedEvent:
-		if msg.Context != a.holder.current || !a.review.Complete(msg.Request, msg.Context) {
+		if !a.review.Complete(msg.Request, msg.Context) {
 			return a, nil
 		}
 		a.risk.CancelPlans()
