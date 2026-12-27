@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Switch Terraform Project, Directory and Workspace"
 id: context
 key: C
 seo:
   description: "See and change the working context in tfui: the Terraform project directory, the member directory and the workspace. Every screen reloads with fresh data."
-description: "Describes how the Context plugin shows and switches project, chdir and workspace."
+description: "Describes how Context shows and switches project, chdir and workspace."
 audience: "Users who want to see or switch the project member and workspace tfui runs against"
 category: navigation
 default_enabled: true
@@ -14,21 +14,25 @@ default_enabled: true
 
 # Context
 
-## Overview
-
-The Context plugin displays the current working context as a form dashboard -- Project directory, Chdir member, and Workspace. Selectable fields navigate to their respective picker plugins (chdir, workspace) for selection.
-
-Changing context invalidates all plugin state. After a switch, every screen reloads for the new context.
-
-## Screenshot
+See where tfui is working, the project, directory and workspace, and change it from one screen.
 
 ![Context]({{ site.baseurl }}/assets/demo/context.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| Select chdir | `C` → Chdir → select | `-chdir <member>` flag |
+| Set workspace | `C` → Workspace → select | `tfui workspace select <name>` |
+| View current context | `C` (dashboard) | Implicit from flags |
+
+## In tfui
 
 Press `C` from any screen or type `:context` to open the Context dashboard.
 
-### Keybindings
+Changing the context invalidates what every screen holds: each reloads for the new one.
+
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -45,33 +49,6 @@ Press `C` from any screen or type `:context` to open the Context dashboard.
 | Chdir | Only when the project has a `tfui.hcl` | Opens the chdir picker |
 | Workspace | Yes | Opens the workspace picker |
 
-### Flow
-
-```
-C (from any screen) → Context
-  ├── Enter on Chdir → Chdir picker → select → chdir switches (workspace resets to `default`) → back here
-  ├── Enter on Workspace → Workspace picker
-  │     ├── Enter → workspace switches → back here
-  │     └── s → workspace switches → stays in the picker
-  └── Esc / q → Home
-```
-
-## Command Line (CLI)
-
-Has no command of its own. Context is set via flags:
-
-```bash
-tfui plan -project ./infra -chdir modules/networking
-```
-
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Select chdir | `-chdir <member>` flag | `C` → Chdir → select |
-| Set workspace | `tfui workspace select <name>` | `C` → Workspace → select |
-| View current context | Implicit from flags | `C` (dashboard) |
-
 ## Members
 
 Members are declared as top-level `member "path" {}` blocks in the project's root `tfui.hcl`, one block per path; each label is used as written. A `tfui.hcl` without `member` blocks has one member, the project root (`.`), and selecting Chdir switches to it without showing a list. Without a `tfui.hcl`, the Chdir field is not selectable.
@@ -85,9 +62,28 @@ member "stacks/networking" {}
 
 The [configuration guide](../guides/configuration.md) covers the rest of `tfui.hcl`.
 
+## Moving between screens
+
+```
+C (from any screen) → Context
+  ├── Enter on Chdir → Chdir picker → select → chdir switches (workspace resets to `default`) → back here
+  ├── Enter on Workspace → Workspace picker
+  │     ├── Enter → workspace switches → back here
+  │     └── s → workspace switches → stays in the picker
+  └── Esc / q → Home
+```
+
+## On the command line
+
+Has no command of its own. Context is set via flags:
+
+```bash
+tfui plan -project ./infra -chdir modules/networking
+```
+
 ## Related
 
-- [Workspace](workspace.md) -- manage workspace within the active chdir
-- [Chdir Picker](chdir.md) -- internal picker for member selection
-- [State Browser](state.md) -- browse state for the active chdir
-- [Plan](plan.md) -- plan runs against the active chdir directory
+- [Workspace](workspace.md) — manage workspace within the active chdir
+- [Chdir Picker](chdir.md) — internal picker for member selection
+- [State Browser](state.md) — browse state for the active chdir
+- [Plan](plan.md) — plan runs against the active chdir directory

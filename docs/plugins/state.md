@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: Terraform State Browser — Interactive Explorer
 id: state
 key: s
 seo:
   description: Browse, search, and inspect terraform state resources interactively. Taint, untaint, move, and delete with safety prompts instead of raw CLI.
-description: "Describes how the State plugin browses state and taints, untaints, moves and removes resources."
+description: "Describes how State browses state and taints, untaints, moves and removes resources."
 audience: "Users inspecting state, or about to remove, move or taint a resource in it"
 category: navigation
 default_enabled: true
@@ -14,35 +14,28 @@ default_enabled: true
 
 # State Browser
 
-## Overview
+Browse the state as a filterable tree, read any resource's attributes, and remove, move, taint or untaint resources after a confirmation.
 
-The State Browser lists every resource in the current state as a filterable tree, shows any resource's attributes, and removes, moves, taints or untaints resources after a confirmation, one at a time or in a batch.
+![State browser]({{ site.baseurl }}/assets/demo/state-browse.gif)
 
-Terraform's state commands are one-at-a-time, confirmationless, and require exact address typing:
+## What you can do
 
-```bash
-terraform state list                     # flat list, no hierarchy
-terraform state show aws_instance.web    # one resource at a time
-terraform state rm aws_instance.web      # no confirmation! irreversible!
-```
+| To | In tfui | On the command line |
+|---|---|---|
+| List resources | Press `s` | `tfui state -ci` |
+| Inspect resource | `s` → navigate → `Enter` | `terraform state show ADDR` |
+| Remove from state | `s` → navigate → `d` → `y` | `tfui state rm ADDR` |
+| Rename in state | `s` → navigate → `m` → type B → `Enter` → `y` | `tfui state mv A B` |
+| Taint resource | `s` → navigate → `t` → `y` | `tfui state taint ADDR` |
+| Untaint resource | `s` → navigate → `T` → `y` | `tfui state untaint ADDR` |
+| Import resource | `s` → navigate → `n` → `Enter` → type ID → `Enter` → `y` | `tfui import ADDR ID` |
+| Batch delete | `s` → pin multiple → `!` → `d` → `y` | `tfui state rm X Y` |
 
-Exploring state requires chaining `state list | grep | state show` repeatedly. Mutating state is dangerous with zero safety rails — one typo in `state rm` and the resource is gone. The State Browser adds:
+## In tfui
 
-- **Browse without committing** — see all resources, inspect any, without running N commands
-- **Filter/search** — fzf fuzzy matching on resource addresses
-- **Tree mode** — module hierarchy view (terraform has no grouped view)
-- **Safe mutations** — confirmation before rm/mv (terraform provides none!)
-- **Batch operations** — pin multiple, then act on all at once
+Press `s` on Home. tfui loads the current state.
 
-## Screenshot
-
-![State Browser]({{ site.baseurl }}/assets/demo/state-browse.gif)
-
-## Interactive (TUI)
-
-Press `s` from the home menu. The plugin loads the current terraform state.
-
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -60,9 +53,9 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 | `Ctrl+w` | Toggle line wrap | Detail |
 | `d` | Delete from state | List (cursor item) |
 | `m` | Move (rename address) | List (cursor item) |
-| `t` | Taint → navigates to taint plugin | List (cursor item) |
-| `T` | Untaint → navigates to untaint plugin | List (cursor item) |
-| `n` | Import → navigates to import plugin | List (cursor item) |
+| `t` | Taint → opens Taint | List (cursor item) |
+| `T` | Untaint → opens Untaint | List (cursor item) |
+| `n` | Import → opens Import | List (cursor item) |
 | `e` | Edit in $EDITOR | List (cursor item) |
 | `!` | Batch action palette | List (when pins > 0) |
 | `ctrl+r` | Reload state | List, except while loading |
@@ -72,21 +65,6 @@ Press `s` from the home menu. The plugin loads the current terraform state.
 While a removal or move runs, the keys that start another terraform command do nothing: `Enter` on a resource, `ctrl+r`,
 `d`, `m`, `t`, `T`, `n` and `!`. Pins cannot change either: the app refuses `Space` and `Ctrl+u`. `Esc` still closes a filter or details but does not leave the list. The first line says
 what is running and for how long.
-
-### Flow
-
-```
-Home ──s──→ State (list)
-               │
-               ├── Enter → Detail (inspect) ──Esc──→ back to list
-               ├── / → Filter (type to search) ──Esc──→ back to list
-               ├── d → Confirm delete ──y──→ deleted, refresh
-               ├── m → Enter new address ──Enter──→ Confirm move ──y──→ moved, refresh
-               ├── t → Confirm taint ──y──→ tainted, refresh
-               ├── Space → toggle pin
-               ├── ! → Batch palette (d/m/t/T/n/e) → act on all pinned
-               └── q → Home
-```
 
 ### Delete a resource with its instances
 
@@ -117,7 +95,22 @@ The confirmation names every pin it passes on that matches no listed resource, a
 
 Delete first leaves out the unlisted pins that do not name a single instance (`aws_instance.web[0]`), because `state rm` removes every instance of an address without its instance key. Delete still asks about the other resources, and the confirmation starts with the pins it does not remove, naming two and counting the rest; those lines leave less room for the names.
 
-## Command Line (CLI)
+## Moving between screens
+
+```
+Home ──s──→ State (list)
+               │
+               ├── Enter → Detail (inspect) ──Esc──→ back to list
+               ├── / → Filter (type to search) ──Esc──→ back to list
+               ├── d → Confirm delete ──y──→ deleted, refresh
+               ├── m → Enter new address ──Enter──→ Confirm move ──y──→ moved, refresh
+               ├── t → Confirm taint ──y──→ tainted, refresh
+               ├── Space → toggle pin
+               ├── ! → Batch palette (d/m/t/T/n/e) → act on all pinned
+               └── q → Home
+```
+
+## On the command line
 
 ### State Mutations
 
@@ -140,21 +133,8 @@ To import a resource, use [`tfui import`](import.md). To browse a state file ins
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| List resources | `tfui state -ci` | Press `s` |
-| Inspect resource | `terraform state show ADDR` | `s` → navigate → `Enter` |
-| Remove from state | `tfui state rm ADDR` | `s` → navigate → `d` → `y` |
-| Rename in state | `tfui state mv A B` | `s` → navigate → `m` → type B → `Enter` → `y` |
-| Taint resource | `tfui state taint ADDR` | `s` → navigate → `t` → `y` |
-| Untaint resource | `tfui state untaint ADDR` | `s` → navigate → `T` → `y` |
-| Import resource | `tfui import ADDR ID` | `s` → navigate → `n` → `Enter` → type ID → `Enter` → `y` |
-| Batch delete | `tfui state rm X Y` | `s` → pin multiple → `!` → `d` → `y` |
-
 ## Related
 
-- [Workspace](workspace.md) -- switch workspace before browsing state
-- [Context](context.md) -- switch project chdir
-- [Plan](plan.md) -- see what would change after state mutations
+- [Workspace](workspace.md) — switch workspace before browsing state
+- [Context](context.md) — switch project chdir
+- [Plan](plan.md) — see what would change after state mutations

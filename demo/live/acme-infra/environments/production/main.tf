@@ -41,7 +41,3 @@ output "database_password" {
 output "region" {
   value = local.region
 }
-
-output "subnets" {
-  value = local.subnets
-}

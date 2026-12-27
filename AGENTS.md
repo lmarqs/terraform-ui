@@ -90,5 +90,5 @@ with its spec in `docs/`. Beyond them:
 
 - Choosing what to test, and at which level: `docs/development/testing.md`
 - Filing, labelling or moving an issue: `docs/development/backlog.md`
-- A plugin's behavior: `docs/plugins/index.md`; risk, phantom changes, blast radius: `docs/features/`
+- A feature's behavior: its page in `docs/plugins/`, one per plugin
 - Demo fixtures, tapes or GIFs: `demo/README.md`

@@ -109,14 +109,14 @@ Create a new plugin that implements the `Plugin` interface from `pkg/sdk/plugin.
    ---
    ```
 
-   Include sections: Overview, Usage (keybindings table), Configuration (tfui.hcl example), Related.
+   Open with one or two sentences on what the user gets and a demo GIF, then the sections What you can do (a task per
+   row, in tfui and on the command line), In tfui (how it opens, Keys), On the command line, Configuration when it has
+   settings, and Related. Write for users: "plugin" appears only as the `tfui.hcl` block.
 
-   List the page in the docs sidebar: add a `title` and `path: plugins/<name>.md` entry under the Plugins section of
-   `docs/_data/nav.yml`. A page without an entry renders but does not appear in the sidebar.
+6. **Add the feature to `docs/_data/nav.yml`**
 
-6. **Update the plugin index at `docs/plugins/index.md`**
-
-   Add a row to the plugins table and the appropriate category section.
+   Under Features, in the group it belongs to, add `title`, `path: plugins/<name>.md`, `icon` and `summary`, and `opens`
+   when it has no key on Home. The sidebar, the feature list and its ID table are built from this entry.
 
 7. **Verify the build**
 

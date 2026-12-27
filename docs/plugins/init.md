@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Init with a Form for Its Options"
 id: init
 key: i
 seo:
   description: "Run terraform init from a terminal UI form with options such as upgrade, reconfigure and backend-config, and watch its progress in real time."
-description: "Describes how the Init plugin runs terraform init with its options in a form."
+description: "Describes how Init runs terraform init with its options in a form."
 audience: "Users initializing a project, or upgrading or reconfiguring one after a change"
 category: operations
 default_enabled: true
@@ -14,19 +14,25 @@ default_enabled: true
 
 # Init
 
-## Overview
-
-The Init plugin provides a TUI interface for `terraform init`. It presents a form for the init options and shows real-time progress. The form starts from its defaults each time you open it.
-
-## Screenshot
+Run `terraform init` from a form of its options and follow terraform's output as it works.
 
 ![Init]({{ site.baseurl }}/assets/demo/init.gif)
 
-## Interactive (TUI)
+## What you can do
 
-Press `i` from the home menu to open the Init plugin.
+| To | In tfui | On the command line |
+|---|---|---|
+| Initialize terraform | Press `i` → `Enter` | `tfui init` |
+| Init with upgrade | `i` → `Space` on upgrade → `Enter` | `tfui init -upgrade` |
+| Reconfigure backend | `i` → `Space` on reconfigure → `Enter` | `tfui init -reconfigure` |
 
-### Keybindings
+## In tfui
+
+Press `i` on Home.
+
+The form starts from its defaults each time you open it.
+
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -57,15 +63,7 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 | plugin-dir | `-plugin-dir=...` | (empty) |
 | backend-config | `-backend-config=...` | (empty) |
 
-### Flow
-
-```
-Home ──i──→ Init (form) ──Enter──→ Running (spinner + timer) ──→ Done/Error
-                │
-                └── Esc → Home
-```
-
-## Command Line (CLI)
+## On the command line
 
 ```bash
 tfui init -project ./infra
@@ -76,15 +74,7 @@ tfui init -project ./infra -upgrade
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Initialize terraform | `tfui init` | Press `i` → `Enter` |
-| Init with upgrade | `tfui init -upgrade` | `i` → `Space` on upgrade → `Enter` |
-| Reconfigure backend | `tfui init -reconfigure` | `i` → `Space` on reconfigure → `Enter` |
-
 ## Related
 
-- [Scaffold](../guides/scaffold.md) -- generate `tfui.hcl` config
-- [Validate](validate.md) -- validate configuration after init
+- [Scaffold](../guides/scaffold.md) — generate `tfui.hcl` config
+- [Validate](validate.md) — validate configuration after init

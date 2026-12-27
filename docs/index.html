@@ -121,7 +121,7 @@ tfui -plan /tmp/plan.json
         <h3>Expand the diff, not the scrollback</h3>
         <p>Navigate changes as a tree. Press <kbd>enter</kbd> on a row to read its attribute diff. Filter by address
           with <code>/</code>.</p>
-        <a class="more" href="{{ '/plugins/plan.html' | relative_url }}">The plan plugin{% include icons/arrow-right.svg %}</a>
+        <a class="more" href="{{ '/plugins/plan.html' | relative_url }}">Plan review{% include icons/arrow-right.svg %}</a>
       </div>
       <figure class="shot">
         <div class="shot-bar"><span></span><span></span><span></span><b>tfui plan</b></div>
@@ -141,7 +141,7 @@ tfui -plan /tmp/plan.json
         </ul>
         <p>Rules know your resources. Destroying a database is critical. Changing an IAM role is high. Changing an
           instance is low.</p>
-        <a class="more" href="{{ '/features/risk-analysis.html' | relative_url }}">How risk is classified{% include icons/arrow-right.svg %}</a>
+        <a class="more" href="{{ '/plugins/risk.html' | relative_url }}">How risk is classified{% include icons/arrow-right.svg %}</a>
       </div>
       <figure class="terminal">
         <div class="shot-bar"><span></span><span></span><span></span><b>tfui plan · sample plan</b></div>
@@ -169,7 +169,7 @@ Overall risk: <b class="crit">CRITICAL</b></pre>
         <p>Pin the resources you care about. tfui replans with them as targets and shows you exactly what will happen;
           review the full plan and press <kbd>a</kbd> again: it asks once. No <code>-target</code> flags to type, no
           copy-paste mistakes.</p>
-        <a class="more" href="{{ '/plugins/apply.html' | relative_url }}">The apply plugin{% include icons/arrow-right.svg %}</a>
+        <a class="more" href="{{ '/plugins/apply.html' | relative_url }}">How apply works{% include icons/arrow-right.svg %}</a>
       </div>
       <figure class="shot">
         <div class="shot-bar"><span></span><span></span><span></span><b>tfui plan</b></div>
@@ -183,7 +183,7 @@ Overall risk: <b class="crit">CRITICAL</b></pre>
         <h3>Search state, change it with a prompt</h3>
         <p>Fuzzy-search hundreds of resources and inspect their JSON. Taint, untaint, import, move and remove each
           wait for confirmation, so a typo never runs.</p>
-        <a class="more" href="{{ '/plugins/state.html' | relative_url }}">The state plugin{% include icons/arrow-right.svg %}</a>
+        <a class="more" href="{{ '/plugins/state.html' | relative_url }}">The state browser{% include icons/arrow-right.svg %}</a>
       </div>
       <figure class="shot">
         <div class="shot-bar"><span></span><span></span><span></span><b>tfui state</b></div>
@@ -200,9 +200,9 @@ Overall risk: <b class="crit">CRITICAL</b></pre>
           each one reaches.</p>
       </div>
       <div class="shots">
-        <a class="card link-card" href="{{ '/features/phantom-changes.html' | relative_url }}">{% include icons/ghost.svg %}<h3>Phantom changes</h3>
+        <a class="card link-card" href="{{ '/plugins/phantom.html' | relative_url }}">{% include icons/ghost.svg %}<h3>Phantom changes</h3>
           <p>Null versus absent, list order, provider normalization: the causes tfui recognizes, and how it marks each one.</p></a>
-        <a class="card link-card" href="{{ '/features/blast-radius.html' | relative_url }}">{% include icons/radar.svg %}<h3>Blast radius</h3>
+        <a class="card link-card" href="{{ '/plugins/blastradius.html' | relative_url }}">{% include icons/radar.svg %}<h3>Blast radius</h3>
           <p>Changes grouped by module, scored by how many resources each touches and how risky they are.</p></a>
       </div>
     </div>
@@ -333,9 +333,9 @@ sudo mv tfui /usr/local/bin/
     <div class="map">
       <a href="{{ '/guides/getting-started.html' | relative_url }}">{% include icons/graduation-cap.svg %}<strong>Getting started</strong><span>Install tfui and review your first plan.</span></a>
       <a href="{{ '/guides/configuration.html' | relative_url }}">{% include icons/wrench.svg %}<strong>Configuration</strong><span>Set up tfui.hcl for a project with many modules.</span></a>
-      <a href="{{ '/plugins/' | relative_url }}">{% include icons/map.svg %}<strong>Plugins</strong><span>Every screen, its keys and its CLI form.</span></a>
+      <a href="{{ '/features/' | relative_url }}">{% include icons/map.svg %}<strong>Features</strong><span>Every screen, its keys and its CLI form.</span></a>
       <a href="{{ '/reference/cli-reference.html' | relative_url }}">{% include icons/terminal.svg %}<strong>CLI reference</strong><span>Commands, flags, environment and exit codes.</span></a>
-      <a href="{{ '/features/risk-analysis.html' | relative_url }}">{% include icons/shield-alert.svg %}<strong>Risk analysis</strong><span>How each change gets its level.</span></a>
+      <a href="{{ '/plugins/risk.html' | relative_url }}">{% include icons/shield-alert.svg %}<strong>Risk analysis</strong><span>How each change gets its level.</span></a>
       <a href="{{ '/features/ai-agents.html' | relative_url }}">{% include icons/bot.svg %}<strong>AI agents</strong><span>Headless detection and the failure contract.</span></a>
       <a href="{{ '/development/architecture.html' | relative_url }}">{% include icons/book.svg %}<strong>Architecture</strong><span>Plugins, the event bus and the service layer.</span></a>
       <a href="{{ '/adr/' | relative_url }}">{% include icons/gavel.svg %}<strong>Decisions</strong><span>The records behind every design choice.</span></a>

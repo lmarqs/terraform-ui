@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Phantom Changes: Spot No-Op Diffs"
 id: phantom
 key: P
 seo:
   description: "Find Terraform plan changes that modify no infrastructure, such as JSON field reordering or tag order differences, and see why each one is cosmetic."
-description: "Describes how the Phantom Changes plugin detects and explains no-op changes in a plan."
+description: "Describes how Phantom Changes detects and explains no-op changes in a plan."
 audience: "Users reviewing a plan full of diffs that change nothing"
 category: analysis
 default_enabled: true
@@ -14,18 +14,23 @@ default_enabled: true
 
 # Phantom Changes
 
-## Overview
-
-The Phantom Changes plugin identifies plan changes that are cosmetic only -- they appear in the plan output but result in no actual infrastructure modification. Each phantom change includes an explanation of why it is a no-op. [What counts as phantom](../features/phantom-changes.md) lists the causes tfui detects.
-
-## Screenshot
+Find the updates that appear in the plan but change nothing, with the reason for each, so you can skip them and review the real changes.
 
 ![Phantom Changes]({{ site.baseurl }}/assets/demo/phantom.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| Identify phantom changes | Press `P` | — |
+| Spot phantoms while reviewing | `(phantom)` mark on the change in Plan | — |
+| See phantom explanations | `P` → expand change | — |
+
+## In tfui
 
 Press `P` (uppercase) on Home or in any view the Home menu lists to open the Phantom Changes view. `Esc` returns to the
-view it was opened from, which is as you left it, or to Home when it was opened from Home. Its screen fills as soon as a plan exists:
+view it was opened from, which is as you left it, or to Home when it was opened from Home.
+The screen fills as soon as a plan exists:
 
 - After a plan ran in this session (`:plan`), the view lists that plan's phantom changes at once.
 - With no plan in this session, opening the view asks tfui to run `terraform plan` for the active chdir and
@@ -38,7 +43,7 @@ view it was opened from, which is as you left it, or to Home when it was opened 
 - A change of chdir, workspace or pins drops the plan, and the view returns to its empty state until the next plan
   or the next opening with `P`.
 
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -52,7 +57,35 @@ view it was opened from, which is as you left it, or to Home when it was opened 
 | `Esc` | Back to the view it was opened from, or Home, cancelling a running plan | Always |
 | `q` | Back to Home | Always |
 
-### Flow
+## What counts as phantom
+
+A phantom change is an `update` action whose before and after values are equal after normalization. Two causes are
+detected:
+
+- **Null vs absent** — a field inside an object attribute set to `null` on one side and missing on the other
+- **Array ordering** — tags or list attributes serialized in different orders
+
+tfui normalizes both sides of each changed attribute before comparing:
+
+1. Strip null values — treats an object field set to `null` as equivalent to a missing one
+2. Sort arrays — compares arrays by content regardless of order
+3. Recursive normalization — applies both steps to nested objects and arrays
+4. Equality — compares the normalized values
+
+If every changed attribute is equal after normalization, the change is marked as phantom. Deletes, creates and
+replaces are never phantom, and neither is an update with no attribute diff.
+
+The rules are fixed.
+
+## Where phantoms show
+
+- In the [Plan](plan.md) review, a phantom change is marked `(phantom)` in faint italic text, and its
+  inspect view says `Phantom:  yes (no real change detected)`.
+- In the [Risk](risk.md) view, a phantom change keeps the risk level of its action and resource type.
+- In the [Blast Radius](blastradius.md) view, a phantom change is marked `(phantom)` in its module.
+- This screen lists only the phantom changes, each with its explanation.
+
+## Moving between screens
 
 ```
 Home or a view ──P──→ Phantom Changes (loading) ──→ Phantom Changes (list)
@@ -64,20 +97,12 @@ Home or a view ──P──→ Phantom Changes (loading) ──→ Phantom Chan
                             └── plan unavailable → Ctrl+r retries, Esc → back
 ```
 
-## Command Line (CLI)
+## On the command line
 
-Phantom Changes is an analysis view within the TUI. It has no CLI command of its own, and phantom analysis is available only in the TUI.
-
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Identify phantom changes | — | Press `P` |
-| Spot phantoms while reviewing | — | `(phantom)` mark on the change in Plan |
-| See phantom explanations | — | `P` → expand change |
+Phantom Changes has no command: the analysis is available only in the TUI.
 
 ## Related
 
-- [Plan](plan.md) -- see all changes including phantoms
-- [Risk Analysis](risk.md) -- phantoms are marked as cosmetic in risk view
-- [Blast Radius](blastradius.md) -- phantoms are flagged in module groups
+- [Plan](plan.md) — see all changes including phantoms
+- [Risk Analysis](risk.md) — a phantom keeps the level of its action and type
+- [Blast Radius](blastradius.md) — changes grouped by module

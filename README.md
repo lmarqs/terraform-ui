@@ -195,7 +195,7 @@ See [docs/development/testing.md](docs/development/testing.md) for test strategy
 - [Configuration](docs/guides/configuration.md) — `tfui.hcl` setup and settings
 - [CLI Reference](docs/reference/cli-reference.md) — All commands and flags
 - [Architecture](docs/development/architecture.md) — Internal design
-- [Plugins](docs/plugins/) — Plugin catalog
+- [Features](https://lmarqs.github.io/terraform-ui/features/) — Every screen and its key
 - [TUI UX Spec](docs/reference/tui-ux.md) — Navigation and interaction patterns
 - [CLI I/O Contract](docs/reference/cli-io-contract.md) — stdout/stderr specification
 - [Macro Language](docs/reference/macro-language.md) — Tape DSL for automated testing

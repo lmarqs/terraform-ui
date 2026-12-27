@@ -97,7 +97,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui taint addr -ci` | — | "✓ Tainted addr" | 0 |
 | `tfui untaint addr -ci` | — | "✓ Untainted addr" | 0 |
 | `tfui import addr id -ci` | — | "✓ Imported id as addr" | 0 |
-| `tfui state rm\|mv\|taint\|untaint ... -ci` | — | — | 0 |
+| <code>tfui state rm&#124;mv&#124;taint&#124;untaint ... -ci</code> | — | — | 0 |
 
 Apply writes nothing on stdout: the exit code is the machine signal, and the outcome summary goes to stderr, the
 status channel.
@@ -115,7 +115,7 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | `tfui output -ci`, with or without `-json` (terraform fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve` (fails) | — | terraform error | 1 |
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
-| `tfui state rm\|taint\|untaint ... -ci` (fails) | — | the same | 1 |
+| <code>tfui state rm&#124;taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci` (policy failure) | — | fixed diagnostic | 1 |
 

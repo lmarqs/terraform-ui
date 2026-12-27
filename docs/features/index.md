@@ -1,20 +1,50 @@
 ---
 layout: default
-title: Features — Terraform Plan Analysis Tools
+title: "Terraform UI Features: Every Screen and Its Key"
 nav_order: 3
 has_children: true
 seo:
-  description: Risk classification, phantom change detection, blast radius visualization, and AI agent integration for terraform plans. Automatic analysis with zero configuration.
-description: "Lists the analyses tfui runs on a plan and the agent integration, one page each."
-audience: "Users deciding what tfui adds over raw terraform"
+  description: "Everything terraform-ui does: review a Terraform plan by risk, apply it, browse and edit state, switch workspaces, read outputs, evaluate expressions and more."
+description: "Lists every feature with the key that opens it, and how to turn one off."
+audience: "Users looking for the screen that does a task, or turning one off"
 ---
 
 # Features
 
-tfui reads each plan and adds what raw terraform output leaves to you: a risk level per change, which diffs change nothing, and which modules a plan touches. It also gives agents a compact headless output.
+Each screen does one job, and most open with one key from Home. Each card says how to open its screen.
+{%- assign features = site.data.nav | where: "section", "Features" | first %}
+{%- assign open = false %}
+{% for f in features.pages %}{% if f.group %}{% if open %}</div>
+{% assign open = false %}{% endif %}{% if f.summary %}
+## {{ f.group }}
 
-- [Risk Analysis](risk-analysis.md) — Automatic classification of plan changes by risk level
-- [Phantom Changes](phantom-changes.md) — Detect false-positive no-op changes
-- [Blast Radius](blast-radius.md) — Visualize module-grouped impact of changes
-- [AI Coding Agents](ai-agents.md) — Automatic headless mode with concise, truthful output for agents and CI
-- [Compare Terraform TUIs](comparison.md) — tfui beside TFTUI, Terraprism and SayYoungMan/tfui, and when to choose each
+<div class="cards">
+{% assign open = true %}{% endif %}{% endif %}{% if f.summary %}{% assign target = site.pages | where: "path", f.path | first %}<a class="card link-card" href="{{ target.url | relative_url }}">{% include icons/{{ f.icon }}.svg %}<strong>{{ f.title }}</strong><kbd>{{ f.opens | default: target.key }}</kbd><span>{{ f.summary }}</span></a>
+{% endif %}{% endfor %}{% if open %}</div>{% endif %}
+
+## More
+
+- [AI coding agents](ai-agents.md): the headless output agents and CI get, with no flag to set
+- [Compare Terraform TUIs](comparison.md): tfui beside TFTUI, Terraprism and SayYoungMan/tfui, and when to choose each
+
+## Turn a feature off
+
+Every feature is on by default. To turn one off, add a `plugin` block with its ID under `defaults` in the project's root
+`tfui.hcl`:
+
+```hcl
+defaults {
+  plugin "phantom" {
+    enabled = false
+  }
+  plugin "blastradius" {
+    enabled = false
+  }
+}
+```
+
+| Feature | ID |
+|---|---|
+{% for f in features.pages %}{% if f.summary %}{% assign target = site.pages | where: "path", f.path | first %}| {{ f.title }} | `{{ target.id }}` |
+{% endif %}{% endfor %}
+[Plan](../plugins/plan.md#configuration) and [Risk](../plugins/risk.md#configuration) have settings of their own.

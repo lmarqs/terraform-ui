@@ -24,14 +24,15 @@ numbers. A record states the choice as it stands: a later change edits that reco
 and never leaves the current truth on another page for the reader to chase. A rule the choice implies, such as a
 component's contract, belongs to a standard that links the record. [The list](adr/index.md).
 
-### Features: `features/` and `plugins/`
+### Features: `plugins/` and `features/`
 
-What tfui does for its user, and why it does it so. `plugins/` holds one page per plugin, its keys, views, flags and
-settings, with `id`, `key` and `category` in front matter for [the catalog](plugins/index.md); `features/` holds the
-analyses that span plugins or need a page of reasoning, such as how risk is scored. A fact belongs here when a user
-relies on it and the code is the only other place it shows. A good page states the rules, thresholds and limits a
-user meets, in the order the user meets them, with a worked example where a rule is arithmetic. A rule one plugin
-owns is stated on its plugin page and linked from the feature page.
+What tfui does for its user, and why it does it so. Readers look for features, so the site calls every screen one and
+keeps "plugin" for the `tfui.hcl` block and the contributor pages. `plugins/` holds one page per feature that is a
+plugin: what it is for, its keys, rules, flags and settings, with `id`, `key` and `category` in front matter.
+`features/` holds [the list](features/index.md), built from `_data/nav.yml`, and the pages that no one plugin owns. A
+fact belongs here when a user relies on it and the code is the only other place it shows. A good page opens with what
+the user gets and a demo, then the tasks, then the keys, and keeps rules, thresholds and limits below them, with a
+worked example where a rule is arithmetic.
 
 ### Interfaces: `reference/`
 
@@ -82,7 +83,7 @@ pages:
 - Why the pipeline puts targets on plan and never on apply, and the target-leak bug that settled it:
   [ADR-0019](adr/0019-unidirectional-data-flow.md), a decision.
 - What happens when you press `a` with resources pinned (Plan replans with `-target` and shows that plan; `a` there hands
-  its file to Apply, which confirms and applies it): [the Plan plugin](plugins/plan.md), a feature.
+  its file to Apply, which confirms and applies it): [Plan](plugins/plan.md), a feature.
 - That `tfui apply -target=X` opens a targeted plan for review before applying it, and only `-auto-approve` plans and
   applies in one shot: [the CLI reference](reference/cli-reference.md), an interface.
 - That a destructive operation such as apply opens a confirmation summarizing what will change:
@@ -98,8 +99,8 @@ or "Lists every flag", so a reader of a listing knows whether to open it. `audie
 
 ## Misfilings we meet
 
-- A plugin's rule restated on a feature page, or the reverse. Giveaway: the same threshold or key on both pages; keep
-  it on the plugin page.
+- A feature's rule restated on another page. Giveaway: the same threshold or key on both; keep it on the feature's own
+  page and link it.
 - A CLI or TUI convention written into one plugin's page. Giveaway: it names a key layer, a bar or an output channel
   that every plugin shares; it belongs to a standard.
 - A decision's reasoning written into a plugin page. Giveaway: "we chose" or a rejected alternative; it belongs to a

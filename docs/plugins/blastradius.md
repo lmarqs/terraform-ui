@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Blast Radius by Module"
 id: blastradius
 key: B
 seo:
   description: "Group Terraform plan changes by module and rank each module by impact score, from its number of changes, their risk levels and any destructive operations."
-description: "Describes how the Blast Radius plugin groups changes by module and scores their impact."
+description: "Describes how Blast Radius groups changes by module and scores their impact."
 audience: "Users who have run a plan and want to see which modules it touches most, and contributors changing blast radius"
 category: analysis
 default_enabled: true
@@ -14,37 +14,31 @@ default_enabled: true
 
 # Blast Radius
 
-## Overview
-
-The Blast Radius plugin groups plan changes by terraform module and calculates an impact score for each group. Impact is derived from the number of changes, risk levels, and whether destructive operations are involved. Modules are sorted highest-impact first, giving you a quick overview of which parts of your infrastructure are most affected.
-
-## Screenshot
+See which modules a plan touches, highest impact first, with a score for each module.
 
 ![Blast Radius]({{ site.baseurl }}/assets/demo/blastradius.gif)
 
-## Impact score
+## What you can do
 
-| Score | Criteria |
-|-------|----------|
-| **critical** | Any change with critical risk |
-| **high** | Any change with high risk, or 3+ changes in the module with at least one delete or replace |
-| **moderate** | 3+ changes, or any change with medium risk |
-| **minimal** | Fewer than 3 changes, none above low risk |
+| To | In tfui | On the command line |
+|---|---|---|
+| See module-level impact | Press `B` | `tfui plan -json` (group by `module_address`) |
+| Drill into module changes | `B` → expand module | <code>tfui plan -json &#124; jq</code> |
 
-## Interactive (TUI)
+## In tfui
 
 Press `B` on Home or in any view the Home menu lists to open the Blast Radius view. `Esc` returns to the view it was opened from, which is as you left it, or to Home when it was opened from Home. It assesses the plan you reviewed; with no plan run in the session, it asks the host to run `terraform plan` first. The view shows:
 
-1. **Summary line** -- the highest module impact, the number of modules affected and the total changes
-2. **Module rows** -- one per module, each with its change count, impact badge and add/change/destroy/replace counts
-3. **Expanded module** -- `Enter` lists the module's changes with their risk badges
+1. **Summary line** — the highest module impact, the number of modules affected and the total changes
+2. **Module rows** — one per module, each with its change count, impact badge and add/change/destroy/replace counts
+3. **Expanded module** — `Enter` lists the module's changes with their risk badges
 
 When the assessment is unusable, the summary line reads `Blast radius unavailable: incomplete risk assessment`
 followed by the error code in parentheses: the assessment's own code, else the code of the first failed change.
 A hint from the host for that code, such as how to recover from `source_changed`, appears on the line below.
 `Ctrl+r` requests the assessment again.
 
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -58,7 +52,28 @@ A hint from the host for that code, such as how to recover from `source_changed`
 | `Esc` | Back to the view it was opened from, or Home | Always |
 | `q` | Back to Home | Always |
 
-### Flow
+## Impact score
+
+| Score | Criteria |
+|-------|----------|
+| **critical** | Any change with critical risk |
+| **high** | Any change with high risk, or 3+ changes in the module with at least one delete or replace |
+| **moderate** | 3+ changes, or any change with medium risk |
+| **minimal** | Fewer than 3 changes, none above low risk |
+
+Risk levels come from [Risk](risk.md#how-a-level-is-decided). Modules with the highest score come first.
+
+### Which module a change belongs to
+
+tfui extracts module paths from resource addresses:
+
+| Address | Module |
+|---------|--------|
+| `aws_instance.web` | `root` |
+| `module.vpc.aws_subnet.private` | `module.vpc` |
+| `module.vpc.module.subnets.aws_subnet.a` | `module.vpc.module.subnets` |
+
+## Moving between screens
 
 ```
 Home or a view ──B──→ Blast Radius (loading) ──→ Blast Radius (list)
@@ -79,9 +94,9 @@ While the host runs `terraform plan` for a cold open, `Esc` cancels the request 
 
 A plan that completes while Blast Radius loads replaces its request with one for the completed plan, even when that plan also unpins addresses it no longer changes.
 
-## Command Line (CLI)
+## On the command line
 
-Blast Radius is an analysis view within the TUI. It has no CLI command of its own.
+Blast Radius has no command.
 
 terraform's `-json` document carries a `module_address` on each resource change inside a module; root-module changes have none. Group by it to rebuild the view:
 
@@ -89,15 +104,8 @@ terraform's `-json` document carries a `module_address` on each resource change 
 tfui plan -project ./infra -json
 ```
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| See module-level impact | `tfui plan -json` (group by `module_address`) | Press `B` |
-| Drill into module changes | `tfui plan -json \| jq` | `B` → expand module |
-
 ## Related
 
-- [Plan](plan.md) -- flat list of all changes
-- [Risk Analysis](risk.md) -- changes grouped by risk level
-- [Phantom Changes](phantom.md) -- phantom changes flagged in module view
+- [Plan](plan.md) — every change, as a tree
+- [Risk Analysis](risk.md) — changes grouped by risk level
+- [Phantom Changes](phantom.md) — updates that change nothing, marked `(phantom)` here too

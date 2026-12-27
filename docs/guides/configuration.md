@@ -70,7 +70,7 @@ A `var_file` path is relative to the member directory terraform runs in, at ever
 
 Plugin settings are read only from `plugin` blocks inside the root file's `defaults` block. `enabled = false` keeps
 the plugin out of tfui: its key does nothing, and its command reports that it is disabled and exits 1. Each
-[plugin page](../plugins/index.md) lists the options that plugin reads.
+[feature page](../features/index.md) lists the options that plugin reads.
 
 ## A member's tfui.hcl
 

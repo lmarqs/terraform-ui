@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: Terraform Plan Viewer — Tree Navigation
 id: plan
 key: p
 seo:
   description: Navigate terraform plan changes as an expandable tree with inline risk badges, attribute diffs, and targeted apply.
-description: "Describes how the Plan plugin shows a plan as a tree with risk badges, attribute diffs and pins."
+description: "Describes how Plan shows a plan as a tree with risk badges, attribute diffs and pins."
 audience: "Users reviewing a plan before they apply it, and contributors changing plan"
 category: operations
 default_enabled: true
@@ -14,26 +14,24 @@ default_enabled: true
 
 # Plan Review
 
-## Overview
+Review a `terraform plan` as a tree with a risk badge on each change. Filter it, expand any diff, and pin the resources you want to apply.
 
-Plan Review runs `terraform plan` and shows the changes as a tree you can filter, expand and pin, with a risk badge on each change.
+![Plan review]({{ site.baseurl }}/assets/demo/plan-review.gif)
 
-Running `terraform plan` on a module with 30+ resources produces a wall of text. You must read every line to find the one dangerous delete among 29 creates. There's no prioritization, no risk signal, no way to focus on what matters. The Plan screen adds:
+## What you can do
 
-- **Risk badges** surface dangerous changes immediately (no scanning required)
-- **Expand/collapse** lets you focus on relevant diffs (attention management)
-- **Phantom detection** separates real changes from computed-attribute noise
-- **Pin resources** to scope the next plan, and the apply after it, to them
+| To | In tfui | On the command line |
+|---|---|---|
+| See what will change | Press `p` | `tfui plan -ci` |
+| Get plan as JSON | — | `tfui plan -json` |
+| Plan specific resources | Press `p`, pin resources | `tfui plan -target X` |
+| Plan then apply | `p` → review → `a` → `y` | `tfui apply` |
 
-## Screenshot
+## In tfui
 
-![Plan Review]({{ site.baseurl }}/assets/demo/plan-review.gif)
+Press `p` on Home. `terraform plan` starts at once against the current context.
 
-## Interactive (TUI)
-
-Press `p` from the home menu. The plugin immediately runs `terraform plan` against the current context.
-
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -52,8 +50,8 @@ Press `p` from the home menu. The plugin immediately runs `terraform plan` again
 | `Ctrl+w` | Toggle line wrap | List & detail |
 | `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter or the pinned-only view hides changes of the plan, it first shows every change; press it again to go on | List |
 | `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter or the pinned-only view hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation (such as after an apply, even a failed or cancelled one), or a cancelled or failed replan. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; leaving Plan for home still ends the targeted plan, so the next `p` replans | List |
-| `t` | Taint -- navigates to taint plugin | List |
-| `T` | Untaint -- navigates to untaint plugin | List |
+| `t` | Taint → opens Taint | List |
+| `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
 | `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers) | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
@@ -129,7 +127,7 @@ Any other text is a fuzzy match on the resource address, so `+aws` or `-/` searc
 
 A filter narrows the list, not the apply: `a` and `A` first drop a filter that hides changes, as the keybindings above say. A collapsed tree group hides nothing in this sense, because its row counts the changes in it.
 
-### Flow
+## Moving between screens
 
 ```
 Home ──p──→ Plan (loading) ──→ Plan (results)
@@ -141,7 +139,7 @@ Home ──p──→ Plan (loading) ──→ Plan (results)
                                   └── q → Home
 ```
 
-## Command Line (CLI)
+## On the command line
 
 ```bash
 # Default: spinner with elapsed time
@@ -179,15 +177,6 @@ Replacements count under "change". The `Risk:` line shows the highest risk among
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, and moves and imports with no other change count, although the tree view on stdout does not list them.
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| See what will change | `tfui plan -ci` | Press `p` |
-| Get plan as JSON | `tfui plan -json` | N/A (TUI is visual) |
-| Plan specific resources | `tfui plan -target X` | Press `p`, pin resources |
-| Plan then apply | `tfui apply` | `p` → review → `a` → `y` |
-
 ## Configuration
 
 ```hcl
@@ -207,12 +196,12 @@ defaults {
 selection. An explicit `-target` flag or a TUI pin **replaces** it. A one-shot
 apply has no plan to review, so it takes the same list: the default scope is set
 in one place. The plan tfui runs when Risk or Phantom Changes opens with no plan
-in this session takes the same targets as `:plan`. With the plugin disabled,
-neither uses its `targets`. To turn the plugin off, see
-[Enabling/Disabling Plugins](index.md#enablingdisabling-plugins).
+in this session takes the same targets as `:plan`. With Plan disabled,
+neither uses its `targets`. To turn it off, see
+[Turn a feature off](../features/index.md#turn-a-feature-off).
 
 ## Related
 
-- [Apply](apply.md) -- execute the planned changes
-- [Risk Analysis](risk.md) -- risk breakdown by severity
-- [Blast Radius](blastradius.md) -- module-grouped impact view
+- [Apply](apply.md) — execute the planned changes
+- [Risk Analysis](risk.md) — risk breakdown by severity
+- [Blast Radius](blastradius.md) — module-grouped impact view

@@ -24,7 +24,7 @@
 - [State browser](https://lmarqs.github.io/terraform-ui/plugins/state.html): browse, search and change state
 - [Plan](https://lmarqs.github.io/terraform-ui/plugins/plan.html): review a plan as a tree
 - [Apply](https://lmarqs.github.io/terraform-ui/plugins/apply.html): full and targeted apply
-- [Risk analysis](https://lmarqs.github.io/terraform-ui/features/risk-analysis.html): how each change gets its risk level
+- [Risk analysis](https://lmarqs.github.io/terraform-ui/plugins/risk.html): how each change gets its risk level
 - [Workspaces](https://lmarqs.github.io/terraform-ui/plugins/workspace.html): list, switch, create and delete workspaces
 - [AI coding agents](https://lmarqs.github.io/terraform-ui/features/ai-agents.html): headless output for agents and CI
 - [Configuration](https://lmarqs.github.io/terraform-ui/guides/configuration.html): `tfui.hcl`, OpenTofu, Terragrunt and monorepos
@@ -32,5 +32,5 @@
 
 ## Optional
 
-- [Plugin catalog](https://lmarqs.github.io/terraform-ui/plugins/): every screen and its keys
+- [All features](https://lmarqs.github.io/terraform-ui/features/): every screen and its keys
 - [Source](https://github.com/lmarqs/terraform-ui): the repository on GitHub

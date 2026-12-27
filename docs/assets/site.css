@@ -144,6 +144,7 @@ a:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
   --pagefind-ui-border-radius: 6px;
   --pagefind-ui-font: var(--font-body);
 }
+.search .pagefind-ui .pagefind-ui__search-input[class]::placeholder { color: #d4c3b8; opacity: 1; }
 .search .pagefind-ui__drawer {
   position: absolute; top: calc(100% + 8px); left: 0; width: min(560px, 90vw); max-height: 70vh; overflow-y: auto;
   background: #1a100c; border: 1px solid #33211b; border-radius: 8px; padding: 8px 16px; box-shadow: 0 16px 40px #000a;
@@ -167,6 +168,7 @@ a:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
   text-transform: uppercase; color: var(--dust);
 }
 .sidebar-section:first-child { margin-top: 0; }
+.sidebar-group { padding: 14px 10px 4px; border-left: 2px solid var(--line); color: var(--text-muted); font-size: 13px; }
 .sidebar ul { list-style: none; margin: 0; padding: 0; }
 .sidebar a {
   display: block; padding: 4px 10px; color: var(--text); text-decoration: none;
@@ -671,3 +673,10 @@ kbd {
 .terminal .del b { background: #ff5c4d22; padding: 0 .2em; }
 .link-card { display: block; text-decoration: none; color: var(--text); transition: border-color .12s, transform .12s; }
 .link-card:hover { border-color: var(--accent); transform: translateY(-2px); color: var(--text); }
+
+/* The features page */
+.prose .cards { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 0 0 18px; }
+.prose .card { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; align-content: start; padding: 16px; }
+.prose .card > .icon { width: 20px; height: 20px; margin: 0; }
+.prose .card kbd { grid-column: 2; justify-self: start; font: 12.5px/1.4 var(--font-mono); color: var(--text-muted); background: var(--bg-code); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.prose .card span { grid-column: 1 / -1; margin-top: 4px; font-size: 14.5px; line-height: 1.45; color: var(--text-muted); }

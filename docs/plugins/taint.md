@@ -1,6 +1,6 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Taint: Force Resource Recreation"
 id: taint
 key: "—"
@@ -8,25 +8,30 @@ category: action
 default_enabled: true
 seo:
   description: "Mark Terraform resources for recreation on the next apply from tfui. The Taint screen mirrors terraform taint and returns to where you started when done."
-description: "Describes how the Taint plugin marks resources for recreation on the next apply."
+description: "Describes how Taint marks resources for recreation on the next apply."
 audience: "Users who need a resource replaced on the next apply"
 ---
 
 # Taint
 
-## Overview
-
-Marks resources for recreation on the next apply, like `terraform taint`. When it finishes or you cancel, `Esc` returns you to the screen you came from.
-
-## Screenshot
+Mark resources so the next apply recreates them, like `terraform taint`, one at a time or in a batch.
 
 ![Taint]({{ site.baseurl }}/assets/demo/taint.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| Taint a resource | From state/plan: `t` → `y` | `tfui taint <address>` |
+| Batch taint | Pin multiple → `!` → `t` → `y` | `tfui taint <addr1> <addr2>` |
+
+## In tfui
 
 Taint has no key on Home. Press `t` in State or Plan to taint the resource under the cursor, or press `!` → `t` to taint every pinned resource; a pin without its instance key covers each listed instance.
 
-### Keybindings
+When it finishes or you cancel, `Esc` returns you to the screen you came from.
+
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -36,7 +41,7 @@ Taint has no key on Home. Press `t` in State or Plan to taint the resource under
 | `ctrl+r` | Retry | Error |
 | `Esc` | Back to the screen you came from | Idle, Done, Error |
 
-### Flow
+## How it runs
 
 ```
 Idle → Confirming → Loading → Done/Error
@@ -46,7 +51,7 @@ Idle → Confirming → Loading → Done/Error
 2. On `y`, it runs `terraform taint` for each address in turn and stops at the first error. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 tainted", and the plan is marked stale.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 
-## Command Line (CLI)
+## On the command line
 
 ```bash
 tfui taint <address>           # Taint single resource
@@ -57,15 +62,8 @@ With a terminal attached, tfui asks for confirmation; a [headless run](../refere
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Taint a resource | `tfui taint <address>` | From state/plan: `t` → `y` |
-| Batch taint | `tfui taint <addr1> <addr2>` | Pin multiple → `!` → `t` → `y` |
-
 ## Related
 
-- [Untaint](untaint.md) -- reverse a taint operation
-- [State Browser](state.md) -- browse resources and taint from context
-- [Plan](plan.md) -- see the effect of tainting (forced replacement)
+- [Untaint](untaint.md) — reverse a taint operation
+- [State Browser](state.md) — browse resources and taint from context
+- [Plan](plan.md) — see the effect of tainting (forced replacement)

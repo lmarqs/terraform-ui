@@ -1,6 +1,6 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Browse Terraform Outputs and Their JSON"
 id: output
 key: o
@@ -8,21 +8,31 @@ category: navigation
 default_enabled: true
 seo:
   description: "View the terraform output values of the current workspace in a list filterable by name, with sensitive values hidden."
-description: "Describes how the Outputs plugin shows the output values of the current workspace."
+description: "Describes how Outputs shows the output values of the current workspace."
 audience: "Users who need an output value of the current workspace, such as an endpoint or ID, without leaving tfui"
 ---
 
 # Outputs
 
-## Overview
+Read every output value of the current workspace in one list. Filter it by name; sensitive values stay hidden.
 
-Lists the current workspace's outputs with their values, filterable by name. Sensitive values show as `(sensitive)`. Outputs are fetched via `terraform output -json`.
+![Outputs]({{ site.baseurl }}/assets/demo/output.gif)
 
-## Interactive (TUI)
+## What you can do
 
-Press `o` from the home menu. The plugin fetches outputs and displays them in a filterable list.
+| To | In tfui | On the command line |
+|---|---|---|
+| List all outputs | Press `o` | `tfui output -ci` |
+| Get output as JSON | — | `tfui output -json` |
+| Find one output | `o` → `/` name | <code>tfui output -json &#124; jq '.&lt;name&gt;'</code> |
 
-### Keybindings
+## In tfui
+
+Press `o` on Home.
+
+Values come from `terraform output -json`.
+
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -38,17 +48,7 @@ Press `o` from the home menu. The plugin fetches outputs and displays them in a 
 
 Inside a selected value taller than the view, moving by one or by a page scrolls the value first.
 
-### Flow
-
-```
-Home ──o──→ Outputs (loading) ──→ Outputs (list)
-                                     │
-                                     ├── / → Filter by name
-                                     ├── ctrl+r → Refresh
-                                     └── q → Home
-```
-
-## Command Line (CLI)
+## On the command line
 
 ```bash
 tfui output -project ./infra
@@ -58,15 +58,7 @@ tfui output -project ./infra -ci
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| List all outputs | `tfui output -ci` | Press `o` |
-| Get output as JSON | `tfui output -json` | N/A (TUI is visual) |
-| Find one output | `tfui output -json \| jq '.<name>'` | `o` → `/` name |
-
 ## Related
 
-- [State Browser](state.md) -- browse resources vs output values
-- [Workspace](workspace.md) -- switch workspace to see different outputs
+- [State Browser](state.md) — browse resources vs output values
+- [Workspace](workspace.md) — switch workspace to see different outputs

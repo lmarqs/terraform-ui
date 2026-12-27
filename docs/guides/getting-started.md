@@ -57,14 +57,14 @@ row per screen, each with the key that opens it. Press a key, or move with `j`/`
 ## Review a plan
 
 1. Press `p`. tfui runs `terraform plan` and lists the changes as a tree, grouped by module.
-2. Each change carries a risk badge: critical, high, medium or low. [Risk analysis](../features/risk-analysis.md)
+2. Each change carries a risk badge: critical, high, medium or low. [Risk analysis](../plugins/risk.md)
    gives the rules.
 3. Move to a change and press `Enter` to expand its attribute diff.
 4. Press `Space` on a change to pin it: the next plan targets only pinned resources. `tfui -target <address>` starts
    with that address pinned.
 5. Press `q` to return to the home screen.
 
-Every screen and its keys are in the [plugin catalog](../plugins/index.md).
+Every screen and its keys are in the [feature list](../features/index.md).
 
 ## Run the same plan from a script
 

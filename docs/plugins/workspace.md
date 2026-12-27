@@ -1,12 +1,12 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Workspace Manager in the Terminal"
 id: workspace
 key: w
 seo:
   description: "List, switch, create and delete Terraform workspaces from a terminal UI, with the current workspace marked by an asterisk."
-description: "Describes how the Workspace plugin lists, switches, creates and deletes workspaces."
+description: "Describes how Workspace lists, switches, creates and deletes workspaces."
 audience: "Users switching, creating or deleting terraform workspaces"
 category: navigation
 default_enabled: true
@@ -14,15 +14,24 @@ default_enabled: true
 
 # Workspace
 
-## Overview
+See every terraform workspace with the current one marked, and switch, create or delete them in place.
 
-The Workspace plugin lists all terraform workspaces, highlights the current one, and lets you switch between them, create new workspaces, or delete unused ones. The current workspace is marked with an asterisk.
+![Workspace]({{ site.baseurl }}/assets/demo/workspace.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| List workspaces | Press `w` | `tfui workspace list` |
+| Switch workspace | `w` → navigate → `Enter` | `tfui workspace select <name>` |
+| Create workspace | `w` → `n` → type name → `Enter` | `tfui workspace new <name>` |
+| Delete workspace | `w` → navigate → `d` → confirm | `tfui workspace delete <name>` |
+
+## In tfui
 
 Press `w`, or pick Workspace in [Context](context.md), to open the Workspace view. It loads the workspace list from the current terraform configuration.
 
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -37,19 +46,7 @@ Press `w`, or pick Workspace in [Context](context.md), to open the Workspace vie
 | `y` / `n` | Delete the workspace that the question names / keep it | Delete question |
 | `Esc` | Go back / cancel create or delete | Always |
 
-### Flow
-
-```
-Home ──w──→ Workspace (list)
-               │
-               ├── Enter → workspace switches → back to where you came from
-               ├── s → workspace switches → stays in the list, new workspace marked
-               ├── n → Input name → Enter → workspace created
-               ├── d → Confirm delete → deleted, refresh
-               └── Esc → Cancel → back to where you came from
-```
-
-## Command Line (CLI)
+## On the command line
 
 ```bash
 tfui workspace show                    # Print current workspace name
@@ -62,16 +59,7 @@ tfui workspace delete <name>           # Delete workspace
 Flags (`-lock`, `-lock-timeout`, `-force`): see [`tfui workspace`](../reference/cli-reference.md#tfui-workspace).
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| List workspaces | `tfui workspace list` | Press `w` |
-| Switch workspace | `tfui workspace select <name>` | `w` → navigate → `Enter` |
-| Create workspace | `tfui workspace new <name>` | `w` → `n` → type name → `Enter` |
-| Delete workspace | `tfui workspace delete <name>` | `w` → navigate → `d` → confirm |
-
 ## Related
 
-- [State Browser](state.md) -- browse state for the selected workspace
-- [Context](context.md) -- manage project/chdir/workspace selection
+- [State Browser](state.md) — browse state for the selected workspace
+- [Context](context.md) — manage project/chdir/workspace selection

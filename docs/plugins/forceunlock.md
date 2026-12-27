@@ -1,6 +1,6 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Force Unlock for Stale State Locks"
 id: forceunlock
 key: "—"
@@ -8,34 +8,37 @@ category: utility
 default_enabled: true
 seo:
   description: "Remove a stale Terraform state lock from tfui. Press u on any screen showing a lock error and the lock ID is already filled in, no manual entry needed."
-description: "Describes how the Force Unlock plugin removes a stale state lock."
+description: "Describes how Force Unlock removes a stale state lock."
 audience: "Users whose state is stuck behind a lock"
 ---
 
 # Force Unlock
 
-## Overview
-
-Remove a stale terraform state lock. When a plugin hits a lock error, tfui keeps the lock ID, so `u` opens this screen with it filled in.
-
-## Screenshot
+Remove a stale state lock. After a lock error tfui already has the lock ID, so `u` opens this screen with it filled in.
 
 ![Force Unlock]({{ site.baseurl }}/assets/demo/forceunlock.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| Remove stale lock | `u` from lock error | `tfui force-unlock <lock-id>` |
+| Skip confirmation | N/A (TUI always confirms) | `tfui force-unlock -force <lock-id>` |
+
+## In tfui
 
 Press `u` on a lock error in State or Plan, or type `:forceunlock` in command mode.
 
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
 | `y` / `Y` | Confirm unlock | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `ctrl+r` | Retry | Error |
-| `q` / `Esc` | Back to previous plugin | Always |
+| `q` / `Esc` | Back to previous screen | Always |
 
-### Flow
+## How it runs
 
 ```
 Idle → Confirming → Loading → Done/Error
@@ -45,9 +48,9 @@ Idle → Confirming → Loading → Done/Error
 2. Otherwise it asks whether to enter a lock ID by hand, then asks for it
 3. On confirmation, executes `terraform force-unlock`
 4. On success the lock badge clears and the plan is marked stale
-5. `q` or `Esc` returns you to the previous plugin
+5. `q` or `Esc` returns you to the previous screen
 
-## Command Line (CLI)
+## On the command line
 
 ```bash
 tfui force-unlock <lock-id>          # Asks y/n on the terminal
@@ -56,14 +59,7 @@ tfui force-unlock -force <lock-id>  # Skip confirmation (CI)
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Remove stale lock | `tfui force-unlock <lock-id>` | `u` from lock error |
-| Skip confirmation | `tfui force-unlock -force <lock-id>` | N/A (TUI always confirms) |
-
 ## Related
 
-- [State Browser](state.md) -- press `u` from lock error to reach this plugin
-- [Plan](plan.md) -- press `u` from lock error during planning
+- [State Browser](state.md) — press `u` from lock error to reach this screen
+- [Plan](plan.md) — press `u` from lock error during planning

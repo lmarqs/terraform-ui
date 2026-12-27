@@ -1,6 +1,6 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Pick a Directory in a Multi-Module Terraform Project"
 id: chdir
 key: "—"
@@ -14,19 +14,21 @@ audience: "Users of a project with several members, switching which one tfui run
 
 # Chdir Picker
 
-## Overview
-
-Select the chdir: the member of the project that tfui runs terraform in. Selecting a member switches the chdir, resets the workspace to `default`, and returns you to Context.
-
-## Screenshot
+Pick the project member, the directory tfui runs terraform in. The workspace goes back to `default`, and you return to [Context](context.md).
 
 ![Chdir Picker]({{ site.baseurl }}/assets/demo/chdir.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| Select member | Context → Chdir → select | `-chdir <member>` flag |
+
+## In tfui
 
 The picker has no key on Home: press `Enter` on the Chdir field of [Context](context.md). With a single member, tfui switches to it without showing the list.
 
-### Keybindings
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -36,16 +38,7 @@ The picker has no key on Home: press `Enter` on the Chdir field of [Context](con
 | `Enter` | Select member | List |
 | `Esc` | Cancel and return to Context | Always |
 
-### Flow
-
-```
-Context ──→ Chdir Picker (list)
-               │
-               ├── Enter → switch to that member, with workspace `default` → back to Context
-               └── Esc → Cancel → back to Context
-```
-
-## Command Line (CLI)
+## On the command line
 
 Has no command of its own. Use the `-chdir` flag:
 
@@ -53,13 +46,7 @@ Has no command of its own. Use the `-chdir` flag:
 tfui plan -project ./infra -chdir modules/networking
 ```
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Select member | `-chdir <member>` flag | Context → Chdir → select |
-
 ## Related
 
-- [Context](context.md) -- opens the picker, and shows how members are declared
-- [Configuration](../guides/configuration.md) -- declaring members in tfui.hcl
+- [Context](context.md) — opens the picker, and shows how members are declared
+- [Configuration](../guides/configuration.md) — declaring members in tfui.hcl

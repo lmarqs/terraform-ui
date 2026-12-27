@@ -1,5 +1,7 @@
 # The docs sidebar, in reading order. A page's title on the site comes from here when it has an entry, and from its
-# front matter otherwise. match names the folder whose unlisted pages belong under the entry.
+# front matter otherwise. match names the folder whose unlisted pages belong under the entry. group heads the entries
+# from there to the next group. A page with an icon and a summary has a card in features/index.md; opens says how to
+# reach it when its front matter has no key.
 - section: Start here
   pages:
     - title: Getting started
@@ -14,58 +16,96 @@
       path: guides/risk-policy-authoring.md
 - section: Features
   pages:
-    - title: Overview
+    - title: All features
       path: features/index.md
-    - title: Risk analysis
-      path: features/risk-analysis.md
-    - title: Phantom changes
-      path: features/phantom-changes.md
-    - title: Blast radius
-      path: features/blast-radius.md
-    - title: AI coding agents
-      path: features/ai-agents.md
-    - title: Compare Terraform TUIs
-      path: features/comparison.md
-- section: Plugins
-  pages:
-    - title: Catalog
-      path: plugins/index.md
     - title: Plan
       path: plugins/plan.md
-    - title: Apply
-      path: plugins/apply.md
-    - title: State
-      path: plugins/state.md
+      group: Review a plan
+      icon: list-tree
+      summary: "The plan as a tree, with a risk badge on each change."
     - title: Risk
       path: plugins/risk.md
-    - title: Phantom
+      icon: shield-alert
+      summary: "Changes grouped from critical to low, with the reason."
+    - title: Phantom changes
       path: plugins/phantom.md
+      icon: ghost
+      summary: "Updates that change nothing, so you can skip them."
     - title: Blast radius
       path: plugins/blastradius.md
-    - title: Context
-      path: plugins/context.md
-    - title: Chdir
-      path: plugins/chdir.md
-    - title: Workspace
-      path: plugins/workspace.md
-    - title: Init
-      path: plugins/init.md
-    - title: Validate
-      path: plugins/validate.md
-    - title: Outputs
-      path: plugins/output.md
-    - title: Console
-      path: plugins/console.md
+      icon: radar
+      summary: "The modules a plan touches, highest impact first."
+    - title: Apply
+      path: plugins/apply.md
+      group: Change infrastructure
+      icon: play
+      opens: "a in Plan"
+      summary: "Apply the plan you reviewed, after a confirmation."
     - title: Import
       path: plugins/import.md
+      icon: download
+      opens: "n in State"
+      summary: "Bring existing infrastructure into the state."
     - title: Taint
       path: plugins/taint.md
+      icon: wrench
+      opens: "t in State or Plan"
+      summary: "Have the next apply recreate a resource."
     - title: Untaint
       path: plugins/untaint.md
+      icon: x
+      opens: "T in State or Plan"
+      summary: "Take the taint mark off again."
     - title: Force unlock
       path: plugins/forceunlock.md
+      icon: lock
+      opens: "u on a lock error"
+      summary: "Remove a stale state lock."
+    - title: State
+      path: plugins/state.md
+      group: Look around
+      icon: database
+      summary: "Browse, search and edit the resources in the state."
+    - title: Outputs
+      path: plugins/output.md
+      icon: file-json
+      summary: "Every output value, with sensitive ones hidden."
+    - title: Console
+      path: plugins/console.md
+      icon: terminal
+      summary: "Evaluate expressions against your state."
+    - title: Context
+      path: plugins/context.md
+      group: Set up and switch
+      icon: map
+      summary: "Where tfui is working, and how to change it."
+    - title: Workspaces
+      path: plugins/workspace.md
+      icon: layers
+      summary: "Switch, create and delete workspaces."
+    - title: Project members
+      path: plugins/chdir.md
+      icon: folder-tree
+      opens: "from Context"
+      summary: "Pick the directory terraform runs in."
+    - title: Init
+      path: plugins/init.md
+      icon: package
+      summary: "Run terraform init from a form."
+    - title: Validate
+      path: plugins/validate.md
+      icon: check
+      summary: "Errors and warnings with file and line."
     - title: Version
       path: plugins/version.md
+      icon: tag
+      opens: ":version"
+      summary: "The tfui and terraform in use."
+    - title: AI coding agents
+      path: features/ai-agents.md
+      group: More
+    - title: Compare Terraform TUIs
+      path: features/comparison.md
 - section: Reference
   pages:
     - title: CLI reference

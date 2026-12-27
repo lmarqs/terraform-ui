@@ -24,6 +24,19 @@ mise run demo:generate
 tape + fixtures → tfui --macro --record → frames/ + manifest.json → stitch.sh → .gif
 ```
 
+Macro mode never runs terraform, so a screen that shows terraform's own answer, such as Console or Outputs, records
+empty. The tapes in `demo/live/tapes/` run a real session instead: `live/record.py` copies `live/acme-infra` to a
+temporary directory, applies it (only `terraform_data` resources, so no cloud account), and types the tape into tfui.
+They need `terraform` on `PATH`. `environments/staging` is broken on purpose, for the Validate demo.
+
+Comments at the top of a tape set how it records:
+
+| Comment | Effect |
+|---|---|
+| `# starts at: <text>` | The GIF starts at the first frame that shows the text |
+| `# plan: <file>` | A plan from `demo/fixtures/` in place of `plan-large.json`; macro tapes only |
+| `# args: <flags>` | tfui's flags in place of `--chdir environments/production`; live tapes only |
+
 ## Exit status
 
 `--record` exits non-zero when a frame or the manifest cannot be written. `stitch.py` exits non-zero, naming the
@@ -54,7 +67,7 @@ tfui --plan ./demo/fixtures/plan-large.json --macro ./my-session/recording.tape
 
 - **Build**: `mise run build` (Go 1.25+)
 - **GIF rendering**: automatic via Python, Pillow and fontTools (installed by mise venv from `requirements.txt`)
-- **Fonts**: DejaVu Sans Mono (`fonts-dejavu`) draws the few characters JetBrains Mono's site subsets lack, such as
+- **Fonts**: DejaVu Sans Mono (`fonts-dejavu`), or Menlo on macOS, draws the few characters JetBrains Mono's site subsets lack, such as
   `✓` and `⚠`; without it they are left blank
 
 `generate.sh` sets `CLICOLOR_FORCE=1`, since the recorder writes stdout to `/dev/null` and Lipgloss drops colors
@@ -76,6 +89,7 @@ docker run --rm -it lmarqs/terraform-ui:demo
 demo/
 ├── fixtures/          # Realistic plan + state for demos
 │   ├── plan-large.json
+│   ├── plan-phantom.json
 │   └── state-large.json
 ├── tapes/             # Macro scripts (one per feature)
 │   ├── hero.tape
@@ -84,6 +98,7 @@ demo/
 │   ├── pin-target.tape
 │   ├── risk-analysis.tape
 │   └── phantom.tape
+├── live/              # Tapes that run real terraform, and their project
 ├── output/            # Generated recordings + GIFs (gitignored)
 ├── generate.sh        # Full pipeline script
 ├── stitch.sh          # Frames → GIF converter

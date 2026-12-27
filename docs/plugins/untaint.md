@@ -1,6 +1,6 @@
 ---
 layout: default
-parent: Plugin Catalog — All Terraform UI Features
+parent: Features
 title: "Terraform Untaint: Cancel Forced Recreation"
 id: untaint
 key: "—"
@@ -8,25 +8,30 @@ category: action
 default_enabled: true
 seo:
   description: "Remove the taint mark from Terraform resources so the next apply no longer forces their recreation. The Untaint screen mirrors terraform untaint."
-description: "Describes how the Untaint plugin clears a resource's taint mark."
+description: "Describes how Untaint clears a resource's taint mark."
 audience: "Users who tainted a resource and no longer want it replaced"
 ---
 
 # Untaint
 
-## Overview
-
-Removes the taint mark from resources so the next apply no longer recreates them, like `terraform untaint`. When it finishes or you cancel, `Esc` returns you to the screen you came from.
-
-## Screenshot
+Remove the taint mark so the next apply leaves the resources alone, like `terraform untaint`, one at a time or in a batch.
 
 ![Untaint]({{ site.baseurl }}/assets/demo/untaint.gif)
 
-## Interactive (TUI)
+## What you can do
+
+| To | In tfui | On the command line |
+|---|---|---|
+| Untaint a resource | From state/plan: `T` → `y` | `tfui untaint <address>` |
+| Batch untaint | Pin multiple → `!` → `T` → `y` | `tfui untaint <addr1> <addr2>` |
+
+## In tfui
 
 Untaint has no key on Home. Press `T` in State or Plan to untaint the resource under the cursor, or press `!` → `T` to untaint every pinned resource; a pin without its instance key covers each listed instance.
 
-### Keybindings
+When it finishes or you cancel, `Esc` returns you to the screen you came from.
+
+### Keys
 
 | Key | Action | When |
 |-----|--------|------|
@@ -36,7 +41,7 @@ Untaint has no key on Home. Press `T` in State or Plan to untaint the resource u
 | `ctrl+r` | Retry | Error |
 | `Esc` | Back to the screen you came from | Idle, Done, Error |
 
-### Flow
+## How it runs
 
 ```
 Idle → Confirming → Loading → Done/Error
@@ -46,7 +51,7 @@ Idle → Confirming → Loading → Done/Error
 2. On `y`, it runs `terraform untaint` for each address in turn and stops at the first error. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 untainted", and the plan is marked stale.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 
-## Command Line (CLI)
+## On the command line
 
 ```bash
 tfui untaint <address>           # Untaint single resource
@@ -57,15 +62,8 @@ With a terminal attached, tfui asks for confirmation; a [headless run](../refere
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
-## Equivalence
-
-| Goal | CLI | TUI |
-|------|-----|-----|
-| Untaint a resource | `tfui untaint <address>` | From state/plan: `T` → `y` |
-| Batch untaint | `tfui untaint <addr1> <addr2>` | Pin multiple → `!` → `T` → `y` |
-
 ## Related
 
-- [Taint](taint.md) -- mark resources for recreation
-- [State Browser](state.md) -- browse resources and untaint from context
-- [Plan](plan.md) -- see the effect of untainting
+- [Taint](taint.md) — mark resources for recreation
+- [State Browser](state.md) — browse resources and untaint from context
+- [Plan](plan.md) — see the effect of untainting

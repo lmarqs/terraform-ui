@@ -11,8 +11,8 @@
     <div id="search" class="search" aria-label="Search the docs"></div>
     {%- endif %}
     <nav class="topnav" aria-label="Site">
-      <a href="{{ '/guides/getting-started.html' | relative_url }}"{% if section and section != "Plugins" and section != "Reference" %} aria-current="page"{% endif %}>{% include icons/book-open.svg %}Docs</a>
-      <a href="{{ '/plugins/' | relative_url }}"{% if section == "Plugins" %} aria-current="page"{% endif %}>{% include icons/map.svg %}Plugins</a>
+      <a href="{{ '/guides/getting-started.html' | relative_url }}"{% if section and section != "Features" and section != "Reference" %} aria-current="page"{% endif %}>{% include icons/book-open.svg %}Docs</a>
+      <a href="{{ '/features/' | relative_url }}"{% if section == "Features" %} aria-current="page"{% endif %}>{% include icons/map.svg %}Features</a>
       <a href="{{ '/reference/cli-reference.html' | relative_url }}"{% if section == "Reference" %} aria-current="page"{% endif %}>{% include icons/terminal.svg %}Reference</a>
       <a href="{{ site.source_url }}">{% include icons/github.svg %}GitHub</a>
     </nav>
