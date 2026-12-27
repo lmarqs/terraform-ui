@@ -97,6 +97,7 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 		{name: "misspelt option, apply --auto-approve --json", args: []string{"apply", "--auto-approve", "--json"}, config: misspelt, want: misspeltError},
 		{name: "misspelt option, risk --ci", args: []string{"risk", "--ci"}, config: misspelt, want: misspeltError},
 		{name: "misspelt option, workspace show", args: []string{"workspace", "show"}, config: misspelt, want: misspeltError},
+		{name: "misspelt option, workspace new", args: []string{"workspace", "new", "x"}, config: misspelt, want: misspeltError},
 		{name: "misspelt option, force-unlock --force", args: []string{"force-unlock", "--force", "x"}, config: misspelt, want: misspeltError},
 		{
 			name: "misspelt option of a disabled plugin", args: apply,

@@ -12,37 +12,37 @@ import (
 )
 
 func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
-	for name, call := range map[string]func(context.Context, *ExecService) error{
-		"plan": func(ctx context.Context, s *ExecService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
-		"plan json": func(ctx context.Context, s *ExecService) error {
+	for name, call := range map[string]func(context.Context, sdk.Service) error{
+		"plan": func(ctx context.Context, s sdk.Service) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
+		"plan json": func(ctx context.Context, s sdk.Service) error {
 			_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
 			return err
 		},
-		"apply":            func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
-		"validate":         func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
-		"validate json":    func(ctx context.Context, s *ExecService) error { _, err := s.ValidateJSON(ctx); return err },
-		"output":           func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
-		"output json":      func(ctx context.Context, s *ExecService) error { _, err := s.OutputJSON(ctx); return err },
-		"version":          func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
-		"version json":     func(ctx context.Context, s *ExecService) error { _, err := s.VersionJSON(ctx); return err },
-		"refresh":          func(ctx context.Context, s *ExecService) error { return s.Refresh(ctx) },
-		"init":             func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
-		"force-unlock":     func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, "id") },
-		"console":          func(ctx context.Context, s *ExecService) error { _, err := s.Console(ctx, "1"); return err },
-		"state list":       func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
-		"state show":       func(ctx context.Context, s *ExecService) error { _, err := s.Show(ctx, "a.b"); return err },
-		"state rm":         func(ctx context.Context, s *ExecService) error { return s.StateRm(ctx, "a.b") },
-		"state mv":         func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", "a.c") },
-		"import":           func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a.b", "id") },
-		"taint":            func(ctx context.Context, s *ExecService) error { return s.Taint(ctx, "a.b") },
-		"untaint":          func(ctx context.Context, s *ExecService) error { return s.Untaint(ctx, "a.b") },
-		"workspace show":   func(ctx context.Context, s *ExecService) error { _, err := s.Workspace(ctx); return err },
-		"workspace list":   func(ctx context.Context, s *ExecService) error { _, err := s.WorkspaceList(ctx); return err },
-		"workspace select": func(ctx context.Context, s *ExecService) error { return s.WorkspaceSelect(ctx, "w") },
-		"workspace new": func(ctx context.Context, s *ExecService) error {
+		"apply":            func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
+		"validate":         func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err },
+		"validate json":    func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err },
+		"output":           func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err },
+		"output json":      func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err },
+		"version":          func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err },
+		"version json":     func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },
+		"refresh":          func(ctx context.Context, s sdk.Service) error { return s.Refresh(ctx) },
+		"init":             func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
+		"force-unlock":     func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") },
+		"console":          func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
+		"state list":       func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
+		"state show":       func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b"); return err },
+		"state rm":         func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") },
+		"state mv":         func(ctx context.Context, s sdk.Service) error { return s.StateMove(ctx, "a.b", "a.c") },
+		"import":           func(ctx context.Context, s sdk.Service) error { return s.Import(ctx, "a.b", "id") },
+		"taint":            func(ctx context.Context, s sdk.Service) error { return s.Taint(ctx, "a.b") },
+		"untaint":          func(ctx context.Context, s sdk.Service) error { return s.Untaint(ctx, "a.b") },
+		"workspace show":   func(ctx context.Context, s sdk.Service) error { _, err := s.Workspace(ctx); return err },
+		"workspace list":   func(ctx context.Context, s sdk.Service) error { _, err := s.WorkspaceList(ctx); return err },
+		"workspace select": func(ctx context.Context, s sdk.Service) error { return s.WorkspaceSelect(ctx, "w") },
+		"workspace new": func(ctx context.Context, s sdk.Service) error {
 			return s.WorkspaceNew(ctx, "w")
 		},
-		"workspace delete": func(ctx context.Context, s *ExecService) error {
+		"workspace delete": func(ctx context.Context, s sdk.Service) error {
 			return s.WorkspaceDelete(ctx, "w", sdk.WorkspaceDeleteOptions{})
 		},
 	} {
@@ -57,10 +57,10 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 			refusal := errors.New("no workspace")
 			svc.RefuseTerraform(refusal)
 
-			err := call(context.Background(), svc)
-
-			if !errors.Is(err, refusal) {
-				t.Errorf("error = %v, want %v", err, refusal)
+			for copied, s := range map[string]sdk.Service{"itself": svc, "WithSettings": svc.WithSettings(everySetting)} {
+				if err := call(context.Background(), s); !errors.Is(err, refusal) {
+					t.Errorf("%s: error = %v, want %v", copied, err, refusal)
+				}
 			}
 			if calls, err := os.ReadFile(ran); err == nil {
 				t.Errorf("terraform ran %q", calls)

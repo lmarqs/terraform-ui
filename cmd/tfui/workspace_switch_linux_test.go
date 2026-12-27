@@ -321,17 +321,28 @@ func TestRoot_GivenARootFileEditedWhileItIsOpen_ShouldUseItsDefaultsAfterASwitch
 
 			edit("  plugin \"rsik\" {}\n")
 			r.press("\r", "no plugin is called")
-			edit("  parallelism = 7\n  var_file \"new.tfvars\" {}\n")
+			edit("  parallelism = 7\n  lock_timeout = \"9s\"\n  var_file \"new.tfvars\" {}\n")
 			r.press("\r", "Press a key")
 			r.press("p", "aws_instance.web")
+			r.press("t", "Taint")
+			r.press("y", "Tainted aws_instance.web")
+			r.press("\x1b", "aws_instance.web") // the plan that follows a taint
 			r.quit()
 
 			if got := callsOf(t, s, "workspace select"); len(got) != 1 {
 				t.Errorf("workspace select calls = %q, want only the one after the plugin was fixed", got)
 			}
 			plans := callsOf(t, s, "plan")
-			if len(plans) != 1 || !strings.Contains(plans[0], "-parallelism=7") || !strings.Contains(plans[0], "-var-file=new.tfvars") {
-				t.Errorf("plans = %q, want one with the edited defaults", plans)
+			if len(plans) != 2 {
+				t.Errorf("plans = %q, want one, and one after the taint", plans)
+			}
+			for _, plan := range plans {
+				if !strings.Contains(plan, "-parallelism=7") || !strings.Contains(plan, "-lock-timeout=9s") || !strings.Contains(plan, "-var-file=new.tfvars") {
+					t.Errorf("ran %q, want the edited defaults", plan)
+				}
+			}
+			if taints := callsOf(t, s, "taint"); len(taints) != 1 || !strings.Contains(taints[0], "-lock-timeout=9s") {
+				t.Errorf("taints = %q, want one with the edited defaults", taints)
 			}
 		})
 	}

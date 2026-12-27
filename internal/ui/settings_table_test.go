@@ -135,6 +135,7 @@ func TestSettings_GivenABadFile_ShouldGiveTheSameErrorAtStartupOnAPickAndOnAWork
 
 func TestSettings_GivenNewDefaults_ShouldUseThemOnEverySwitch(t *testing.T) {
 	m := newMemberApp(t, memberRun{files: map[string]string{"tfui.hcl": goodRoot, "m/tfui.hcl": goodMember}, cfg: config.Config{Chdir: "m"}})
+	logSettings(m.svc)
 	m.begin()
 
 	writePolicyFile(t, m.dir, "tfui.hcl", goodRoot+"defaults {\n  parallelism = 3\n}\n")
@@ -143,10 +144,12 @@ func TestSettings_GivenNewDefaults_ShouldUseThemOnEverySwitch(t *testing.T) {
 	if got := m.app.holder.current; got.Workspace != "staging" || got.Parallelism != 3 || m.varFiles() != "m.tfvars" {
 		t.Errorf("after a workspace switch: %+v, want parallelism 3 and m.tfvars", got)
 	}
+	m.boundSettings(t)
 
 	writePolicyFile(t, m.dir, "tfui.hcl", goodRoot+"defaults {\n  lock_timeout = \"9s\"\n}\n")
 	m.send(sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"})
 	if got := m.app.holder.current; got.Chdir != "other" || got.Parallelism != 0 || got.LockTimeout != "9s" {
 		t.Errorf("after a pick: %+v, want only lock_timeout 9s", got)
 	}
+	m.boundSettings(t)
 }
