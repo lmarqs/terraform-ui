@@ -107,7 +107,7 @@ func hintedKeys(a App) []sdk.KeyHint {
 			hints = append(hints, h)
 		}
 	}
-	lines := strings.Split(strings.TrimRight(ansi.Strip(a.activePlugin.View(120, 24)), "\n "), "\n")
+	lines := strings.Split(strings.TrimRight(ansi.Strip(a.nav.Active().View(120, 24)), "\n "), "\n")
 	if last := lines[len(lines)-1]; actionsBar.MatchString(last) {
 		for _, chip := range actionChip.FindAllStringSubmatch(last, -1) {
 			hints = append(hints, sdk.KeyHint{Key: chip[1], Description: chip[2]})
@@ -153,10 +153,10 @@ type pressedKey struct {
 }
 
 func (k pressedKey) active() string {
-	if k.d.app.activePlugin == nil {
+	if k.d.app.nav.Active() == nil {
 		return ""
 	}
-	return k.d.app.activePlugin.ID()
+	return k.d.app.nav.Active().ID()
 }
 
 func (k pressedKey) stack() *sdk.Stack { return k.p.(sdk.Stackable).Stack() }
@@ -341,7 +341,7 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 						k.next = d.send(result)
 					}
 
-					if d.app.commandError != "" && d.app.activePlugin != nil {
+					if d.app.commandError != "" && d.app.nav.Active() != nil {
 						t.Errorf("%s is refused: %s", name, d.app.commandError)
 					}
 					if !outcome(k) {
@@ -506,7 +506,7 @@ func newRoutedListApp(t *testing.T, v viewCase, standalone bool) (*appDriver, fi
 	d := newRoutedApp(t, &sdktest.MockService{}, verb)
 	p, _ := d.app.registry.ByID(v.id)
 	p.Update(v.loaded)
-	d.app.activePlugin = p
+	d.app.show(p)
 	return d, p.(filterPlugin)
 }
 

@@ -246,14 +246,14 @@ func (s *session) nextKey() string {
 }
 
 func (s *session) view() string {
-	if s.app.activePlugin == nil {
+	if s.app.nav.Active() == nil {
 		return ""
 	}
-	return s.app.activePlugin.ID()
+	return s.app.nav.Active().ID()
 }
 
 func (s *session) frame() string {
-	if p, ok := s.app.activePlugin.(sdk.Stackable); ok && !p.Stack().IsEmpty() {
+	if p, ok := s.app.nav.Active().(sdk.Stackable); ok && !p.Stack().IsEmpty() {
 		return p.Stack().Peek().ID()
 	}
 	return ""
@@ -275,10 +275,10 @@ func (s *session) seen(key string) keystroke {
 		key: key, view: s.view(), frame: s.frame(), screen: s.drawn,
 		dir: ctx.Chdir.String(), workspace: ctx.Workspace.String(),
 	}
-	if view, ok := s.app.activePlugin.(sdk.Statusable); ok {
+	if view, ok := s.app.nav.Active().(sdk.Statusable); ok {
 		p.retries = view.Status() == sdk.StatusError
 	}
-	switch view := s.app.activePlugin.(type) {
+	switch view := s.app.nav.Active().(type) {
 	case *tfuistate.Plugin:
 		p.target = view.SelectedResource().Address
 	case *tfuiworkspace.Plugin:
@@ -336,7 +336,7 @@ type inputs struct{ answer, command, filter string }
 
 func (s *session) inputs() inputs {
 	in := inputs{answer: s.app.input.answer, command: s.app.commandInput}
-	if view, ok := s.app.activePlugin.(interface{ Filter() string }); ok {
+	if view, ok := s.app.nav.Active().(interface{ Filter() string }); ok {
 		in.filter = view.Filter()
 	}
 	return in
@@ -442,7 +442,7 @@ func (s *session) check() {
 			s.fail("the prompt %q takes the keys and is not on the screen", s.app.input.prompt)
 		}
 	}
-	path := append(slices.Clone(s.app.navStack), s.app.activePlugin)
+	path := append(slices.Clone(s.app.nav.Below()), s.app.nav.Active())
 	for i, p := range path {
 		if p != nil && slices.Contains(path[i+1:], p) {
 			s.fail("%s is in the return path twice", p.ID())

@@ -322,8 +322,8 @@ func TestKeyOrder_GivenARequestFromState_WhenRiskOpensFirst_ShouldNotOpenOverIt(
 			d.drain(d.key(key))
 			d.key('R')
 
-			if !d.app.input.isOpen() || d.app.activePlugin.ID() == "risk" {
-				t.Errorf("prompt open = %t over %s, want it to take the key", d.app.input.isOpen(), d.app.activePlugin.ID())
+			if !d.app.input.isOpen() || d.app.nav.Active().ID() == "risk" {
+				t.Errorf("prompt open = %t over %s, want it to take the key", d.app.input.isOpen(), d.app.nav.Active().ID())
 			}
 		})
 	}

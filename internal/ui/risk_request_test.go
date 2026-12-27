@@ -133,7 +133,7 @@ func TestCancel_GivenHostPlanForNilSummary_ShouldCancelTerraformContext(t *testi
 			model, _ := app.Update(sdk.DeactivateMsg{})
 			*app = model.(App)
 		},
-		"navigate":   func(app *App) { app.navigateTo(app.activePlugin) },
+		"navigate":   func(app *App) { app.navigateTo(app.nav.Active()) },
 		"force quit": func(app *App) { app.cmdForceQuit() },
 	} {
 		t.Run(name, func(t *testing.T) {

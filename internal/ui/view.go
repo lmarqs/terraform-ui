@@ -40,7 +40,7 @@ func activeHints(p sdk.Plugin) []sdk.KeyHint {
 // pluginHints returns the active plugin's hints as the status bar shows them, or
 // nil when it has none.
 func (a App) pluginHints() []sdk.KeyHint {
-	hints := activeHints(a.activePlugin)
+	hints := activeHints(a.nav.Active())
 	switch {
 	case hints == nil:
 		return nil
@@ -57,7 +57,7 @@ func (a App) pluginHints() []sdk.KeyHint {
 // plugin does not know whether there is one to return to.
 func (a App) hintBackToCovered(hints []sdk.KeyHint) []sdk.KeyHint {
 	quit := slices.Index(hints, sdk.HintQuit)
-	if quit < 0 || len(a.navStack) == 0 || a.navOf(a.activePlugin) != plugin.NavSwitch {
+	if quit < 0 || len(a.nav.Below()) == 0 || a.navOf(a.nav.Active()) != plugin.NavSwitch {
 		return hints
 	}
 	return slices.Insert(slices.Clone(hints), quit, sdk.HintBack)
@@ -90,7 +90,7 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 		return prompt
 	case a.commandError != "":
 		return a.renderCommandError()
-	case a.activePlugin != nil:
+	case a.nav.Active() != nil:
 		if hints := a.pluginHints(); hints != nil {
 			return a.statusBar.RenderHints(hints, a.width)
 		}
@@ -151,23 +151,24 @@ func (a App) View() string {
 	title := "Home"
 	filtered, total, pinned := 0, 0, 0
 	cursor, navigable := 0, 0
-	if a.activePlugin != nil {
-		title = a.activePlugin.Name()
-		if c, ok := a.activePlugin.(sdk.Countable); ok {
+	active := a.nav.Active()
+	if active != nil {
+		title = active.Name()
+		if c, ok := active.(sdk.Countable); ok {
 			filtered, total = c.Count()
 		}
-		if p, ok := a.activePlugin.(sdk.Pinnable); ok {
+		if p, ok := active.(sdk.Pinnable); ok {
 			pinned = p.PinnedCount()
 		}
-		if pos, ok := a.activePlugin.(sdk.Positionable); ok {
+		if pos, ok := active.(sdk.Positionable); ok {
 			cursor, navigable = pos.CursorPosition()
 		}
 	}
 
 	var content string
 	innerWidth := a.width - 2
-	if a.activePlugin != nil {
-		content = a.activePlugin.View(innerWidth, contentHeight)
+	if active != nil {
+		content = active.View(innerWidth, contentHeight)
 	} else {
 		content = a.homeView.Render(innerWidth, contentHeight)
 	}
@@ -225,8 +226,8 @@ func (a App) viewStandalone() string {
 
 	// Content
 	var content string
-	if a.activePlugin != nil {
-		content = a.activePlugin.View(a.width, contentHeight)
+	if active := a.nav.Active(); active != nil {
+		content = active.View(a.width, contentHeight)
 	}
 
 	statusBar := a.renderStatusBar(nil)

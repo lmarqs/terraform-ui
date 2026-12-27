@@ -47,7 +47,7 @@ func TestPlanCompletedEvent_GivenAPin_ShouldKeepItOnlyWhileItSelectsAChange(t *t
 			app := setupTestAppWithBusyPlugin(false)
 			app.Init()
 			app.holder.current = app.holder.current.WithPins(sdk.Pins{tc.pin})
-			app.activePlugin = app.registry.All()[0]
+			app.show(app.registry.All()[0])
 
 			model, _ := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: summary})
 			app = model.(App)
@@ -65,7 +65,7 @@ func TestPlanCompletedEvent_GivenAStaleInstanceOfALivePin_ShouldPruneOnlyTheInst
 	app := setupTestAppWithBusyPlugin(false)
 	app.Init()
 	app.holder.current = app.holder.current.WithPins(sdk.Pins{"aws_instance.web", "aws_instance.web[5]"})
-	app.activePlugin = app.registry.All()[0]
+	app.show(app.registry.All()[0])
 	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web[0]"}}}}
 
 	app = update(t, app, sdk.PlanCompletedEvent{Context: app.holder.current, Summary: summary})

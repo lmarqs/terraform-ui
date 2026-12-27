@@ -57,6 +57,7 @@ pkg/sdk/                   — Public SDK (the only dependency for plugins; key 
 internal/
   config/                  — HCL config loading, project discovery, Resolve
   planreview/              — Whether the reviewed plan is current; numbers the host's requests
+  navigation/              — Active view, return path and lifetime of deferred requests
   plugin/registry.go       — Plugin registry (host-side only)
   terraform/
     exec/
@@ -72,7 +73,7 @@ internal/
   source/                  — Source layer (URI → bytes)
   macro/                   — Macro engine (driver, runner, tape parser, recorder)
   ui/
-    app.go                 — Root Bubbletea model: routing, navigation, Context ownership
+    app.go                 — Root Bubbletea model: routing, Context ownership, what a change of view starts
     components/            — Header, statusbar, command bar, content border
   editor/                  — Editor integration ($EDITOR at file:line)
   logging/                 — Structured logger setup
@@ -120,7 +121,8 @@ type Plugin interface {
 
 Optional interfaces add capabilities the app detects by type assertion: `Activatable`, `Busy`, `Cancellable`,
 `Countable`, `Hintable`, `KeyCapturer`, `Pinnable`, `Positionable`, `Stackable` (`frame.go`), `StdoutEmitter`,
-`StderrEmitter`, `ExitCoder`, `Statusable`, `Shutdowner` (called on every registered plugin when the program ends).
+`StderrEmitter`, `ExitCoder`, `Statusable`, `ResultScreen`, `Reopener`, `Shutdowner` (called on every
+registered plugin when the program ends).
 
 A plugin invoked from the CLI is a use case with two ports ([ADR-0021](../adr/0021-plugins-as-use-cases.md)):
 
@@ -246,40 +248,47 @@ routing, so plugins stay invocation-agnostic ([ADR-0006](../adr/0006-orthogonal-
 | `MenuVisible` | Listed on the home menu |
 | `Nav` | `NavReplace` (lateral switch, history cleared), `NavPush` (the view it leaves goes onto the return stack) or `NavSwitch` (opens over a menu view, which stays as it is) |
 
-## Navigation (`internal/ui/app.go`)
+## Navigation (`internal/navigation`)
 
-The app keeps the active plugin and a `navStack` of plugins to return to
-([ADR-0004](../adr/0004-navigation-model.md)):
+`internal/navigation` keeps the active view and its return path, the views to return to
+([ADR-0004](../adr/0004-navigation-model.md)). It runs nothing itself. The App (`internal/ui/app.go`) tells it what the
+user or a plugin asked, and gets back a `Change`: the view on the screen and how it continues. `App.follow` carries it
+out in the same update: it quits, clears the pins, or activates, reopens or ticks the view.
 
-- `navigateTo(p)` passes the busy-guard, cancels the active plugin if it is `Cancellable`, then pushes it onto `navStack`
-  for `NavPush` or drops the stack for `NavReplace`.
-- For `NavSwitch` (risk, phantom, blastradius), `navigateTo` pushes an active view that the Home menu lists without
-  cancelling it, so a load in progress finishes. Over another `NavSwitch` view it cancels that view and keeps the
-  stack; from anywhere else it acts as `NavReplace`. That includes the
-  list of the workspace picker, whose result only fills the picker; a workspace change refuses through the busy-guard
-  until the Context has followed it.
-- If the target of `navigateTo` is already in `navStack`, whatever its behavior, `uncover` closes the views above it
-  instead, so no view is in the return path twice. A target directly below a `NavSwitch` view goes through
-  `reopen`: it is resumed as after `Esc`, but one that failed is activated, which runs it again. `Plan.Reopen` keeps the
+- `App.navigateTo(p)` passes the busy-guard and calls `Open(p)`. For `NavPush` that cancels the active view and puts it
+  on the return path; for `NavReplace` it closes the active view and the return path.
+- For `NavSwitch` (risk, phantom, blastradius), `Open` puts an active view that the Home menu lists on the return path
+  without cancelling it, so a load in progress finishes. Over another `NavSwitch` view it closes that view and keeps the
+  return path; from anywhere else it acts as `NavReplace`. The menu views include the list of the workspace picker, whose
+  result only fills the picker; a workspace change refuses through the busy-guard until the Context has followed it.
+- If the target of `Open` is already in the return path, whatever its behavior, the views above it close instead, so no view is in the return path twice. A target that stayed as it was is resumed as after `Esc`, but one
+  that failed is activated, which runs it again, and an `sdk.Reopener` decides for itself. `Plan.Reopen` keeps the
   plan and assesses it again, and plans only if none succeeded or a `PlanInvalidatedEvent` outdated it.
-- `navigateBack()` pops `navStack`, or returns home when it is empty. `DeactivateMsg` then activates the view it
-  returns to, except after a `NavSwitch` view or a failed apply: `resume` activates that view only if it was reset
-  meanwhile, and restarts the clock of one that still loads.
-- `dropNavStack()` cancels the views it discards and clears their frame stacks to the root, since a covered view may
-  still load or have details or a confirmation open.
-- `closePicker(id)` runs on a Context switch. `ContextSwitchRequestMsg.Closes` names the picker that is done, and the
-  App goes back only if that picker is the active view. A `NavPush` view that stays is resumed, which loads it again
+- A view leaves with `Deactivate` (it sent `DeactivateMsg`), `LastFrameClosed` or `PickerDone`, which show the view below
+  or Home. The view below stayed as it was under a `NavSwitch` view or a failed `sdk.ResultScreen`, such as Apply's: it is
+  activated only if it was reset meanwhile, and the clock of one that still loads restarts. Under any other view it is
+  activated. Closing the last frame of a `ResultScreen` leaves nothing, because it uncovers the result.
+- A view that asks to end is cancelled. One that the user closes, with `q` (`GoHome`) or its last frame, is cancelled
+  only if it is not `Busy()`.
+- Closing a view cancels it and clears its frame stack to the root, since a covered view may still load or have details
+  or a confirmation open.
+- Standalone, `Deactivate` quits when the verb's own view ends, and `Deactivate` and `LastFrameClosed` quit when nothing
+  is left to return to. The active view stays, because its output is read after the program ends.
+- `PickerDone(id)` runs on a Context switch. `ContextSwitchRequestMsg.Closes` names the picker that is done, and
+  navigation goes back only if that picker is the active view. A `NavPush` view that stays is resumed, which loads it again
   if the switch reset it. The workspace picker keeps its list over its own `s` switch, so nothing loads.
-- Workflow transitions push at runtime regardless of metadata: `ApplyRequestMsg` from plan pushes plan and activates
-  apply.
+- Workflow transitions use `Step`, which keeps the active view on the return path without cancelling it, whatever the
+  metadata says: `ApplyRequestMsg`, `TaintRequestMsg`, `UntaintRequestMsg` and `ImportRequestMsg`.
+- The startup pins (`-target`) end when the user leaves the startup chdir picker without a pick. The App clears them
+  before it asks navigation, because the clear can reset the view that comes next.
 - Going home clears the pins. While terraform runs the busy-guard refuses that, so the App clears them when the result
   arrives and no plugin is active.
 - Plugins request navigation with `NavigateMsg{PluginID}` and leave with `DeactivateMsg`; they never hold references to
   each other.
 - A key captures its target when it is pressed. The command it returns can run after later keys, so it reads no cursor
   or open details.
-- A deferred request belongs to the frame that made it. `forOrigin` (`origin.go`) ties each request to leave, open,
-  edit, prompt or report a refusal to the view and its top frame, and the App drops one that arrives after that frame
+- A deferred request belongs to the frame that made it. `Tie` (`request.go`) ties each request to leave, open,
+  edit, prompt or report a refusal to the view and its top frame, and `Accept` drops one that arrives after that frame
   closed, a prompt or the command bar opened, the Context switched or the view started a terraform operation. A switch that a picker
   requests lasts as long as the picker's frame, and a pin until a Context switch or the return Home. A switch with
   `Selected` set is never dropped, because terraform is already on that workspace.
@@ -501,7 +510,7 @@ User presses 'a' (or 'A' to auto-approve) on a current plan → Plan emits Apply
     the plan file with the plan's summary, risk line and targeted mark for the confirmation
   → App drops it if the plan went stale since (a pin change other than the plan's own unpin, an invalidation, or a newer plan completion)
   → App refuses it with a command error while any plugin is busy
-  → App pushes plan onto navStack and activates Apply with the plan file
+  → App steps from Plan to Apply, which keeps Plan on the return path, and activates Apply with the plan file
   → Apply shows the confirmation (skipped on AutoApprove); leaving it drops the request
 
 User confirms → terraform apply <planfile>

@@ -107,8 +107,8 @@ func (d *appDriver) screen() string { return ansi.Strip(d.app.View()) }
 func (d *appDriver) expect(t *testing.T, id string) {
 	t.Helper()
 	active := ""
-	if d.app.activePlugin != nil {
-		active = d.app.activePlugin.ID()
+	if d.app.nav.Active() != nil {
+		active = d.app.nav.Active().ID()
 	}
 	if active != id {
 		t.Fatalf("active view = %q, want %q (error %q)", active, id, d.app.commandError)
@@ -193,8 +193,8 @@ func TestSwitchView_GivenRiskOverPlan_WhenQPressed_ShouldGoHomeAndClearThePins(t
 	d.drain(d.key('q'))
 
 	d.expect(t, "")
-	if len(d.app.navStack) != 0 || d.app.holder.current.Pins.HasAny() {
-		t.Errorf("navStack = %v, pins = %v; want none", d.app.navStack, d.app.holder.current.Pins)
+	if len(d.app.nav.Below()) != 0 || d.app.holder.current.Pins.HasAny() {
+		t.Errorf("navStack = %v, pins = %v; want none", d.app.nav.Below(), d.app.holder.current.Pins)
 	}
 }
 
@@ -220,8 +220,8 @@ func TestSwitchView_GivenRisk_WhenRPressed_ShouldChangeNothing(t *testing.T) {
 	}
 
 	d.expect(t, "risk")
-	if d.screen() != before || len(d.app.navStack) != 1 {
-		t.Errorf("navStack = %v, screen =\n%s\nwant\n%s", d.app.navStack, d.screen(), before)
+	if d.screen() != before || len(d.app.nav.Below()) != 1 {
+		t.Errorf("navStack = %v, screen =\n%s\nwant\n%s", d.app.nav.Below(), d.screen(), before)
 	}
 }
 
@@ -234,7 +234,7 @@ func TestSwitchView_GivenApplyConfirming_WhenAnAnalysisKeyIsPressed_ShouldKeepTh
 		d.drain(d.key(key))
 
 		d.expect(t, "apply")
-		if !d.app.activePlugin.(*tfuiapply.Plugin).IsConfirming() {
+		if !d.app.nav.Active().(*tfuiapply.Plugin).IsConfirming() {
 			t.Errorf("%c ended the confirmation", key)
 		}
 	}
@@ -650,7 +650,7 @@ func TestSwitchView_GivenRiskReopenedFromThePicker_WhenQPressed_ShouldLeaveItsHo
 	d.visit("workspace")
 	d.key('R')
 	d.expect(t, "risk")
-	risk := d.app.activePlugin.(*tfuirisk.Plugin)
+	risk := d.app.nav.Active().(*tfuirisk.Plugin)
 	if !risk.Busy() {
 		t.Fatal("setup: Risk runs no host plan")
 	}
@@ -721,7 +721,7 @@ func TestSwitchView_GivenTheContextSwitchedUnderRisk_WhenTheUserReturns_ShouldLo
 			d.drain(d.press(tea.KeyEsc))
 
 			d.expect(t, id)
-			view := ansi.Strip(d.app.activePlugin.View(120, 24))
+			view := ansi.Strip(d.app.nav.Active().View(120, 24))
 			if !strings.Contains(view, want) || strings.Contains(view, "aws_instance.default") {
 				t.Errorf("view =\n%s\nwant %q", view, want)
 			}
@@ -829,7 +829,7 @@ func TestSwitchView_GivenADeleteConfirmationUnderRisk_WhenTheUserLeavesRisk_Shou
 			d.visit("workspace")
 			d.key('j')
 			d.key('d')
-			if depth := d.app.activePlugin.(sdk.Stackable).Stack().Depth(); depth != 2 {
+			if depth := d.app.nav.Active().(sdk.Stackable).Stack().Depth(); depth != 2 {
 				t.Fatalf("setup: stack depth = %d, want the confirmation open", depth)
 			}
 			d.key('R')
@@ -1235,7 +1235,7 @@ func TestSwitchView_GivenAWorkspaceSwitchedWithS_ShouldStayInTheListOnIt(t *test
 			if !strings.Contains(screen, "* staging") || !strings.Contains(screen, "Current: staging") || strings.Contains(screen, "Loading") {
 				t.Errorf("screen =\n%s\nwant the list on staging", screen)
 			}
-			if got := d.app.activePlugin.(*tfuiworkspace.Plugin).Selected(); got != 1 {
+			if got := d.app.nav.Active().(*tfuiworkspace.Plugin).Selected(); got != 1 {
 				t.Errorf("cursor = %d, want it kept on staging", got)
 			}
 			if cmd := d.key('s'); cmd != nil {

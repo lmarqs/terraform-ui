@@ -104,7 +104,7 @@ func TestNewApp_WhenCreated_ShouldHaveNoActivePlugin(t *testing.T) {
 	if app.cfg.Dir != "/test/dir" {
 		t.Errorf("NewApp().cfg.Dir = %q, want %q", app.cfg.Dir, "/test/dir")
 	}
-	if app.activePlugin != nil {
+	if app.nav.Active() != nil {
 		t.Error("NewApp() should start with no active plugin")
 	}
 }
@@ -240,11 +240,11 @@ func TestApp_HandleKey_WhenPluginKeyPressed_ShouldActivatePlugin(t *testing.T) {
 	model, _ := app.Update(msg)
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("pressing 'p' should activate the plan plugin")
 	}
-	if updated.activePlugin.Name() != "Plan" {
-		t.Errorf("active plugin = %q, want %q", updated.activePlugin.Name(), "Plan")
+	if updated.nav.Active().Name() != "Plan" {
+		t.Errorf("active plugin = %q, want %q", updated.nav.Active().Name(), "Plan")
 	}
 }
 
@@ -256,7 +256,7 @@ func TestApp_HandleKey_WhenEscWithActivePlugin_ShouldDelegateToPlugin(t *testing
 	model, _ := app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("plugin should be active")
 	}
 
@@ -265,7 +265,7 @@ func TestApp_HandleKey_WhenEscWithActivePlugin_ShouldDelegateToPlugin(t *testing
 	model, _ = app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Error("esc should delegate to plugin, plugin should still be active")
 	}
 }
@@ -278,7 +278,7 @@ func TestApp_Update_WhenDeactivateMsg_ShouldDeactivatePlugin(t *testing.T) {
 	model, _ := app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("plugin should be active")
 	}
 
@@ -286,7 +286,7 @@ func TestApp_Update_WhenDeactivateMsg_ShouldDeactivatePlugin(t *testing.T) {
 	model, _ = app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
 
-	if app.activePlugin != nil {
+	if app.nav.Active() != nil {
 		t.Error("DeactivateMsg should deactivate the plugin")
 	}
 }
@@ -299,7 +299,7 @@ func TestApp_HandleKey_WhenQWithActivePlugin_ShouldReturnToHome(t *testing.T) {
 	model, _ := app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("plugin should be active")
 	}
 
@@ -308,7 +308,7 @@ func TestApp_HandleKey_WhenQWithActivePlugin_ShouldReturnToHome(t *testing.T) {
 	model, _ = app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin != nil {
+	if app.nav.Active() != nil {
 		t.Error("q with active plugin should return to home, not quit")
 	}
 }
@@ -355,11 +355,11 @@ func TestApp_HandleKey_WhenEnterOnHome_ShouldActivateSelected(t *testing.T) {
 	model, _ = app.Update(msg2)
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("enter should activate the selected plugin")
 	}
 	// The second item depends on map iteration order, just verify a plugin was activated
-	name := updated.activePlugin.Name()
+	name := updated.nav.Active().Name()
 	if name != "Plan" && name != "State" {
 		t.Errorf("active plugin = %q, want one of Plan/State", name)
 	}
@@ -462,11 +462,11 @@ func TestApp_Update_WhenOpenContextOnStartup_ShouldActivateChdirPlugin(t *testin
 	model, _ := app.Update(openContextOnStartupMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("openContextOnStartupMsg should activate chdir plugin")
 	}
-	if updated.activePlugin.ID() != "chdir" {
-		t.Errorf("active plugin = %q, want %q", updated.activePlugin.ID(), "chdir")
+	if updated.nav.Active().ID() != "chdir" {
+		t.Errorf("active plugin = %q, want %q", updated.nav.Active().ID(), "chdir")
 	}
 }
 
@@ -489,7 +489,7 @@ func TestApp_Update_WhenOpenContextOnStartupWithChdirSet_ShouldSwitchToIt(t *tes
 	model, _ := app.Update(openContextOnStartupMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("openContextOnStartupMsg should not activate chdir when Chdir is set")
 	}
 	if current := updated.holder.current; current == nil || current.Chdir != "modules/vpc" {
@@ -516,7 +516,7 @@ func TestApp_Update_WhenOpenContextOnStartupWithPreloadedData_ShouldSkipActivati
 	model, _ := app.Update(openContextOnStartupMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("openContextOnStartupMsg should not activate chdir when PreloadedData is true")
 	}
 }
@@ -562,7 +562,7 @@ func TestApp_Update_WhenContextSwitchRequest_ShouldDeactivatePlugin(t *testing.T
 	// Simulate chdir plugin being active (as if startup activated it)
 	model, _ := app.Update(openContextOnStartupMsg{})
 	app = model.(App)
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("precondition: chdir plugin should be active")
 	}
 
@@ -570,8 +570,8 @@ func TestApp_Update_WhenContextSwitchRequest_ShouldDeactivatePlugin(t *testing.T
 	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default", Closes: "chdir"})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
-		t.Errorf("ContextSwitchRequestMsg should deactivate plugin, got %q", updated.activePlugin.ID())
+	if updated.nav.Active() != nil {
+		t.Errorf("ContextSwitchRequestMsg should deactivate plugin, got %q", updated.nav.Active().ID())
 	}
 }
 
@@ -586,7 +586,7 @@ func TestApp_Update_WhenNonKeyMsgWithActivePlugin_ShouldDelegateToPlugin(t *test
 	model, _ := app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("plugin should be active")
 	}
 
@@ -596,7 +596,7 @@ func TestApp_Update_WhenNonKeyMsgWithActivePlugin_ShouldDelegateToPlugin(t *test
 	updated := model.(App)
 
 	// Plugin should still be active
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("plugin should still be active after custom message delegation")
 	}
 }
@@ -609,7 +609,7 @@ func TestApp_Update_WhenNonKeyMsgWithNoActivePlugin_ShouldReturnNil(t *testing.T
 	updated := model.(App)
 
 	// Should return with no command and no active plugin
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("no plugin should be active")
 	}
 	if cmd != nil {
@@ -625,7 +625,7 @@ func TestApp_HandleKey_WhenUnknownKeyWithActivePlugin_ShouldDelegateToPlugin(t *
 	model, _ := app.Update(msg)
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("plugin should be active")
 	}
 
@@ -635,7 +635,7 @@ func TestApp_HandleKey_WhenUnknownKeyWithActivePlugin_ShouldDelegateToPlugin(t *
 	updated := model.(App)
 
 	// Plugin should still be active (mock plugin does not deactivate)
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("plugin should still be active after unknown key delegation")
 	}
 }
@@ -699,11 +699,11 @@ func TestApp_HandleKey_WhenCommandTypedAndEnter_ShouldExecuteCommand(t *testing.
 	if app.commandMode {
 		t.Error("enter should exit command mode")
 	}
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("enter with 'state' should activate state plugin")
 	}
-	if app.activePlugin.ID() != "state" {
-		t.Errorf("active plugin = %q, want %q", app.activePlugin.ID(), "state")
+	if app.nav.Active().ID() != "state" {
+		t.Errorf("active plugin = %q, want %q", app.nav.Active().ID(), "state")
 	}
 }
 
@@ -722,11 +722,11 @@ func TestApp_HandleKey_WhenCommandPrefixAndEnter_ShouldAutoComplete(t *testing.T
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("'st' + enter should activate state plugin via prefix match")
 	}
-	if app.activePlugin.ID() != "state" {
-		t.Errorf("active plugin = %q, want %q", app.activePlugin.ID(), "state")
+	if app.nav.Active().ID() != "state" {
+		t.Errorf("active plugin = %q, want %q", app.nav.Active().ID(), "state")
 	}
 }
 
@@ -805,7 +805,7 @@ func TestApp_HandleKey_WhenColonFromActivePlugin_ShouldEnterCommandMode(t *testi
 	// Activate plan plugin
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
 	app = model.(App)
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
 		t.Fatal("p should activate plan plugin")
 	}
 
@@ -825,8 +825,8 @@ func TestApp_HandleKey_WhenColonFromActivePlugin_ShouldEnterCommandMode(t *testi
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
-		t.Errorf("should switch to state, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
+		t.Errorf("should switch to state, got %v", app.nav.Active())
 	}
 }
 
@@ -967,7 +967,7 @@ func TestApp_Update_WhenChdirSelected_ShouldNavigateBackToPrevious(t *testing.T)
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
 		t.Fatal("precondition: state plugin should be active")
 	}
 
@@ -981,7 +981,7 @@ func TestApp_Update_WhenChdirSelected_ShouldNavigateBackToPrevious(t *testing.T)
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "chdir" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
 		t.Fatal("precondition: chdir plugin should be active after :chdir command")
 	}
 
@@ -989,11 +989,11 @@ func TestApp_Update_WhenChdirSelected_ShouldNavigateBackToPrevious(t *testing.T)
 	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default", Closes: "chdir"})
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("after ContextSwitchRequestMsg, should navigate back to previous plugin, not home")
 	}
-	if app.activePlugin.ID() != "state" {
-		t.Errorf("after ContextSwitchRequestMsg, activePlugin = %q, want %q", app.activePlugin.ID(), "state")
+	if app.nav.Active().ID() != "state" {
+		t.Errorf("after ContextSwitchRequestMsg, active view = %q, want %q", app.nav.Active().ID(), "state")
 	}
 }
 
@@ -1004,7 +1004,7 @@ func TestApp_Update_WhenChdirSelectedWithNoPrevious_ShouldNavigateToHome(t *test
 	model, _ := app.Update(openContextOnStartupMsg{})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "chdir" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
 		t.Fatal("precondition: chdir plugin should be active")
 	}
 
@@ -1012,8 +1012,8 @@ func TestApp_Update_WhenChdirSelectedWithNoPrevious_ShouldNavigateToHome(t *test
 	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "modules/vpc", Workspace: "default", Closes: "chdir"})
 	app = model.(App)
 
-	if app.activePlugin != nil {
-		t.Errorf("after ContextSwitchRequestMsg with no previous plugin, activePlugin should be nil (home), got %q", app.activePlugin.ID())
+	if app.nav.Active() != nil {
+		t.Errorf("after ContextSwitchRequestMsg with no previous plugin, active view should be nil (home), got %q", app.nav.Active().ID())
 	}
 }
 
@@ -1024,7 +1024,7 @@ func TestApp_Update_WhenWorkspaceSelected_ShouldNavigateBackToPrevious(t *testin
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
 		t.Fatal("precondition: state plugin should be active")
 	}
 
@@ -1038,7 +1038,7 @@ func TestApp_Update_WhenWorkspaceSelected_ShouldNavigateBackToPrevious(t *testin
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "workspace" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "workspace" {
 		t.Fatal("precondition: workspaces plugin should be active after :workspaces command")
 	}
 
@@ -1046,11 +1046,11 @@ func TestApp_Update_WhenWorkspaceSelected_ShouldNavigateBackToPrevious(t *testin
 	model, _ = app.Update(sdk.ContextSwitchRequestMsg{Chdir: "", Workspace: "staging", Closes: "workspace"})
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("after ContextSwitchRequestMsg, should navigate back to previous plugin, not home")
 	}
-	if app.activePlugin.ID() != "state" {
-		t.Errorf("after ContextSwitchRequestMsg, activePlugin = %q, want %q", app.activePlugin.ID(), "state")
+	if app.nav.Active().ID() != "state" {
+		t.Errorf("after ContextSwitchRequestMsg, active view = %q, want %q", app.nav.Active().ID(), "state")
 	}
 }
 
@@ -1059,10 +1059,10 @@ func TestApp_Update_WhenWorkspaceSelectedFromContext_ShouldNotNavigateBack(t *te
 
 	// Activate "context" plugin directly
 	if p, ok := app.registry.ByID("context"); ok {
-		app.activePlugin = p
+		app.show(p)
 	}
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "context" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "context" {
 		t.Fatal("precondition: context plugin should be active")
 	}
 
@@ -1071,11 +1071,11 @@ func TestApp_Update_WhenWorkspaceSelectedFromContext_ShouldNotNavigateBack(t *te
 	app = model.(App)
 
 	// The context plugin should remain active (no navigate-back for context)
-	if app.activePlugin == nil {
-		t.Fatal("after ContextSwitchRequestMsg from context, activePlugin should still be context, not nil")
+	if app.nav.Active() == nil {
+		t.Fatal("after ContextSwitchRequestMsg from context, active view should still be context, not nil")
 	}
-	if app.activePlugin.ID() != "context" {
-		t.Errorf("after ContextSwitchRequestMsg from context, activePlugin = %q, want %q", app.activePlugin.ID(), "context")
+	if app.nav.Active().ID() != "context" {
+		t.Errorf("after ContextSwitchRequestMsg from context, active view = %q, want %q", app.nav.Active().ID(), "context")
 	}
 }
 
@@ -1084,7 +1084,7 @@ func TestApp_Update_WhenChdirSelectedFromContext_ShouldNotNavigateBack(t *testin
 
 	// Activate "context" plugin directly (NavReplace — no returnTo saved)
 	if p, ok := app.registry.ByID("context"); ok {
-		app.activePlugin = p
+		app.show(p)
 	}
 
 	// Send ContextSwitchRequestMsg while context is active (simulates context's internal picker)
@@ -1092,34 +1092,31 @@ func TestApp_Update_WhenChdirSelectedFromContext_ShouldNotNavigateBack(t *testin
 	app = model.(App)
 
 	// Context plugin should remain active
-	if app.activePlugin == nil {
-		t.Fatal("after ContextSwitchRequestMsg from context, activePlugin should still be context, not nil")
+	if app.nav.Active() == nil {
+		t.Fatal("after ContextSwitchRequestMsg from context, active view should still be context, not nil")
 	}
-	if app.activePlugin.ID() != "context" {
-		t.Errorf("after ContextSwitchRequestMsg from context, activePlugin = %q, want %q", app.activePlugin.ID(), "context")
+	if app.nav.Active().ID() != "context" {
+		t.Errorf("after ContextSwitchRequestMsg from context, active view = %q, want %q", app.nav.Active().ID(), "context")
 	}
 }
 
 func TestApp_Update_WhenDeactivateMsgWithNavStack_ShouldNavigateBackToReturnTo(t *testing.T) {
 	app := setupTestAppWithTransientPlugins()
 
-	// Manually set navStack to simulate NavPush from state → chdir
+	// Simulate NavPush from state → chdir
 	statePlugin, _ := app.registry.ByID("state")
-	app.navStack = []sdk.Plugin{statePlugin}
-
-	// Activate chdir as the current plugin
 	chdirPlugin, _ := app.registry.ByID("chdir")
-	app.activePlugin = chdirPlugin
+	app.show(chdirPlugin, statePlugin)
 
-	// DeactivateMsg (esc) should navigate back to navStack top (state)
+	// DeactivateMsg (esc) should navigate back to return path top (state)
 	model, _ := app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
-		t.Errorf("after DeactivateMsg with navStack, activePlugin should be state, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
+		t.Errorf("after DeactivateMsg with return path, active view should be state, got %v", app.nav.Active())
 	}
-	if len(app.navStack) != 0 {
-		t.Errorf("after DeactivateMsg, navStack should be empty, got %v", app.navStack)
+	if len(app.nav.Below()) != 0 {
+		t.Errorf("after DeactivateMsg, return path should be empty, got %v", app.nav.Below())
 	}
 }
 
@@ -1128,31 +1125,31 @@ func TestApp_Update_WhenNavigateMsg_ShouldActivateTargetPlugin(t *testing.T) {
 
 	// Activate "context" plugin
 	if p, ok := app.registry.ByID("context"); ok {
-		app.activePlugin = p
+		app.show(p)
 	}
 
 	// NavigateMsg from context requesting navigation to "workspace"
 	model, _ := app.Update(sdk.NavigateMsg{PluginID: "workspace"})
 	app = model.(App)
 
-	// Should navigate to workspaces (NavPush pushes context onto navStack)
-	if app.activePlugin == nil || app.activePlugin.ID() != "workspace" {
-		t.Fatalf("after NavigateMsg, activePlugin = %v, want workspaces", app.activePlugin)
+	// Should navigate to workspaces (NavPush pushes context onto return path)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "workspace" {
+		t.Fatalf("after NavigateMsg, active view = %v, want workspaces", app.nav.Active())
 	}
-	if len(app.navStack) == 0 || app.navStack[len(app.navStack)-1] == nil || app.navStack[len(app.navStack)-1].ID() != "context" {
-		t.Fatalf("after NavigateMsg, navStack top = %v, want context", app.navStack)
+	if len(app.nav.Below()) == 0 || app.nav.Below()[len(app.nav.Below())-1] == nil || app.nav.Below()[len(app.nav.Below())-1].ID() != "context" {
+		t.Fatalf("after NavigateMsg, return path top = %v, want context", app.nav.Below())
 	}
 }
 
 func TestApp_Update_WhenNavigateMsgUnknownPlugin_ShouldDoNothing(t *testing.T) {
 	app := setupTestAppWithTransientPlugins()
-	app.activePlugin = nil
+	app.show(nil)
 
 	model, _ := app.Update(sdk.NavigateMsg{PluginID: "nonexistent"})
 	app = model.(App)
 
-	if app.activePlugin != nil {
-		t.Errorf("NavigateMsg with unknown plugin should not activate anything, got %q", app.activePlugin.ID())
+	if app.nav.Active() != nil {
+		t.Errorf("NavigateMsg with unknown plugin should not activate anything, got %q", app.nav.Active().ID())
 	}
 }
 
@@ -1169,26 +1166,26 @@ func TestApp_Update_WhenDeactivateMsgFromPushedPlugin_ShouldNavigateBack(t *test
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	app = model.(App)
 
-	// Now navigate to workspaces (NavPush, pushes context onto navStack)
+	// Now navigate to workspaces (NavPush, pushes context onto return path)
 	model, _ = app.Update(sdk.NavigateMsg{PluginID: "workspace"})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "workspace" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "workspace" {
 		t.Fatal("precondition: workspaces should be active")
 	}
-	if len(app.navStack) == 0 || app.navStack[len(app.navStack)-1] == nil || app.navStack[len(app.navStack)-1].ID() != "context" {
-		t.Fatal("precondition: navStack top should be context")
+	if len(app.nav.Below()) == 0 || app.nav.Below()[len(app.nav.Below())-1] == nil || app.nav.Below()[len(app.nav.Below())-1].ID() != "context" {
+		t.Fatal("precondition: return path top should be context")
 	}
 
 	// Cancel via DeactivateMsg (esc) — should go back to context, not home
 	model, _ = app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
 
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("after esc/DeactivateMsg from pushed plugin, should return to context, not home")
 	}
-	if app.activePlugin.ID() != "context" {
-		t.Errorf("after esc/DeactivateMsg, activePlugin = %q, want %q", app.activePlugin.ID(), "context")
+	if app.nav.Active().ID() != "context" {
+		t.Errorf("after esc/DeactivateMsg, active view = %q, want %q", app.nav.Active().ID(), "context")
 	}
 }
 
@@ -1199,7 +1196,7 @@ func TestApp_Update_WhenDeactivateMsgFromNonPushedPlugin_ShouldGoHome(t *testing
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
 		t.Fatal("precondition: state should be active")
 	}
 
@@ -1207,8 +1204,8 @@ func TestApp_Update_WhenDeactivateMsgFromNonPushedPlugin_ShouldGoHome(t *testing
 	model, _ = app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
 
-	if app.activePlugin != nil {
-		t.Errorf("after DeactivateMsg from non-pushed plugin, should go home, got %q", app.activePlugin.ID())
+	if app.nav.Active() != nil {
+		t.Errorf("after DeactivateMsg from non-pushed plugin, should go home, got %q", app.nav.Active().ID())
 	}
 }
 
@@ -1220,36 +1217,36 @@ func TestApp_NavStack_WhenMultiLevelPush_ShouldPopOneAtATime(t *testing.T) {
 	wsPlugin, _ := app.registry.ByID("workspace")
 
 	// Simulate: state active, push chdir, then push workspace
-	app.activePlugin = statePlugin
+	app.show(statePlugin)
 	app.navigateTo(chdirPlugin) // NavPush: pushes state onto stack
 	app.navigateTo(wsPlugin)    // NavPush: pushes chdir onto stack
 
 	// Stack should be [state, chdir], active = workspace
-	if len(app.navStack) != 2 {
-		t.Fatalf("expected navStack depth 2, got %d", len(app.navStack))
+	if len(app.nav.Below()) != 2 {
+		t.Fatalf("expected return path depth 2, got %d", len(app.nav.Below()))
 	}
-	if app.activePlugin.ID() != "workspace" {
-		t.Fatalf("activePlugin = %q, want workspace", app.activePlugin.ID())
+	if app.nav.Active().ID() != "workspace" {
+		t.Fatalf("active view = %q, want workspace", app.nav.Active().ID())
 	}
 
 	// Pop once: back to chdir
 	model, _ := app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
-	if app.activePlugin == nil || app.activePlugin.ID() != "chdir" {
-		t.Errorf("after first pop, activePlugin = %v, want chdir", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
+		t.Errorf("after first pop, active view = %v, want chdir", app.nav.Active())
 	}
-	if len(app.navStack) != 1 {
-		t.Errorf("after first pop, navStack depth = %d, want 1", len(app.navStack))
+	if len(app.nav.Below()) != 1 {
+		t.Errorf("after first pop, return path depth = %d, want 1", len(app.nav.Below()))
 	}
 
 	// Pop again: back to state
 	model, _ = app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
-		t.Errorf("after second pop, activePlugin = %v, want state", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
+		t.Errorf("after second pop, active view = %v, want state", app.nav.Active())
 	}
-	if len(app.navStack) != 0 {
-		t.Errorf("after second pop, navStack depth = %d, want 0", len(app.navStack))
+	if len(app.nav.Below()) != 0 {
+		t.Errorf("after second pop, return path depth = %d, want 0", len(app.nav.Below()))
 	}
 }
 
@@ -1261,7 +1258,7 @@ func TestApp_NavStack_WhenQKeyPressed_ShouldClearEntireStack(t *testing.T) {
 	wsPlugin, _ := app.registry.ByID("workspace")
 
 	// Build multi-level stack
-	app.activePlugin = statePlugin
+	app.show(statePlugin)
 	app.navigateTo(chdirPlugin)
 	app.navigateTo(wsPlugin)
 
@@ -1269,11 +1266,11 @@ func TestApp_NavStack_WhenQKeyPressed_ShouldClearEntireStack(t *testing.T) {
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
-		t.Errorf("q should go home, got activePlugin = %q", updated.activePlugin.ID())
+	if updated.nav.Active() != nil {
+		t.Errorf("q should go home, got active view = %q", updated.nav.Active().ID())
 	}
-	if len(updated.navStack) != 0 {
-		t.Errorf("q should clear entire navStack, got depth %d", len(updated.navStack))
+	if len(updated.nav.Below()) != 0 {
+		t.Errorf("q should clear entire return path, got depth %d", len(updated.nav.Below()))
 	}
 }
 
@@ -1285,41 +1282,40 @@ func TestApp_NavStack_WhenNavReplace_ShouldClearStack(t *testing.T) {
 	planPlugin, _ := app.registry.ByID("plan")
 
 	// Build stack: state pushed, chdir active
-	app.navStack = []sdk.Plugin{statePlugin}
-	app.activePlugin = chdirPlugin
+	app.show(chdirPlugin, statePlugin)
 
 	// Navigate to plan (NavReplace) — should wipe the stack
 	app.navigateTo(planPlugin)
 
-	if len(app.navStack) != 0 {
-		t.Errorf("NavReplace should clear navStack, got depth %d", len(app.navStack))
+	if len(app.nav.Below()) != 0 {
+		t.Errorf("NavReplace should clear return path, got depth %d", len(app.nav.Below()))
 	}
-	if app.activePlugin.ID() != "plan" {
-		t.Errorf("activePlugin = %q, want plan", app.activePlugin.ID())
+	if app.nav.Active().ID() != "plan" {
+		t.Errorf("active view = %q, want plan", app.nav.Active().ID())
 	}
 }
 
 func TestApp_NavStack_WhenPushFromHome_ShouldPushNilAndPopToHome(t *testing.T) {
 	app := setupTestAppWithTransientPlugins()
-	app.activePlugin = nil
+	app.show(nil)
 
 	chdirPlugin, _ := app.registry.ByID("chdir")
 	app.navigateTo(chdirPlugin)
 
-	if len(app.navStack) != 1 {
-		t.Fatalf("navStack depth = %d, want 1", len(app.navStack))
+	if len(app.nav.Below()) != 1 {
+		t.Fatalf("return path depth = %d, want 1", len(app.nav.Below()))
 	}
-	if app.navStack[0] != nil {
-		t.Errorf("navStack[0] = %v, want nil (home)", app.navStack[0])
+	if app.nav.Below()[0] != nil {
+		t.Errorf("return path[0] = %v, want nil (home)", app.nav.Below()[0])
 	}
 
 	// Pop should return to home (nil)
-	app.navigateBack()
-	if app.activePlugin != nil {
-		t.Errorf("after pop, activePlugin = %v, want nil (home)", app.activePlugin)
+	app.Update(sdk.DeactivateMsg{})
+	if app.nav.Active() != nil {
+		t.Errorf("after pop, active view = %v, want nil (home)", app.nav.Active())
 	}
-	if len(app.navStack) != 0 {
-		t.Errorf("after pop, navStack depth = %d, want 0", len(app.navStack))
+	if len(app.nav.Below()) != 0 {
+		t.Errorf("after pop, return path depth = %d, want 0", len(app.nav.Below()))
 	}
 }
 
@@ -1331,21 +1327,20 @@ func TestApp_NavStack_WhenDeactivateMsgMultiLevel_ShouldPopOnce(t *testing.T) {
 	wsPlugin, _ := app.registry.ByID("workspace")
 
 	// Build stack manually: [state, chdir], active = workspace
-	app.navStack = []sdk.Plugin{statePlugin, chdirPlugin}
-	app.activePlugin = wsPlugin
+	app.show(wsPlugin, statePlugin, chdirPlugin)
 
 	// DeactivateMsg should pop back to chdir only
 	model, _ := app.Update(sdk.DeactivateMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin == nil || updated.activePlugin.ID() != "chdir" {
-		t.Errorf("after DeactivateMsg, activePlugin = %v, want chdir", updated.activePlugin)
+	if updated.nav.Active() == nil || updated.nav.Active().ID() != "chdir" {
+		t.Errorf("after DeactivateMsg, active view = %v, want chdir", updated.nav.Active())
 	}
-	if len(updated.navStack) != 1 {
-		t.Errorf("after DeactivateMsg, navStack depth = %d, want 1", len(updated.navStack))
+	if len(updated.nav.Below()) != 1 {
+		t.Errorf("after DeactivateMsg, return path depth = %d, want 1", len(updated.nav.Below()))
 	}
-	if updated.navStack[0].ID() != "state" {
-		t.Errorf("navStack[0] = %q, want state", updated.navStack[0].ID())
+	if updated.nav.Below()[0].ID() != "state" {
+		t.Errorf("return path[0] = %q, want state", updated.nav.Below()[0].ID())
 	}
 }
 
@@ -1420,7 +1415,7 @@ func TestApp_Update_WhenWorkspaceCreatedSwitch_ShouldUpdateHeaderAndPopBack(t *t
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	app = model.(App)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "workspace" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "workspace" {
 		t.Fatal("precondition: workspaces should be active")
 	}
 
@@ -1925,13 +1920,13 @@ func TestApp_Update_WhenReceivingApplyRequestMsg_ShouldActivateApplyPlugin(t *te
 	model, _ = app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "/tmp/foo.tfplan"})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("ApplyRequestMsg should activate the apply plugin")
 	}
-	if updated.activePlugin.ID() != "apply" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "apply")
+	if updated.nav.Active().ID() != "apply" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "apply")
 	}
-	applyPlugin := updated.activePlugin.(*tfuiapply.Plugin)
+	applyPlugin := updated.nav.Active().(*tfuiapply.Plugin)
 	if applyPlugin.PlanFile() != "/tmp/foo.tfplan" {
 		t.Errorf("apply.PlanFile = %q, want /tmp/foo.tfplan after staging", applyPlugin.PlanFile())
 	}
@@ -2393,8 +2388,8 @@ func TestApp_HandleKey_WhenGlobalC_ShouldNavigateToContext(t *testing.T) {
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'C'}})
 	updated := model.(App)
 
-	if updated.activePlugin == nil || updated.activePlugin.ID() != "context" {
-		t.Errorf("C should navigate to context plugin, got %v", updated.activePlugin)
+	if updated.nav.Active() == nil || updated.nav.Active().ID() != "context" {
+		t.Errorf("C should navigate to context plugin, got %v", updated.nav.Active())
 	}
 }
 
@@ -2404,7 +2399,7 @@ func TestApp_HandleKey_WhenGlobalCNoContextPlugin_ShouldReturnNil(t *testing.T) 
 	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'C'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("C with no context plugin should not activate anything")
 	}
 	if cmd != nil {
@@ -2436,12 +2431,12 @@ func TestApp_HandleKey_WhenQWithStackableDepthGreaterThanOne_ShouldClearStack(t 
 	}
 
 	app := setupTestApp()
-	app.activePlugin = p
+	app.show(p)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("q with stackable depth > 1 should clear stack, not deactivate")
 	}
 	if stack.Depth() != 1 {
@@ -2459,13 +2454,13 @@ func TestApp_HandleKey_WhenQWithStackableDepthOne_ShouldDeactivate(t *testing.T)
 	}
 
 	app := setupTestApp()
-	app.activePlugin = p
+	app.show(p)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
-		t.Errorf("q with stackable depth 1 should deactivate, got %q", updated.activePlugin.ID())
+	if updated.nav.Active() != nil {
+		t.Errorf("q with stackable depth 1 should deactivate, got %q", updated.nav.Active().ID())
 	}
 }
 
@@ -2486,7 +2481,7 @@ func TestApp_HandleKey_WhenKeyDelegatedToStackable_ShouldRouteViaStack(t *testin
 	}
 
 	app := setupTestApp()
-	app.activePlugin = p
+	app.show(p)
 
 	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 
@@ -2510,12 +2505,12 @@ func TestApp_HandleKey_WhenStackableFrameReturnsNil_ShouldDeactivateWhenEmpty(t 
 	}
 
 	app := setupTestApp()
-	app.activePlugin = p
+	app.show(p)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("when stack is empty after update, plugin should deactivate")
 	}
 }
@@ -2554,7 +2549,7 @@ func TestApp_HandleKey_WhenHomeEnterUnmappedKey_ShouldReturnNil(t *testing.T) {
 	updated := model.(App)
 
 	// It should activate the first plugin in the menu
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("enter on home should activate the selected plugin")
 	}
 }
@@ -2596,53 +2591,53 @@ func TestApp_NavigateTo_WhenNavPush_ShouldSaveReturnTo(t *testing.T) {
 
 	// Activate state plugin first
 	statePlugin, _ := app.registry.ByID("state")
-	app.activePlugin = statePlugin
+	app.show(statePlugin)
 
 	// Navigate to chdir (NavPush)
 	chdirPlugin, _ := app.registry.ByID("chdir")
 	app.navigateTo(chdirPlugin)
 
-	if len(app.navStack) == 0 || app.navStack[len(app.navStack)-1] == nil || app.navStack[len(app.navStack)-1].ID() != "state" {
-		t.Errorf("navigateTo with NavPush should push to navStack, got %v", app.navStack)
+	if len(app.nav.Below()) == 0 || app.nav.Below()[len(app.nav.Below())-1] == nil || app.nav.Below()[len(app.nav.Below())-1].ID() != "state" {
+		t.Errorf("navigateTo with NavPush should push to return path, got %v", app.nav.Below())
 	}
-	if app.activePlugin == nil || app.activePlugin.ID() != "chdir" {
-		t.Errorf("activePlugin should be chdir, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
+		t.Errorf("active view should be chdir, got %v", app.nav.Active())
 	}
 }
 
 func TestApp_NavigateTo_WhenNavReplace_ShouldClearReturnTo(t *testing.T) {
 	app := setupTestAppWithTransientPlugins()
 
-	// Set a navStack entry
+	// Set a return path
 	statePlugin, _ := app.registry.ByID("state")
-	app.navStack = []sdk.Plugin{statePlugin}
+	chdirPlugin, _ := app.registry.ByID("chdir")
+	app.show(chdirPlugin, statePlugin)
 
 	// Navigate to plan (NavReplace)
 	planPlugin, _ := app.registry.ByID("plan")
 	app.navigateTo(planPlugin)
 
-	if len(app.navStack) != 0 {
-		t.Errorf("navigateTo with NavReplace should clear navStack, got %v", app.navStack)
+	if len(app.nav.Below()) != 0 {
+		t.Errorf("navigateTo with NavReplace should clear return path, got %v", app.nav.Below())
 	}
 }
 
-// --- Tests for navigateBack ---
+// --- Tests for the way back ---
 
 func TestApp_NavigateBack_WhenReturnToSet_ShouldRestorePlugin(t *testing.T) {
 	app := setupTestAppWithTransientPlugins()
 
 	statePlugin, _ := app.registry.ByID("state")
 	chdirPlugin, _ := app.registry.ByID("chdir")
-	app.activePlugin = chdirPlugin
-	app.navStack = []sdk.Plugin{statePlugin}
+	app.show(chdirPlugin, statePlugin)
 
-	app.navigateBack()
+	app.Update(sdk.DeactivateMsg{})
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "state" {
-		t.Errorf("navigateBack should pop navStack, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" {
+		t.Errorf("DeactivateMsg should return to the view below, got %v", app.nav.Active())
 	}
-	if len(app.navStack) != 0 {
-		t.Error("navigateBack should pop from navStack")
+	if len(app.nav.Below()) != 0 {
+		t.Error("DeactivateMsg should take the view off the return path")
 	}
 }
 
@@ -2650,13 +2645,12 @@ func TestApp_NavigateBack_WhenReturnToNil_ShouldGoHome(t *testing.T) {
 	app := setupTestAppWithTransientPlugins()
 
 	chdirPlugin, _ := app.registry.ByID("chdir")
-	app.activePlugin = chdirPlugin
-	app.navStack = nil
+	app.show(chdirPlugin)
 
-	app.navigateBack()
+	app.Update(sdk.DeactivateMsg{})
 
-	if app.activePlugin != nil {
-		t.Errorf("navigateBack with empty navStack should go home, got %v", app.activePlugin)
+	if app.nav.Active() != nil {
+		t.Errorf("DeactivateMsg with empty return path should go home, got %v", app.nav.Active())
 	}
 }
 
@@ -2750,7 +2744,7 @@ func TestApp_View_WhenStackablePlugin_ShouldShowStackHints(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	if !strings.Contains(output, "back") {
@@ -2773,7 +2767,7 @@ func TestApp_View_WhenStackablePluginNoHints_ShouldShowDefaultBar(t *testing.T) 
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	// Should render without crashing (shows default status bar)
@@ -2791,7 +2785,7 @@ func TestApp_View_WhenHintablePlugin_ShouldShowHints(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	if !strings.Contains(output, "apply") {
@@ -2808,7 +2802,7 @@ func TestApp_View_WhenHintablePluginNilHints_ShouldShowDefaultBar(t *testing.T) 
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	if output == "" {
@@ -2822,7 +2816,7 @@ func TestApp_View_WhenPlainPlugin_ShouldShowDefaultStatusBar(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	if !strings.Contains(output, "basic view") {
@@ -2840,7 +2834,7 @@ func TestApp_View_WhenCountablePlugin_ShouldShowCounts(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	if !strings.Contains(output, "5") || !strings.Contains(output, "10") {
@@ -2866,7 +2860,7 @@ func TestApp_View_WhenPositionablePlugin_ShouldShowCursorPosition(t *testing.T) 
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	if !strings.Contains(output, "3") || !strings.Contains(output, "15") {
@@ -2883,7 +2877,7 @@ func TestApp_View_WhenPinnablePlugin_ShouldShowPinned(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	output := app.View()
 	// ContentBorder should include the pinned count
@@ -2949,9 +2943,9 @@ func TestApp_ExecuteCommand_WhenWhitespace_ShouldReturnNil(t *testing.T) {
 func TestApp_ExecuteCommand_WhenPluginNamePrefix_ShouldNavigate(t *testing.T) {
 	app := setupTestApp()
 	app.executeCommand("plan")
-	// navigateTo sets activePlugin even if activate returns nil (non-activatable plugin)
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
-		t.Errorf("executeCommand should navigate to plan, got %v", app.activePlugin)
+	// navigateTo sets active view even if activate returns nil (non-activatable plugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
+		t.Errorf("executeCommand should navigate to plan, got %v", app.nav.Active())
 	}
 }
 
@@ -3044,12 +3038,12 @@ func TestApp_Init_WhenChdirSet_ShouldScopeService(t *testing.T) {
 
 func TestApp_DeactivateMsg_WhenNoActivePlugin_ShouldDoNothing(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = nil
+	app.show(nil)
 
 	model, cmd := app.Update(sdk.DeactivateMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("DeactivateMsg with no active plugin should keep nil")
 	}
 	if cmd != nil {
@@ -3091,7 +3085,7 @@ func TestApp_OpenContextOnStartup_WhenNoChdirPlugin_ShouldDoNothing(t *testing.T
 	model, cmd := app.Update(openContextOnStartupMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("openContextOnStartupMsg with no chdir plugin should not activate anything")
 	}
 	if cmd != nil {
@@ -3111,7 +3105,7 @@ func TestApp_Update_WhenFramePushMsgOnStackable_ShouldDelegateToPlugin(t *testin
 	}
 
 	app := setupTestApp()
-	app.activePlugin = p
+	app.show(p)
 
 	// FramePushMsg as a non-key, non-event message goes to the active plugin Update
 	newFrame := &mockFrame{id: "detail"}
@@ -3160,17 +3154,16 @@ func TestApp_HandleKey_WhenQWithReturnToSet_ShouldClearReturnTo(t *testing.T) {
 
 	statePlugin, _ := app.registry.ByID("state")
 	chdirPlugin, _ := app.registry.ByID("chdir")
-	app.activePlugin = chdirPlugin
-	app.navStack = []sdk.Plugin{statePlugin}
+	app.show(chdirPlugin, statePlugin)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
-		t.Error("q should deactivate plugin regardless of navStack")
+	if updated.nav.Active() != nil {
+		t.Error("q should deactivate plugin regardless of return path")
 	}
-	if len(updated.navStack) != 0 {
-		t.Error("q should clear navStack")
+	if len(updated.nav.Below()) != 0 {
+		t.Error("q should clear return path")
 	}
 }
 
@@ -3195,8 +3188,8 @@ func TestApp_View_WhenHomeScreen_ShouldShowHomeHints(t *testing.T) {
 func TestApp_ExecuteCommand_WhenUpperCase_ShouldMatchCaseInsensitive(t *testing.T) {
 	app := setupTestApp()
 	app.executeCommand("PLAN")
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
-		t.Errorf("executeCommand should match case-insensitively, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
+		t.Errorf("executeCommand should match case-insensitively, got %v", app.nav.Active())
 	}
 }
 
@@ -3204,8 +3197,8 @@ func TestApp_ExecuteCommand_WhenPartialNameMatch_ShouldNavigate(t *testing.T) {
 	app := setupTestApp()
 	// "Plan" starts with "pla"
 	app.executeCommand("Pla")
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
-		t.Errorf("executeCommand should match by name prefix, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
+		t.Errorf("executeCommand should match by name prefix, got %v", app.nav.Active())
 	}
 }
 
@@ -3266,20 +3259,19 @@ func TestApp_HandleKey_WhenStackableKeyAndNavStack_ShouldNavigateBack(t *testing
 	origin := &mockPlugin{id: "context", name: "Context"}
 
 	app := setupTestApp()
-	app.activePlugin = p
-	app.navStack = []sdk.Plugin{origin}
+	app.show(p, origin)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("should navigate back to origin, not go home")
 	}
-	if updated.activePlugin.ID() != "context" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "context")
+	if updated.nav.Active().ID() != "context" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "context")
 	}
-	if len(updated.navStack) != 0 {
-		t.Error("navStack should be consumed after navigating back")
+	if len(updated.nav.Below()) != 0 {
+		t.Error("return path should be consumed after navigating back")
 	}
 }
 
@@ -3298,14 +3290,13 @@ func TestApp_HandleKey_WhenStackableKeyAndEmptyNavStack_ShouldGoHome(t *testing.
 	}
 
 	app := setupTestApp()
-	app.activePlugin = p
-	app.navStack = nil
+	app.show(p)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
-		t.Error("when stack empties with no navStack, should go home")
+	if updated.nav.Active() != nil {
+		t.Error("when stack empties with no return path, should go home")
 	}
 }
 
@@ -3340,7 +3331,7 @@ func TestApp_View_WhenStackablePluginEmptyStack_ShouldNotPanic(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = p
+	app.show(p)
 
 	// Should not panic
 	output := app.View()
@@ -3354,7 +3345,7 @@ func TestApp_View_WhenStackablePluginEmptyStack_ShouldNotPanic(t *testing.T) {
 func TestApp_HandleKey_WhenColonFromPlugin_ShouldEnterCommandMode(t *testing.T) {
 	app := setupTestApp()
 	p := &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
-	app.activePlugin = p
+	app.show(p)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	updated := model.(App)
@@ -3364,17 +3355,17 @@ func TestApp_HandleKey_WhenColonFromPlugin_ShouldEnterCommandMode(t *testing.T) 
 	}
 }
 
-// --- Test for the edge case: navigateTo from home (activePlugin nil) ---
+// --- Test for the edge case: navigateTo from home (active view nil) ---
 
 func TestApp_NavigateTo_WhenFromHome_ShouldSetActive(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = nil
+	app.show(nil)
 
 	planPlugin, _ := app.registry.ByID("plan")
 	app.navigateTo(planPlugin)
 
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
-		t.Errorf("navigateTo from home should set active plugin, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
+		t.Errorf("navigateTo from home should set active plugin, got %v", app.nav.Active())
 	}
 }
 
@@ -3404,14 +3395,14 @@ func TestApp_DeactivateMsg_WhenReturnToActivatable_ShouldCallActivate(t *testing
 	app := NewApp(cfg, svc, registry, nil)
 
 	// Set up pushed state
-	app.activePlugin, _ = app.registry.ByID("chdir")
-	app.navStack = []sdk.Plugin{activatable}
+	chdirPlugin, _ := app.registry.ByID("chdir")
+	app.show(chdirPlugin, activatable)
 
 	model, cmd := app.Update(sdk.DeactivateMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin == nil || updated.activePlugin.ID() != "state" {
-		t.Errorf("after DeactivateMsg, should return to state, got %v", updated.activePlugin)
+	if updated.nav.Active() == nil || updated.nav.Active().ID() != "state" {
+		t.Errorf("after DeactivateMsg, should return to state, got %v", updated.nav.Active())
 	}
 	if !activatable.activateCalled {
 		t.Error("DeactivateMsg with returnTo should call Activate on returnTo plugin")
@@ -3434,18 +3425,17 @@ func TestApp_HandleKey_WhenQFromHomeNotBusy_ShouldQuit(t *testing.T) {
 	}
 }
 
-// --- Additional test to ensure full coverage of navigateBack when activePlugin is nil ---
+// --- Additional test to ensure full coverage of DeactivateMsg when active view is nil ---
 
 func TestApp_NavigateBack_WhenActivePluginNil_ShouldHandleGracefully(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = nil
-	app.navStack = nil
+	app.show(nil)
 
 	// Should not panic
-	app.navigateBack()
+	app.Update(sdk.DeactivateMsg{})
 
-	if app.activePlugin != nil {
-		t.Error("navigateBack with nil activePlugin should stay nil")
+	if app.nav.Active() != nil {
+		t.Error("DeactivateMsg with nil active view should stay nil")
 	}
 }
 
@@ -3490,7 +3480,7 @@ func TestApp_HandleKey_WhenHomeEnterKeyNotInRegistry_ShouldReturnNil(t *testing.
 	// Enter should try to find the plugin by key "" which will fail
 	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	updated := model.(App)
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("enter with unresolvable key should not activate anything")
 	}
 	if cmd != nil {
@@ -3629,11 +3619,11 @@ func TestApp_Update_WhenStandaloneWorkspaceLoaded_ShouldActivateTargetPlugin(t *
 	model, _ := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("standalone workspaceLoadedMsg should activate target plugin")
 	}
-	if updated.activePlugin.ID() != "state" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "state")
+	if updated.nav.Active().ID() != "state" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "state")
 	}
 }
 
@@ -3917,7 +3907,7 @@ func TestApp_Update_WhenStandaloneWorkspaceLoadedUnknownPlugin_ShouldReturnNil(t
 	model, cmd := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("standalone with unknown plugin should not activate anything")
 	}
 	if cmd != nil {
@@ -3942,13 +3932,14 @@ func TestApp_Update_WhenStandaloneNavigateMsg_ShouldRejectNonNavPush(t *testing.
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, cmd := app.Update(sdk.NavigateMsg{PluginID: "plan"})
 	updated := model.(App)
 
-	if updated.activePlugin.ID() != "state" {
-		t.Errorf("standalone should reject NavReplace navigation, activePlugin = %q", updated.activePlugin.ID())
+	if updated.nav.Active().ID() != "state" {
+		t.Errorf("standalone should reject NavReplace navigation, active view = %q", updated.nav.Active().ID())
 	}
 	if cmd != nil {
 		t.Error("should return nil cmd")
@@ -3972,13 +3963,14 @@ func TestApp_Update_WhenStandaloneNavigateMsg_ShouldAllowNavPush(t *testing.T) {
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, _ := app.Update(sdk.NavigateMsg{PluginID: "chdir"})
 	updated := model.(App)
 
-	if updated.activePlugin == nil || updated.activePlugin.ID() != "chdir" {
-		t.Errorf("standalone should allow NavPush navigation, activePlugin = %v", updated.activePlugin)
+	if updated.nav.Active() == nil || updated.nav.Active().ID() != "chdir" {
+		t.Errorf("standalone should allow NavPush navigation, active view = %v", updated.nav.Active())
 	}
 }
 
@@ -3996,7 +3988,8 @@ func TestApp_Update_WhenStandaloneDeactivateMsg_ShouldQuit(t *testing.T) {
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	_, cmd := app.Update(sdk.DeactivateMsg{})
 
@@ -4066,11 +4059,16 @@ func TestApp_Update_WhenStandaloneDeactivateMsg_ShouldQuitPerActivePlugin(t *tes
 				}
 			}
 
+			ended := app.ActivePlugin()
+
 			model, cmd := app.Update(sdk.DeactivateMsg{})
 
 			if !appCmdEmits[tea.QuitMsg](cmd) {
 				t.Errorf("DeactivateMsg should quit the standalone program, ActivePlugin() = %v",
 					model.(App).ActivePlugin())
+			}
+			if got := model.(App).ActivePlugin(); got != ended {
+				t.Errorf("ActivePlugin() = %v, want %s, whose output is still read", got, ended.ID())
 			}
 		})
 	}
@@ -4220,7 +4218,8 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 			cfg := config.Config{Dir: "/test/dir", Terraform: config.TerraformConfig{Bin: "terraform"}}
 			app := NewApp(cfg, svc, registry, nil)
 			app.Init()
-			app.activePlugin, _ = app.registry.ByID("state")
+			active, _ := app.registry.ByID("state")
+			app.show(active)
 			model, _ := app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 			model, cmd := model.(App).Update(tt.request)
 
@@ -4275,25 +4274,27 @@ func TestApp_Update_WhenReceivingTaintRequestMsg_ShouldActivateTaintPlugin(t *te
 	registry.Build(svc, nil)
 
 	app := NewApp(cfg, svc, registry, nil)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, _ := app.Update(sdk.TaintRequestMsg{Addresses: []string{"aws_instance.foo"}})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("TaintRequestMsg should activate taint plugin")
 	}
-	if updated.activePlugin.ID() != "taint" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "taint")
+	if updated.nav.Active().ID() != "taint" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "taint")
 	}
-	if len(updated.navStack) != 1 {
-		t.Errorf("navStack depth = %d, want 1", len(updated.navStack))
+	if len(updated.nav.Below()) != 1 {
+		t.Errorf("return path depth = %d, want 1", len(updated.nav.Below()))
 	}
 }
 
 func TestApp_Update_WhenReceivingTaintRequestMsgNoTaintPlugin_ShouldReturnNil(t *testing.T) {
 	app := setupTestApp() // no taint plugin
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	_, cmd := app.Update(sdk.TaintRequestMsg{Addresses: []string{"aws_instance.foo"}})
 	if cmd != nil {
@@ -4317,25 +4318,27 @@ func TestApp_Update_WhenReceivingUntaintRequestMsg_ShouldActivateUntaintPlugin(t
 	registry.Build(svc, nil)
 
 	app := NewApp(cfg, svc, registry, nil)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, _ := app.Update(sdk.UntaintRequestMsg{Addresses: []string{"aws_instance.foo"}})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("UntaintRequestMsg should activate untaint plugin")
 	}
-	if updated.activePlugin.ID() != "untaint" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "untaint")
+	if updated.nav.Active().ID() != "untaint" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "untaint")
 	}
-	if len(updated.navStack) != 1 {
-		t.Errorf("navStack depth = %d, want 1", len(updated.navStack))
+	if len(updated.nav.Below()) != 1 {
+		t.Errorf("return path depth = %d, want 1", len(updated.nav.Below()))
 	}
 }
 
 func TestApp_Update_WhenReceivingUntaintRequestMsgNoUntaintPlugin_ShouldReturnNil(t *testing.T) {
 	app := setupTestApp() // no untaint plugin
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	_, cmd := app.Update(sdk.UntaintRequestMsg{Addresses: []string{"aws_instance.foo"}})
 	if cmd != nil {
@@ -4359,25 +4362,27 @@ func TestApp_Update_WhenReceivingImportRequestMsg_ShouldActivateImportPlugin(t *
 	registry.Build(svc, nil)
 
 	app := NewApp(cfg, svc, registry, nil)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, _ := app.Update(sdk.ImportRequestMsg{Address: "aws_instance.foo"})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("ImportRequestMsg should activate import plugin")
 	}
-	if updated.activePlugin.ID() != "import" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "import")
+	if updated.nav.Active().ID() != "import" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "import")
 	}
-	if len(updated.navStack) != 1 {
-		t.Errorf("navStack depth = %d, want 1", len(updated.navStack))
+	if len(updated.nav.Below()) != 1 {
+		t.Errorf("return path depth = %d, want 1", len(updated.nav.Below()))
 	}
 }
 
 func TestApp_Update_WhenReceivingImportRequestMsgNoImportPlugin_ShouldReturnNil(t *testing.T) {
 	app := setupTestApp() // no import plugin
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	_, cmd := app.Update(sdk.ImportRequestMsg{Address: "aws_instance.foo"})
 	if cmd != nil {
@@ -4409,13 +4414,13 @@ func TestApp_Update_WhenReceivingAutoApplyRequestMsg_ShouldActivateApplyPlugin(t
 	model, _ = app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "/tmp/auto.tfplan", AutoApprove: true})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Fatal("ApplyRequestMsg should activate the apply plugin")
 	}
-	if updated.activePlugin.ID() != "apply" {
-		t.Errorf("activePlugin = %q, want %q", updated.activePlugin.ID(), "apply")
+	if updated.nav.Active().ID() != "apply" {
+		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "apply")
 	}
-	applyPlugin := updated.activePlugin.(*tfuiapply.Plugin)
+	applyPlugin := updated.nav.Active().(*tfuiapply.Plugin)
 	if applyPlugin.PlanFile() != "/tmp/auto.tfplan" {
 		t.Errorf("apply.PlanFile = %q, want /tmp/auto.tfplan", applyPlugin.PlanFile())
 	}
@@ -4437,19 +4442,19 @@ func TestApp_Update_WhenReceivingApplyRequestMsgNoApplyPlugin_ShouldReturnNil(t 
 
 func TestApp_Update_WhenTimerTickMsgWithActivePlugin_ShouldRouteToPlugin(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = &mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"}
+	app.show(&mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"})
 
 	model, _ := app.Update(sdkui.TimerTickMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("TimerTickMsg should keep active plugin")
 	}
 }
 
 func TestApp_Update_WhenTimerTickMsgWithNoActivePlugin_ShouldReturnNil(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = nil
+	app.show(nil)
 
 	_, cmd := app.Update(sdkui.TimerTickMsg{})
 	if cmd != nil {
@@ -4459,31 +4464,31 @@ func TestApp_Update_WhenTimerTickMsgWithNoActivePlugin_ShouldReturnNil(t *testin
 
 func TestApp_Update_WhenStreamLineMsgWithActivePlugin_ShouldRouteToPlugin(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = &mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"}
+	app.show(&mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"})
 
 	model, _ := app.Update(frames.StreamLineMsg{Line: "hello"})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("StreamLineMsg should keep active plugin")
 	}
 }
 
 func TestApp_Update_WhenStreamDoneMsgWithActivePlugin_ShouldRouteToPlugin(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = &mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"}
+	app.show(&mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"})
 
 	model, _ := app.Update(frames.StreamDoneMsg{})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("StreamDoneMsg should keep active plugin")
 	}
 }
 
 func TestApp_Update_WhenStreamLineMsgWithNoActivePlugin_ShouldReturnNil(t *testing.T) {
 	app := setupTestApp()
-	app.activePlugin = nil
+	app.show(nil)
 
 	_, cmd := app.Update(frames.StreamLineMsg{Line: "hello"})
 	if cmd != nil {
@@ -4500,7 +4505,7 @@ func TestApp_HandleKey_WhenKeyCapturerActive_ShouldDelegateAllKeys(t *testing.T)
 	}
 
 	app := setupTestApp()
-	app.activePlugin = capturer
+	app.show(capturer)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
 	_ = model.(App)
@@ -4517,7 +4522,7 @@ func TestApp_HandleKey_WhenKeyCapturerActiveCtrlC_ShouldQuit(t *testing.T) {
 	}
 
 	app := setupTestApp()
-	app.activePlugin = capturer
+	app.show(capturer)
 
 	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	if cmd == nil {
@@ -4534,7 +4539,7 @@ func TestApp_HandleKey_WhenKeyCapturerActiveCtrlS_ShouldCapture(t *testing.T) {
 	app := setupTestApp()
 	app.width = 80
 	app.height = 24
-	app.activePlugin = capturer
+	app.show(capturer)
 
 	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
 	if cmd != nil {
@@ -4549,12 +4554,12 @@ func TestApp_HandleKey_WhenKeyCapturerNotCapturing_ShouldFollowNormalFlow(t *tes
 	}
 
 	app := setupTestApp()
-	app.activePlugin = capturer
+	app.show(capturer)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("q with non-capturing KeyCapturer should deactivate")
 	}
 }
@@ -4578,12 +4583,13 @@ func TestApp_HandleKey_WhenStandaloneCKey_ShouldNotNavigateToContext(t *testing.
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'C'}})
 	updated := model.(App)
 
-	if updated.activePlugin != nil && updated.activePlugin.ID() == "context" {
+	if updated.nav.Active() != nil && updated.nav.Active().ID() == "context" {
 		t.Error("C in standalone mode should not navigate to context")
 	}
 }
@@ -4602,7 +4608,8 @@ func TestApp_HandleKey_WhenStandaloneColonKey_ShouldNotEnterCommandMode(t *testi
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{':'}})
 	updated := model.(App)
@@ -4626,7 +4633,8 @@ func TestApp_HandleKey_WhenStandaloneQKey_ShouldQuit(t *testing.T) {
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	if cmd == nil {
@@ -4656,12 +4664,12 @@ func TestApp_HandleKey_WhenStandaloneQKeyWithStackDepthGreaterThanOne_ShouldClea
 		mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 		stack:      stack,
 	}
-	app.activePlugin = stackableP
+	app.show(stackableP)
 
 	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
 
-	if updated.activePlugin == nil {
+	if updated.nav.Active() == nil {
 		t.Error("q in standalone with stack depth > 1 should clear stack, not quit")
 	}
 	if cmd != nil {
@@ -4689,7 +4697,8 @@ func TestApp_HandleKey_WhenStandaloneQKeyBusy_ShouldStillQuit(t *testing.T) {
 
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	// In standalone, q when busy should block via cmdQuit
 	_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
@@ -4720,7 +4729,7 @@ func TestApp_NavigateTo_WhenActivePluginNotBusy_ShouldCancel(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil)
 
 	planPlugin, _ := app.registry.ByID("plan")
-	app.activePlugin = planPlugin
+	app.show(planPlugin)
 
 	statePlugin, _ := app.registry.ByID("state")
 	app.navigateTo(statePlugin)
@@ -4749,7 +4758,8 @@ func TestApp_View_WhenStandalone_ShouldRenderStandaloneView(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 
 	output := app.View()
 	if !strings.Contains(output, "state standalone view") {
@@ -4776,7 +4786,8 @@ func TestApp_View_WhenStandaloneWithChdir_ShouldShowChdir(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 	app.activeChdir = "modules/vpc"
 	app.activeWorkspace = "staging"
 
@@ -4805,7 +4816,8 @@ func TestApp_View_WhenStandaloneWithLockInfo_ShouldShowLocked(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 	app.lockInfo = &sdk.StateLock{ID: "abc-123"}
 
 	output := app.View()
@@ -4830,7 +4842,8 @@ func TestApp_View_WhenStandaloneWithCommandError_ShouldShowError(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 	app.commandError = "Operation in progress"
 
 	output := app.View()
@@ -4855,7 +4868,8 @@ func TestApp_View_WhenStandaloneWithInputActive_ShouldShowPrompt(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin, _ = app.registry.ByID("state")
+	active, _ := app.registry.ByID("state")
+	app.show(active)
 	app.input.active = true
 	app.input.prompt = "Delete?"
 	app.input.answer = "y"
@@ -4885,10 +4899,10 @@ func TestApp_View_WhenStandaloneWithStackablePlugin_ShouldShowHints(t *testing.T
 		id:    "list",
 		hints: []sdk.KeyHint{{Key: "q", Description: "quit"}},
 	})
-	app.activePlugin = &mockStackablePlugin{
+	app.show(&mockStackablePlugin{
 		mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 		stack:      stack,
-	}
+	})
 
 	output := app.View()
 	if !strings.Contains(output, "quit") {
@@ -4912,10 +4926,10 @@ func TestApp_View_WhenStandaloneWithStackablePluginNoHints_ShouldShowDefaultBar(
 
 	stack := sdk.NewStack()
 	stack.Push(&mockFrame{id: "list", hints: nil})
-	app.activePlugin = &mockStackablePlugin{
+	app.show(&mockStackablePlugin{
 		mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 		stack:      stack,
-	}
+	})
 
 	output := app.View()
 	if output == "" {
@@ -4936,10 +4950,10 @@ func TestApp_View_WhenStandaloneWithHintablePlugin_ShouldShowHints(t *testing.T)
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin = &mockHintablePlugin{
+	app.show(&mockHintablePlugin{
 		mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 		hints:      []sdk.KeyHint{{Key: "d", Description: "delete"}},
-	}
+	})
 
 	output := app.View()
 	if !strings.Contains(output, "delete") {
@@ -4960,10 +4974,10 @@ func TestApp_View_WhenStandaloneWithHintablePluginNilHints_ShouldShowDefaultBar(
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin = &mockHintablePlugin{
+	app.show(&mockHintablePlugin{
 		mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 		hints:      nil,
-	}
+	})
 
 	output := app.View()
 	if output == "" {
@@ -4984,7 +4998,7 @@ func TestApp_View_WhenStandaloneWithPlainPlugin_ShouldShowDefaultStatusBar(t *te
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin = &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
+	app.show(&mockPlugin{id: "state", name: "State", viewOutput: "state view"})
 
 	output := app.View()
 	if output == "" {
@@ -5005,7 +5019,7 @@ func TestApp_View_WhenStandaloneWithOverlay_ShouldRenderOverlay(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin = &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
+	app.show(&mockPlugin{id: "state", name: "State", viewOutput: "state view"})
 	app.activeOverlay = &mockOverlay{
 		id:         "test-overlay",
 		viewOutput: "standalone-overlay-content",
@@ -5031,7 +5045,7 @@ func TestApp_View_WhenStandaloneWithOverlayNoHints_ShouldStillRender(t *testing.
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin = &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
+	app.show(&mockPlugin{id: "state", name: "State", viewOutput: "state view"})
 	app.activeOverlay = &mockOverlay{
 		id:         "test-overlay",
 		viewOutput: "standalone-overlay-no-hints",
@@ -5057,11 +5071,11 @@ func TestApp_View_WhenStandaloneNoActivePlugin_ShouldNotPanic(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 80
 	app.height = 24
-	app.activePlugin = nil
+	app.show(nil)
 
 	output := app.View()
 	if output == "" {
-		t.Error("standalone View() with nil activePlugin should not be empty")
+		t.Error("standalone View() with nil active view should not be empty")
 	}
 }
 
@@ -5078,7 +5092,7 @@ func TestApp_View_WhenStandaloneNarrowWidth_ShouldForceMinGap(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil, sc)
 	app.width = 5 // very narrow to trigger gap < 1
 	app.height = 24
-	app.activePlugin = &mockPlugin{id: "state", name: "State", viewOutput: "s"}
+	app.show(&mockPlugin{id: "state", name: "State", viewOutput: "s"})
 	app.activeChdir = "very/long/path/exceeding/width"
 	app.activeWorkspace = "production-extra-long"
 	app.lockInfo = &sdk.StateLock{ID: "lock"}
@@ -5086,39 +5100,6 @@ func TestApp_View_WhenStandaloneNarrowWidth_ShouldForceMinGap(t *testing.T) {
 	output := app.View()
 	if output == "" {
 		t.Error("standalone View() with narrow width should still render")
-	}
-}
-
-// --- Tests for activeViewID ---
-
-func TestActiveViewID_WhenEmptyNavStack_ShouldReturnHome(t *testing.T) {
-	result := activeViewID(nil)
-	if result != "home" {
-		t.Errorf("activeViewID(nil) = %q, want %q", result, "home")
-	}
-}
-
-func TestActiveViewID_WhenNavStackWithNilEntry_ShouldReturnHome(t *testing.T) {
-	result := activeViewID([]sdk.Plugin{nil})
-	if result != "home" {
-		t.Errorf("activeViewID([nil]) = %q, want %q", result, "home")
-	}
-}
-
-func TestActiveViewID_WhenNavStackWithPlugin_ShouldReturnPluginID(t *testing.T) {
-	p := &mockPlugin{id: "state", name: "State"}
-	result := activeViewID([]sdk.Plugin{p})
-	if result != "state" {
-		t.Errorf("activeViewID([state]) = %q, want %q", result, "state")
-	}
-}
-
-func TestActiveViewID_WhenNavStackWithMultiple_ShouldReturnLastPluginID(t *testing.T) {
-	p1 := &mockPlugin{id: "state", name: "State"}
-	p2 := &mockPlugin{id: "plan", name: "Plan"}
-	result := activeViewID([]sdk.Plugin{p1, p2})
-	if result != "plan" {
-		t.Errorf("activeViewID([state, plan]) = %q, want %q", result, "plan")
 	}
 }
 
@@ -5130,7 +5111,7 @@ func TestApp_DeactivateMsg_WhenCancellablePlugin_ShouldCallCancel(t *testing.T) 
 	}
 
 	app := setupTestApp()
-	app.activePlugin = cancellable
+	app.show(cancellable)
 
 	app.Update(sdk.DeactivateMsg{})
 
@@ -5148,7 +5129,7 @@ func TestApp_HandleKey_WhenQWithBusyPlugin_ShouldNotCancel(t *testing.T) {
 	}
 
 	app := setupTestApp()
-	app.activePlugin = busyCancellable
+	app.show(busyCancellable)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
@@ -5156,7 +5137,7 @@ func TestApp_HandleKey_WhenQWithBusyPlugin_ShouldNotCancel(t *testing.T) {
 	if busyCancellable.cancelled {
 		t.Error("q with busy plugin should not call Cancel")
 	}
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("q should still go home even with busy plugin")
 	}
 }
@@ -5168,7 +5149,7 @@ func TestApp_HandleKey_WhenQWithNonBusyCancellable_ShouldCancel(t *testing.T) {
 	}
 
 	app := setupTestApp()
-	app.activePlugin = cancellable
+	app.show(cancellable)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	updated := model.(App)
@@ -5176,7 +5157,7 @@ func TestApp_HandleKey_WhenQWithNonBusyCancellable_ShouldCancel(t *testing.T) {
 	if !cancellable.cancelled {
 		t.Error("q with non-busy cancellable plugin should call Cancel")
 	}
-	if updated.activePlugin != nil {
+	if updated.nav.Active() != nil {
 		t.Error("q should go home")
 	}
 }
@@ -5464,7 +5445,7 @@ func TestApp_NavigateTo_WhenAnyPluginBusy_ShouldReject(t *testing.T) {
 	if cmd != nil {
 		t.Error("navigateTo should return nil cmd when a plugin is busy")
 	}
-	if app.activePlugin != nil && app.activePlugin.ID() == "state" {
+	if app.nav.Active() != nil && app.nav.Active().ID() == "state" {
 		t.Error("navigateTo must not switch to target plugin while another is busy")
 	}
 	if app.commandError == "" {
@@ -5719,13 +5700,13 @@ func TestApp_HandleKey_WhenReturnToHome_ShouldClearPins(t *testing.T) {
 	}
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
 	app = model.(App)
-	if app.activePlugin == nil {
+	if app.nav.Active() == nil {
 		t.Fatal("plugin should be active before q")
 	}
 
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 	app = model.(App)
-	if app.activePlugin != nil {
+	if app.nav.Active() != nil {
 		t.Error("q should return to home")
 	}
 	if app.holder.current.Pins.HasAny() {
@@ -5741,8 +5722,7 @@ func TestApp_Update_WhenDeactivatePopsToPlugin_ShouldPreservePins(t *testing.T) 
 	}
 	stateP, _ := app.registry.ByID("state")
 	// Simulate apply (stand-in: state) pushed over plan.
-	app.activePlugin = stateP
-	app.navStack = []sdk.Plugin{planP}
+	app.show(stateP, planP)
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
 		Service:    newMockService("default", nil),
@@ -5751,8 +5731,8 @@ func TestApp_Update_WhenDeactivatePopsToPlugin_ShouldPreservePins(t *testing.T) 
 
 	model, cmd := app.Update(sdk.DeactivateMsg{})
 	app = model.(App)
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
-		t.Fatalf("DeactivateMsg with navStack should pop to plan, got %v", app.activePlugin)
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
+		t.Fatalf("DeactivateMsg with return path should pop to plan, got %v", app.nav.Active())
 	}
 	if appCmdEmits[sdk.PinClearRequestMsg](cmd) {
 		t.Error("popping back to plan (not home) must NOT clear pins — re-plan needs them")
@@ -5827,11 +5807,11 @@ func TestApp_View_WhenStackablePluginEmptyStackAndHintable_ShouldShowPluginHints
 			}
 			app.width = 80
 			app.height = 24
-			app.activePlugin = &mockStackableHintablePlugin{
+			app.show(&mockStackableHintablePlugin{
 				mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 				stack:      sdk.NewStack(),
 				hints:      []sdk.KeyHint{{Key: "y/n", Description: "confirm"}},
-			}
+			})
 
 			output := app.View()
 
@@ -5867,10 +5847,10 @@ func TestApp_View_WhenStackablePluginEmptyStackAndNilHints_ShouldShowDefaultBar(
 			}
 			app.width = 80
 			app.height = 24
-			app.activePlugin = &mockStackableHintablePlugin{
+			app.show(&mockStackableHintablePlugin{
 				mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
 				stack:      sdk.NewStack(),
-			}
+			})
 
 			output := app.View()
 
@@ -5965,7 +5945,7 @@ func TestApp_View_WhenPluginActiveInFullTUI_ShouldLabelQAsHome(t *testing.T) {
 			app := setupTestApp()
 			app.width = 120
 			app.height = 24
-			app.activePlugin = tt.plugin
+			app.show(tt.plugin)
 
 			statusBar := lastLine(app.View())
 			if strings.Contains(statusBar, "quit") {
@@ -5989,10 +5969,10 @@ func TestApp_View_WhenPluginActiveInStandalone_ShouldLabelQAsQuit(t *testing.T) 
 	app := NewApp(cfg, &sdktest.MockService{}, registry, nil, &StandaloneConfig{PluginID: "plan"})
 	app.width = 120
 	app.height = 24
-	app.activePlugin = &mockHintablePlugin{
+	app.show(&mockHintablePlugin{
 		mockPlugin: mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"},
 		hints:      []sdk.KeyHint{sdk.HintBack, sdk.HintQuit},
-	}
+	})
 
 	statusBar := lastLine(app.View())
 	if !strings.Contains(statusBar, "quit") {
@@ -6007,7 +5987,7 @@ func TestApp_View_WhenHomeScreen_ShouldKeepQAsQuit(t *testing.T) {
 	app := setupTestApp()
 	app.width = 120
 	app.height = 24
-	app.activePlugin = nil
+	app.show(nil)
 
 	statusBar := lastLine(app.View())
 	if !strings.Contains(statusBar, "quit") {
@@ -6145,7 +6125,7 @@ func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) p
 		t.Fatalf("plugin %q is not registered", id)
 	}
 	p.Update(loaded)
-	app.activePlugin = p
+	app.show(p)
 
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	fp := p.(filterPlugin)
@@ -6184,7 +6164,7 @@ func TestApp_GivenStateReloadedWhileDetailsLoad_WhenTheyArrive_ShouldKeepTheFilt
 					t.Errorf("typing %q in the filter ran a command: %#v", key, cmd())
 				}
 			}
-			if view := app.activePlugin.View(80, 20); !strings.Contains(view, "/ qd█") || p.Filter() != "qd" {
+			if view := app.nav.Active().View(80, 20); !strings.Contains(view, "/ qd█") || p.Filter() != "qd" {
 				t.Errorf("Filter() = %q, view = %q; want both to hold qd", p.Filter(), view)
 			}
 		})
@@ -6226,7 +6206,7 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *test
 
 				send(failure)
 
-				view := app.activePlugin.View(80, 20)
+				view := app.nav.Active().View(80, 20)
 				if shown := strings.Contains(view, "state rm failed"); shown == superseded {
 					t.Errorf("error shown = %t, view = %q", shown, view)
 				}
@@ -6250,10 +6230,7 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 
 // requested returns the request a view made, without the origin the App ties it to.
 func requested(msg tea.Msg) tea.Msg {
-	if tied, ok := msg.(originRequestMsg); ok {
-		return tied.request
-	}
-	return msg
+	return UserRequest(msg)
 }
 
 // appDriver sends messages to an App and keeps the model it returns.
@@ -6315,8 +6292,8 @@ func TestApp_GivenRemovalRunning_WhenEscPressed_ShouldOnlyCloseSubViews(t *testi
 					t.Errorf("Esc on the list returned %#v, want nothing", cmd())
 				}
 
-				if (*removal).Err() != nil || !state.Busy() || d.app.activePlugin == nil || d.app.activePlugin.ID() != "state" {
-					t.Fatalf("removal context = %v, Busy() = %t, active = %v; want State open and the removal running", (*removal).Err(), state.Busy(), d.app.activePlugin)
+				if (*removal).Err() != nil || !state.Busy() || d.app.nav.Active() == nil || d.app.nav.Active().ID() != "state" {
+					t.Fatalf("removal context = %v, Busy() = %t, active = %v; want State open and the removal running", (*removal).Err(), state.Busy(), d.app.nav.Active())
 				}
 				d.send(msg)
 				if cmd := d.press(tea.KeyEsc); cmd == nil {
@@ -6335,8 +6312,8 @@ func TestApp_GivenRemovalRunning_WhenQPressed_ShouldLetItFinish(t *testing.T) {
 
 			d.key('q')
 
-			if (*removal).Err() != nil || !state.Busy() || (d.app.activePlugin == nil) == standalone {
-				t.Errorf("removal context = %v, Busy() = %t, active = %v; want the removal running, and home only in the full TUI", (*removal).Err(), state.Busy(), d.app.activePlugin)
+			if (*removal).Err() != nil || !state.Busy() || (d.app.nav.Active() == nil) == standalone {
+				t.Errorf("removal context = %v, Busy() = %t, active = %v; want the removal running, and home only in the full TUI", (*removal).Err(), state.Busy(), d.app.nav.Active())
 			}
 		})
 	}
@@ -6344,7 +6321,7 @@ func TestApp_GivenRemovalRunning_WhenQPressed_ShouldLetItFinish(t *testing.T) {
 
 func assertTyping(t *testing.T, d *appDriver, p filterPlugin, want string) {
 	t.Helper()
-	if d.app.activePlugin == nil {
+	if d.app.nav.Active() == nil {
 		t.Fatal("the key left the view")
 	}
 	view := ansi.Strip(p.View(80, 20))
@@ -6465,8 +6442,8 @@ func TestHandleKey_GivenPluginFilterOpen_ShouldTypeGlobalKeys(t *testing.T) {
 					model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
 					app = model.(App)
 
-					if app.activePlugin == nil || app.activePlugin.ID() != tc.id {
-						t.Fatalf("after %q the active plugin changed to %v", key, app.activePlugin)
+					if app.nav.Active() == nil || app.nav.Active().ID() != tc.id {
+						t.Fatalf("after %q the active plugin changed to %v", key, app.nav.Active())
 					}
 					if app.commandMode {
 						t.Fatalf("after %q command mode opened", key)
@@ -6517,5 +6494,14 @@ func TestHandleKey_GivenPluginFilterOpen_ShouldKeepCtrlCAndCtrlSGlobal(t *testin
 				t.Error("ctrl+c should quit")
 			}
 		})
+	}
+}
+
+// show puts active on the screen over the views below, the next one to return to last.
+func (a *App) show(active sdk.Plugin, below ...sdk.Plugin) {
+	path := append(below, active)
+	a.nav.Start(path[0])
+	for _, p := range path[1:] {
+		a.nav.Step(p)
 	}
 }

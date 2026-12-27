@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/editor"
 	"github.com/lmarqs/terraform-ui/internal/logging"
+	"github.com/lmarqs/terraform-ui/internal/navigation"
 	"github.com/lmarqs/terraform-ui/internal/planreview"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/riskassess"
@@ -85,10 +85,7 @@ type App struct {
 	statusBar     components.StatusBar
 	homeView      views.HomeView
 
-	activePlugin    sdk.Plugin   // nil = home screen
-	turn            uint64       // counts what ends earlier requests; see origin
-	scope           uint64       // counts what ends the pins; see origin
-	navStack        []sdk.Plugin // LIFO stack of return destinations; empty = no history
+	nav             *navigation.Navigation
 	activeOverlay   sdk.Overlay
 	activeChdir     sdk.Chdir     // tracks last known active chdir for header updates
 	activeWorkspace sdk.Workspace // tracks current workspace for config re-resolution
@@ -119,12 +116,14 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 	}
 
 	var sc *StandaloneConfig
+	var verb string
 	if len(standalone) > 0 && standalone[0] != nil {
 		sc = standalone[0]
+		verb = sc.PluginID
 	}
 
 	review := planreview.New()
-	return App{
+	app := App{
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
@@ -143,11 +142,18 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, rootC
 		statusBar:     components.NewStatusBar().WithBinaryName(filepath.Base(cfg.TerraformBinary())),
 		homeView:      views.NewHomeView(registry.MenuItems()),
 	}
+	app.nav = navigation.New(navigation.Config{
+		Registry:  registry,
+		Cancel:    app.cancelPlugin,
+		Verb:      verb,
+		IsRequest: func(msg tea.Msg) bool { _, ok := msg.(tfuiplan.ApplyRequestMsg); return ok },
+	})
+	return app
 }
 
 // ActivePlugin returns the currently active plugin (for output extraction after TUI exit).
 func (a App) ActivePlugin() sdk.Plugin {
-	return a.activePlugin
+	return a.nav.Active()
 }
 
 // IsStandalone reports whether the app is running in standalone mode.
@@ -208,6 +214,10 @@ type workspaceLoadedMsg struct {
 
 type openContextOnStartupMsg struct{}
 
+// UserRequest returns the request that msg carries for the view that made it, or msg
+// itself if it is none. A program's message filter sees the message that carries it.
+func UserRequest(msg tea.Msg) tea.Msg { return navigation.UserRequest(msg) }
+
 // --- Async commands ---
 
 func (a App) loadWorkspace() tea.Msg {
@@ -221,11 +231,11 @@ func (a App) loadWorkspace() tea.Msg {
 // --- Update ---
 
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	wasBusy := isBusy(a.activePlugin)
+	wasBusy := isBusy(a.nav.Active())
 	model, cmd := a.update(msg)
 	app := model.(App)
-	if !wasBusy && isBusy(app.activePlugin) {
-		app.turn++
+	if !wasBusy && isBusy(app.nav.Active()) {
+		app.nav.Supersede()
 	}
 	if app.entryWaits && app.busyPlugin() == nil {
 		app.entryWaits = false
@@ -236,18 +246,15 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if app.input.isOpen() {
 		app.commandError = "" // it would hide the prompt, which takes the next key
 	}
-	return app, forOrigin(app.origin(), cmd)
+	return app, app.nav.Tie(cmd)
 }
 
 func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	msg, ok := a.nav.Accept(msg)
+	if !ok {
+		return a, nil
+	}
 	switch msg := msg.(type) {
-	case originRequestMsg:
-		if msg.origin.ended(msg.request, a.origin()) {
-			logging.Logger().Debug("view.request.late", "from", msg.origin.view, "type", fmt.Sprintf("%T", msg.request))
-			return a, nil
-		}
-		return a.update(msg.request)
-
 	case workspaceLoadedMsg:
 		// The switch to the selected workspace would reset a running change and drop
 		// its busy guard.
@@ -265,8 +272,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Context: this ends its plan as any switch does.
 			switched := a.bus.Dispatch(a.replaceContext(a.startupContext(msg.workspace), sdk.ContextSwitched)())
 			if p, ok := a.registry.ByID(a.standalone.entryID()); ok {
-				a.activePlugin = p
-				a.dropNavStack() // a view opened from Home is no way back from the entry
+				a.nav.Start(p) // a view opened from Home is no way back from the entry
 				var cmd tea.Cmd
 				if a.standalone.Activate != nil {
 					cmd = a.standalone.Activate(p)
@@ -348,7 +354,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.header = a.header.WithChdir(chdir.String()).WithWorkspace(workspace.String()).WithLockInfo(nil).WithStale(false)
 		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
 		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
-		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.closePicker(msg.Closes))
+		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.follow(a.nav.PickerDone(msg.Closes)))
 
 	case sdk.PlanCompletedEvent:
 		if !a.review.Complete(msg.Request, msg.Context) {
@@ -360,9 +366,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
 		completed := a.bus.Dispatch(msg)
-		if a.activePlugin == nil {
+		if a.nav.Active() == nil {
 			// The user left for home while the plan ran, when the busy guard
-			// refused goHome's clear.
+			// refused to clear the pins.
 			return a, tea.Batch(prune, completed, a.clearPins())
 		}
 		if waiting == nil {
@@ -417,30 +423,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.DeactivateMsg:
-		if a.activePlugin != nil {
-			a.cancelPlugin(a.activePlugin)
-			if a.standalone != nil && a.activePlugin.ID() == a.standalone.PluginID {
-				return a, tea.Quit
-			}
-			if len(a.navStack) > 0 {
-				view, isApply := a.activePlugin.(*tfuiapply.Plugin)
-				asItWas := a.navOf(a.activePlugin) == plugin.NavSwitch || isApply && view.Status() == sdk.StatusError
-				ended := a.navigateBack()
-				if asItWas {
-					return a, tea.Batch(ended, a.resume(a.activePlugin))
-				}
-				return a, tea.Batch(ended, a.activate(a.activePlugin))
-			}
-			// Standalone mode: quit when root plugin deactivates
-			if a.standalone != nil {
-				return a, tea.Quit
-			}
-			return a, a.goHome(a.activePlugin.ID())
-		}
-		return a, nil
+		ended := a.endStartupPick()
+		return a, tea.Batch(ended, a.follow(a.nav.Deactivate()))
 
 	case sdk.RequestInputMsg:
-		a.turn++
+		a.nav.Supersede()
 		a.input.open(msg.Request)
 		a.fitInput()
 		return a, nil
@@ -482,11 +469,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
-			importPlugin := p.(*tfuiimport.Plugin)
-			a.navStack = append(a.navStack, a.activePlugin)
-			a.activePlugin = p
-			logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", "import")
-			return a, importPlugin.Activate(tfuiimport.Input{Addr: msg.Address, OfferPlan: true})
+			a.nav.Step(p)
+			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, OfferPlan: true})
 		}
 		return a, nil
 
@@ -501,9 +485,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if p, ok := a.registry.ByID("apply"); ok {
-			a.navStack = append(a.navStack, a.activePlugin)
-			a.activePlugin = p
-			cmd := p.(*tfuiapply.Plugin).ApplyPlan(msg.PlanFile, tfuiapply.Input{
+			logging.Logger().Debug("apply.open", "plan", msg.PlanFile, "auto_approve", msg.AutoApprove)
+			a.nav.Step(p)
+			return a, p.(*tfuiapply.Plugin).ApplyPlan(msg.PlanFile, tfuiapply.Input{
 				AutoApprove: msg.AutoApprove,
 				Lock:        msg.Lock,
 				LockTimeout: msg.LockTimeout,
@@ -511,9 +495,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				Risk:        msg.Risk,
 				Targeted:    msg.Targeted,
 			})
-			logging.Logger().Debug("view.transition", "from", "plan", "to", "apply",
-				"plan", msg.PlanFile, "auto_approve", msg.AutoApprove)
-			return a, cmd
 		}
 		return a, nil
 
@@ -543,9 +524,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// broadcasting would cause exponential growth when multiple timers run).
 	// Inactive timers resume via Activate() on re-entry.
 	if _, ok := msg.(sdkui.TimerTickMsg); ok {
-		if a.activePlugin != nil {
-			updated, cmd := a.activePlugin.Update(msg)
-			a.activePlugin = updated
+		if active := a.nav.Active(); active != nil {
+			_, cmd := active.Update(msg)
 			return a, cmd
 		}
 		return a, nil
@@ -555,10 +535,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	wasBusy := a.busyPlugin() != nil
 	var cmds []tea.Cmd
 	for _, p := range a.registry.All() {
-		updated, cmd := p.Update(msg)
-		if p == a.activePlugin {
-			a.activePlugin = updated
-		}
+		_, cmd := p.Update(msg)
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -585,9 +562,10 @@ func (a *App) invalidatePlan() tea.Cmd {
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	a.commandError = ""
 
+	active := a.nav.Active()
 	activeView := "home"
-	if a.activePlugin != nil {
-		activeView = a.activePlugin.ID()
+	if active != nil {
+		activeView = active.ID()
 	}
 	if !a.takesText() && !frames.IsTextInput(msg) {
 		logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
@@ -667,39 +645,20 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if a.standalone != nil {
 			break
 		}
-		a.turn++
+		a.nav.Supersede()
 		a.commandMode = true
 		a.commandInput = ""
 		return a, nil
 	case "q":
-		// Standalone mode: q always quits (after clearing sub-frames)
-		if a.standalone != nil {
-			if a.activePlugin != nil {
-				if stackable, ok := a.activePlugin.(sdk.Stackable); ok {
-					if stackable.Stack().Depth() > 1 {
-						stackable.Stack().Clear()
-						return a, nil
-					}
-				}
-			}
+		// Sub-frames close first.
+		if stackable, ok := active.(sdk.Stackable); ok && stackable.Stack().Depth() > 1 {
+			stackable.Stack().Clear()
+			return a, nil
+		}
+		if a.standalone != nil || active == nil {
 			return a, a.cmdQuit()
 		}
-		if a.activePlugin != nil {
-			// For stackable plugins, clear sub-frames first before deactivating
-			if stackable, ok := a.activePlugin.(sdk.Stackable); ok {
-				if stackable.Stack().Depth() > 1 {
-					stackable.Stack().Clear()
-					return a, nil
-				}
-			}
-			if isBusy(a.activePlugin) {
-				// Don't cancel plugins holding a terraform lock
-			} else {
-				a.cancelPlugin(a.activePlugin)
-			}
-			return a, a.goHome(a.activePlugin.ID())
-		}
-		return a, a.cmdQuit()
+		return a, a.follow(a.nav.GoHome())
 	default:
 		if p, ok := a.switchTarget(global); ok {
 			return a, a.navigateTo(p)
@@ -707,35 +666,23 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	// If a plugin is active, delegate key to it
-	if a.activePlugin != nil {
-		// For stackable plugins, route keys through the navigation stack
-		if stackable, ok := a.activePlugin.(sdk.Stackable); ok {
-			wasEmpty := stackable.Stack().IsEmpty()
-			if !wasEmpty {
-				top := stackable.Stack().Peek()
-				cmd := stackable.Stack().Update(msg)
-				if stackable.Stack().IsEmpty() {
-					if _, ok := a.activePlugin.(*tfuiapply.Plugin); ok {
-						return a, cmd // closing the log uncovers Apply's own result
-					}
-					if len(a.navStack) > 0 {
-						ended := a.navigateBack()
-						return a, tea.Batch(cmd, ended, a.activate(a.activePlugin))
-					}
-					if a.standalone != nil {
-						quit := a.cmdQuit()
-						if quit == nil {
-							stackable.Stack().Push(top) // the refused quit leaves the frame open
-						}
-						return a, tea.Batch(cmd, quit)
-					}
-					return a, tea.Batch(cmd, a.goHome(a.activePlugin.ID()))
-				}
+	if active != nil {
+		// For stackable plugins, route keys through the frame stack
+		if stackable, ok := active.(sdk.Stackable); ok && !stackable.Stack().IsEmpty() {
+			top := stackable.Stack().Peek()
+			cmd := stackable.Stack().Update(msg)
+			if !stackable.Stack().IsEmpty() {
 				return a, cmd
 			}
+			ended := a.endStartupPick()
+			change := a.nav.LastFrameClosed()
+			if change.Quits && !a.requireIdle("quit") {
+				stackable.Stack().Push(top) // the refused quit leaves the frame open
+				return a, cmd
+			}
+			return a, tea.Batch(cmd, ended, a.follow(change))
 		}
-		updated, cmd := a.activePlugin.Update(msg)
-		a.activePlugin = updated
+		_, cmd := active.Update(msg)
 		return a, cmd
 	}
 
@@ -750,7 +697,7 @@ func (a App) takesText() bool {
 }
 
 func (a App) capturesKeys() bool {
-	capturer, ok := a.activePlugin.(sdk.KeyCapturer)
+	capturer, ok := a.nav.Active().(sdk.KeyCapturer)
 	return ok && capturer.CapturesKeys()
 }
 
@@ -779,7 +726,7 @@ func (a App) updateHome(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // the view is that plugin's own. Home opens it through updateHome.
 func (a App) switchTarget(key string) (sdk.Plugin, bool) {
 	p, ok := a.registry.ByKey(key)
-	if !ok || a.standalone != nil || a.navOf(p) != plugin.NavSwitch || !a.inMenuView() || p.ID() == a.activePlugin.ID() {
+	if !ok || a.standalone != nil || a.navOf(p) != plugin.NavSwitch || !a.inMenuView() || p.ID() == a.nav.Active().ID() {
 		return nil, false
 	}
 	return p, true
@@ -788,7 +735,7 @@ func (a App) switchTarget(key string) (sdk.Plugin, bool) {
 // inMenuView reports whether the active view is one the Home menu lists. The
 // others are steps of a workflow, such as Apply's confirmation.
 func (a App) inMenuView() bool {
-	return a.activePlugin != nil && a.registry.MenuVisible(a.activePlugin.ID())
+	return a.nav.Active() != nil && a.registry.MenuVisible(a.nav.Active().ID())
 }
 
 func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
@@ -803,160 +750,39 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if !a.requireIdle("navigate:" + p.ID()) {
 		return nil
 	}
-	nav := a.navOf(p)
-	// The pins end before p activates, so Plan cannot plan with them.
 	ended := a.endStartupPick()
-	from := "home"
-	if a.activePlugin != nil {
-		from = a.activePlugin.ID()
-	}
-	enter := a.activate
-	if slices.Contains(a.navStack, p) {
-		if a.uncover(p) {
-			enter = a.reopen
-		}
-	} else if p != a.activePlugin || nav != plugin.NavPush {
-		a.leaveFor(nav)
-	}
-	a.activePlugin = p
-	a.turn++
-	logging.Logger().Debug("plugin.activate", "id", p.ID())
-	logging.Logger().Debug("view.transition", "from", from, "to", p.ID())
-	return tea.Batch(ended, enter(p))
+	return tea.Batch(ended, a.follow(a.nav.Open(p)))
 }
 
-// reopen returns to p, which an analysis view covered, because the user asked for it by
-// name. Unlike resume after Esc, it runs again what failed, and Plan answers for itself.
-func (a App) reopen(p sdk.Plugin) tea.Cmd {
-	if plan, ok := p.(*tfuiplan.Plugin); ok {
-		return plan.Reopen()
-	}
-	if view, ok := p.(sdk.Statusable); ok && view.Status() == sdk.StatusError {
-		return a.activate(p)
-	}
-	return a.resume(p)
-}
-
-// uncover closes the views above p, one of the views to return to, so that opening it
-// again returns to it. It reports whether p stayed as it was: an analysis view covers
-// the view below it, while any other view cancelled it.
-func (a *App) uncover(p sdk.Plugin) (asItWas bool) {
-	i := slices.Index(a.navStack, p)
-	views := append(a.navStack[i+1:], a.activePlugin)
-	for _, above := range views {
-		a.closeView(above)
-	}
-	a.navStack = a.navStack[:i]
-	return a.navOf(views[0]) == plugin.NavSwitch
-}
-
-// closeView cancels a view and leaves it on its root frame, so that its next entry
-// does not find the details or the confirmation it had open.
-func (a *App) closeView(p sdk.Plugin) {
-	a.cancelPlugin(p)
-	if s, ok := p.(sdk.Stackable); ok {
-		s.Stack().Clear()
-	}
-}
-
-// leaveFor leaves the active view for one that enters by nav: it cancels the view,
-// unless the new one only covers it, and updates the views to return to.
-func (a *App) leaveFor(nav plugin.NavBehavior) {
-	overMenuView := nav == plugin.NavSwitch && a.inMenuView()
-	if overMenuView && a.navOf(a.activePlugin) != plugin.NavSwitch {
-		a.navStack = append(a.navStack, a.activePlugin)
-		return
-	}
-	if nav == plugin.NavPush {
-		if a.activePlugin != nil {
-			a.cancelPlugin(a.activePlugin)
-		}
-		a.navStack = append(a.navStack, a.activePlugin)
-		return
-	}
-	if a.activePlugin != nil {
-		a.closeView(a.activePlugin)
-	}
-	if !overMenuView { // else one analysis view replaces another over the same view
-		a.dropNavStack()
-	}
-}
-
-// resume returns the view that an analysis view or a failed apply covered to the
-// screen. It stayed as it was, and activating it would reset Init's form or run a
-// stale plan again, so only a view that was reset meanwhile is activated.
-func (a App) resume(p sdk.Plugin) tea.Cmd {
-	if s, ok := p.(sdk.Stackable); ok && s.Stack().IsEmpty() {
-		return a.activate(p)
-	}
-	view, ok := p.(sdk.Statusable)
+// follow does what a change of view leaves to the App.
+func (a *App) follow(c navigation.Change) tea.Cmd {
 	switch {
-	case ok && view.Status() == sdk.StatusIdle:
-		return a.activate(p)
-	case ok && view.Status() == sdk.StatusLoading:
-		// Its last tick went to the view that covered it.
+	case c.Quits:
+		return tea.Quit
+	case c.WentHome:
+		// Leaving the plan/re-plan workflow ends the targeting selection (#38). The pins
+		// end here, not in a message, because a key that reopens Plan can come first.
+		return a.clearPins()
+	}
+	switch c.Entry {
+	case navigation.Activate:
+		return a.activate(c.View)
+	case navigation.Reopen:
+		return c.View.(sdk.Reopener).Reopen()
+	case navigation.Tick:
 		return func() tea.Msg { return sdkui.TimerTickMsg{} }
 	}
 	return nil
 }
 
-// dropNavStack discards the views to return to. One that an analysis view covered
-// may still load, or have details or a confirmation open that the next entry must
-// not find, so each is cancelled and left on its root frame. The active plugin can
-// be among them, and its caller decides whether to cancel it.
-func (a *App) dropNavStack() {
-	for _, p := range a.navStack {
-		if p == nil || p == a.activePlugin {
-			continue
-		}
-		a.closeView(p)
-	}
-	a.navStack = nil
-}
-
-func (a *App) navigateBack() tea.Cmd {
-	a.turn++
-	ended := a.endStartupPick()
-	from := ""
-	if a.activePlugin != nil {
-		from = a.activePlugin.ID()
-	}
-	if len(a.navStack) == 0 {
-		a.activePlugin = nil
-		logging.Logger().Debug("view.transition", "from", from, "to", "home")
-		return ended
-	}
-	prev := a.navStack[len(a.navStack)-1]
-	a.navStack = a.navStack[:len(a.navStack)-1]
-	a.activePlugin = prev
-	to := "home"
-	if prev != nil {
-		to = prev.ID()
-	}
-	logging.Logger().Debug("view.transition", "from", from, "to", to)
-	return ended
-}
-
 // endStartupPick clears the startup pins when the user leaves the chdir picker
 // without picking a member: a pick replaces the Context, and with it startupPins,
-// before the picker pops.
+// before the picker closes. It runs before navigation decides how the next view
+// continues, because the clear can reset that view.
 func (a *App) endStartupPick() tea.Cmd {
-	if a.startupPins == nil || a.activePlugin == nil || a.activePlugin.ID() != "chdir" {
+	if a.startupPins == nil || a.nav.Active() == nil || a.nav.Active().ID() != "chdir" {
 		return nil
 	}
-	return a.clearPins()
-}
-
-// goHome resets navigation to the app root and clears the pins: leaving the
-// plan/re-plan workflow ends the targeting selection (#38). It clears them before
-// it returns, because a key that reopens Plan can arrive before any message a Cmd
-// would send. clearPins makes this a no-op when nothing is pinned or pruned, so
-// callers invoke goHome unconditionally.
-func (a *App) goHome(prev string) tea.Cmd {
-	a.dropNavStack()
-	a.activePlugin = nil
-	a.scope++
-	logging.Logger().Debug("view.transition", "from", prev, "to", "home")
 	return a.clearPins()
 }
 
@@ -982,11 +808,11 @@ func (a *App) clearPins() tea.Cmd {
 	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
 }
 
-// clearPinsLeftAtHome clears the pins that goHome had to leave because terraform
+// clearPinsLeftAtHome clears the pins that going home had to leave because terraform
 // ran, once it has ended. A request cancelled earlier can end while another
 // plan still runs, whose own end then clears them.
 func (a *App) clearPinsLeftAtHome() tea.Cmd {
-	if a.activePlugin != nil || a.busyPlugin() != nil {
+	if a.nav.Active() != nil || a.busyPlugin() != nil {
 		return nil
 	}
 	return a.clearPins()
@@ -1112,12 +938,13 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 // completed plan replaces, or nil. Plan publishes completions and takes none, so
 // it is never returned.
 func (a *App) viewAwaitingPlan() sdk.Plugin {
-	_, takesPlan := a.activePlugin.(sdk.PlanCompletedHandler)
-	view, ok := a.activePlugin.(sdk.Statusable)
+	active := a.nav.Active()
+	_, takesPlan := active.(sdk.PlanCompletedHandler)
+	view, ok := active.(sdk.Statusable)
 	if !takesPlan || !ok || view.Status() != sdk.StatusLoading {
 		return nil
 	}
-	return a.activePlugin
+	return active
 }
 
 // replaceContext atomically swaps the active Context and returns a Cmd that
@@ -1140,8 +967,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	if reason == sdk.ContextSwitched {
 		// What was asked before names resources of the old directory or workspace.
 		a.input.close()
-		a.turn++
-		a.scope++
+		a.nav.ContextSwitched()
 	}
 	logging.Logger().Debug("context.replaced",
 		"prev_chdir", contextChdir(prev),
@@ -1175,23 +1001,6 @@ func contextTargetCount(c *sdk.Context) int {
 		return 0
 	}
 	return c.Pins.Count()
-}
-
-// closePicker goes back from the picker id. Another pushed view stays on the screen,
-// and is loaded again if the Context switch reset it. Any other view is left as the
-// switch left it, because loading Plan or Risk runs terraform unasked.
-func (a *App) closePicker(id string) tea.Cmd {
-	if a.activePlugin == nil {
-		return nil
-	}
-	if a.activePlugin.ID() == id {
-		ended := a.navigateBack()
-		return tea.Batch(ended, a.activate(a.activePlugin))
-	}
-	if a.navOf(a.activePlugin) == plugin.NavPush {
-		return a.resume(a.activePlugin)
-	}
-	return nil
 }
 
 func (a App) activate(p sdk.Plugin) tea.Cmd {
@@ -1406,20 +1215,12 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	taintPlugin := p.(*tfuitaint.Plugin)
-	a.navStack = append(a.navStack, a.activePlugin)
-	a.activePlugin = p
-	logging.Logger().Debug("view.transition", "from", activeViewID(a.navStack), "to", id, "targets", len(input.Addrs))
-	return taintPlugin.Activate(input)
+	logging.Logger().Debug("taint.open", "id", id, "targets", len(input.Addrs))
+	a.nav.Step(p)
+	return p.(*tfuitaint.Plugin).Activate(input)
 }
 
-func activeViewID(navStack []sdk.Plugin) string {
-	if len(navStack) == 0 {
-		return "home"
-	}
-	last := navStack[len(navStack)-1]
-	if last == nil {
-		return "home"
-	}
-	return last.ID()
+func isBusy(p sdk.Plugin) bool {
+	b, ok := p.(sdk.Busy)
+	return ok && b.Busy()
 }

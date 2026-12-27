@@ -142,6 +142,21 @@ type Shutdowner interface {
 	Shutdown()
 }
 
+// ResultScreen is an optional interface for a plugin whose result is a screen of its
+// own, drawn without a frame. Closing its last frame, such as the log, uncovers that
+// screen instead of leaving the plugin.
+type ResultScreen interface {
+	// ResultFailed reports that the result is a failure. Leaving it starts nothing in
+	// the view underneath, which stays as it was.
+	ResultFailed() bool
+}
+
+// Reopener is an optional interface for a plugin that decides for itself what to run
+// again when the user asks by name for its view, which an analysis view covered.
+type Reopener interface {
+	Reopen() tea.Cmd
+}
+
 // PluginFactory is a constructor function that creates a new plugin instance
 // bound to the given terraform service.
 type PluginFactory func(svc Service) Plugin

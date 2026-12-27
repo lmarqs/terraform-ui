@@ -465,10 +465,13 @@ func TestApp_GivenTheLogOfAFinishedApply_WhenTheUserPressesEsc_ShouldReturnToThe
 					t.Parallel()
 					svc := listService()
 					svc.ApplyFn = func(context.Context, sdk.ApplyOptions) error { return end.err }
-					d := newRoutedApp(t, svc, "")
-					d.visit("plan")
-					if standalone != "" {
-						d.app.standalone = &StandaloneConfig{PluginID: standalone, EntryID: "plan"}
+					d := newRoutedApp(t, svc, standalone)
+					if standalone == "" {
+						d.visit("plan")
+					} else {
+						d.app.standalone.EntryID = "plan"
+						d.app.standalone.Activate = activatePlan
+						d.drain(d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault}))
 					}
 					d.drain(d.key('a'))
 					run(t, d, d.key('y'))

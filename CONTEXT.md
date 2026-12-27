@@ -26,6 +26,10 @@ _Avoid_: environment, stage
 The complete operating environment: Project + Chdir + Workspace + resolved execution parameters (var-files, vars, parallelism, lock settings, scoped service). Represents "where am I operating and with what parameters." Replaced atomically on context switch — never patched field-by-field.
 _Avoid_: session, scope, state (when meaning location), execution context, resolved options
 
+**Return Path**:
+The views, or Home, that the user comes back to when the active view ends, in order.
+_Avoid_: history, navigation stack
+
 ### Run Modes
 
 **Standalone**:

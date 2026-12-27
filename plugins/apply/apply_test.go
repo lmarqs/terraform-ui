@@ -647,6 +647,17 @@ func TestBusy_GivenStatus_ShouldReturnTrueOnlyWhenLoading(t *testing.T) {
 	}
 }
 
+func TestResultFailed_GivenAnApplyThatEnded_ShouldReportOnlyAFailure(t *testing.T) {
+	for _, err := range []error{nil, errors.New("access denied")} {
+		p := New(&sdktest.MockService{})
+		p.Update(ApplyResultMsg{Err: err})
+
+		if got, want := p.(sdk.ResultScreen).ResultFailed(), err != nil; got != want {
+			t.Errorf("ResultFailed() after %v = %t, want %t", err, got, want)
+		}
+	}
+}
+
 func TestHints_WhenIdleWithoutPlanFile_ShouldNotOfferConfirm(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.status = sdk.StatusIdle

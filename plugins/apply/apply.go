@@ -80,6 +80,9 @@ func (e *Plugin) Elapsed() time.Duration { return e.timer.Elapsed() }
 func (e *Plugin) IsConfirming() bool     { return e.status == StatusConfirming }
 func (e *Plugin) Busy() bool             { return e.status == sdk.StatusLoading }
 
+// ResultFailed implements sdk.ResultScreen.
+func (e *Plugin) ResultFailed() bool { return e.status == sdk.StatusError }
+
 // SetPlanFile stages the plan artifact that the next RequestApply / AutoApply
 // will consume.
 func (e *Plugin) SetPlanFile(path string) { e.planFile = path }

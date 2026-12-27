@@ -162,7 +162,7 @@ func TestStartupPins_GivenChdirDisabled_ShouldStayOnTheStartupContextAndNotFollo
 
 func TestStartupPins_GivenThePickerAbandoned_ShouldEndAndNotFollowALaterMemberPick(t *testing.T) {
 	app := startWithTarget(t, true)
-	if app.activePlugin == nil || app.activePlugin.ID() != "chdir" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" {
 		t.Fatalf("startup did not open the chdir picker")
 	}
 
@@ -215,7 +215,7 @@ func newPushedPickerApp(t *testing.T, pins ...string) (App, *pinRecordingPlugin)
 	app := NewApp(cfg, newMockService("default", nil), registry, nil)
 	app.Init()
 	app = update(t, app, openContextOnStartupMsg{})
-	if app.activePlugin == nil || app.activePlugin.ID() != "chdir" || len(app.navStack) == 0 {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" || len(app.nav.Below()) == 0 {
 		t.Fatal("startup did not push the chdir picker")
 	}
 	return app, plan
@@ -244,8 +244,8 @@ func TestStartupPins_GivenThePushedPickerLeftForHome_ShouldEndAndNotFollowALater
 			app, _ := newPushedPickerApp(t, "aws_instance.web")
 
 			app = update(t, app, tc.msg)
-			if app.activePlugin != nil {
-				t.Fatalf("%q is active, want home", app.activePlugin.ID())
+			if app.nav.Active() != nil {
+				t.Fatalf("%q is active, want home", app.nav.Active().ID())
 			}
 			if got := app.holder.current.Pins; got.HasAny() {
 				t.Errorf("Pins at home = %#v, want none", got)
@@ -265,7 +265,7 @@ func TestStartupPins_GivenPlanTypedInThePicker_ShouldEndBeforePlanActivates(t *t
 		app = update(t, app, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
 	}
 	app = update(t, app, tea.KeyMsg{Type: tea.KeyEnter})
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
 		t.Fatal(":plan did not open Plan")
 	}
 	if len(plan.activations) != 1 || plan.activations[0].HasAny() {
@@ -341,7 +341,7 @@ func TestStartupPins_GivenHandSetPins_ShouldSurviveEscFromALaterPicker(t *testin
 
 	app = update(t, app, sdk.NavigateMsg{PluginID: "chdir"})
 	app = update(t, app, tea.KeyMsg{Type: tea.KeyEsc})
-	if app.activePlugin == nil || app.activePlugin.ID() != "plan" {
+	if app.nav.Active() == nil || app.nav.Active().ID() != "plan" {
 		t.Fatal("Esc did not return to Plan")
 	}
 	if got, want := app.holder.current.Pins, (sdk.Pins{"aws_instance.web"}); !reflect.DeepEqual(got, want) {
@@ -379,8 +379,8 @@ func TestStartupPins_GivenAMemberThatNeedsNoPick_ShouldCarryThemIntoIt(t *testin
 				app = update(t, app, cmd())
 			}
 
-			if app.activePlugin != nil || app.holder.current.Chdir != "modules/vpc" {
-				t.Fatalf("active = %v, chdir = %q, want home in modules/vpc", app.activePlugin, app.holder.current.Chdir)
+			if app.nav.Active() != nil || app.holder.current.Chdir != "modules/vpc" {
+				t.Fatalf("active = %v, chdir = %q, want home in modules/vpc", app.nav.Active(), app.holder.current.Chdir)
 			}
 			if got, want := app.holder.current.Pins, (sdk.Pins{"aws_instance.web"}); !reflect.DeepEqual(got, want) {
 				t.Errorf("Pins after startup = %#v, want %#v", got, want)

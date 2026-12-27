@@ -37,7 +37,7 @@ func TestApp_HandleKey_WhenTheUserEntersText_ShouldKeepItOutOfTheLog(t *testing.
 		{"prompt", func(a *App) { a.input.open(sdk.InputText("ID:", "", nil)) }, key},
 		{"command line", func(a *App) { a.commandMode = true }, key},
 		{"plugin that captures keys", func(a *App) {
-			a.activePlugin = &mockKeyCapturerPlugin{mockPlugin: mockPlugin{id: "console"}, captures: true}
+			a.show(&mockKeyCapturerPlugin{mockPlugin: mockPlugin{id: "console"}, captures: true})
 		}, key},
 		{"paste outside any input", func(*App) {}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("7"), Paste: true}},
 		{"paste of an old terminal", func(*App) {}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("77")}},
@@ -68,7 +68,7 @@ func TestApp_HandleKey_WhenAShortcutIsPressed_ShouldLogIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			log := debugLog(t)
 			app := setupTestApp()
-			app.activePlugin = active
+			app.show(active)
 
 			app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("7")})
 
@@ -89,7 +89,7 @@ func TestApp_HandleKey_WhenCtrlS_ShouldLogTheCaptureWithoutTheScreen(t *testing.
 			log := debugLog(t)
 			app := setupTestApp()
 			app.width, app.height = 80, 24
-			app.activePlugin = active
+			app.show(active)
 
 			app.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
 
