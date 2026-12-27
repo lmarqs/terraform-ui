@@ -68,3 +68,28 @@ func TestLoad_GivenPluginBlocks_ShouldReturnTheErrorOfTheirCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestTerraformBin_GivenAFileThatLoadRejects_ShouldReadTheBinaryAlone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		content  string
+		bin      string
+		readable bool
+	}{
+		"an unread argument": {"terraform {\n  bin = \"tofu\"\n}\nfoo = 1\n", "tofu", true},
+		"no binary":          {"foo = 1\n", "", true},
+		"bin elsewhere":      {"defaults {\n  bin = \"tofu\"\n}\n", "", true},
+		"an unquoted word":   {"terraform {\n  bin = tofu\n}\n", "", false},
+		"null":               {"terraform {\n  bin = null\n}\n", "", false},
+		"a syntax error":     {"terraform {\n  bin = \"tofu\"\n", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, HCLConfigFileName), []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if bin, readable := TerraformBin(dir); bin != tc.bin || readable != tc.readable {
+				t.Errorf("TerraformBin() = %q, %t, want %q, %t", bin, readable, tc.bin, tc.readable)
+			}
+		})
+	}
+}

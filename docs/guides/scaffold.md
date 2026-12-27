@@ -71,9 +71,10 @@ When it finds no directories, it writes a file with only the `terraform` block.
 | Code | Meaning |
 |------|---------|
 | 0 | `tfui.hcl` written, or the wizard aborted |
-| 1 | `tfui.hcl` already exists (without `-force`) or does not load, or the write failed |
+| 1 | `tfui.hcl` already exists (without `-force`), or the write failed |
 
-`-force` cannot overwrite a `tfui.hcl` that [stops tfui](configuration.md#what-stops-tfui): fix or delete the file first.
+`-force` also replaces a `tfui.hcl` that [stops tfui](configuration.md#what-stops-tfui): it needs nothing
+from the old file. In a terminal it still asks in the preview before it overwrites, unless you pass `-yes`.
 
 ## Next
 

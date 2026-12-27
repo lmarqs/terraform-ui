@@ -43,7 +43,9 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 
 			settings, err := loadSettings(cfg.Dir, cfg.Dir)
 			if err != nil {
-				return err
+				if settings, err = settingsWithout(cmd, cfg.Dir, err); err != nil {
+					return err
+				}
 			}
 			rootCfg := settings.Root
 			if rootCfg != nil {
@@ -87,7 +89,7 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	rootCmd.PersistentFlags().StringVar(&sources.State, "state", "", "Pre-seed state data from file (./path, /path, file://) or - for stdin")
 	rootCmd.PersistentFlags().StringVar(&macroSpec.TapeURI, "macro", "", "Run a macro tape file (headless TUI recording)")
 	rootCmd.PersistentFlags().StringVar(&macroSpec.RecordDir, "record", "", "Record session frames and tape to directory")
-	rootCmd.PersistentFlags().StringVar(&cfg.Chdir, "chdir", "", "Select member directory (validated against member blocks in project mode)")
+	rootCmd.PersistentFlags().StringVar(&cfg.Chdir, "chdir", "", "Directory that terraform runs in, absolute or relative to the project; it must hold .tf or .tofu files")
 	rootCmd.PersistentFlags().BoolVar(&ciMode, "ci", false, "Suppress TUI (CI-friendly output)")
 	rootCmd.PersistentFlags().BoolVar(&jsonStdout, "json", false, "Output JSON (terraform-compatible)")
 
@@ -96,6 +98,24 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	rootCmd.Flags().StringArrayVar(&targets, "target", nil, "Start with this resource address pinned (repeatable, taken verbatim)")
 
 	return rootCmd, session, &extraArgs
+}
+
+// settingsWithout returns what cmd runs with when the project's tfui.hcl was rejected, or
+// rejected itself when cmd needs the settings.
+func settingsWithout(cmd *cobra.Command, projectDir string, rejected error) (*config.Settings, error) {
+	verb := cmd
+	for verb.HasParent() && verb.Parent().HasParent() {
+		verb = verb.Parent()
+	}
+	switch verb.Name() {
+	case "scaffold", "help", "completion", cobra.ShellCompRequestCmd:
+		return &config.Settings{}, nil
+	case "version":
+		if bin, readable := config.TerraformBin(projectDir); readable {
+			return &config.Settings{Root: &config.RootConfig{Terraform: config.RootTerraformConfig{Bin: bin}}}, nil
+		}
+	}
+	return nil, rejected
 }
 
 // rejectModuleTargets refuses a root -target that names a module: a pin is a

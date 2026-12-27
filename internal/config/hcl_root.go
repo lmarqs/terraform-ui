@@ -58,6 +58,25 @@ func parseConfigFile(dir string) (*configFile, error) {
 	}, nil
 }
 
+// TerraformBin returns the binary that the root file in dir names, or "". It reads that
+// alone, for a command that needs nothing else of a file that Load rejects.
+func TerraformBin(dir string) (bin string, readable bool) {
+	file, err := parseConfigFile(dir)
+	if err != nil || file.syntax.HasErrors() {
+		return "", false
+	}
+	for _, block := range file.body.Blocks {
+		if attr := block.Body.Attributes["bin"]; attr != nil && block.Type == "terraform" {
+			value, diags := attr.Expr.Value(nil)
+			if diags.HasErrors() || value.Type() != cty.String || value.IsNull() {
+				return "", false
+			}
+			bin = value.AsString()
+		}
+	}
+	return bin, true
+}
+
 // declaresRootBlock reports whether the file configures the project. One that
 // does not is also the file of the project's only member, the project root.
 func (f *configFile) declaresRootBlock() bool {

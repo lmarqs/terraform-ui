@@ -1,0 +1,126 @@
+//go:build linux
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const rejectedRoot = "terraform {\n  bin = \"./from-file\"\n}\nfoo = 1\n"
+
+// executeBeside runs tfui in s with a tfui.hcl that Load rejects.
+func executeBeside(t *testing.T, s seededApply, content string, args ...string) (code int, message, stdout string) {
+	t.Helper()
+	writeProjectConfig(t, s, content)
+	t.Chdir(s.dir) // shell completion parses no -project
+	root, session, _ := buildRoot()
+	addVerbs(root, session)
+	root.AddCommand(buildScaffoldCommand(session))
+	root.SetArgs(args)
+	read := captureProcessStdout(t)
+	root.SetOut(os.Stdout)
+	session.effects = Effects{Stdout: os.Stdout, Stderr: os.Stderr}
+	code, message = exitStatus(root.Execute())
+	return code, message, read()
+}
+
+func TestRoot_GivenARejectedFile_ShouldRunTheCommandsThatDoNotNeedIt(t *testing.T) {
+	const syntaxError = "terraform {\n"
+	for _, tc := range []struct {
+		args    []string
+		content string
+		want    string
+	}{
+		{[]string{"version", "--ci"}, rejectedRoot, "terraform v9.9.9"},
+		{[]string{"version", "--ci", "--json"}, rejectedRoot, "9.9.9"},
+		{[]string{"help"}, rejectedRoot, "Usage:"},
+		{[]string{"help", "plan"}, syntaxError, "Run terraform plan"},
+		{[]string{"completion", "bash"}, rejectedRoot, "bash completion"},
+		{[]string{"completion", "zsh"}, syntaxError, "zsh completion"},
+		{[]string{"__complete", "ver"}, rejectedRoot, "version"},
+		{[]string{"__completeNoDesc", "plan", "--ta"}, syntaxError, "--target"},
+		{[]string{"scaffold", "--force", "--yes"}, rejectedRoot, "terraform {"},
+		{[]string{"scaffold", "--force", "--yes"}, syntaxError, "terraform {"},
+	} {
+		t.Run(fmt.Sprintf("%s/syntaxError=%t", strings.Join(tc.args, " "), tc.content == syntaxError), func(t *testing.T) {
+			s := newMemberProject(t, "", nil)
+			script := "#!/bin/sh\ncase \"$1\" in version) echo '{\"terraform_version\":\"9.9.9\"}' ;; workspace) echo default ;; esac\n"
+			if err := os.WriteFile(filepath.Join(s.dir, "from-file"), []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			code, message, stdout := executeBeside(t, s, tc.content, tc.args...)
+
+			if code != 0 || message != "" || !strings.Contains(stdout, tc.want) {
+				t.Errorf("exit %d, message %q, stdout %q, want %q", code, message, stdout, tc.want)
+			}
+			written, err := os.ReadFile(filepath.Join(s.dir, "tfui.hcl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if replaced := string(written) != tc.content; replaced != (tc.args[0] == "scaffold") {
+				t.Errorf("tfui.hcl = %q", written)
+			}
+		})
+	}
+}
+
+func TestVersion_GivenARejectedMemberFile_ShouldStillRun(t *testing.T) {
+	s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": unterminatedMember})
+	if code, message, stdout, _ := runRoot(t, s, false, "version", "--chdir", "m"); code != 0 || !strings.Contains(stdout, "terraform v1.14.0") {
+		t.Errorf("exit %d, message %q, stdout %q", code, message, stdout)
+	}
+}
+
+func TestVersion_GivenAFileThatDoesNotSayWhichBinary_ShouldStop(t *testing.T) {
+	for _, content := range []string{"terraform {\n", "terraform {\n  bin = tofu\n}\n"} {
+		s := newMemberProject(t, "", nil)
+		if code, message, _ := executeBeside(t, s, content, "version", "--ci"); code != 1 || !strings.Contains(message, "tfui.hcl:") {
+			t.Errorf("%q: exit %d, message %q, want the error of the file", content, code, message)
+		}
+	}
+}
+
+func TestScaffold_GivenARejectedFile_ShouldAskBeforeItReplacesIt(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		key      string
+		replaced bool
+	}{{"confirmed", "y", true}, {"aborted", "q", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newMemberProject(t, rejectedRoot, nil)
+			root, session, _ := buildRoot()
+			root.AddCommand(buildScaffoldCommand(session))
+			root.SetArgs([]string{"--project", s.dir, "scaffold", "--force"})
+			controller, _, screen := useTerminal(t)
+			r := &tuiRun{t: t, controller: controller, screen: screen, done: make(chan error, 1)}
+			go func() { r.done <- root.Execute() }()
+			waitFor(t, screen, "Select terraform binary")
+			r.press("\r", "Detected members")
+			r.press("\r", "Preview")
+			r.send(tc.key)
+			if err := waitForExit(t, r.done, controller, screen); err != nil {
+				t.Fatal(err)
+			}
+			written, err := os.ReadFile(filepath.Join(s.dir, "tfui.hcl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if replaced := string(written) != rejectedRoot; replaced != tc.replaced {
+				t.Errorf("tfui.hcl = %q", written)
+			}
+		})
+	}
+}
+
+func TestScaffold_GivenARejectedFileWithoutForce_ShouldKeepIt(t *testing.T) {
+	s := newMemberProject(t, "", nil)
+	code, message, _ := executeBeside(t, s, rejectedRoot, "scaffold", "--yes")
+	if code != 1 || !strings.Contains(message, "already exists (use --force to overwrite)") {
+		t.Errorf("exit %d, message %q", code, message)
+	}
+}

@@ -300,7 +300,11 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 			return activate(entry)
 		},
 	}
-	app := ui.NewApp(s.cfg, svc, registry, s.loadSettings, standalone)
+	load := s.loadSettings
+	if pluginID == "version" { // which no setting of the directory changes
+		load = nil
+	}
+	app := ui.NewApp(s.cfg, svc, registry, load, standalone)
 	if err := app.ConfigError(); err != nil {
 		return err
 	}
