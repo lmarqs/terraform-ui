@@ -57,7 +57,9 @@ func TestActivate_GivenTerraformFailureAndPolicyFailure_ShouldPreserveTerraformE
 
 func TestActivate_GivenPlanJSONAndPolicyFailure_ShouldSkipPolicyAndPreserveBytes(t *testing.T) {
 	raw := []byte(" {\"resource_changes\": []}\n")
-	svc := &sdktest.MockService{PlanJSONFn: func(context.Context, sdk.PlanOptions) ([]byte, error) { return raw, nil }}
+	svc := &sdktest.MockService{PlanJSONFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+		return &sdk.PlanSummary{}, raw, nil
+	}}
 	harness := sdktest.NewDeps(svc)
 	harness.AssessmentEvent = sdk.RiskAssessedEvent{Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceUnreadable}}
 	p := New(svc).(*Plugin)

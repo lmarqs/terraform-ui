@@ -908,12 +908,15 @@ func TestMacroService_PlanJSON_RecordsCommand(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "")
 	ctx := context.Background()
 
-	data, err := svc.PlanJSON(ctx, sdk.PlanOptions{Targets: []string{"aws_instance.web"}})
+	summary, data, err := svc.PlanJSON(ctx, sdk.PlanOptions{Targets: []string{"aws_instance.web"}})
 	if err != nil {
 		t.Fatalf("PlanJSON() error = %v", err)
 	}
 	if string(data) != "{}" {
 		t.Errorf("PlanJSON() = %q, want %q (placeholder)", data, "{}")
+	}
+	if summary == nil || !summary.Empty() {
+		t.Errorf("PlanJSON() summary = %+v, want an empty plan", summary)
 	}
 
 	cmds := svc.Commands()

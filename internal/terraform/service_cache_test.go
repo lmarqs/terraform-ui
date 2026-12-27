@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -1320,10 +1321,23 @@ func TestServiceCache_SeededPlanJSON(t *testing.T) {
 			c := NewServiceCache()
 			tc.seed(t, c)
 
-			got, ok, err := c.SeededPlanJSON(tc.reread)
+			plan, got, ok, err := c.SeededPlanJSON(tc.reread)
 
 			if ok != tc.wantOK || (err != nil) != tc.wantErr || !bytes.Equal(got, tc.want) {
 				t.Errorf("SeededPlanJSON(%v) = %q, %v, %v; want %q, %v, error %v", tc.reread, got, ok, err, tc.want, tc.wantOK, tc.wantErr)
+			}
+			if tc.want == nil {
+				if plan != nil {
+					t.Errorf("SeededPlanJSON(%v) plan = %+v, want none", tc.reread, plan)
+				}
+				return
+			}
+			parsed, err := loadPreseededPlan(tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(plan, parsed) {
+				t.Errorf("SeededPlanJSON(%v) plan = %+v, want the plan of its bytes %+v", tc.reread, plan, parsed)
 			}
 		})
 	}

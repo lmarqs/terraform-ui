@@ -87,11 +87,12 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 }
 
 // PlanJSON records `terraform plan ... -json` with the request's options.
-// MacroService never executes terraform; placeholder JSON bytes are returned.
-func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) ([]byte, error) {
+// MacroService never executes terraform; an empty plan with placeholder JSON bytes
+// is returned.
+func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
 	flags := append(buildPlanFlags(opts), "-json")
 	r.record("plan", nil, flags)
-	return []byte("{}"), nil
+	return &sdk.PlanSummary{}, []byte("{}"), nil
 }
 
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {

@@ -108,7 +108,7 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 
 	var actions []frames.Action
 	if e.offersApply() {
-		if reason := sdk.ApplyRefusal(e.Svc); reason != "" {
+		if reason := e.applyRefusal(); reason != "" {
 			title += "\n" + reason
 		} else {
 			title += "\n" + e.applyScope()

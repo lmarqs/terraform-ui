@@ -560,12 +560,12 @@ func lockOptions(mode sdk.LockMode, timeout sdk.LockTimeout) []lockOption {
 	return opts
 }
 
-// PlanJSON returns the bytes of a plan seeded with -plan. Without one it runs
+// PlanJSON returns the plan seeded with -plan and its bytes. Without one it runs
 // terraform plan, then `terraform show -json <planfile>`, and returns the raw
-// bytes terraform produced.
-func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) ([]byte, error) {
-	if data, ok, err := s.cache.SeededPlanJSON(opts.Reread); ok {
-		return data, err
+// bytes terraform produced with the plan parsed from them.
+func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+	if summary, data, ok, err := s.cache.SeededPlanJSON(opts.Reread); ok {
+		return summary, data, err
 	}
 	ctx, done := s.runs.Track(ctx)
 	defer done()
@@ -576,7 +576,7 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) ([]byt
 
 	tf, err := s.newTerraform()
 	if err != nil {
-		return nil, fmt.Errorf("planning: %w", err)
+		return nil, nil, fmt.Errorf("planning: %w", err)
 	}
 
 	planFilePath := opts.PlanFile
@@ -591,15 +591,19 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) ([]byt
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("running terraform plan: %w", err)
+		return nil, nil, fmt.Errorf("running terraform plan: %w", err)
 	}
 
 	data, err := s.runRawJSON(ctx, "show", "-json", planFilePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	summary, err := terraform.LoadPlan(data)
+	if err != nil {
+		return nil, data, fmt.Errorf("reading plan file: %w", err)
 	}
 	logging.Logger().Debug("terraform.result", "cmd", "plan-json", "bytes", len(data), "duration", time.Since(start).String())
-	return data, nil
+	return summary, data, nil
 }
 
 // ValidateJSON runs `terraform validate -json` and returns the raw bytes.

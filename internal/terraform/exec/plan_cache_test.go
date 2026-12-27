@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -280,10 +282,13 @@ func TestPlanJSON_WhenCacheHoldsSeededPlan_ShouldReturnTheGivenBytesWithoutTerra
 			}
 			svc := NewExecService(t.TempDir(), "/nonexistent/terraform", cache)
 
-			got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+			summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
 
 			if err != nil || !bytes.Equal(got, given) {
 				t.Errorf("PlanJSON() = %q, %v; want the given bytes %q", got, err, given)
+			}
+			if summary == nil || !summary.Preseeded || !summary.Empty() {
+				t.Errorf("PlanJSON() summary = %+v, want the given plan, preseeded and without changes", summary)
 			}
 		})
 	}
@@ -301,14 +306,14 @@ func TestPlanJSON_WhenSeededPlanFileChanged_ShouldFollowPlan(t *testing.T) {
 	writePlanFile(t, path, "null_resource.a", "null_resource.b")
 	second := readFile(t, path)
 
-	got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
-	if err != nil || !bytes.Equal(got, first) {
-		t.Fatalf("PlanJSON() = %q, %v; want the bytes read at startup", got, err)
+	summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+	if err != nil || !bytes.Equal(got, first) || len(summary.Changes) != 1 {
+		t.Fatalf("PlanJSON() = %+v, %q, %v; want the plan read at startup", summary, got, err)
 	}
 
-	got, err = svc.PlanJSON(context.Background(), sdk.PlanOptions{Reread: true})
-	if err != nil || !bytes.Equal(got, second) {
-		t.Fatalf("PlanJSON(Reread) = %q, %v; want the new bytes", got, err)
+	summary, got, err = svc.PlanJSON(context.Background(), sdk.PlanOptions{Reread: true})
+	if err != nil || !bytes.Equal(got, second) || len(summary.Changes) != 2 {
+		t.Fatalf("PlanJSON(Reread) = %+v, %q, %v; want the new plan", summary, got, err)
 	}
 	plan, err := svc.Plan(context.Background(), sdk.PlanOptions{})
 	if err != nil || len(plan.Changes) != 2 {
@@ -339,15 +344,15 @@ func TestPlanJSON_WhenRereadFails_ShouldReturnTheErrorUntilTheFileIsFixed(t *tes
 			}
 
 			for _, reread := range []bool{true, false} {
-				got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{Reread: reread})
+				summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{Reread: reread})
 
-				if got != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("PlanJSON(Reread=%v) = %q, %v; want no bytes and %q", reread, got, err, tc.want)
+				if summary != nil || got != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("PlanJSON(Reread=%v) = %+v, %q, %v; want no plan and %q", reread, summary, got, err, tc.want)
 				}
 			}
 
 			writePlanFile(t, path, "null_resource.a", "null_resource.b")
-			got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+			_, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
 
 			if err != nil || !bytes.Equal(got, readFile(t, path)) {
 				t.Fatalf("PlanJSON() after the fix = %q, %v; want the fixed file's bytes", got, err)
@@ -359,10 +364,62 @@ func TestPlanJSON_WhenRereadFails_ShouldReturnTheErrorUntilTheFileIsFixed(t *tes
 func TestPlanJSON_WhenCacheHoldsNoPlan_ShouldRunTerraform(t *testing.T) {
 	svc := NewExecService(t.TempDir(), "/nonexistent/terraform", terraform.NewServiceCache())
 
-	_, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+	_, _, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
 
 	if err == nil || !strings.Contains(err.Error(), "/nonexistent/terraform") {
 		t.Fatalf("PlanJSON() error = %v, want the missing terraform binary to surface", err)
+	}
+}
+
+// showingTerraform is a fake terraform whose plan prints document in show -json. It
+// logs its calls to the file "calls" in dir.
+func showingTerraform(t *testing.T, document string) (svc *ExecService, dir string) {
+	t.Helper()
+	svc, dir = newConsoleService(t, `cd "$(dirname "$0")"
+echo "$1" >> calls
+case "$1" in
+version) echo '{"terraform_version":"1.14.0"}' ;;
+plan) exit 2 ;;
+show) cat show.json ;;
+esac`)
+	if err := os.WriteFile(filepath.Join(dir, "show.json"), []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return svc, dir
+}
+
+func TestPlanJSON_GivenALiveRun_ShouldPlanOnceAndReturnTheSummaryOfTheBytes(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "plan.json")
+	writePlanFile(t, source, "null_resource.a", "null_resource.b")
+	document := " " + string(readFile(t, source)) + "\n"
+	svc, dir := showingTerraform(t, document)
+
+	summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+
+	if err != nil || string(got) != document {
+		t.Fatalf("PlanJSON() = %q, %v; want terraform's bytes %q", got, err, document)
+	}
+	want, err := terraform.LoadPlan([]byte(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(summary, want) {
+		t.Errorf("summary = %+v, want that of the bytes %+v", summary, want)
+	}
+	calls := strings.Fields(string(readFile(t, filepath.Join(dir, "calls"))))
+	if plans := slices.DeleteFunc(calls, func(call string) bool { return call == "version" }); !slices.Equal(plans, []string{"plan", "show"}) {
+		t.Errorf("terraform calls = %q, want one plan and one show", plans)
+	}
+}
+
+func TestPlanJSON_GivenAFormatThatCannotBeRead_ShouldReturnTheBytesWithTheError(t *testing.T) {
+	const document = `{"format_version":"2.0","resource_changes":[]}`
+	svc, _ := showingTerraform(t, document)
+
+	summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+
+	if summary != nil || string(got) != document || err == nil || !strings.HasPrefix(err.Error(), "reading plan file: parsing plan JSON") {
+		t.Errorf("PlanJSON() = %+v, %q, %v; want no summary, the bytes and the parse error", summary, got, err)
 	}
 }
 

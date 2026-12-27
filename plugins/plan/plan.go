@@ -22,10 +22,8 @@ type Input struct {
 	// Targets bind to the cmd-side --target flag. When non-empty, the plugin
 	// scopes the plan to these resources via PlanOptions.Targets.
 	Targets []string
-	// JSON, when true, runs `terraform plan` and returns the raw bytes from
-	// `terraform show -json <planfile>` via Stdout. The TUI tree view is
-	// skipped on the headless path; the full ANSI rendering is still
-	// available in the BubbleTea path.
+	// JSON, when true, returns the raw bytes from `terraform show -json
+	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
 	JSON bool
 	// Lock overrides the state-locking mode resolved from config for this run.
 	// LockDefault — the zero value — means the caller passed no --lock flag.
@@ -44,10 +42,12 @@ type PlanResultMsg struct {
 	run context.Context
 }
 
-// planJSONMsg carries the raw bytes captured from terraform show -json.
+// planJSONMsg carries the raw bytes captured from terraform show -json and the
+// summary parsed from them. Bytes that cannot be parsed come with an Err.
 type planJSONMsg struct {
-	Data []byte
-	Err  error
+	Summary *sdk.PlanSummary
+	Data    []byte
+	Err     error
 	// run identifies the plan run, as PlanResultMsg.run does.
 	run context.Context
 }
@@ -105,7 +105,6 @@ type Plugin struct {
 	viewWidth     int
 	input         Input  // typed input from cmd/tfui or app.go's typed dispatch
 	jsonBytes     []byte // captured raw bytes from svc.PlanJSON when input.JSON
-	jsonChanges   int    // change count read from jsonBytes; drives ExitCode in JSON mode
 }
 
 // New creates a new plan plugin.
@@ -262,7 +261,6 @@ func (e *Plugin) reset() {
 	e.outdated = false
 	e.summary = nil
 	e.jsonBytes = nil
-	e.jsonChanges = 0
 	e.filtered = nil
 	e.tree = tree.New(nil)
 	e.filterScores = nil
@@ -297,7 +295,7 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		}
 		return tea.Batch(planCmd, frames.WaitForLine(e.streamCh), e.timer.Start())
 	}
-	if e.status == sdk.StatusDone && !input.JSON {
+	if e.status == sdk.StatusDone {
 		return e.requestAssessment()
 	}
 	if e.status == sdk.StatusLoading && e.timer.Running() {
@@ -351,7 +349,6 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.cancelInflight()
 	e.reviewed = 0
 	e.jsonBytes = nil
-	e.jsonChanges = 0
 	e.outdated, e.replanned = false, false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn, e.run = cancel, ctx
@@ -376,8 +373,8 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	if e.input.JSON {
 		e.showList()
 		return func() tea.Msg {
-			data, err := svc.PlanJSON(ctx, opts)
-			return planJSONMsg{Data: data, Err: err, run: ctx}
+			summary, data, err := svc.PlanJSON(ctx, opts)
+			return planJSONMsg{Summary: summary, Data: data, Err: err, run: ctx}
 		}
 	}
 
@@ -454,28 +451,18 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return e, nil
 		}
 		e.timer.Stop()
+		// Terraform's document reaches stdout also when it cannot be parsed.
+		e.jsonBytes = msg.Data
 		if msg.Err != nil {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
-			e.Log.Debug("plan.error", "error", msg.Err.Error())
+			e.Log.Debug("plan.error", "error", msg.Err.Error(), "json", true)
 			e.showList()
 			return e, nil
 		}
-		e.jsonBytes = msg.Data
-		e.showList()
-		// The document still reaches stdout verbatim, but a count we cannot read
-		// is not a clean plan — reporting the failure beats exiting 0 on a guess.
-		changes, err := sdk.PlanJSONChangeCount(msg.Data)
-		if err != nil {
-			e.status = sdk.StatusError
-			e.errMsg = err.Error()
-			e.Log.Debug("plan.error", "error", err.Error(), "json", true)
-			return e, nil
-		}
-		e.status = sdk.StatusDone
-		e.jsonChanges = changes
-		e.Log.Debug("plan.complete", "bytes", len(msg.Data), "changes", changes, "json", true)
+		e.showPlan(msg.Summary)
+		e.Log.Debug("plan.complete", "bytes", len(msg.Data), "json", true)
 		return e, nil
 
 	case PlanResultMsg:
@@ -494,16 +481,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			}
 			return e, nil
 		} else {
-			e.status = sdk.StatusDone
-			e.summary = msg.Summary
-			e.assessment = nil
-			e.rows = nil
-			if msg.Summary != nil {
-				e.targeted = e.targeted && !e.summary.Preseeded
-				e.SetFilter(e.filter)
-			}
-			// Pop the StreamFrame and restore the list frame so the tree is shown.
-			e.showList()
+			e.showPlan(msg.Summary)
 
 			changes := 0
 			if msg.Summary != nil {
@@ -537,6 +515,19 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 	}
 	return e, nil
+}
+
+// showPlan ends a successful run with the list of its plan on top.
+func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
+	e.status = sdk.StatusDone
+	e.summary = summary
+	e.assessment = nil
+	e.rows = nil
+	if summary != nil {
+		e.targeted = e.targeted && !summary.Preseeded
+		e.SetFilter(e.filter)
+	}
+	e.showList()
 }
 
 // --- Navigation ---
@@ -881,7 +872,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 			ui.ActionChip{Key: "T", Label: "untaint"},
 		)
 	}
-	if sdk.ApplyRefusal(e.Svc) == "" {
+	if e.applyRefusal() == "" {
 		chips = append(chips,
 			ui.ActionChip{Key: "a", Label: "apply"},
 			ui.ActionChip{Key: "A", Label: "auto-apply"},
@@ -1179,17 +1170,10 @@ func (e *Plugin) Stderr() []byte {
 }
 
 // ExitCode returns 1 when the plan run failed, 2 when the plan has changes,
-// 0 when clean. JSON passthrough mode has no parsed summary and counts changes
-// from the document itself, so both output modes answer alike.
+// 0 when clean.
 func (e *Plugin) ExitCode() int {
 	if e.status == sdk.StatusError {
 		return 1
-	}
-	if e.input.JSON {
-		if e.jsonChanges > 0 {
-			return 2
-		}
-		return 0
 	}
 	if e.summary != nil && !e.summary.Empty() {
 		return 2
@@ -1225,7 +1209,7 @@ func plainActionSymbol(action sdk.Action) string {
 // new request on that plan applies it. Plan owns all planning (CONTEXT.md,
 // ADR-0019). On a current plan the request only shows the changes the list hides,
 // if any: apply runs all of them, and its confirmation lists only those it destroys
-// or replaces, at most 10. A plan the Service cannot apply is refused before any of that.
+// or replaces, at most 10. A plan that cannot be applied is refused before any of that.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
@@ -1252,8 +1236,20 @@ func (e *Plugin) holdsStalePlan() bool {
 	return e.reviewed != 0 && !e.planCurrent(e.reviewed)
 }
 
-func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
+// applyRefusal says why the plan on the screen cannot be applied, and is empty when
+// it can be.
+func (e *Plugin) applyRefusal() string {
 	if reason := sdk.ApplyRefusal(e.Svc); reason != "" {
+		return reason
+	}
+	if e.input.JSON {
+		return "plan -json only prints the plan"
+	}
+	return ""
+}
+
+func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
+	if reason := e.applyRefusal(); reason != "" {
 		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: "Nothing applied: " + reason} }
 	}
 	if e.canApplySavedPlan() {

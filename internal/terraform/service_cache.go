@@ -124,18 +124,13 @@ func (c *ServiceCache) GetPlan() (*sdk.PlanSummary, bool) {
 // source without a plan is read again even when reread is not set, so a -plan
 // session never falls through to running terraform plan.
 func (c *ServiceCache) SeededPlan(reread bool) (*sdk.PlanSummary, bool, error) {
-	plan, _, ok, err := c.seeded(reread)
+	plan, _, ok, err := c.SeededPlanJSON(reread)
 	return plan, ok, err
 }
 
-// SeededPlanJSON is SeededPlan for the bytes the plan was parsed from. They are
+// SeededPlanJSON is SeededPlan with the bytes the plan was parsed from. They are
 // the cache's own: the caller must not change them.
-func (c *ServiceCache) SeededPlanJSON(reread bool) ([]byte, bool, error) {
-	_, data, ok, err := c.seeded(reread)
-	return data, ok, err
-}
-
-func (c *ServiceCache) seeded(reread bool) (*sdk.PlanSummary, []byte, bool, error) {
+func (c *ServiceCache) SeededPlanJSON(reread bool) (*sdk.PlanSummary, []byte, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var err error

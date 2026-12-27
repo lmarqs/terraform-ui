@@ -2887,27 +2887,22 @@ func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
 	tests := []struct {
 		name    string
 		summary *sdk.PlanSummary
-		json    string
 	}{
 		{
 			name:    "forget",
 			summary: resource(sdk.ActionForget),
-			json:    `{"resource_changes":[{"address":"a","change":{"actions":["forget"]}}]}`,
 		},
 		{
 			name:    "move",
 			summary: resource(sdk.ActionMove),
-			json:    `{"resource_changes":[{"address":"a","previous_address":"b","change":{"actions":["no-op"]}}]}`,
 		},
 		{
 			name:    "import",
 			summary: resource(sdk.ActionImport),
-			json:    `{"resource_changes":[{"address":"a","change":{"actions":["no-op"],"importing":{"id":"abc-123"}}}]}`,
 		},
 		{
 			name:    "output change",
 			summary: &sdk.PlanSummary{Outputs: []sdk.OutputChange{{Name: "url", Action: sdk.ActionUpdate}}},
-			json:    `{"output_changes":{"url":{"actions":["update"]}}}`,
 		},
 	}
 	for _, tt := range tests {
@@ -2920,7 +2915,7 @@ func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
 
 			doc := newTestPlugin(&sdktest.MockService{})
 			doc.Activate(Input{JSON: true})
-			doc.Update(planJSONMsg{Data: []byte(tt.json)})
+			doc.Update(planJSONMsg{Summary: tt.summary})
 			if code := doc.ExitCode(); code != 2 {
 				t.Errorf("-json ExitCode() = %d, want 2", code)
 			}

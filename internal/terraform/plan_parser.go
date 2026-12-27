@@ -128,8 +128,7 @@ func parseOutputChanges(changes map[string]*tfjson.Change) []sdk.OutputChange {
 	return outputs
 }
 
-// mapActions delegates to the SDK so the plan-file path and the `-json`
-// passthrough path agree on which actions count as a change.
+// mapActions maps terraform's action list to the Action tfui models.
 func mapActions(actions tfjson.Actions) Action {
 	strs := make([]string, len(actions))
 	for i, a := range actions {

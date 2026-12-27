@@ -287,8 +287,8 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 	m := &MockService{}
 	ctx := context.Background()
 
-	if data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); data != nil || err != nil {
-		t.Errorf("PlanJSON() = (%v, %v), want (nil, nil)", data, err)
+	if summary, data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); summary != nil || data != nil || err != nil {
+		t.Errorf("PlanJSON() = (%v, %v, %v), want (nil, nil, nil)", summary, data, err)
 	}
 	if data, err := m.ValidateJSON(ctx); data != nil || err != nil {
 		t.Errorf("ValidateJSON() = (%v, %v), want (nil, nil)", data, err)
@@ -303,9 +303,10 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 
 func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 	wantErr := errors.New("boom")
+	wantSummary := &sdk.PlanSummary{ToCreate: 1}
 	m := &MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return []byte(`{"plan":true}`), wantErr
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return wantSummary, []byte(`{"plan":true}`), wantErr
 		},
 		ValidateJSONFn: func(_ context.Context) ([]byte, error) {
 			return []byte(`{"validate":true}`), wantErr
@@ -319,8 +320,8 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); string(data) != `{"plan":true}` || err != wantErr {
-		t.Errorf("PlanJSON() = (%s, %v), want bytes+wantErr", data, err)
+	if summary, data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); summary != wantSummary || string(data) != `{"plan":true}` || err != wantErr {
+		t.Errorf("PlanJSON() = (%v, %s, %v), want summary+bytes+wantErr", summary, data, err)
 	}
 	if data, err := m.ValidateJSON(ctx); string(data) != `{"validate":true}` || err != wantErr {
 		t.Errorf("ValidateJSON() = (%s, %v), want bytes+wantErr", data, err)

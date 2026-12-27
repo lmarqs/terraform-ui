@@ -327,9 +327,9 @@ func (s *contextSpyService) Version(ctx context.Context) (*sdk.VersionInfo, erro
 	s.recordCtx(ctx)
 	return nil, nil
 }
-func (s *contextSpyService) PlanJSON(ctx context.Context, _ sdk.PlanOptions) ([]byte, error) {
+func (s *contextSpyService) PlanJSON(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
 	s.recordCtx(ctx)
-	return nil, nil
+	return nil, nil, nil
 }
 func (s *contextSpyService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	s.recordCtx(ctx)

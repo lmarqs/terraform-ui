@@ -22,7 +22,7 @@ import (
 var terraformExecCalls = map[string]func(context.Context, *ExecService) error{
 	"plan": func(ctx context.Context, s *ExecService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
 	"plan json": func(ctx context.Context, s *ExecService) error {
-		_, err := s.PlanJSON(ctx, sdk.PlanOptions{})
+		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
 		return err
 	},
 	"apply":            func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },

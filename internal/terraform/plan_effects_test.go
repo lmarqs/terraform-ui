@@ -89,6 +89,15 @@ func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
 			diffs:    1,
 			counts:   counts{update: 1},
 		},
+		{
+			name:     "update that moves and imports",
+			resource: effectsResource(moved, `{"actions":["update"],`+differs+`,"importing":{"id":"abc-123"}}`),
+			action:   sdk.ActionUpdate,
+			previous: "terraform_data.old",
+			importID: "abc-123",
+			diffs:    1,
+			counts:   counts{update: 1},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,6 +119,41 @@ func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
 			got := counts{summary.ToUpdate, summary.ToForget, summary.ToMove, summary.ToImport}
 			if got != tt.counts {
 				t.Errorf("counts = %+v, want %+v", got, tt.counts)
+			}
+		})
+	}
+}
+
+func TestLoadPlan_GivenNothingThatChanges_ShouldBeEmpty(t *testing.T) {
+	const same = `"before":{"input":"a"},"after":{"input":"a"},"after_unknown":{}`
+	for name, source := range map[string]string{
+		"null importing":           effectsPlan(effectsResource("", `{"actions":["no-op"],`+same+`,"importing":null}`)),
+		"data read that moved":     effectsPlan(effectsResource(`"previous_address":"terraform_data.old",`, `{"actions":["read"],`+same+`}`)),
+		"missing change object":    effectsPlan(`{"address":"terraform_data.web"}`),
+		"null output":              `{"format_version":"1.2","output_changes":{"url":null}}`,
+		"missing resource_changes": `{"format_version":"1.2"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			summary, err := LoadPlan([]byte(source))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !summary.Empty() {
+				t.Errorf("summary = %+v, want no changes", summary)
+			}
+		})
+	}
+}
+
+func TestLoadPlan_GivenUnreadableBytes_ShouldFailWithoutASummary(t *testing.T) {
+	for name, source := range map[string]string{
+		"truncated":          `{"format_version":"1.2","resource_changes":[`,
+		"empty":              "",
+		"unsupported format": `{"format_version":"2.0","resource_changes":[]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if summary, err := LoadPlan([]byte(source)); err == nil || summary != nil {
+				t.Errorf("LoadPlan() = %+v, %v; want no summary and an error", summary, err)
 			}
 		})
 	}

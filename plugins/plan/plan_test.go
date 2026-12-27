@@ -1244,8 +1244,8 @@ func TestActivate_GivenPlanRuns_ShouldPassPlanFileToService(t *testing.T) {
 func TestActivate_WhenInputJSON_ShouldCallPlanJSONNotPlan(t *testing.T) {
 	want := []byte(`{"format_version":"1.2","resource_changes":[{"address":"aws_instance.web"}]}`)
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return want, nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return &sdk.PlanSummary{}, want, nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1297,8 +1297,8 @@ func TestActivate_WhenInputJSON_ShouldCallPlanJSONNotPlan(t *testing.T) {
 // StatusError just like the typed path.
 func TestActivate_WhenInputJSONAndServiceFails_ShouldSetError(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return nil, errors.New("plan-json failed")
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return nil, nil, errors.New("plan-json failed")
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1356,8 +1356,8 @@ func jsonMsgFrom(t *testing.T, cmd tea.Cmd) planJSONMsg {
 // state as Cancel() left it.
 func TestUpdate_GivenCancelledJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return []byte(`{"format_version":"1.2","resource_changes":[]}`), nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return &sdk.PlanSummary{}, []byte(`{"format_version":"1.2","resource_changes":[]}`), nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1385,9 +1385,9 @@ func TestUpdate_GivenCancelledJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t 
 func TestUpdate_GivenReplacedJSONRun_WhenBothResultsArrive_ShouldApplyOnlyTheCurrentRun(t *testing.T) {
 	calls := 0
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
 			calls++
-			return []byte(fmt.Sprintf(`{"format_version":"1.2","resource_changes":[],"run":%d}`, calls)), nil
+			return &sdk.PlanSummary{}, []byte(fmt.Sprintf(`{"format_version":"1.2","resource_changes":[],"run":%d}`, calls)), nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1576,8 +1576,8 @@ func TestRunPlan_WhenNoTargetsAnywhere_ShouldLeaveTargetsUnset(t *testing.T) {
 
 func TestRunPlan_WhenJSONAndInputCarriesTargets_ShouldScopeThePlanJSON(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return []byte(`{"resource_changes":[]}`), nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return &sdk.PlanSummary{}, []byte(`{"resource_changes":[]}`), nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1601,8 +1601,9 @@ func assertTargets(t *testing.T, got, want []string) {
 
 func TestExitCode_WhenJSONPlanHasChanges_ShouldReturnTwo(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return []byte(`{"resource_changes":[{"address":"aws_instance.web","change":{"actions":["create"]}}]}`), nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate}}},
+				[]byte(`{"resource_changes":[{"address":"aws_instance.web","change":{"actions":["create"]}}]}`), nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1619,8 +1620,8 @@ func TestExitCode_WhenJSONPlanHasChanges_ShouldReturnTwo(t *testing.T) {
 
 func TestExitCode_WhenJSONPlanIsClean_ShouldReturnZero(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return []byte(`{"resource_changes":[{"address":"aws_instance.web","change":{"actions":["no-op"]}}]}`), nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return &sdk.PlanSummary{}, []byte(`{"resource_changes":[{"address":"aws_instance.web","change":{"actions":["no-op"]}}]}`), nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1632,14 +1633,14 @@ func TestExitCode_WhenJSONPlanIsClean_ShouldReturnZero(t *testing.T) {
 	}
 }
 
-// TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean covers the
-// case where the change count cannot be established: exiting 0 would tell the
-// caller "no changes", which is the one answer we know to be unfounded.
+// TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean covers a plan
+// document the Service cannot parse: exiting 0 would tell the caller "no changes",
+// which is the one answer we know to be unfounded.
 func TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean(t *testing.T) {
 	raw := []byte("not a plan document")
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return raw, nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return nil, raw, errors.New("reading plan file: parsing plan JSON: invalid character")
 		},
 	}
 	p := newTestPlugin(svc)
@@ -1664,10 +1665,11 @@ func TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean(t *testing.
 	}
 }
 
-func TestReset_GivenCountedJSONChanges_ShouldClearThem(t *testing.T) {
+func TestReset_GivenAJSONPlanWithChanges_ShouldExitZero(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return []byte(`{"resource_changes":[{"address":"a","change":{"actions":["create"]}}]}`), nil
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}},
+				[]byte(`{"resource_changes":[{"address":"a","change":{"actions":["create"]}}]}`), nil
 		},
 	}
 	p := newTestPlugin(svc)
@@ -3198,8 +3200,8 @@ func TestExitCode_WhenPlanFailed_ShouldReturnOne(t *testing.T) {
 
 func TestExitCode_WhenPlanFailedInJSONMode_ShouldReturnOne(t *testing.T) {
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) ([]byte, error) {
-			return nil, errors.New("plan-json failed")
+		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+			return nil, nil, errors.New("plan-json failed")
 		},
 	}
 	p := newTestPlugin(svc)
@@ -3324,7 +3326,9 @@ func TestPlugin_WhenRunSettles_ShouldKeepASingleListFrame(t *testing.T) {
 		{
 			name: "json completed",
 			json: true,
-			step: func(p *Plugin) { p.Update(planJSONMsg{Data: []byte(`{"resource_changes":[]}`)}) },
+			step: func(p *Plugin) {
+				p.Update(planJSONMsg{Summary: &sdk.PlanSummary{}, Data: []byte(`{"resource_changes":[]}`)})
+			},
 		},
 		{
 			name: "json failed",
@@ -3334,7 +3338,7 @@ func TestPlugin_WhenRunSettles_ShouldKeepASingleListFrame(t *testing.T) {
 		{
 			name: "json unreadable",
 			json: true,
-			step: func(p *Plugin) { p.Update(planJSONMsg{Data: []byte("not json")}) },
+			step: func(p *Plugin) { p.Update(planJSONMsg{Data: []byte("not json"), Err: errors.New("not a plan")}) },
 		},
 	}
 
