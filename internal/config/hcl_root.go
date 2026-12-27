@@ -30,12 +30,21 @@ type configFile struct {
 	redefinitions *riskPolicyRedefinitions
 }
 
+// HasConfigFile reports whether dir has a tfui.hcl, readable or not.
+func HasConfigFile(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, HCLConfigFileName))
+	return err == nil
+}
+
 func parseConfigFile(dir string) (*configFile, error) {
 	path := filepath.Join(dir, HCLConfigFileName)
 
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			if HasConfigFile(dir) {
+				return nil, fmt.Errorf("%s is a symbolic link to a file that does not exist", path)
+			}
 			return nil, &ConfigNotFoundError{Dir: dir}
 		}
 		return nil, fmt.Errorf("reading %s: %w", path, err)

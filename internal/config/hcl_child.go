@@ -95,6 +95,14 @@ func decodeMember(file *configFile) (*ChildConfig, error) {
 }
 
 func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error) {
+	if _, err := filepath.Match(block.Labels[0], ""); err != nil {
+		return WorkspaceConfig{}, &FileError{
+			Path:    file.path,
+			Line:    block.LabelRanges[0].Start.Line,
+			Message: fmt.Sprintf("workspace %q is not a valid name or pattern", block.Labels[0]),
+			Hint:    `in a pattern, close [ with ] and do not end with \`,
+		}
+	}
 	content, err := memberContent(file, block.Body, workspaceSchema)
 	if err != nil {
 		return WorkspaceConfig{}, err
