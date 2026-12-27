@@ -81,8 +81,21 @@ func TestEsc_GivenPhantomsHostPlanRunning_ShouldGoHomeAndCancelThePlan(t *testin
 		defer close(finished)
 		flatten(cmd)
 	}()
-	t.Cleanup(func() { <-finished })
-	planCtx := <-started
+	t.Cleanup(func() {
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+			t.Error("Phantom's command did not return")
+		}
+	})
+	var planCtx context.Context
+	select {
+	case planCtx = <-started:
+	case <-finished:
+		t.Fatal("Phantom finished without starting its host plan")
+	case <-time.After(5 * time.Second):
+		t.Fatal("Phantom did not start its host plan")
+	}
 	if !opened.Busy() {
 		t.Fatal("setup: Phantom is not waiting for its host plan")
 	}
