@@ -1,3 +1,13 @@
+## [2.0.2](https://github.com/lmarqs/terraform-ui/compare/v2.0.1...v2.0.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **output:** escape DEL and C1 characters in structured values ([bc4c769](https://github.com/lmarqs/terraform-ui/commit/bc4c769f2a9caa6ac91a0203faf4c15b727e23bb))
+* **output:** keep every digit of a number ([f8a65b8](https://github.com/lmarqs/terraform-ui/commit/f8a65b8f5c7b295e1fcb4952f37c06b2d0bc9ff5))
+* **output:** show values as JSON instead of Go syntax ([215c7b3](https://github.com/lmarqs/terraform-ui/commit/215c7b3719ce641dcbac9840b9beeddf5d8a513b))
+* **output:** stop the type from disclosing a sensitive output's keys ([fef82f7](https://github.com/lmarqs/terraform-ui/commit/fef82f7ff3894f729358d1b06d348ca8b4fbaa96))
+
 ## [2.0.1](https://github.com/lmarqs/terraform-ui/compare/v2.0.0...v2.0.1) (2026-12-27)
 
 
