@@ -222,24 +222,24 @@ func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenResourceDetailError_ShouldStayInDone(t *testing.T) {
+func TestUpdate_WhenResourceDetailError_ShouldSayWhy(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	pp := p.(*Plugin)
 	pp.status = sdk.StatusDone
 
-	result, cmd := p.Update(ResourceDetailMsg{Address: "x", Detail: "", Err: errors.New("not found"), read: pp.reads})
-	if cmd != nil {
-		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
-	}
+	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New("not found"), read: pp.reads})
 
-	updated := result.(*Plugin)
-	if updated.status != sdk.StatusDone {
+	if updated := result.(*Plugin); updated.status != sdk.StatusDone {
 		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
 	}
-	if updated.errMsg != "not found" {
-		t.Errorf("errMsg = %q, want %q", updated.errMsg, "not found")
+	if cmd == nil {
+		t.Fatal("Update(ResourceDetailMsg) cmd = nil, want the refusal")
+	}
+	want := sdk.ActionRefusedMsg{Reason: "Cannot inspect aws_instance.web: not found"}
+	if got := cmd(); got != want {
+		t.Errorf("cmd() = %#v, want %#v", got, want)
 	}
 }
 

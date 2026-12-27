@@ -62,6 +62,8 @@ Press `s` on Home. tfui loads the current state.
 | `u` | Force-unlock | Error (locked) |
 | `Esc` / `q` | Back / exit detail | Any |
 
+When terraform cannot show a resource, the list stays and the error is shown below it until the next key.
+
 While a removal or move runs, the keys that start another terraform command do nothing: `Enter` on a resource, `ctrl+r`,
 `d`, `m`, `t`, `T`, `n` and `!`. Pins cannot change either: the app refuses `Space` and `Ctrl+u`. `Esc` still closes a filter or details but does not leave the list. The first line says
 what is running and for how long.

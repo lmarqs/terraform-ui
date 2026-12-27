@@ -436,16 +436,15 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return e, nil
 		}
 		e.timer.Stop()
+		e.status = sdk.StatusDone
 		if msg.Err != nil {
-			e.errMsg = msg.Err.Error()
-			e.status = sdk.StatusDone
 			e.Log.Debug("state.inspect.error", "address", msg.Address, "error", msg.Err.Error())
-		} else {
-			e.detail.Open(msg.Address, msg.Detail)
-			e.status = sdk.StatusDone
-			e.Log.Debug("state.inspect", "address", msg.Address)
-			e.stack.Push(&detailFrame{plugin: e})
+			reason := "Cannot inspect " + msg.Address + ": " + msg.Err.Error()
+			return e, func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
 		}
+		e.detail.Open(msg.Address, msg.Detail)
+		e.Log.Debug("state.inspect", "address", msg.Address)
+		e.stack.Push(&detailFrame{plugin: e})
 		return e, nil
 
 	case tea.KeyMsg:
