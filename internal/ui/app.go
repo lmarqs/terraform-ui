@@ -369,7 +369,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.childCfg = childCfg
 			case !msg.Selected:
 				a.commandError = err.Error()
-				return a, a.closeEmptyPicker(msg.Closes)
+				return a, a.follow(a.nav.PickerRefused(msg.Closes))
 			default:
 				// Staying behind would run the old workspace's settings on the new one.
 				followError = err.Error() + "\n\ntfui keeps the settings it loaded before"
@@ -383,7 +383,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
 		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
 		if followError != "" {
-			a.commandError = followError
+			// The replacement can have closed a question, which its own message says.
+			a.commandError = strings.TrimSpace(followError + "\n\n" + a.commandError)
 		}
 		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.follow(a.nav.PickerDone(msg.Closes)))
 
@@ -804,16 +805,6 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 		return func() tea.Msg { return sdkui.TimerTickMsg{} }
 	}
 	return nil
-}
-
-// closeEmptyPicker goes back from the picker id if it has no list to choose again
-// from: a lone member is picked without one.
-func (a *App) closeEmptyPicker(id string) tea.Cmd {
-	picker, ok := a.nav.Active().(sdk.Stackable)
-	if !ok || a.nav.Active().ID() != id || !picker.Stack().IsEmpty() {
-		return nil
-	}
-	return a.follow(a.nav.PickerDone(id))
 }
 
 // endStartupPick clears the startup pins when the user leaves the chdir picker

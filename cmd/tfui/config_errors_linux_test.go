@@ -188,7 +188,7 @@ func newMemberProject(t *testing.T, rootConfig string, members map[string]string
 	s := newSeededApply(t, sessionPlanJSON)
 	writeProjectConfig(t, s, rootConfig)
 	files := map[string]string{s.bin: "#!/bin/sh\necho \"$(pwd) $*\" >> '" + s.ran + "'\n" +
-		`case "$1" in version) echo '{"terraform_version":"1.14.0"}' ;; workspace) echo default ;; esac` + "\n"}
+		`case "$1" in version) echo '{"terraform_version":"1.14.0"}' ;; workspace) echo default ;; show) cat '` + filepath.Join(s.dir, "shown.json") + `' ;; esac` + "\n"}
 	for member, content := range members {
 		dir := filepath.Join(s.dir, member)
 		if err := os.Mkdir(dir, 0o700); err != nil {
@@ -318,10 +318,14 @@ func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingTh
 			press("\r")
 			waitFor(t, screen, broken.hint)
 			press("k")
+			drawn := len(screen.String())
 			press("\r")
-			waitFor(t, screen, "Press a key")
+			waitForAfter(t, screen, drawn, "Press a key")
+			drawn = len(screen.String())
 			press("s")
-			waitForCall(t, s, filepath.Join(s.dir, "good")+" ")
+			waitForCall(t, s, filepath.Join(s.dir, "good")+" show ")
+			// ctrl+c while terraform runs would end tfui with 130.
+			waitForAfter(t, screen, drawn, "Error")
 			press(keyCtrlC)
 
 			select {
@@ -336,6 +340,85 @@ func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingTh
 				t.Errorf("terraform ran in the refused member: %q", got)
 			}
 		})
+	}
+}
+
+func TestRoot_GivenALoneMemberThatBreaksUnderAView_ShouldRunNothingWhenItIsPickedAgain(t *testing.T) {
+	for _, tc := range []struct{ name, key, shown, shows, then string }{
+		{"plan that a pin made stale", "p", "plan.json", "aws_instance.web", " "},
+		{"state", "s", "state.json", "aws_instance.web", ""},
+		{"state that failed to load", "s", "", "Error", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": ""})
+			if tc.shown != "" {
+				shown, err := os.ReadFile(filepath.Join("..", "..", "tests", "fixtures", tc.shown))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(s.dir, "shown.json"), shown, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root, session, _ := buildRoot()
+			root.SetArgs([]string{"--project", s.dir, "--terraform-bin", s.bin})
+			controller, terminal, screen := useTerminal(t)
+			session.effects = Effects{Stdout: terminal, Stderr: terminal}
+			press := func(keys string) (drawn int) {
+				drawn = len(screen.String())
+				if _, err := controller.WriteString(keys); err != nil {
+					t.Fatal(err)
+				}
+				return drawn
+			}
+			done := make(chan error, 1)
+			go func() { done <- root.Execute() }()
+
+			waitFor(t, screen, "Press a key")
+			press(tc.key)
+			waitFor(t, screen, tc.shows)
+			if tc.then != "" {
+				waitForAfter(t, screen, press(tc.then), "[*]")
+			}
+			if err := os.WriteFile(filepath.Join(s.dir, "m", "tfui.hcl"), []byte(unterminatedMember), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			before := s.calls(t)
+			// Keys that arrive together are read as one, which the command bar ignores.
+			for i, key := range ":chdir" {
+				waitForAfter(t, screen, press(string(key)), ":chdir"[:i+1])
+			}
+			waitForAfter(t, screen, press("\r"), "check HCL syntax")
+			// Validate runs next and waits for the directory, so a call that the refusal
+			// started is logged before it.
+			waitForAfter(t, screen, press("q"), "Press a key")
+			drawn := press("v")
+			waitForCall(t, s, " validate ")
+			waitForAfter(t, screen, drawn, "Error")
+			press(keyCtrlC)
+			if err := waitForExit(t, done, controller, &lockedBuffer{}); err != nil {
+				t.Errorf("tfui ended with %v", err)
+			}
+
+			after := strings.TrimPrefix(s.calls(t), before)
+			for _, call := range []string{"/m plan ", "/m show "} {
+				if strings.Contains(after, call) {
+					t.Errorf("terraform calls after the refusal = %q, want no%s", after, strings.TrimPrefix(call, "/m"))
+				}
+			}
+		})
+	}
+}
+
+// waitForAfter waits for text in what the terminal shows after its first drawn bytes.
+func waitForAfter(t *testing.T, screen *lockedBuffer, drawn int, text string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(screen.String()[drawn:], text) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the terminal never showed %q; it got:\n%q", text, screen.String()[drawn:])
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

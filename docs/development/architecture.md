@@ -279,6 +279,9 @@ out in the same update: it quits, clears the pins, or activates, reopens or tick
 - `PickerDone(id)` runs on a Context switch. `ContextSwitchRequestMsg.Closes` names the picker that is done, and
   navigation goes back only if that picker is the active view. A `NavPush` view that stays is resumed, which loads it again
   if the switch reset it. The workspace picker keeps its list over its own `s` switch, so nothing loads.
+- `PickerRefused(id)` runs when the member's `tfui.hcl` does not load. A picker with a list stays open. The picker of a
+  lone member shows none, so navigation goes back to the view below as it was, or Home if that view has nothing to show.
+  It never activates the view, because that could run terraform in the refused member.
 - Workflow transitions use `Step`, which keeps the active view on the return path without cancelling it, whatever the
   metadata says: `ApplyRequestMsg`, `TaintRequestMsg`, `UntaintRequestMsg` and `ImportRequestMsg`.
 - The startup pins (`-target`) end when the user leaves the startup chdir picker without a pick. The App clears them
@@ -420,13 +423,14 @@ Two orthogonal axes are resolved from flags, and every combination is valid
 
 ## Config Resolution & Propagation
 
-Config is resolved from `tfui.hcl` at three levels: root defaults → member (`config.LoadChild`) → workspace-specific overrides,
+Config is resolved from `tfui.hcl` at three levels: root defaults → member (`config.LoadMember`) → workspace-specific overrides,
 by `config.Resolve(root, child, workspace)`.
 
 ```
 ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and workspace plugins)
   → requireIdle("context-switch")
-  → config.LoadChild(member dir)              → childCfg
+  → config.LoadMember(project dir, member dir)  → childCfg; on an error the switch is refused, or keeps the
+                                                 childCfg if terraform already selected the workspace
   → rebuildContext(chdir, absChdir, workspace)
       Service.WithDir(absChdir)
       config.Resolve(rootCfg, childCfg, workspace)

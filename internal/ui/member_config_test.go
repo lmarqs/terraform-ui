@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuichdir "github.com/lmarqs/terraform-ui/plugins/chdir"
 	tfuicontext "github.com/lmarqs/terraform-ui/plugins/context"
+	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
+	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
 )
 
@@ -48,6 +51,7 @@ type memberRun struct {
 	standalone *StandaloneConfig
 	noChdir    bool
 	noRoot     bool
+	loads      bool // Plan and State are the real plugins, each with aws_instance.web
 }
 
 func newMemberApp(t *testing.T, run memberRun) *memberApp {
@@ -80,7 +84,17 @@ func newMemberApp(t *testing.T, run memberRun) *memberApp {
 		}, plugin.PluginMeta{Nav: plugin.NavPush})
 	}
 	registry.RegisterFactory("workspace", tfuiworkspace.New, plugin.PluginMeta{Keybinding: "w", MenuVisible: true, Nav: plugin.NavPush})
-	registry.RegisterFactory("state", func(sdk.Service) sdk.Plugin { return m.counter }, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
+	state := func(sdk.Service) sdk.Plugin { return m.counter }
+	if run.loads {
+		web := sdk.Resource{Address: "aws_instance.web"}
+		m.svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) { return []sdk.Resource{web}, nil }
+		m.svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+			return &sdk.PlanSummary{ToCreate: 1, Changes: []sdk.PlanChange{{Resource: web, Action: sdk.ActionCreate}}}, nil
+		}
+		state = tfuistate.New
+		registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
+	}
+	registry.RegisterFactory("state", state, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
 	if err := registry.Build(m.svc, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -231,16 +245,12 @@ func TestContextSwitch_GivenALoneMemberThatNoLongerLoads_ShouldCloseItsEmptyPick
 		},
 	} {
 		t.Run(from, func(t *testing.T) {
-			m := newMemberApp(t, memberRun{files: map[string]string{
-				"tfui.hcl":      `member "lone" {}`,
-				"lone/tfui.hcl": `var_file "lone.tfvars" {}`,
-			}})
-			m.begin()
+			m, breakFile := newLoneMemberApp(t, false)
 			current := m.app.holder.current
 			if m.varFiles() != "lone.tfvars" || activeID(m.app) != "home" {
 				t.Fatalf("started on %s with var files %q", activeID(m.app), m.varFiles())
 			}
-			writePolicyFile(t, m.dir, "lone/tfui.hcl", unterminated)
+			breakFile()
 
 			open(m)
 
@@ -252,6 +262,129 @@ func TestContextSwitch_GivenALoneMemberThatNoLongerLoads_ShouldCloseItsEmptyPick
 			}
 			assertFitsShowing(t, m, m.memberError(t, "lone"))
 		})
+	}
+}
+
+// newLoneMemberApp starts on Home in the project's only member, then breaks its file.
+func newLoneMemberApp(t *testing.T, loads bool) (m *memberApp, breakFile func()) {
+	t.Helper()
+	m = newMemberApp(t, memberRun{loads: loads, files: map[string]string{
+		"tfui.hcl":      `member "lone" {}`,
+		"lone/tfui.hcl": `var_file "lone.tfvars" {}`,
+	}})
+	m.begin()
+	return m, func() { writePolicyFile(t, m.dir, "lone/tfui.hcl", unterminated) }
+}
+
+func TestContextSwitch_GivenARefusedLoneMemberOverALoadedView_ShouldShowItAsItWasWithoutTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		name, view string
+		then       func(*memberApp)
+		shows      string
+	}{
+		{"plan", "plan", func(*memberApp) {}, "aws_instance.web"},
+		{"state", "state", func(*memberApp) {}, "aws_instance.web"},
+		{"plan details", "plan", (*memberApp).enter, "aws_instance.web"},
+		{"state details", "state", (*memberApp).enter, "aws_instance.web"},
+		{"stale plan", "plan", func(m *memberApp) { m.press(" ") }, "aws_instance.web"},
+		{"failed plan", "plan", func(m *memberApp) {
+			m.svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return nil, errors.New("no backend") }
+			m.send(tea.KeyMsg{Type: tea.KeyCtrlR})
+		}, "no backend"},
+		{"failed state", "state", func(m *memberApp) {
+			m.svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+				return nil, errors.New("no backend")
+			}
+			m.send(tea.KeyMsg{Type: tea.KeyCtrlR})
+		}, "no backend"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, breakFile := newLoneMemberApp(t, true)
+			m.send(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
+			m.send(sdk.NavigateMsg{PluginID: tc.view})
+			tc.then(m)
+			shown := m.app.nav.Active().View(78, 18)
+			if !strings.Contains(shown, tc.shows) {
+				t.Fatalf("%s does not show %q:\n%s", tc.view, tc.shows, shown)
+			}
+			calls, current := m.terraformCalls(), m.app.holder.current
+			breakFile()
+
+			m.send(sdk.NavigateMsg{PluginID: "chdir"})
+
+			if got := m.terraformCalls(); got != calls {
+				t.Errorf("the refused switch made %d terraform calls", got-calls)
+			}
+			if got := activeID(m.app); got != tc.view {
+				t.Fatalf("on %s, want %s", got, tc.view)
+			}
+			if got := m.app.nav.Active().View(78, 18); got != shown {
+				t.Errorf("the view shows:\n%s\nwant it as it was:\n%s", got, shown)
+			}
+			if m.app.holder.current != current {
+				t.Errorf("Context = %+v, want the one before", m.app.holder.current)
+			}
+			assertFitsShowing(t, m, m.memberError(t, "lone"))
+		})
+	}
+}
+
+func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatStillLoaded_ShouldGoHomeWithoutTerraform(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, true)
+	m.send(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
+	load := m.start(sdk.NavigateMsg{PluginID: "state"})
+	calls := m.terraformCalls()
+	breakFile()
+
+	m.send(sdk.NavigateMsg{PluginID: "chdir"})
+
+	if got := m.terraformCalls(); got != calls {
+		t.Errorf("the refused switch made %d terraform calls", got-calls)
+	}
+	if got := activeID(m.app); got != "home" {
+		t.Errorf("on %s, want Home: the picker cancelled the load", got)
+	}
+	if got := m.app.holder.current; got.Chdir != "lone" || got.Pins.HasAny() {
+		t.Errorf("Context = %+v, want the member without pins, as after any return Home", got)
+	}
+	assertFitsShowing(t, m, m.memberError(t, "lone"))
+	drainPolicyAppCommand(&m.app, load)
+	if got := activeID(m.app); got != "home" {
+		t.Errorf("the late load opened %s", got)
+	}
+}
+
+// A plan holds the directory, so the picker does not open over it.
+func TestContextSwitch_GivenAPlanThatStillRuns_ShouldNotOpenThePicker(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, true)
+	plan := m.start(sdk.NavigateMsg{PluginID: "plan"})
+	breakFile()
+
+	m.send(sdk.NavigateMsg{PluginID: "chdir"})
+	drainPolicyAppCommand(&m.app, plan)
+
+	if got := len(m.svc.PlanCalls); got != 1 {
+		t.Errorf("terraform planned %d times, want the plan that ran", got)
+	}
+	if got := activeID(m.app); got != "plan" || !strings.Contains(m.app.View(), "aws_instance.web") {
+		t.Errorf("on %s, want the finished plan:\n%s", got, ansi.Strip(m.app.View()))
+	}
+	if !strings.Contains(m.app.commandError, "plan is running") {
+		t.Errorf("error = %q, want the busy refusal", m.app.commandError)
+	}
+}
+
+func TestContextSwitch_GivenAFollowedSwitchThatClosesAQuestion_ShouldShowBothMessages(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, false)
+	closed := ""
+	m.send(sdk.RequestInputMsg{Request: sdk.InputRequest{Prompt: "Taint 3? (y/n)", Reword: func() (string, string) { return "Taint 3? (y/n)", closed }}})
+	breakFile()
+	closed = "the pinned resources are different now"
+
+	m.send(sdk.ContextSwitchRequestMsg{Chdir: "lone", Workspace: "staging", Selected: true})
+
+	for _, want := range []string{pinsChangedLine, m.memberError(t, "lone"), "tfui keeps the settings it loaded before"} {
+		assertFitsShowing(t, m, want)
 	}
 }
 

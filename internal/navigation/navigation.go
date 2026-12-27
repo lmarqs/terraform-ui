@@ -138,6 +138,31 @@ func (n *Navigation) PickerDone(id string) Change {
 	return Change{}
 }
 
+// PickerRefused goes back from the picker id after its Context switch was refused, unless
+// it still shows a list to choose again from. Unlike PickerDone it never activates the
+// view below, which could run terraform in the member that was just refused. That view
+// shows as it was, or Home does if opening the picker left it with nothing to show.
+func (n *Navigation) PickerRefused(id string) Change {
+	picker, ok := n.active.(sdk.Stackable)
+	if !ok || n.active.ID() != id || !picker.Stack().IsEmpty() {
+		return Change{}
+	}
+	if len(n.below) == 0 {
+		return n.home()
+	}
+	last := len(n.below) - 1
+	view, entry := n.below[last], Stay
+	if view != nil {
+		entry = resumed(view)
+	}
+	if entry == Activate {
+		return n.home()
+	}
+	n.below = n.below[:last]
+	n.show(view)
+	return Change{View: view, Entry: entry}
+}
+
 func (n *Navigation) leave() Change {
 	switch {
 	case len(n.below) > 0:

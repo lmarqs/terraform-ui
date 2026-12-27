@@ -401,6 +401,71 @@ func TestPickerDone_GivenNothingBelowThePicker_ShouldShowHomeWithoutEndingARetur
 	f.expect(t, nil)
 }
 
+func TestPickerRefused_GivenAPickerWithoutAList_ShouldShowTheViewBelowWithoutActivatingIt(t *testing.T) {
+	for _, state := range resumed {
+		t.Run(state.name, func(t *testing.T) {
+			f := newFixture("")
+			f.picker.stack.Reset()
+			state.set(f.menu)
+			f.path(nil, f.menu, f.picker)
+
+			got := f.PickerRefused("picker")
+
+			if state.entry == navigation.Activate {
+				expectChange(t, got, navigation.Change{WentHome: true})
+				f.expect(t, nil)
+				return
+			}
+			expectChange(t, got, navigation.Change{View: f.menu, Entry: state.entry})
+			f.expect(t, f.menu, "home")
+			f.expectCancelled(t)
+		})
+	}
+	t.Run("view without a status", func(t *testing.T) {
+		f := newFixture("")
+		f.picker.stack.Reset()
+		f.path(f.silent, f.picker)
+
+		expectChange(t, f.PickerRefused("picker"), navigation.Change{View: f.silent})
+		f.expect(t, f.silent)
+	})
+	t.Run("home", func(t *testing.T) {
+		f := newFixture("")
+		f.picker.stack.Reset()
+		f.path(nil, f.picker)
+
+		expectChange(t, f.PickerRefused("picker"), navigation.Change{})
+		f.expect(t, nil)
+	})
+	t.Run("nothing below", func(t *testing.T) {
+		f := newFixture("")
+		f.picker.stack.Reset()
+		f.path(f.picker)
+
+		expectChange(t, f.PickerRefused("picker"), navigation.Change{WentHome: true})
+		f.expect(t, nil)
+	})
+}
+
+func TestPickerRefused_GivenAListOrAnotherView_ShouldStay(t *testing.T) {
+	for name, active := range map[string]func(*fixture) sdk.Plugin{
+		"picker with its list": func(f *fixture) sdk.Plugin { return f.picker },
+		"another picker":       func(f *fixture) sdk.Plugin { f.picker2.stack.Reset(); return f.picker2 },
+		"view without frames":  func(f *fixture) sdk.Plugin { return f.silent },
+		"home":                 func(*fixture) sdk.Plugin { return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture("")
+			view := active(f)
+			f.path(f.menu, view)
+
+			expectChange(t, f.PickerRefused("picker"), navigation.Change{})
+			f.expect(t, view, "menu")
+			f.expectCancelled(t)
+		})
+	}
+}
+
 func TestOpen_GivenEachViewAndBehavior_ShouldLeaveWhatItReplacesAndKeepWhatItCovers(t *testing.T) {
 	for name, tc := range map[string]struct {
 		path      func(*fixture) []sdk.Plugin
