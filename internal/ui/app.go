@@ -57,6 +57,17 @@ type contextHolder struct {
 	current *sdk.Context
 	screen  sdk.Screen
 	member  *config.ChildConfig // the settings the next Context is built from
+	reading *workspaceRead      // not nil until terraform names the workspace of the next Context
+	failure error               // why the session cannot start in its member
+}
+
+// workspaceRead asks terraform for the workspace selected in dir, whose settings the
+// next Context needs. No other terraform work starts meanwhile.
+type workspaceRead struct {
+	dir     string
+	member  *config.ChildConfig
+	request *sdk.ContextSwitchRequestMsg // the switch that waits; nil for the startup Context
+	startup bool                         // there is no Context yet to stay on
 }
 
 type App struct {
@@ -78,7 +89,7 @@ type App struct {
 	// carries into its Context, nil once no such pick is pending.
 	startupPins sdk.Pins
 
-	entryWaits bool // the standalone entry command starts once no plugin is busy
+	heldKeys []tea.KeyMsg // pressed during a workspaceRead, for the view it leads to
 
 	header        components.Header
 	contentBorder components.ContentBorder
@@ -174,8 +185,12 @@ func loneMemberPick(cfg config.Config, rootCfg *config.RootConfig, registry *plu
 }
 
 // ConfigError is why the member the session starts in cannot be used. The App must
-// not run when it is non-nil: terraform would run without that member's settings.
+// not run when it is non-nil: terraform would run without that member's settings. The
+// App also ends by itself when it finds such an error, so ask again after the run.
 func (a App) ConfigError() error {
+	if a.holder.failure != nil {
+		return a.holder.failure
+	}
 	return a.configErr
 }
 
@@ -190,13 +205,17 @@ func (a App) IsStandalone() bool {
 }
 
 func (a App) Init() tea.Cmd {
-	cmds := []tea.Cmd{a.loadWorkspace}
+	cmds := []tea.Cmd{
+		// Defer the member picker to Update() where mutations persist. It comes first: the
+		// pick of a lone member then takes the place of the startup Context.
+		func() tea.Msg { return openContextOnStartupMsg{} },
+		a.readWorkspace(a.svc, &workspaceRead{dir: startupDir(a.cfg), member: a.holder.member, startup: true}),
+	}
 
 	// Seed holder with a bootstrap Context so plugins that read deps.Context()
-	// during Init never see a nil pointer. In the TUI the first
-	// ContextChangedEvent replaces it; a standalone verb runs on the startup
-	// Context rebuilt for the selected workspace once it is known. Every later
-	// Context goes through replaceContext, which tells the plan review.
+	// during Init never see a nil pointer. No key acts on it: the startup Context
+	// replaces it once terraform names the selected workspace. Every later Context
+	// goes through replaceContext, which tells the plan review.
 	a.holder.current = a.startupContext(sdk.WorkspaceDefault)
 
 	holder := a.holder
@@ -235,16 +254,15 @@ func (a App) Init() tea.Cmd {
 		}
 	}
 
-	// Defer context picker to Update() where mutations persist
-	cmds = append(cmds, func() tea.Msg { return openContextOnStartupMsg{} })
-
 	return tea.Batch(cmds...)
 }
 
 // --- Messages ---
 
 type workspaceLoadedMsg struct {
+	read      *workspaceRead
 	workspace sdk.Workspace
+	err       error
 }
 
 type openContextOnStartupMsg struct{}
@@ -255,12 +273,16 @@ func UserRequest(msg tea.Msg) tea.Msg { return navigation.UserRequest(msg) }
 
 // --- Async commands ---
 
-func (a App) loadWorkspace() tea.Msg {
-	ws, err := a.svc.Workspace(context.Background())
-	if err != nil {
-		return workspaceLoadedMsg{workspace: sdk.WorkspaceDefault}
+// readWorkspace starts read, which replaces a pending one. svc runs in read.dir.
+func (a App) readWorkspace(svc sdk.Service, read *workspaceRead) tea.Cmd {
+	a.holder.reading = read
+	return func() tea.Msg {
+		name, err := svc.Workspace(context.Background())
+		if err != nil {
+			return workspaceLoadedMsg{read: read, workspace: sdk.WorkspaceDefault, err: err}
+		}
+		return workspaceLoadedMsg{read: read, workspace: sdk.NewWorkspace(name)}
 	}
-	return workspaceLoadedMsg{workspace: sdk.NewWorkspace(ws)}
 }
 
 // --- Update ---
@@ -272,16 +294,21 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !wasBusy && isBusy(app.nav.Active()) {
 		app.nav.Supersede()
 	}
-	if app.entryWaits && app.busyPlugin() == nil {
-		app.entryWaits = false
-		// Asking again also picks up a workspace switched to meanwhile, and lets the
-		// change's own events arrive before the entry command starts.
-		cmd = tea.Batch(cmd, app.loadWorkspace)
-	}
 	if app.input.isOpen() {
 		app.commandError = "" // it would hide the prompt, which takes the next key
 	}
-	return app, app.nav.Tie(cmd)
+	cmd = app.nav.Tie(cmd)
+	if app.holder.reading != nil || len(app.heldKeys) == 0 {
+		return app, cmd
+	}
+	cmds, keys := []tea.Cmd{cmd}, app.heldKeys
+	app.heldKeys = nil
+	for _, key := range keys {
+		model, cmd := app.Update(key)
+		app = model.(App)
+		cmds = append(cmds, cmd)
+	}
+	return app, tea.Batch(cmds...)
 }
 
 func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -291,34 +318,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case workspaceLoadedMsg:
-		// The switch to the selected workspace would reset a running change and drop
-		// its busy guard.
-		if a.standalone != nil && a.changeRuns() {
-			a.entryWaits = true
-			return a, nil
-		}
-		a.activeWorkspace = msg.workspace
-		a.header = a.header.WithWorkspace(msg.workspace.String())
-		// Standalone mode: activate the entry plugin directly, on the
-		// selected workspace's tfui.hcl settings.
-		if a.standalone != nil {
-			a.activeChdir = a.startupChdir()
-			// Home took keys meanwhile, so a plugin can already work in the bootstrap
-			// Context: this ends its plan as any switch does.
-			switched := a.bus.Dispatch(a.replaceContext(a.startupContext(msg.workspace), sdk.ContextSwitched)())
-			if p, ok := a.registry.ByID(a.standalone.entryID()); ok {
-				a.nav.Start(p) // a view opened from Home is no way back from the entry
-				var cmd tea.Cmd
-				if a.standalone.Activate != nil {
-					cmd = a.standalone.Activate(p)
-				} else if activatable, ok := p.(sdk.Activatable); ok {
-					cmd = activatable.Activate()
-				}
-				return a, tea.Batch(switched, cmd)
-			}
-			return a, switched
-		}
-		return a, nil
+		return a, a.workspaceLoaded(msg)
 
 	case openContextOnStartupMsg:
 		if a.standalone != nil {
@@ -326,12 +326,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Skip chdir picker if scope is pre-set or data is loaded externally
 		if a.cfg.Chdir != "" || a.cfg.PreloadedData {
-			if a.cfg.Chdir != "" {
-				return a.update(sdk.ContextSwitchRequestMsg{Chdir: sdk.Chdir(a.cfg.Chdir), Workspace: sdk.WorkspaceDefault})
-			}
-			if a.cfg.BaseDir != "" {
-				a.activeChdir = sdk.Chdir(a.cfg.BaseDir)
-			}
 			a.startupPins = nil
 			return a, nil
 		}
@@ -372,25 +366,19 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !msg.Selected && !a.requireIdle("context-switch") {
 			return a, nil
 		}
-		chdir := msg.Chdir
-		workspace := msg.Workspace
-		absChdir := filepath.Join(a.cfg.Dir, chdir.String())
-		if !msg.Selected {
-			member, err := a.loadMember(absChdir)
-			if err != nil {
-				a.commandError = err.Error()
-				return a, a.follow(a.nav.PickerRefused(msg.Closes))
-			}
-			a.holder.member = member
+		if msg.Selected {
+			return a, a.switchContext(msg)
 		}
-		a.activeChdir = chdir
-		a.activeWorkspace = workspace
-		a.lockInfo = nil
-		a.staleState = false
-		a.header = a.header.WithChdir(chdir.String()).WithWorkspace(workspace.String()).WithLockInfo(nil).WithStale(false)
-		next := a.rebuildContext(chdir, absChdir, workspace).WithPins(a.startupPins)
-		ctxCmd := a.replaceContext(next, sdk.ContextSwitched)
-		return a, tea.Batch(a.bus.Dispatch(ctxCmd()), a.follow(a.nav.PickerDone(msg.Closes)))
+		dir := a.memberDir(msg.Chdir)
+		member, err := a.loadMember(dir)
+		if err != nil {
+			return a, a.refuseSwitch(msg, err)
+		}
+		if msg.Workspace == "" {
+			return a, a.switchToSelectedWorkspace(msg, dir, member)
+		}
+		a.holder.member = member
+		return a, a.switchContext(msg)
 
 	case sdk.PlanCompletedEvent:
 		if !a.review.Complete(msg.Request, msg.Context) {
@@ -535,6 +523,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
+		if a.holder.reading != nil {
+			return a.holdKey(msg)
+		}
 		return a.handleKey(msg)
 
 	case tea.WindowSizeMsg:
@@ -587,6 +578,99 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	return a, tea.Batch(cmds...)
 }
+
+// holdKey keeps a key pressed before the workspace is known for the view that opens
+// then. A standalone verb drops it: its view could be a question the user has not seen.
+func (a App) holdKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case msg.Type == tea.KeyCtrlC:
+		return a, tea.Quit
+	case a.standalone == nil:
+		a.heldKeys = append(a.heldKeys, msg)
+	}
+	return a, nil
+}
+
+// switchToSelectedWorkspace makes the switch msg asks for once terraform names the
+// workspace selected in dir.
+func (a *App) switchToSelectedWorkspace(msg sdk.ContextSwitchRequestMsg, dir string, member *config.ChildConfig) tea.Cmd {
+	pending := a.holder.reading
+	if pending != nil && pending.dir == dir {
+		pending.member, pending.request = member, &msg
+		return nil
+	}
+	return a.readWorkspace(a.svc.WithDir(dir), &workspaceRead{
+		dir: dir, member: member, request: &msg, startup: pending != nil && pending.startup,
+	})
+}
+
+// workspaceLoaded makes the Context that waited for the workspace.
+func (a *App) workspaceLoaded(msg workspaceLoadedMsg) tea.Cmd {
+	read := msg.read
+	if read != a.holder.reading {
+		return nil // a later switch replaced it
+	}
+	a.holder.reading = nil
+	// Without the name, no one can tell which workspace block applies. A seeded plan or
+	// state is read without terraform, which need not be there.
+	if msg.err != nil && read.member != nil && len(read.member.Workspaces) > 0 && !a.cfg.PreloadedData {
+		err := fmt.Errorf("the settings of %s depend on the workspace: %w", filepath.Join(read.dir, config.HCLConfigFileName), msg.err)
+		a.heldKeys = nil
+		if read.startup {
+			a.holder.failure = err
+			return tea.Quit
+		}
+		return a.refuseSwitch(*read.request, err)
+	}
+	if read.request != nil {
+		a.holder.member = read.member
+		request := *read.request
+		request.Workspace = msg.workspace
+		return a.switchContext(request)
+	}
+	a.activeChdir = a.startupChdir()
+	a.activeWorkspace = msg.workspace
+	a.header = a.header.WithWorkspace(msg.workspace.String())
+	pins := a.startupPins
+	next := a.startupContext(msg.workspace).WithPins(a.holder.current.Pins)
+	switched := a.bus.Dispatch(a.replaceContext(next, sdk.ContextSwitched)())
+	if a.standalone == nil {
+		a.startupPins = pins // the member pick is still to come
+		return switched
+	}
+	p, ok := a.registry.ByID(a.standalone.entryID())
+	if !ok {
+		return switched
+	}
+	a.nav.Start(p)
+	if a.standalone.Activate != nil {
+		return tea.Batch(switched, a.standalone.Activate(p))
+	}
+	if activatable, ok := p.(sdk.Activatable); ok {
+		return tea.Batch(switched, activatable.Activate())
+	}
+	return switched
+}
+
+// refuseSwitch reports err and leaves the session on its Context.
+func (a *App) refuseSwitch(msg sdk.ContextSwitchRequestMsg, err error) tea.Cmd {
+	a.commandError = err.Error()
+	return a.follow(a.nav.PickerRefused(msg.Closes))
+}
+
+// switchContext replaces the Context with the one msg names, on the settings in the holder.
+func (a *App) switchContext(msg sdk.ContextSwitchRequestMsg) tea.Cmd {
+	a.activeChdir = msg.Chdir
+	a.activeWorkspace = msg.Workspace
+	a.lockInfo = nil
+	a.staleState = false
+	a.header = a.header.WithChdir(msg.Chdir.String()).WithWorkspace(msg.Workspace.String()).WithLockInfo(nil).WithStale(false)
+	next := a.rebuildContext(msg.Chdir, a.memberDir(msg.Chdir), msg.Workspace).WithPins(a.startupPins)
+	switched := a.bus.Dispatch(a.replaceContext(next, sdk.ContextSwitched)())
+	return tea.Batch(switched, a.follow(a.nav.PickerDone(msg.Closes)))
+}
+
+func (a App) memberDir(chdir sdk.Chdir) string { return filepath.Join(a.cfg.Dir, chdir.String()) }
 
 func (a *App) invalidatePlan() tea.Cmd {
 	a.review.Invalidate()
@@ -1109,21 +1193,6 @@ func (a *App) busyPlugin() sdk.Plugin {
 		}
 	}
 	return nil
-}
-
-// changeRuns reports whether a plugin is busy with something other than planning,
-// which a Context switch ends properly.
-func (a *App) changeRuns() bool {
-	for _, p := range a.registry.All() {
-		switch p.ID() {
-		case "plan", "risk", "phantom", "blastradius":
-			continue
-		}
-		if isBusy(p) {
-			return true
-		}
-	}
-	return false
 }
 
 func (a *App) cmdQuit() tea.Cmd {

@@ -189,9 +189,10 @@ interface ([ADR-0003](../adr/0003-typed-event-bus.md)):
 
 `ContextChangedEvent` carries `Prev`, `Next` and a `Reason`; `OnlyPinsChanged()` lets plan tell a pin toggle (keep UI
 state) from a chdir or workspace switch (full reset). The unpin a completed plan causes
-(`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment. A standalone verb
-starts with a workspace switch, once terraform has named the selected workspace: Home takes keys before that, and what they
-started under the bootstrap Context must end.
+(`ContextPinsPruned`) is a pins-only change that leaves the plan current, so Plan keeps its assessment. The session
+starts with a workspace switch, once terraform has named the selected workspace. No key acts under the bootstrap Context
+before that: the full TUI holds keys for the view that follows, and a standalone verb drops them, because its first view
+can be a question that the user has not seen.
 
 `PlanCompletedEvent` carries the `Context` its plan ran against and `Request`, which identifies the plan run: the
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before
@@ -434,6 +435,7 @@ ContextSwitchRequestMsg{Chdir, Workspace, Closes}  (emitted by the chdir and wor
   → config.LoadMember(project dir, member dir)  → member settings; on an error the switch is refused.
                                                  With Selected set, the sender loaded them through
                                                  deps.ReloadSettings before terraform changed the workspace
+  → Workspace empty: Service.Workspace in the member dir (workspaceRead), while keys are held
   → rebuildContext(chdir, absChdir, workspace)
       Service.WithDir(absChdir)
       config.Resolve(rootCfg, member settings, workspace)

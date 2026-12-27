@@ -184,7 +184,7 @@ func TestApp_Update_WhenWorkspaceLoaded_ShouldShowWorkspaceInHeader(t *testing.T
 	app.width = 120
 	app.height = 30
 
-	msg := workspaceLoadedMsg{workspace: "staging"}
+	msg := workspaceLoaded(app, "staging")
 	model, _ := app.Update(msg)
 	updated := model.(App)
 
@@ -385,14 +385,13 @@ func TestApp_Init_WhenWorkspaceLoads_ShouldSetWorkspace(t *testing.T) {
 	registry.Build(nil, nil)
 	app := NewApp(cfg, svc, registry, nil)
 
-	// Call loadWorkspace directly
-	msg := app.loadWorkspace()
+	msg := app.readWorkspace(svc, &workspaceRead{})()
 	wsMsg, ok := msg.(workspaceLoadedMsg)
 	if !ok {
-		t.Fatalf("loadWorkspace() returned %T, want workspaceLoadedMsg", msg)
+		t.Fatalf("readWorkspace() returned %T, want workspaceLoadedMsg", msg)
 	}
 	if wsMsg.workspace != "production" {
-		t.Errorf("loadWorkspace().workspace = %q, want %q", wsMsg.workspace, "production")
+		t.Errorf("readWorkspace().workspace = %q, want %q", wsMsg.workspace, "production")
 	}
 }
 
@@ -407,14 +406,13 @@ func TestApp_Init_WhenWorkspaceFails_ShouldFallbackToDefault(t *testing.T) {
 	registry.Build(nil, nil)
 	app := NewApp(cfg, svc, registry, nil)
 
-	// Call loadWorkspace directly - error should return "default"
-	msg := app.loadWorkspace()
+	msg := app.readWorkspace(svc, &workspaceRead{})()
 	wsMsg, ok := msg.(workspaceLoadedMsg)
 	if !ok {
-		t.Fatalf("loadWorkspace() returned %T, want workspaceLoadedMsg", msg)
+		t.Fatalf("readWorkspace() returned %T, want workspaceLoadedMsg", msg)
 	}
 	if wsMsg.workspace != "default" {
-		t.Errorf("loadWorkspace() on error: workspace = %q, want %q", wsMsg.workspace, "default")
+		t.Errorf("readWorkspace() on error: workspace = %q, want %q", wsMsg.workspace, "default")
 	}
 }
 
@@ -487,13 +485,14 @@ func TestApp_Update_WhenOpenContextOnStartupWithChdirSet_ShouldSwitchToIt(t *tes
 	app := NewApp(cfg, svc, registry, nil)
 
 	model, _ := app.Update(openContextOnStartupMsg{})
+	model, _ = model.Update(workspaceLoaded(app, "prod"))
 	updated := model.(App)
 
 	if updated.nav.Active() != nil {
 		t.Error("openContextOnStartupMsg should not activate chdir when Chdir is set")
 	}
-	if current := updated.holder.current; current == nil || current.Chdir != "modules/vpc" {
-		t.Errorf("Context = %+v, want chdir modules/vpc before any key", current)
+	if current := updated.holder.current; current.Chdir != "modules/vpc" || current.Workspace != "prod" {
+		t.Errorf("Context = %+v, want modules/vpc on prod before any key", current)
 	}
 }
 
@@ -536,6 +535,7 @@ func TestApp_Update_WhenOpenContextOnStartupWithPreloadedDataAndBaseDir_ShouldSe
 	app := NewApp(cfg, svc, registry, nil)
 
 	model, _ := app.Update(openContextOnStartupMsg{})
+	model, _ = model.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.activeChdir != "modules/vpc" {
@@ -1383,7 +1383,7 @@ func TestApp_Update_WhenWorkspaceLoaded_ShouldPreserveChdirInHeader(t *testing.T
 	app = model.(App)
 
 	// Now simulate workspace initial load
-	model, _ = app.Update(workspaceLoadedMsg{workspace: "production"})
+	model, _ = app.Update(workspaceLoaded(app, "production"))
 	app = model.(App)
 
 	// Header should still show chdir
@@ -1706,7 +1706,7 @@ func setupAppWithOverlay(overlay sdk.Overlay) App {
 
 func TestApp_Update_WhenReceivingPlanCompletedEvent_ShouldDispatchToBus(t *testing.T) {
 	app := setupTestApp()
-	app.Init()
+	begin(app)
 
 	model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, ResourceCount: 5})
 	_ = model.(App)
@@ -3216,7 +3216,7 @@ func TestApp_Init_WhenNoPlugins_ShouldStillReturnCmd(t *testing.T) {
 	app := NewApp(cfg, svc, registry, nil)
 	cmd := app.Init()
 	if cmd == nil {
-		t.Fatal("Init should always return a cmd (at least loadWorkspace)")
+		t.Fatal("Init should always return a cmd (at least readWorkspace)")
 	}
 }
 
@@ -3616,7 +3616,7 @@ func TestApp_Update_WhenStandaloneWorkspaceLoaded_ShouldActivateTargetPlugin(t *
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
 
-	model, _ := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.nav.Active() == nil {
@@ -3645,7 +3645,7 @@ func TestApp_Update_WhenStandaloneWorkspaceLoadedWithBaseDir_ShouldSetChdir(t *t
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
 
-	model, _ := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.activeChdir != "modules/vpc" {
@@ -3672,7 +3672,7 @@ func TestApp_Update_WhenStandaloneWorkspaceLoadedWithChdir_ShouldPreferChdir(t *
 	sc := &StandaloneConfig{PluginID: "state"}
 	app := NewApp(cfg, svc, registry, nil, sc)
 
-	model, _ := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.activeChdir != "modules/ecs" {
@@ -3704,7 +3704,7 @@ func TestApp_Update_WhenStandaloneActivateClosureSet_ShouldUseClosure(t *testing
 	}
 	app := NewApp(cfg, svc, registry, nil, sc)
 
-	_, cmd := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	_, cmd := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	if called != 1 {
 		t.Errorf("Activate closure called %d times, want 1", called)
 	}
@@ -3803,8 +3803,8 @@ workspace "default" {
 				}
 			}
 			app := NewApp(cfg, svc, registry, rootCfg, sc)
-			app.Init()
-			app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+			begin(app)
+			app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 
 			if target.ctxAtActivate == nil {
 				t.Fatal("standalone startup should activate the plugin with a Context")
@@ -3824,18 +3824,16 @@ workspace "default" {
 }
 
 // A standalone verb runs in the selected workspace, so its Context carries
-// that workspace's tfui.hcl block. When the workspace cannot be read, the verb
-// still runs, on the default workspace's settings.
+// that workspace's tfui.hcl block.
 func TestApp_Update_WhenStandaloneStartsInSelectedWorkspace_ShouldActivateWithItsSettings(t *testing.T) {
 	tests := []struct {
 		name          string
-		workspaceErr  error
 		wantWorkspace sdk.Workspace
 		wantVarFiles  []string
 		wantTimeout   sdk.LockTimeout
 	}{
 		{name: "SelectedWorkspace", wantWorkspace: "prod", wantVarFiles: []string{"prod.tfvars"}, wantTimeout: "9m"},
-		{name: "WorkspaceUnreadable", workspaceErr: fmt.Errorf("boom"), wantWorkspace: sdk.WorkspaceDefault, wantVarFiles: nil, wantTimeout: "1m"},
+		{name: "DefaultWorkspace", wantWorkspace: sdk.WorkspaceDefault, wantTimeout: "1m"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3858,7 +3856,7 @@ workspace "prod" {
 				t.Fatalf("LoadRoot: %v", err)
 			}
 			cfg := config.Config{Dir: projectDir, Chdir: "app", Terraform: config.TerraformConfig{Bin: "terraform"}}
-			svc := newMockService("prod", tt.workspaceErr)
+			svc := newMockService(tt.wantWorkspace.String(), nil)
 			registry := plugin.NewRegistry()
 			target := &contextCapturingPlugin{mockPlugin: mockPlugin{id: "plan", name: "Plan"}}
 			registry.RegisterFactory("plan", func(_ terraform.Service) plugin.Plugin {
@@ -3873,7 +3871,7 @@ workspace "prod" {
 			if target.ctxAtActivate != nil {
 				t.Fatal("standalone verb activated before its workspace was known")
 			}
-			app.Update(app.loadWorkspace())
+			app.Update(app.readWorkspace(app.svc, app.holder.reading)())
 
 			if target.ctxAtActivate == nil {
 				t.Fatal("standalone verb not activated once its workspace was known")
@@ -3904,7 +3902,7 @@ func TestApp_Update_WhenStandaloneWorkspaceLoadedUnknownPlugin_ShouldReturnNil(t
 	sc := &StandaloneConfig{PluginID: "nonexistent"}
 	app := NewApp(cfg, svc, registry, nil, sc)
 
-	model, cmd := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	model, cmd := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	updated := model.(App)
 
 	if updated.nav.Active() != nil {
@@ -4018,8 +4016,8 @@ func newStandaloneApplyViaPlanApp(t *testing.T, svc *sdktest.MockService, activa
 
 	sc := &StandaloneConfig{PluginID: "apply", EntryID: "plan", Activate: activate}
 	app := NewApp(cfg, svc, registry, nil, sc)
-	app.Init()
-	model, _ := app.Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	begin(app)
+	model, _ := app.Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 	return model.(App)
 }
 
@@ -4168,9 +4166,9 @@ func TestApp_Update_WhenStandaloneVerbDone_ShouldOfferNoPlanAndIgnoreP(t *testin
 			registry.Build(svc, nil)
 			cfg := config.Config{Dir: "/test/dir", Terraform: config.TerraformConfig{Bin: "terraform"}}
 			app := NewApp(cfg, svc, registry, nil, &StandaloneConfig{PluginID: tt.name, Activate: tt.activate})
-			app.Init()
+			begin(app)
 			model, _ := app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-			model, cmd := model.(App).Update(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+			model, cmd := model.(App).Update(workspaceLoaded(app, sdk.WorkspaceDefault))
 			batch, ok := cmd().(tea.BatchMsg)
 			if !ok {
 				t.Fatalf("activating %s returned %T, want the run batch", tt.name, cmd())
@@ -4217,7 +4215,7 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 			registry.Build(svc, nil)
 			cfg := config.Config{Dir: "/test/dir", Terraform: config.TerraformConfig{Bin: "terraform"}}
 			app := NewApp(cfg, svc, registry, nil)
-			app.Init()
+			begin(app)
 			active, _ := app.registry.ByID("state")
 			app.show(active)
 			model, _ := app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
@@ -5524,7 +5522,7 @@ func TestApp_Init_WhenPluginExercisesDeps_ShouldProvideFunctionalClosures(t *tes
 	registry.Build(nil, nil)
 
 	app := NewApp(cfg, svc, registry, nil)
-	app.Init()
+	begin(app)
 
 	if capturedCtx == nil {
 		t.Fatal("Context() closure should return non-nil")
@@ -5539,7 +5537,7 @@ func TestApp_Init_WhenPluginExercisesDeps_ShouldProvideFunctionalClosures(t *tes
 
 func TestApp_Update_WhenPinToggleRequest_ShouldTogglePinOnContext(t *testing.T) {
 	app := setupBusyGuardApp(false)
-	app.Init()
+	begin(app)
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
 		Service:    newMockService("default", nil),
@@ -5556,7 +5554,7 @@ func TestApp_Update_WhenPinToggleRequestCarriesAGroup_ShouldApplySetSemantics(t 
 
 	t.Run("partly pinned group is completed", func(t *testing.T) {
 		app := setupBusyGuardApp(false)
-		app.Init()
+		begin(app)
 		app.holder.current = &sdk.Context{
 			WorkingDir: "/test",
 			Service:    newMockService("default", nil),
@@ -5572,7 +5570,7 @@ func TestApp_Update_WhenPinToggleRequestCarriesAGroup_ShouldApplySetSemantics(t 
 
 	t.Run("wholly pinned group is cleared", func(t *testing.T) {
 		app := setupBusyGuardApp(false)
-		app.Init()
+		begin(app)
 		app.holder.current = &sdk.Context{
 			WorkingDir: "/test",
 			Service:    newMockService("default", nil),
@@ -5589,7 +5587,7 @@ func TestApp_Update_WhenPinToggleRequestCarriesAGroup_ShouldApplySetSemantics(t 
 
 func TestApp_Update_WhenPinClearRequest_ShouldClearAllPins(t *testing.T) {
 	app := setupBusyGuardApp(false)
-	app.Init()
+	begin(app)
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
 		Service:    newMockService("default", nil),
@@ -5604,7 +5602,7 @@ func TestApp_Update_WhenPinClearRequest_ShouldClearAllPins(t *testing.T) {
 
 func TestApp_Update_WhenPinToggleWithBusyPlugin_ShouldReject(t *testing.T) {
 	app := setupBusyGuardApp(true)
-	app.Init()
+	begin(app)
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
 		Service:    newMockService("default", nil),
@@ -5618,7 +5616,7 @@ func TestApp_Update_WhenPinToggleWithBusyPlugin_ShouldReject(t *testing.T) {
 
 func TestApp_Update_WhenPinToggleWithNilContext_ShouldNoOp(t *testing.T) {
 	app := setupBusyGuardApp(false)
-	app.Init()
+	begin(app)
 	app.holder.current = nil
 
 	_, cmd := app.Update(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
@@ -5629,7 +5627,7 @@ func TestApp_Update_WhenPinToggleWithNilContext_ShouldNoOp(t *testing.T) {
 
 func TestApp_Update_WhenPinClearWithNilContext_ShouldNoOp(t *testing.T) {
 	app := setupBusyGuardApp(false)
-	app.Init()
+	begin(app)
 	app.holder.current = nil
 
 	_, cmd := app.Update(sdk.PinClearRequestMsg{})
@@ -5640,7 +5638,7 @@ func TestApp_Update_WhenPinClearWithNilContext_ShouldNoOp(t *testing.T) {
 
 func TestApp_Update_WhenPinClearWithBusyPlugin_ShouldReject(t *testing.T) {
 	app := setupBusyGuardApp(true)
-	app.Init()
+	begin(app)
 	app.holder.current = &sdk.Context{
 		WorkingDir: "/test",
 		Service:    newMockService("default", nil),
@@ -5655,7 +5653,7 @@ func TestApp_Update_WhenPinClearWithBusyPlugin_ShouldReject(t *testing.T) {
 
 func TestApp_Update_WhenPinClearWithNoPins_ShouldNotReplaceContext(t *testing.T) {
 	app := setupBusyGuardApp(false)
-	app.Init()
+	begin(app)
 	ctx := &sdk.Context{
 		WorkingDir: "/test",
 		Service:    newMockService("default", nil),
@@ -6020,7 +6018,7 @@ workspace "default" {
 	registry := plugin.NewRegistry()
 	registry.Build(nil, nil)
 	app := NewApp(config.Config{Dir: root}, newMockService("default", nil), registry, rootCfg)
-	app.Init()
+	begin(app)
 
 	model, _ := app.Update(sdk.ContextSwitchRequestMsg{Chdir: "member", Workspace: "default"})
 	app = model.(App)
@@ -6118,7 +6116,7 @@ func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) p
 		sc = &StandaloneConfig{PluginID: id}
 	}
 	app := NewApp(config.Config{Dir: "/test/dir", Terraform: config.TerraformConfig{Bin: "terraform"}}, svc, registry, nil, sc)
-	app.Init()
+	begin(app)
 
 	p, ok := registry.ByID(id)
 	if !ok {

@@ -75,7 +75,7 @@ func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *ap
 		sc = &StandaloneConfig{PluginID: standalone}
 	}
 	d := &appDriver{NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil, sc)}
-	d.app.Init()
+	begin(d.app)
 	d.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	return d
 }
@@ -254,7 +254,7 @@ func TestSwitchView_GivenPlanRunning_WhenRPressed_ShouldRefuse(t *testing.T) {
 
 func TestSwitchView_GivenStandalonePlan_WhenAnAnalysisKeyIsPressed_ShouldStay(t *testing.T) {
 	d := newRoutedApp(t, listService(), "plan")
-	d.drain(d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault}))
+	d.drain(d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault)))
 	before := d.screen()
 
 	for key := range analysisViews {

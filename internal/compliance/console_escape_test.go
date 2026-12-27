@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -29,7 +30,7 @@ func TestConsole_WhenEscapePressedDuringEvaluation_ShouldCancelLeaveAndDropTheLa
 	registry.RegisterFactory("console", console.New, plugin.PluginMeta{Keybinding: "~", MenuVisible: true})
 	registry.Build(svc, nil)
 	app := ui.NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	macro.NewDriver(app, 100, 24).Init()
 	send := func(msg tea.Msg) tea.Cmd {
 		model, cmd := app.Update(msg)
 		app = model.(ui.App)

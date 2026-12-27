@@ -35,7 +35,7 @@ func newPendingAssessmentAppWithRequest(t *testing.T, pluginID string, retained 
 	registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 	if retained {
 		model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: reviewedRiskSummary()})
 		app = model.(App)

@@ -23,7 +23,7 @@ func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	registry.RegisterFactory("blastradius", tfuiblastradius.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
 	// On home the completion would clear the pin.
 	active, _ := registry.ByID(pluginID)

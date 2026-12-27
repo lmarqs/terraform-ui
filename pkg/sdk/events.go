@@ -8,8 +8,7 @@ type Event interface {
 }
 
 // ContextSwitchRequestMsg is emitted by the chdir / workspace plugins to
-// request the App rebuild and replace the immutable Context. Chdir and Workspace
-// are required — emitters read the current Context to populate the unchanged field.
+// request the App rebuild and replace the immutable Context.
 //
 // The App owns path resolution: Chdir is the relative member path, joined with
 // the project root to produce the absolute path for terraform.
@@ -18,7 +17,7 @@ type Event interface {
 // Subscribe to ContextChangedEvent for notifications about Context updates.
 type ContextSwitchRequestMsg struct {
 	Chdir     Chdir     // relative member path (required)
-	Workspace Workspace // workspace name (required)
+	Workspace Workspace // empty for the one terraform has selected in Chdir
 	// Selected says that terraform is already on Workspace. The sender called
 	// ReloadSettings before its terraform command and stays Busy from then until the
 	// Context changes, so nothing else runs, and the App follows with those settings

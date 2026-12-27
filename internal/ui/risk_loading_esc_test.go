@@ -72,7 +72,7 @@ func TestEsc_GivenPhantomsHostPlanRunning_ShouldGoHomeAndCancelThePlan(t *testin
 	registry.RegisterFactory("phantom", phantom.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 	model, cmd := app.Update(sdk.NavigateMsg{PluginID: "phantom"})
 	app = model.(App)
 	opened := app.ActivePlugin().(*phantom.Plugin)

@@ -121,6 +121,10 @@ A `workspace` block matches the selected workspace by name, or by a glob pattern
 - Among globs, the first one declared wins.
 - With no match, only the member's top-level settings apply.
 
+tfui asks terraform for the selected workspace before it runs a command that uses these settings. When terraform cannot
+name it and the file has `workspace` blocks, tfui exits 1; in the member picker, it shows the error and does not switch.
+Without `workspace` blocks, or with `-plan` or `-state`, it goes on as in `default`.
+
 ## What stops tfui
 
 tfui never skips a setting in a file it checks. When the file does not parse, cannot be read (a symbolic link to a

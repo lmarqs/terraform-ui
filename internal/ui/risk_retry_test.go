@@ -29,7 +29,7 @@ func newFailedAssessmentApp(t *testing.T, pluginID string) (App, string) {
 	registry.RegisterFactory("blastradius", tfuiblastradius.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg)
-	app.Init()
+	begin(app)
 	model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: reviewedRiskSummary()})
 	app = model.(App)
 	drainPolicyAppCommand(&app, cmd)

@@ -77,6 +77,9 @@ func (s *Session) runApp() error {
 	}
 	_, err = s.present(app, tape, guard)
 	sig, cutShort := guard.Finish(false)
+	if err := app.ConfigError(); err != nil {
+		return err
+	}
 	if cutShort {
 		sig = os.Interrupt
 	}
@@ -309,6 +312,9 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 
 	runErr := s.runStandalone(app, registry, pluginID, tape, guard, watch)
 	sig, cutShort := guard.Finish(!s.silentStderr && watch.dropped())
+	if err := app.ConfigError(); err != nil {
+		return err
+	}
 	if sig == nil && runErr != nil {
 		return runErr
 	}
@@ -356,6 +362,9 @@ func (s *Session) runStandalone(app ui.App, registry *plugin.Registry, pluginID 
 	}
 	driver.Init()
 	return driver.WaitUntil(run, func(_ string) bool {
+		if app.ConfigError() != nil {
+			return true
+		}
 		if p, ok := registry.ByID(pluginID); ok {
 			return p.Ready() || terminalStatus(p)
 		}

@@ -36,7 +36,7 @@ func newStalePlanApp(t *testing.T, standalone, source string) (*appDriver, *sdkt
 		d.visit("plan")
 	} else {
 		d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{}) }
-		d.deliver(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+		d.deliver(workspaceLoaded(d.app, sdk.WorkspaceDefault))
 	}
 	staleBySources[source](d)
 	if len(svc.PlanCalls) != 1 {
@@ -471,7 +471,7 @@ func TestApp_GivenTheLogOfAFinishedApply_WhenTheUserPressesEsc_ShouldReturnToThe
 					} else {
 						d.app.standalone.EntryID = "plan"
 						d.app.standalone.Activate = activatePlan
-						d.drain(d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault}))
+						d.drain(d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault)))
 					}
 					d.drain(d.key('a'))
 					run(t, d, d.key('y'))

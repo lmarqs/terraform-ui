@@ -28,7 +28,7 @@ func newPlanCompletionApp(t *testing.T) (App, []tea.Msg) {
 	registry.RegisterFactory("phantom", tfuiphantom.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 	drainPolicyAppCommand(&app, func() tea.Msg { return sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}} })
 	model, _ := app.Update(sdk.NavigateMsg{PluginID: "plan"})
 	app = model.(App)
@@ -231,7 +231,7 @@ func TestPlanCompletedEvent_GivenPins_ShouldUnpinOnlyAddressesThePlanNoLongerCha
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			app := setupTestAppWithBusyPlugin(tc.busy)
-			app.Init()
+			begin(app)
 			app.holder.current = app.holder.current.WithPins(tc.pins)
 			app.show(app.registry.All()[0])
 

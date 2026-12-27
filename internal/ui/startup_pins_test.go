@@ -30,7 +30,7 @@ func newStartupPinsApp(t *testing.T, cfg config.Config) (App, *sdktest.MockServi
 	}, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
 	registry.Build(nil, nil)
 	app := NewApp(cfg, svc, registry, nil)
-	app.Init()
+	begin(app)
 	return app, svc
 }
 
@@ -141,7 +141,7 @@ func startWithTarget(t *testing.T, chdirPlugin bool) App {
 	}, plugin.PluginMeta{MenuVisible: false})
 	registry.Build(nil, nil)
 	app := NewApp(cfg, newMockService("default", nil), registry, nil)
-	app.Init()
+	begin(app)
 	return update(t, app, openContextOnStartupMsg{})
 }
 
@@ -213,7 +213,7 @@ func newPushedPickerApp(t *testing.T, pins ...string) (App, *pinRecordingPlugin)
 	picker, _ := registry.ByID("chdir")
 	picker.(*tfuichdir.Plugin).SetMembers([]string{"modules/vpc", "modules/ecs"})
 	app := NewApp(cfg, newMockService("default", nil), registry, nil)
-	app.Init()
+	begin(app)
 	app = update(t, app, openContextOnStartupMsg{})
 	if app.nav.Active() == nil || app.nav.Active().ID() != "chdir" || len(app.nav.Below()) == 0 {
 		t.Fatal("startup did not push the chdir picker")
@@ -371,13 +371,7 @@ func TestStartupPins_GivenAMemberThatNeedsNoPick_ShouldCarryThemIntoIt(t *testin
 				Pins:      []string{"aws_instance.web"},
 			}
 			app := NewApp(cfg, newMockService("default", nil), registry, nil)
-			app.Init()
-
-			model, cmd := app.Update(openContextOnStartupMsg{})
-			app = model.(App)
-			if cmd != nil { // the picker names a lone member; -chdir needs no picker
-				app = update(t, app, cmd())
-			}
+			drainPolicyAppCommand(&app, app.Init())
 
 			if app.nav.Active() != nil || app.holder.current.Chdir != "modules/vpc" {
 				t.Fatalf("active = %v, chdir = %q, want home in modules/vpc", app.nav.Active(), app.holder.current.Chdir)

@@ -140,7 +140,7 @@ func (s *session) fail(format string, args ...any) {
 func (s *session) play(steps int) {
 	for i := 0; i < steps && s.violation == ""; i++ {
 		switch n := s.rng.IntN(100); {
-		case n < 40 || len(s.cmds)+len(s.msgs) == 0:
+		case s.app.holder.reading == nil && (n < 40 || len(s.cmds)+len(s.msgs) == 0): // later keys are held
 			s.press(s.nextKey())
 		case n < 72 && len(s.cmds) > 0:
 			s.run(s.pick(len(s.cmds)))
@@ -382,12 +382,8 @@ func (s *session) deliver(i int) {
 	cmd := s.send(next.msg)
 	from, after := next.from, s.app.holder.current
 	if before.Chdir != after.Chdir || before.Workspace != after.Workspace {
-		if request, ok := requested(next.msg).(sdk.ContextSwitchRequestMsg); ok && !request.Selected {
-			// tfui takes a member's workspace to be default, as docs/plugins/chdir.md says.
-			s.selected[after.Chdir.String()] = after.Workspace.String()
-			if picker != "chdir" {
-				s.fail("the directory chosen in chdir changed from %q", picker)
-			}
+		if _, ok := next.msg.(workspaceLoadedMsg); ok && picker != "chdir" {
+			s.fail("the directory chosen in chdir changed from %q", picker)
 		}
 		if s.app.input.isOpen() {
 			s.fail("the prompt %q of %s/%s is open in %s/%s", s.app.input.prompt, before.Chdir, before.Workspace, after.Chdir, after.Workspace)

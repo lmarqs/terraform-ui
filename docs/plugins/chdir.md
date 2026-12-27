@@ -14,7 +14,7 @@ audience: "Users of a project with several members, switching which one tfui run
 
 # Project members
 
-Pick the project member, the directory tfui runs terraform in. The workspace goes back to `default`, and you return to [Context](context.md).
+Pick the project member, the directory tfui runs terraform in. tfui uses the workspace that terraform has selected there, and you return to [Context](context.md).
 
 ![Project members]({{ site.baseurl }}/assets/demo/chdir.gif)
 

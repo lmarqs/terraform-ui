@@ -22,7 +22,7 @@ func newJSONPlanApp(t *testing.T) (*appDriver, *sdktest.MockService, *tfuiplan.P
 	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
 		return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{JSON: true})
 	}
-	d.deliver(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+	d.deliver(workspaceLoaded(d.app, sdk.WorkspaceDefault))
 	plan, _ := d.app.registry.ByID("plan")
 	return d, svc, plan.(*tfuiplan.Plugin)
 }

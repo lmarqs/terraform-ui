@@ -45,7 +45,7 @@ func TestPlanCompletedEvent_GivenAPin_ShouldKeepItOnlyWhileItSelectsAChange(t *t
 	for _, tc := range cases {
 		t.Run(tc.pin, func(t *testing.T) {
 			app := setupTestAppWithBusyPlugin(false)
-			app.Init()
+			begin(app)
 			app.holder.current = app.holder.current.WithPins(sdk.Pins{tc.pin})
 			app.show(app.registry.All()[0])
 
@@ -63,7 +63,7 @@ func TestPlanCompletedEvent_GivenAPin_ShouldKeepItOnlyWhileItSelectsAChange(t *t
 // must survive the prune.
 func TestPlanCompletedEvent_GivenAStaleInstanceOfALivePin_ShouldPruneOnlyTheInstance(t *testing.T) {
 	app := setupTestAppWithBusyPlugin(false)
-	app.Init()
+	begin(app)
 	app.holder.current = app.holder.current.WithPins(sdk.Pins{"aws_instance.web", "aws_instance.web[5]"})
 	app.show(app.registry.All()[0])
 	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web[0]"}}}}

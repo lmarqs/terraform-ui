@@ -90,6 +90,8 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 		return prompt
 	case a.commandError != "":
 		return a.renderCommandError()
+	case a.holder.reading != nil:
+		return sdk.StyleFaint.Padding(0, 1).MaxWidth(a.width).Render("Reading the selected workspace…")
 	case a.nav.Active() != nil:
 		if hints := a.pluginHints(); hints != nil {
 			return a.statusBar.RenderHints(hints, a.width)

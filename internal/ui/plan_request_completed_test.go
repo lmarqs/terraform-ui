@@ -19,7 +19,7 @@ func TestPlanCompleted_GivenPhantomsHostPlanRunning_ShouldStopItAndPruneWithoutA
 	registry.RegisterFactory("phantom", phantom.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 	app.holder.current = app.holder.current.WithPins(sdk.Pins{stale})
 	model, cmd := app.Update(sdk.NavigateMsg{PluginID: "phantom"})
 	app = model.(App)

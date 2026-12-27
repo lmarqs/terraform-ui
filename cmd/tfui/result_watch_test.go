@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -32,7 +33,8 @@ func requestThroughApp(t *testing.T, request tea.Msg) tea.Msg {
 	}, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := ui.NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	driver := macro.NewDriver(app, 80, 24)
+	driver.Init()
 	model, _ := app.Update(sdk.NavigateMsg{PluginID: "requester"})
 	_, cmd := model.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if cmd == nil {

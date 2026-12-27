@@ -50,8 +50,8 @@ func TestBuildRegistry_WhenNoMembersDeclared_ShouldAutoSelectImplicitDotChdir(t 
 			if msg.Chdir != sdk.Chdir(".") {
 				t.Errorf("Chdir = %q, want %q", msg.Chdir, ".")
 			}
-			if msg.Workspace != sdk.WorkspaceDefault {
-				t.Errorf("Workspace = %q, want %q", msg.Workspace, sdk.WorkspaceDefault)
+			if msg.Workspace != "" {
+				t.Errorf("Workspace = %q, want the one terraform has selected", msg.Workspace)
 			}
 		})
 	}

@@ -30,7 +30,7 @@ func TestPolicySourceFailure_ShouldAllowNavigationToOtherOperations(t *testing.T
 	registry.RegisterFactory("forceunlock", tfuiforceunlock.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: root}, svc, registry, rootCfg)
-	app.Init()
+	begin(app)
 	for _, id := range []string{"state", "init", "forceunlock"} {
 		model, activate := app.Update(sdk.NavigateMsg{PluginID: "risk"})
 		app = model.(App)
@@ -82,7 +82,7 @@ func TestRiskReopen_GivenHostPlanCancelledByEsc_ShouldShowTheNewAssessmentNotThe
 	registry.RegisterFactory("risk", tfuirisk.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 
 	model, cancelledOpen := app.Update(sdk.NavigateMsg{PluginID: "risk"})
 	app = model.(App)

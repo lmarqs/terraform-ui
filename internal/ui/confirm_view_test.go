@@ -195,11 +195,11 @@ func newConfirmApp(t *testing.T, standalone bool) (d *appDriver, assessed tea.Ms
 		}}
 	}
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil, sc)
-	app.Init()
+	begin(app)
 	d = &appDriver{app}
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	if standalone {
-		d.send(workspaceLoadedMsg{workspace: sdk.WorkspaceDefault})
+		d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault))
 	} else {
 		d.pin("aws_db_instance.database")
 		d.key('p')

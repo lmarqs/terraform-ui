@@ -72,11 +72,18 @@ screen you came from. If that screen was still loading, you land on Home instead
 The same holds for the member you are in: tfui reads its file again before it switches to or creates a workspace. If the
 file has an error, terraform does not run and you stay on the workspace you were on, with the settings already loaded.
 
+### Which workspace a member opens on
+
+tfui asks terraform which workspace is selected in the member's directory, at startup and after each pick, and applies
+the [settings of that workspace](../guides/configuration.md#workspace-matching). Until terraform answers, the bottom bar
+shows "Reading the selected workspace…" and no other terraform command starts. The keys you press meanwhile act on the
+screen that follows; only `Ctrl+C` acts at once.
+
 ## Moving between screens
 
 ```
 C (from any screen) → Context
-  ├── Enter on Chdir → Chdir picker → select → chdir switches (workspace resets to `default`) → back here
+  ├── Enter on Chdir → Chdir picker → select → chdir and workspace switch → back here
   ├── Enter on Workspace → Workspace picker
   │     ├── Enter → workspace switches → back here
   │     └── s → workspace switches → stays in the picker

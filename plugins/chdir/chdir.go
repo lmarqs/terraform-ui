@@ -84,7 +84,7 @@ func (p *Plugin) selectAt(idx int) tea.Cmd {
 
 	p.selected = true
 	return func() tea.Msg {
-		return sdk.ContextSwitchRequestMsg{Chdir: sdk.Chdir(member), Workspace: sdk.WorkspaceDefault, Closes: p.ID()}
+		return sdk.ContextSwitchRequestMsg{Chdir: sdk.Chdir(member), Closes: p.ID()}
 	}
 }
 

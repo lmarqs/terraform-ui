@@ -48,7 +48,7 @@ func TestPinToggle_GivenPlanCompletedWithoutPinnedAddressWhileAssessmentPending_
 			registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 			registry.Build(svc, nil)
 			app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-			app.Init()
+			begin(app)
 			drainPolicyAppCommand(&app, func() tea.Msg { return sdk.PinToggleRequestMsg{Addresses: []string{stale}} })
 			if !app.holder.current.Pins.HasAny() {
 				t.Fatal("setup: pin was not applied")

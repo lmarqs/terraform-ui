@@ -144,3 +144,80 @@ func TestRoot_GivenAWorkspaceSwitchInTheTUI_ShouldPlanWithItsSettings(t *testing
 		t.Errorf("plans = %q, want one with the settings of prod", plans)
 	}
 }
+func TestRoot_GivenTerraformAlreadyOnAWorkspace_ShouldPlanWithItsSettings(t *testing.T) {
+	lone := map[string]string{"m": prodMember}
+	two := map[string]string{"good": "", "m": prodMember}
+	for _, tc := range []struct {
+		name     string
+		root     string
+		members  map[string]string
+		selected string
+		args     []string
+		pick     bool
+	}{
+		{name: "--chdir", root: "member \"m\" {}\n", members: lone, selected: "m", args: []string{"--chdir", "m"}},
+		{name: "lone member", root: "member \"m\" {}\n", members: lone, selected: "m"},
+		{name: "picked member", root: "member \"good\" {}\nmember \"m\" {}\n", members: two, selected: "m", pick: true},
+		{name: "project root", root: prodMember, selected: "."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newWorkspaceProject(t, tc.root, tc.members, map[string]string{tc.selected: "prod"})
+			r := startTUI(t, s, tc.args...)
+			if tc.pick {
+				waitFor(t, r.screen, "▸ good")
+				r.press("j", "▸ m")
+				r.press("\r", "Press a key")
+			} else {
+				waitFor(t, r.screen, "Press a key")
+			}
+			r.press("p", "aws_instance.web")
+			r.quit()
+
+			dir := filepath.Join(s.dir, tc.selected)
+			plans := callsOf(t, s, "plan")
+			if len(plans) != 1 || !strings.HasPrefix(plans[0], dir+" plan ") || !strings.Contains(plans[0], "-var size=large") {
+				t.Errorf("plans = %q, want one in %s with the settings of prod", plans, dir)
+			}
+			if !strings.Contains(r.screen.String(), "prod") {
+				t.Errorf("the header never showed prod")
+			}
+		})
+	}
+}
+
+// Without the name of the workspace, tfui cannot tell which settings a member needs.
+func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldStopWhenTheSettingsDependOnIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, member string
+		terminal     bool
+		args         []string
+		code         int
+	}{
+		{name: "headless", member: prodMember, args: []string{"apply", "--auto-approve", "--chdir", "m"}, code: 1},
+		{name: "the TUI", member: prodMember, terminal: true, args: []string{"--chdir", "m"}, code: 1},
+		{name: "the TUI of a verb", member: prodMember, terminal: true, args: []string{"plan", "--chdir", "m"}, code: 1},
+		{name: "no workspace blocks", args: []string{"apply", "--auto-approve", "--chdir", "m"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": tc.member})
+			script := "#!/bin/sh\necho \"$(pwd) $*\" >> '" + s.ran + "'\n" +
+				"case \"$1\" in version*) echo '{\"terraform_version\":\"1.14.0\"}' ;; workspace) echo 'no backend' >&2; exit 1 ;; esac\n"
+			if err := os.WriteFile(s.bin, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			code, message, _, _ := runRoot(t, s, tc.terminal, tc.args...)
+
+			if code != tc.code {
+				t.Errorf("exit %d message %q, want exit %d", code, message, tc.code)
+			}
+			ran := len(callsOf(t, s, "apply")) + len(callsOf(t, s, "plan"))
+			if tc.code == 0 && ran != 1 || tc.code != 0 && ran != 0 {
+				t.Errorf("terraform calls %q", s.calls(t))
+			}
+			if tc.code != 0 && (!strings.Contains(message, filepath.Join("m", "tfui.hcl")+" depend on the workspace") || !strings.Contains(message, "no backend")) {
+				t.Errorf("message = %q, want the file and terraform's error", message)
+			}
+		})
+	}
+}

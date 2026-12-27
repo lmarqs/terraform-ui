@@ -22,7 +22,7 @@ func newReviewedPlanApp(t *testing.T, pins []string, summary *sdk.PlanSummary) (
 	registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	app.Init()
+	begin(app)
 	if len(pins) > 0 {
 		deliver(&app, sdk.PinToggleRequestMsg{Addresses: pins})
 	}
@@ -422,7 +422,7 @@ func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReplanWithoutPinsOnReope
 			registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p"})
 			registry.Build(svc, nil)
 			app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-			app.Init()
+			begin(app)
 			deliver(&app, sdk.PinToggleRequestMsg{Addresses: tc.pins})
 			pressKey := func(key rune) {
 				model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
