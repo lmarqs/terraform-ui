@@ -54,8 +54,10 @@ func TestSettingFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 	} {
 		t.Run(command, func(t *testing.T) {
 			help, err := exec.Command("terraform", append(strings.Fields(command), "-help")...).CombinedOutput()
-			if !strings.Contains(string(help), "Usage: terraform") {
-				t.Fatalf("terraform %s -help printed no usage: %v\n%s", command, err, help)
+			// For a subcommand it does not know, terraform prints the help of the parent.
+			usage := regexp.MustCompile(`(?m)^Usage: terraform \[global options\] ` + command + `(?: |$)`)
+			if !usage.Match(help) {
+				t.Fatalf("terraform %s -help printed no usage of that command: %v\n%s", command, err, help)
 			}
 			var takes []string
 			for _, match := range settingFlag.FindAllStringSubmatch(string(help), -1) {
