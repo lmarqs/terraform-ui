@@ -23,7 +23,7 @@ import (
 	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
 )
 
-func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfig) *plugin.Registry {
+func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfig) (*plugin.Registry, error) {
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("context", tfuicontext.New, plugin.PluginMeta{Keybinding: "C", MenuVisible: true})
 	registry.RegisterFactory("chdir", tfuichdir.New, plugin.PluginMeta{Keybinding: "", MenuVisible: false, Nav: plugin.NavPush})
@@ -44,7 +44,9 @@ func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfi
 	registry.RegisterFactory("forceunlock", tfuiforceunlock.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 	registry.RegisterFactory("version", tfuiversion.New, plugin.PluginMeta{MenuVisible: false, Nav: plugin.NavPush})
 
-	registry.Build(svc, cfg.Plugins)
+	if err := registry.Build(svc, cfg.Plugins); err != nil {
+		return nil, err
+	}
 
 	var memberPaths []string
 	if rootCfg != nil && len(rootCfg.Members) > 0 {
@@ -77,5 +79,5 @@ func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfi
 		_ = versionPlugin.Configure(map[string]interface{}{"tfui_version": version})
 	}
 
-	return registry
+	return registry, nil
 }

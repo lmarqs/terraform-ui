@@ -29,19 +29,8 @@ func TestPluginConfig_GivenPlanTargets_ShouldExitBeforeTerraform(t *testing.T) {
 			if tc.outsideDefaults {
 				config = block
 			}
-			project := t.TempDir()
-			bin := filepath.Join(project, "terraform.sh")
-			ran := filepath.Join(project, "ran.log")
+			project, ran := projectWithFakeTerraform(t, config)
 			configPath := filepath.Join(project, "tfui.hcl")
-			for path, content := range map[string]string{
-				bin:                               "#!/bin/sh\necho \"$@\" >> '" + ran + "'\n",
-				filepath.Join(project, "main.tf"): "# plan targets\n",
-				configPath:                        fmt.Sprintf("terraform {\n  bin = %q\n}\n\n%s", bin, config),
-			} {
-				if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
-					t.Fatal(err)
-				}
-			}
 
 			stdout, stderr, err := runTfui(append(tc.args, "-project", project)...)
 
@@ -61,6 +50,75 @@ func TestPluginConfig_GivenPlanTargets_ShouldExitBeforeTerraform(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPluginConfig_GivenBlockNobodyReads_ShouldExitBeforeTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string // starts on line 5 of tfui.hcl
+		want   string // the error after the path of tfui.hcl
+	}{
+		{
+			name:   "plugin outside defaults",
+			config: "plugin \"risk\" {\n  threshold = \"high\"\n}\n",
+			want:   "5: block \"plugin\" is not read here\n\nhint: move it into defaults { plugin \"risk\" { ... } }",
+		},
+		{
+			name:   "misspelt option",
+			config: "defaults {\n  plugin \"risk\" {\n    threshhold = \"high\"\n  }\n}\n",
+			want:   "7: plugin \"risk\" has no option \"threshhold\"\n\nhint: plugin \"risk\" reads enabled, threshold",
+		},
+		{
+			name:   "unknown plugin",
+			config: "defaults {\n  plugin \"rsk\" {\n    threshold = \"high\"\n  }\n}\n",
+			want: "6: no plugin is called \"rsk\"\n\nhint: plugins are apply, blastradius, chdir, console, context, forceunlock, " +
+				"import, init, output, phantom, plan, risk, state, taint, untaint, validate, version, workspace",
+		},
+		{
+			name:   "invalid threshold",
+			config: "defaults {\n  plugin \"risk\" {\n    threshold = \"hgih\"\n  }\n}\n",
+			want: "7: plugin \"risk\" rejects option \"threshold\"\n\n" +
+				"hint: risk setting threshold must be off, none, low, medium, high or critical",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project, ran := projectWithFakeTerraform(t, tc.config)
+
+			stdout, stderr, err := runTfui("apply", "-auto-approve", "-project", project)
+
+			if !isExitCode(err, 1) {
+				t.Errorf("tfui ended with %v, want exit code 1", err)
+			}
+			if want := "Error: " + filepath.Join(project, "tfui.hcl") + ":" + tc.want + "\n"; stderr != want {
+				t.Errorf("stderr = %q, want %q", stderr, want)
+			}
+			if stdout != "" {
+				t.Errorf("stdout = %q, want none", stdout)
+			}
+			if calls, err := os.ReadFile(ran); !os.IsNotExist(err) {
+				t.Errorf("terraform ran: %q (read error %v)", calls, err)
+			}
+		})
+	}
+}
+
+// projectWithFakeTerraform writes a project whose terraform only appends its
+// arguments to the file ran. config follows a terraform block of four lines.
+func projectWithFakeTerraform(t *testing.T, config string) (project, ran string) {
+	t.Helper()
+	project = t.TempDir()
+	bin := filepath.Join(project, "terraform.sh")
+	ran = filepath.Join(project, "ran.log")
+	for path, content := range map[string]string{
+		bin:                                "#!/bin/sh\necho \"$@\" >> '" + ran + "'\n",
+		filepath.Join(project, "main.tf"):  "# never read\n",
+		filepath.Join(project, "tfui.hcl"): fmt.Sprintf("terraform {\n  bin = %q\n}\n\n%s", bin, config),
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return project, ran
 }
 
 // TestPluginConfig_Disabled_ShouldRefuseTheCommand keeps `enabled = false` from

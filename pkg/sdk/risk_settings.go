@@ -28,16 +28,33 @@ func DiagnosticHint(err error) string {
 	return ""
 }
 
-// RiskSettingsError validates comparison settings without preventing Plan review.
+// OptionError is the option a plugin's Configure rejects, and why.
+type OptionError struct {
+	Option string
+	Err    error
+}
+
+func (e *OptionError) Error() string { return e.Err.Error() }
+
+func (e *OptionError) Unwrap() error { return e.Err }
+
+// RiskSettingsError validates the comparison settings of the risk plugin block.
 func RiskSettingsError(cfg map[string]interface{}) error {
 	if _, exists := cfg["level"]; exists {
-		return DiagnosticError{Code: ErrorConfigurationInvalid, Hint: "risk setting level is unsupported; use threshold"}
+		return newRiskOptionError("level", "is unsupported; use threshold")
 	}
 	if value, exists := cfg["threshold"]; exists {
 		name, _ := value.(string)
 		if _, valid := ParseRiskLevel(name); name != "off" && !valid {
-			return ErrorConfigurationInvalid
+			return newRiskOptionError("threshold", "must be off, none, low, medium, high or critical")
 		}
 	}
 	return nil
+}
+
+func newRiskOptionError(option, problem string) error {
+	return &OptionError{
+		Option: option,
+		Err:    DiagnosticError{Code: ErrorConfigurationInvalid, Hint: "risk setting " + option + " " + problem},
+	}
 }

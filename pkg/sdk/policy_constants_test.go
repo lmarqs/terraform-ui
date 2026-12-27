@@ -102,7 +102,7 @@ func TestRiskSettingsError_GivenInvalidSetting_ShouldCarryConfigurationInvalidCo
 		settings map[string]interface{}
 		text     string
 	}{
-		{"threshold", map[string]interface{}{"threshold": "bogus"}, "configuration_invalid"},
+		{"threshold", map[string]interface{}{"threshold": "bogus"}, "configuration_invalid\n\nhint: risk setting threshold must be off, none, low, medium, high or critical"},
 		{"level", map[string]interface{}{"level": "high"}, "configuration_invalid\n\nhint: risk setting level is unsupported; use threshold"},
 	}
 	for _, tt := range tests {

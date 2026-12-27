@@ -44,10 +44,10 @@ func TestRunPlugin_GivenSeededRiskAssessment_ShouldWriteReportWithoutTerraform(t
 	}
 }
 
-func TestRunPlugin_GivenLegacyRiskSetting_ShouldPreservePlanReviewWithUnavailableRisk(t *testing.T) {
+func TestRunPlugin_GivenLegacyRiskSetting_ShouldStopBeforePlan(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{
-		"main.tf": "# retained plan review\n", "plan.json": sessionPlanJSON,
+		"main.tf": "# legacy setting\n", "plan.json": sessionPlanJSON,
 		"tfui.hcl": "defaults {\n plugin \"risk\" { level = \"high\" }\n}",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
@@ -65,20 +65,16 @@ func TestRunPlugin_GivenLegacyRiskSetting_ShouldPreservePlanReviewWithUnavailabl
 		rootCfg: root, sources: PreseedSources{Plan: filepath.Join(dir, "plan.json")}, silentStderr: true,
 		effects: Effects{Stdout: &stdout, Stderr: &stderr},
 	}
-	var plan *tfuiplan.Plugin
-	err = session.RunPlugin(context.Background(), "plan", func(p sdk.Plugin) tea.Cmd { plan = p.(*tfuiplan.Plugin); return plan.Activate(tfuiplan.Input{}) })
-	if code, message := exitStatus(err); code != 2 || message != "" {
-		t.Fatalf("legacy Risk setting changed Plan exit: code %d message %q stderr %q", code, message, stderr.String())
+	err = session.RunPlugin(context.Background(), "plan", func(p sdk.Plugin) tea.Cmd {
+		t.Error("the run reached Plan")
+		return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{})
+	})
+	want := "Error: " + filepath.Join(dir, "tfui.hcl") + ":2: plugin \"risk\" rejects option \"level\"\n\nhint: risk setting level is unsupported; use threshold\n"
+	if code, message := exitStatus(err); code != 1 || message != want {
+		t.Fatalf("exit %d message %q, want exit 1 and %q", code, message, want)
 	}
-	if !strings.Contains(stdout.String(), "aws_lambda_function.worker") || strings.Contains(stdout.String(), "Risk:") {
-		t.Fatalf("Plan review lost or retained successful risk: %q", stdout.String())
-	}
-	want := "risk unavailable: configuration_invalid\n\nhint: risk setting level is unsupported; use threshold\n"
-	if stderr.String() != want {
-		t.Fatalf("legacy Risk setting Plan stderr = %q, want %q", stderr.String(), want)
-	}
-	if view := plan.View(100, 30); !strings.Contains(view, "risk unavailable: configuration_invalid") {
-		t.Fatalf("Plan view retained available risk after invalid configuration: %q", view)
+	if stdout.Len() != 0 || stderr.Len() != 0 {
+		t.Fatalf("stdout %q stderr %q, want none", stdout.String(), stderr.String())
 	}
 }
 
@@ -282,11 +278,11 @@ func TestRiskCommand_GivenSeededPlan_ShouldEmitRequestedFormatAndThresholdExit(t
 }
 
 func TestRiskCommand_GivenAssessmentFailure_ShouldLeaveStdoutEmpty(t *testing.T) {
-	for _, tc := range []struct{ name, config, threshold, diagnostic string }{
-		{"invalid CLI threshold", "", "urgent", "risk unavailable: configuration_invalid\n"},
-		{"empty CLI threshold", "", "", "risk unavailable: configuration_invalid\n"},
-		{"source failure", `defaults { risk_policy = "missing.rego" }`, "off", "risk unavailable: source_unreadable\n"},
-		{"legacy level", "defaults {\n plugin \"risk\" { level = \"high\" }\n}", "off", "risk unavailable: configuration_invalid\n\nhint: risk setting level is unsupported; use threshold\n"},
+	for _, tc := range []struct{ name, config, threshold, diagnostic, configError string }{
+		{"invalid CLI threshold", "", "urgent", "risk unavailable: configuration_invalid\n", ""},
+		{"empty CLI threshold", "", "", "risk unavailable: configuration_invalid\n", ""},
+		{"source failure", `defaults { risk_policy = "missing.rego" }`, "off", "risk unavailable: source_unreadable\n", ""},
+		{"legacy level", "defaults {\n plugin \"risk\" { level = \"high\" }\n}", "off", "", ":2: plugin \"risk\" rejects option \"level\"\n\nhint: risk setting level is unsupported; use threshold\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -304,8 +300,12 @@ func TestRiskCommand_GivenAssessmentFailure_ShouldLeaveStdoutEmpty(t *testing.T)
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
 			root.SetArgs([]string{"risk", "--project", dir, "--ci", "--json", "--plan", filepath.Join(dir, "plan.json"), "--risk-threshold=" + tc.threshold, "--terraform-bin", filepath.Join(dir, "nonexistent-terraform")})
 			code, message := exitStatus(root.Execute())
-			if code != 1 || message != "" || stdout.Len() != 0 || stderr.String() != tc.diagnostic {
-				t.Fatalf("failure exit %d message %q stdout %q stderr %q, want fixed diagnostic %q", code, message, stdout.String(), stderr.String(), tc.diagnostic)
+			wantMessage := ""
+			if tc.configError != "" {
+				wantMessage = "Error: " + filepath.Join(dir, "tfui.hcl") + tc.configError
+			}
+			if code != 1 || message != wantMessage || stdout.Len() != 0 || stderr.String() != tc.diagnostic {
+				t.Fatalf("failure exit %d message %q stdout %q stderr %q, want message %q and diagnostic %q", code, message, stdout.String(), stderr.String(), wantMessage, tc.diagnostic)
 			}
 		})
 	}

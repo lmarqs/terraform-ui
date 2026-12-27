@@ -223,6 +223,16 @@ func TestConfigure_GivenInvalidRiskSettings_ShouldRejectConfiguration(t *testing
 	}
 }
 
+func TestOptions_GivenRisk_ShouldListOnlyThreshold(t *testing.T) {
+	reader, ok := New(&sdktest.MockService{}).(sdk.OptionReader)
+	if !ok {
+		t.Fatal("Risk must declare the options it reads")
+	}
+	if got := reader.Options(); !reflect.DeepEqual(got, []string{"threshold"}) {
+		t.Fatalf("Options() = %q, want threshold alone", got)
+	}
+}
+
 func TestActivate_GivenLegacySettingAndInvalidOverride_ShouldRetainMigrationHint(t *testing.T) {
 	p := newReportPlugin(t, reportAssessment(sdk.RiskLow))
 	if err := configureAsHost(t, p, map[string]interface{}{"level": "high"}); err == nil {

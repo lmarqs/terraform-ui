@@ -1,6 +1,12 @@
 package plugin
 
 import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -65,26 +71,90 @@ func (r *Registry) RegisterFactory(id string, factory PluginFactory, meta Plugin
 	r.order = append(r.order, id)
 }
 
-// Build instantiates all enabled plugins from registered factories and applies
-// their configuration. Plugins not present in the configs map are enabled by default.
-func (r *Registry) Build(svc sdk.Service, configs map[string]config.PluginConfig) {
-	for _, id := range r.order {
-		factory := r.factories[id]
-		cfg, exists := configs[id]
-
-		// If not in config, default to enabled
-		if !exists || cfg.IsEnabled() {
-			plg := factory(svc)
-			if exists && cfg.Options != nil {
-				_ = plg.Configure(cfg.Options)
-			}
-
-			r.plugins = append(r.plugins, plg)
-			if key := r.meta[id].Keybinding; key != "" {
-				r.byKey[key] = plg
-			}
-			r.byID[id] = plg
+// Build instantiates the plugins from the registered factories, configures them
+// and registers the enabled ones. Plugins not present in the configs map are
+// enabled by default. When a config names something no plugin reads, Build
+// returns the *config.FileError nearest the top of the file, and the registry
+// is not usable.
+func (r *Registry) Build(svc sdk.Service, configs map[string]config.PluginConfig) error {
+	var errs []*config.FileError
+	for id, cfg := range configs {
+		if _, known := r.factories[id]; !known {
+			errs = append(errs, r.newUnknownPluginError(id, cfg.Source))
 		}
+	}
+	for _, id := range r.order {
+		plg := r.factories[id](svc)
+		cfg, exists := configs[id]
+		if exists {
+			errs = append(errs, configure(id, plg, cfg)...)
+		}
+		if !cfg.IsEnabled() {
+			continue
+		}
+		r.plugins = append(r.plugins, plg)
+		if key := r.meta[id].Keybinding; key != "" {
+			r.byKey[key] = plg
+		}
+		r.byID[id] = plg
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return slices.MinFunc(errs, func(a, b *config.FileError) int { return cmp.Compare(a.Line, b.Line) })
+}
+
+func (r *Registry) newUnknownPluginError(id string, source config.PluginSource) *config.FileError {
+	return &config.FileError{
+		Path:    source.Path,
+		Line:    source.Line,
+		Message: fmt.Sprintf("no plugin is called %q", id),
+		Hint:    "plugins are " + strings.Join(slices.Sorted(slices.Values(r.order)), ", "),
+	}
+}
+
+// configure returns the plugin's own error, or else one for each option it does not read.
+func configure(id string, plg Plugin, cfg config.PluginConfig) []*config.FileError {
+	if err := plg.Configure(cfg.Options); err != nil {
+		return []*config.FileError{newRejectionError(id, cfg.Source, err)}
+	}
+	var options []string
+	if reader, ok := plg.(sdk.OptionReader); ok {
+		options = reader.Options()
+	}
+	hint := fmt.Sprintf("plugin %q reads only enabled", id)
+	if len(options) > 0 {
+		hint = fmt.Sprintf("plugin %q reads enabled, %s", id, strings.Join(options, ", "))
+	}
+	var errs []*config.FileError
+	for name := range cfg.Options {
+		if slices.Contains(options, name) {
+			continue
+		}
+		errs = append(errs, &config.FileError{
+			Path:    cfg.Source.Path,
+			Line:    cfg.Source.OptionLines[name],
+			Message: fmt.Sprintf("plugin %q has no option %q", id, name),
+			Hint:    hint,
+		})
+	}
+	return errs
+}
+
+func newRejectionError(id string, source config.PluginSource, err error) *config.FileError {
+	var option *sdk.OptionError
+	if !errors.As(err, &option) {
+		return &config.FileError{
+			Path:    source.Path,
+			Line:    source.Line,
+			Message: fmt.Sprintf("plugin %q rejects its options: %v", id, err),
+		}
+	}
+	return &config.FileError{
+		Path:    source.Path,
+		Line:    source.OptionLines[option.Option],
+		Message: fmt.Sprintf("plugin %q rejects option %q", id, option.Option),
+		Hint:    cmp.Or(sdk.DiagnosticHint(err), err.Error()),
 	}
 }
 

@@ -1,6 +1,9 @@
 package sdk
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestRiskSettingsError_GivenSupportedSettings_ShouldAcceptConfiguration(t *testing.T) {
 	for _, tc := range []struct {
@@ -25,7 +28,7 @@ func TestRiskSettingsError_GivenSupportedSettings_ShouldAcceptConfiguration(t *t
 	}
 }
 
-func TestRiskSettingsError_GivenInvalidThreshold_ShouldReturnFixedConfigurationDiagnostic(t *testing.T) {
+func TestRiskSettingsError_GivenInvalidThreshold_ShouldNameTheOptionAndItsValues(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		value interface{}
@@ -35,9 +38,11 @@ func TestRiskSettingsError_GivenInvalidThreshold_ShouldReturnFixedConfigurationD
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := RiskSettingsError(map[string]interface{}{"threshold": tc.value})
-			if err == nil || err.Error() != "configuration_invalid" {
-				t.Fatalf("invalid Risk threshold %v error = %v, want configuration_invalid", tc.value, err)
+			want := "configuration_invalid\n\nhint: risk setting threshold must be off, none, low, medium, high or critical"
+			if err == nil || err.Error() != want {
+				t.Fatalf("invalid Risk threshold %v error = %v, want %q", tc.value, err, want)
 			}
+			requireOption(t, err, "threshold")
 		})
 	}
 }
@@ -58,7 +63,16 @@ func TestRiskSettingsError_GivenLegacyLevel_ShouldReturnMigrationHintRegardlessO
 			if err == nil || err.Error() != want {
 				t.Fatalf("legacy Risk setting error = %v, want %q", err, want)
 			}
+			requireOption(t, err, "level")
 		})
+	}
+}
+
+func requireOption(t *testing.T, err error, want string) {
+	t.Helper()
+	var option *OptionError
+	if !errors.As(err, &option) || option.Option != want {
+		t.Errorf("error %#v names no option %q", err, want)
 	}
 }
 

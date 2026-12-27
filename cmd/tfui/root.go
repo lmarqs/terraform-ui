@@ -59,6 +59,11 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 				// Without this the registry builds from an empty map, and every
 				// `plugin` block in tfui.hcl parses without changing anything.
 				cfg.Plugins = resolved.PluginConfigs()
+				// workspace and force-unlock build no registry of their own, so a
+				// plugin block nobody reads has to stop them here.
+				if _, err := buildRegistry(nil, cfg, rootCfg); err != nil {
+					return err
+				}
 			}
 
 			binary := cfg.TerraformBinary()

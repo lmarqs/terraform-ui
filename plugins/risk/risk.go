@@ -86,6 +86,9 @@ func (e *Plugin) Hints() []sdk.KeyHint { return e.stack.Hints() }
 
 func (e *Plugin) Stack() *sdk.Stack { return e.stack }
 
+// Options implements sdk.OptionReader.
+func (e *Plugin) Options() []string { return []string{"threshold"} }
+
 // Configure applies plugin-specific options from config.
 func (e *Plugin) Configure(cfg map[string]interface{}) error {
 	return e.configureReport(cfg)

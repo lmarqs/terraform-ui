@@ -1,11 +1,14 @@
 package plugin
 
 import (
+	"errors"
+	"maps"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // mockPlugin implements the Plugin interface for testing purposes.
@@ -110,36 +113,126 @@ func TestBuild_DisabledConfigSkipsPlugin(t *testing.T) {
 	}
 }
 
-func TestBuild_ConfigOptionsCallsConfigure(t *testing.T) {
+// optionPlugin reads the given options and rejects its configuration with err.
+type optionPlugin struct {
+	mockPlugin
+	options []string
+	err     error
+}
+
+func (p *optionPlugin) Options() []string { return p.options }
+func (p *optionPlugin) Configure(cfg map[string]interface{}) error {
+	p.configured = cfg
+	return p.err
+}
+
+func TestBuild_GivenReadOptions_ShouldConfigureThePlugin(t *testing.T) {
 	r := NewRegistry()
-	r.RegisterFactory("plan", newMockFactory("plan", "Plan"), PluginMeta{Keybinding: "p", MenuVisible: true})
+	r.RegisterFactory("risk", func(_ terraform.Service) Plugin {
+		return &optionPlugin{mockPlugin: mockPlugin{id: "risk"}, options: []string{"threshold", "label"}}
+	}, PluginMeta{})
+	options := map[string]interface{}{"threshold": "high", "label": "x"}
 
-	trueVal := true
-	configs := map[string]config.PluginConfig{
-		"plan": {
-			Enabled: &trueVal,
-			Options: map[string]interface{}{
-				"refresh_interval": 30,
-				"show_diffs":       true,
-			},
+	if err := r.Build(nil, map[string]config.PluginConfig{"risk": {Options: options}}); err != nil {
+		t.Fatalf("Build() = %v, want no error", err)
+	}
+
+	plg, ok := r.ByID("risk")
+	if !ok {
+		t.Fatal("risk is not registered")
+	}
+	if got := plg.(*optionPlugin).configured; !maps.Equal(got, options) {
+		t.Errorf("configured with %v, want %v", got, options)
+	}
+}
+
+func TestBuild_GivenUnusableConfig_ShouldReturnTheErrorAtItsLine(t *testing.T) {
+	disabled := false
+	options := func(names ...string) map[string]interface{} {
+		values := map[string]interface{}{}
+		for _, name := range names {
+			values[name] = "x"
+		}
+		return values
+	}
+	at := func(line int, optionLines map[string]int) config.PluginSource {
+		return config.PluginSource{Path: "p/tfui.hcl", Line: line, OptionLines: optionLines}
+	}
+	hinted := sdk.DiagnosticError{Code: sdk.ErrorConfigurationInvalid, Hint: "use threshold"}
+	for _, tc := range []struct {
+		name      string
+		configs   map[string]config.PluginConfig
+		configure error // what risk's Configure returns
+		want      string
+	}{
+		{
+			name:    "unknown plugin",
+			configs: map[string]config.PluginConfig{"rsk": {Source: at(2, nil)}},
+			want:    "p/tfui.hcl:2: no plugin is called \"rsk\"\n\nhint: plugins are risk, state",
 		},
-	}
+		{
+			name:      "rejected option with a hint",
+			configs:   map[string]config.PluginConfig{"risk": {Options: options("level"), Source: at(2, map[string]int{"level": 4})}},
+			configure: &sdk.OptionError{Option: "level", Err: hinted},
+			want:      "p/tfui.hcl:4: plugin \"risk\" rejects option \"level\"\n\nhint: use threshold",
+		},
+		{
+			name:      "rejected option without a hint",
+			configs:   map[string]config.PluginConfig{"risk": {Options: options("level"), Source: at(2, map[string]int{"level": 4})}},
+			configure: &sdk.OptionError{Option: "level", Err: errors.New("level is gone")},
+			want:      "p/tfui.hcl:4: plugin \"risk\" rejects option \"level\"\n\nhint: level is gone",
+		},
+		{
+			name:      "rejected options as a whole",
+			configs:   map[string]config.PluginConfig{"risk": {Options: options("threshold"), Source: at(2, map[string]int{"threshold": 4})}},
+			configure: errors.New("no two alike"),
+			want:      "p/tfui.hcl:2: plugin \"risk\" rejects its options: no two alike",
+		},
+		{
+			name:      "rejected option before an unread one",
+			configs:   map[string]config.PluginConfig{"risk": {Options: options("threshhold", "level"), Source: at(2, map[string]int{"threshhold": 3, "level": 4})}},
+			configure: &sdk.OptionError{Option: "level", Err: hinted},
+			want:      "p/tfui.hcl:4: plugin \"risk\" rejects option \"level\"\n\nhint: use threshold",
+		},
+		{
+			name:    "option the plugin does not read",
+			configs: map[string]config.PluginConfig{"risk": {Options: options("threshold", "threshhold"), Source: at(2, map[string]int{"threshold": 3, "threshhold": 4})}},
+			want:    "p/tfui.hcl:4: plugin \"risk\" has no option \"threshhold\"\n\nhint: plugin \"risk\" reads enabled, threshold",
+		},
+		{
+			name:    "option of a plugin that reads none",
+			configs: map[string]config.PluginConfig{"state": {Options: options("sort"), Source: at(2, map[string]int{"sort": 3})}},
+			want:    "p/tfui.hcl:3: plugin \"state\" has no option \"sort\"\n\nhint: plugin \"state\" reads only enabled",
+		},
+		{
+			name:    "disabled plugin",
+			configs: map[string]config.PluginConfig{"risk": {Enabled: &disabled, Options: options("threshhold"), Source: at(2, map[string]int{"threshhold": 4})}},
+			want:    "p/tfui.hcl:4: plugin \"risk\" has no option \"threshhold\"\n\nhint: plugin \"risk\" reads enabled, threshold",
+		},
+		{
+			name: "several errors",
+			configs: map[string]config.PluginConfig{
+				"rsk":   {Source: at(9, nil)},
+				"state": {Options: options("sort", "order", "size"), Source: at(5, map[string]int{"sort": 8, "order": 6, "size": 7})},
+				"risk":  {Options: options("threshhold"), Source: at(10, map[string]int{"threshhold": 11})},
+			},
+			want: "p/tfui.hcl:6: plugin \"state\" has no option \"order\"\n\nhint: plugin \"state\" reads only enabled",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewRegistry()
+			r.RegisterFactory("state", newMockFactory("state", "State"), PluginMeta{})
+			r.RegisterFactory("risk", func(_ terraform.Service) Plugin {
+				return &optionPlugin{options: []string{"threshold"}, err: tc.configure}
+			}, PluginMeta{})
 
-	r.Build(nil, configs)
+			err := r.Build(nil, tc.configs)
 
-	if len(r.plugins) != 1 {
-		t.Fatalf("Build() plugins length = %d, want 1", len(r.plugins))
-	}
-
-	mp := r.plugins[0].(*mockPlugin)
-	if mp.configured == nil {
-		t.Fatal("Configure() was not called")
-	}
-	if mp.configured["refresh_interval"] != 30 {
-		t.Errorf("configured[refresh_interval] = %v, want 30", mp.configured["refresh_interval"])
-	}
-	if mp.configured["show_diffs"] != true {
-		t.Errorf("configured[show_diffs] = %v, want true", mp.configured["show_diffs"])
+			var located *config.FileError
+			if !errors.As(err, &located) || err.Error() != tc.want {
+				t.Fatalf("Build() = %v, want a FileError %q", err, tc.want)
+			}
+		})
 	}
 }
 

@@ -27,11 +27,19 @@ type Plugin interface {
 	// View renders the plugin's UI within the given width and height constraints.
 	View(width, height int) string
 
-	// Configure applies plugin-specific options from the tfui.yaml configuration file.
+	// Configure applies the options of the plugin's block in tfui.hcl. An error stops
+	// tfui at startup; an *OptionError places it at the option it names.
 	Configure(cfg map[string]interface{}) error
 
 	// Ready reports whether the plugin has loaded its data and is ready to display.
 	Ready() bool
+}
+
+// OptionReader is an optional interface for a plugin that reads options of its
+// plugin block in tfui.hcl. Any other option there is an error, and so is every
+// option of a plugin without this interface; enabled is read for every plugin.
+type OptionReader interface {
+	Options() []string
 }
 
 // Activatable is an optional interface plugins can implement to perform work
