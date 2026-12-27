@@ -330,7 +330,6 @@ func TestLogger_WhenInitCalledWithoutDebug_ShouldReturnDiscardLogger(t *testing.
 	}
 }
 
-// Terraform's output follows the first line of a failed command's error.
 func TestInitWithWriter_WhenAnErrorHasSeveralLines_ShouldLogOnlyTheFirst(t *testing.T) {
 	for _, tc := range []struct{ name, key, value, want string }{
 		{"error with terraform's output", "error", "running terraform plan: exit status 1\n\nError: bad \"s3cr3t\"", "running terraform plan: exit status 1"},

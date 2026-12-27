@@ -104,17 +104,15 @@ func cancelDuringStart(call func(context.Context) error, nth int) (starts int, e
 	}
 }
 
-// logSettings are the environments in which terraform-exec starts different commands:
-// with a log, it asks terraform for its version before the operation.
-var logSettings = map[string]map[string]string{
-	"without a log": nil,
-	"with a log":    {"TF_LOG": "DEBUG", "TF_LOG_PATH": os.DevNull},
+var logEnvsThatChangeWhatStarts = map[string]map[string]string{
+	"without a log":                   nil,
+	"with a log, so version is first": {"TF_LOG": "DEBUG", "TF_LOG_PATH": os.DevNull},
 }
 
 func TestExecService_WhenCancelledRightAfterAStart_ShouldReturnACancellationAndReapTerraform(t *testing.T) {
-	for name, vars := range logSettings {
+	for name, vars := range logEnvsThatChangeWhatStarts {
 		t.Run(name, func(t *testing.T) {
-			setLogEnv(t, vars)
+			setOnlyLogVariables(t, vars)
 			testCancelRightAfterEachStart(t)
 		})
 	}
@@ -153,9 +151,9 @@ func testCancelRightAfterEachStart(t *testing.T) {
 }
 
 func TestExecService_WhenCancelledAtAnyMoment_ShouldReturnAnErrorThatCanBeFormattedAndLeaveNoProcess(t *testing.T) {
-	for name, vars := range logSettings {
+	for name, vars := range logEnvsThatChangeWhatStarts {
 		t.Run(name, func(t *testing.T) {
-			setLogEnv(t, vars)
+			setOnlyLogVariables(t, vars)
 			testCancelAtAnyMoment(t)
 		})
 	}

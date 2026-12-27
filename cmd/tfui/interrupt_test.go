@@ -21,14 +21,17 @@ const (
 )
 
 // TestMain leaves the signals with the runtime, so Ctrl+C ends the test
-// binary. A test that sends itself a signal calls catchSignals. It also unsets the
-// developer's log variables, which make tfui warn on stderr.
+// binary. A test that sends itself a signal calls catchSignals.
 func TestMain(m *testing.M) {
+	unsetDeveloperLogVariables()
+	notifySignals = func(chan<- os.Signal, ...os.Signal) {}
+	os.Exit(m.Run())
+}
+
+func unsetDeveloperLogVariables() {
 	for _, name := range []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER", "TF_LOG_PATH"} {
 		_ = os.Unsetenv(name)
 	}
-	notifySignals = func(chan<- os.Signal, ...os.Signal) {}
-	os.Exit(m.Run())
 }
 
 // catchSignals makes the guards t starts receive real signals until t ends. It

@@ -204,8 +204,6 @@ func requireSubmitted(t *testing.T, typed, received string, recorder *terraform.
 	t.Fatalf("setup: recorded %+v, want a command with %q", recorder.Commands(), typed)
 }
 
-// The Plan plugin logs the error of a failed plan too, and terraform's output follows
-// its first line.
 func TestDebugLog_WhenPlanFails_ShouldNeverHoldWhatTerraformPrints(t *testing.T) {
 	const value = "s3cr3t"
 	dir, logDir := t.TempDir(), t.TempDir()

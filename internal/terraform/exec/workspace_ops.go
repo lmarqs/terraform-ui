@@ -95,9 +95,7 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 		return fmt.Errorf("creating workspace: %w", err)
 	}
 
-	// terraform-exec leaves out -lock=true and -lock-timeout=0s, and TF_CLI_ARGS_workspace_new would win.
-	args := slices.Concat([]string{"workspace", "new", "-no-color"}, terraform.SettingFlags("workspace new", s.settings), []string{name})
-	err = tf.runArgs(ctx, args...)
+	err = tf.runArgs(ctx, s.workspaceArgs("new", name)...)
 	if err != nil {
 		return fmt.Errorf("creating workspace %q: %w", name, err)
 	}
@@ -115,16 +113,21 @@ func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk
 		return fmt.Errorf("deleting workspace: %w", err)
 	}
 
-	args := []string{"workspace", "delete", "-no-color"}
+	var flags []string
 	if opts.Force {
-		args = append(args, "-force")
+		flags = append(flags, "-force")
 	}
-	// The lock flags are explicit for the reason in WorkspaceNew.
-	args = slices.Concat(args, terraform.SettingFlags("workspace delete", s.settings), []string{name})
 
-	err = tf.runArgs(ctx, args...)
+	err = tf.runArgs(ctx, s.workspaceArgs("delete", name, flags...)...)
 	if err != nil {
 		return fmt.Errorf("deleting workspace %q: %w", name, err)
 	}
 	return nil
+}
+
+// terraform-exec would leave out -lock=true and -lock-timeout=0s, and
+// TF_CLI_ARGS_workspace_new or _delete would then win.
+func (s *ExecService) workspaceArgs(verb, name string, flags ...string) []string {
+	settingFlags := terraform.SettingFlags("workspace "+verb, s.settings)
+	return slices.Concat([]string{"workspace", verb, "-no-color"}, flags, settingFlags, []string{name})
 }

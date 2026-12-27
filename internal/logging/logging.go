@@ -83,8 +83,7 @@ func InitWithWriter(w io.Writer, debug bool, version, dir, binary string) *slog.
 	return l
 }
 
-// firstLineOfError cuts an error at its first line break: terraform's output follows
-// it, and can quote a variable's value.
+// Terraform's output follows an error's first line, and can quote a variable's value.
 func firstLineOfError(_ []string, attr slog.Attr) slog.Attr {
 	if attr.Key == "error" && attr.Value.Kind() == slog.KindString {
 		line, _, _ := strings.Cut(attr.Value.String(), "\n")

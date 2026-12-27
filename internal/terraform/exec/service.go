@@ -38,13 +38,9 @@ type ExecService struct {
 	refusal    *error // why this service and its WithSettings copies start no terraform; points to nil if they may
 }
 
-// NewExecService creates an ExecService with the given cache. It warns on stderr, so a
-// session calls it before its screen starts.
+// NewExecService creates an ExecService with the given cache.
 func NewExecService(workingDir, binaryPath string, cache *terraform.ServiceCache) *ExecService {
-	if name := logLevelVariable(); name != "" && os.Getenv("TF_LOG_PATH") == "" {
-		fmt.Fprintf(os.Stderr, "Warning: %s is set without TF_LOG_PATH, so terraform writes no log file. "+
-			"Set TF_LOG_PATH to a file to get one.\n", name)
-	}
+	warnOfLogLevelWithoutPath()
 	if cache == nil {
 		cache = terraform.NewServiceCache()
 	}
@@ -55,6 +51,13 @@ func NewExecService(workingDir, binaryPath string, cache *terraform.ServiceCache
 		dirLock:    NewDirLock(),
 		runs:       NewRuns(),
 		refusal:    new(error),
+	}
+}
+
+func warnOfLogLevelWithoutPath() {
+	if name := firstSetLogLevelVariable(); name != "" && os.Getenv("TF_LOG_PATH") == "" {
+		fmt.Fprintf(os.Stderr, "Warning: %s is set without TF_LOG_PATH, so terraform writes no log file. "+
+			"Set TF_LOG_PATH to a file to get one.\n", name)
 	}
 }
 
@@ -220,7 +223,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	}
 	settings := s.settings
 	hasVariables := len(settings.Vars) > 0 || len(settings.VarFiles) > 0
-	if opts.PlanFile != "" && hasVariables && tf.refusesVariablesWithPlan(ctx) {
+	if opts.PlanFile != "" && hasVariables && tf.knownToRefuseVariablesWithPlan(ctx) {
 		settings.Vars, settings.VarFiles = nil, nil
 	}
 	applyOpts = append(applyOpts, settingOptions[tfexec.ApplyOption](settings)...)

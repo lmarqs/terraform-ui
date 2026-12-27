@@ -77,14 +77,13 @@ func (c *terraformCLI) run(ctx context.Context, operation func(context.Context, 
 	started := newStartContext(ctx)
 	defer started.release()
 	c.tf.SetLogger(started)
-	if err := c.passOnLog(started); err != nil {
+	if err := c.unblankLogVariables(started); err != nil {
 		return withCause(err)
 	}
 	return withCause(operation(started, c.tf))
 }
 
-// logLevelVariable names the first set variable that makes terraform log, or "".
-func logLevelVariable() string {
+func firstSetLogLevelVariable() string {
 	for _, name := range []string{"TF_LOG", "TF_LOG_CORE", "TF_LOG_PROVIDER"} {
 		if os.Getenv(name) != "" {
 			return name
@@ -93,11 +92,10 @@ func logLevelVariable() string {
 	return ""
 }
 
-// passOnLog gives terraform-exec the log variables, which it otherwise blanks.
-func (c *terraformCLI) passOnLog(ctx context.Context) error {
-	// With a path and no level, SetLogPath would turn on TRACE.
+func (c *terraformCLI) unblankLogVariables(ctx context.Context) error {
+	// SetLogPath turns on TRACE unless a level is set before it.
 	path := os.Getenv("TF_LOG_PATH")
-	if path == "" || logLevelVariable() == "" {
+	if path == "" || firstSetLogLevelVariable() == "" {
 		return nil
 	}
 	// The setters need terraform's version, and unless it is known they ask for it
@@ -109,7 +107,7 @@ func (c *terraformCLI) passOnLog(ctx context.Context) error {
 		c.tf.SetLog(os.Getenv("TF_LOG")),
 		c.tf.SetLogCore(os.Getenv("TF_LOG_CORE")),
 		c.tf.SetLogProvider(os.Getenv("TF_LOG_PROVIDER")),
-		c.tf.SetLogPath(path), // last: it turns on TRACE when no level is set yet
+		c.tf.SetLogPath(path),
 	)
 }
 
@@ -153,8 +151,7 @@ func (c *terraformCLI) runArgs(ctx context.Context, args ...string) error {
 // whose values newer ones need again at apply.
 var refusingVersion = regexp.MustCompile(`(?m)^(?:Terraform v(?:0|1\.[0-9])\.|OpenTofu v1\.(?:[0-9]|10)\.)`)
 
-// refusesVariablesWithPlan reports false when `version` cannot tell.
-func (c *terraformCLI) refusesVariablesWithPlan(ctx context.Context) bool {
+func (c *terraformCLI) knownToRefuseVariablesWithPlan(ctx context.Context) bool {
 	var output bytes.Buffer
 	probe := &terraformCLI{tf: c.tf, output: &lockedWriter{w: &output}}
 	if err := probe.runArgs(ctx, "version"); err != nil {

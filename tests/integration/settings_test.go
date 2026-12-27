@@ -80,7 +80,6 @@ func TestSettingFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 	}
 }
 
-// Terraform from 1.10 on needs an ephemeral variable again when it applies a saved plan.
 func TestApply_GivenAnEphemeralVariableSetAtPlan_ShouldApplyThePlanFile(t *testing.T) {
 	dir := t.TempDir()
 	main := "variable \"size\" {}\nvariable \"token\" {\n  ephemeral = true\n}\n\nresource \"terraform_data\" \"web\" {\n  input = var.size\n}\n"

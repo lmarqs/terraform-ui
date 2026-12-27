@@ -44,7 +44,8 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 			script := `[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
 echo "Error: cannot use $*" >&2
 exit 1`
-			if name == "plan show" { // show gets no value of its own to quote
+			showGetsNoValueToQuote := name == "plan show"
+			if showGetsNoValueToQuote {
 				script = `[ "$1" = plan ] && exit 0
 echo "Error: cannot use ` + typed + `" >&2
 exit 1`
@@ -57,7 +58,7 @@ exit 1`
 				t.Fatalf("error = %v, want terraform's own for the user", err)
 			}
 			if strings.HasPrefix(name, "plan") || name == "apply" {
-				logging.Logger().Debug("plan.error", "error", err.Error()) // as the Plan plugin does
+				logAsThePlanPluginDoes(err)
 			}
 			log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
 			if err != nil {
@@ -71,4 +72,8 @@ exit 1`
 			}
 		})
 	}
+}
+
+func logAsThePlanPluginDoes(err error) {
+	logging.Logger().Debug("plan.error", "error", err.Error())
 }

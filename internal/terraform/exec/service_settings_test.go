@@ -361,8 +361,6 @@ exit 1`)
 	}
 }
 
-// terraform-exec leaves these values out as terraform's defaults, so TF_CLI_ARGS_workspace_new
-// or _delete would win over them.
 func TestExecServiceWorkspace_GivenLockSettingsEqualToTerraformDefaults_ShouldStillPassThem(t *testing.T) {
 	for method, want := range map[string]string{
 		"WorkspaceNew":    "workspace new -no-color -lock=true -lock-timeout=0s dev",
@@ -406,8 +404,8 @@ func TestExecServiceApply_GivenAPlanFileAndVariables_ShouldLeaveThemOutWhereTerr
 		with    = without + " -var a=y -var v=x -var-file=a.tfvars -var-file=b.tfvars"
 	)
 	for name, tc := range map[string]struct {
-		version string // what `version` does
-		want    string
+		versionScript string
+		want          string
 	}{
 		"OpenTofu 1.6.2":   {"echo 'OpenTofu v1.6.2'", without},
 		"OpenTofu 1.10.6":  {"echo 'OpenTofu v1.10.6'", without},
@@ -423,7 +421,7 @@ func TestExecServiceApply_GivenAPlanFileAndVariables_ShouldLeaveThemOutWhereTerr
 		t.Run(name, func(t *testing.T) {
 			svc, dir := newConsoleService(t, `echo "$*" >> "$(dirname "$0")/calls"
 if [ "$1" = version ]; then
-`+tc.version+`
+`+tc.versionScript+`
 fi`)
 			var out strings.Builder
 
