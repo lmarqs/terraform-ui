@@ -1,11 +1,11 @@
 # terraform-ui
 
-A k9s-style interactive terminal UI for Terraform. Plan, analyze risk, inspect blast radius, and apply — all from a keyboard-driven TUI.
+terraform-ui (`tfui`) is a k9s-style terminal UI for Terraform, OpenTofu and Terragrunt. Browse and edit state, review plans by risk, apply all or part of a plan, and manage workspaces — all from the keyboard, in one Go binary.
 
 **Type:** Go CLI + interactive TUI (BubbleTea)
 **Invocation:** `tfui` (TUI), `tfui plan`, `tfui apply` (non-interactive)
 **Input:** Terraform root module or monorepo with `tfui.hcl`
-**Dependencies:** terraform on `PATH` (another binary via `-terraform-bin`); Go 1.25+ to build from source
+**Dependencies:** `terraform` on `PATH`, or `tofu` or `terragrunt` via `-terraform-bin`; Go 1.25+ to build from source
 
 ## What It Looks Like
 
@@ -76,15 +76,19 @@ This adds the tool to your `mise.toml` and installs it. To pin a specific versio
 ## Features
 
 - **Interactive Plan Review** — Navigate changes as a tree, expand attribute diffs, see risk badges
+- **State Browser** — Browse state as a module tree, inspect any resource, and taint, untaint, move, remove or import, one at a time or in a batch
+- **Fuzzy Search** — Filter plans, state and outputs with fzf-style matching
+- **Workspace Management** — List, switch, create, and delete workspaces
+- **OpenTofu and Terragrunt** — Run either in place of `terraform` with `-terraform-bin` or `tfui.hcl`
 - **Risk Analysis** — Automatic classification of changes as critical/high/medium/low
 - **Blast Radius** — See which modules a plan touches, with an impact score for each
 - **Phantom Change Detection** — Identify no-op changes that terraform incorrectly reports
 - **Live Apply** — Per-resource progress tracking with real-time status
-- **State Browser** — Navigate, inspect, taint, untaint, move, and remove state resources
-- **Workspace Management** — List, switch, create, and delete workspaces
 - **Monorepo Support** — Discover and select chdir members via `tfui.hcl`
 - **Pin & Target** — Pin resources with `Space`; the next plan targets only them, and apply applies that plan
 - **Headless Mode** — every subcommand runs headless for CI pipelines, scripts and AI agents
+
+See [how tfui compares](docs/features/comparison.md) with TFTUI, Terraprism and SayYoungMan/tfui, a separate project that installs a command with the same name.
 
 ## Usage
 
@@ -169,7 +173,7 @@ See [docs/guides/configuration.md](docs/guides/configuration.md) for all options
 ## Requirements
 
 - Go 1.25+ (for building from source)
-- terraform on `PATH`, or another binary set with `-terraform-bin` or `terraform { bin }` in `tfui.hcl`
+- `terraform` on `PATH`, or another binary such as `tofu` or `terragrunt` set with `-terraform-bin` or `terraform { bin }` in `tfui.hcl`
 
 ## Development
 

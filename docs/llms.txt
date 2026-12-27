@@ -1,0 +1,36 @@
+# terraform-ui (tfui)
+
+> terraform-ui is a terminal UI for Terraform, OpenTofu and Terragrunt. Its command is `tfui`. It browses and edits
+> state, reviews plans as a tree with a risk level on every change, applies all or part of a plan, manages workspaces,
+> and runs headless for CI and AI coding agents.
+
+- State: browse it as a module tree, inspect any resource, and remove, move, import, taint or untaint resources, one at
+  a time or in a batch.
+- Search: `/` filters plans, state and outputs with fzf-style fuzzy matching.
+- Plans: attribute diffs, risk levels with custom Rego policies, no-op (phantom) change detection and blast radius by
+  module.
+- Apply: the full plan, or only the resources pinned with `Space`.
+- Workspaces: list, switch, create and delete.
+- OpenTofu and Terragrunt run in place of `terraform` with `-terraform-bin` or `tfui.hcl`.
+- It is one Go binary for Linux and macOS, on amd64 and arm64, under the MIT license. There is no Windows build.
+- It has no destroy-plan action, keeps no plan history and never reveals sensitive values in its views.
+- `SayYoungMan/tfui` is a separate project that also installs a command named `tfui`. These docs describe
+  `lmarqs/terraform-ui`.
+
+## Docs
+
+- [Getting started](https://lmarqs.github.io/terraform-ui/guides/getting-started.html): install tfui and review a first plan
+- [Compare Terraform TUIs](https://lmarqs.github.io/terraform-ui/features/comparison.html): tfui beside TFTUI, Terraprism and SayYoungMan/tfui
+- [State browser](https://lmarqs.github.io/terraform-ui/plugins/state.html): browse, search and change state
+- [Plan](https://lmarqs.github.io/terraform-ui/plugins/plan.html): review a plan as a tree
+- [Apply](https://lmarqs.github.io/terraform-ui/plugins/apply.html): full and targeted apply
+- [Risk analysis](https://lmarqs.github.io/terraform-ui/features/risk-analysis.html): how each change gets its risk level
+- [Workspaces](https://lmarqs.github.io/terraform-ui/plugins/workspace.html): list, switch, create and delete workspaces
+- [AI coding agents](https://lmarqs.github.io/terraform-ui/features/ai-agents.html): headless output for agents and CI
+- [Configuration](https://lmarqs.github.io/terraform-ui/guides/configuration.html): `tfui.hcl`, OpenTofu, Terragrunt and monorepos
+- [CLI reference](https://lmarqs.github.io/terraform-ui/reference/cli-reference.html): every command, flag and exit code
+
+## Optional
+
+- [Plugin catalog](https://lmarqs.github.io/terraform-ui/plugins/): every screen and its keys
+- [Source](https://github.com/lmarqs/terraform-ui): the repository on GitHub

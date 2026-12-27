@@ -1,8 +1,8 @@
 ---
 layout: home
 permalink: /
-title: "tfui: Terraform plans you can navigate"
-description: "Terminal UI for Terraform, OpenTofu and Terragrunt: review a plan as a tree, see each change's risk, browse state, apply what you pinned, or run headless for AI agents."
+title: "tfui: Terminal UI for Terraform, OpenTofu and Terragrunt"
+description: "terraform-ui (tfui) is a terminal UI for Terraform, OpenTofu and Terragrunt: browse and edit state, review plans by risk, apply, and manage workspaces."
 ---
 {%- assign demo = '/assets/demo/' | relative_url -%}
 {%- assign ba = site.data.before_after -%}
@@ -11,10 +11,11 @@ description: "Terminal UI for Terraform, OpenTofu and Terragrunt: review a plan 
 <section class="hero" id="top" data-nav="Demo">
   <div class="hero-grid">
     <div class="pitch">
-      <p class="eyebrow">Open source · MIT</p>
+      <p class="eyebrow">terraform-ui · Open source · MIT</p>
       <h1>Terraform plans you can <em>navigate.</em></h1>
       <p class="lede">A k9s-style terminal UI for Terraform, OpenTofu and Terragrunt. Read the plan as a tree, see the
-        risk on every change, pin what you mean to apply. When an agent runs it, it goes headless.</p>
+        risk on every change, browse and edit state, switch workspaces, and apply all of it or only what you pinned.
+        When an agent runs it, it goes headless.</p>
       <ul class="chips runs-on" aria-label="Works with">
         <li>{% include icons/terraform.svg %}Terraform</li>
         <li>{% include icons/opentofu.svg %}OpenTofu</li>

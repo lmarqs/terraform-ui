@@ -35,7 +35,7 @@ tfui reads `tfui.hcl` from the project directory: `-project`, default the curren
 # tfui.hcl (project root)
 
 terraform {
-  bin = "terraform"    # or "tofu", or a full path
+  bin = "terraform"    # or "tofu", "terragrunt", or a full path
 }
 
 member "modules/vpc" {}

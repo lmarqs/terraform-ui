@@ -4,7 +4,7 @@ title: CLI UX Guidelines
 parent: Reference
 nav_order: 4
 seo:
-  description: UX design guidelines for the CLI interface
+  description: "Design rules for the tfui command line: output channels, flags, exit codes, error messages and headless runs in CI."
 description: "Sets the rules every CLI command follows: output channels, flags, exit codes, errors and headless runs."
 audience: "Contributors adding or changing a CLI command"
 ---

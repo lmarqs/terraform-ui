@@ -4,7 +4,7 @@ title: TUI UX Guidelines
 parent: Reference
 nav_order: 5
 seo:
-  description: UX design guidelines for the TUI interface
+  description: "Design rules for the tfui terminal UI: screen layout, navigation, key bindings, hints, confirmations and colors, with a map of every key."
 description: "Sets the rules every TUI view follows: layout, navigation, key bindings, hints, overlays and colors."
 audience: "Contributors adding or changing a view or a key binding"
 ---

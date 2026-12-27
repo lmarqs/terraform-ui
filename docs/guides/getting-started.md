@@ -35,8 +35,9 @@ Or download `tfui_<version>_<os>_<arch>.tar.gz` from
 [GitHub Releases](https://github.com/lmarqs/terraform-ui/releases), extract it and put `tfui` on your `PATH`.
 Builds exist for Linux and macOS, on amd64 and arm64.
 
-tfui runs the `terraform` binary on your `PATH`. To use OpenTofu instead, pass `-terraform-bin tofu`, or set
-`terraform { bin = "tofu" }` in [`tfui.hcl`](configuration.md).
+tfui runs the `terraform` binary on your `PATH`. To use OpenTofu or Terragrunt instead, pass
+`-terraform-bin tofu` or `-terraform-bin terragrunt`, or set `terraform { bin = "tofu" }` in
+[`tfui.hcl`](configuration.md).
 
 ## Run tfui on your project
 

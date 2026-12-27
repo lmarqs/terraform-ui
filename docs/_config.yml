@@ -1,10 +1,10 @@
 # The Pages site. Jekyll renders docs/ from this directory; .github/workflows/pages.yaml builds it, runs Pagefind over
 # the output and deploys. Layouts, includes, data and assets live beside this file.
 title: tfui
-tagline: Terraform plans you can navigate
+tagline: Terminal UI for Terraform, OpenTofu and Terragrunt
 description: >-
-  Interactive terminal UI for Terraform plan review, risk analysis, state browsing and targeted apply.
-  A k9s-style TUI that works with Terraform, OpenTofu and Terragrunt, and runs headless for AI coding agents.
+  terraform-ui (tfui) is a k9s-style terminal UI for Terraform, OpenTofu and Terragrunt: browse and edit state,
+  review plans by risk, apply, manage workspaces, and run headless for CI and AI coding agents.
 url: https://lmarqs.github.io
 baseurl: /terraform-ui
 repository: lmarqs/terraform-ui
