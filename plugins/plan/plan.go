@@ -350,6 +350,8 @@ func (e *Plugin) cancelInflight() {
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.cancelInflight()
 	e.reviewed = 0
+	e.jsonBytes = nil
+	e.jsonChanges = 0
 	e.outdated, e.replanned = false, false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn, e.run = cancel, ctx
