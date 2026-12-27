@@ -1,3 +1,18 @@
+# [1.42.0](https://github.com/lmarqs/terraform-ui/compare/v1.41.2...v1.42.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* **apply:** clear the used pins with the result ([6e95956](https://github.com/lmarqs/terraform-ui/commit/6e9595601458d3c93cdb0627e0abd13bfb46e140))
+* **apply:** do not offer the used plan again after a failed apply ([98f94c5](https://github.com/lmarqs/terraform-ui/commit/98f94c5b2ac57cb7b4d9b8826ff8b84f27f27028))
+* **apply:** end the applied plan with its result ([954858a](https://github.com/lmarqs/terraform-ui/commit/954858a514f90f0285443126f5764afbd714fe70))
+* **apply:** return from the log to the result ([01386c0](https://github.com/lmarqs/terraform-ui/commit/01386c00284a9b009d2b3c819666d52ac77e84c8))
+
+
+### Features
+
+* **apply:** show the resource counts on the success screen ([9a101ba](https://github.com/lmarqs/terraform-ui/commit/9a101ba555f25a632a87dc775aeb1292fb8753fa))
+
 ## [1.41.2](https://github.com/lmarqs/terraform-ui/compare/v1.41.1...v1.41.2) (2026-12-27)
 
 
