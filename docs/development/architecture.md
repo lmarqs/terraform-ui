@@ -248,8 +248,8 @@ The app keeps the active plugin and a `navStack` of plugins to return to
   `reopen`: it is resumed as after `Esc`, but one that failed is activated, which runs it again. `Plan.Reopen` keeps the
   plan and assesses it again, and plans only if none succeeded or a `PlanInvalidatedEvent` outdated it.
 - `navigateBack()` pops `navStack`, or returns home when it is empty. `DeactivateMsg` then activates the view it
-  returns to, except after a `NavSwitch` view: `resume` activates that view only if a Context switch reset it, and
-  restarts the clock of one that still loads.
+  returns to, except after a `NavSwitch` view or a failed apply: `resume` activates that view only if it was reset
+  meanwhile, and restarts the clock of one that still loads.
 - `dropNavStack()` cancels the views it discards and clears their frame stacks to the root, since a covered view may
   still load or have details or a confirmation open.
 - `closePicker(id)` runs on a Context switch. `ContextSwitchRequestMsg.Closes` names the picker that is done, and the
@@ -491,6 +491,6 @@ User presses 'a' (or 'A' to auto-approve) on a current plan → Plan emits Apply
 
 User confirms → terraform apply <planfile>
   → Shows elapsed time → success/error
-  → PlanInvalidatedEvent on success or failure
+  → the App dispatches PlanInvalidatedEvent with the result, success or failure, before it takes another key
   → esc returns to plan through DeactivateMsg: a success plans again, a failure shows the stale plan
 ```

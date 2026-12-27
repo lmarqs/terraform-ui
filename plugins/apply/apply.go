@@ -288,16 +288,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
 		}
-		// A run that failed can have changed part of the infrastructure too.
-		//
 		// The targeting selection is spent once apply reaches a terminal state,
 		// success or error — clear pins so the next plan isn't silently scoped
 		// to the just-applied set. The app's empty-pins guard makes this a no-op
 		// for an un-targeted apply.
-		return e, tea.Batch(
-			func() tea.Msg { return sdk.PlanInvalidatedEvent{} },
-			e.ClearPinsFn(),
-		)
+		return e, e.ClearPinsFn()
 
 	case ui.TimerTickMsg:
 		return e, e.timer.Tick()

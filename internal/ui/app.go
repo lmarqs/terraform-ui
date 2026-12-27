@@ -374,11 +374,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(a.bus.Dispatch(msg.Event), a.clearPinsLeftAtHome())
 
 	case sdk.PlanInvalidatedEvent:
-		a.planFloor = a.risk.Next()
-		a.risk.Advance()
-		a.staleState = true
-		a.header = a.header.WithStale(true)
-		return a, a.bus.Dispatch(msg)
+		return a, a.invalidatePlan()
 
 	case sdk.LockDetectedEvent:
 		a.lockInfo = msg.Lock
@@ -556,10 +552,23 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 	}
+	// A failed apply can have changed part of the infrastructure too. The plan ends
+	// here, since an event would let a key that is already queued apply it again.
+	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
+		cmds = append(cmds, a.invalidatePlan())
+	}
 	if wasBusy {
 		cmds = append(cmds, a.clearPinsLeftAtHome())
 	}
 	return a, tea.Batch(cmds...)
+}
+
+func (a *App) invalidatePlan() tea.Cmd {
+	a.planFloor = a.risk.Next()
+	a.risk.Advance()
+	a.staleState = true
+	a.header = a.header.WithStale(true)
+	return a.bus.Dispatch(sdk.PlanInvalidatedEvent{})
 }
 
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

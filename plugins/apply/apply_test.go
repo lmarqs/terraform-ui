@@ -169,7 +169,7 @@ func hasMsg[T tea.Msg](msgs []tea.Msg) bool {
 	return false
 }
 
-func TestUpdate_WhenApplyResultSuccess_ShouldEmitPlanInvalidatedAndClearPins(t *testing.T) {
+func TestUpdate_WhenApplyResultSuccess_ShouldClearPins(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	h := sdktest.NewDeps(&sdktest.MockService{})
 	p.Init(h.Deps)
@@ -179,11 +179,11 @@ func TestUpdate_WhenApplyResultSuccess_ShouldEmitPlanInvalidatedAndClearPins(t *
 
 	result, cmd := p.Update(ApplyResultMsg{Err: nil, Duration: 5 * time.Second})
 	if cmd == nil {
-		t.Fatal("Update(ApplyResultMsg) cmd = nil, want PlanInvalidatedEvent + pin clear")
+		t.Fatal("Update(ApplyResultMsg) cmd = nil, want the pin clear")
 	}
 	msgs := flattenCmd(cmd)
-	if !hasMsg[sdk.PlanInvalidatedEvent](msgs) {
-		t.Errorf("terminal cmd should emit PlanInvalidatedEvent, got %v", msgs)
+	if !hasMsg[sdk.PinClearRequestMsg](msgs) {
+		t.Errorf("terminal cmd should clear pins on apply success, got %v", msgs)
 	}
 	if h.ClearPinsCount != 1 {
 		t.Errorf("ClearPinsCount = %d, want 1 (pins cleared on apply success)", h.ClearPinsCount)
@@ -214,9 +214,6 @@ func TestUpdate_WhenApplyResultError_ShouldTransitionToErrorAndClearPins(t *test
 	msgs := flattenCmd(cmd)
 	if !hasMsg[sdk.PinClearRequestMsg](msgs) {
 		t.Errorf("terminal cmd should clear pins on apply error, got %v", msgs)
-	}
-	if !hasMsg[sdk.PlanInvalidatedEvent](msgs) {
-		t.Errorf("terminal cmd should invalidate the plan on apply error, got %v", msgs)
 	}
 	if h.ClearPinsCount != 1 {
 		t.Errorf("ClearPinsCount = %d, want 1 (pins cleared on apply error)", h.ClearPinsCount)

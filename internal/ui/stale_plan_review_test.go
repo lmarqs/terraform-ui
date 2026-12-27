@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
@@ -367,4 +368,59 @@ Lock Info:
 	if screen := d.screen(); !strings.Contains(screen, "force-unlock") {
 		t.Errorf("want the force-unlock action:\n%s", screen)
 	}
+}
+
+// Keys can reach the App between the result of an apply and what the result
+// causes, and the plan file is used by then.
+func TestApp_GivenAnApplyResult_WhenKeysComeBeforeWhatItCauses_ShouldNotApplyThePlanAgain(t *testing.T) {
+	ends := map[string]struct {
+		err     error
+		applies int
+	}{
+		"error":     {errors.New("quota exceeded"), 1},
+		"cancelled": {context.Canceled, 1},
+		// Esc plans again after a success, so A applies that new plan.
+		"success": {nil, 2},
+	}
+	for name, end := range ends {
+		t.Run(name, func(t *testing.T) {
+			d, svc := newFailingApplyApp(t, end.err, nil)
+			d.drain(d.key('a'))
+			caused := deliverApplyResult(t, d, d.key('y'))
+
+			d.drain(d.press(tea.KeyEsc))
+			d.drain(d.key('A'))
+			d.drain(caused)
+
+			if len(svc.PlanCalls) != 2 || len(svc.ApplyCalls) != end.applies {
+				t.Fatalf("plans = %d, applies = %d, want 2 and %d:\n%s", len(svc.PlanCalls), len(svc.ApplyCalls), end.applies, d.screen())
+			}
+			for i, call := range svc.ApplyCalls {
+				if want := svc.PlanCalls[i].PlanFile; call.PlanFile != want {
+					t.Errorf("apply %d used plan file %q, want %q", i+1, call.PlanFile, want)
+				}
+			}
+			if screen := d.screen(); end.err != nil && !strings.Contains(screen, stalePlanNotice) {
+				t.Errorf("want the new plan to review:\n%s", screen)
+			}
+		})
+	}
+}
+
+// deliverApplyResult runs an apply, delivers its log and then its result, and
+// returns the command the result caused.
+func deliverApplyResult(t *testing.T, d *appDriver, run tea.Cmd) tea.Cmd {
+	t.Helper()
+	var result tea.Msg
+	for _, msg := range results(run) {
+		if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
+			result = msg
+			continue
+		}
+		d.deliver(msg)
+	}
+	if result == nil {
+		t.Fatal("setup: the apply produced no result")
+	}
+	return d.send(result)
 }
