@@ -183,7 +183,8 @@ root defaults → member top level → matching workspace block → CLI flags
 - **`lock`** comes from the root `defaults`, and `lock_timeout` from the matching workspace block or else the root
   `defaults`. The `-lock` and `-lock-timeout` flags override them:
   - those of [`tfui plan`](../reference/cli-reference.md#tfui-plan) and
-    [`tfui apply`](../reference/cli-reference.md#tfui-apply) for every command of that session, a taint included;
+    [`tfui apply`](../reference/cli-reference.md#tfui-apply) for every command of that session that takes a lock, a taint
+    included;
   - those of [`tfui workspace new` and `delete`](../reference/cli-reference.md#tfui-workspace) for that command. Without
     a flag, these two use the settings of the selected workspace, not of the one they create or delete.
 
