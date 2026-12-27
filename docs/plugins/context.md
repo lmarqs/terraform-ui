@@ -83,7 +83,7 @@ tfui plan -project ./infra -chdir modules/networking
 
 ## Related
 
-- [Workspace](workspace.md) — manage workspace within the active chdir
-- [Chdir Picker](chdir.md) — internal picker for member selection
+- [Workspaces](workspace.md) — manage workspace within the active chdir
+- [Project members](chdir.md) — internal picker for member selection
 - [State Browser](state.md) — browse state for the active chdir
 - [Plan](plan.md) — plan runs against the active chdir directory

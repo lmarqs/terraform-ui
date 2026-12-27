@@ -135,6 +135,6 @@ Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
 ## Related
 
-- [Workspace](workspace.md) — switch workspace before browsing state
+- [Workspaces](workspace.md) — switch workspace before browsing state
 - [Context](context.md) — switch project chdir
 - [Plan](plan.md) — see what would change after state mutations

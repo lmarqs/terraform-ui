@@ -12,11 +12,11 @@ category: navigation
 default_enabled: true
 ---
 
-# Workspace
+# Workspaces
 
 See every terraform workspace with the current one marked, and switch, create or delete them in place.
 
-![Workspace]({{ site.baseurl }}/assets/demo/workspace.gif)
+![Workspaces]({{ site.baseurl }}/assets/demo/workspace.gif)
 
 ## What you can do
 

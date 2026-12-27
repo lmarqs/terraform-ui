@@ -61,4 +61,4 @@ Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 ## Related
 
 - [State Browser](state.md) — browse resources vs output values
-- [Workspace](workspace.md) — switch workspace to see different outputs
+- [Workspaces](workspace.md) — switch workspace to see different outputs

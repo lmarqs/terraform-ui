@@ -12,11 +12,11 @@ description: "Describes how the Chdir picker selects which member of a project t
 audience: "Users of a project with several members, switching which one tfui runs terraform in"
 ---
 
-# Chdir Picker
+# Project members
 
 Pick the project member, the directory tfui runs terraform in. The workspace goes back to `default`, and you return to [Context](context.md).
 
-![Chdir Picker]({{ site.baseurl }}/assets/demo/chdir.gif)
+![Project members]({{ site.baseurl }}/assets/demo/chdir.gif)
 
 ## What you can do
 
