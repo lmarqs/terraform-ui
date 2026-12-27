@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Write the VERSION file during release. Called automatically by semantic-release prepareCmd."
+#MISE description="Save the release notes and write the VERSION file during release. Called automatically by semantic-release prepareCmd."
 #USAGE arg "version" help="Semantic version string (e.g. 1.2.3)"
 
+set -euo pipefail
+
+mkdir -p reports
+mise run release:notes "$usage_version" > reports/release-notes.md
 echo "$usage_version" > VERSION

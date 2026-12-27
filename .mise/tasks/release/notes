@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+#MISE description="Print the CHANGELOG.md section of a version, without its heading."
+#USAGE arg "version" help="Semantic version string (e.g. 1.2.3)"
+
+set -euo pipefail
+
+notes=$(awk '
+  # A version heading ends in its date; a note may hold headings of its own.
+  /^##? \[?[0-9]+\.[0-9]+\.[0-9]+.*[0-9]+-[0-9]+-[0-9]+\)?$/ {
+    if (found) exit
+    heading = $0
+    sub(/^##? \[?/, "", heading)
+    match(heading, /^[0-9]+\.[0-9]+\.[0-9]+/)
+    found = substr(heading, 1, RLENGTH) == ENVIRON["usage_version"]
+    next
+  }
+  !found { next }
+  NF {
+    printf "%s", blank
+    print
+    printed = 1
+    blank = ""
+    next
+  }
+  printed { blank = blank $0 "\n" }
+' CHANGELOG.md)
+
+if [[ -z $notes ]]; then
+  echo "release notes: CHANGELOG.md has no notes for version $usage_version" >&2
+  exit 1
+fi
+
+printf '%s\n' "$notes"

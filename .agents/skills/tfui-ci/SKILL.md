@@ -1,6 +1,6 @@
 ---
 name: tfui-ci
-description: "tfui CI/CD: build, test and release workflow stages, semantic-release with goreleaser, version resolution, mise task namespaces and how to add a CI check. Use before editing .github/, .goreleaser.yaml, .releaserc, mise.toml or .mise/tasks/."
+description: "tfui CI/CD: build, test and release workflow stages, semantic-release with goreleaser, version resolution, mise task namespaces and how to add a CI check. Use before editing .github/, .goreleaser.yaml, .releaserc.cjs, mise.toml or .mise/tasks/."
 ---
 
 # CI/CD Pipeline
@@ -24,13 +24,18 @@ PR / push to main → main.yaml
 
 ## semantic-release + goreleaser
 
-goreleaser invoked via `@semantic-release/exec.publishCmd`:
-1. semantic-release analyzes conventional commits → bumps version, creates tag + release
-2. `publishCmd: "goreleaser release --clean"` → builds binaries and uploads
+In order:
+1. semantic-release analyzes the conventional commits, picks the version and generates the notes without commit trailers
+2. it writes the notes to `CHANGELOG.md`
+3. `mise run release:prepare` saves the version's section to `reports/release-notes.md`, and stops the release when the section is missing
+4. it makes the release commit, then the tag
+5. `mise run release:publish` runs goreleaser, which builds the binaries and creates the GitHub release with that file as its body
 
 Config:
-- `.releaserc`: `publishCmd` invokes goreleaser
-- `.goreleaser.yaml`: `release.mode: append` (SR owns release), `changelog.disable: true` (SR owns changelog)
+- `.releaserc.cjs`: the plugins, the trailer filter and the commands of steps 3 and 5
+- `.goreleaser.yaml`: leave `changelog.disable` unset, because goreleaser reads `--release-notes` in its changelog step and ignores the file when that step is disabled
+
+`mise run test:release` tests the trailer filter and the section extraction.
 
 ## Versioning
 

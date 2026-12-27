@@ -1,6 +1,9 @@
-// Tests for the release notes generator options in .releaserc.cjs.
-// Run with: mise run test:release
+// Tests for the release notes: the generator options in .releaserc.cjs and the
+// release:notes task. Run with: mise run test:release
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 
@@ -53,4 +56,72 @@ test("keeps the text around a trailer", async () => {
   assert.ok(notes.includes("first line."), notes);
   assert.ok(notes.includes("Second paragraph: still text."), notes);
   assert.doesNotMatch(notes, /Co-Authored-By/i);
+});
+
+const sections = {
+  "2.0.10": "### Bug Fixes\n\n* ten",
+  "2.0.1": "### Bug Fixes\n\n* one",
+  "2.0.0": [
+    "### BREAKING CHANGES",
+    "",
+    `* ${breaking} $HOME 'single' "double" C:\\n\\t %s`,
+    "",
+    "## Migration",
+    "",
+    "Move the option.",
+  ].join("\n"),
+  "1.0.1": "",
+  "0.29.0": "- the first one",
+};
+
+const headings = {
+  "2.0.10": "## [2.0.10](https://x/compare/v2.0.1...v2.0.10) (2026-01-04)",
+  "2.0.1": "## [2.0.1](https://x/compare/v2.0.0...v2.0.1) (2026-01-03)",
+  "2.0.0": "# [2.0.0](https://x/compare/v1.0.0...v2.0.0) (2026-01-02)",
+  "1.0.1": "## [1.0.1](https://x/compare/v1.0.0...v1.0.1) (2026-01-01)",
+  "0.29.0": "## 0.29.0 — 2025-05-09",
+};
+
+function notesOf(t, version) {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "notes-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true }));
+  const order = ["2.0.10", "2.0.1", "2.0.0", "1.0.1", "0.29.0"];
+  const changelog = order.map((v) => `${headings[v]}\n\n\n${sections[v]}\n\n`).join("");
+  fs.writeFileSync(path.join(cwd, "CHANGELOG.md"), changelog);
+  return spawnSync(path.join(root, ".mise", "tasks", "release", "notes"), {
+    cwd,
+    env: { ...process.env, usage_version: version },
+    encoding: "utf8",
+  });
+}
+
+test("prints the section of exactly one version", (t) => {
+  const { status, stdout } = notesOf(t, "2.0.1");
+
+  assert.equal(status, 0);
+  assert.equal(stdout, `${sections["2.0.1"]}\n`);
+});
+
+test("prints a section byte for byte", (t) => {
+  const { status, stdout } = notesOf(t, "2.0.0");
+
+  assert.equal(status, 0);
+  assert.equal(stdout, `${sections["2.0.0"]}\n`);
+});
+
+test("prints the oldest section", (t) => {
+  const { status, stdout } = notesOf(t, "0.29.0");
+
+  assert.equal(status, 0);
+  assert.equal(stdout, `${sections["0.29.0"]}\n`);
+});
+
+test("fails when the version has no notes", (t) => {
+  for (const version of ["9.9.9", "2.0", "1.0.1"]) {
+    const { status, stdout, stderr } = notesOf(t, version);
+
+    assert.equal(status, 1, version);
+    assert.equal(stdout, "", version);
+    assert.equal(stderr, `release notes: CHANGELOG.md has no notes for version ${version}\n`);
+  }
 });

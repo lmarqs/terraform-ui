@@ -21,8 +21,7 @@ archives:
 release:
   mode: append
 
-changelog:
-  disable: true
+# Keep the changelog step enabled: disabling it makes goreleaser ignore --release-notes.
 
 homebrew_casks:
   - name: tfui

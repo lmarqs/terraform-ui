@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 #MISE description="Build binaries and upload to GitHub release. Called automatically by semantic-release publishCmd."
 
-exec goreleaser release --clean --skip=validate
+exec goreleaser release --clean --skip=validate --release-notes reports/release-notes.md
