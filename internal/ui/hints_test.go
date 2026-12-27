@@ -363,9 +363,7 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 	}
 }
 
-// openTree shows a tree with one module open and one closed, with the cursor on a
-// resource: on a module row Plan's actions bar offers no resource action, and State's
-// do nothing (docs/reference/tui-ux.md, Actions bar rules).
+// openTree shows a tree with one module open and one closed.
 func openTree(modules tea.Msg) func(d *appDriver) {
 	return func(d *appDriver) {
 		d.send(modules)

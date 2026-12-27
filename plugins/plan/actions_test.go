@@ -313,7 +313,6 @@ func TestApplyRequest_GivenTheListLeavesOutAChange_ShouldShowItFirstThenApplyThe
 	}
 }
 
-// A deposed object shares its address with the current one.
 func TestApplyRequest_GivenAFilterHidingOneOfTwoChangesAtAnAddress_ShouldShowItFirst(t *testing.T) {
 	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{
 		{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionUpdate},
