@@ -121,7 +121,7 @@ func (p *Plugin) spec() sdk.ActionSpec {
 	addrs := p.addresses
 	svc := p.Svc
 	v := p.verb
-	// Kept across runs: terraform refuses to untaint an instance a second time.
+	// Terraform refuses to untaint an instance that is not tainted.
 	var done []string
 	return sdk.ActionSpec{
 		Name: v.id,
