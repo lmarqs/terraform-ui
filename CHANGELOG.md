@@ -1,3 +1,13 @@
+## [1.41.2](https://github.com/lmarqs/terraform-ui/compare/v1.41.1...v1.41.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **apply:** wrap the count of destroyed resources before measuring it ([05589f6](https://github.com/lmarqs/terraform-ui/commit/05589f6b47735e3113922f1a8269e9a50fe2fc2d))
+* **plan:** keep the review notice in a short pane ([ff1c871](https://github.com/lmarqs/terraform-ui/commit/ff1c871134337f3f0b8eb1a751280f13b4929bd8))
+* **ui:** close only the picker that asked for a Context switch ([98ae65b](https://github.com/lmarqs/terraform-ui/commit/98ae65bc6cca60568e8b6bd40a462deae8fd0044))
+* **workspace:** stay in the list after s ([ca17834](https://github.com/lmarqs/terraform-ui/commit/ca17834db9454bd1406c09fd4e88cd50daf9c602))
+
 ## [1.41.1](https://github.com/lmarqs/terraform-ui/compare/v1.41.0...v1.41.1) (2026-12-26)
 
 
