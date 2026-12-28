@@ -862,6 +862,24 @@ func TestKeyOrder_GivenAPinRequested_WhenDetailsOpenFirst_ShouldPin(t *testing.T
 	}
 }
 
+func TestKeyOrder_GivenAStateRequest_WhenDetailsOpenAndCloseFirst_ShouldDropIt(t *testing.T) {
+	for wait, hold := range waits {
+		t.Run(wait, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("state")
+
+			arrive := hold(d, d.key('m'))
+			d.openDetails(t, web)
+			d.press(tea.KeyEsc)
+			arrive()
+
+			if d.app.input.isOpen() {
+				t.Errorf("prompt = %q, want none", d.app.input.prompt)
+			}
+		})
+	}
+}
+
 func TestKeyOrder_GivenAStateRequest_WhenTheCommandBarOpensFirst_ShouldLeaveItTheKeys(t *testing.T) {
 	for _, key := range []rune{'d', 'm', 't', 'n'} {
 		for wait, hold := range waits {
