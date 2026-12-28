@@ -48,7 +48,7 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
 
 	case tea.KeyMsg:
-		if f.status == sdk.StatusLoading && ui.MoveFor(msg) != ui.MoveNone {
+		if f.status == sdk.StatusLoading {
 			_, cmd := f.stream.Update(msg)
 			return f, cmd
 		}
@@ -66,6 +66,11 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 	}
 	return f, nil
+}
+
+// TakesInterrupt implements frames.InterruptTaker.
+func (f *resultFrame) TakesInterrupt() bool {
+	return f.status == sdk.StatusLoading && f.stream.TakesInterrupt()
 }
 
 func (f *resultFrame) View(width, height int) string {

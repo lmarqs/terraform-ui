@@ -1170,3 +1170,24 @@ func TestResultFrame_WhenInitIsRunning_ShouldScrollItsLogOnMovementKeysOnly(t *t
 		})
 	}
 }
+
+func TestResultFrame_TakesInterrupt_ShouldBeTrueWhileInitRuns(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Activate(Input{})
+	p.run()
+	run := p.running
+	frame := p.stack.Peek().(sdkframes.InterruptTaker)
+	if !frame.TakesInterrupt() {
+		t.Fatal("a running init does not take ctrl+c")
+	}
+
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if run.Err() == nil {
+		t.Error("ctrl+c did not cancel init")
+	}
+
+	p.Update(InitResultMsg{Err: run.Err(), run: run})
+	if frame.TakesInterrupt() {
+		t.Error("an ended init takes ctrl+c")
+	}
+}

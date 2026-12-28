@@ -184,17 +184,20 @@ func TestStreamFrame_CtrlCTwiceOpensConfirm(t *testing.T) {
 	}
 }
 
-func TestStreamFrame_ForceConfirmYesCallsCancelFnAgain(t *testing.T) {
+func TestStreamFrame_GivenTheQuestionIsOpen_WhenAnsweredYes_ShouldQuitWithoutCancellingAgain(t *testing.T) {
 	count := 0
 	_, ch := NewLineWriter()
 	sf := NewStreamFrame("test", ch, func() { count++ })
-	sf.sigintSent = true
 
-	sf.Update(keyMsg("ctrl+c")) // opens confirm
-	sf.Update(keyMsg("y"))      // confirms force cancel
+	sf.Update(keyMsg("ctrl+c"))
+	sf.Update(keyMsg("ctrl+c"))
+	_, cmd := sf.Update(keyMsg("y"))
 
 	if count != 1 {
 		t.Errorf("cancelFn call count = %d, want 1", count)
+	}
+	if cmd == nil || cmd() != tea.Quit() {
+		t.Error("y did not quit")
 	}
 	if sf.confirm != nil {
 		t.Fatal("confirm should be dismissed after y")
@@ -236,8 +239,8 @@ func TestStreamFrame_HintsAfterFirstCtrlC(t *testing.T) {
 	if len(hints) == 0 {
 		t.Fatal("Hints should not be empty after first ^c")
 	}
-	if hints[0].Key != "^c" || hints[0].Description != "force cancel" {
-		t.Errorf("hints[0] = %v, want {^c force cancel}", hints[0])
+	if hints[0].Key != "^c" || hints[0].Description != "quit" {
+		t.Errorf("hints[0] = %v, want {^c quit}", hints[0])
 	}
 }
 
@@ -476,7 +479,7 @@ func TestStreamFrame_ViewDelegatesToConfirmWhenActive(t *testing.T) {
 	sf.Update(keyMsg("ctrl+c")) // opens confirm overlay
 
 	view := sf.View(80, 24)
-	if !strings.Contains(view, "Force cancel") {
+	if !strings.Contains(view, "Terraform is still stopping. Quit tfui?") {
 		t.Errorf("view should show confirm prompt, got %q", view)
 	}
 }
@@ -602,7 +605,7 @@ func TestStreamFrame_WhenPagingUnderAnElapsedHeader_ShouldNotCountTheHeader(t *t
 	}
 }
 
-func TestStreamFrame_WhenForceCancelIsAsked_ShouldNotScrollTheLogBehindIt(t *testing.T) {
+func TestStreamFrame_WhenQuittingIsAsked_ShouldNotScrollTheLogBehindIt(t *testing.T) {
 	for _, key := range []string{"k", "pgup", "home"} {
 		t.Run(key, func(t *testing.T) {
 			sf, _ := followedLog()
@@ -610,7 +613,7 @@ func TestStreamFrame_WhenForceCancelIsAsked_ShouldNotScrollTheLogBehindIt(t *tes
 			sf.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 
 			sf.Update(keyMsg(key))
-			if view := sf.View(80, 5); !strings.Contains(view, "Force cancel?") {
+			if view := sf.View(80, 5); !strings.Contains(view, "Quit tfui?") {
 				t.Fatalf("%s should leave the question open, got:\n%s", key, view)
 			}
 			sf.Update(keyMsg("n"))
@@ -664,5 +667,20 @@ func TestStreamFrame_GivenTheQuestionIsOpen_WhenAnotherStreamEnds_ShouldKeepIt(t
 
 	if sf.confirm == nil {
 		t.Error("the question of a running stream closed")
+	}
+}
+
+func TestStreamFrame_TakesInterrupt_ShouldBeTrueWhileRunningWithoutTheQuestion(t *testing.T) {
+	sf, ch := askingStream()
+	if sf.TakesInterrupt() {
+		t.Error("the open question takes ctrl+c")
+	}
+	sf.Update(keyMsg("n"))
+	if !sf.TakesInterrupt() {
+		t.Error("a running log does not take ctrl+c")
+	}
+	sf.Update(StreamDoneMsg{Stream: ch})
+	if sf.TakesInterrupt() {
+		t.Error("a finished log takes ctrl+c")
 	}
 }

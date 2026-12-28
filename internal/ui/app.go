@@ -682,7 +682,8 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
 	}
 
-	if msg.String() == "ctrl+c" {
+	taker, ok := topFrame(active).(frames.InterruptTaker)
+	if msg.String() == "ctrl+c" && (a.takesText() || !ok || !taker.TakesInterrupt()) {
 		cmd := a.quit()
 		return a, cmd
 	}

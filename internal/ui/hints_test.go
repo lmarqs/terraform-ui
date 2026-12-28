@@ -247,7 +247,7 @@ func (k pressedKey) applies() bool {
 var hintOutcomes = map[string]func(k pressedKey) bool{
 	"q home":         func(k pressedKey) bool { return k.active() == "" },
 	"q quit":         pressedKey.quits,
-	"^c cancel":      pressedKey.quits, // the App takes ctrl+c before the log does
+	"^c cancel":      func(k pressedKey) bool { return !k.quits() && k.offers("^c", "quit") },
 	"Esc back":       pressedKey.closes,
 	"Esc cancel":     pressedKey.closes,
 	"Enter inspect":  func(k pressedKey) bool { return k.top() == "inspect" && k.shows(k.targets[0]) },

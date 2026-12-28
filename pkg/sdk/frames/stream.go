@@ -87,6 +87,12 @@ func WaitForLine(ch <-chan string) tea.Cmd {
 	}
 }
 
+// InterruptTaker is a frame that handles ctrl+c itself while TakesInterrupt is
+// true. The App quits on ctrl+c otherwise.
+type InterruptTaker interface {
+	TakesInterrupt() bool
+}
+
 // StreamFrame renders streaming terraform output as a scrollable log.
 // It auto-scrolls to the bottom while the command is running; any upward movement
 // stops auto-scroll until the user moves to the end.
@@ -95,7 +101,8 @@ func WaitForLine(ch <-chan string) tea.Cmd {
 // so the frame ignores those of another stream.
 //
 // Cancellation: ^c (first press) calls cancelFn for a graceful SIGINT.
-// A second ^c opens an internal ConfirmFrame to guard against accidental force-kill.
+// A second ^c asks whether to quit tfui, which waits for terraform. Nothing here
+// forces terraform to stop, since it gets one interrupt (ADR-0023).
 type StreamFrame struct {
 	title      string
 	lines      []string
@@ -178,13 +185,10 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 				return f, nil
 			}
 			f.confirm = NewConfirmFrame(
-				"Force cancel? Infrastructure may be left in a partial state.",
-				func() tea.Cmd {
-					if f.cancelFn != nil {
-						f.cancelFn()
-					}
-					return nil
-				},
+				"Terraform is still stopping. Quit tfui?\n"+
+					"tfui then waits for terraform; Ctrl+C there forces the exit\n"+
+					"and may leave infrastructure in a partial state.",
+				func() tea.Cmd { return tea.Quit },
 				nil,
 			)
 			return f, nil
@@ -195,6 +199,9 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	}
 	return f, nil
 }
+
+// TakesInterrupt implements InterruptTaker.
+func (f *StreamFrame) TakesInterrupt() bool { return !f.done && f.confirm == nil }
 
 func (f *StreamFrame) handleScroll(msg tea.KeyMsg) {
 	move := ui.MoveFor(msg)
@@ -258,7 +265,7 @@ func (f *StreamFrame) Hints() []sdk.KeyHint {
 		return []sdk.KeyHint{sdk.HintBack}
 	}
 	if f.sigintSent {
-		return []sdk.KeyHint{{Key: "^c", Description: "force cancel"}}
+		return []sdk.KeyHint{{Key: "^c", Description: "quit"}}
 	}
 	return []sdk.KeyHint{{Key: "^c", Description: "cancel"}}
 }

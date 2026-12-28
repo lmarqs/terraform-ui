@@ -112,7 +112,7 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 | `C` | Context dashboard (plugin switch) |
 | `R`, `P`, `B` | Risk, Phantom Changes, Blast Radius, from Home and the views its menu lists; `Esc` returns to the view below |
 | `Esc` | Exit sub-state (filter, detail, overlay) |
-| `ctrl+c` | Force quit; a running terraform is interrupted and tfui waits for it to stop (`ctrl+c` again forces) |
+| `ctrl+c` | Quit; a running terraform is interrupted and tfui waits for it to stop (`ctrl+c` again forces). Over a running log it cancels terraform instead ([Cancellation](#cancellation-in-streamframe)) |
 | `ctrl+s` | Write the active view's name to the debug log (hidden) |
 
 An open filter takes every key except `ctrl+c` and `ctrl+s`, and so does Console.
@@ -246,14 +246,19 @@ Non-streaming operations (e.g., workspace list fetch) continue using `sdk.StyleF
 
 #### Cancellation in StreamFrame
 
-- `^c` (first press): sends SIGINT (terraform graceful shutdown); hint changes to `^c force cancel`
-- `^c` (second press): opens `ConfirmFrame` overlay — "Force cancel? Infrastructure may be left in a partial state. (y/n)"
-  - `y` → sends SIGINT again (brutal shutdown)
-  - `n` → dismisses overlay, returns to log
+`plan`, `apply` and `init` behave alike. Terraform gets one interrupt
+([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)).
+
+- `^c` (first press): interrupts terraform (graceful shutdown); hint changes to `^c quit`
+- `^c` (second press): opens `ConfirmFrame` overlay — "Terraform is still stopping. Quit tfui? tfui then waits for terraform; Ctrl+C there forces the exit and may leave infrastructure in a partial state. (y/n)"
+  - `y` or `^c` → quits tfui, which waits for terraform to stop
+  - `n` or `Esc` → dismisses overlay, returns to log
+  - The log keeps arriving behind the question, and the end of the command closes it
+- With a prompt, the command bar or an overlay open over the log, and on a finished log, `^c` quits
 
 #### Hint Bar & Actions Bar During Streaming
 
-- **Hint bar**: `^c cancel` while running; `^c force cancel` after first SIGINT; `Esc back` when done
+- **Hint bar**: `^c cancel` while running; `^c quit` after the first press; `Esc back` when done
 - **Actions bar**: not rendered (no content to act on during execution)
 
 Never show content-dependent hints during loading — there's nothing to navigate or act on. Showing unavailable keys is lying to the user.
@@ -812,7 +817,7 @@ Activate → Form (home state)
 
 | Key | Assignment | Category |
 |-----|-----------|----------|
-| `ctrl+c` | force quit | emergency exit |
+| `ctrl+c` | quit; cancel terraform over a running log | emergency exit |
 | `ctrl+h` | backspace | input (emacs convention) |
 | `ctrl+p` | pinned filter toggle | view mode (only when pins > 0) |
 | `ctrl+r` | refresh / retry | reload data |
@@ -850,7 +855,7 @@ Activate → Form (home state)
 ### Rules
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
-- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this.
+- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this. `ctrl+c` quits and confirms nothing.
 - A delete, move, taint or untaint question about the pins closes, changes nothing and says so when the pins change, as when a finished plan prunes one. A question about the row under the cursor stays open. So does a free text prompt, such as the palette's move destination; the confirmation after it closes instead.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`
