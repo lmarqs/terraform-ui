@@ -193,13 +193,16 @@ func (e cancelledExit) Unwrap() error        { return e.ExitError }
 // whose values newer ones need again at apply.
 var refusingVersion = regexp.MustCompile(`(?m)^(?:Terraform v(?:0|1\.[0-9])\.|OpenTofu v1\.(?:[0-9]|10)\.)`)
 
-func (c *terraformCLI) knownToRefuseVariablesWithPlan(ctx context.Context) bool {
+// knownToRefuseVariablesWithPlan is false when the version cannot be read. Its error is
+// only ever a cancellation.
+func (c *terraformCLI) knownToRefuseVariablesWithPlan(ctx context.Context) (bool, error) {
 	var output bytes.Buffer
 	probe := &terraformCLI{tf: c.tf, output: &lockedWriter{w: &output}}
-	if err := probe.runArgs(ctx, "version"); err != nil {
-		return false
+	err := probe.runArgs(ctx, "version")
+	if errors.Is(err, context.Canceled) {
+		return false, err
 	}
-	return refusingVersion.Match(output.Bytes())
+	return err == nil && refusingVersion.Match(output.Bytes()), nil
 }
 
 // copyLines writes each line whole, so the lines of two streams do not mix. It reads r

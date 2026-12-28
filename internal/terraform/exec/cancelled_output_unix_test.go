@@ -5,6 +5,8 @@ package exec
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -27,6 +29,11 @@ func planReplacing(ctx context.Context, s *ExecService) error {
 	return err
 }
 
+func applySavedPlanWithVariables(ctx context.Context, s *ExecService) error {
+	settings := sdk.TerraformSettings{Vars: map[string]string{"password": "s3cr3t"}}
+	return s.WithSettings(settings).Apply(ctx, sdk.ApplyOptions{PlanFile: "saved.tfplan"})
+}
+
 func TestExecService_GivenTerraformFails_WhenCancelled_ShouldKeepItsErrorText(t *testing.T) {
 	const failure = "exit status 1\nError: operation canceled\n"
 	for logName, vars := range logEnvsThatChangeWhatStarts {
@@ -35,12 +42,13 @@ func TestExecService_GivenTerraformFails_WhenCancelled_ShouldKeepItsErrorText(t 
 			blocked string
 			want    string
 		}{
-			"plan":                        {terraformCLICalls["plan"], "plan", "running terraform plan: " + failure},
-			"plan json":                   {terraformCLICalls["plan json"], "plan", "running terraform plan: " + failure},
-			"plan after a version check":  {planReplacing, "plan", "running terraform plan: " + failure},
-			"plan during a version check": {planReplacing, "version", "running terraform plan: " + failure},
-			"apply":                       {terraformCLICalls["apply"], "apply", "running terraform apply: " + failure},
-			"init":                        {terraformCLICalls["init"], "init", "running terraform init: " + failure},
+			"plan":                         {terraformCLICalls["plan"], "plan", "running terraform plan: " + failure},
+			"plan json":                    {terraformCLICalls["plan json"], "plan", "running terraform plan: " + failure},
+			"plan after a version check":   {planReplacing, "plan", "running terraform plan: " + failure},
+			"plan during a version check":  {planReplacing, "version", "running terraform plan: " + failure},
+			"apply":                        {terraformCLICalls["apply"], "apply", "running terraform apply: " + failure},
+			"apply during a version probe": {applySavedPlanWithVariables, "version", "running terraform apply: " + failure},
+			"init":                         {terraformCLICalls["init"], "init", "running terraform init: " + failure},
 		} {
 			t.Run(name+" "+logName, func(t *testing.T) {
 				setOnlyLogVariables(t, vars)
@@ -73,5 +81,31 @@ func TestExecService_GivenTerraformSucceeds_WhenCancelled_ShouldReportOnlyTheCan
 				t.Errorf("error = %q, want %q", err, want)
 			}
 		})
+	}
+}
+
+func TestExecServiceApply_GivenDebugLogging_WhenCancelledDuringTheVersionProbe_ShouldLogNoTerraformOutput(t *testing.T) {
+	const typed = "s3cr3t"
+	logDir := startDebugLog(t)
+	svc, dir := newConsoleService(t, interruptibleTerraform("version", `echo "Error: cannot use `+typed+`" >&2; exit 1`))
+
+	err := cancelOnceStarted(t, svc, dir, applySavedPlanWithVariables)
+
+	if err == nil || !strings.Contains(err.Error(), typed) {
+		t.Fatalf("error = %v, want terraform's own for the user", err)
+	}
+	requireLoggedFailureWithout(t, logDir, typed)
+}
+
+func TestExecServiceApply_WhenTheVersionProbeFails_ShouldStillApplyWithTheVariables(t *testing.T) {
+	svc, dir := newConsoleService(t, `[ "$1" = version ] && { echo "Error: no version" >&2; exit 1; }
+echo "$*" > applied`)
+
+	if err := applySavedPlanWithVariables(context.Background(), svc); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := string(readFile(t, filepath.Join(dir, "applied"))); !strings.HasPrefix(got, "apply ") || !strings.Contains(got, "-var password=s3cr3t") {
+		t.Errorf("terraform ran %q, want the apply with its variables", got)
 	}
 }

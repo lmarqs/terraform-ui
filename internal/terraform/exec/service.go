@@ -232,8 +232,15 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	}
 	settings := s.settings
 	hasVariables := len(settings.Vars) > 0 || len(settings.VarFiles) > 0
-	if opts.PlanFile != "" && hasVariables && tf.knownToRefuseVariablesWithPlan(ctx) {
-		settings.Vars, settings.VarFiles = nil, nil
+	if opts.PlanFile != "" && hasVariables {
+		refused, err := tf.knownToRefuseVariablesWithPlan(ctx)
+		if err != nil {
+			logging.Logger().Debug("terraform.result", "cmd", "apply", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
+			return fmt.Errorf("running terraform apply: %w", err)
+		}
+		if refused {
+			settings.Vars, settings.VarFiles = nil, nil
+		}
 	}
 	applyOpts = append(applyOpts, settingOptions[tfexec.ApplyOption](settings)...)
 
