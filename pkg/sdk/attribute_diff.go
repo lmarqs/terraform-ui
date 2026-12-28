@@ -20,6 +20,12 @@ func RenderAttributeDiffs(diffs []AttributeDiff) string {
 		} else {
 			fmt.Fprintf(&b, "  %s:\n", diff.Key)
 		}
+		if lines, ok := lineDiff(diff.OldValue, diff.NewValue); ok {
+			for _, line := range lines {
+				fmt.Fprintf(&b, "    %s\n", line)
+			}
+			continue
+		}
 		fmt.Fprintf(&b, "    - %s\n", diff.OldValue)
 		fmt.Fprintf(&b, "    + %s\n", diff.NewValue)
 	}

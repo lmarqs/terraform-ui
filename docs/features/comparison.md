@@ -34,7 +34,7 @@ source. "Not documented" means the README does not mention it.
 | State browsing | [Module tree with resource details](../plugins/state.md) | Module tree with resource details | Grouped by type, with resource details | Module tree with resource details |
 | State operations | [Remove, move, import, taint, untaint](../plugins/state.md) | Remove, taint, untaint | Remove, move, taint, untaint | Taint, untaint |
 | Search | [Fuzzy, in plans, state and outputs](../plugins/state.md) | Resource names and definitions, and plan text | Addresses and identifying values | Fuzzy, in resources |
-| Plan review | [Tree by module, with attribute diffs](../plugins/plan.md) | Colored, searchable plan | Collapsible resources, filter by action, sort and search | Diff viewer |
+| Plan review | [Tree by module, with attribute diffs, by line for long text and JSON](../plugins/plan.md) | Colored, searchable plan | Collapsible resources, filter by action, sort and search | Diff viewer |
 | Opens a piped plan | [Yes, with `-plan -`](../reference/cli-reference.md) | Not documented | Yes | Not documented |
 | Risk level per change | [Yes, with custom policies](risk-analysis.md) | Not documented | Not documented | Not documented |
 | No-op diffs marked | [Yes, in the TUI and the text output](phantom-changes.md) | Not documented | Not documented | Not documented |

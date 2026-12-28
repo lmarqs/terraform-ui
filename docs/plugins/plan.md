@@ -63,6 +63,25 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
+### Attribute diffs
+
+The details of a change show each attribute with its old value after `-` and its new value after `+`. A string of several lines shows its changed lines instead, with two unchanged lines around them:
+
+```text
+  user_data:
+      … 3 unchanged lines
+      systemctl enable app
+      systemctl start app
+    - echo "v1" > /etc/version
+    + echo "v2" > /etc/version
+```
+
+- **JSON in a string**, such as a policy, is indented first, so the diff shows the keys that changed. When only its formatting changed, the old and the new value show whole.
+- **A final newline** shows as an empty last line.
+- **Characters that do not print** show escaped in such a line diff, such as `\x1b`, and a tab shows as 4 spaces.
+
+The [Risk](risk.md) details show the same diffs.
+
 ### What `a` and `A` do
 
 Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one. They apply only a plan you can see, so the first press does something else when:
@@ -242,7 +261,7 @@ Plan: 1 to add, 3 to change, 1 to destroy.
 Risk: critical
 ```
 
-`(phantom)` after an address marks an update that [changes nothing](phantom.md#what-counts-as-phantom). A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
+`(phantom)` after an address marks an update whose values are [equal after normalization](phantom.md#what-counts-as-phantom). Normalization ignores the order of a list, which can matter, as in the arguments of a command. A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
 
 Replacements count under "change". The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
 
