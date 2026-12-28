@@ -27,7 +27,7 @@ Where the visible window sits depends on both axes. With wrap off a row is one l
 - The panel holds two kinds of vertical state: where the last frame put each row, which `Move` pages by, and how far the window has scrolled inside a cursor block taller than it. Whether the block's last line is in view depends on its wrapped height, which only the panel knows, so a movement key asks the panel before it moves the cursor; otherwise an expanded diagnostic or a multi-line output value taller than the view kept its tail out of reach ([#170](https://github.com/lmarqs/terraform-ui/issues/170)).
 - `RenderWindow` returns the window's top row in both wrap modes, and the plugin passes it back next frame, so a wrap toggle or a resize never reads it in the wrong unit.
 - Every list windows through `RenderWindow`, so none is line-accurate only inside a slice it cut itself; views without a cursor, such as a detail or stream view, scroll by lines through `RenderText` ([#159](https://github.com/lmarqs/terraform-ui/issues/159)).
-- The contracts each side keeps, the rules for a new view and the anti-patterns are in [TUI UX § Scrollable content](../reference/tui-ux.md#scrollable-content-split-by-axis).
+- The contracts each side keeps, the rules for a new view and the anti-patterns are in [the view contract](../development/view-contract.md#scrollable-content).
 
 ## Considered Options
 

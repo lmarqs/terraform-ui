@@ -37,7 +37,7 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 |-----|--------|------|
 | `y` / `Y` | Confirm taint | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
-| [Movement keys](../reference/tui-ux.md#movement-keys) | Scroll the addresses of a batch | Confirming |
+| [Movement keys](../reference/keys.md#move-around) | Scroll the addresses of a batch | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui taint`, which has no Plan) | Done |
 | `Ctrl+r` | Retry, continuing with the address that failed | Error |
 | `Esc` | Back to the screen you came from | Idle, Done, Error |
@@ -48,7 +48,7 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 Idle → Confirming → Loading → Done/Error
 ```
 
-1. tfui asks "Taint \<address\>? (will recreate on next apply)", or "Taint 30 resources? (will recreate on next apply)" for a batch. A batch lists every address whole, in the order terraform gets them. A question about the pins [closes and changes nothing](../reference/tui-ux.md#rules) when they change, and so does any question that does not fit the terminal.
+1. tfui asks "Taint \<address\>? (will recreate on next apply)", or "Taint 30 resources? (will recreate on next apply)" for a batch. A batch lists every address whole, in the order terraform gets them. A question about the pins [closes and changes nothing](../reference/keys.md#when-a-question-closes-by-itself) when they change, and so does any question that [does not fit the terminal](../reference/keys.md#a-terminal-too-small-for-the-question).
 2. On `y`, it runs `terraform taint` for each address in turn and stops at the first error. The lock settings are those of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting), or of [the plan session](../reference/cli-reference.md#tfui-plan) it started from.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
 

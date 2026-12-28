@@ -110,7 +110,7 @@ Whenever a delete, from the palette or with `d`, removes something, or a move su
 
 ### A terminal too small for the question
 
-A question that [does not fit the terminal](../reference/tui-ux.md#rules), such as one about an address too long for it, closes and changes nothing. Make the terminal larger and press the key again.
+A question that [does not fit the terminal](../reference/keys.md#a-terminal-too-small-for-the-question), such as one about an address too long for it, closes and changes nothing. Make the terminal larger and press the key again.
 
 ## Moving between screens
 

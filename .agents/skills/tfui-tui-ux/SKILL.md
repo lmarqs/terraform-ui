@@ -1,9 +1,13 @@
 ---
 name: tfui-tui-ux
-description: "tfui TUI UX rules: navigation layers, NavReplace vs NavPush, frame stack, keybinding layers, cursor vs batch action model, actions bar vs hint bar, scroll indicators, inspect view, confirmation ownership, staleness guard, anti-patterns. Use before editing plugins/, internal/ui/ or pkg/sdk/frames/, or any View(), Hints() or key handling."
+description: "tfui TUI UX rules: navigation layers, NavReplace vs NavPush vs NavSwitch, frame stack, keybinding layers, cursor vs batch action model, actions bar vs hint bar, scroll indicators, inspect view, confirmation ownership, anti-patterns. Use before editing plugins/, internal/ui/ or pkg/sdk/frames/, or any View(), Hints() or key handling."
 ---
 
-Full spec: `docs/reference/tui-ux.md`
+This skill summarizes three pages, which own the rules. Read the one your change touches:
+
+- `docs/reference/tui-ux.md`: how a view looks and which key it takes
+- `docs/development/view-contract.md`: how a view loads, fails, asks, scrolls and stays fast
+- `docs/reference/keys.md`: what a user can count on in every view
 
 # TUI UX Rules
 
@@ -13,16 +17,17 @@ Two layers of navigation, each with distinct operation types:
 
 ### App-Level Navigation (plugin routing)
 
-Controls which plugin occupies the screen. Two behaviors declared via `NavBehavior`:
+Controls which plugin occupies the screen. Three behaviors declared via `NavBehavior`; the full rules are in `docs/development/architecture.md`, Navigation:
 
 | Behavior | Constant | Effect | Example |
 |----------|----------|--------|---------|
-| **Replace** | `NavReplace` (default) | Lateral switch, clears return context | `:state`, `:plan`, `:context` |
-| **Push** | `NavPush` | Preserves origin in `returnTo`; returns after completion or cancel | `:chdir`, `:workspaces` |
+| **Replace** | `NavReplace` (default) | Lateral switch, drops the return path | `:state`, `:plan`, `:context` |
+| **Push** | `NavPush` | The view it leaves goes onto the return path; returns after completion or cancel | `:chdir`, `:workspace` |
+| **Switch** | `NavSwitch` | Covers a view of the Home menu without cancelling it | `R`, `P`, `B` |
 
 Key semantics at app level:
-- `esc` — pops back to `returnTo` if set, otherwise does nothing (handled by frame stack)
-- `q` — always goes home (app root), clears `returnTo`
+- `Esc` — closes the top frame, then returns to the view below, if any
+- `q` — closes the open sub-frames; from the main view goes home and drops the return path
 - `:` — command mode, applies target's `NavBehavior`
 
 Inter-plugin navigation: plugins emit `sdk.NavigateMsg{PluginID}` to request the app navigate to another plugin. The app applies the target's `NavBehavior`.
@@ -34,12 +39,12 @@ Controls sub-views within a plugin. Input always routes to the topmost frame.
 ```
 App: [Home] → [State Plugin (NavReplace)]
                 └── Frame Stack: [List] → [Filter]
-                                         → [Inspect] → [Confirm]
+                                         → [Inspect]
 ```
 
 - Input goes to the deepest leaf frame only
-- `esc` pops the innermost frame (if stack depth > 1) or triggers plugin deactivation
-- `q` pops to app root (bypasses frame stack entirely)
+- `Esc` pops the innermost frame (if stack depth > 1) or triggers plugin deactivation
+- `q` clears the stack to its first frame, before the app sees it as "go home"
 - Each frame declares its own `Hints() []KeyHint`
 
 SDK types (`pkg/sdk/`):
@@ -48,9 +53,9 @@ SDK types (`pkg/sdk/`):
 - `Stackable` interface: on plugins that use frame-based navigation
 
 Reusable frames (`pkg/sdk/frames/`):
-- `FilterFrame`: consumes ALL printable keys; only esc/enter/arrows escape
+- `FilterFrame`: the filter of plan and state. Takes only the characters `docs/reference/keys.md`, Filter a list, names as text; outputs has a filter of its own
 - `InspectFrame`: scrollable detail + configurable action keys
-- `ConfirmFrame`: blocks all input except y/n/esc
+- `ConfirmFrame`: blocks all input except y/n/Esc
 
 Frame lifecycle:
 - Return `nil` from `Update` → frame is popped
@@ -60,30 +65,30 @@ Frame lifecycle:
 ### Navigation Flow Summary
 
 ```
-:state → :workspaces (NavPush, returnTo=state)
-  ├── User presses enter → ContextChangedEvent → request's `Closes` names the picker → back to state
-  ├── User presses s → ContextChangedEvent → `Closes` empty → stays in :workspaces, esc → back to state
-  ├── User presses esc → DeactivateMsg → returnTo exists → back to state
-  └── User presses q → global handler → home (returnTo cleared)
+:state → :workspace (NavPush, state on the return path)
+  ├── User presses Enter → ContextChangedEvent → request's `Closes` names the picker → back to state
+  ├── User presses s → ContextChangedEvent → `Closes` empty → stays in :workspace, Esc → back to state
+  ├── User presses Esc → DeactivateMsg → back to state
+  └── User presses q → global handler → home (return path dropped)
 ```
 
 ## Keybinding Rules
 
-Two layers — bare alpha keys talk to terraform, everything else talks to the interface:
+Two layers — some keys act on terraform, the rest work the interface:
 
-- Bare lowercase = terraform mutation on cursor resource
-- Bare uppercase = non-terraform plugin switch
-- `ctrl+key` = interface control (view modes and reload)
-- Non-alpha / punctuation = navigation and mode triggers
+- Bare lowercase = terraform action on cursor resource; on Home, opens a view
+- Bare uppercase = global view switch, or the inverse or automatic variant of an action (`T`, `A`)
+- `Ctrl` and a letter = interface control (view modes and reload)
+- `!` = terraform actions on the pins
+- Any other punctuation = navigation and mode triggers
 - `q` / `Esc` = leave (universal TUI convention, exception to alpha rule)
 
 Invariants:
-- `enter` always means inspect — never overloaded
-- `space` always means pin — never overloaded
-- `q` shown at plugin top-level; `esc` shown only in sub-states
+- In a list, `Enter` opens what the cursor is on and `Space` pins it; in a form, `Enter` submits and `Space` changes the field
+- `q` shown at plugin top-level; `Esc` shown in sub-states and in views opened over another
 - Plugins must NOT start in filter mode by default
 
-Full keybinding map and assignments: `docs/reference/tui-ux.md` §7 and §16
+Assigned and free keys: `docs/reference/tui-ux.md`, Assigned and free keys
 
 ## Action Model (cursor vs batch)
 
@@ -98,24 +103,25 @@ Full keybinding map and assignments: `docs/reference/tui-ux.md` §7 and §16
 - Direct action keys NEVER read the pinned set
 - `!` is hidden when no pins exist
 - Detail/inspect frame has no `!` (single-item actions only)
-- Destructive batch ops always show confirmation with count
+- A destructive action on several resources confirms with their number and lists every address
 
 Pin semantics:
 - PRIMARY: scoping `plan` and `apply` to specific resources
 - SECONDARY: enabling batch state actions via `!` palette
-- GRANULARITY: `space` on a leaf row toggles that resource; on a module row it toggles every resource beneath it as one group — `[*]` when all are pinned, `[-]` when some are, and a partly-pinned module completes before it clears
-- LIFECYCLE: pins are a transient targeting selection for the plan/re-plan cycle. Shared across plugins (pin in state, consume in plan) and preserved across `ctrl+r` re-plan, but cleared once the scope is spent — apply reaches a terminal state (success or error) or you leave the plan workflow to home — and reset on a chdir/workspace switch. No cross-session persistence.
+- GRANULARITY: `Space` on a leaf row toggles that resource; on a module row it toggles every resource beneath it as one group — `[*]` when all are pinned, `[-]` when some are, and a partly-pinned module completes before it clears
+- LIFECYCLE: pins live on the Context, shared by every plugin (pin in state, consume in plan). They survive a re-plan and going Home. A finished plan unpins the resources it does not change. An apply that ends, also with an error, and a chdir or workspace switch remove all. No cross-session persistence.
 
 ## Actions Bar (inside bordered frame)
 
-Terraform mutation keys live inside the plugin frame as two-tone button chips (bold white key on purple `#bd93f9`, label on muted purple `#644e84`).
+Terraform action keys live inside the plugin frame as two-tone button chips (bold white key on purple `#bd93f9`, label on muted purple `#644e84`).
 
 - SDK rendering primitive — plugins own when/where to show it
-- Pinned to bottom of available frame space, blank line separator above
+- Last line under the content, blank line separator above
 - Left-aligned, slim: tight background, single space between buttons
-- Static per frame — does NOT change based on cursor position
+- Does NOT follow the cursor, except where `docs/reference/tui-ux.md`, Actions bar, says so (Plan, Workspace)
 - Contains: `d`, `e`, `t`, `T`, `a`, `A`, `m`, `n`, `u`, `!` (bare alpha + `!`)
 - `!` appears only when pins > 0
+- Hidden while a filter is open
 - Not rendered when plugin has no terraform actions
 - In inspect frame: shows single-item actions for the inspected resource
 
@@ -123,15 +129,15 @@ Terraform mutation keys live inside the plugin frame as two-tone button chips (b
 
 UI/navigation keys only. Always 1 line.
 
-- Contains: `Enter`, `/`, `Space`, `^t`, `^r`, `^w`, `^p`, `^u`, `:`, `q`, `Esc`
-- Does NOT show `↑↓ navigate` (scroll indicators teach this)
+- Contains: `Enter`, `/`, `Space`, `^t`, `[`, `]`, `^r`, `^w`, `^u`, `:`, `q`, `Esc`, and the letters `l` (log), `p` (plan after an action) and `y`/`n` (a question)
+- Lists, details and logs do NOT show `↑↓` (scroll indicators teach this)
 - Context-sensitive: content changes per frame/state
 - No novel notation (no `d/D`, no `(t/T) taint/untaint`)
 - Dynamic hints show target state: `^t tree` means "press to enter tree mode"
 
 ## The Split Rule
 
-**Bare key = actions bar. Ctrl+key or punctuation = hint bar.** The modifier is the visual signal.
+**A key that acts on terraform, `!` included = actions bar. A key that works the interface or moves around, `q`, `l`, `p`, `y` and `n` included = hint bar.**
 
 ## Scroll Indicators
 
@@ -139,8 +145,8 @@ UI/navigation keys only. Always 1 line.
 - Only appears when content overflows the viewport
 - Spans content rows only (not blank separator or actions bar)
 - Lines padded to consistent width before gutter chars (prevents misalignment with styled rows)
-- `[cursor/navigable]` counter always visible in title bar
-- `(filtered/total)` count also in title bar
+- `[cursor/navigable]` counter in title bar whenever the list is drawn
+- `(total)`, or `(filtered/total)` when they differ, also in title bar
 - Counter reflects navigable items (respects collapse state and filter)
 
 ## UX Anti-patterns (do NOT introduce)
@@ -152,7 +158,7 @@ UI/navigation keys only. Always 1 line.
 - Auto-batch for non-destructive actions
 - Terraform action keys in the hint bar (they belong in the actions bar)
 - UI/navigation keys in the actions bar (they belong in the hint bar)
-- Cursor-reactive actions bar (content must be static per frame)
+- A new action that comes and goes with the cursor row
 
 ## Detail/Inspect View
 
@@ -166,16 +172,11 @@ UI/navigation keys only. Always 1 line.
 
 Confirmations belong to the plugin that EXECUTES the action, not the plugin that requests it:
 - Apply confirmation → owned by apply plugin (`StatusConfirming` state)
-- State delete confirmation → owned by state plugin (via `InputConfirm`)
+- State delete and move confirmation → owned by state plugin (via `InputConfirm`)
+- Taint, untaint, import, force-unlock and workspace delete confirm in their own plugin
+
+`A` in plan skips the confirmation by design; `docs/plugins/plan.md`, What `a` and `A` do, says when it applies.
 
 Never double-confirm: if plugin A requests an action from plugin B, only B confirms. Plugin A just emits the request message.
 
-When a plugin is navigated to as a sub-state (has `returnTo`):
-- `esc`/cancel during confirmation → emit `DeactivateMsg` → returns to origin
-- Hints show `Esc cancel` (not `q back`)
-
-## Staleness Guard
-
-Before destructive operations (apply, state rm, state mv, import):
-- If stale: prompt "State is Xm old. Refresh first? (y/n)"
-- If nil: prompt "No state loaded. Load first?"
+Cancelling the confirmation of a plugin opened from another view returns to that view.

@@ -63,7 +63,7 @@ The confirmation cannot scroll, so on a short terminal it leaves out, in this or
 3. the counts row, with its `[targeted]` mark
 4. the number
 
-The question, the risk and `[y]es / [n]o` always stay. Where they need it, they take the whole terminal, without the header, the frame and the hints. Where even they do not fit, Apply [asks for a larger terminal](../reference/tui-ux.md#rules) and ignores `y`.
+The question, the risk and `[y]es / [n]o` always stay. Where they need it, they take the whole terminal, without the header, the frame and the hints. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
 
 The number also replaces the list when an address has a single character wider than a row.
 

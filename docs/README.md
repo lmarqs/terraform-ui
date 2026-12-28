@@ -38,16 +38,17 @@ worked example where a rule is arithmetic.
 
 The [risk policy contract](reference/risk-policy-contract.md) owns risk terminology and accepted semantic boundaries;
 it distinguishes planned interfaces from implemented ones. Other references describe what a caller of tfui depends
-on: every command and flag, what goes to stdout and stderr in each mode with the exit codes, and the tape language macros are written in. A fact belongs here when a script, an agent or a tape breaks if
+on: every command and flag, the keys that work the same in every view, what goes to stdout and stderr in each mode with the exit codes, and the tape language macros are written in. A fact belongs here when a script, an agent or a tape breaks if
 it changes. A good page is complete for its interface and says, for each item, what it accepts and what it returns.
 
-### Standards: `reference/cli-ux.md`, `reference/tui-ux.md`, `development/testing.md`
+### Standards: `reference/cli-ux.md`, `reference/tui-ux.md`, `development/view-contract.md`, `development/testing.md`
 
 The rules every new command, view or test follows, where no check enforces them. A fact belongs here when it
 constrains something a contributor writes, wherever it is written: how a key is bound, where a confirmation lives,
-which level a test runs at. A good standard gives each rule its reason, so a case its words leave open can be decided
+how a view shows a load, which level a test runs at. A good standard gives each rule its reason, so a case its words leave open can be decided
 by its intent. The `tfui-cli-ux`, `tfui-tui-ux` and `tfui-conventions` skills summarize these pages for agents and
-link them; the page owns the rule.
+link them; the page owns the rule. What a user can count on in every view is in `reference/keys.md`; the standards say
+what a contributor does to keep it so.
 
 ### Architecture: `development/architecture.md` and feature designs
 
@@ -86,8 +87,8 @@ pages:
   its file to Apply, which confirms and applies it): [Plan](plugins/plan.md), a feature.
 - That `tfui apply -target=X` opens a targeted plan for review before applying it, and only `-auto-approve` plans and
   applies in one shot: [the CLI reference](reference/cli-reference.md), an interface.
-- That a destructive operation such as apply opens a confirmation summarizing what will change:
-  [TUI UX](reference/tui-ux.md), a standard.
+- That a view asks its question once, from the plugin that runs the action:
+  [View contract](development/view-contract.md), a standard.
 
 ## Front matter
 
@@ -102,7 +103,7 @@ or "Lists every flag", so a reader of a listing knows whether to open it. `audie
 - A feature's rule restated on another page. Giveaway: the same threshold or key on both; keep it on the feature's own
   page and link it.
 - A CLI or TUI convention written into one plugin's page. Giveaway: it names a key layer, a bar or an output channel
-  that every plugin shares; it belongs to a standard.
+  that every plugin shares; it belongs to a standard, or to `reference/keys.md` when a user relies on it.
 - A decision's reasoning written into a plugin page. Giveaway: "we chose" or a rejected alternative; it belongs to a
   record, linked from the page.
 - An interface's tables restated on a feature page. Giveaway: an exit-code or stdout/stderr table; it belongs to

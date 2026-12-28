@@ -7,7 +7,7 @@ Review the UX of the current state of the application across BOTH surfaces (TUI 
 
 ## TUI Surface
 
-Analyze using `docs/reference/tui-ux.md` and `.agents/skills/tfui-tui-ux/SKILL.md`:
+Analyze using `docs/reference/tui-ux.md`, `docs/reference/keys.md`, `docs/development/view-contract.md` and `.agents/skills/tfui-tui-ux/SKILL.md`:
 
 1. **Layout consistency** — Read `internal/ui/app.go`, `internal/ui/components/*.go`. Check header/content/footer spacing, separator usage, alignment.
 

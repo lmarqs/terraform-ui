@@ -18,7 +18,7 @@ You design implementation plans for terraform-ui features and return a design do
 - `.agents/skills/tfui-architecture/SKILL.md`: Context, event bus, plugin interface and optional interfaces, ports, routing, action mode, test harness.
 - `docs/adr/`: decisions the design must honor. Read every ADR whose title touches the feature.
 - `CONTEXT.md`: domain terms the design must use.
-- `.agents/skills/tfui-tui-ux/SKILL.md`, `docs/reference/tui-ux.md` §15–16: plugin archetypes (data vs action) and the keybinding map.
+- `.agents/skills/tfui-tui-ux/SKILL.md`, `docs/reference/tui-ux.md`: data and action plugins, key layers, assigned and free keys. `docs/development/view-contract.md`: loading, errors, questions, pickers, scrolling.
 - `.agents/skills/tfui-cli-ux/SKILL.md`, `docs/reference/cli-io-contract.md`: when the feature has a CLI surface.
 - `cmd/tfui/registry.go`: registered plugins, keybindings, `NavBehavior`.
 

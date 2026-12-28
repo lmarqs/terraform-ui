@@ -121,7 +121,7 @@ A pin that names a resource without its instance key (`aws_instance.web`) select
 
 The `!` palette asks about every pinned resource at once. The question lists each address in place of the view, those that no change matches last, and the movement keys scroll it. It does so too while a filter or a collapsed module hides some, or after a failed or cancelled plan.
 
-When the pins change, as when a finished plan unpins a resource, the palette and its question close and change nothing. Open the palette again to act on the pins that are left. The [rules for questions](../reference/tui-ux.md#rules) also say what happens when one does not fit the terminal.
+When the pins change, as when a finished plan unpins a resource, the palette and its question close and change nothing. Open the palette again to act on the pins that are left. The [rules for questions](../reference/keys.md#answer-a-question) also say what happens when one does not fit the terminal.
 
 ### Forgets, moves, imports and outputs
 

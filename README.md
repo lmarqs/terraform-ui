@@ -194,9 +194,11 @@ See [docs/development/testing.md](docs/development/testing.md) for test strategy
 - [Getting Started](docs/guides/getting-started.md) — Installation and first run
 - [Configuration](docs/guides/configuration.md) — `tfui.hcl` setup and settings
 - [CLI Reference](docs/reference/cli-reference.md) — All commands and flags
+- [Keys](docs/reference/keys.md) — Keys that work the same in every view
 - [Architecture](docs/development/architecture.md) — Internal design
 - [Features](https://lmarqs.github.io/terraform-ui/features/) — Every screen and its key
-- [TUI UX Spec](docs/reference/tui-ux.md) — Navigation and interaction patterns
+- [TUI UX Spec](docs/reference/tui-ux.md) — How a view looks and which key an action takes
+- [View Contract](docs/development/view-contract.md) — How a view loads, fails, asks and scrolls
 - [CLI I/O Contract](docs/reference/cli-io-contract.md) — stdout/stderr specification
 - [Macro Language](docs/reference/macro-language.md) — Tape DSL for automated testing
 - [Roadmap](docs/roadmap.md) — Planned features
