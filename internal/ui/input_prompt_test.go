@@ -38,6 +38,7 @@ func keyPress(key string) tea.KeyMsg {
 		"esc":       tea.KeyEsc,
 		"backspace": tea.KeyBackspace,
 		"ctrl+h":    tea.KeyCtrlH,
+		"ctrl+c":    tea.KeyCtrlC,
 		"up":        tea.KeyUp,
 		" ":         tea.KeySpace,
 	}

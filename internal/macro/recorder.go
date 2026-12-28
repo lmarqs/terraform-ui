@@ -43,6 +43,12 @@ type keyGate interface {
 	AcceptsKey(msg tea.KeyMsg) bool
 }
 
+// keyReplayer is a model that knows, after it handled a key, which key does the same in a
+// replay, where every command has ended before the next key. ok is false when none does.
+type keyReplayer interface {
+	ReplayKey(pressed tea.KeyMsg) (key tea.KeyMsg, ok bool)
+}
+
 func NewRecorder(inner tea.Model, dir string, width, height int) *Recorder {
 	return &Recorder{
 		inner:    inner,
@@ -66,22 +72,27 @@ func (r *Recorder) Init() tea.Cmd {
 }
 
 func (r *Recorder) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.KeyMsg:
-		if gate, ok := r.inner.(keyGate); !ok || gate.AcceptsKey(msg) {
-			r.recordKey(msg)
-		}
-	case tea.WindowSizeMsg:
-		r.recordResize(msg)
+	key, recorded := msg.(tea.KeyMsg)
+	if gate, ok := r.inner.(keyGate); ok && recorded {
+		recorded = gate.AcceptsKey(key)
 	}
-
-	if r.inner == nil {
-		return r, nil
+	if size, ok := msg.(tea.WindowSizeMsg); ok {
+		r.recordResize(size)
 	}
 
 	var cmd tea.Cmd
-	r.inner, cmd = r.inner.Update(msg)
-	r.CaptureView(r.inner.View())
+	if r.inner != nil {
+		r.inner, cmd = r.inner.Update(msg)
+	}
+	if replayer, ok := r.inner.(keyReplayer); ok && recorded {
+		key, recorded = replayer.ReplayKey(key)
+	}
+	if recorded {
+		r.recordKey(key)
+	}
+	if r.inner != nil {
+		r.CaptureView(r.inner.View())
+	}
 	return r, cmd
 }
 
