@@ -14,9 +14,10 @@ import (
 type Plugin struct {
 	sdk.PluginBase
 	sdk.ActionRunner
-	input   Input
-	address string
-	id      string
+	input        Input
+	address      string
+	id           string
+	invalidating bool
 }
 
 // New creates a new import plugin.
@@ -116,11 +117,24 @@ func (p *Plugin) spec() sdk.ActionSpec {
 	}
 }
 
+func (p *Plugin) Invalidating() bool { return p.invalidating }
+
+func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	p.invalidating = false
+	return nil
+}
+
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
+	running := p.Busy()
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
+		// A run that changed something ends with the command that emits OnSuccess.
+		if running && !p.Busy() && cmd != nil {
+			p.invalidating = true
+		}
 		return p, cmd
 	}
-	if key, ok := msg.(tea.KeyMsg); ok {
+	// While invalidating, Esc would return to Plan past the App's busy guard.
+	if key, ok := msg.(tea.KeyMsg); ok && !p.invalidating {
 		return p, p.StandardKeys(key)
 	}
 	return p, nil
@@ -135,6 +149,9 @@ func (p *Plugin) View(_, _ int) string {
 
 // Hints uses q-to-quit (standalone verb) rather than the runner's esc-to-back.
 func (p *Plugin) Hints() []sdk.KeyHint {
+	if p.invalidating {
+		return sdk.HintSetQuit.Hints()
+	}
 	switch p.Status() {
 	case sdk.StatusDone:
 		if !p.input.OfferPlan {

@@ -16,6 +16,10 @@ type Plugin struct {
 	sdk.ActionRunner
 	lockID   string
 	lockInfo *sdk.StateLock
+	// The events of a successful unlock that the App has yet to handle. Each
+	// resets Plan, and they arrive in either order.
+	clearing     bool
+	invalidating bool
 }
 
 // New creates a new force-unlock plugin.
@@ -109,13 +113,19 @@ func (p *Plugin) spec(lockID string) sdk.ActionSpec {
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
+	running := p.Busy()
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
+		// A run that changed something ends with the command that emits OnSuccess.
+		if running && !p.Busy() && cmd != nil {
+			p.clearing, p.invalidating = true, true
+		}
 		if p.Ready() {
 			p.lockInfo = nil
 		}
 		return p, cmd
 	}
-	if key, ok := msg.(tea.KeyMsg); ok {
+	// While invalidating, Esc would return to Plan past the App's busy guard.
+	if key, ok := msg.(tea.KeyMsg); ok && !p.Invalidating() {
 		return p, p.handleKey(key)
 	}
 	return p, nil
@@ -150,6 +160,9 @@ func (p *Plugin) View(_, _ int) string {
 }
 
 func (p *Plugin) Hints() []sdk.KeyHint {
+	if p.Invalidating() {
+		return sdk.HintSetQuit.Hints()
+	}
 	if p.Status() == sdk.StatusError {
 		return (sdk.HintSetRetry | sdk.HintSetBack | sdk.HintSetQuit).Hints()
 	}
@@ -165,6 +178,16 @@ func (p *Plugin) HandleLockDetected(evt sdk.LockDetectedEvent) tea.Cmd {
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (p *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	p.lockInfo = nil
+	p.clearing = false
+	return nil
+}
+
+// Invalidating reports an unlock whose events have yet to reset Plan.
+func (p *Plugin) Invalidating() bool { return p.clearing || p.invalidating }
+
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
+func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	p.invalidating = false
 	return nil
 }
 
