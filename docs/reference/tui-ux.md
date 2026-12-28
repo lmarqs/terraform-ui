@@ -221,10 +221,10 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 - It is always one line and comes from `Hints()`: of the top frame when the plugin has a frame stack (`sdk.Stackable`),
   else of the plugin (`sdk.Hintable`). Build it from `sdk.HintSet`, so a key reads the same everywhere.
 - `Hints()` depends on the plugin's status. It never offers a key that does not work: no `Enter`, `Space`, `[` or `]`
-  without a row or module to act on, no `^p` without a pin, no `Space` or `^u` while a `state rm` or `state mv` runs, no
-  content keys during a load, and no `q quit` standalone while a running command makes the app refuse it.
-  `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks that it does
-  what its hint says.
+  without a row or module to act on, no `^p` without a pin and a loaded item, no `Space` or `^u` while a `state rm` or
+  `state mv` runs, no content keys during a load, and no `q quit` standalone while a running command makes the app refuse
+  it. `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks that it
+  does what its hint says.
 - With pins, the lists of Plan and State hint `^p pinned`, or `^p all` in the pinned-only view, in place of `Space pin`:
   the two hints together would push `q home` off an 80-column bar. `Space` still works, and a user with a pin already
   knows it. An open filter has room for both hints.
