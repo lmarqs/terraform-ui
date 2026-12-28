@@ -154,6 +154,19 @@ log, `Ctrl+C` quits. What the user sees is in
 - Wrap a question about the pins in `FollowPins`, which closes it when the pins change.
 - The wizard of `tfui scaffold` takes the same keys, but is a program of its own and does not wait for the size.
 
+## Input tfui does not guard against
+
+tfui is built for someone who reads the screen and then presses a key. What random or faster input leads to is the user's
+responsibility. These limits are accepted, so do not report them or add code for them:
+
+- **A `y` pressed before the question is drawn answers it.** The gap is one screen refresh, about 17 ms, and Bubble Tea
+  does not say when a frame has been drawn.
+- **A recording can replay differently** when keys were pressed while terraform ran. The
+  [macro language](../reference/macro-language.md#recording--record) says how, and what to check before reusing one.
+
+This covers odd input, not harm from ordinary keys. However unusual the sequence, it is a bug when a key changes
+infrastructure or state without the question it should ask, or when one run silently cancels another.
+
 ## Movement keys
 
 Map a key with `ui.MoveFor` (`pkg/sdk/ui/move.go`) after the view's filter and before its own keys, so the view never
