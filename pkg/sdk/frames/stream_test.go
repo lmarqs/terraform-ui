@@ -184,20 +184,17 @@ func TestStreamFrame_CtrlCTwiceOpensConfirm(t *testing.T) {
 	}
 }
 
-func TestStreamFrame_GivenTheQuestionIsOpen_WhenAnsweredYes_ShouldQuitWithoutCancellingAgain(t *testing.T) {
+func TestStreamFrame_GivenTheQuestionIsOpen_WhenAnsweredYes_ShouldNotCancelAgain(t *testing.T) {
 	count := 0
 	_, ch := NewLineWriter()
 	sf := NewStreamFrame("test", ch, func() { count++ })
 
 	sf.Update(keyMsg("ctrl+c"))
 	sf.Update(keyMsg("ctrl+c"))
-	_, cmd := sf.Update(keyMsg("y"))
+	sf.Update(keyMsg("y"))
 
 	if count != 1 {
 		t.Errorf("cancelFn call count = %d, want 1", count)
-	}
-	if cmd == nil || cmd() != tea.Quit() {
-		t.Error("y did not quit")
 	}
 	if sf.confirm != nil {
 		t.Fatal("confirm should be dismissed after y")
@@ -670,17 +667,20 @@ func TestStreamFrame_GivenTheQuestionIsOpen_WhenAnotherStreamEnds_ShouldKeepIt(t
 	}
 }
 
-func TestStreamFrame_TakesInterrupt_ShouldBeTrueWhileRunningWithoutTheQuestion(t *testing.T) {
+func TestStreamFrame_Quits_ShouldFollowTheQuestionAndTheEnd(t *testing.T) {
 	sf, ch := askingStream()
-	if sf.TakesInterrupt() {
-		t.Error("the open question takes ctrl+c")
+	expect := func(state string, want map[string]bool) {
+		t.Helper()
+		for key, quits := range want {
+			if got := sf.Quits(keyMsg(key).(tea.KeyMsg)); got != quits {
+				t.Errorf("%s: Quits(%s) = %t, want %t", state, key, got, quits)
+			}
+		}
 	}
+
+	expect("asking", map[string]bool{"ctrl+c": true, "y": true, "Y": true, "n": false})
 	sf.Update(keyMsg("n"))
-	if !sf.TakesInterrupt() {
-		t.Error("a running log does not take ctrl+c")
-	}
+	expect("running", map[string]bool{"ctrl+c": false, "y": false})
 	sf.Update(StreamDoneMsg{Stream: ch})
-	if sf.TakesInterrupt() {
-		t.Error("a finished log takes ctrl+c")
-	}
+	expect("finished", map[string]bool{"ctrl+c": true, "y": false})
 }

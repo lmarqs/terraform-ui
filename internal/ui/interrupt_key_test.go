@@ -8,6 +8,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
+	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
 func TestHandleKey_GivenSomethingTakesText_WhenCtrlCPressed_ShouldQuit(t *testing.T) {
@@ -172,5 +174,74 @@ func TestRequireIdle_GivenABusyPlugin_WhenRefusing_ShouldNameAKeyThatWorks(t *te
 				t.Errorf("commandError = %q, want %q", app.commandError, tc.want)
 			}
 		})
+	}
+}
+
+func TestHandleKey_GivenTheQuitQuestion_WhenYIsAnswered_ShouldActOnNothingQueuedBeforeTheQuit(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.send(sdk.NavigateMsg{PluginID: "plan"})
+	d.press(tea.KeyCtrlC)
+	d.press(tea.KeyCtrlC)
+
+	if !quits(d.key('y')) {
+		t.Fatal("y did not quit")
+	}
+
+	if cmd := d.send(tfuiplan.PlanResultMsg{Summary: changes(web)}); cmd != nil {
+		t.Error("the queued plan result was still handled")
+	}
+	if cmd := d.press(tea.KeyCtrlR); cmd != nil {
+		t.Error("ctrl+r started a plan after the quit")
+	}
+}
+
+func TestHandleKey_GivenTheCommandBarOverTheQuitQuestion_WhenYIsTyped_ShouldNotQuit(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.send(sdk.NavigateMsg{PluginID: "plan"})
+	d.press(tea.KeyCtrlC)
+	d.press(tea.KeyCtrlC)
+	d.key(':')
+
+	d.key('y')
+
+	if d.app.quitting || d.app.commandInput != "y" {
+		t.Errorf("quitting = %t, command = %q; want y typed", d.app.quitting, d.app.commandInput)
+	}
+}
+
+func TestHandleKey_GivenAnEndedLogReopenedBeforeItsLastLines_WhenCtrlCPressed_ShouldQuit(t *testing.T) {
+	for id, result := range map[string]tea.Msg{
+		"plan":  tfuiplan.PlanResultMsg{Summary: changes(web)},
+		"apply": tfuiapply.ApplyResultMsg{},
+	} {
+		t.Run(id, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			terraformLogs[id](d)
+			d.send(result)
+			d.key('l')
+			if top := topFrame(d.app.nav.Active()); top == nil || top.ID() != "stream" {
+				t.Fatalf("setup: the log is not open:\n%s", d.screen())
+			}
+
+			if screen := d.screen(); strings.Contains(screen, "^c") {
+				t.Errorf("the ended log still offers ^c:\n%s", screen)
+			}
+			if !quits(d.press(tea.KeyCtrlC)) {
+				t.Errorf("ctrl+c did not quit:\n%s", d.screen())
+			}
+		})
+	}
+}
+
+func TestHandleKey_GivenARunningPlansLogReopened_WhenCtrlCPressed_ShouldCancelIt(t *testing.T) {
+	d, run := newRunningLog(t, "plan")
+	d.key('q')
+	d.key('l')
+
+	if quits(d.press(tea.KeyCtrlC)) {
+		t.Error("ctrl+c quit")
+	}
+	if run.Err() == nil {
+		t.Error("ctrl+c did not cancel terraform")
 	}
 }

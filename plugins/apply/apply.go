@@ -323,6 +323,7 @@ func (e *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 			return func() tea.Msg { return sdk.DeactivateMsg{} }
 		case "l":
 			if e.lastStream != nil {
+				e.lastStream.End()
 				e.stack.Push(e.lastStream)
 			}
 		}
@@ -337,6 +338,7 @@ func (e *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 			return func() tea.Msg { return sdk.DeactivateMsg{} }
 		case "l":
 			if e.lastStream != nil {
+				e.lastStream.End()
 				e.stack.Push(e.lastStream)
 			}
 		}

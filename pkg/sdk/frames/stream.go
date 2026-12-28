@@ -87,10 +87,10 @@ func WaitForLine(ch <-chan string) tea.Cmd {
 	}
 }
 
-// InterruptTaker is a frame that handles ctrl+c itself while TakesInterrupt is
-// true. The App quits on ctrl+c otherwise.
-type InterruptTaker interface {
-	TakesInterrupt() bool
+// Quitter is the log of a command, which decides whether a key quits tfui.
+// The App then quits in the same update, and no queued message acts in between.
+type Quitter interface {
+	Quits(key tea.KeyMsg) bool
 }
 
 // StreamFrame renders streaming terraform output as a scrollable log.
@@ -163,8 +163,7 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		if msg.Stream != f.ch {
 			return f, nil
 		}
-		f.done = true
-		f.confirm = nil
+		f.End()
 		return f, nil
 
 	case tea.KeyMsg:
@@ -188,7 +187,7 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 				"Terraform is still stopping. Quit tfui?\n"+
 					"tfui then waits for terraform; Ctrl+C there forces the exit\n"+
 					"and may leave infrastructure in a partial state.",
-				func() tea.Cmd { return tea.Quit },
+				nil,
 				nil,
 			)
 			return f, nil
@@ -200,7 +199,22 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	return f, nil
 }
 
-func (f *StreamFrame) TakesInterrupt() bool { return !f.done && f.confirm == nil }
+// End marks the command as ended. Its result can overtake the last lines, which the
+// log still takes.
+func (f *StreamFrame) End() {
+	f.done = true
+	f.confirm = nil
+}
+
+func (f *StreamFrame) Quits(key tea.KeyMsg) bool {
+	switch key.String() {
+	case "ctrl+c":
+		return f.done || f.confirm != nil
+	case "y", "Y":
+		return f.confirm != nil
+	}
+	return false
+}
 
 func (f *StreamFrame) handleScroll(msg tea.KeyMsg) {
 	move := ui.MoveFor(msg)

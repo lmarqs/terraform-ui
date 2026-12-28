@@ -39,6 +39,7 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	case InitResultMsg:
 		f.timer.Stop()
+		f.stream.End()
 		if msg.Err != nil {
 			f.status = sdk.StatusError
 			f.errMsg = msg.Err.Error()
@@ -68,9 +69,7 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	return f, nil
 }
 
-func (f *resultFrame) TakesInterrupt() bool {
-	return f.status == sdk.StatusLoading && f.stream.TakesInterrupt()
-}
+func (f *resultFrame) Quits(key tea.KeyMsg) bool { return f.stream.Quits(key) }
 
 func (f *resultFrame) View(width, height int) string {
 	switch f.status {

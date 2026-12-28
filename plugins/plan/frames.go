@@ -62,6 +62,9 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 	case "l":
 		if f.plugin.lastStream != nil {
+			if !f.plugin.Busy() {
+				f.plugin.lastStream.End()
+			}
 			f.plugin.stack.Push(f.plugin.lastStream)
 		}
 	case "ctrl+r":

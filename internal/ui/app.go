@@ -682,8 +682,11 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
 	}
 
-	taker, ok := topFrame(active).(frames.InterruptTaker)
-	if msg.String() == "ctrl+c" && (a.takesText() || !ok || !taker.TakesInterrupt()) {
+	quits := msg.String() == "ctrl+c"
+	if log, ok := topFrame(active).(frames.Quitter); ok && !a.takesText() {
+		quits = log.Quits(msg)
+	}
+	if quits {
 		cmd := a.quit()
 		return a, cmd
 	}
@@ -739,7 +742,6 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Global keys. A plugin capturing keys keeps all but ctrl+s.
 	global := msg.String()
 	if a.capturesKeys() && global != "ctrl+s" {
 		global = ""
