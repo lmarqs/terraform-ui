@@ -1,3 +1,11 @@
+## [2.0.8](https://github.com/lmarqs/terraform-ui/compare/v2.0.7...v2.0.8) (2026-12-28)
+
+
+### Bug Fixes
+
+* **risk:** show the first group's heading when the selection returns to the top ([239e5ba](https://github.com/lmarqs/terraform-ui/commit/239e5ba7a19822a5d29c4089c05f023a4dcd9a00))
+* **ui:** mark only the selected chdir and wrap unchanged text once ([b01be5d](https://github.com/lmarqs/terraform-ui/commit/b01be5d499fe6585d7c859ed3faa9e017197e849))
+
 ## [2.0.7](https://github.com/lmarqs/terraform-ui/compare/v2.0.6...v2.0.7) (2026-12-27)
 
 
