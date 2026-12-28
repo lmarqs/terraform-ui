@@ -10,7 +10,6 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/editor"
 	"github.com/lmarqs/terraform-ui/internal/logging"
-	"github.com/lmarqs/terraform-ui/internal/macro"
 	"github.com/lmarqs/terraform-ui/internal/navigation"
 	"github.com/lmarqs/terraform-ui/internal/planreview"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
@@ -115,25 +114,14 @@ type App struct {
 
 	input   inputPrompt
 	lastKey keyTrace
-	menuGap menuGap
 }
 
 // keyTrace is what ReplayKey cannot see after a key.
 type keyTrace struct {
-	view        sdk.Plugin // the view on screen before the key
 	refused     bool       // requireIdle refused what the key asked for
-	returned    bool       // the key showed a running view again
 	commandLine bool       // the command line took the key
-	running     bool       // view was busy
-	overLog     bool       // the log of its run took the key
-	menuMoves   int        // how far down a replay moves the Home menu before the key
-}
-
-// menuGap follows the Home menu's cursor, which moves while the tape drops the keys
-// pressed on Home during a run.
-type menuGap struct {
-	left  int // where a replay's cursor stood at the last key in a view
-	moves int // from a replay's cursor to the session's
+	running     sdk.Plugin // the busy view that the key went to, or nil
+	overLog     bool       // the log of its run was on top
 }
 
 // SettingsLoader reads and checks the tfui.hcl files that apply to dir, as config.Load does.
@@ -531,10 +519,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
+		a.lastKey = a.traceKey()
 		if !a.AcceptsKey(msg) {
 			return a, nil
 		}
-		a.traceKey()
 		if a.holder.reading != nil {
 			cmd := a.quit()
 			return a, cmd
@@ -686,45 +674,29 @@ func (a App) AcceptsKey(msg tea.KeyMsg) bool {
 	return a.holder.reading == nil || msg.Type == tea.KeyCtrlC
 }
 
-// ReplayKey returns what pressed, the last key, leaves in a tape. A replay ends each command
-// before the next key: nothing is busy, so nothing is refused, no view is left during its
-// run, and the log of a running command is gone.
-func (a App) ReplayKey(pressed tea.KeyMsg) macro.Replay {
-	last, active := a.lastKey, a.nav.Active()
-	if last.returned && last.view != active {
-		return macro.Replay{Returned: true}
-	}
-	replay := macro.Replay{Running: last.running}
-	for range max(last.menuMoves, -last.menuMoves) {
-		move := tea.KeyMsg{Type: tea.KeyDown}
-		if last.menuMoves < 0 {
-			move.Type = tea.KeyUp
-		}
-		replay.Keys = append(replay.Keys, move)
-	}
-	onlyLog := last.running && !last.commandLine && last.view == active && !a.commandMode && (last.overLog || showsLog(active))
+// ReplayKey returns the key that does in a replay what pressed, the last key, just did, or
+// false if none does. A replay ends each command before the next key: nothing is busy, so
+// nothing is refused, and the log of a running command is gone.
+func (a App) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
+	last := a.lastKey
 	switch {
 	case a.quitting:
-		replay.Keys = append(replay.Keys, pressed)
-	case last.commandLine && (last.refused || last.returned):
-		replay.Keys = append(replay.Keys, tea.KeyMsg{Type: tea.KeyEsc}) // the command only closed its line
-	case last.refused, last.returned, onlyLog:
-	default:
-		replay.Keys = append(replay.Keys, pressed)
+		return pressed, true
+	case last.refused && last.commandLine:
+		return tea.KeyMsg{Type: tea.KeyEsc}, true // the refusal closed the command line
+	case last.refused:
+		return pressed, false
 	}
-	return replay
+	onlyLog := last.running == a.nav.Active() && !a.commandMode && (last.overLog || showsLog(last.running))
+	return pressed, !onlyLog
 }
 
-func (a *App) traceKey() {
-	active := a.nav.Active()
-	a.lastKey = keyTrace{view: active, commandLine: a.commandMode, running: isBusy(active)}
-	a.lastKey.overLog = a.lastKey.running && !a.takesText() && showsLog(active)
-	switch {
-	case active != nil:
-		a.menuGap.left = a.homeView.Selected() - a.menuGap.moves
-	case !a.takesText():
-		a.lastKey.menuMoves, a.menuGap.moves = a.menuGap.moves, 0
+func (a App) traceKey() keyTrace {
+	trace := keyTrace{commandLine: a.commandMode}
+	if active := a.nav.Active(); isBusy(active) && !a.takesText() {
+		trace.running, trace.overLog = active, showsLog(active)
 	}
+	return trace
 }
 
 func showsLog(p sdk.Plugin) bool {
@@ -928,9 +900,7 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 func (a *App) returnToRun(p sdk.Plugin) tea.Cmd {
 	if p != a.nav.Active() { // opening the active view would cancel its work
 		a.nav.Open(p)
-		a.menuGap.moves = a.homeView.Selected() - a.menuGap.left
 	}
-	a.lastKey.returned = true
 	if s, ok := p.(runShower); ok {
 		s.ShowRun()
 	}

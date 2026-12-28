@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -33,7 +32,6 @@ type Recorder struct {
 	height   int
 	frames   []FrameMeta
 	tape     []string
-	running  int // where the tape's last Running key begins
 	frameNum int
 	lastTime time.Time
 	writeErr error
@@ -45,21 +43,10 @@ type keyGate interface {
 	AcceptsKey(msg tea.KeyMsg) bool
 }
 
-// Replay is what a key leaves in the tape, so that a replay, where every command has ended
-// before the next key, ends like the session.
-type Replay struct {
-	Keys []tea.KeyMsg
-	// Running marks a key pressed in a view that ran terraform. It may leave that view.
-	Running bool
-	// Returned marks a key that showed that view again while terraform still ran. The tape
-	// takes back the keys since the last Running one, because opening the view in a replay
-	// starts it afresh.
-	Returned bool
-}
-
-// keyReplayer is a model that knows, after it handled a key, what the key leaves in the tape.
+// keyReplayer is a model that knows, after it handled a key, which key does the same in a
+// replay, where every command has ended before the next key. ok is false when none does.
 type keyReplayer interface {
-	ReplayKey(pressed tea.KeyMsg) Replay
+	ReplayKey(pressed tea.KeyMsg) (key tea.KeyMsg, ok bool)
 }
 
 func NewRecorder(inner tea.Model, dir string, width, height int) *Recorder {
@@ -97,12 +84,11 @@ func (r *Recorder) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if r.inner != nil {
 		r.inner, cmd = r.inner.Update(msg)
 	}
+	if replayer, ok := r.inner.(keyReplayer); ok && recorded {
+		key, recorded = replayer.ReplayKey(key)
+	}
 	if recorded {
-		replay := Replay{Keys: []tea.KeyMsg{key}}
-		if replayer, ok := r.inner.(keyReplayer); ok {
-			replay = replayer.ReplayKey(key)
-		}
-		r.record(replay)
+		r.recordKey(key)
 	}
 	if r.inner != nil {
 		r.CaptureView(r.inner.View())
@@ -166,19 +152,6 @@ func (r *Recorder) CaptureView(view string) {
 		Width:   r.width,
 		Height:  r.height,
 	})
-}
-
-func (r *Recorder) record(replay Replay) {
-	if replay.Running {
-		r.running = len(r.tape)
-	}
-	if replay.Returned {
-		isKey := func(line string) bool { return !strings.HasPrefix(line, "resize ") }
-		r.tape = append(r.tape[:r.running], slices.DeleteFunc(slices.Clone(r.tape[r.running:]), isKey)...)
-	}
-	for _, key := range replay.Keys {
-		r.recordKey(key)
-	}
 }
 
 func (r *Recorder) recordKey(msg tea.KeyMsg) {
