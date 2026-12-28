@@ -43,6 +43,8 @@ type Plugin struct {
 	// The last finished run, which the output port reports whatever is on screen.
 	finished bool
 	failure  error
+
+	invalidating bool // a successful init's PlanInvalidatedEvent is still queued
 }
 
 // New creates a new init plugin.
@@ -60,6 +62,13 @@ func New(svc sdk.Service) sdk.Plugin {
 func (p *Plugin) Ready() bool       { return true }
 func (p *Plugin) Busy() bool        { return p.running != nil }
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
+
+func (p *Plugin) Invalidating() bool { return p.invalidating }
+
+func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	p.invalidating = false
+	return nil
+}
 
 func (p *Plugin) Configure(_ map[string]interface{}) error { return nil }
 
@@ -137,6 +146,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			// only Clear() back to the form instead of deactivating init to home.
 			// The error path keeps the form beneath so Esc/Enter returns to it.
 			p.stack.Reset()
+			p.invalidating = true // the result frame emits PlanInvalidatedEvent
 		}
 		p.showResult()
 		return p, cmd

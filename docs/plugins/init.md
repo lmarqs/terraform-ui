@@ -47,6 +47,8 @@ The form starts from its defaults each time you open it.
 | `Esc` | Return to the form | Error |
 | `Esc` | Return home | Success |
 
+In a short terminal, the form scrolls to keep the focused field on screen.
+
 `Esc` does nothing in the log of a running init. `q` closes the log and the init goes on.
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.

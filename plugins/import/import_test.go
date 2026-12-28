@@ -405,6 +405,7 @@ func TestPlugin_Hints(t *testing.T) {
 		p, _ := newTestPlugin(svc)
 		p.address, p.id = "a", "b"
 		driveToTerminal(t, p)
+		p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 		hints := p.Hints()
 		if len(hints) != 1 || hints[0].Description != "quit" {
 			t.Errorf("done hints = %+v, want [{q quit}]", hints)
@@ -417,6 +418,7 @@ func TestPlugin_Hints(t *testing.T) {
 		p.input.OfferPlan = true
 		p.address, p.id = "a", "b"
 		driveToTerminal(t, p)
+		p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 		hints := p.Hints()
 		if len(hints) != 2 || hints[0].Key != "p" {
 			t.Errorf("done hints = %+v, want [{p plan} {Esc cancel}]", hints)
@@ -504,5 +506,43 @@ func TestPlugin_GivenAnImportOfARow_ShouldKeepItsQuestionThroughPinChanges(t *te
 
 	if confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web"}); confirm.Closed != nil {
 		t.Error("the question of a row import must not follow the pins")
+	}
+}
+
+func TestInvalidating_GivenARunThatImported_WhenItEnds_ShouldWaitForTheInvalidation(t *testing.T) {
+	p, _ := newTestPlugin(&sdktest.MockService{})
+	p.input = Input{OfferPlan: true}
+	if p.Invalidating() {
+		t.Fatal("Invalidating() = true before the run")
+	}
+
+	driveToTerminal(t, p)
+
+	if !p.Invalidating() || p.Busy() {
+		t.Errorf("Invalidating() = %t, Busy() = %t; want only the wait", p.Invalidating(), p.Busy())
+	}
+	if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
+		t.Error("Esc should do nothing while invalidating")
+	}
+	if hints := p.Hints(); len(hints) != 1 || hints[0].Key != "q" {
+		t.Errorf("hints = %v, want only q", hints)
+	}
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if p.Invalidating() {
+		t.Error("Invalidating() = true after the event")
+	}
+}
+
+func TestInvalidating_GivenAFailedImport_WhenItEnds_ShouldNotWait(t *testing.T) {
+	p, _ := newTestPlugin(&sdktest.MockService{ImportFn: func(context.Context, string, string) error {
+		return errors.New("no such resource")
+	}})
+
+	driveToTerminal(t, p)
+
+	if p.Invalidating() {
+		t.Error("Invalidating() = true after a run that changed nothing")
 	}
 }
