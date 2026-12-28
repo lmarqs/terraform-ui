@@ -38,3 +38,29 @@ func TestBusy_GivenPlanRunOrPendingAssessment_ShouldBeBusyOnlyWhileTerraformRuns
 		})
 	}
 }
+
+func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
+	for name, keys := range map[string]string{"list": "", "palette of the pins": "!"} {
+		t.Run(name, func(t *testing.T) {
+			p := newPinnedPlan(t)
+			p.Refresh()
+			p.Stack().Clear()
+			pressKeys(p, keys)
+			if p.Stack().Depth() != 1+len(keys) {
+				t.Fatalf("setup: %d frames after %q", p.Stack().Depth(), keys)
+			}
+
+			for range 2 {
+				p.ShowRun()
+
+				if top := p.Stack().Peek(); top != p.lastStream || p.Stack().Depth() != 2 {
+					t.Fatalf("top frame = %q of %d, want the log over the list", top.ID(), p.Stack().Depth())
+				}
+			}
+			p.Stack().Clear()
+			if !p.listOnTop() {
+				t.Errorf("top frame = %q once the log is closed, want the list", p.Stack().Peek().ID())
+			}
+		})
+	}
+}
