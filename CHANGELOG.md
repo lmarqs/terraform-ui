@@ -1,3 +1,10 @@
+## [2.0.15](https://github.com/lmarqs/terraform-ui/compare/v2.0.14...v2.0.15) (2026-12-28)
+
+
+### Bug Fixes
+
+* **tui:** keep Init's question and form on screen, and drop an old plan in time ([#247](https://github.com/lmarqs/terraform-ui/issues/247)) ([48ee617](https://github.com/lmarqs/terraform-ui/commit/48ee6175091a45ea42037501524bcf1f4ca3ddf1)), closes [#244](https://github.com/lmarqs/terraform-ui/issues/244)
+
 ## [2.0.14](https://github.com/lmarqs/terraform-ui/compare/v2.0.13...v2.0.14) (2026-12-28)
 
 
