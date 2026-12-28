@@ -621,3 +621,48 @@ func TestStreamFrame_WhenForceCancelIsAsked_ShouldNotScrollTheLogBehindIt(t *tes
 		})
 	}
 }
+
+func askingStream() (*StreamFrame, <-chan string) {
+	_, ch := NewLineWriter()
+	sf := NewStreamFrame("terraform test", ch, func() {})
+	sf.Update(keyMsg("ctrl+c"))
+	sf.Update(keyMsg("ctrl+c"))
+	return sf, ch
+}
+
+func TestStreamFrame_GivenTheQuestionIsOpen_WhenALineArrives_ShouldLogItAndWaitForTheNext(t *testing.T) {
+	sf, ch := askingStream()
+
+	_, cmd := sf.Update(StreamLineMsg{Stream: ch, Line: "still stopping"})
+
+	if got := sf.Lines(); len(got) != 1 || got[0] != "still stopping" {
+		t.Errorf("Lines() = %q, want the line that arrived", got)
+	}
+	if cmd == nil {
+		t.Error("the next line is not waited for")
+	}
+	if sf.confirm == nil {
+		t.Error("a line should leave the question open")
+	}
+}
+
+func TestStreamFrame_GivenTheQuestionIsOpen_WhenTheStreamEnds_ShouldCloseIt(t *testing.T) {
+	sf, ch := askingStream()
+
+	sf.Update(StreamDoneMsg{Stream: ch})
+
+	if hints := sf.Hints(); len(hints) != 1 || hints[0] != sdk.HintBack {
+		t.Errorf("hints = %v, want those of a finished log", hints)
+	}
+}
+
+func TestStreamFrame_GivenTheQuestionIsOpen_WhenAnotherStreamEnds_ShouldKeepIt(t *testing.T) {
+	sf, _ := askingStream()
+	_, other := NewLineWriter()
+
+	sf.Update(StreamDoneMsg{Stream: other})
+
+	if sf.confirm == nil {
+		t.Error("the question of a running stream closed")
+	}
+}

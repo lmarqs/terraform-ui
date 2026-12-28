@@ -136,8 +136,8 @@ func (f *StreamFrame) WithElapsed(elapsed func() string) *StreamFrame {
 func (f *StreamFrame) ID() string { return "stream" }
 
 func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
-	if f.confirm != nil {
-		next, cmd := f.confirm.Update(msg)
+	if key, ok := msg.(tea.KeyMsg); ok && f.confirm != nil {
+		next, cmd := f.confirm.Update(key)
 		if next == nil {
 			f.confirm = nil
 		}
@@ -157,6 +157,7 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 		f.done = true
+		f.confirm = nil
 		return f, nil
 
 	case tea.KeyMsg:
