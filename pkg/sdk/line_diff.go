@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/aymanbagabas/go-udiff"
 )
@@ -47,7 +45,8 @@ func lineDiff(oldValue, newValue string) ([]string, bool) {
 			if line.Kind != udiff.Insert {
 				seen++
 			}
-			lines = append(lines, marker+printableLine(strings.TrimSuffix(line.Content, "\n")))
+			text := strings.ReplaceAll(strings.TrimSuffix(line.Content, "\n"), "\t", "    ")
+			lines = append(lines, marker+Printable(text))
 		}
 	}
 	return appendUnchanged(lines, total-seen), true
@@ -102,20 +101,4 @@ func appendUnchanged(lines []string, count int) []string {
 	default:
 		return append(lines, fmt.Sprintf("  … %d unchanged lines", count))
 	}
-}
-
-// printableLine escapes what does not print, so that a value cannot drive the terminal.
-func printableLine(line string) string {
-	var b strings.Builder
-	for _, r := range line {
-		switch {
-		case r == '\t':
-			b.WriteString("    ")
-		case unicode.IsPrint(r):
-			b.WriteRune(r)
-		default:
-			b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
-		}
-	}
-	return b.String()
 }

@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
-	"unicode"
 
 	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -94,25 +92,11 @@ func importID(importing *tfjson.Importing) string {
 	case importing == nil:
 		return ""
 	case importing.ID != "":
-		return printable(importing.ID)
+		return sdk.Printable(importing.ID)
 	case importing.Identity != nil:
-		return printable(marshalValue(importing.Identity))
+		return sdk.Printable(marshalValue(importing.Identity))
 	}
 	return "(known after apply)"
-}
-
-// printable escapes the characters of text that do not print, such as a line
-// break, so that it stays on one row and cannot drive the terminal.
-func printable(text string) string {
-	var b strings.Builder
-	for _, r := range text {
-		if unicode.IsPrint(r) {
-			b.WriteRune(r)
-			continue
-		}
-		b.WriteString(strings.Trim(strconv.QuoteRune(r), "'"))
-	}
-	return b.String()
 }
 
 // parseOutputChanges lists the outputs that change, by name.

@@ -209,20 +209,6 @@ func TestLoadPlan_GivenOutputChanges_ShouldListThemByNameWithoutValues(t *testin
 	}
 }
 
-func TestPrintable_GivenCharactersThatDoNotPrint_ShouldEscapeThem(t *testing.T) {
-	for text, want := range map[string]string{
-		"i-0abc/é 日本":           "i-0abc/é 日本",
-		"first\nsecond\tthird":  `first\nsecond\tthird`,
-		"\x1b[31mred":           `\x1b[31mred`,
-		"right\u202eleft":       `right\u202eleft`,
-		`it's a "quoted" C:\id`: `it's a "quoted" C:\id`,
-	} {
-		if got := printable(text); got != want {
-			t.Errorf("printable(%q) = %q, want %q", text, got, want)
-		}
-	}
-}
-
 func TestLoadPlan_GivenTheCompleteField_ShouldMarkOnlyAFalseOneIncomplete(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
