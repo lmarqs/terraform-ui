@@ -66,7 +66,7 @@ tfui --plan ./demo/fixtures/plan-large.json --macro ./my-session/recording.tape
 ## Prerequisites
 
 - **Build**: `mise run build` (Go 1.25+)
-- **GIF rendering**: automatic via Python, Pillow and fontTools (installed by mise venv from `requirements.txt`)
+- **GIF rendering**: automatic via Python, Pillow and fontTools (`mise run python:setup` installs them from `uv.lock` into `.venv`)
 - **Fonts**: DejaVu Sans Mono (`fonts-dejavu`), or Menlo on macOS, draws the few characters JetBrains Mono's site subsets lack, such as
   `✓` and `⚠`; without it they are left blank
 

@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="Pin Python dependencies for reproducible demo generation. Run after adding/updating packages."
+#MISE description="Upgrade the Python packages pinned in uv.lock. To add one, run uv add."
 
-exec pip freeze > requirements.txt
+exec uv lock --upgrade
