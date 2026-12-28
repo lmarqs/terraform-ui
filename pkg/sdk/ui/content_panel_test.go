@@ -1314,3 +1314,22 @@ func TestContentPanel_RenderWindow_GivenTheCursorMovedOverWrappedRows_ShouldSele
 		t.Errorf("want only row b selected, got:\n%s", output)
 	}
 }
+
+func TestContentPanel_TextFits_ShouldCountTheGutterBesideAWideCharacter(t *testing.T) {
+	wide := "\u0915" + strings.Repeat("\u093e", 9)
+	for _, tc := range []struct {
+		width, height int
+		fits          bool
+	}{
+		{width: 9, height: 10, fits: false},
+		{width: 10, height: 10, fits: true},
+		{width: 10, height: 1, fits: false},
+		{width: 20, height: 1, fits: true},
+	} {
+		panel := ui.NewContentPanel()
+		panel.MarkWraps = true
+		if got := panel.TextFits([]string{"a", wide, "b"}, tc.width, tc.height); got != tc.fits {
+			t.Errorf("TextFits in %dx%d = %t, want %t", tc.width, tc.height, got, tc.fits)
+		}
+	}
+}
