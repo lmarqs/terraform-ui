@@ -44,6 +44,7 @@ type host struct {
 	log       *bytes.Buffer
 	inspected []string
 	withheld  sdk.HintSet
+	values    map[string][]sdk.ResourceValue // by name of the disk
 }
 
 func newHost(items []disk, extra int) *host {
@@ -69,6 +70,7 @@ func newHost(items []disk, extra int) *host {
 			return nil
 		},
 		Withheld: func() sdk.HintSet { return h.withheld },
+		Values:   func(d disk) []sdk.ResourceValue { return h.values[d.name] },
 	})
 	h.SetItems(items, extra)
 	return h
@@ -736,4 +738,95 @@ func TestRows_GivenThousandsOfPinnedItems_ShouldShowAndMarkThemAll(t *testing.T)
 	assertEqual(t, "shown", len(h.Shown()), len(items))
 	unpinned := func(row string) bool { return !strings.HasPrefix(row, "[*] ") }
 	assertEqual(t, "has a row without a mark", slices.ContainsFunc(h.Rows(), unpinned), false)
+}
+
+func values(pathsAndValues ...string) []sdk.ResourceValue {
+	var list []sdk.ResourceValue
+	for i := 0; i < len(pathsAndValues); i += 2 {
+		list = append(list, sdk.ResourceValue{Path: pathsAndValues[i], Folded: pathsAndValues[i+1]})
+	}
+	return list
+}
+
+func TestBrowser_GivenAValueMatch_ShouldListItAfterTheAddressMatches(t *testing.T) {
+	for _, tt := range []struct {
+		name, filter string
+		tree         bool
+		want         string
+	}{
+		{name: "flat", filter: "web", want: "aws_instance.web aws_instance.w_e_b aws_db.x aws_db.y"},
+		{name: "tree keeps the source order", filter: "web", tree: true, want: "aws_db.x aws_instance.w_e_b aws_db.y aws_instance.web"},
+		{name: "upper case", filter: "WEB-1", want: "aws_db.x"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHost(disks("aws_db.x", "aws_instance.w_e_b", "aws_db.y", "aws_instance.web", "aws_db.z"), 0)
+			h.values = map[string][]sdk.ResourceValue{
+				"aws_db.x":           values("id", "web-1", "tags.env", "web-1"),
+				"aws_instance.w_e_b": values("id", "web-2"),
+				"aws_db.y":           values("arn", "db", "id", "my-web"),
+				"aws_db.z":           values("id", "w-e-b"),
+			}
+			if tt.tree {
+				h.press("ctrl+t")
+			}
+
+			h.SetFilter(tt.filter)
+
+			assertEqual(t, "shown", h.shown(), tt.want)
+			assertEqual(t, "path of a value match", h.MatchedPath("aws_db.x"), "id")
+			assertEqual(t, "path of an address match", h.MatchedPath("aws_instance.w_e_b"), "")
+			_, scored := h.Score("aws_db.x")
+			assertEqual(t, "value match has a score", scored, false)
+		})
+	}
+}
+
+func TestBrowser_GivenTwoCharacters_ShouldMatchNoValue(t *testing.T) {
+	h := newHost(disks("disk.a"), 0)
+	h.values = map[string][]sdk.ResourceValue{"disk.a": values("id", "xyz-éé")}
+	for _, tt := range []struct{ filter, shown, path string }{
+		{"xy", "", ""}, {"éé", "", ""}, {"xyz", "disk.a", "id"}, {"xy", "", ""}, {"", "disk.a", ""},
+	} {
+		h.SetFilter(tt.filter)
+		assertEqual(t, tt.filter+": shown", h.shown(), tt.shown)
+		assertEqual(t, tt.filter+": path", h.MatchedPath("disk.a"), tt.path)
+	}
+}
+
+func TestBrowser_GivenAFilterThePluginMatches_ShouldMatchNoValue(t *testing.T) {
+	h := newHost(disks("disk.a"), 0)
+	h.values = map[string][]sdk.ResourceValue{"disk.a": values("id", "+100g")}
+	h.SetFilter("+100g")
+	assertEqual(t, "shown", h.shown(), "")
+}
+
+func TestBrowser_GivenPinnedOnlyView_ShouldMatchValuesOfPinnedItemsOnly(t *testing.T) {
+	h := newHost(disks("disk.a", "disk.b"), 0)
+	h.values = map[string][]sdk.ResourceValue{"disk.a": values("id", "prod-1"), "disk.b": values("id", "prod-2")}
+	h.pin("disk.b")
+	h.press("ctrl+p")
+	h.SetFilter("prod")
+	assertEqual(t, "shown", h.shown(), "disk.b")
+	assertEqual(t, "path", h.MatchedPath("disk.b"), "id")
+}
+
+func BenchmarkBrowser_FilterByValue(b *testing.B) {
+	items := make([]disk, 5000)
+	byName := make(map[string][]sdk.ResourceValue, len(items))
+	for i := range items {
+		items[i].name = fmt.Sprintf("module.app%d.aws_iam_role.role%d", i%50, i)
+		for j := range 50 {
+			byName[items[i].name] = append(byName[items[i].name], sdk.ResourceValue{
+				Path: fmt.Sprintf("attribute_%02d", j), Folded: fmt.Sprintf("arn:aws:iam::123456789012:role/service-%d-%d", i, j),
+			})
+		}
+	}
+	h := newHost(items, 0)
+	h.values = byName
+	for b.Loop() {
+		h.SetFilter("arn:aws:iam::123456789012:role/service-4999-49")
+	}
+	if got, want := h.shown(), "module.app49.aws_iam_role.role4999"; got != want {
+		b.Fatalf("shown = %q, want %q", got, want)
+	}
 }

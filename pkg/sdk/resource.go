@@ -11,6 +11,14 @@ type Resource struct {
 	Tainted      bool
 	// Deposed is the key of a deposed object left at Address; empty for the current object.
 	Deposed string
+	// Values are the strings among the attributes in state, without the sensitive ones.
+	Values []ResourceValue `json:"-"`
+}
+
+// ResourceValue is a string inside an attribute of a resource.
+type ResourceValue struct {
+	Path   string // such as tags.env or rules[0].cidr
+	Folded string // the value in lower case, for a search that ignores case
 }
 
 // InstanceKey returns the identity of the object this resource describes.

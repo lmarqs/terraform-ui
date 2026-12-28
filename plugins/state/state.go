@@ -92,6 +92,7 @@ func New(svc sdk.Service) sdk.Plugin {
 		Address:  func(r sdk.Resource) string { return r.Address },
 		Row:      p.renderRow,
 		Inspect:  p.InspectSelected,
+		Values:   func(r sdk.Resource) []sdk.ResourceValue { return r.Values },
 		Withheld: p.withheldHints,
 	})
 	p.detail = browser.NewDetail(&p.PluginBase)
@@ -691,6 +692,9 @@ func (e *Plugin) renderRow(r sdk.Resource, label string) string {
 		if score, ok := e.list.Score(r.Address); ok {
 			row += fmt.Sprintf(" [%d]", score)
 		}
+	}
+	if path := e.list.MatchedPath(r.Address); path != "" {
+		row += " (matches " + sdk.Printable(path) + ")"
 	}
 	return row
 }

@@ -92,10 +92,11 @@ A pin marks a resource for a [targeted plan and apply](../plugins/plan.md) and f
 ## Filter a list
 
 Press `/` and type. Matching is fuzzy: the letters have to appear in order, not next to each other.
+In State, 3 characters or more also [find a resource by an attribute value](../plugins/state.md#find-a-resource-by-value).
 
 - The flat list puts the best match first. The tree keeps its order and opens every module that holds a match.
 - `Esc` closes the filter and keeps the matches. Press `/` again to start over.
-- In Plan and State, the filter takes letters, digits and `_ - . + ~ /` as text. `Enter` opens the selected row, and
+- In Plan and State, the filter takes letters, digits and `_ - . + ~ / : @` as text. `Enter` opens the selected row, and
   `Space`, `Ctrl+t`, `Ctrl+p`, `Ctrl+w`, `[`, `]`, `←` and `→` work as in the list.
 - In Plan, a filter that is exactly an action symbol, such as `+` or `-/+`, [keeps the changes of that
   action](../plugins/plan.md#filter-by-action).

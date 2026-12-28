@@ -5756,8 +5756,7 @@ var filterPluginCases = []struct {
 		loaded: tfuiplan.PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web", Type: "aws_instance"}, Action: sdk.ActionCreate},
 		}}},
-		// FilterFrame drops ':'
-		wantFilter: "sqC",
+		wantFilter: "sqC:",
 	},
 	{
 		id:      "state",
@@ -5765,7 +5764,7 @@ var filterPluginCases = []struct {
 		loaded: tfuistate.StateListMsg{Resources: []sdk.Resource{
 			{Address: "aws_instance.web", Type: "aws_instance"},
 		}},
-		wantFilter: "sqC",
+		wantFilter: "sqC:",
 	},
 	{
 		id:      "output",

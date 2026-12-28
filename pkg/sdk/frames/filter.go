@@ -148,7 +148,8 @@ func (f *FilterFrame) appendText(runes []rune) {
 func isFilterChar(c rune) bool {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
 		(c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' ||
-		c == '+' || c == '~' || c == '/' // action symbols, so "-/+" can be typed
+		c == '+' || c == '~' || c == '/' || // action symbols, so "-/+" can be typed
+		c == ':' || c == '@' // in values to search for, such as an ARN or an email address
 }
 
 func (f *FilterFrame) View(width, height int) string {

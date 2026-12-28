@@ -2,11 +2,13 @@ package terraform
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	tfjson "github.com/hashicorp/terraform-json"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 func TestShowResourceJSON_GivenTerraformsMask_ShouldHideOnlyWhatIsSensitive(t *testing.T) {
@@ -131,5 +133,85 @@ func TestShowResourceJSON_GivenHTMLCharacters_ShouldNotEscapeThem(t *testing.T) 
 }`
 	if got.Text != want {
 		t.Errorf("text =\n%q\nwant\n%q", got.Text, want)
+	}
+}
+
+func stateValues(t *testing.T, values, mask string) []sdk.ResourceValue {
+	t.Helper()
+	resource := &tfjson.StateResource{Address: "a.b", SensitiveValues: json.RawMessage(mask)}
+	if err := json.Unmarshal([]byte(values), &resource.AttributeValues); err != nil {
+		t.Fatal(err)
+	}
+	return ParseStateResources(&tfjson.StateModule{Resources: []*tfjson.StateResource{resource}})[0].Values
+}
+
+func TestParseStateResources_ShouldListTheStringsThatAreNotSensitive(t *testing.T) {
+	const values = `{"id":"VPC-0abc","n":1,"password":"hunter2","tags":{"env":"prod","key":"s3cr3t"}}`
+	const rules = `{"rules":[{"cidr":"10.0.0.0/8"},{"cidr":"hunter2"}]}`
+	for name, tc := range map[string]struct {
+		values, mask string
+		want         []sdk.ResourceValue
+	}{
+		"marked attribute and marked key": {values, `{"password":true,"tags":{"key":true}}`, []sdk.ResourceValue{{Path: "id", Folded: "vpc-0abc"}, {Path: "tags.env", Folded: "prod"}}},
+		"whole resource":                  {values, `true`, nil},
+		"unreadable mask":                 {values, `{"password":`, nil},
+		"unreadable leaf":                 {values, `{"tags":{"env":1}}`, nil},
+		"no mask":                         {`{"b":"2","a":"1"}`, ``, []sdk.ResourceValue{{Path: "a", Folded: "1"}, {Path: "b", Folded: "2"}}},
+		"only strings with text":          {`{"a":"","b":null,"c":true,"d":1.5,"e":[],"f":{}}`, `{}`, nil},
+		"no values":                       {`null`, `{}`, nil},
+		"list":                            {rules, `{"rules":[{},{"cidr":true}]}`, []sdk.ResourceValue{{Path: "rules[0].cidr", Folded: "10.0.0.0/8"}}},
+		"list without marks":              {rules, `{"rules":[]}`, []sdk.ResourceValue{{Path: "rules[0].cidr", Folded: "10.0.0.0/8"}, {Path: "rules[1].cidr", Folded: "hunter2"}}},
+		"marked list":                     {rules, `{"rules":true}`, nil},
+		"marked list in a list":           {`{"a":[["x"],["y"]]}`, `{"a":[[false],true]}`, []sdk.ResourceValue{{Path: "a[0][0]", Folded: "x"}}},
+		"object mask over a list":         {rules, `{"rules":{"cidr":true}}`, nil},
+		"list mask over an object":        {values, `{"password":true,"tags":[true]}`, []sdk.ResourceValue{{Path: "id", Folded: "vpc-0abc"}}},
+		"object mask over a string":       {`{"a":"x","b":"y"}`, `{"a":{"k":true}}`, []sdk.ResourceValue{{Path: "b", Folded: "y"}}},
+		"list mask of another length":     {rules, `{"rules":[{"cidr":true}]}`, nil},
+		"misfit that marks nothing":       {`{"a":"x","b":{"c":"y"}}`, `{"a":{"k":false},"b":[false]}`, []sdk.ResourceValue{{Path: "a", Folded: "x"}, {Path: "b.c", Folded: "y"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := stateValues(t, tc.values, tc.mask); !slices.Equal(got, tc.want) {
+				t.Errorf("Values = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadState_GivenARawStateWithSensitivePaths_ShouldListNoValueOfThem(t *testing.T) {
+	resources, _, err := LoadState([]byte(`{"version":4,"resources":[{"mode":"managed","type":"db","name":"x","instances":[{
+		"attributes":{"id":"DB-1","password":"hunter2"},
+		"sensitive_attributes":[[{"type":"get_attr","value":"password"}]]}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []sdk.ResourceValue{{Path: "id", Folded: "db-1"}}; !slices.Equal(resources[0].Values, want) {
+		t.Errorf("Values = %v, want %v", resources[0].Values, want)
+	}
+}
+
+func TestResource_GivenValues_ShouldLeaveThemOutOfJSON(t *testing.T) {
+	got, err := json.Marshal(sdk.Resource{Address: "a.b", Values: []sdk.ResourceValue{{Path: "id", Folded: "vpc-0abc"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "vpc-0abc") {
+		t.Errorf("JSON holds a value: %s", got)
+	}
+}
+
+func BenchmarkParseStateResources(b *testing.B) {
+	module := &tfjson.StateModule{}
+	for i := range 5000 {
+		values := make(map[string]any, 50)
+		for j := range 50 {
+			values[fmt.Sprintf("attribute_%02d", j)] = fmt.Sprintf("arn:aws:iam::123456789012:role/Service-%d-%d", i, j)
+		}
+		module.Resources = append(module.Resources, &tfjson.StateResource{
+			Address: fmt.Sprintf("aws_iam_role.r%d", i), AttributeValues: values,
+			SensitiveValues: json.RawMessage(`{"attribute_07":true}`),
+		})
+	}
+	for b.Loop() {
+		ParseStateResources(module)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -22,6 +23,7 @@ type Options[T any] struct {
 	Row      func(item T, label string) string // an item after its pin marker; label is its address, or the last part of it in the tree
 	Inspect  func() tea.Cmd                    // runs on Enter, except on a module row
 	Match    func(filter string) func(T) bool  // optional: a non-nil result replaces the fuzzy match for that filter text
+	Values   func(T) []sdk.ResourceValue       // optional: what a filter also searches, besides the address
 	Withheld func() sdk.HintSet                // the hints of keys that do nothing now
 }
 
@@ -33,6 +35,7 @@ type Browser[T any] struct {
 	shown       []T
 	filter      string
 	scores      map[string]int
+	paths       map[string]string // of the value that matched, by address
 	pinnedOnly  bool
 	treeMode    bool
 	tree        *tree.Tree
@@ -94,7 +97,8 @@ func (b *Browser[T]) Filtering() bool {
 }
 
 // Shown returns the items that the filter and the pinned-only view leave. A fuzzy match
-// puts the best one first, except in tree mode.
+// puts the best one first and the items that match only by a value last, except in tree
+// mode.
 func (b *Browser[T]) Shown() []T { return b.shown }
 
 // Score returns how well the address matches a fuzzy filter.
@@ -102,6 +106,10 @@ func (b *Browser[T]) Score(address string) (int, bool) {
 	score, ok := b.scores[address]
 	return score, ok
 }
+
+// MatchedPath returns the path of the first value that matches the filter, or "" for an
+// item whose address matches.
+func (b *Browser[T]) MatchedPath(address string) string { return b.paths[address] }
 
 // TreeMode reports whether the rows are grouped by module.
 func (b *Browser[T]) TreeMode() bool { return b.treeMode }
@@ -174,7 +182,7 @@ func (b *Browser[T]) moveTo(pos int) {
 }
 
 func (b *Browser[T]) rebuild() {
-	b.shown, b.scores = b.match()
+	b.shown, b.scores, b.paths = b.match()
 	items := make([]tree.Item, len(b.shown))
 	for i, item := range b.shown {
 		items[i] = entry[T]{item, b.Address(item)}
@@ -193,32 +201,70 @@ func (b *Browser[T]) rebuild() {
 	}
 }
 
-func (b *Browser[T]) match() ([]T, map[string]int) {
+func (b *Browser[T]) match() (shown []T, scores map[string]int, paths map[string]string) {
 	source := b.items
 	if b.pinnedOnly {
 		pinned := b.Plugin.PinnedLookup()
 		source = keep(source, func(item T) bool { return pinned(b.Address(item)) })
 	}
 	if b.filter == "" {
-		return source, nil
+		return source, nil, nil
 	}
 	if b.Match != nil {
 		if matches := b.Match(b.filter); matches != nil {
-			return keep(source, matches), nil
+			return keep(source, matches), nil, nil
 		}
 	}
 	fuzzy := ui.NewFuzzyFilter(b.Address)
 	fuzzy.SetItems(source)
 	fuzzy.SetQuery(b.filter)
 	matched := fuzzy.OriginalOrder()
-	scores := make(map[string]int, len(matched))
+	scores = make(map[string]int, len(matched))
 	for i, item := range matched {
 		scores[b.Address(item)] = fuzzy.ScoreAt(i)
 	}
-	if !b.treeMode {
-		matched = fuzzy.Results()
+	byAddressOrValue, byValue, paths := b.addValueMatches(source, scores)
+	if b.treeMode {
+		return byAddressOrValue, scores, paths
 	}
-	return matched, scores
+	return append(fuzzy.Results(), byValue...), scores, paths
+}
+
+// addValueMatches returns, in the order of source, the items whose address has a score
+// together with those that match only by a value, and the latter alone with the path of
+// the value by address.
+func (b *Browser[T]) addValueMatches(source []T, scores map[string]int) (all, byValue []T, paths map[string]string) {
+	paths = map[string]string{}
+	for _, item := range source {
+		address := b.Address(item)
+		if _, scored := scores[address]; !scored {
+			path := b.matchValue(item)
+			if path == "" {
+				continue
+			}
+			paths[address] = path
+			byValue = append(byValue, item)
+		}
+		all = append(all, item)
+	}
+	return all, byValue, paths
+}
+
+// minValueFilter is the shortest filter that searches values: a shorter one matches most.
+const minValueFilter = 3
+
+// matchValue returns the path of the first value of item that holds the filter text, or "".
+func (b *Browser[T]) matchValue(item T) string {
+	if b.Values == nil || utf8.RuneCountInString(b.filter) < minValueFilter {
+		return ""
+	}
+	folded := strings.ToLower(b.filter)
+	for _, value := range b.Values(item) {
+		if strings.Contains(value.Folded, folded) {
+			return value.Path
+		}
+	}
+	return ""
 }
 
 func keep[T any](items []T, wanted func(T) bool) []T {

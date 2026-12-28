@@ -43,7 +43,7 @@ Press `s` on Home. tfui loads the current state.
 | `PgUp` / `PgDn` | Move by a page | List & detail |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | List & detail |
 | `Enter` / `i` | Inspect resource detail | List |
-| `/` | Enter filter mode | List |
+| `/` | Filter by address (fuzzy) or by an [attribute value](#find-a-resource-by-value) | List |
 | `Space` | Pin/unpin resource | List & detail |
 | `Ctrl+t` | Toggle tree/flat mode | List |
 | `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
@@ -72,6 +72,21 @@ While a removal or move runs, the first line says what is running and for how lo
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
 - `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
+### Find a resource by value
+
+Press `/` and type or paste part of a value, such as an ID, an ARN or a tag. From 3 characters on, the filter also searches the text values in each resource's attributes, nested ones included. The characters have to appear next to each other, and upper and lower case are the same. Numbers and booleans are not searched.
+
+Such a row names the first attribute that matches:
+
+```text
+[ ] aws_vpc.main  aws_vpc (matches id)
+[ ] aws_instance.web[0]  aws_instance (matches tags.env)
+```
+
+The flat list puts these rows after the ones whose address matches; the tree keeps its order.
+
+A value that terraform marks sensitive is never searched. A filter that is part of one looks the same as a filter without a match.
+
 ### Sensitive values
 
 In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
@@ -84,7 +99,7 @@ A revealed value is hidden again when you close the details or another view open
 
 While tfui records, with `-record` or `-macro`, values stay hidden, because the frames go to disk. `x` then only says `Values stay hidden while tfui records`.
 
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them. Prefer the output of `terraform show -json`.
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`.
 
 ### Delete a resource with its instances
 

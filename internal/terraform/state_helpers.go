@@ -3,6 +3,7 @@ package terraform
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -26,6 +27,7 @@ func ParseStateResources(module *tfjson.StateModule) []Resource {
 			Module:       ExtractModule(r.Address),
 			ProviderName: r.ProviderName,
 			Tainted:      r.Tainted,
+			Values:       searchableValues(nil, "", r.AttributeValues, sensitiveMask(r.SensitiveValues)),
 		})
 	}
 
@@ -34,6 +36,42 @@ func ParseStateResources(module *tfjson.StateModule) []Resource {
 	}
 
 	return resources
+}
+
+// searchableValues appends the strings inside value, with their paths, to found. It
+// leaves out what mask marks. Where the shape of mask does not fit value, a mark in it
+// could be for any part, so it leaves out all of value.
+func searchableValues(found []sdk.ResourceValue, path string, value, mask any) []sdk.ResourceValue {
+	switch value := value.(type) {
+	case string:
+		if value != "" && !markedValue(mask) {
+			found = append(found, sdk.ResourceValue{Path: path, Folded: strings.ToLower(value)})
+		}
+	case map[string]any:
+		marks, fits := mask.(map[string]any)
+		if !fits && markedValue(mask) {
+			return found
+		}
+		for _, key := range slices.Sorted(maps.Keys(value)) {
+			child := key
+			if path != "" {
+				child = path + "." + key
+			}
+			found = searchableValues(found, child, value[key], marks[key])
+		}
+	case []any:
+		marks, _ := mask.([]any)
+		if len(marks) != len(value) {
+			if markedValue(mask) {
+				return found
+			}
+			marks = make([]any, len(value))
+		}
+		for i, element := range value {
+			found = searchableValues(found, fmt.Sprintf("%s[%d]", path, i), element, marks[i])
+		}
+	}
+	return found
 }
 
 // ShowResourceJSON renders a single resource from parsed state as indented,

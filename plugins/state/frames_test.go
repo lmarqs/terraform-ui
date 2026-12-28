@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -2564,5 +2565,70 @@ func TestView_GivenMutationRunningInANarrowPane_ShouldKeepItsStatusOnOneLine(t *
 
 	if want := "Removing aws_inst…... 0s"; first != want {
 		t.Errorf("status = %q, want %q", first, want)
+	}
+}
+
+func TestStateFilter_GivenPartOfASecret_ShouldNotMatch(t *testing.T) {
+	filtered := func(text string) (view, log string) {
+		p, out := newLoggedPlugin(&sdktest.MockService{})
+		// The password, hunter2, is sensitive, so Values leaves it out.
+		p.Update(StateListMsg{Resources: []sdk.Resource{{
+			Address: "aws_db.x", Type: "aws_db", Values: []sdk.ResourceValue{{Path: "id", Folded: "db-1"}},
+		}}})
+		p.Update(keyMsg("/"))
+		p.Update(keyMsg(text))
+		return strings.ReplaceAll(ansi.Strip(p.View(80, 10)), text, "TEXT"), withoutTimes(out.String())
+	}
+
+	view, log := filtered("hunter")
+	noMatch, noMatchLog := filtered("zzzzzz")
+
+	if !strings.Contains(view, "No resources found.") {
+		t.Errorf("part of a secret matches:\n%s", view)
+	}
+	if view != noMatch || log != noMatchLog {
+		t.Errorf("part of a secret does not look like no match:\n%s\n%s\nwant\n%s\n%s", view, log, noMatch, noMatchLog)
+	}
+}
+
+func withoutTimes(log string) string {
+	return regexp.MustCompile(`time=\S+ `).ReplaceAllString(log, "")
+}
+
+func TestStateRow_GivenAValueMatch_ShouldNameTheAttribute(t *testing.T) {
+	resource := sdk.Resource{Address: "module.db.aws_db.x", Type: "aws_db", Values: []sdk.ResourceValue{{Path: "id", Folded: "web-1"}}}
+	tainted, odd := resource, resource
+	tainted.Tainted = true
+	odd.Values = []sdk.ResourceValue{{Path: "tags.a\x1b[2J", Folded: "web-1"}}
+	for name, tt := range map[string]struct {
+		resource sdk.Resource
+		filter   string
+		tree     bool
+		want     string
+	}{
+		"list":              {resource, "web", false, "module.db.aws_db.x  aws_db (matches id)"},
+		"tree":              {resource, "web", true, "aws_db.x  aws_db (matches id)"},
+		"tainted":           {tainted, "web", false, "module.db.aws_db.x  aws_db [tainted] (matches id)"},
+		"escape in a key":   {odd, "web", false, `module.db.aws_db.x  aws_db (matches tags.a\x1b[2J)`},
+		"address match":     {resource, "aws_db.x", false, "module.db.aws_db.x  aws_db"},
+		"no filter":         {resource, "", false, "module.db.aws_db.x  aws_db"},
+		"shorter than that": {resource, "we", false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{tt.resource})
+			if tt.tree {
+				p.Update(keyMsg("ctrl+t"))
+			}
+			p.list.SetFilter(tt.filter)
+
+			last := ""
+			if rows := p.list.Rows(); len(rows) > 0 {
+				last = ansi.Strip(rows[len(rows)-1])
+			}
+
+			if !strings.HasSuffix(last, tt.want) || strings.Contains(last, "web-1") || tt.want == "" && last != "" {
+				t.Errorf("row = %q, want it to end in %q", last, tt.want)
+			}
+		})
 	}
 }
