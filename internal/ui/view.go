@@ -154,6 +154,16 @@ func (a App) viewAsks() bool {
 	return ok && question.IsConfirming()
 }
 
+// asksUnseen reports whether the next key answers a y/n question that is not on the
+// terminal whole.
+func (a App) asksUnseen() bool {
+	statusBarAsks := a.input.isOpen() && a.input.mode == sdk.InputRequestBool
+	if !a.sizeKnown() {
+		return statusBarAsks || a.viewAsks()
+	}
+	return a.viewQuestionHidden()
+}
+
 func (a App) viewQuestionHidden() bool {
 	return a.viewAsks() && !a.viewFits(a.width, a.height)
 }

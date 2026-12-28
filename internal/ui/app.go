@@ -674,7 +674,7 @@ func (a *App) invalidatePlan() tea.Cmd {
 func (a App) AcceptsKey(msg tea.KeyMsg) bool {
 	saysYes := msg.String() == "y" || msg.String() == "Y"
 	switch {
-	case a.quitting, saysYes && (!a.sizeKnown() || a.viewQuestionHidden()):
+	case a.quitting, saysYes && a.asksUnseen():
 		return false
 	}
 	return a.holder.reading == nil || msg.Type == tea.KeyCtrlC

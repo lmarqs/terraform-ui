@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -72,5 +73,29 @@ func TestStandaloneApply_GivenNoTerminalSizeYet_ShouldTakeNoYes(t *testing.T) {
 	s.app = model.(App)
 	if status() == tfuiapply.StatusConfirming {
 		t.Error("y does not confirm once the question shows")
+	}
+}
+
+func TestTextPrompt_GivenNoTerminalSizeYet_ShouldTakeAYAsText(t *testing.T) {
+	s := newAskingApp(t, nil)
+	drainPolicyAppCommand(&s.app, s.app.Init())
+	s.send(sdk.RequestInputMsg{Request: sdk.InputText("Name:", "", func(string) tea.Cmd { return nil })})
+	s.press("yY")
+	if s.app.input.answer != "yY" {
+		t.Errorf("answer = %q, want the typed yY", s.app.input.answer)
+	}
+	s.send(keyPress("esc"))
+
+	s.press(":y")
+	if s.app.commandInput != "y" {
+		t.Errorf("command = %q, want the typed y", s.app.commandInput)
+	}
+	s.send(keyPress("esc"))
+
+	s.send(sdk.NavigateMsg{PluginID: "state"})
+	s.press("/y")
+	s.send(smallScreen)
+	if screen := s.screen(); !strings.Contains(screen, "/ y█") {
+		t.Errorf("the filter lacks the typed y:\n%s", screen)
 	}
 }
