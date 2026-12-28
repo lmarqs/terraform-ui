@@ -3527,3 +3527,47 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpTo
 		})
 	}
 }
+
+func TestView_GivenAFailedPlanInAShortPane_ShouldKeepThatItFailed(t *testing.T) {
+	const (
+		failed = "Plan failed: "
+		none   = "No matching changes."
+	)
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		filter        string
+		want          []string
+	}{
+		{"filter matching nothing", 80, 3, "xyz", []string{failed, "ᗊ: xyz", none}},
+		{"narrow, filter matching nothing", 40, 3, "xyz", []string{failed, "ᗊ: xyz", none}},
+		{"filter matching", 80, 3, "terraform", []string{failed, "ᗊ: terraform", "terraform_data.a"}},
+		{"narrow, filter matching", 40, 3, "terraform", []string{failed, "ᗊ: terraform", "terraform_data.a"}},
+		{"narrow with room for the whole notice", 40, 4, "terraform", []string{failed, "changes may be missing.", "ᗊ: terraform", "terraform_data.a"}},
+		{"2 rows, filter matching nothing", 40, 2, "xyz", []string{failed, "ᗊ: xyz"}},
+		{"2 rows, no filter", 40, 2, "", []string{failed, "terraform_data.a"}},
+		{"1 row, filter matching nothing", 80, 1, "xyz", []string{failed}},
+		{"1 row, filter matching", 80, 1, "terraform", []string{failed}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+			defer p.Shutdown()
+			p.Activate(Input{})
+			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Preseeded: true, Incomplete: true, Errored: true, ToCreate: 1,
+				Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "terraform_data.a"}, Action: sdk.ActionCreate}}}})
+			p.list.SetFilter(tc.filter)
+
+			view := ansi.Strip(p.View(tc.width, tc.height))
+			rows := strings.Split(view, "\n")
+
+			if len(rows) != len(tc.want) {
+				t.Fatalf("drew %d rows, want %d:\n%s", len(rows), len(tc.want), view)
+			}
+			for i, want := range tc.want {
+				if !strings.Contains(rows[i], want) || ansi.StringWidth(rows[i]) > tc.width {
+					t.Errorf("row %d = %q, want %q within %d cells", i+1, rows[i], want, tc.width)
+				}
+			}
+		})
+	}
+}

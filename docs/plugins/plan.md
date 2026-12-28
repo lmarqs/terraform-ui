@@ -101,7 +101,7 @@ To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picki
 
 ### A loaded plan that failed
 
-When terraform hits an error while it plans, such as a failed precondition, it can still write the `-out` file. The JSON of that file has the changes terraform had worked out and `"errored": true`. Loaded with `-plan`, such a plan shows those changes and this line:
+When terraform hits an error while it plans, such as a failed precondition, it can still write the `-out` file. The JSON of that file has the changes terraform had worked out and `"errored": true`. Loaded with `-plan`, such a plan shows those changes under this line:
 
 ```text
 Plan failed: terraform hit an error, so changes may be missing.
@@ -191,6 +191,8 @@ A filter narrows the list, not the apply: `a` and `A` first drop a filter that h
 The list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
 
 While Plan asks you to review a new plan, the order after the list is the risk, the actions bar, the summary and last the `Nothing applied yet` line, from its start where it wraps. The filter line and the row under the cursor stay.
+
+On a [loaded plan that failed](#a-loaded-plan-that-failed), the `Plan failed` line stands above the list and outlasts every other row. Where the whole line would leave the list no row, it is cut to one row.
 
 ## Moving between screens
 

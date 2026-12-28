@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/browser"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -662,11 +663,12 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 
 	filterLine := e.list.FilterLine(width)
+	header := e.paneHeader(filterLine, width, height)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
 	if noMatches && sectionStops(e.summary) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.errored() {
-			noChanges += "\n" + renderErroredNotice()
+			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), nil, 0).render(noChanges)
 		}
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
@@ -681,15 +683,8 @@ func (e *Plugin) renderResults(width, height int) string {
 	sections := e.sections()
 	rows = appendSectionRows(rows, sections)
 
-	var header []string
-	if filterLine != "" {
-		header = []string{strings.TrimRight(filterLine, "\n")}
-	}
 	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
 	summary, notice := e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice()
-	if e.errored() {
-		notice = renderErroredNotice()
-	}
 	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
 	keep := 0
 	if notice != "" {
@@ -697,6 +692,24 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width), keep)
 	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows), sections), width, layout.bodyRows))
+}
+
+// paneHeader is what stays above the list however short the pane is: that the plan
+// failed, and the filter. The notice takes one row where the whole of it would leave
+// the list none.
+func (e *Plugin) paneHeader(filterLine string, width, height int) []string {
+	var filter []string
+	if filterLine != "" {
+		filter = []string{strings.TrimRight(filterLine, "\n")}
+	}
+	if !e.errored() {
+		return filter
+	}
+	notice := wrapFooter(width, renderErroredNotice())
+	if len(notice)+len(filter) >= height {
+		notice = []string{ansi.Truncate(renderErroredNotice(), width, "…")}
+	}
+	return append(notice, filter...)
 }
 
 // targetedLabel marks a plan that covers only its targets; for any other plan it
