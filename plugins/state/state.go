@@ -96,13 +96,11 @@ func New(svc sdk.Service) sdk.Plugin {
 
 func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
+func (e *Plugin) Busy() bool         { return e.mutating }
+func (e *Plugin) Invalidating() bool { return e.invalidating }
 func (e *Plugin) Filter() string     { return e.list.Filter() }
 func (e *Plugin) Count() (int, int)  { return len(e.list.Shown()), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
-
-// Busy lasts until State's own invalidation arrives: Plan, which keeps its plan
-// for an edit made there, must not open before it.
-func (e *Plugin) Busy() bool { return e.mutating || e.invalidating }
 
 // Filtering reports whether the filter takes the keys.
 func (e *Plugin) Filtering() bool { return e.list.Filtering() }

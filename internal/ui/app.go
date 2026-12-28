@@ -1279,7 +1279,16 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 	return p.(*tfuitaint.Plugin).Activate(input)
 }
 
+// invalidating is a plugin that waits for the PlanInvalidatedEvent of its own change.
+// Terraform has ended, so it is not Busy, but Plan must not open on the old plan.
+type invalidating interface {
+	Invalidating() bool
+}
+
 func isBusy(p sdk.Plugin) bool {
+	if i, ok := p.(invalidating); ok && i.Invalidating() {
+		return true
+	}
 	b, ok := p.(sdk.Busy)
 	return ok && b.Busy()
 }

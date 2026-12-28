@@ -10,6 +10,8 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
+	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 )
 
@@ -66,6 +68,48 @@ func TestResultWatch_WhenAMessageEndsTheWait_ShouldCountOnlyTheUsersQuitAsADrop(
 
 			if got := watch.dropped(); got != tc.want {
 				t.Errorf("dropped() = %t after %T, want %t", got, tc.msg, tc.want)
+			}
+		})
+	}
+}
+
+func TestResultWatch_WhenTheUserQuitsBeforeAChangesInvalidation_ShouldNotCountADrop(t *testing.T) {
+	const addr = "aws_instance.web"
+	taint := func(p sdk.Plugin) []tea.Msg {
+		run := p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{addr}, AutoConfirm: true})
+		return []tea.Msg{run().(tea.BatchMsg)[0]()}
+	}
+	stateEnds := func(result tea.Msg) func(sdk.Plugin) []tea.Msg {
+		return func(sdk.Plugin) []tea.Msg { return []tea.Msg{result, tfuistate.StateListMsg{}} }
+	}
+	for _, tc := range []struct {
+		name    string
+		id      string
+		factory func(sdk.Service) sdk.Plugin
+		results func(sdk.Plugin) []tea.Msg
+	}{
+		{"taint", "taint", tfuitaint.New, taint},
+		{"untaint", "untaint", tfuitaint.NewUntaint, taint},
+		{"state delete", "state", tfuistate.New, stateEnds(tfuistate.StateDeletedMsg{Address: addr})},
+		{"state move", "state", tfuistate.New, stateEnds(tfuistate.StateMovedMsg{Source: addr})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			registry := plugin.NewRegistry()
+			registry.RegisterFactory(tc.id, tc.factory, plugin.PluginMeta{})
+			registry.Build(svc, nil)
+			p, _ := registry.ByID(tc.id)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			watch := &resultWatch{pending: func() bool { return resultPending(registry, tc.id, tc.id) }}
+
+			for _, msg := range tc.results(p) {
+				watch.observe(nil, msg)
+				p.Update(msg)
+			}
+			watch.observe(nil, tea.KeyMsg{Type: tea.KeyCtrlC})
+
+			if watch.dropped() {
+				t.Error("dropped() = true though terraform's result was taken")
 			}
 		})
 	}

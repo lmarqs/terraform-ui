@@ -160,9 +160,7 @@ func (v verb) doneLabel(done []string) string {
 	return fmt.Sprintf("✓ %s %d resources", v.done, len(done))
 }
 
-// Busy lasts until the plan invalidation of a run arrives: Plan, which keeps its
-// plan for an edit made there, must not open before it.
-func (p *Plugin) Busy() bool { return p.ActionRunner.Busy() || p.invalidating }
+func (p *Plugin) Invalidating() bool { return p.invalidating }
 
 func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	p.invalidating = false
@@ -170,10 +168,10 @@ func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
-	running := p.ActionRunner.Busy()
+	running := p.Busy()
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
 		// A run that changed something ends with the command that emits OnSuccess.
-		if running && !p.ActionRunner.Busy() && cmd != nil {
+		if running && !p.Busy() && cmd != nil {
 			p.invalidating = true
 		}
 		return p, cmd
@@ -183,6 +181,13 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, p.StandardKeys(key)
 	}
 	return p, nil
+}
+
+func (p *Plugin) Hints() []sdk.KeyHint {
+	if p.invalidating {
+		return sdk.HintSetQuit.Hints()
+	}
+	return p.ActionRunner.Hints()
 }
 
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }

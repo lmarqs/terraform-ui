@@ -2316,9 +2316,6 @@ func TestMutation_GivenSuperseded_WhenItEnds_ShouldLoadAFreshList(t *testing.T) 
 					fresh := recordLoads(p)
 
 					_, cmd := p.Update(end)
-					if err == nil {
-						p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) // the mutation's own
-					}
 
 					if p.Busy() || p.Status() != sdk.StatusLoading || strings.Contains(p.View(80, 20), "state failed") {
 						t.Fatalf("Busy() = %t, status = %v, view = %q; want a load without the old error", p.Busy(), p.Status(), p.View(80, 20))

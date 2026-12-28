@@ -2813,7 +2813,7 @@ func TestHandlePlanInvalidated_GivenTheListArrivedFirst_ShouldAnnounceItAgain(t 
 	}
 }
 
-func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusy(t *testing.T) {
+func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldSaySoWithoutBeingBusy(t *testing.T) {
 	for name, result := range map[string]tea.Msg{
 		"delete":              StateDeletedMsg{Address: "aws_instance.web"},
 		"move":                StateMovedMsg{Source: "aws_instance.web"},
@@ -2825,12 +2825,12 @@ func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusy(t *test
 
 			p.Update(result)
 
-			if !p.Busy() {
-				t.Fatal("Busy() = false before the invalidation arrived")
+			if !p.Invalidating() || p.Busy() {
+				t.Fatalf("Invalidating() = %t, Busy() = %t; want only the invalidation pending", p.Invalidating(), p.Busy())
 			}
 			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-			if p.Busy() {
-				t.Error("Busy() = true after the invalidation arrived")
+			if p.Invalidating() {
+				t.Error("Invalidating() = true after the invalidation arrived")
 			}
 		})
 	}

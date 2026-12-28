@@ -4139,6 +4139,7 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 				}
 			}
 			app = model.(App)
+			drainPolicyAppCommand(&app, cmd)
 			if p, ok := app.ActivePlugin().(sdk.Statusable); !ok || p.Status() != sdk.StatusDone {
 				t.Fatalf("ActivePlugin() = %v, want %s in StatusDone", app.ActivePlugin(), tt.name)
 			}

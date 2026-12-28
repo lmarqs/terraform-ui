@@ -3,6 +3,7 @@ package taint
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -614,7 +615,6 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
 			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
 
-			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 			start := p.Activate(Input{Addrs: []string{"d", "e"}, AutoConfirm: true})
 
 			if got := p.View(80, 24); strings.Contains(got, partial) {
@@ -635,12 +635,12 @@ func runWithoutInvalidation(t *testing.T, p *Plugin) {
 	p.Update(run())
 }
 
-func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusyAndIgnoreKeys(t *testing.T) {
+func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldNeitherHintNorTakeEsc(t *testing.T) {
 	forEachVerb(t, func(t *testing.T, v verbCase) {
 		refused := errors.New("refused")
 		for name, tc := range map[string]struct {
-			failOn string
-			busy   bool
+			failOn  string
+			pending bool
 		}{
 			"succeeds":           {"", true},
 			"fails midway":       {"b", true},
@@ -656,10 +656,16 @@ func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusyAndIgnor
 
 				runWithoutInvalidation(t, p)
 
-				if p.Busy() != tc.busy {
-					t.Fatalf("Busy() = %t, want %t", p.Busy(), tc.busy)
+				if p.Busy() || p.Invalidating() != tc.pending {
+					t.Fatalf("Busy() = %t, Invalidating() = %t; want false, %t", p.Busy(), p.Invalidating(), tc.pending)
 				}
-				if tc.busy {
+				hintsEsc := func() bool {
+					return slices.ContainsFunc(p.Hints(), func(h sdk.KeyHint) bool { return h.Key == "Esc" })
+				}
+				if hintsEsc() == tc.pending {
+					t.Errorf("hints = %v while pending = %t", p.Hints(), tc.pending)
+				}
+				if tc.pending {
 					for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyCtrlR}} {
 						if _, cmd := p.Update(key); cmd != nil {
 							t.Errorf("%s acted while the invalidation was pending", key)
@@ -667,8 +673,8 @@ func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusyAndIgnor
 					}
 				}
 				p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-				if p.Busy() {
-					t.Error("Busy() = true after the invalidation arrived")
+				if p.Invalidating() || !hintsEsc() {
+					t.Errorf("Invalidating() = %t, hints = %v after the invalidation arrived", p.Invalidating(), p.Hints())
 				}
 				if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd == nil {
 					t.Error("esc does nothing after the invalidation arrived")
