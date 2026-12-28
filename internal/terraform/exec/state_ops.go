@@ -16,21 +16,12 @@ func (s *ExecService) StateList(ctx context.Context, opts ...sdk.StateListOption
 	cfg := sdk.ApplyStateListOptions(opts)
 	if cfg.ShouldSkipCache() {
 		s.cache.InvalidateState()
-	} else if resources, ok := s.cache.GetResources(); ok {
+	}
+	if resources, ok := s.cache.GetResources(); ok {
 		return resources, nil
 	}
-
-	state, err := s.loadState(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if state == nil || state.Values == nil {
-		return []sdk.Resource{}, nil
-	}
-
-	resources := terraform.ParseStateResources(state.Values.RootModule)
-	return resources, nil
+	resources, _, err := s.fetchState(ctx)
+	return resources, err
 }
 
 // Show returns detailed information about a specific resource.
