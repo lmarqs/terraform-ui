@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -150,6 +151,36 @@ func TestRevealInState_WhenAnotherViewOpens_ShouldHideTheValue(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRevealInState_GivenAFailure_WhenAnotherViewOpens_ShouldNotRepeatTheReason(t *testing.T) {
+	for key, analysis := range analysisViews {
+		t.Run(analysis, func(t *testing.T) {
+			svc := listService()
+			svc.ShowFn = func(ctx context.Context, address, reveal string) (sdk.ResourceDetail, error) {
+				if reveal != "" {
+					return sdk.ResourceDetail{}, errors.New("refused")
+				}
+				return showSecret(ctx, address, reveal)
+			}
+			d := newRoutedApp(t, svc, "")
+			d.visit("state")
+			d.openDetails(t, web)
+			d.drain(d.key('x'))
+			if !strings.Contains(d.screen(), "Cannot reveal password: refused") {
+				t.Fatalf("setup: the reason is not on screen:\n%s", d.screen())
+			}
+
+			d.drain(d.key(key))
+			d.expect(t, analysis)
+			d.drain(d.press(tea.KeyEsc))
+
+			d.expect(t, "state")
+			if screen := d.screen(); strings.Contains(screen, "Cannot reveal") || !strings.Contains(screen, `"password": "(sensitive)"`) {
+				t.Errorf("screen =\n%s\nwant the details without the old reason", screen)
+			}
+		})
 	}
 }
 

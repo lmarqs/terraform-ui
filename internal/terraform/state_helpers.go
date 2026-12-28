@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -81,10 +82,14 @@ func ShowResourceJSON(state *tfjson.State, address, reveal string) (sdk.Resource
 		Values:       redacted,
 	}
 
-	// json.MarshalIndent cannot fail here: the struct holds only strings and a
+	var text strings.Builder
+	encoder := json.NewEncoder(&text)
+	encoder.SetEscapeHTML(false) // users copy revealed values
+	encoder.SetIndent("", "  ")
+	// Encode cannot fail here: the struct holds only strings and a
 	// map[string]interface{} produced by json.Unmarshal (JSON-safe types).
-	output, _ := json.MarshalIndent(display, "", "  ")
-	return sdk.ResourceDetail{Text: string(output), Sensitive: sensitive}, nil
+	_ = encoder.Encode(display)
+	return sdk.ResourceDetail{Text: strings.TrimSuffix(text.String(), "\n"), Sensitive: sensitive}, nil
 }
 
 // FindResourceInState searches for a resource by address in the state module tree.

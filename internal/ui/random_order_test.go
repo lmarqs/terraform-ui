@@ -32,7 +32,8 @@ import (
 //     the screen when the user pressed the key;
 //   - y starts nothing without its question on the screen;
 //   - typed text goes only to the input on the screen;
-//   - the screen shows nothing of another directory or workspace.
+//   - the screen shows nothing of another directory or workspace;
+//   - a value revealed in State's details shows nowhere else.
 //
 // TFUI_RANDOM_SEEDS=<n> runs n seeds instead of the fixed 100, from TFUI_RANDOM_FIRST=<seed>
 // on if it is set.
@@ -66,10 +67,16 @@ func TestRandomOrder_GivenKeysAndResultsInAnyOrder_ShouldActOnWhatTheUserSaw(t *
 			missed = append(missed, op)
 		}
 	}
+	if count >= 100 && ran["revealed"] == 0 {
+		t.Error("no seed revealed a value, so the test does not check where one shows")
+	}
 	if count >= 1000 && len(missed) > 0 || count >= 100 && len(missed) > 4 {
 		t.Errorf("no seed ran %v, so the test covers too little", missed)
 	}
 }
+
+// revealedMarker is the value of every attribute that State reveals.
+const revealedMarker = "revealed-value"
 
 // keystroke is a key and what the user saw when pressing it.
 type keystroke struct {
@@ -229,6 +236,8 @@ func (s *session) nextKey() string {
 		key = pick([]string{"y", "y", "y", "n", "esc", "p", "ctrl+r", ":state"})
 	case s.frame() == "actions":
 		return pick([]string{"d", "t", "m", "a", "esc"})
+	case view == "state" && s.frame() == "inspect" && s.rng.IntN(2) == 0:
+		return pick([]string{"x", "x", "x", "d", "R", "q", "esc", "C"})
 	case view != "" && s.rng.IntN(10) < 7 && viewKeys[view] != nil:
 		return pick(viewKeys[view])
 	default:
@@ -436,6 +445,12 @@ func (s *session) check() {
 			s.fail("%s shows the workspace %s", ctx.Chdir, m[0])
 		}
 	}
+	if strings.Contains(view, revealedMarker) {
+		s.ran["revealed"]++
+		if s.view() != "state" || s.frame() != "inspect" {
+			s.fail("%s/%s shows a value revealed in State's details", s.view(), s.frame())
+		}
+	}
 	if s.app.input.isOpen() {
 		if s.app.commandMode {
 			s.fail("the prompt %q and the command bar are both open", s.app.input.prompt)
@@ -514,8 +529,12 @@ func (s *session) service(dir string) *sdktest.MockService {
 		StateListFn: func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return resources(resourcesOf()...), ctx.Err()
 		},
-		ShowFn: func(ctx context.Context, address, _ string) (sdk.ResourceDetail, error) {
-			return sdk.ResourceDetail{Text: "id = 1", Sensitive: []string{"password", "token"}}, s.terraform(ctx, "show", dir, address)
+		ShowFn: func(ctx context.Context, address, reveal string) (sdk.ResourceDetail, error) {
+			text := "id = 1"
+			if reveal != "" {
+				text = revealedMarker
+			}
+			return sdk.ResourceDetail{Text: text, Sensitive: []string{"password", "token"}}, s.terraform(ctx, "show", dir, address)
 		},
 		StateRmFn:   func(ctx context.Context, address string) error { return s.terraform(ctx, "rm", dir, address) },
 		StateMoveFn: func(ctx context.Context, source, _ string) error { return s.terraform(ctx, "mv", dir, source) },

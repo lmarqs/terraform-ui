@@ -310,7 +310,7 @@ func (e *Plugin) Refresh() tea.Cmd {
 func (e *Plugin) Cancel() {
 	e.stopReveal()
 	e.cancelInflight()
-	e.inspectErr, e.revealErr = "", ""
+	e.inspectErr = ""
 	if e.status != sdk.StatusLoading || e.mutating {
 		return
 	}
@@ -573,6 +573,7 @@ func topLevelKey(name string) string {
 func (e *Plugin) Leave() {
 	e.stopReveal()
 	e.detail.Mask()
+	e.revealErr = ""
 }
 
 func (e *Plugin) detailOnTop() bool {

@@ -107,3 +107,29 @@ func TestShowResourceJSON_GivenAnUnreadableMask_ShouldListEveryAttribute(t *test
 		})
 	}
 }
+
+func TestShowResourceJSON_GivenHTMLCharacters_ShouldNotEscapeThem(t *testing.T) {
+	state := &tfjson.State{Values: &tfjson.StateValues{RootModule: &tfjson.StateModule{Resources: []*tfjson.StateResource{{
+		Address: "a.b", Type: "a", Name: "b", ProviderName: "p",
+		AttributeValues: map[string]any{"password": `h<u>n&t"e\r`},
+		SensitiveValues: json.RawMessage(`{"password":true}`),
+	}}}}}
+
+	got, err := ShowResourceJSON(state, "a.b", "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := `{
+  "address": "a.b",
+  "type": "a",
+  "name": "b",
+  "provider_name": "p",
+  "values": {
+    "password": "h<u>n&t\"e\\r"
+  }
+}`
+	if got.Text != want {
+		t.Errorf("text =\n%q\nwant\n%q", got.Text, want)
+	}
+}

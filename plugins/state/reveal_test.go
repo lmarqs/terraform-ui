@@ -408,6 +408,23 @@ func TestReveal_GivenARemovalRunning_ShouldNotStopIt(t *testing.T) {
 	}
 }
 
+func TestReveal_WhenAChangeStarts_ShouldHideTheValue(t *testing.T) {
+	p, _ := newSecretPlugin(t)
+	deliver(p, p.stack.Update(revealKey))
+	question := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	expectValues(t, "asked", detailView(p), true, false)
+
+	confirm(t, question)
+
+	if !p.mutating || !p.detailOnTop() {
+		t.Fatalf("setup: mutating = %t, details open = %t", p.mutating, p.detailOnTop())
+	}
+	expectValues(t, "removal running", detailView(p), false, false)
+	if p.detail.Revealed() != "" || !p.timer.Running() {
+		t.Errorf("revealed = %q, timer running = %t; want nothing revealed and the removal's clock", p.detail.Revealed(), p.timer.Running())
+	}
+}
+
 func TestReveal_GivenARecording_ShouldRefuse(t *testing.T) {
 	p, calls := newSecretPlugin(t)
 	p.Recording = true
