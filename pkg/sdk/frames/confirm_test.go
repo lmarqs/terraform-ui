@@ -185,3 +185,26 @@ func TestConfirmFrame_ID(t *testing.T) {
 
 // Verify ConfirmFrame satisfies the Frame interface at compile time.
 var _ sdk.Frame = (*ConfirmFrame)(nil)
+
+func TestIsConfirming_ShouldHoldOnlyWhileAQuestionIsDrawn(t *testing.T) {
+	if !NewConfirmFrame("Delete?", nil, nil).IsConfirming() {
+		t.Error("a ConfirmFrame always asks")
+	}
+	log := makeStream(nil)
+	for presses, want := range []bool{false, false, true} {
+		if got := log.IsConfirming(); got != want {
+			t.Errorf("after %d ctrl+c: IsConfirming() = %t, want %t", presses, got, want)
+		}
+		log.Update(keyMsg("ctrl+c"))
+	}
+	log.End()
+	if log.IsConfirming() {
+		t.Error("the log still asks after the command ended")
+	}
+}
+
+func TestConfirmFrame_GivenALongPrompt_ShouldWrapItAtEachWidth(t *testing.T) {
+	if got, want := NewConfirmFrame("Delete it?\nReally?", nil, nil).View(8, 24), "Delete ↵\nit?\nReally?↵\n (y/n)"; got != want {
+		t.Errorf("View = %q, want %q", got, want)
+	}
+}
