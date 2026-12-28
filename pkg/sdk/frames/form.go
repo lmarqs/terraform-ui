@@ -2,10 +2,11 @@ package frames
 
 import (
 	"fmt"
-	"strings"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // FormField represents a single field in a form.
@@ -45,11 +46,14 @@ type FormOpts struct {
 
 // FormFrame is a reusable frame that renders labeled fields with cursor navigation.
 // Navigate with j/k; Space operates the focused field, Enter confirms the form.
+// A form taller than its pane scrolls to the focused field.
 type FormFrame struct {
 	fields     []FormField
 	cursor     int
 	onSubmit   func() tea.Cmd
 	submitHint string
+	panel      *ui.ContentPanel
+	offset     int
 }
 
 // NewFormFrame creates a form frame with the given options.
@@ -59,7 +63,10 @@ func NewFormFrame(opts FormOpts) *FormFrame {
 		cursor:     -1,
 		onSubmit:   opts.OnSubmit,
 		submitHint: opts.SubmitHint,
+		panel:      ui.NewContentPanel(),
 	}
+	// renderField has already styled the focused field.
+	f.panel.SelectedStyle = func(s string, _ int) string { return s }
 	// Start cursor at first selectable field
 	for i, field := range f.fields {
 		if field.Selectable {
@@ -129,18 +136,49 @@ func (f *FormFrame) moveUp() {
 }
 
 func (f *FormFrame) View(width, height int) string {
-	var b strings.Builder
-
-	for i, field := range f.fields {
-		if field.IsAction && i > 0 && !f.fields[i-1].IsAction {
-			b.WriteByte('\n')
-		}
-		selected := i == f.cursor
-		b.WriteString(f.renderField(field, selected))
-		b.WriteByte('\n')
+	// The App draws the view's first line in a terminal with no room for its frame.
+	height = max(1, height)
+	rows, first, last := f.rows(width)
+	if len(rows) > height {
+		rows, first, last = f.rows(ui.ContentWidth(width, true))
 	}
 
-	return b.String()
+	offset := f.offset
+	// Fields above the first selectable one show only if the window returns to the top.
+	if f.cursor == slices.IndexFunc(f.fields, func(field FormField) bool { return field.Selectable }) {
+		offset = 0
+	}
+
+	var content string
+	content, f.offset = f.panel.RenderWindow(ui.RenderWindowParams{
+		Rows:         rows,
+		Width:        width,
+		Height:       height,
+		Cursor:       first,
+		CursorEnd:    last,
+		ScrollOffset: offset,
+	})
+	return content
+}
+
+// rows returns the form's lines wrapped to width, and the span [first, last) of the
+// focused field's, with first -1 when no field has the cursor.
+func (f *FormFrame) rows(width int) (rows []string, first, last int) {
+	first = -1
+	for i, field := range f.fields {
+		if field.IsAction && i > 0 && !f.fields[i-1].IsAction {
+			rows = append(rows, "")
+		}
+		selected := i == f.cursor
+		if selected {
+			first = len(rows)
+		}
+		rows = append(rows, ui.WrapStyled(f.renderField(field, selected), width)...)
+		if selected {
+			last = len(rows)
+		}
+	}
+	return rows, first, last
 }
 
 func (f *FormFrame) renderField(field FormField, selected bool) string {
