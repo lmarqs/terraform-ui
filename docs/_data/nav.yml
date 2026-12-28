@@ -136,6 +136,8 @@
       path: development/risk-policy-design.md
     - title: Testing strategy
       path: development/testing.md
+    - title: Releasing
+      path: development/releasing.md
     - title: Backlog
       path: development/backlog.md
     - title: Decisions

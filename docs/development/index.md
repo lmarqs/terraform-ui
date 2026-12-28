@@ -21,6 +21,7 @@ the docs site: its layout, the sidebar, icons, and how to build and preview it. 
 - [Risk policy architecture](risk-policy-design.md) — Why risk policies work as they do, their parts and flows, and the options weighed
 - [Risk runtime evidence](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-runtime-research.md) — Versioned evaluator behavior and unmeasured limits
 - [Testing](testing.md) — Behavioral testing standard and layered test architecture
+- [Releasing](releasing.md) — Release outcomes and how to redo a failed cask update
 - [Backlog Maintenance](backlog.md) — Project board, status workflow, and label taxonomy
 - [Architecture Decision Records](../adr/) — Design decisions and rationale
 

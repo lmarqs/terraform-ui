@@ -29,14 +29,16 @@ In order:
 2. it writes the notes to `CHANGELOG.md`
 3. `mise run release:prepare` saves the version's section to `reports/release-notes.md`, and stops the release when the section is missing
 4. it makes the release commit, then the tag
-5. `mise run release:publish` runs goreleaser, which builds the binaries and creates the GitHub release with that file as its body
-6. `successCmd` writes the version to `$GITHUB_OUTPUT`; without it, `release.yaml` skips the Docker image and the Pages deploy
+5. `mise run release:publish <version>` runs goreleaser, which builds the binaries, creates the GitHub release with that file as its body, then updates the Homebrew cask
+6. the same task writes the version to `$GITHUB_OUTPUT` when the release is published, even if the cask update failed, and exits with goreleaser's status; without the version, `release.yaml` skips the Docker image and the Pages deploy
+
+[Releasing](../../../docs/development/releasing.md) lists the outcomes of a release run and how to redo a failed cask update.
 
 Config:
-- `.releaserc.cjs`: the plugins, the trailer filter and the commands of steps 3, 5 and 6
+- `.releaserc.cjs`: the plugins, the trailer filter and the commands of steps 3 and 5
 - `.goreleaser.yaml`: leave `changelog.disable` unset, because goreleaser reads `--release-notes` in its changelog step and ignores the file when that step is disabled
 
-`mise run test:release` tests the trailer filter, the section extraction and the version output.
+`mise run test:release` tests the trailer filter, the section extraction, the publish outcomes and the conditions of the steps after `Release`.
 
 ## Versioning
 
