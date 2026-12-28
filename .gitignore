@@ -66,20 +66,6 @@ CLAUDE.md
 CLAUDE.local.md
 **/.claude/CLAUDE.md
 # cook:end io.github.lmarqs.cookbook:agents#connect/harnesses
-# cook:begin io.github.lmarqs.cookbook:beads#tracker/tracker
-# io.github.lmarqs.cookbook:beads#tracker --share=team --instructions=.agents/skills/beads/SKILL.md
-/.beads/*
-!/.beads/config.yaml
-.dolt/
-*.db
-.beads-credential-key
-.beads/proxieddb/
-*.gate.lock*
-# cook:end io.github.lmarqs.cookbook:beads#tracker/tracker
-# cook:begin io.github.lmarqs.cookbook:beads#viewer/viewer
-# io.github.lmarqs.cookbook:beads#viewer --instructions=.agents/skills/beads/SKILL.md
-/.beads/issues.jsonl
-# cook:end io.github.lmarqs.cookbook:beads#viewer/viewer
 
 # golangci-lint cache, one per checkout (.mise/tasks/check/lint)
 /.cache/
