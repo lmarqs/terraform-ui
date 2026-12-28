@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
 
 // heldCall is a service call that waits until the test releases it.
@@ -290,5 +291,119 @@ func TestReopen_GivenARunOnHome_WhenAnotherViewIsAsked_ShouldRefuse(t *testing.T
 				}
 			})
 		}
+	}
+}
+
+// holdUntilReleased ignores a cancelled context, as terraform does while it winds down.
+func (h *heldCall) holdUntilReleased(ctx context.Context) error {
+	h.started <- ctx
+	<-h.release
+	return ctx.Err()
+}
+
+func newHeldCall(t *testing.T) *heldCall {
+	h := &heldCall{started: make(chan context.Context, 8), release: make(chan struct{})}
+	t.Cleanup(func() { close(h.release) })
+	return h
+}
+
+// newReplan returns an App on Plan's list, whose plan is done and runs again.
+func newReplan(t *testing.T, svc *sdktest.MockService) (d *liveDriver, plan context.Context) {
+	t.Helper()
+	call := newHeldCall(t)
+	d = &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
+	d.visit("plan")
+	d.pin(web)
+	svc.PlanFn = func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return changes(web), call.run(ctx)
+	}
+	d.launch(d.press(tea.KeyCtrlR))
+	d.key('q')
+	return d, <-call.started
+}
+
+func TestReopen_GivenTwoRuns_WhenOneIsAskedFor_ShouldRefuseAndCancelNeither(t *testing.T) {
+	for _, id := range []string{"plan", "taint"} {
+		t.Run(id, func(t *testing.T) {
+			svc, taints := listService(), newHeldCall(t)
+			svc.TaintFn = func(ctx context.Context, _ string) error { return taints.run(ctx) }
+			d, plan := newReplan(t, svc)
+			// The guard keeps a taint from starting beside a plan, so step past it.
+			p, _ := d.app.registry.ByID("taint")
+			d.app.nav.Step(p)
+			d.launch(p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{web}, AutoConfirm: true}))
+			taint := <-taints.started
+
+			d.open(id)
+
+			d.expect(t, "taint")
+			other := map[string]string{"plan": "taint", "taint": "plan"}[id]
+			if !strings.Contains(d.app.commandError, other+" is running") {
+				t.Errorf("commandError = %q, want the refusal to name %s", d.app.commandError, other)
+			}
+			if plan.Err() != nil || taint.Err() != nil {
+				t.Errorf("plan = %v, taint = %v; want both to go on", plan.Err(), taint.Err())
+			}
+		})
+	}
+}
+
+func TestReopen_GivenAForceUnlockThatWindsDown_WhenAskedForOverARunningPlan_ShouldKeepThePlan(t *testing.T) {
+	svc, unlocks, plans := listService(), newHeldCall(t), newHeldCall(t)
+	svc.ForceUnlockFn = func(ctx context.Context, _ string) error { return unlocks.holdUntilReleased(ctx) }
+	d := &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
+	d.visit("plan")
+	svc.PlanFn = func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return changes(web), plans.run(ctx)
+	}
+	d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
+	d.visit("forceunlock")
+	d.launch(d.key('y'))
+	<-unlocks.started
+	d.follow(d.press(tea.KeyEsc))
+	d.expect(t, "plan")
+	d.launch(d.press(tea.KeyCtrlR))
+	plan := <-plans.started
+
+	d.open("forceunlock")
+
+	d.expect(t, "plan")
+	if plan.Err() != nil || !strings.Contains(d.app.commandError, "plan is running") {
+		t.Errorf("plan = %v, commandError = %q; want the refusal and the plan to go on", plan.Err(), d.app.commandError)
+	}
+}
+
+func TestActionRequest_GivenAPlanRunning_WhenAskedFromThePalette_ShouldRefuseItAndKeepThePlan(t *testing.T) {
+	for _, key := range []rune{'t', 'T'} {
+		t.Run(string(key), func(t *testing.T) {
+			svc := listService()
+			d, plan := newReplan(t, svc)
+			d.key('!')
+
+			d.drain(d.key(key))
+
+			d.expect(t, "plan")
+			if !strings.Contains(d.app.commandError, "plan is running") {
+				t.Errorf("commandError = %q, want the refusal", d.app.commandError)
+			}
+			d.key('y')
+			d.leaveForHome()
+			d.open("plan")
+			d.expect(t, "plan")
+			if plan.Err() != nil || len(svc.TaintCalls)+len(svc.UntaintCalls) != 0 {
+				t.Errorf("plan = %v, taints = %v, untaints = %v; want only the plan", plan.Err(), svc.TaintCalls, svc.UntaintCalls)
+			}
+		})
+	}
+}
+
+func TestActionRequest_GivenATerraformRunning_WhenAnImportIsAsked_ShouldRefuse(t *testing.T) {
+	d, _ := newReplan(t, listService())
+
+	d.send(sdk.ImportRequestMsg{Address: web})
+
+	d.expect(t, "plan")
+	if !strings.Contains(d.app.commandError, "plan is running") {
+		t.Errorf("commandError = %q, want the refusal", d.app.commandError)
 	}
 }

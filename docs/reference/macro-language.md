@@ -74,8 +74,9 @@ The tape leaves out these keys, pressed while terraform runs:
 It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
 
 tfui refuses some requests only after it has taken the key, and that key is in the tape. This holds for `Space`, which
-pins, and for these keys after you left a running force-unlock with `Esc`: `a` or `A` to apply, `Enter` to open a view
-from Context, and `Enter` to pick a member. In the replay nothing refuses them. A resource that the session did not pin
+pins, for `t` and `T` in the `!` palette of a Plan that runs again, and for these keys after you left a running
+force-unlock with `Esc`: `a` or `A` to apply, `t` or `T` to taint or untaint, `n` to import, `Enter` to open a view from
+Context, and `Enter` to pick a member. In the replay nothing refuses them. A resource that the session did not pin
 is then pinned, which changes the targets of the commands that follow.
 
 **A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A

@@ -135,10 +135,11 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 
 - **A plan, an apply, an init or a workspace change goes on** when you go Home with `q`. Over the log of a running plan or
   init, the first `q` only closes the log, and the next one goes Home. Until the work ends, tfui refuses to open another
-  view, to change the directory, the workspace or the pins, and to quit with `q` or `:q`; the bottom line says what runs.
+  view, to taint, untaint or import, to change the directory, the workspace or the pins, and to quit with `q` or `:q`;
+  the bottom line says what runs.
   `:q!` and `Ctrl+C` quit.
 - **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
-  not start a second time.
+  not start a second time. tfui refuses this too while a second command runs, so neither is stopped.
 - **A load of State, Outputs or Validate stops** when you leave. The next visit loads it again.
 - **A removal or a move in State goes on** in the same way, and the list loads again when it succeeds.
 

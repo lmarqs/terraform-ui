@@ -267,7 +267,7 @@ routing, so plugins stay invocation-agnostic ([ADR-0006](../adr/0006-orthogonal-
 user or a plugin asked, and gets back a `Change`: the view on the screen and how it continues. `App.follow` carries it
 out in the same update: it quits, or activates, reopens or ticks the view.
 
-- `App.navigateTo(p)` passes the busy-guard and calls `Open(p)`, or goes to `returnToRun(p)` when `p` itself is
+- `App.navigateTo(p)` passes the busy-guard and calls `Open(p)`, or goes to `returnToRun(p)` when only `p` itself is
   `Busy()` (see Busy-guard). For `NavPush` that cancels the active view and puts it
   on the return path; for `NavReplace` it closes the active view and the return path.
 - For `NavSwitch` (risk, phantom, blastradius), `Open` puts an active view that the Home menu lists on the return path
@@ -324,13 +324,16 @@ them, and the next terraform command waits for the lock. The guard also refuses 
 `Invalidating()`: terraform has ended, but the plan invalidation of the change is still queued, and Plan would open on
 the old plan. The chokepoints are
 `ContextSwitchRequestMsg`, `PinToggleRequestMsg`, `PinClearRequestMsg` when something is pinned, `navigateTo` and
-`:q`. The workspace picker stays `Busy()` from its terraform command until the App's Context names the new workspace;
+`:q`, and the requests to act on addresses: `TaintRequestMsg`, `UntaintRequestMsg` and `ImportRequestMsg`.
+The workspace picker stays `Busy()` from its terraform command until the App's Context names the new workspace;
 its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every
 cancellable plugin.
 
 One view passes the guard: the one that is itself `Busy()`, so that a user who left it with `q` can go back to its log or
-progress. `App.returnToRun` never activates it, which could start terraform again. It restarts the clock and, if the
-plugin has a `ShowRun()` method, as Plan and Init do, calls it to put the log on top. A view that is only `Invalidating()`
+progress. While another plugin is busy too, such as a force-unlock that is still ending after `Esc`, it is refused as
+well: opening it closes the views above it, which would cancel their work. `App.returnToRun` never activates it, which could
+start terraform again. It restarts the clock and, if the plugin has a `ShowRun()` method, as Plan and Init do, calls it
+to put the log on top. A view that is only `Invalidating()`
 stays refused.
 
 **View delegation.** The app calls `plugin.View(width, height)` directly. The frame stack routes input
@@ -520,7 +523,7 @@ used for headless runs, tests and demo recording.
 | `driver.go` | Drives the model without a terminal: `NewDriver(app, w, h)`, `SendKey`, `WaitUntil`, `View` |
 | `runner.go` | Executes parsed tape commands against the driver |
 | `tape.go` | Tape parser |
-| `recorder.go` | Wraps a `tea.Model` to capture ANSI frames and generate a tape (`--record`); after each key it asks the App's `ReplayKey` which key to write, if any: a key refused while it is handled and one that only touched a running log stay out. A key whose request the busy-guard refuses later, as a message (`PinToggleRequestMsg`, `ApplyRequestMsg`, `NavigateMsg`, `ContextSwitchRequestMsg`), is written. Headless, the runner feeds it with `CaptureView()` |
+| `recorder.go` | Wraps a `tea.Model` to capture ANSI frames and generate a tape (`--record`); after each key it asks the App's `ReplayKey` which key to write, if any: a key refused while it is handled and one that only touched a running log stay out. A key whose request the busy-guard refuses later, as a message (`PinToggleRequestMsg`, `TaintRequestMsg`, `UntaintRequestMsg`, `ImportRequestMsg`, `ApplyRequestMsg`, `NavigateMsg`, `ContextSwitchRequestMsg`), is written. Headless, the runner feeds it with `CaptureView()` |
 | `key_string.go` | Maps `tea.KeyMsg` back to tape syntax |
 
 ## Testing

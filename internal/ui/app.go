@@ -490,7 +490,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.ImportRequestMsg:
-		if p, ok := a.registry.ByID("import"); ok {
+		if p, ok := a.registry.ByID("import"); ok && a.requireIdle("import") {
 			a.nav.Step(p)
 			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: a.standalone == nil})
 		}
@@ -885,6 +885,10 @@ func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
 
 func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if b, ok := p.(sdk.Busy); ok && b.Busy() {
+		// Opening p closes the views above it, which would cancel another run.
+		if !a.requireIdleBut(p, "navigate:"+p.ID()) {
+			return nil
+		}
 		return a.returnToRun(p)
 	}
 	// Busy-guard: a plugin switch may run terraform on Activate (plan, state,
@@ -1149,8 +1153,11 @@ var builtinCommands = []builtinCommand{
 // requireIdle refuses an action, which reason names, while a plugin's terraform holds the
 // directory (ADR-0016), or while the plan invalidation of an ended change is still queued:
 // Plan would open on the old plan.
-func (a *App) requireIdle(reason string) bool {
-	p := a.busyPlugin()
+func (a *App) requireIdle(reason string) bool { return a.requireIdleBut(nil, reason) }
+
+// requireIdleBut is requireIdle for an action that the work of own does not hinder.
+func (a *App) requireIdleBut(own sdk.Plugin, reason string) bool {
+	p := a.busyPluginBut(own)
 	if p == nil {
 		return true
 	}
@@ -1165,9 +1172,11 @@ func (a *App) requireIdle(reason string) bool {
 }
 
 // busyPlugin returns a plugin that requireIdle waits for, or nil.
-func (a *App) busyPlugin() sdk.Plugin {
+func (a *App) busyPlugin() sdk.Plugin { return a.busyPluginBut(nil) }
+
+func (a *App) busyPluginBut(own sdk.Plugin) sdk.Plugin {
 	for _, p := range a.registry.All() {
-		if isBusy(p) {
+		if p != own && isBusy(p) {
 			return p
 		}
 	}
@@ -1305,7 +1314,7 @@ func usableDimension(reported, fallback int) int {
 // openTaint pushes the taint or untaint plugin and activates it with input.
 func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 	p, ok := a.registry.ByID(id)
-	if !ok {
+	if !ok || !a.requireIdle(id) {
 		return nil
 	}
 	logging.Logger().Debug("taint.open", "id", id, "targets", len(input.Addrs))
