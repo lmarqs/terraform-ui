@@ -57,7 +57,8 @@ recording/
 ├── manifest.json       # Frame timing + terminal dimensions
 ├── recording.tape      # Reconstructed tape (interactive mode only)
 ├── session.log         # Debug log (JSON lines)
-├── frame_0001.txt      # Rendered frame at start, then after each command
+├── frame_0001.txt      # Rendered frames: at the start and after each macro command,
+│                       # or at each update of an interactive session
 ├── frame_0002.txt
 └── ...
 ```
@@ -66,15 +67,24 @@ Replay the generated `recording.tape` with `tfui -macro ./recording/recording.ta
 
 The tape leaves out these keys, pressed while terraform runs:
 
-- A key that tfui refused. The `Enter` of a refused `:` command is written as `key esc`, which closes the command line.
+- A key that tfui refuses at once, such as, on Home, `q` or the key of another view. The `Enter` of a refused `:` command
+  is written as `key esc`, which closes the command line.
 - A key that only closed, opened, scrolled or cancelled from the log of the running command.
 
-**A replay can differ from the session when you pressed other keys while terraform ran, up to running a command again.**
-A replay ends each command before the next key, so such a key acts on the result instead of on the running view. For
-example, run Init, go Home, open Init again while it runs, and press `Enter` on its result: the replay opens a new form,
-and `Enter` runs `terraform init` a second time.
+It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
 
-Before you reuse such a tape, replay it without a pipe to `sh` and check the commands that it prints
+tfui refuses some requests only after it has taken the key, and that key is in the tape. This holds for `Space`, which
+pins, and for these keys after you left a running force-unlock with `Esc`: `a` or `A` to apply, `Enter` to open a view
+from Context, and `Enter` to pick a member. In the replay nothing refuses them. A resource that the session did not pin
+is then pinned, which changes the targets of the commands that follow.
+
+**A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A
+replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view.
+For example, run Init, go Home, open Init again while it runs, and press `Enter` on its result: the replay opens a new
+form, and `Enter` adds a second `terraform init` to the printed commands. A command that you cancelled counts as
+completed in the replay.
+
+Before you reuse the tape of such a session, replay it without a pipe to `sh` and check the commands that it prints
 ([Command Output](#command-output-stdout)).
 
 A recording holds what you type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a

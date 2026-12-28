@@ -520,7 +520,7 @@ used for headless runs, tests and demo recording.
 | `driver.go` | Drives the model without a terminal: `NewDriver(app, w, h)`, `SendKey`, `WaitUntil`, `View` |
 | `runner.go` | Executes parsed tape commands against the driver |
 | `tape.go` | Tape parser |
-| `recorder.go` | Wraps a `tea.Model` to capture ANSI frames and generate a tape (`--record`); after each key it asks the App's `ReplayKey` which key to write, if any: a refused key and one that only touched a running log stay out. Headless, the runner feeds it with `CaptureView()` |
+| `recorder.go` | Wraps a `tea.Model` to capture ANSI frames and generate a tape (`--record`); after each key it asks the App's `ReplayKey` which key to write, if any: a key refused while it is handled and one that only touched a running log stay out. A key whose request the busy-guard refuses later, as a message (`PinToggleRequestMsg`, `ApplyRequestMsg`, `NavigateMsg`, `ContextSwitchRequestMsg`), is written. Headless, the runner feeds it with `CaptureView()` |
 | `key_string.go` | Maps `tea.KeyMsg` back to tape syntax |
 
 ## Testing
