@@ -138,14 +138,15 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			// The error path keeps the form beneath so Esc/Enter returns to it.
 			p.stack.Reset()
 		}
-		p.showResult()
+		p.ShowRun()
 		return p, cmd
 	}
 	return p, nil
 }
 
-// showResult puts the result frame on top, where `q` may have closed it.
-func (p *Plugin) showResult() {
+// ShowRun puts the log or the result of the latest init on top, where `q` may have
+// closed it.
+func (p *Plugin) ShowRun() {
 	if p.stack.Peek() != p.result {
 		p.stack.Push(p.result)
 	}
@@ -239,7 +240,7 @@ func editText(label, current string, set func(string)) tea.Cmd {
 // runs. Busy reports it before the next key, so no other terraform starts beside it.
 func (p *Plugin) run() tea.Cmd {
 	if p.Busy() {
-		p.showResult()
+		p.ShowRun()
 		return nil
 	}
 	p.stack.Reset()
