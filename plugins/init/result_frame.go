@@ -71,6 +71,9 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 func (f *resultFrame) Quits(key tea.KeyMsg) bool { return f.stream.Quits(key) }
 
+// IsConfirming tells the App that y answers what the frame draws.
+func (f *resultFrame) IsConfirming() bool { return f.stream.IsConfirming() }
+
 func (f *resultFrame) View(width, height int) string {
 	switch f.status {
 	case sdk.StatusLoading:

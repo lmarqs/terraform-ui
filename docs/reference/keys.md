@@ -188,9 +188,9 @@ tfui does not take a `y` for one of these questions while you cannot read it who
 - A question in the bottom line closes, and the line says that the terminal is too small for it. Make the terminal larger and press
   the key again. This also happens when one address, or one character of it, does not fit. A prompt for text stays open
   at any size.
-- The confirmation of an apply, the deletion of a workspace, and the question about quitting over the log of a plan or an
-  apply take the whole terminal when they need the room. If that is still too small, tfui asks for a larger terminal and ignores `y` until it is; `n`
-  and `Esc` still cancel.
+- The confirmation of an apply, the deletion of a workspace, and the question about quitting over the log of a plan, an
+  apply or an init take the whole terminal when they need the room. If that is still too small, tfui asks for a larger
+  terminal and ignores `y` until it is; `n` and `Esc` still cancel.
 
 ## A view started as a command
 

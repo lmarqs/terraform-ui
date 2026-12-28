@@ -1,10 +1,12 @@
 package frames
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -585,5 +587,125 @@ func TestFormFrame_Hints(t *testing.T) {
 	}
 	if hints[2].Key != "Esc" || hints[2].Description != "cancel" {
 		t.Fatalf("unexpected third hint: %v", hints[2])
+	}
+}
+
+// tallForm has eight data fields and an action, ten rows in all. values replaces
+// the value of the fields it names.
+func tallForm(values map[string]string) (*FormFrame, []string) {
+	labels := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "Run it"}
+	fields := make([]FormField, len(labels))
+	for i, label := range labels {
+		value, ok := values[label]
+		if !ok {
+			value = "v"
+		}
+		fields[i] = FormField{Label: label, Value: func() string { return value }, Selectable: true}
+	}
+	action := &fields[len(fields)-1]
+	action.Label, action.IsAction, action.Value = "", true, func() string { return "Run it" }
+	return NewFormFrame(FormOpts{Fields: fields}), labels
+}
+
+func drawn(f *FormFrame, width, height int) []string {
+	return strings.Split(ansi.Strip(f.View(width, height)), "\n")
+}
+
+func hasRow(lines []string, text string) bool {
+	return slices.ContainsFunc(lines, func(line string) bool { return strings.Contains(line, text) })
+}
+
+func TestFormFrame_GivenAShortPane_WhenTheCursorMoves_ShouldDrawTheFocusedField(t *testing.T) {
+	for height := range 10 {
+		f, labels := tallForm(nil)
+		check := func(at int) {
+			t.Helper()
+			lines := drawn(f, 40, height)
+			if len(lines) > max(1, height) || !hasRow(lines, "▸ "+labels[at]) {
+				t.Fatalf("height %d, cursor on %q:\n%s", height, labels[at], strings.Join(lines, "\n"))
+			}
+		}
+		check(0)
+		for at := 1; at < len(labels); at++ {
+			f.Update(keyMsg("down"))
+			check(at)
+		}
+		for at := len(labels) - 2; at >= 0; at-- {
+			f.Update(keyMsg("up"))
+			check(at)
+		}
+	}
+}
+
+func TestFormFrame_GivenAWrappedValue_WhenTheCursorMoves_ShouldDrawTheFocusedField(t *testing.T) {
+	const width = 40
+	long := strings.Repeat("x", 3*width)
+	for height := 1; height < 14; height++ {
+		f, labels := tallForm(map[string]string{"bravo": long, "echo": long})
+		for at := range labels {
+			if at > 0 {
+				f.Update(keyMsg("down"))
+			}
+			lines := drawn(f, width, height)
+			if len(lines) > height || !hasRow(lines, "▸ "+labels[at]) {
+				t.Fatalf("height %d, cursor on %q:\n%s", height, labels[at], strings.Join(lines, "\n"))
+			}
+			for _, line := range lines {
+				if ansi.StringWidth(line) > width {
+					t.Fatalf("height %d, line wider than %d: %q", height, width, line)
+				}
+			}
+		}
+	}
+}
+
+func TestFormFrame_GivenALeadingFieldWithoutCursor_WhenMovingBackUp_ShouldShowItAgain(t *testing.T) {
+	value := func() string { return "v" }
+	f := NewFormFrame(FormOpts{Fields: []FormField{
+		{Label: "Project", Value: value},
+		{Label: "Chdir", Value: value, Selectable: true},
+		{Label: "Workspace", Value: value, Selectable: true},
+	}})
+
+	drawn(f, 40, 2)
+	f.Update(keyMsg("down"))
+	drawn(f, 40, 2)
+	f.Update(keyMsg("up"))
+
+	lines := drawn(f, 40, 2)
+	if !hasRow(lines, "Project") || !hasRow(lines, "▸ Chdir") {
+		t.Fatalf("Project did not come back:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+func TestFormFrame_GivenAScrolledForm_WhenThePaneGrows_ShouldShowEveryField(t *testing.T) {
+	f, labels := tallForm(nil)
+	for range labels {
+		f.Update(keyMsg("down"))
+		drawn(f, 40, 3)
+	}
+
+	lines := drawn(f, 40, 20)
+
+	for _, label := range labels {
+		if !hasRow(lines, label) {
+			t.Errorf("%q is not drawn:\n%s", label, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+func TestFormFrame_GivenAWrappedValueThatFitsThePane_WhenItTakesTheCursor_ShouldDrawItWhole(t *testing.T) {
+	const width = 40
+	long := strings.Repeat("x", 3*width)
+	f, _ := tallForm(map[string]string{"delta": long})
+	drawn(f, width, 6)
+	for range 3 {
+		f.Update(keyMsg("down"))
+	}
+
+	lines := drawn(f, width, 6)
+
+	if got := strings.Count(strings.Join(lines, ""), "x"); got != len(long) {
+		t.Errorf("%d of %d characters are drawn:\n%s", got, len(long), strings.Join(lines, "\n"))
 	}
 }

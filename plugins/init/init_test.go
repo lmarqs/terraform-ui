@@ -1196,3 +1196,44 @@ func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
 		t.Error("ctrl+c does not quit after init ended")
 	}
 }
+
+func TestResultFrame_GivenTheQuitQuestion_WhenInitEnds_ShouldStopConfirming(t *testing.T) {
+	f := newTestResultFrame(&ui.Timer{})
+	if f.IsConfirming() {
+		t.Error("IsConfirming() = true while init runs, want false")
+	}
+
+	f.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	f.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !f.IsConfirming() {
+		t.Error("IsConfirming() = false at the quit question, want true")
+	}
+
+	f.Update(InitResultMsg{})
+	if f.IsConfirming() {
+		t.Error("IsConfirming() = true after init ended, want false")
+	}
+}
+
+func TestInvalidating_GivenAnInit_WhenItEnds_ShouldWaitOnlyAfterSuccess(t *testing.T) {
+	for name, err := range map[string]error{"success": nil, "failure": errors.New("no backend")} {
+		t.Run(name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+			p.Activate(Input{Run: true})
+			if p.Invalidating() {
+				t.Fatal("Invalidating() = true before the run ends")
+			}
+
+			p.Update(InitResultMsg{Err: err})
+
+			if got, want := p.Invalidating(), err == nil; got != want {
+				t.Errorf("Invalidating() = %t, want %t", got, want)
+			}
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+			if p.Invalidating() {
+				t.Error("Invalidating() = true after the event")
+			}
+		})
+	}
+}
