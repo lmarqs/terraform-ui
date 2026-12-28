@@ -99,7 +99,8 @@ entry loads it. A pin change never drops State's list.
 ### Cancellation
 
 What `Esc` does while a view works depends on what the work is. A cancelled operation can stop halfway or leave a lock
-([ADR-0013](../adr/0013-plugin-owned-operation-context.md)), while a cancelled read loses nothing.
+([ADR-0013](../adr/0013-plugin-owned-operation-context.md)), while cancelling a read only discards its result. Console is
+the exception: a killed evaluation [can leave a lock](../plugins/console.md).
 
 | The view | `Esc` on the view itself |
 |----------|--------------------------|
