@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/parser"
 	"github.com/rivo/uniseg"
 )
@@ -77,6 +78,23 @@ func WrapStyled(s string, width int) []string {
 		cells += w
 	}
 	endRow()
+	return rows
+}
+
+// wrapMark ends a row that continues on the next. No address holds it.
+const wrapMark = "↵"
+
+// WrapMarked is WrapStyled with a mark at the end of each row that continues, so that
+// spaces there do not pass for the empty cells after a row.
+func WrapMarked(s string, width int) []string {
+	rows := WrapStyled(s, width)
+	if len(rows) == 1 {
+		return rows
+	}
+	rows = WrapStyled(s, width-ansi.StringWidth(wrapMark))
+	for i := range rows[:len(rows)-1] {
+		rows[i] += wrapMark
+	}
 	return rows
 }
 

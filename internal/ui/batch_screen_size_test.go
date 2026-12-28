@@ -14,10 +14,12 @@ func (s *stateActionsApp) resize(width, height int) {
 	s.send(tea.WindowSizeMsg{Width: width, Height: height})
 }
 
-func squash(text string) string { return strings.Join(strings.Fields(text), "") }
+func squash(text string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(text, "↵", "")), "")
+}
 
 // question returns the rows of the screen from the question on, without the
-// spaces and line breaks that wrapping adds, or "" when it is not whole there.
+// spaces, marks and line breaks that wrapping adds, or "" when it is not whole there.
 func (s *stateActionsApp) question(key string, total int) string {
 	for _, action := range batchActions {
 		if action.key != key {

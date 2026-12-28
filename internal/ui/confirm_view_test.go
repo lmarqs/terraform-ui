@@ -114,7 +114,7 @@ func TestApp_View_GivenALongRowQuestionThatFits_ShouldShowTheWholeAddress(t *tes
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		d := newRowPromptApp(t, standalone, address, 48, 10)
 
-		shown := strings.Join(strings.Fields(terminal(d.app)), "")
+		shown := squash(terminal(d.app))
 		if want := "Remove" + address + "fromstate?(y/n)"; !strings.Contains(shown, want) {
 			t.Errorf("the terminal should show the whole question:\n%s", terminal(d.app))
 		}
@@ -131,7 +131,7 @@ func TestApp_View_GivenAnAddressOfWideCharacters_ShouldShowItWholeInTheQuestion(
 		if !found {
 			t.Fatalf("no question on the terminal:\n%s", screen)
 		}
-		if got, want := strings.Join(strings.Fields(asked), ""), address+"fromstate?(y/n)█"; got != want {
+		if got, want := squash(asked), address+"fromstate?(y/n)█"; got != want {
 			t.Errorf("the question ends %q, want %q:\n%s", got, want, screen)
 		}
 		for _, row := range strings.Split("Remove "+asked, "\n") {

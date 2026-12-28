@@ -15,6 +15,7 @@ type scrolledLines struct {
 
 func newScrolledLines(rows []string) *scrolledLines {
 	panel := sdkui.NewContentPanel()
+	panel.MarkWraps = true
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
 	return &scrolledLines{rows: rows, panel: panel}
 }

@@ -95,7 +95,7 @@ func (p *inputPrompt) rows(width int) []string {
 	}
 	var rows []string
 	for _, line := range strings.Split(strings.TrimSuffix(text, unsplit), "\n") {
-		rows = append(rows, sdkui.WrapStyled(line, width)...)
+		rows = append(rows, sdkui.WrapMarked(line, width)...)
 	}
 	last := len(rows) - 1
 	if ansi.StringWidth(rows[last]+unsplit) > width {

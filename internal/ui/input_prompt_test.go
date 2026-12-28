@@ -273,6 +273,8 @@ func yesNoRows(question string, width int) []string {
 	return p.rows(width)
 }
 
+func joined(rows []string) string { return strings.ReplaceAll(strings.Join(rows, ""), "↵", "") }
+
 func assertWrapped(t *testing.T, rows []string, width int, want string) {
 	t.Helper()
 	for _, row := range rows {
@@ -280,7 +282,7 @@ func assertWrapped(t *testing.T, rows []string, width int, want string) {
 			t.Errorf("blank row or row wider than %d: %q in %q", width, row, rows)
 		}
 	}
-	if got := strings.Join(rows, ""); got != want {
+	if got := joined(rows); got != want {
 		t.Errorf("rows hold %q, want %q", got, want)
 	}
 }
@@ -306,7 +308,7 @@ func TestInputPrompt_ShouldKeepEverySpaceOfTheQuestion(t *testing.T) {
 
 		rows := yesNoRows(question, width)
 
-		if got := strings.Join(rows, ""); got != question+" (y/n) █" {
+		if got := joined(rows); got != question+" (y/n) █" {
 			t.Errorf("offset %d: rows hold %q", offset, got)
 		}
 	}

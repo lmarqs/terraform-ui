@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
 )
@@ -239,5 +240,38 @@ func BenchmarkWrapStyled(b *testing.B) {
 				WrapStyled(text, 96)
 			}
 		})
+	}
+}
+
+func TestWrapMarked_ShouldMarkEachRowThatContinues(t *testing.T) {
+	for _, tt := range []struct {
+		name, in string
+		want     []string
+	}{
+		{"a row that fits", "abcde", []string{"abcde"}},
+		{"a longer one", "abcdefghi", []string{"abcd↵", "efgh↵", "i"}},
+		{"a space before a wide character", "abc 界", []string{"abc ↵", "界"}},
+		{"a free cell before a wide character", "abc界", []string{"abc界"}},
+		{"a free cell where the row ends", "abc界d", []string{"abc↵", "界d"}},
+		{"an empty row", "", []string{""}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := WrapMarked(tt.in, 5); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("WrapMarked(%q, 5) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContentPanel_GivenMarkWraps_ShouldMarkTheRowsOfATextAndAList(t *testing.T) {
+	const want = "abcd↵\nef"
+	p := NewContentPanel()
+	p.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	p.MarkWraps = true
+	if got, _, _ := p.RenderText([]string{"abcdef"}, 5, 3, 0); got != want {
+		t.Errorf("RenderText = %q, want %q", got, want)
+	}
+	if got, _ := p.RenderWindow(RenderWindowParams{Rows: []string{"abcdef"}, Width: 5, Height: 3, Cursor: -1}); got != want {
+		t.Errorf("RenderWindow = %q, want %q", got, want)
 	}
 }

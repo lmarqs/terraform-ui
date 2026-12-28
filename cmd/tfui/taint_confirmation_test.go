@@ -59,7 +59,7 @@ func TestStandaloneTaintAndUntaint_ShouldNameEveryAddressInFullBeforeY(t *testin
 				// bubbletea drops the lines that do not fit from the top.
 				lines := strings.Split(ansi.Strip(d.View()), "\n")
 				screen := strings.Join(lines[max(0, len(lines)-24):], "\n")
-				shown := strings.Join(strings.Fields(screen), "")
+				shown := strings.ReplaceAll(strings.Join(strings.Fields(screen), ""), "↵", "")
 				for _, part := range append(slices.Clone(addrs), "aint", "(y/n)") {
 					if !strings.Contains(shown, part) {
 						t.Errorf("screen lacks %q:\n%s", part, screen)

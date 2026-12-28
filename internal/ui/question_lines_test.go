@@ -94,7 +94,7 @@ func (s *stateActionsApp) allLines() []string {
 		if strings.HasPrefix(row, "  ") {
 			lines = append(lines, row)
 		} else if len(lines) > 0 {
-			lines[len(lines)-1] += row
+			lines[len(lines)-1] = strings.TrimSuffix(lines[len(lines)-1], "↵") + row
 		}
 	}
 	return lines
@@ -221,7 +221,7 @@ func TestQuestionLines_GivenAnAddressWiderThanTheScreen_ShouldShowEveryCell(t *t
 				}
 				var want []string
 				for _, address := range indentedRows(addresses) {
-					for _, row := range sdkui.WrapStyled(address, inner) {
+					for _, row := range sdkui.WrapMarked(address, inner) {
 						want = append(want, strings.TrimRight(row, " "))
 					}
 				}

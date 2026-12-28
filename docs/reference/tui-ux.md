@@ -535,7 +535,8 @@ pre-windowed rows.
   it wraps within the slice and counts rows for the gutter. Console, which wraps its own history, uses it.
 - `RenderText` takes every row of a text without a cursor and the display line to start from, and returns the line it
   started from and the last one that a scroll reaches. `ScrollText` says where a movement leads. When wrap or the width
-  changes, the row at the top stays there. The Plan and State detail views, the inspect view and the stream view use it.
+  changes, the row at the top stays there. The Plan and State detail views, the inspect view, the stream view and the list
+  of a question use it. The last one sets `MarkWraps`, which ends each row that continues in `↵`.
 - `RenderWindow` takes `ui.RenderWindowParams`: every row, the cursor and `CursorEnd`, one past the cursor's block
   (such as a row and its detail rows), the size, and the offset it returned last frame. It picks the window, clips it
   and places the gutter thumb, in rows with wrap off and in wrapped lines with wrap on. The offset it returns is the
@@ -856,7 +857,7 @@ Activate → Form (home state)
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this. `ctrl+c` quits and confirms nothing. Until the terminal reports its size nothing is drawn, so tfui ignores `y` and `Y`.
-- A delete, taint or untaint question about one resource names it. A question about several gives their number and lists each address in the content area, in place of the view, in the order terraform gets them. An address starts two spaces in, and a longer one continues on the next row at the edge, so none is cut. The [movement keys](#movement-keys) scroll the list.
+- A delete, taint or untaint question about one resource names it. A question about several gives their number and lists each address in the content area, in place of the view, in the order terraform gets them. An address starts two spaces in, and a longer one continues on the next row at the edge, so none is cut. In any status bar question and in this list, a row that continues ends in `↵`, so two addresses that differ only in spaces there look different. The [movement keys](#movement-keys) scroll the list.
 - tfui asks a y/n question of the status bar only where the terminal shows it whole and, when it lists resources, leaves a row for the list. Otherwise, on opening or after a resize, it closes, changes nothing and says "the terminal is too small for it". One address too long for the terminal is refused the same way: make the terminal larger. A text prompt stays open at any size.
 - A delete, move, taint or untaint question about the pins closes, changes nothing and says so when the pins change, as when a finished plan prunes one. A question about the row under the cursor stays open. So does a free text prompt, such as the palette's move destination; the confirmation after it closes instead.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
