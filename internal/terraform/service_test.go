@@ -3,6 +3,8 @@ package terraform
 import (
 	"testing"
 
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+
 	tfjson "github.com/hashicorp/terraform-json"
 )
 
@@ -522,7 +524,7 @@ func TestParseStateResources_WithChildModules(t *testing.T) {
 }
 
 func TestFindResourceInState_NilModule(t *testing.T) {
-	result := FindResourceInState(nil, "aws_instance.web")
+	result := FindResourceInState(nil, sdk.InstanceKey{Address: "aws_instance.web"})
 	if result != nil {
 		t.Error("FindResourceInState(nil) should return nil")
 	}
@@ -536,7 +538,7 @@ func TestFindResourceInState_Found(t *testing.T) {
 		},
 	}
 
-	result := FindResourceInState(module, "aws_s3_bucket.data")
+	result := FindResourceInState(module, sdk.InstanceKey{Address: "aws_s3_bucket.data"})
 	if result == nil {
 		t.Fatal("findResourceInState should find 'aws_s3_bucket.data'")
 	}
@@ -552,7 +554,7 @@ func TestFindResourceInState_NotFound(t *testing.T) {
 		},
 	}
 
-	result := FindResourceInState(module, "aws_instance.nonexistent")
+	result := FindResourceInState(module, sdk.InstanceKey{Address: "aws_instance.nonexistent"})
 	if result != nil {
 		t.Error("findResourceInState should return nil for non-existent address")
 	}
@@ -572,7 +574,7 @@ func TestFindResourceInState_InChildModule(t *testing.T) {
 		},
 	}
 
-	result := FindResourceInState(module, "module.vpc.aws_subnet.private")
+	result := FindResourceInState(module, sdk.InstanceKey{Address: "module.vpc.aws_subnet.private"})
 	if result == nil {
 		t.Fatal("findResourceInState should find resource in child module")
 	}

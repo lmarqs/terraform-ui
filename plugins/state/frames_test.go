@@ -1134,7 +1134,7 @@ func TestListFrame_Update_WhenIKey_ShouldInspect(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
 	}}
 	p := New(svc).(*Plugin)
@@ -1155,7 +1155,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeaf_ShouldInspect(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
 	}}
 	p := New(svc).(*Plugin)
@@ -1460,7 +1460,7 @@ func TestListFrame_Update_WhenIKeyOnLeafInTreeMode_ShouldInspect(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
 	}}
 	p := New(svc).(*Plugin)
@@ -1483,7 +1483,7 @@ func TestListFrame_Update_WhenFilterSelectOnLeafInTreeMode_ShouldInspect(t *test
 	resources := []sdk.Resource{
 		{Address: "aws_instance.one", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
 	}}
 	p := New(svc).(*Plugin)
@@ -1598,7 +1598,7 @@ func TestListFrame_Update_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) 
 	resources := []sdk.Resource{
 		{Address: "module.a.aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
 	}}
 	p := New(svc).(*Plugin)
@@ -2127,11 +2127,11 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 		for _, err := range []error{nil, context.Canceled} {
 			t.Run(fmt.Sprintf("%s/err=%v", tt.name, err), func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, string, string) (sdk.ResourceDetail, error) {
+				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
 					return sdk.ResourceDetail{Text: "old detail"}, err
 				}}
 				p.InspectSelected()
-				late := p.loadDetail("aws_instance.web", "")
+				late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
 				tt.supersede(p)
 
 				p.Update(late())
@@ -2153,7 +2153,7 @@ func confirm(t *testing.T, request tea.Cmd) {
 
 func TestActivate_GivenDetailsArrivedAfterInvalidation_ShouldReload(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-	late := p.loadDetail("aws_instance.web", "")
+	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 	p.Update(late())
 
@@ -2390,7 +2390,7 @@ func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
 	p.Svc = &sdktest.MockService{}
 	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 	p.InspectSelected()
-	late := p.loadDetail("aws_instance.web", "")
+	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
 	p.Update(late())
 	if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {

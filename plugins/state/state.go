@@ -25,6 +25,7 @@ type StateListMsg struct {
 // ResourceDetailMsg is sent when resource detail loads.
 type ResourceDetailMsg struct {
 	Address   string
+	Deposed   string // as in sdk.Resource
 	Reveal    string // the attribute whose value Detail shows; "" when the details open
 	Detail    string
 	Sensitive []string // the attributes that can be revealed, in the order of Detail
@@ -64,6 +65,7 @@ type Plugin struct {
 	resources    []sdk.Resource
 	list         *browser.Browser[sdk.Resource]
 	detail       *browser.Detail
+	deposed      string // the deposed key of the object in detail
 	mutating     bool
 	mutation     uint64 // the latest mutation's number in reads
 	running      string // says what the running mutation does
@@ -344,7 +346,7 @@ func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
 	}
 }
 
-func (e *Plugin) loadDetail(address, reveal string) tea.Cmd {
+func (e *Plugin) loadDetail(key sdk.InstanceKey, reveal string) tea.Cmd {
 	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
@@ -352,9 +354,10 @@ func (e *Plugin) loadDetail(address, reveal string) tea.Cmd {
 	e.reads++
 	read := e.reads
 	return func() tea.Msg {
-		detail, err := svc.Show(ctx, address, reveal)
+		detail, err := svc.Show(ctx, key, reveal)
 		return ResourceDetailMsg{
-			Address: address, Reveal: reveal, Detail: detail.Text, Sensitive: detail.Sensitive, Err: err, read: read,
+			Address: key.Address, Deposed: key.Deposed, Reveal: reveal,
+			Detail: detail.Text, Sensitive: detail.Sensitive, Err: err, read: read,
 		}
 	}
 }
@@ -468,6 +471,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return e, nil
 		}
 		e.detail.Open(msg.Address, ui.VisibleText(msg.Detail))
+		e.deposed = msg.Deposed
 		e.detail.SetSensitive(msg.Sensitive)
 		e.revealErr = ""
 		e.Log.Debug("state.inspect", "address", msg.Address)
@@ -515,7 +519,12 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 		e.stack.Pop()
 	}
 	e.errMsg = "Loading " + r.Address + "..."
-	return tea.Batch(e.loadDetail(r.Address, ""), e.timer.Start())
+	return tea.Batch(e.loadDetail(r.InstanceKey(), ""), e.timer.Start())
+}
+
+// detailKey names the object in the open details.
+func (e *Plugin) detailKey() sdk.InstanceKey {
+	return sdk.InstanceKey{Address: e.detail.Address(), Deposed: e.deposed}
 }
 
 // revealNext hides the revealed attribute and reads the value of the next one.
@@ -530,7 +539,7 @@ func (e *Plugin) revealNext() tea.Cmd {
 		return nil
 	}
 	e.revealing = true
-	return tea.Batch(e.loadDetail(e.detail.Address(), name), e.timer.Start())
+	return tea.Batch(e.loadDetail(e.detailKey(), name), e.timer.Start())
 }
 
 // stopReveal cancels the read that a reveal waits for, if any, and drops its answer.
@@ -549,7 +558,7 @@ func (e *Plugin) stopReveal() {
 func (e *Plugin) finishReveal(msg ResourceDetailMsg) {
 	e.revealing = false
 	e.timer.Stop()
-	if !e.detailOnTop() || msg.Address != e.detail.Address() || msg.Reveal != e.detail.Revealed() {
+	if !e.detailOnTop() || (sdk.InstanceKey{Address: msg.Address, Deposed: msg.Deposed}) != e.detailKey() || msg.Reveal != e.detail.Revealed() {
 		return
 	}
 	if msg.Err != nil {
@@ -684,7 +693,7 @@ func (e *Plugin) showInspectErr(filterLine, bar string, width int) (string, stri
 // renderRow draws a resource after its pin marker; label is its address, or the last part
 // of it in the tree.
 func (e *Plugin) renderRow(r sdk.Resource, label string) string {
-	row := label + "  " + r.Type
+	row := label + deposedMark(r.Deposed) + "  " + r.Type
 	if r.Tainted {
 		row += " " + sdk.StyleUpdate.Render("[tainted]")
 	}
@@ -693,10 +702,18 @@ func (e *Plugin) renderRow(r sdk.Resource, label string) string {
 			row += fmt.Sprintf(" [%d]", score)
 		}
 	}
-	if path := e.list.MatchedPath(r.Address); path != "" {
+	if path := e.list.MatchedPath(r); path != "" {
 		row += " (matches " + sdk.Printable(path) + ")"
 	}
 	return row
+}
+
+// deposedMark tells a deposed object from the current one at its address.
+func deposedMark(key string) string {
+	if key == "" {
+		return ""
+	}
+	return " (deposed " + sdk.Printable(key) + ")"
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
@@ -712,9 +729,9 @@ func (e *Plugin) detailActions() []ui.ActionChip {
 }
 
 func (e *Plugin) renderDetail(width, height int) string {
-	marks := ""
-	if e.isTaintedAddress(e.detail.Address()) {
-		marks = " " + sdk.StyleUpdate.Render("[tainted]")
+	marks := deposedMark(e.deposed)
+	if e.isTainted(e.detailKey()) {
+		marks += " " + sdk.StyleUpdate.Render("[tainted]")
 	}
 	if e.revealing {
 		elapsed := "... " + e.timer.FormatElapsed()
@@ -726,9 +743,9 @@ func (e *Plugin) renderDetail(width, height int) string {
 	return ui.ClipHeight(title+"\n"+failure+"\n"+body+ui.RenderActionsBar(e.detailActions(), width), height)
 }
 
-func (e *Plugin) isTaintedAddress(address string) bool {
+func (e *Plugin) isTainted(key sdk.InstanceKey) bool {
 	for _, r := range e.resources {
-		if r.Address == address {
+		if r.InstanceKey() == key {
 			return r.Tainted
 		}
 	}

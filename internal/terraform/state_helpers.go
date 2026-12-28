@@ -27,6 +27,7 @@ func ParseStateResources(module *tfjson.StateModule) []Resource {
 			Module:       ExtractModule(r.Address),
 			ProviderName: r.ProviderName,
 			Tainted:      r.Tainted,
+			Deposed:      r.DeposedKey,
 			Values:       searchableValues(nil, "", r.AttributeValues, sensitiveMask(r.SensitiveValues)),
 		})
 	}
@@ -80,14 +81,14 @@ func searchableValues(found []sdk.ResourceValue, path string, value, mask any) [
 // path and the recorded-command (macro) path can never diverge — previously each
 // hand-rolled the display struct and the macro copy silently dropped the Tainted
 // field (#46).
-func ShowResourceJSON(state *tfjson.State, address, reveal string) (sdk.ResourceDetail, error) {
+func ShowResourceJSON(state *tfjson.State, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 	if state == nil || state.Values == nil {
 		return sdk.ResourceDetail{}, fmt.Errorf("no state available")
 	}
 
-	resource := FindResourceInState(state.Values.RootModule, address)
+	resource := FindResourceInState(state.Values.RootModule, key)
 	if resource == nil {
-		return sdk.ResourceDetail{}, fmt.Errorf("resource %q not found in state", address)
+		return sdk.ResourceDetail{}, fmt.Errorf("resource %q not found in state", key.Address)
 	}
 
 	mask := sensitiveMask(resource.SensitiveValues)
@@ -130,20 +131,20 @@ func ShowResourceJSON(state *tfjson.State, address, reveal string) (sdk.Resource
 	return sdk.ResourceDetail{Text: strings.TrimSuffix(text.String(), "\n"), Sensitive: sensitive}, nil
 }
 
-// FindResourceInState searches for a resource by address in the state module tree.
-func FindResourceInState(module *tfjson.StateModule, address string) *tfjson.StateResource {
+// FindResourceInState searches for the object of key in the state module tree.
+func FindResourceInState(module *tfjson.StateModule, key sdk.InstanceKey) *tfjson.StateResource {
 	if module == nil {
 		return nil
 	}
 
 	for _, r := range module.Resources {
-		if r.Address == address {
+		if r.Address == key.Address && r.DeposedKey == key.Deposed {
 			return r
 		}
 	}
 
 	for _, child := range module.ChildModules {
-		if r := FindResourceInState(child, address); r != nil {
+		if r := FindResourceInState(child, key); r != nil {
 			return r
 		}
 	}

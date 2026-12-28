@@ -773,11 +773,44 @@ func TestBrowser_GivenAValueMatch_ShouldListItAfterTheAddressMatches(t *testing.
 			h.SetFilter(tt.filter)
 
 			assertEqual(t, "shown", h.shown(), tt.want)
-			assertEqual(t, "path of a value match", h.MatchedPath("aws_db.x"), "id")
-			assertEqual(t, "path of an address match", h.MatchedPath("aws_instance.w_e_b"), "")
+			assertEqual(t, "path of a value match", h.MatchedPath(disk{name: "aws_db.x"}), "id")
+			assertEqual(t, "path of an address match", h.MatchedPath(disk{name: "aws_instance.w_e_b"}), "")
 			_, scored := h.Score("aws_db.x")
 			assertEqual(t, "value match has a score", scored, false)
 		})
+	}
+}
+
+// Terraform can keep an old object next to the current one, so an address is not unique.
+func TestBrowser_GivenTwoItemsAtOneAddress_ShouldKeepTheirMatchesApart(t *testing.T) {
+	first, second := disk{name: "disk.a", size: "1G"}, disk{name: "disk.a", size: "2G"}
+	for _, tree := range []bool{false, true} {
+		for _, items := range [][]disk{{first, second}, {second, first}} {
+			t.Run(fmt.Sprintf("tree=%t/%s first", tree, items[0].size), func(t *testing.T) {
+				h := newHost(items, 0)
+				h.Values = func(d disk) []sdk.ResourceValue {
+					if d == first {
+						return values("id", "vol-1", "tag", "both")
+					}
+					return values("id", "vol-2", "name", "both")
+				}
+				if tree {
+					h.press("ctrl+t")
+				}
+
+				h.SetFilter("vol-2")
+				assertEqual(t, "shown", len(h.Shown()), 1)
+				selected, _ := h.Selected()
+				assertEqual(t, "selected", selected, second)
+				assertEqual(t, "path of the match", h.MatchedPath(second), "id")
+				assertEqual(t, "path of the other", h.MatchedPath(first), "")
+
+				h.SetFilter("both")
+				assertEqual(t, "shown for both", len(h.Shown()), 2)
+				assertEqual(t, "path in the first", h.MatchedPath(first), "tag")
+				assertEqual(t, "path in the second", h.MatchedPath(second), "name")
+			})
+		}
 	}
 }
 
@@ -789,7 +822,7 @@ func TestBrowser_GivenTwoCharacters_ShouldMatchNoValue(t *testing.T) {
 	} {
 		h.SetFilter(tt.filter)
 		assertEqual(t, tt.filter+": shown", h.shown(), tt.shown)
-		assertEqual(t, tt.filter+": path", h.MatchedPath("disk.a"), tt.path)
+		assertEqual(t, tt.filter+": path", h.MatchedPath(disk{name: "disk.a"}), tt.path)
 	}
 }
 
@@ -807,7 +840,7 @@ func TestBrowser_GivenPinnedOnlyView_ShouldMatchValuesOfPinnedItemsOnly(t *testi
 	h.press("ctrl+p")
 	h.SetFilter("prod")
 	assertEqual(t, "shown", h.shown(), "disk.b")
-	assertEqual(t, "path", h.MatchedPath("disk.b"), "id")
+	assertEqual(t, "path", h.MatchedPath(disk{name: "disk.b"}), "id")
 }
 
 func BenchmarkBrowser_FilterByValue(b *testing.B) {

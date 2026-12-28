@@ -48,7 +48,7 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 	})
 
 	t.Run("Show returns empty when no tfjson state", func(t *testing.T) {
-		got, err := svc.Show(ctx, "x", "")
+		got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}, "")
 		if err != nil {
 			t.Errorf("Show: %v", err)
 		}
@@ -165,7 +165,7 @@ func TestMacroService_ReturnsEmptyWhenCacheEmpty(t *testing.T) {
 	})
 
 	t.Run("Show", func(t *testing.T) {
-		got, err := svc.Show(ctx, "x", "")
+		got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 	ctx := context.Background()
 
 	svc.StateList(ctx)
-	svc.Show(ctx, "aws_instance.web", "")
+	svc.Show(ctx, sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	svc.Workspace(ctx)
 	svc.WorkspaceList(ctx)
 	svc.Validate(ctx)
@@ -598,7 +598,7 @@ func TestMacroService_WhenShowWithCachedState_ShouldReturnResourceJSON(t *testin
 	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
 
 	svc := NewMacroService("terraform", cache, "")
-	result, err := svc.Show(context.Background(), "aws_instance.web", "")
+	result, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	if err != nil {
 		t.Fatalf("Show() error = %v", err)
 	}
@@ -637,7 +637,7 @@ func TestMacroService_WhenShowWithCachedStateAndMissingResource_ShouldReturnErro
 	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
 
 	svc := NewMacroService("terraform", cache, "")
-	_, err := svc.Show(context.Background(), "aws_instance.nonexistent", "")
+	_, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.nonexistent"}, "")
 	if err == nil {
 		t.Fatal("expected error for missing resource")
 	}
@@ -669,7 +669,7 @@ func TestMacroService_WhenShowWithTaintedResource_ShouldIncludeTaintedField(t *t
 	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
 
 	svc := NewMacroService("terraform", cache, "")
-	result, err := svc.Show(context.Background(), "aws_instance.web", "")
+	result, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	if err != nil {
 		t.Fatalf("Show() error = %v", err)
 	}
@@ -800,7 +800,7 @@ func TestMacroService_WhenVersion_ShouldReturnDefaultVersion(t *testing.T) {
 }
 
 func TestShowResourceJSON_WhenNilState_ShouldReturnError(t *testing.T) {
-	_, err := ShowResourceJSON(nil, "aws_instance.web", "")
+	_, err := ShowResourceJSON(nil, sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	if err == nil {
 		t.Fatal("expected error for nil state")
 	}
@@ -808,7 +808,7 @@ func TestShowResourceJSON_WhenNilState_ShouldReturnError(t *testing.T) {
 
 func TestShowResourceJSON_WhenNilValues_ShouldReturnError(t *testing.T) {
 	state := &tfjson.State{FormatVersion: "1.0", Values: nil}
-	_, err := ShowResourceJSON(state, "aws_instance.web", "")
+	_, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	if err == nil {
 		t.Fatal("expected error for nil Values")
 	}
@@ -825,7 +825,7 @@ func TestShowResourceJSON_WhenResourceNotFound_ShouldReturnError(t *testing.T) {
 			},
 		},
 	}
-	_, err := ShowResourceJSON(state, "aws_instance.nonexistent", "")
+	_, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.nonexistent"}, "")
 	if err == nil {
 		t.Fatal("expected error for missing resource")
 	}
@@ -850,7 +850,7 @@ func TestShowResourceJSON_WhenResourceFound_ShouldReturnJSON(t *testing.T) {
 		},
 	}
 
-	result, err := ShowResourceJSON(state, "aws_instance.web", "")
+	result, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	if err != nil {
 		t.Fatalf("ShowResourceJSON() error = %v", err)
 	}
@@ -892,7 +892,7 @@ func TestShowResourceJSON_WhenResourceHasSensitiveValues_ShouldProduceValidJSON(
 		},
 	}
 
-	result, err := ShowResourceJSON(state, "aws_instance.web", "")
+	result, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	if err != nil {
 		t.Fatalf("ShowResourceJSON() error = %v", err)
 	}

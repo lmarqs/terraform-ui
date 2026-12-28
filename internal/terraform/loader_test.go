@@ -3,6 +3,8 @@ package terraform
 import (
 	"strings"
 	"testing"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 const validPlanJSON = `{
@@ -411,7 +413,7 @@ func TestLoadState_GivenARawStateWithSensitiveAttributes_ShouldHideThem(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := ShowResourceJSON(state, "a.b", "")
+			got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "")
 			if err != nil {
 				t.Fatal(err)
 			}

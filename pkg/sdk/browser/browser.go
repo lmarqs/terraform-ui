@@ -35,7 +35,6 @@ type Browser[T any] struct {
 	shown       []T
 	filter      string
 	scores      map[string]int
-	paths       map[string]string // of the value that matched, by address
 	pinnedOnly  bool
 	treeMode    bool
 	tree        *tree.Tree
@@ -107,9 +106,14 @@ func (b *Browser[T]) Score(address string) (int, bool) {
 	return score, ok
 }
 
-// MatchedPath returns the path of the first value that matches the filter, or "" for an
-// item whose address matches.
-func (b *Browser[T]) MatchedPath(address string) string { return b.paths[address] }
+// MatchedPath returns the path of the first value of item that matches the filter, or ""
+// when its address matches. It asks the item, because two can share an address.
+func (b *Browser[T]) MatchedPath(item T) string {
+	if _, scored := b.scores[b.Address(item)]; scored || b.scores == nil {
+		return ""
+	}
+	return b.matchValue(item)
+}
 
 // TreeMode reports whether the rows are grouped by module.
 func (b *Browser[T]) TreeMode() bool { return b.treeMode }
@@ -182,7 +186,7 @@ func (b *Browser[T]) moveTo(pos int) {
 }
 
 func (b *Browser[T]) rebuild() {
-	b.shown, b.scores, b.paths = b.match()
+	b.shown, b.scores = b.match()
 	items := make([]tree.Item, len(b.shown))
 	for i, item := range b.shown {
 		items[i] = entry[T]{item, b.Address(item)}
@@ -201,18 +205,18 @@ func (b *Browser[T]) rebuild() {
 	}
 }
 
-func (b *Browser[T]) match() (shown []T, scores map[string]int, paths map[string]string) {
+func (b *Browser[T]) match() (shown []T, scores map[string]int) {
 	source := b.items
 	if b.pinnedOnly {
 		pinned := b.Plugin.PinnedLookup()
 		source = keep(source, func(item T) bool { return pinned(b.Address(item)) })
 	}
 	if b.filter == "" {
-		return source, nil, nil
+		return source, nil
 	}
 	if b.Match != nil {
 		if matches := b.Match(b.filter); matches != nil {
-			return keep(source, matches), nil, nil
+			return keep(source, matches), nil
 		}
 	}
 	fuzzy := ui.NewFuzzyFilter(b.Address)
@@ -223,31 +227,26 @@ func (b *Browser[T]) match() (shown []T, scores map[string]int, paths map[string
 	for i, item := range matched {
 		scores[b.Address(item)] = fuzzy.ScoreAt(i)
 	}
-	byAddressOrValue, byValue, paths := b.addValueMatches(source, scores)
+	byAddressOrValue, byValue := b.addValueMatches(source, scores)
 	if b.treeMode {
-		return byAddressOrValue, scores, paths
+		return byAddressOrValue, scores
 	}
-	return append(fuzzy.Results(), byValue...), scores, paths
+	return append(fuzzy.Results(), byValue...), scores
 }
 
 // addValueMatches returns, in the order of source, the items whose address has a score
-// together with those that match only by a value, and the latter alone with the path of
-// the value by address.
-func (b *Browser[T]) addValueMatches(source []T, scores map[string]int) (all, byValue []T, paths map[string]string) {
-	paths = map[string]string{}
+// together with those that match only by a value, and the latter alone.
+func (b *Browser[T]) addValueMatches(source []T, scores map[string]int) (all, byValue []T) {
 	for _, item := range source {
-		address := b.Address(item)
-		if _, scored := scores[address]; !scored {
-			path := b.matchValue(item)
-			if path == "" {
+		if _, scored := scores[b.Address(item)]; !scored {
+			if b.matchValue(item) == "" {
 				continue
 			}
-			paths[address] = path
 			byValue = append(byValue, item)
 		}
 		all = append(all, item)
 	}
-	return all, byValue, paths
+	return all, byValue
 }
 
 // minValueFilter is the shortest filter that searches values: a shorter one matches most.

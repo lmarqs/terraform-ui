@@ -51,14 +51,14 @@ type showCall struct {
 func newSecretPlugin(t *testing.T, before ...string) (*Plugin, *[]showCall) {
 	t.Helper()
 	calls := &[]showCall{}
-	p := openDetailOf(t, func(ctx context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+	p := openDetailOf(t, func(ctx context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 		*calls = append(*calls, showCall{ctx, reveal})
 		return secretDetail(reveal, before...), ctx.Err()
 	})
 	return p, calls
 }
 
-func openDetailOf(t *testing.T, show func(ctx context.Context, address, reveal string) (sdk.ResourceDetail, error)) *Plugin {
+func openDetailOf(t *testing.T, show func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error)) *Plugin {
 	t.Helper()
 	p := newTestPlugin([]sdk.Resource{{Address: database, Type: "aws_db_instance"}})
 	p.Svc = &sdktest.MockService{ShowFn: show}
@@ -137,7 +137,7 @@ func TestReveal_WhileTerraformAnswers_ShouldSayWhatItReveals(t *testing.T) {
 
 func TestReveal_GivenANarrowPane_ShouldKeepTheElapsedTimeOnTheTitleRow(t *testing.T) {
 	long := strings.Repeat("long_", 20)
-	p := openDetailOf(t, func(context.Context, string, string) (sdk.ResourceDetail, error) {
+	p := openDetailOf(t, func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: "{}", Sensitive: []string{long}}, nil
 	})
 
@@ -259,7 +259,7 @@ func TestReveal_GivenAnAnswerAboutSomethingElse_ShouldDropIt(t *testing.T) {
 
 func TestReveal_WhenItFails_ShouldSayWhyAndRevealNothing(t *testing.T) {
 	fail := false
-	p := openDetailOf(t, func(_ context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+	p := openDetailOf(t, func(_ context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 		if fail {
 			return sdk.ResourceDetail{}, errors.New("running terraform show: exit status 1\n\nError: Failed to\x1b[2J read\n\n  on main.tf")
 		}
@@ -292,7 +292,7 @@ func TestReveal_WhenItFails_ShouldSayWhyAndRevealNothing(t *testing.T) {
 }
 
 func TestReveal_GivenAFailure_WhenTheDetailOpensAgain_ShouldNotRepeatTheReason(t *testing.T) {
-	p := openDetailOf(t, func(_ context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+	p := openDetailOf(t, func(_ context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 		if reveal != "" {
 			return sdk.ResourceDetail{}, errors.New("refused")
 		}
@@ -372,7 +372,7 @@ func TestReveal_GivenALongDetail_ShouldScrollToTheAttribute(t *testing.T) {
 }
 
 func TestDetail_GivenControlCharacters_ShouldDrawTheirSymbols(t *testing.T) {
-	p := openDetailOf(t, func(_ context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+	p := openDetailOf(t, func(_ context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 		text := "{\n  \"values\": {\n    \"password\": \"(sensitive)\",\n    \"user_data\": \"a\u007fb\u009b2Jc\"\n  }\n}"
 		if reveal != "" {
 			text = strings.Replace(text, "(sensitive)", "d\u007fe\u009b2Jf", 1)
@@ -447,7 +447,7 @@ func TestReveal_GivenARecording_ShouldRefuse(t *testing.T) {
 }
 
 func TestReveal_GivenNothingSensitive_ShouldOfferNoKey(t *testing.T) {
-	p := openDetailOf(t, func(context.Context, string, string) (sdk.ResourceDetail, error) {
+	p := openDetailOf(t, func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "db-1"}`}, nil
 	})
 	before := detailView(p)
@@ -464,7 +464,7 @@ func TestReveal_GivenNothingSensitive_ShouldOfferNoKey(t *testing.T) {
 
 func TestReveal_WhenXIsPressed_ShouldLogNoValue(t *testing.T) {
 	p, log := newLoggedPlugin(&sdktest.MockService{
-		ShowFn: func(_ context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+		ShowFn: func(_ context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 			return secretDetail(reveal), nil
 		},
 	})

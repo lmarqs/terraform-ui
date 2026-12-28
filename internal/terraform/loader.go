@@ -116,6 +116,7 @@ type rawResource struct {
 }
 
 type rawInstance struct {
+	Deposed        string                 `json:"deposed"`
 	IndexKey       interface{}            `json:"index_key"`
 	Attributes     map[string]interface{} `json:"attributes"`
 	SensitiveAttrs json.RawMessage        `json:"sensitive_attributes"`
@@ -144,6 +145,7 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 
 			stateResources = append(stateResources, &tfjson.StateResource{
 				Address:         address,
+				DeposedKey:      inst.Deposed,
 				Type:            r.Type,
 				Name:            r.Name,
 				ProviderName:    providerName,

@@ -35,7 +35,7 @@ func TestShowResourceJSON_GivenTerraformsMask_ShouldHideOnlyWhatIsSensitive(t *t
 				AttributeValues: map[string]any{"id": "db-1", "password": "hunter2", "tags": map[string]any{"env": "prod"}},
 				SensitiveValues: json.RawMessage(tc.mask),
 			}}}}}
-			got, err := ShowResourceJSON(state, "a.b", "")
+			got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -73,7 +73,7 @@ func TestShowResourceJSON_GivenAnAttributeToReveal_ShouldShowOnlyThatOne(t *test
 		"gone":     {false, false},
 	} {
 		t.Run("reveal="+reveal, func(t *testing.T) {
-			got, err := ShowResourceJSON(secretState(mask), "a.b", reveal)
+			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"}, reveal)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -96,7 +96,7 @@ func TestShowResourceJSON_GivenAnAttributeToReveal_ShouldShowOnlyThatOne(t *test
 func TestShowResourceJSON_GivenAnUnreadableMask_ShouldListEveryAttribute(t *testing.T) {
 	for _, mask := range []string{`{"password":`, `{"token":{"key":"x"}}`, `true`} {
 		t.Run(mask, func(t *testing.T) {
-			got, err := ShowResourceJSON(secretState(mask), "a.b", "id")
+			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"}, "id")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,7 +117,7 @@ func TestShowResourceJSON_GivenHTMLCharacters_ShouldNotEscapeThem(t *testing.T) 
 		SensitiveValues: json.RawMessage(`{"password":true}`),
 	}}}}}
 
-	got, err := ShowResourceJSON(state, "a.b", "password")
+	got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +133,66 @@ func TestShowResourceJSON_GivenHTMLCharacters_ShouldNotEscapeThem(t *testing.T) 
 }`
 	if got.Text != want {
 		t.Errorf("text =\n%q\nwant\n%q", got.Text, want)
+	}
+}
+
+func TestShowResourceJSON_GivenASensitiveAttributeWithoutAName_ShouldNeverShowIt(t *testing.T) {
+	for _, mask := range []string{`{"":true}`, `true`} {
+		state := &tfjson.State{Values: &tfjson.StateValues{RootModule: &tfjson.StateModule{Resources: []*tfjson.StateResource{{
+			Address: "a.b", AttributeValues: map[string]any{"": "hunter2"}, SensitiveValues: json.RawMessage(mask),
+		}}}}}
+
+		got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "")
+
+		if err != nil || strings.Contains(got.Text, "hunter2") || !strings.Contains(got.Text, `"": "(sensitive)"`) {
+			t.Errorf("mask %s: error %v, text =\n%s\nwant the value hidden", mask, err, got.Text)
+		}
+	}
+}
+
+const (
+	showCurrent = `{"address":"module.m.db.x","type":"db","name":"x","values":{"id":"new-1","password":"hunter2"},"sensitive_values":{"password":true}}`
+	showDeposed = `{"address":"module.m.db.x","type":"db","name":"x","deposed_key":"0000000a","values":{"id":"old-1","password":"hunter3"},"sensitive_values":{"password":true}}`
+	rawCurrent  = `{"attributes":{"id":"new-1","password":"hunter2"},"sensitive_attributes":[[{"type":"get_attr","value":"password"}]]}`
+	rawDeposed  = `{"deposed":"0000000a","attributes":{"id":"old-1","password":"hunter3"},"sensitive_attributes":[[{"type":"get_attr","value":"password"}]]}`
+)
+
+func TestLoadState_GivenACurrentAndADeposedObject_ShouldKeepThemApart(t *testing.T) {
+	show := func(objects string) string {
+		return `{"format_version":"1.0","terraform_version":"1.14.0","values":{"root_module":{"child_modules":[{"address":"module.m","resources":[` + objects + `]}]}}}`
+	}
+	raw := func(objects string) string {
+		return `{"version":4,"resources":[{"module":"module.m","mode":"managed","type":"db","name":"x","instances":[` + objects + `]}]}`
+	}
+	for name, document := range map[string]string{
+		"show, current first": show(showCurrent + "," + showDeposed),
+		"show, deposed first": show(showDeposed + "," + showCurrent),
+		"raw, current first":  raw(rawCurrent + "," + rawDeposed),
+		"raw, deposed first":  raw(rawDeposed + "," + rawCurrent),
+	} {
+		t.Run(name, func(t *testing.T) {
+			resources, state, err := LoadState([]byte(document))
+			if err != nil || len(resources) != 2 {
+				t.Fatalf("LoadState() = %v, %v; want two objects", resources, err)
+			}
+			want := map[string][2]string{"new-1": {"", "hunter2"}, "old-1": {"0000000a", "hunter3"}}
+			for _, resource := range resources {
+				id := resource.Values[0].Folded
+				if resource.Deposed != want[id][0] {
+					t.Errorf("%s: Deposed = %q, want %q", id, resource.Deposed, want[id][0])
+				}
+				got, err := ShowResourceJSON(state, resource.InstanceKey(), "password")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(got.Text, id) || !strings.Contains(got.Text, want[id][1]) {
+					t.Errorf("%s: details =\n%s\nwant its own id and %s", id, got.Text, want[id][1])
+				}
+			}
+			if _, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "module.m.db.x", Deposed: "gone"}, ""); err == nil {
+				t.Error("an object that is gone gave the details of another")
+			}
+		})
 	}
 }
 

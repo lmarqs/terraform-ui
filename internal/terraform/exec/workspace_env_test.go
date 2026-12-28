@@ -51,7 +51,7 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 			return err
 		},
 		"Show": func(ctx context.Context, s sdk.Service) error {
-			_, err := s.Show(ctx, "terraform_data.a", "")
+			_, err := s.Show(ctx, sdk.InstanceKey{Address: "terraform_data.a"}, "")
 			return err
 		},
 		"Workspace": func(ctx context.Context, s sdk.Service) error {

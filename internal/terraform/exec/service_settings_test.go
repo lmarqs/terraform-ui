@@ -63,16 +63,19 @@ var serviceCalls = map[string]serviceCall{
 	"WorkspaceList":   {"workspace list", func(ctx context.Context, s sdk.Service) error { _, err := s.WorkspaceList(ctx); return err }, nil},
 	"WorkspaceSelect": {"workspace select", func(ctx context.Context, s sdk.Service) error { return s.WorkspaceSelect(ctx, "dev") }, nil},
 	"StateList":       {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err }, nil},
-	"Show":            {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b", ""); return err }, nil},
-	"Output":          {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
-	"OutputJSON":      {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
-	"Validate":        {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},
-	"ValidateJSON":    {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err }, nil},
-	"Version":         {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err }, nil},
-	"VersionJSON":     {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err }, nil},
-	"ForceUnlock":     {"force-unlock", func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") }, nil},
-	"WithDir":         {},
-	"WithSettings":    {},
+	"Show": {"show", func(ctx context.Context, s sdk.Service) error {
+		_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"}, "")
+		return err
+	}, nil},
+	"Output":       {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
+	"OutputJSON":   {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
+	"Validate":     {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},
+	"ValidateJSON": {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err }, nil},
+	"Version":      {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err }, nil},
+	"VersionJSON":  {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err }, nil},
+	"ForceUnlock":  {"force-unlock", func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") }, nil},
+	"WithDir":      {},
+	"WithSettings": {},
 }
 
 // startsNothing are the methods that only return another Service.

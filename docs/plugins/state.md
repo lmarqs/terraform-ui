@@ -89,6 +89,17 @@ The flat list puts these rows after the ones whose address matches; the tree kee
 
 A value that terraform marks sensitive is never searched. A filter that is part of one looks the same as a filter without a match.
 
+### Deposed objects
+
+When terraform replaces a resource with `create_before_destroy` and cannot destroy the old object, both stay in the state at one address. The row and the details of the old one show its key:
+
+```text
+[ ] aws_db_instance.main  aws_db_instance
+[ ] aws_db_instance.main (deposed 0000000a)  aws_db_instance
+```
+
+`Enter`, `x` and the filter tell the two apart. The other keys act on the address, as terraform does: `d` and `m` take both objects, `t` and `T` only the current one, and a pin marks both rows.
+
 ### Sensitive values
 
 In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.

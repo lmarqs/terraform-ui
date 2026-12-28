@@ -89,7 +89,7 @@ func listService() *sdktest.MockService {
 		StateListFn: func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return resources(web, "aws_s3_bucket.data"), ctx.Err()
 		},
-		ShowFn: func(ctx context.Context, _, _ string) (sdk.ResourceDetail, error) {
+		ShowFn: func(ctx context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 			return sdk.ResourceDetail{Text: "requested details"}, ctx.Err()
 		},
 		WorkspaceFn:     func(context.Context) (string, error) { return "default", nil },

@@ -100,7 +100,7 @@ func TestReveal_WhenPlanIsLeft_ShouldHideTheValue(t *testing.T) {
 }
 
 // showSecret answers Show with one sensitive attribute, "password".
-func showSecret(ctx context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+func showSecret(ctx context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 	value := `"(sensitive)"`
 	if reveal == "password" {
 		value = secretValue
@@ -158,11 +158,11 @@ func TestRevealInState_GivenAFailure_WhenAnotherViewOpens_ShouldNotRepeatTheReas
 	for key, analysis := range analysisViews {
 		t.Run(analysis, func(t *testing.T) {
 			svc := listService()
-			svc.ShowFn = func(ctx context.Context, address, reveal string) (sdk.ResourceDetail, error) {
+			svc.ShowFn = func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 				if reveal != "" {
 					return sdk.ResourceDetail{}, errors.New("refused")
 				}
-				return showSecret(ctx, address, reveal)
+				return showSecret(ctx, key, reveal)
 			}
 			d := newRoutedApp(t, svc, "")
 			d.visit("state")
