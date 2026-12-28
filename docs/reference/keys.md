@@ -18,7 +18,7 @@ now. A view's own keys, such as `d` in State, are on [its page](../features/inde
 
 | Key | What it does |
 |-----|--------------|
-| `Esc` | Closes what is open: a filter, details, a finished log or a question. In a view opened over another one, goes back to that one |
+| `Esc` | Closes what is open: a filter, details, a finished log or a question. In a view opened over another one, goes back to that one, but not during [a run that `Esc` does not leave](#leave-a-view-while-it-works) |
 | `q` | Closes details or a log; in a view's main screen, goes Home; on Home, quits |
 | `:` | Opens the command line: `:` and a view's name opens that view, `:q` quits, `:q!` quits even while terraform runs |
 | `C` | Opens [Context](../plugins/context.md), to change the directory or the workspace |
@@ -123,7 +123,8 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 
 ## Go back
 
-- `Esc` returns to the view you came from when the current one was opened from it, such as Taint from State.
+- `Esc` returns to the view you came from when the current one was opened from it, such as Taint from State, but not
+  [while its terraform runs](#leave-a-view-while-it-works).
 - Opening a view that is still open below, by its key or a command, goes back to it and closes the views above it.
   `Esc` from there leads where it did before.
 - Going back this way to a view that failed, or to a plan that a change of state or configuration made outdated, runs it
@@ -210,7 +211,7 @@ project, the directory and the workspace.
 - `q` closes details or a log, then quits. While a plan, an apply or another change runs, tfui refuses to quit that way:
   use `Ctrl+C`.
 - `Esc` goes back as usual, and quits from the view that the command opened, but not
-  [while that view runs terraform](#leave-a-view-while-it-works).
+  during [a run that `Esc` does not leave](#leave-a-view-while-it-works).
 - `:`, `C`, `R`, `P` and `B` do nothing: there is no Home and no other view to go to.
 - What a view opens as its next step still works: Plan opens Apply, and State opens Taint, Untaint and Import. After
   one of those three, `p` is not offered, because Plan cannot be opened from there.

@@ -49,7 +49,7 @@ The form starts from its defaults each time you open it.
 
 In a short terminal, the form scrolls to keep the focused field on screen.
 
-While init runs, `Esc` [does nothing](../reference/keys.md#leave-a-view-while-it-works), over the log and on the form. `q` closes the log, and again goes Home; the init goes on.
+While init runs, `Esc` [does nothing](../reference/keys.md#leave-a-view-while-it-works), over the log and on the form. `q` closes the log, and again goes Home; the init goes on. A standalone `tfui init` [refuses to quit](../reference/keys.md#a-view-started-as-a-command) with that second `q`.
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 

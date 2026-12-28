@@ -168,7 +168,7 @@ below.
 | Input | What happens |
 |-------|--------------|
 | `Enter` | Sends a `sdk.ContextSwitchRequestMsg` whose `Closes` names the picker; after the switch the app shows the view below |
-| `Esc` | Closes the picker, by popping its last frame or with `sdk.DeactivateMsg`, and changes nothing; the app shows the view below |
+| `Esc` | Closes the picker, by popping its last frame or with `sdk.DeactivateMsg`, and changes nothing; the app shows the view below. [Not while a change runs](#cancellation) |
 | `q` | The app goes Home, as from any view |
 
 - A picker whose items are in memory, such as the members, shows them at once. One that needs terraform, such as the

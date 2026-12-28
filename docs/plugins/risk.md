@@ -51,7 +51,7 @@ Opened after Plan, Risk uses the plan you reviewed. With no current plan, tfui r
 | `Ctrl+w` | Toggle wrapping | Details |
 | `Ctrl+r` | Request the assessment again for the same plan | Plan failed or risk unavailable (not an invalid `-risk-threshold`, which a retry cannot change) |
 | `Esc` | Close details; from the list, return to the view Risk was opened from, cancelling a request still loading | Details or list |
-| `q` | Close details; from the list, go Home, or quit a standalone `tfui risk` | Details or list |
+| `q` | Close details; from the list, go Home, or quit a standalone `tfui risk`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while terraform plans for it | Details or list |
 
 ### Assessment states
 

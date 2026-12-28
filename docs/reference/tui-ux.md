@@ -74,7 +74,8 @@ Enter inspect  / filter  Space pin  ^t tree  ^r refresh  q quit        terraform
 - A view shows only keys that work standalone. The result of a taint, untaint or import offers no `p plan`, and a screen
   with nothing to reload shows no `^r`.
 - `Ctrl+r` reloads in place and never opens another view.
-- `sdk.DeactivateMsg`, or `Esc` on the last frame, quits when there is no view to return to.
+- `sdk.DeactivateMsg`, or `Esc` on the last frame, quits when there is no view to return to. `Esc` does not reach the last
+  frame [while the view runs its own operation](../development/view-contract.md#cancellation).
 - The view is drawn on stderr in the alternate screen, so stdout stays clean for a pipe. The plugin's `Stdout()` is
   written after the view closes.
 

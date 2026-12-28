@@ -59,7 +59,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `u` | Force-unlock | Locked error |
 | `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
 | `Esc` | Close details or a finished log; from the list, go Home, or quit a standalone `tfui plan`; does nothing [while terraform plans](../reference/keys.md#leave-a-view-while-it-works) | List, detail & finished log |
-| `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan` | Always |
+| `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the plan runs | Always |
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
