@@ -19,19 +19,33 @@ docs.
 | Outcome | Published | Demo image and docs | Job | What to do |
 |---------|-----------|---------------------|-----|------------|
 | No release | Nothing | Skipped | Green | Nothing |
-| Failed before publishing | No public GitHub release; the version may be tagged and a draft release may remain | Skipped | Red | Read the log, fix the cause and delete the draft. If `main` has no `chore(release)` commit for the version, rerun the job. Otherwise the next `fix:` or `feat:` commit on `main` releases a newer version |
+| Failed before publishing | No public GitHub release; the version may be tagged and a draft release may remain | Skipped | Red | Read the log, fix the cause and delete the draft. If `main` has no `chore(release)` commit for the version, rerun the job. Otherwise [check the tag](#a-release-commit-without-a-release) |
 | Failed at the cask | GitHub release | Published | Red | [Redo the cask update](#redo-the-cask-update) |
 | All well | GitHub release and cask | Published | Green | Nothing |
 
 The image and the docs do not depend on the cask. A failed Docker step also turns the job red, and the docs are still
 deployed.
 
-The job asks GitHub whether the release is out. When GitHub cannot answer, the job counts the release as unpublished
-and skips the image and the docs. If the release turns out to be published:
+When GoReleaser fails, the job asks GitHub whether the release is out. When GitHub cannot answer, the job counts the
+release as unpublished and skips the image and the docs. It also skips them, and ends red, when it cannot pass the
+version on to its later steps; the log says so. If the release turns out to be published:
 
 - Deploy the docs with `gh workflow run pages.yaml --ref main`.
 - The cask may be stale. No artifact was kept, so [redo it from the checksums](#without-the-artifact).
 - The job does not rebuild the demo image for that version.
+
+## A release commit without a release
+
+The `chore(release)` commit reaches `main` before the tag does, so the commit does not prove that the tag exists.
+Check the remote:
+
+```bash
+git ls-remote --tags origin v<version>
+```
+
+- It prints the tag: the version is used up. The next `fix:` or `feat:` commit on `main` releases a newer one.
+- It prints nothing: the tag was not pushed. The next push to `main` releases the pending commits, and may use the same
+  version again.
 
 ## Redo the cask update
 
