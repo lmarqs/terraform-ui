@@ -64,22 +64,6 @@ func TestHeader_Render_ContainsLogo(t *testing.T) {
 	}
 }
 
-func TestHeader_Render_PinnedCount(t *testing.T) {
-	h := NewHeader(".", "default").WithPinnedCount(5)
-	output := h.Render(80)
-	if !strings.Contains(output, "5 pinned") {
-		t.Error("should show pinned count")
-	}
-}
-
-func TestHeader_Render_ZeroPinnedHidden(t *testing.T) {
-	h := NewHeader(".", "default").WithPinnedCount(0)
-	output := h.Render(80)
-	if strings.Contains(output, "pinned") {
-		t.Error("should not show pinned when count is 0")
-	}
-}
-
 func TestHeader_Render_NoChdirShowsDash(t *testing.T) {
 	h := NewHeader(".", "default")
 	output := h.Render(80)
@@ -91,8 +75,7 @@ func TestHeader_Render_NoChdirShowsDash(t *testing.T) {
 
 func TestHeader_Render_VariousWidths(t *testing.T) {
 	h := NewHeader("/some/path", "production").
-		WithChdir("prod-us-east").
-		WithPinnedCount(3)
+		WithChdir("prod-us-east")
 
 	widths := []int{40, 80, 120, 200}
 	for _, w := range widths {
@@ -109,19 +92,15 @@ func TestHeader_Render_VariousWidths(t *testing.T) {
 
 func TestHeader_Chainable(t *testing.T) {
 	h := NewHeader(".", "default").
-		WithChdir("ctx").
-		WithPinnedCount(5)
+		WithChdir("ctx")
 
 	if h.chdir != "ctx" {
 		t.Error("WithChdir should chain")
 	}
-	if h.pinnedCount != 5 {
-		t.Error("WithPinnedCount should chain")
-	}
 }
 
 func TestHeader_WithWorkspace(t *testing.T) {
-	h := NewHeader("/project", "default").WithChdir("modules/vpc").WithPinnedCount(3)
+	h := NewHeader("/project", "default").WithChdir("modules/vpc")
 	h = h.WithWorkspace("staging")
 
 	if h.workspace != "staging" {
@@ -129,9 +108,6 @@ func TestHeader_WithWorkspace(t *testing.T) {
 	}
 	if h.chdir != "modules/vpc" {
 		t.Errorf("WithWorkspace should preserve chdir, got %q", h.chdir)
-	}
-	if h.pinnedCount != 3 {
-		t.Errorf("WithWorkspace should preserve pinnedCount, got %d", h.pinnedCount)
 	}
 
 	output := h.Render(80)
@@ -145,8 +121,7 @@ func TestHeader_WithWorkspace(t *testing.T) {
 
 func TestHeader_Render_VeryNarrowWidth(t *testing.T) {
 	h := NewHeader("/some/project", "production").
-		WithChdir("modules/vpc").
-		WithPinnedCount(3)
+		WithChdir("modules/vpc")
 	output := h.Render(10)
 	if output == "" {
 		t.Error("Render with narrow width should still produce output")
@@ -282,15 +257,11 @@ func TestHeader_WithLockInfo_PreservesOtherFields(t *testing.T) {
 	lock := &sdk.StateLock{ID: "x", Who: "user"}
 	h := NewHeader("/project", "prod").
 		WithChdir("modules/vpc").
-		WithPinnedCount(3).
 		WithLockInfo(lock).
 		WithStale(true)
 
 	if h.chdir != "modules/vpc" {
 		t.Error("WithLockInfo should preserve chdir")
-	}
-	if h.pinnedCount != 3 {
-		t.Error("WithLockInfo should preserve pinnedCount")
 	}
 	if h.workspace != "prod" {
 		t.Error("WithLockInfo should preserve workspace")
