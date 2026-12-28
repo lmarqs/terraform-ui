@@ -44,7 +44,12 @@ func TestApplyPlan_GivenAnyHeight_ShouldShowTheWholeListOrTheNumber(t *testing.T
 				address += strings.Repeat("n", lengths[i%len(lengths)]-len(address))
 				plan.Changes = append(plan.Changes, planChange(address, sdk.ActionDelete))
 				if i < 10 {
-					listed += (len("  ") + len(address) + width - 1) / width
+					// A row that continues ends in a mark of one cell.
+					if cells := len("  ") + len(address); cells > width {
+						listed += (cells + width - 2) / (width - 1)
+					} else {
+						listed++
+					}
 				}
 			}
 			if count > 10 {
@@ -67,7 +72,7 @@ func TestApplyPlan_GivenAnyHeight_ShouldShowTheWholeListOrTheNumber(t *testing.T
 					}
 					continue
 				}
-				shown := strings.Join(rows, "")
+				shown := strings.ReplaceAll(strings.Join(rows, ""), "↵", "")
 				for i, change := range plan.Changes {
 					if strings.Contains(shown, change.Resource.Address) != (i < 10) {
 						t.Errorf("%d of %v cells in %d rows: want the first 10 addresses whole, address %d is not as expected:\n%s", count, lengths, height, i, view)

@@ -195,3 +195,18 @@ func TestSetup_WideClusterIsOneCharacter(t *testing.T) {
 		t.Errorf("width = %d, want 86", width)
 	}
 }
+
+func TestApplyConfirmation_GivenAddressesThatDifferInASpaceAtTheEdge_ShouldNotDrawThemAlike(t *testing.T) {
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		for filled := 70; filled <= 80; filled++ {
+			prefix := `terraform_data.web["`
+			prefix += strings.Repeat("x", filled-len("  ")-len(prefix))
+			drawn := func(address string) string {
+				return openApplyConfirmation(t, standalone, tfuiapply.Input{Risk: "Overall risk: HIGH", Plan: &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete}}}}).screen()
+			}
+			if screen := drawn(prefix + `界"]`); screen == drawn(prefix+` 界"]`) {
+				t.Errorf("%d cells before the space: both draw\n%s", filled, screen)
+			}
+		}
+	})
+}
