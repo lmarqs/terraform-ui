@@ -1,3 +1,12 @@
+## [2.0.11](https://github.com/lmarqs/terraform-ui/compare/v2.0.10...v2.0.11) (2026-12-28)
+
+
+### Bug Fixes
+
+* **logging:** keep session.log's content when it cannot be made private ([e6b2771](https://github.com/lmarqs/terraform-ui/commit/e6b27719693cd75e152120b2f4d9661e1f4b6f55))
+* **logging:** make an existing session.log private ([f539c11](https://github.com/lmarqs/terraform-ui/commit/f539c113620ccee97651c9877560cdb0fed6568e))
+* **macro:** keep an existing file's content when it cannot be made private ([dc34364](https://github.com/lmarqs/terraform-ui/commit/dc34364cccfc66f3524ea7e2ba3e0f8d2803454b))
+
 ## [2.0.10](https://github.com/lmarqs/terraform-ui/compare/v2.0.9...v2.0.10) (2026-12-28)
 
 
