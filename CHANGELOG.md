@@ -1,3 +1,14 @@
+## [2.0.12](https://github.com/lmarqs/terraform-ui/compare/v2.0.11...v2.0.12) (2026-12-28)
+
+
+### Bug Fixes
+
+* **apply:** apply a reviewed plan where terraform refuses variables with it ([d8d14a4](https://github.com/lmarqs/terraform-ui/commit/d8d14a4a2e64d075e89496357fb2c050136470af))
+* **exec:** keep terraform's version out of the plan output ([74e6019](https://github.com/lmarqs/terraform-ui/commit/74e6019b9015800fcdfd677dded06b015bdce0c0))
+* **exec:** pass TF_LOG on to every terraform command when TF_LOG_PATH is set ([5f92214](https://github.com/lmarqs/terraform-ui/commit/5f922147db3b5cce537e45e3db594d46dbcbdb7d))
+* **log:** keep terraform's output of a failed command out of the debug log ([e7f6217](https://github.com/lmarqs/terraform-ui/commit/e7f621706538dbd5f732fbe782f96ea4b60fe72f))
+* **workspace:** pass an explicit -lock=true and -lock-timeout=0s to terraform ([18b12e4](https://github.com/lmarqs/terraform-ui/commit/18b12e4517d7b0a6a081cae37f885e6640214fd7))
+
 ## [2.0.11](https://github.com/lmarqs/terraform-ui/compare/v2.0.10...v2.0.11) (2026-12-28)
 
 
