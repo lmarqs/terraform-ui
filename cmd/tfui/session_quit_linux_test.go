@@ -234,7 +234,11 @@ func TestStandalone_WhenAQuitDropsNoResult_ShouldKeepTheRunsOwnOutputAndExitCode
 		wantStderr string
 	}{
 		{name: "a cancelled plan", run: standaloneRun{command: buildPlanCommand, blocked: "plan", overLog: true,
-			quit: keyPress{"Error:", "q"}}, wantCode: 1, wantStderr: "running terraform plan"},
+			quit: keyPress{"Error:", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
+		{name: "a cancelled apply", run: standaloneRun{command: buildApplyCommand, args: []string{"--auto-approve"}, blocked: "apply", overLog: true,
+			quit: keyPress{"Apply failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
+		{name: "a cancelled init", run: standaloneRun{command: buildInitCommand, args: []string{"--upgrade"}, blocked: "init", overLog: true,
+			quit: keyPress{"Init failed", keyCtrlC}}, wantCode: 1, wantStderr: "terraform failed"},
 		{name: "a failed validate", run: standaloneRun{command: buildValidateCommand,
 			quit: keyPress{"terraform failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
 		{name: "a failed init", run: standaloneRun{command: buildInitCommand, args: []string{"--upgrade"},

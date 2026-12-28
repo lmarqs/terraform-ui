@@ -38,9 +38,7 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			logDir := t.TempDir()
-			logging.Init(true, "test", "", "", logDir)
-			t.Cleanup(func() { logging.Init(false, "", "", "", "") })
+			logDir := startDebugLog(t)
 			script := `[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
 echo "Error: cannot use $*" >&2
 exit 1`
@@ -60,17 +58,62 @@ exit 1`
 			if strings.HasPrefix(name, "plan") || name == "apply" {
 				logAsThePlanPluginDoes(err)
 			}
-			log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(log), `"error":"exit status 1"`) {
-				t.Errorf("log misses the failure: %s", log)
-			}
-			if strings.Contains(string(log), typed) {
-				t.Errorf("log holds what the user typed: %s", log)
-			}
+			requireLoggedFailureWithout(t, logDir, typed)
 		})
+	}
+}
+
+func TestExecService_GivenDebugLogging_WhenCancelled_ShouldNeverLogWhatTheUserTyped(t *testing.T) {
+	const typed = "s3cr3t"
+	settings := sdk.TerraformSettings{Vars: map[string]string{"password": typed}}
+	for name, call := range map[string]func(context.Context, *ExecService) error{
+		"plan": func(ctx context.Context, s *ExecService) error {
+			_, err := s.WithSettings(settings).Plan(ctx, sdk.PlanOptions{})
+			return err
+		},
+		"apply": func(ctx context.Context, s *ExecService) error {
+			return s.WithSettings(settings).Apply(ctx, sdk.ApplyOptions{})
+		},
+		"init": func(ctx context.Context, s *ExecService) error {
+			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logDir := startDebugLog(t)
+			svc, dir := newConsoleService(t, `trap 'echo "Error: cannot use $*" >&2; exit 1' INT
+: > started
+while :; do sleep 0.01; done`)
+
+			err := cancelOnceStarted(t, svc, dir, call)
+
+			if err == nil || !strings.Contains(err.Error(), typed) {
+				t.Fatalf("error = %v, want terraform's own for the user", err)
+			}
+			logAsThePlanPluginDoes(err)
+			requireLoggedFailureWithout(t, logDir, typed)
+		})
+	}
+}
+
+func startDebugLog(t *testing.T) (logDir string) {
+	t.Helper()
+	logDir = t.TempDir()
+	logging.Init(true, "test", "", "", logDir)
+	t.Cleanup(func() { logging.Init(false, "", "", "", "") })
+	return logDir
+}
+
+func requireLoggedFailureWithout(t *testing.T, logDir, typed string) {
+	t.Helper()
+	log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(log), `"error":"exit status 1"`) {
+		t.Errorf("log misses the failure: %s", log)
+	}
+	if strings.Contains(string(log), typed) {
+		t.Errorf("log holds what the user typed: %s", log)
 	}
 }
 
