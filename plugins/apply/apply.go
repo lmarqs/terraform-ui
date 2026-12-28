@@ -406,8 +406,11 @@ func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
 	}
 	var list, number []string
 	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
-		list = destroyedList(destroyed, width)
 		number = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
+		whole := false
+		if list, whole = destroyedList(destroyed, width); !whole {
+			list = number
+		}
 	}
 	about := append(wrapRows(width, summary), risk...)
 	blank := []string{""}
@@ -433,7 +436,7 @@ func destroyedInstances(plan *sdk.PlanSummary) []string {
 	for _, change := range plan.Changes {
 		switch change.Action {
 		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
-			label := change.Resource.Address
+			label := sdk.EscapeOperand(change.Resource.Address)
 			if change.Resource.Deposed != "" {
 				label += " (deposed " + change.Resource.Deposed + ")"
 			}

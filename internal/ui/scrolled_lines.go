@@ -24,6 +24,10 @@ func (l *scrolledLines) scroll(key tea.KeyMsg) {
 	l.offset = l.panel.ScrollText(sdkui.MoveFor(key), l.offset, len(l.rows))
 }
 
+func (l *scrolledLines) fit(width, height int) bool {
+	return l.panel.TextFits(l.rows, width, height)
+}
+
 func (l *scrolledLines) view(width, height int) string {
 	content, top, _ := l.panel.RenderText(l.rows, width, height, l.offset)
 	l.offset = top

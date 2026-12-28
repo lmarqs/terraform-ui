@@ -133,7 +133,8 @@ func (a App) questionFits() bool {
 		return false
 	}
 	if a.input.hasLines() {
-		return a.contentHeight(len(rows)) >= 1
+		height := a.contentHeight(len(rows))
+		return height >= 1 && a.input.lines.fit(a.contentWidth(), height)
 	}
 	return len(rows) <= a.height
 }
@@ -252,6 +253,13 @@ func (a App) viewWithoutChrome(content, statusBar string) (view string, ok bool)
 	return row, true
 }
 
+func (a App) contentWidth() int {
+	if a.standalone != nil {
+		return a.width
+	}
+	return a.width - 2
+}
+
 func (a App) View() string {
 	if !a.sizeKnown() {
 		return "Loading..."
@@ -264,7 +272,7 @@ func (a App) View() string {
 
 	statusBar := a.renderStatusBar(homeHints)
 	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
-	innerWidth := a.width - 2
+	innerWidth := a.contentWidth()
 	if a.viewAsks() && !a.viewFits(innerWidth, contentHeight) {
 		return a.viewQuestionAlone()
 	}

@@ -295,3 +295,13 @@ func TestWrapMarked_GivenTextThatHoldsTheMark_ShouldStillEndEachRowThatContinues
 		t.Errorf("WrapMarked = %q, want %q", got, want)
 	}
 }
+
+func TestWrapMarked_GivenACharacterWiderThanTheRow_ShouldKeepItOnARowOfItsOwn(t *testing.T) {
+	wide := "\u0915\u093e\u093e\u093e\u093e\u093e"
+	if got, want := WrapMarked("ab"+wide+"cd", 5), []string{"ab↵", wide + "↵", "cd"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("WrapMarked = %q, want %q", got, want)
+	}
+	if got, want := WrapMarked(wide, 5), []string{wide}; !reflect.DeepEqual(got, want) {
+		t.Errorf("WrapMarked = %q, want %q", got, want)
+	}
+}

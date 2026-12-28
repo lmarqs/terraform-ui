@@ -39,7 +39,11 @@ func VisibleText(s string) string {
 // closes what it leaves open. Control characters, escape sequences other than styles and
 // styles it cannot reopen or close are left out. A character wider than width is dropped,
 // as truncateStyled does.
-func WrapStyled(s string, width int) []string {
+func WrapStyled(s string, width int) []string { return wrap(s, width, false) }
+
+// wrap is WrapStyled, but with keepWide it gives a character wider than width a row of
+// its own, which is then too wide.
+func wrap(s string, width int, keepWide bool) []string {
 	if width <= 0 {
 		return []string{s}
 	}
@@ -66,10 +70,10 @@ func WrapStyled(s string, width int) []string {
 			}
 			continue
 		}
-		if w > width {
+		if w > width && !keepWide {
 			continue
 		}
-		if cells+w > width {
+		if cells > 0 && cells+w > width {
 			endRow()
 			row = append(row[:0], style.open()...)
 			cells = 0
@@ -86,13 +90,14 @@ func WrapStyled(s string, width int) []string {
 const wrapMark = "↵"
 
 // WrapMarked is WrapStyled with a mark at the end of each row that continues, so that
-// spaces there do not pass for the empty cells after a row.
+// spaces there do not pass for the empty cells after a row. It drops no character: one
+// that is wider than its row makes a row wider than width, which the caller has to check.
 func WrapMarked(s string, width int) []string {
-	rows := WrapStyled(s, width)
+	rows := wrap(s, width, true)
 	if len(rows) == 1 {
 		return rows
 	}
-	rows = WrapStyled(s, width-ansi.StringWidth(wrapMark))
+	rows = wrap(s, width-ansi.StringWidth(wrapMark), true)
 	for i := range rows[:len(rows)-1] {
 		rows[i] += wrapMark
 	}

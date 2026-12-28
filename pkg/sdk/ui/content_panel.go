@@ -264,6 +264,14 @@ func (p *ContentPanel) RenderText(rows []string, width, height, offset int) (con
 	}), top, last
 }
 
+// TextFits reports whether RenderText has the width for every line of rows. With
+// MarkWraps one can be too wide, and is then not drawn whole.
+func (p *ContentPanel) TextFits(rows []string, width, height int) bool {
+	lines, _ := p.layout.wrapToFit(rows, width, height, p.MarkWraps)
+	contentWidth := ContentWidth(width, len(lines) > height)
+	return !slices.ContainsFunc(lines, func(line string) bool { return ansi.StringWidth(line) > contentWidth })
+}
+
 // ScrollText returns the offset m leads to from offset in a text of rows rows, as last
 // drawn by RenderText, which stops it at the last screen.
 func (p *ContentPanel) ScrollText(m Move, offset, rows int) int {
