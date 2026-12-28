@@ -24,7 +24,7 @@ Cover every area across `internal/`, `plugins/`, `pkg/sdk/`, and `cmd/tfui/`:
 1. **Secret exposure**: values marked `sensitive` in plan or state stay masked in views, stdout output, logs, and recorded frames (`-record`).
 2. **Argument injection**: user-supplied addresses, workspace names, lock IDs, var-files, and `--` passthrough reach terraform as discrete arguments through the typed `terraform-exec` API, never through a shell string.
 3. **Files**: plan files and temp files are created with owner-only permissions and removed when consumed; editor handoff (`tea.ExecProcess`) receives a path, not interpolated shell.
-4. **Confirmation gates**: every destructive operation listed in `.agents/skills/tfui-tui-ux/SKILL.md` § Staleness Guard and § Confirmation Ownership confirms in the TUI. Headless runs skip the prelude through `Input.AutoConfirm` by design (`.agents/skills/tfui-cli-ux/SKILL.md`).
+4. **Confirmation gates**: every destructive operation listed in `.agents/skills/tfui-tui-ux/SKILL.md` § Confirmation Ownership confirms in the TUI. Headless runs skip the prelude through `Input.AutoConfirm` by design (`.agents/skills/tfui-cli-ux/SKILL.md`).
 
 Rate by exploitability on a local, single-user tool. Safe use of the `terraform-exec` API is the baseline, and argument escaping is its job.
 
