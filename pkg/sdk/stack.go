@@ -6,6 +6,7 @@ import tea "github.com/charmbracelet/bubbletea"
 // to the top frame. When a frame returns nil from Update, it is popped.
 type Stack struct {
 	frames []Frame
+	pushes uint64
 }
 
 // NewStack creates an empty stack.
@@ -16,7 +17,12 @@ func NewStack() *Stack {
 // Push adds a frame to the top of the stack.
 func (s *Stack) Push(f Frame) {
 	s.frames = append(s.frames, f)
+	s.pushes++
 }
+
+// Pushes counts the frames ever pushed, which tells that one opened without comparing
+// frames: a Frame need not be comparable.
+func (s *Stack) Pushes() uint64 { return s.pushes }
 
 // Pop removes and returns the top frame. Returns nil if empty.
 func (s *Stack) Pop() Frame {

@@ -1060,3 +1060,21 @@ func TestKeyOrder_GivenABatchRefused_WhenTheUserMovesOnFirst_ShouldNotReportItTh
 		})
 	}
 }
+
+type linesFrame struct {
+	sdk.Frame
+	lines []string
+}
+
+func TestApp_GivenAFrameThatCannotBeCompared_WhenTheWindowIsResized_ShouldNotPanic(t *testing.T) {
+	app := setupTestApp()
+	view := &mockStackablePlugin{mockPlugin: mockPlugin{id: "lines"}, stack: sdk.NewStack()}
+	view.stack.Push(linesFrame{lines: []string{"a"}})
+	app.show(view)
+
+	model, _ := app.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+
+	if got := model.(App).width; got != 120 {
+		t.Errorf("width = %d, want 120", got)
+	}
+}

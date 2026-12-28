@@ -219,3 +219,16 @@ func TestStack_UpdateReplacesFrame(t *testing.T) {
 		t.Fatalf("depth should remain 1, got %d", s.Depth())
 	}
 }
+
+func TestStack_Pushes_ShouldCountAFrameThatOpenedAndClosed(t *testing.T) {
+	s := NewStack()
+	s.Push(&mockFrame{id: "list"})
+	before := s.Pushes()
+
+	s.Push(&mockFrame{id: "details"})
+	s.Pop()
+
+	if got := s.Pushes(); got != before+1 {
+		t.Errorf("Pushes() = %d, want %d", got, before+1)
+	}
+}

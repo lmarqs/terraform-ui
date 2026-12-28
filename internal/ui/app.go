@@ -294,16 +294,23 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.quitting {
 		return a, nil
 	}
-	wasBusy, wasTop := isBusy(a.nav.Active()), topFrame(a.nav.Active())
+	wasBusy, hadPushes := isBusy(a.nav.Active()), framePushes(a.nav.Active())
 	model, cmd := a.update(msg)
 	app := model.(App)
-	if !wasBusy && isBusy(app.nav.Active()) || topFrame(app.nav.Active()) != wasTop {
+	if !wasBusy && isBusy(app.nav.Active()) || framePushes(app.nav.Active()) != hadPushes {
 		app.nav.Supersede()
 	}
 	if app.input.isOpen() {
 		app.commandError = "" // it would hide the prompt, which takes the next key
 	}
 	return app, app.nav.Tie(cmd)
+}
+
+func framePushes(p sdk.Plugin) uint64 {
+	if s, ok := p.(sdk.Stackable); ok {
+		return s.Stack().Pushes()
+	}
+	return 0
 }
 
 func topFrame(p sdk.Plugin) sdk.Frame {
