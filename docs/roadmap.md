@@ -17,7 +17,6 @@ one place.
 - **Planned features:** [`roadmap` label](https://github.com/lmarqs/terraform-ui/issues?q=is%3Aissue+is%3Aopen+label%3Aroadmap)
 - **Refactors:** [`refactor` label](https://github.com/lmarqs/terraform-ui/issues?q=is%3Aissue+is%3Aopen+label%3Arefactor)
 
-Found a bug? [Open a GitHub issue](https://github.com/lmarqs/terraform-ui/issues/new). Small known bugs and
-follow-ups found during development are tracked in the maintainer's Beads store, which is private.
+Found a bug? [Open a GitHub issue](https://github.com/lmarqs/terraform-ui/issues/new).
 
 Issues carry a board status and a type label; [Backlog maintenance](development/backlog.md) defines both.

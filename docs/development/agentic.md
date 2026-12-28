@@ -16,11 +16,10 @@ every diff, verifies checks, and resolves failures before delivery.
 
 The **coordinator** is the agent working with the user: it owns task selection, review, follow-up fixes, and delivery.
 A **worker** is an agent assigned a task with acceptance criteria. Worker completion and coordinator acceptance are
-separate: a closed Bead still needs review.
+separate: a closed task still needs review.
 
-The maintainer's private Beads store, kept outside this repository, holds the execution tasks, grouped into an
-**epic**. GitHub issues remain the project [backlog](backlog.md); the epic breaks that work into tasks a worker can
-complete and test.
+GitHub issues are the project [backlog](backlog.md). The coordinator breaks that work into tasks a worker can complete
+and test, grouped into an **epic**.
 
 The coordinator proceeds with routine fixes and reviews. It asks for input when a scope or product decision remains
 open, or when an action needs access or authorization the user has not already granted. Publishing and merging
@@ -32,5 +31,5 @@ For each delivery, the coordinator:
 
 1. Compares the diff and final worker response with the task's acceptance criteria.
 2. Confirms the required checks passed for the delivered changes, including any task-specific regression tests.
-3. Checks the Bead status, commits, and worktree status together.
-4. Resolves review findings before publishing. Workers do not push, merge, or update Beads; the coordinator does.
+3. Checks the task status, commits, and worktree status together.
+4. Resolves review findings before publishing. Workers do not push, merge, or update tasks; the coordinator does.
