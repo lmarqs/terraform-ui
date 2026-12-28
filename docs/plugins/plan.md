@@ -81,7 +81,7 @@ A plan is stale after:
 - something invalidates it, such as an apply, even a failed or cancelled one
 - a replan fails or is cancelled
 
-An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown. When a plan finishes, tfui unpins the resources it does not change. That leaves the plan current, with its risk, and so does going Home and coming back.
+An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown. When a plan finishes, tfui unpins the resources it does not change, unless the [plan failed](#a-loaded-plan-that-failed). The unpin leaves the plan current, with its risk, and so does going Home and coming back.
 
 On a stale plan, `a` and `A` plan again, and the list shows the result with this line under its summary:
 
@@ -110,6 +110,8 @@ Plan failed: terraform hit an error, so changes may be missing.
 With no changes to show, the line takes the place of the up-to-date message. Each change keeps its risk badge, but the plan gets no overall risk, because a missing change could be riskier.
 
 `a` and `A` say `Nothing applied: terraform cannot apply a plan that failed`, because terraform refuses to apply such a plan. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
+
+Such a plan unpins nothing, because it may only have left a pinned resource out.
 
 On the command line, `tfui plan` writes the tree view without its `Risk:` line, or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
 

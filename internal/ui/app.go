@@ -991,9 +991,10 @@ func (a App) cancelPlugin(p sdk.Plugin) {
 // pruneStalePins unpins the addresses summary no longer changes, so the pins
 // stay within the plan the user reviews. While a plugin is busy it leaves them
 // without an error, since the user asked for nothing; the next plan prunes them.
+// A failed plan prunes none: it may only have left an address out.
 func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	current := a.holder.current
-	if !current.Pins.HasAny() {
+	if !current.Pins.HasAny() || summary.Errored {
 		return nil
 	}
 	changed := make([]string, len(summary.Changes))
