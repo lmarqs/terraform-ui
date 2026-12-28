@@ -349,8 +349,9 @@ Everything after `--` is passed through to terraform: under `-macro` or `-dry-ru
 
 Set `TF_LOG_PATH` to a file, with `TF_LOG`, `TF_LOG_CORE` or `TF_LOG_PROVIDER`, to get
 [terraform's log](https://developer.hashicorp.com/terraform/internals/debugging): every terraform command that tfui
-runs, except the `version -json` by which it learns terraform's version, gets the four variables and appends to that
-file. A relative path is relative to the directory terraform runs in. The log can hold values from your configuration.
+runs gets the four variables and appends to that file. The exception is the command that reads terraform's version, for
+`tfui version` without `-json` too. A relative path is relative to the directory terraform runs in. The log can hold
+values from your configuration.
 
 With `TF_LOG_PATH` and no level, terraform logs nothing. With a level and no `TF_LOG_PATH`, tfui warns on stderr and
 no log file is written. `console`, the `show -json` that reads a plan, and `validate`, `output` and `version` with
