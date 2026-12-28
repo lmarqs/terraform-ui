@@ -1,3 +1,10 @@
+## [2.0.14](https://github.com/lmarqs/terraform-ui/compare/v2.0.13...v2.0.14) (2026-12-28)
+
+
+### Bug Fixes
+
+* **tui:** show every address a confirmation acts on ([#241](https://github.com/lmarqs/terraform-ui/issues/241)) ([0417194](https://github.com/lmarqs/terraform-ui/commit/04171946daa5563f2b3de52ce3cbc1dae00f620d))
+
 ## [2.0.13](https://github.com/lmarqs/terraform-ui/compare/v2.0.12...v2.0.13) (2026-12-28)
 
 
