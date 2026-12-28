@@ -16,7 +16,7 @@ Terraform mutation keys (bare alpha: `d`, `t`, `T`, `e`, `m`, `n`, `a`, `A`, `!`
 
 The split follows a single rule: **bare key = actions bar, ctrl+key or punctuation = hint bar.** The modifier is the visual signal. This removes cognitive mixing — terraform verbs that change infrastructure live in a visually distinct zone from interface controls that change what you see.
 
-The actions bar is an SDK rendering primitive owned by the plugin. It renders pinned to the bottom of the available frame space (after a blank separator line), styled as two-tone button chips (see Actions bar rules in [TUI UX](../reference/tui-ux.md)). Plugins decide when and whether to show it. Plugins with no terraform actions (output, validate, version) don't render one.
+The actions bar is an SDK rendering primitive owned by the plugin. It renders pinned to the bottom of the available frame space (after a blank separator line), styled as two-tone button chips (see [Actions bar](../reference/tui-ux.md#actions-bar)). Plugins decide when and whether to show it. Plugins with no terraform actions (output, validate, version) don't render one.
 
 ## Consequences
 
@@ -31,7 +31,7 @@ Status quo. Rejected — as the action set grows, the hint bar becomes a wall of
 
 ### Two-line hint bar (actions above, UI below)
 
-Rejected — violates the rule that the hint bar is a single line (Layout Structure in [TUI UX](../reference/tui-ux.md)). Two lines create layout jitter when one category is empty. The actions bar inside the bordered frame is visually separated by the border itself, making the hierarchy clearer than stacking two text lines.
+Rejected — violates the rule that the hint bar is a single line (see [Hint bar](../reference/tui-ux.md#hint-bar)). Two lines create layout jitter when one category is empty. The actions bar inside the bordered frame is visually separated by the border itself, making the hierarchy clearer than stacking two text lines.
 
 ### App-level actions bar (rendered by the app, not the plugin)
 

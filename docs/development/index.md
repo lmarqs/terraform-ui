@@ -17,6 +17,7 @@ the docs site: its layout, the sidebar, icons, and how to build and preview it. 
 
 - [Agentic development](agentic.md) — Coordinator responsibilities, delegated tasks, and delivery review
 - [Architecture](architecture.md) — Plugin system, event bus, navigation model
+- [View contract](view-contract.md) — How a view loads, fails, asks, scrolls and stays fast
 - [Risk policy architecture](risk-policy-design.md) — Why risk policies work as they do, their parts and flows, and the options weighed
 - [Risk runtime evidence](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-runtime-research.md) — Versioned evaluator behavior and unmeasured limits
 - [Testing](testing.md) — Behavioral testing standard and layered test architecture

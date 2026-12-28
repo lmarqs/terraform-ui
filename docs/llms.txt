@@ -29,6 +29,7 @@
 - [AI coding agents](https://lmarqs.github.io/terraform-ui/features/ai-agents.html): headless output for agents and CI
 - [Configuration](https://lmarqs.github.io/terraform-ui/guides/configuration.html): `tfui.hcl`, OpenTofu, Terragrunt and monorepos
 - [CLI reference](https://lmarqs.github.io/terraform-ui/reference/cli-reference.html): every command, flag and exit code
+- [Keys](https://lmarqs.github.io/terraform-ui/reference/keys.html): the keys that work the same in every view
 
 ## Optional
 

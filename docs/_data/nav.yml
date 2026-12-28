@@ -114,6 +114,8 @@
       path: reference/cli-io-contract.md
     - title: Risk policy contract
       path: reference/risk-policy-contract.md
+    - title: Keys
+      path: reference/keys.md
     - title: Macro language
       path: reference/macro-language.md
     - title: CLI UX guidelines
@@ -128,6 +130,8 @@
       path: development/agentic.md
     - title: Architecture
       path: development/architecture.md
+    - title: View contract
+      path: development/view-contract.md
     - title: Risk policy architecture
       path: development/risk-policy-design.md
     - title: Testing strategy

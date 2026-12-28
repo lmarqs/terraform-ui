@@ -15,7 +15,8 @@ audience: "Contributors before a change that crosses packages"
 terraform-ui is a Go application built with [Bubbletea](https://github.com/charmbracelet/bubbletea) (TUI framework) and [terraform-exec](https://github.com/hashicorp/terraform-exec) (Go library that runs the terraform binary). Features are modular plugins that depend only on a public SDK package.
 
 This page maps each part to its directory and the decision behind it. How to test each part is in
-[Testing](testing.md); TUI and CLI rules are in [TUI UX](../reference/tui-ux.md) and [CLI UX](../reference/cli-ux.md);
+[Testing](testing.md); how a view behaves in code is in the [view contract](view-contract.md); TUI and CLI
+rules are in [TUI UX](../reference/tui-ux.md) and [CLI UX](../reference/cli-ux.md);
 decisions are in [the ADRs](../adr/index.md).
 
 ## Dependency Direction
