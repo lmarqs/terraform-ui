@@ -202,7 +202,13 @@ func TestApplyConfirmation_GivenAddressesThatDifferInASpaceAtTheEdge_ShouldNotDr
 			prefix := `terraform_data.web["`
 			prefix += strings.Repeat("x", filled-len("  ")-len(prefix))
 			drawn := func(address string) string {
-				return openApplyConfirmation(t, standalone, tfuiapply.Input{Risk: "Overall risk: HIGH", Plan: &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete}}}}).screen()
+				// The project line above the list names a directory of its own for each app.
+				screen := openApplyConfirmation(t, standalone, tfuiapply.Input{Risk: "Overall risk: HIGH", Plan: &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete}}}}).screen()
+				_, list, found := strings.Cut(screen, "Destroys or replaces:")
+				if !found {
+					t.Fatalf("no list:\n%s", screen)
+				}
+				return list
 			}
 			if screen := drawn(prefix + `界"]`); screen == drawn(prefix+` 界"]`) {
 				t.Errorf("%d cells before the space: both draw\n%s", filled, screen)
