@@ -116,12 +116,15 @@ func (a App) renderPrompt() string {
 
 func (a App) promptWidth() int { return a.width - 2 }
 
+// sizeKnown is false only before the first WindowSizeMsg arrives: an unusable size
+// reported by the terminal is substituted, never left at zero.
+func (a App) sizeKnown() bool { return a.width > 0 && a.height > 0 }
+
 // questionFits reports whether the terminal shows an open y/n question whole and leaves
 // a row for its lines. A text prompt always fits: were it closed, the typing would go on
 // as keys.
 func (a App) questionFits() bool {
-	sizeKnown := a.width > 0 && a.height > 0
-	if !sizeKnown || a.input.mode != sdk.InputRequestBool {
+	if !a.sizeKnown() || a.input.mode != sdk.InputRequestBool {
 		return true
 	}
 	width := a.promptWidth()
@@ -184,9 +187,7 @@ func (a App) contentHeight(statusRows int) int {
 }
 
 func (a App) View() string {
-	// Only before the first WindowSizeMsg arrives: an unusable size reported by
-	// the terminal is substituted, never left at zero.
-	if a.width == 0 || a.height == 0 {
+	if !a.sizeKnown() {
 		return "Loading..."
 	}
 

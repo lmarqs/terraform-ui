@@ -2020,6 +2020,7 @@ func TestApp_HandleKey_WhenOverlayDismissedByKey_ShouldClearOverlay(t *testing.T
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldHandleYes(t *testing.T) {
 	app := setupTestApp()
+	app.width, app.height = 80, 24
 	callbackAnswer := ""
 	app.input.active = true
 	app.input.mode = sdk.InputRequestBool
@@ -2090,6 +2091,7 @@ func TestApp_HandleKey_WhenInputActiveBool_ShouldIgnoreOtherKeys(t *testing.T) {
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldConfirmOnUpperYNotEnter(t *testing.T) {
 	app := setupTestApp()
+	app.width, app.height = 80, 24
 	runs := 0
 	model, _ := app.Update(sdk.RequestInputMsg{Request: sdk.InputConfirm("Confirm?", func() tea.Cmd {
 		runs++
@@ -6075,6 +6077,7 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *test
 					return cmd
 				}
 				key := func(r rune) tea.Cmd { return send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}) }
+				send(smallScreen)
 				send(tea.KeyMsg{Type: tea.KeyEsc})
 				send(key('d')())
 				failure := firstResult(key('y'))
@@ -6143,6 +6146,7 @@ func newRemovingApp(t *testing.T, standalone bool, err error) (d *appDriver, sta
 	t.Helper()
 	tc := filterPluginCases[1]
 	app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
+	app.width, app.height = 80, 24
 	d, state, removal = &appDriver{app}, p.(*tfuistate.Plugin), new(context.Context)
 	state.Svc = &sdktest.MockService{
 		StateRmFn: func(ctx context.Context, _ string) error { *removal = ctx; return err },

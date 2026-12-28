@@ -668,10 +668,16 @@ func (a *App) invalidatePlan() tea.Cmd {
 	return a.bus.Dispatch(sdk.PlanInvalidatedEvent{})
 }
 
-// AcceptsKey reports whether Update acts on msg. It drops every key after a quit, and all
-// but ctrl+c until terraform names the workspace. A recording leaves out what it drops.
+// AcceptsKey reports whether Update acts on msg. It drops every key after a quit, all but
+// ctrl+c until terraform names the workspace, and a yes until the terminal reports its
+// size, since no question shows before that. A recording leaves out what it drops.
 func (a App) AcceptsKey(msg tea.KeyMsg) bool {
-	return !a.quitting && (a.holder.reading == nil || msg.Type == tea.KeyCtrlC)
+	saysYes := msg.String() == "y" || msg.String() == "Y"
+	switch {
+	case a.quitting, saysYes && !a.sizeKnown():
+		return false
+	}
+	return a.holder.reading == nil || msg.Type == tea.KeyCtrlC
 }
 
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
