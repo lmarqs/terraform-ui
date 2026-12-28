@@ -69,7 +69,7 @@ The number also replaces the list when an address has a single character wider t
 
 ### Result
 
-A successful apply shows `Apply complete. Resources: …` with terraform's counts, or only `Apply complete.` when terraform printed none, and the duration.
+A successful apply shows `Apply complete. Resources: …` with terraform's counts, or only `Apply complete.` when terraform printed none, and the duration. When terraform invoked any provider actions, their count follows, as in `Actions: 4 invoked.` After a failure the counts are resources only.
 
 After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan marked stale without running terraform, and `a` or `A` there makes a new plan to review; a standalone `tfui apply` quits on `Esc`. A failed `tfui apply -auto-approve` can be retried with `Ctrl+r`.
 
@@ -147,7 +147,13 @@ Apply writes nothing to stdout. The outcome goes to stderr, and the exit code is
 Apply complete. Resources: 1 added, 0 changed, 0 destroyed.
 ```
 
-The counts are terraform's own, so you can check an apply against the approved plan. Terraform prints none for a failed run, so the outcome reports what did finish:
+When terraform invoked any provider actions, their count follows:
+
+```text
+Apply complete. Resources: 1 added, 0 changed, 0 destroyed. Actions: 4 invoked.
+```
+
+The counts are terraform's own, so you can check an apply against the approved plan. Terraform prints none for a failed run, so the outcome reports the resources that did finish, without a count of actions:
 
 ```text
 Error: creating local_file: ...
