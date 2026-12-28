@@ -182,6 +182,8 @@ func TestStatusBar_RenderHints_GivenTooManyHints_ShouldDropWholeHintsButNoWayOut
 		42: "Enter inspect  Esc back  q home",
 		30: "Esc back  q home",
 		10: "Esc back",
+		8:  "Esc back",
+		5:  "",
 	} {
 		if got := strings.TrimSpace(ansi.Strip(NewStatusBar().RenderHints(hints, width))); got != want {
 			t.Errorf("width %d: hints = %q, want %q", width, got, want)

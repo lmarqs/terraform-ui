@@ -50,7 +50,7 @@ func (s StatusBar) Render(width int) string {
 // fit go whole, from the right, but Esc and q go last: they are the way out.
 func (s StatusBar) RenderHints(hints []sdk.KeyHint, width int) string {
 	bindings := joinHints(hints)
-	for len(hints) > 1 && lipgloss.Width(bindings) > width {
+	for len(hints) > 0 && lipgloss.Width(bindings) > width {
 		drop := len(hints) - 1
 		for i, h := range hints {
 			if h.Key != "Esc" && h.Key != "q" {
