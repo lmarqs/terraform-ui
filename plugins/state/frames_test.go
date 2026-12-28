@@ -2077,6 +2077,7 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "!"} {
 			t.Run(name+" "+key, func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+				p.GetCtx().Pins = sdk.Pins{"aws_instance.web"} // "!" acts on pins
 				hideList(p)
 				status := p.Status()
 

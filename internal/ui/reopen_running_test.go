@@ -350,14 +350,16 @@ func TestReopen_GivenTwoRuns_WhenOneIsAskedFor_ShouldRefuseAndCancelNeither(t *t
 	}
 }
 
-func TestActionRequest_GivenAPlanRunning_WhenAskedFromThePalette_ShouldRefuseItAndKeepThePlan(t *testing.T) {
-	for _, key := range []rune{'t', 'T'} {
-		t.Run(string(key), func(t *testing.T) {
+func TestActionRequest_GivenAPlanRunning_WhenATaintOrUntaintIsAsked_ShouldRefuseItAndKeepThePlan(t *testing.T) {
+	for name, request := range map[string]tea.Msg{
+		"taint":   sdk.TaintRequestMsg{Addresses: []string{web}},
+		"untaint": sdk.UntaintRequestMsg{Addresses: []string{web}},
+	} {
+		t.Run(name, func(t *testing.T) {
 			svc := listService()
 			d, plan := newReplan(t, svc)
-			d.key('!')
 
-			d.drain(d.key(key))
+			d.drain(d.send(request))
 
 			d.expect(t, "plan")
 			if !strings.Contains(d.app.commandError, "plan is running") {
