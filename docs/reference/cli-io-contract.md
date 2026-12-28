@@ -150,7 +150,7 @@ resolution applies to commands only.
 | `tfui state -state file` | Addresses (from pre-seeded data) | TUI (alt-screen) | 0 |
 | `tfui state -ci -state file` | Addresses (from pre-seeded data) | — | 0 |
 | `tfui plan -plan file` | Tree view (from pre-seeded data) | TUI (alt-screen) | 0/2 |
-| `tfui plan -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | Tree view or JSON, as for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one | 1 |
+| `tfui plan -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | Tree view without the `Risk:` line, or JSON as for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one | 1 |
 | `tfui apply -plan file`, `tfui apply -auto-approve -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
 | `tfui apply -ci -auto-approve -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
 

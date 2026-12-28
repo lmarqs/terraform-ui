@@ -3528,6 +3528,35 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpTo
 	}
 }
 
+func TestView_GivenALoadedPlanThatFailed_ShouldKeepTheRowBadgesWithoutAnOverallRisk(t *testing.T) {
+	for _, tc := range []struct {
+		filter, want string
+	}{
+		{"", "aws_db_instance.main [HIGH]"},
+		{"nomatch", "No matching changes."},
+	} {
+		t.Run("filter "+tc.filter, func(t *testing.T) {
+			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+			defer p.Shutdown()
+			p.Activate(Input{})
+			p.Update(PlanResultMsg{Summary: erroredSummary("aws_db_instance.main")})
+			assessment := classifiedAt(sdk.RiskHigh)
+			p.assessing = false
+			p.setAssessment(&assessment)
+			p.list.SetFilter(tc.filter)
+
+			view := ansi.Strip(p.View(120, 40))
+
+			if !strings.Contains(view, tc.want) {
+				t.Errorf("view lacks %q:\n%s", tc.want, view)
+			}
+			if strings.Contains(view, "Overall risk") {
+				t.Errorf("view rates the whole plan:\n%s", view)
+			}
+		})
+	}
+}
+
 func TestView_GivenAFailedPlanInAShortPane_ShouldKeepThatItFailed(t *testing.T) {
 	const (
 		failed = "Plan failed: "

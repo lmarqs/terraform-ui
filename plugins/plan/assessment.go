@@ -83,9 +83,10 @@ func (e *Plugin) riskBadge(change sdk.PlanChange) string {
 }
 
 // overallRisk is the highest assessed level across the reviewed plan, computed
-// once per assessment because View renders it on every frame.
+// once per assessment because View renders it on every frame. A failed plan has none:
+// the changes it misses could be riskier.
 func (e *Plugin) overallRisk() sdk.RiskLevel {
-	if e.assessment == nil {
+	if e.assessment == nil || e.errored() {
 		return sdk.RiskNone
 	}
 	return e.assessedRisk

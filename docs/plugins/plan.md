@@ -107,11 +107,11 @@ When terraform hits an error while it plans, such as a failed precondition, it c
 Plan failed: terraform hit an error, so changes may be missing.
 ```
 
-With no changes to show, the line takes the place of the up-to-date message.
+With no changes to show, the line takes the place of the up-to-date message. Each change keeps its risk badge, but the plan gets no overall risk, because a missing change could be riskier.
 
 `a` and `A` say `Nothing applied: terraform cannot apply a plan that failed`, because terraform refuses to apply such a plan. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
 
-On the command line, `tfui plan` writes the tree view or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
+On the command line, `tfui plan` writes the tree view without its `Risk:` line, or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
 
 A plan that terraform makes for tfui and that fails shows terraform's error instead.
 

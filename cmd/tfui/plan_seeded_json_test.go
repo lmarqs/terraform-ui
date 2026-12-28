@@ -71,7 +71,7 @@ func TestPlanCommand_GivenASeededPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t 
 		json   bool
 		stdout string
 	}{
-		{name: "tree", stdout: "+ terraform_data.first\n\nPlan: 1 to add, 0 to change, 0 to destroy.\nRisk: low\n"},
+		{name: "tree", stdout: "+ terraform_data.first\n\nPlan: 1 to add, 0 to change, 0 to destroy.\n"},
 		{name: "-json", json: true, stdout: plan},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
