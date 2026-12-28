@@ -596,11 +596,16 @@ func (m busyModel) Update(tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m busyModel) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
-	if pressed.Type == tea.KeyEnter {
-		return tea.KeyMsg{Type: tea.KeyEsc}, m.updated
+func (m busyModel) ReplayKey(pressed tea.KeyMsg) Replay {
+	switch {
+	case !m.updated, pressed.String() == "s":
+		return Replay{}
+	case pressed.Type == tea.KeyEnter:
+		return Replay{Keys: []tea.KeyMsg{{Type: tea.KeyEsc}}}
+	case pressed.String() == "i":
+		return Replay{Returned: true}
 	}
-	return pressed, m.updated && pressed.String() != "s"
+	return Replay{Keys: []tea.KeyMsg{pressed}, Running: pressed.String() == "q"}
 }
 
 func TestRecorder_GivenAModelThatRefusedKeys_ShouldRecordWhatTheKeysDid(t *testing.T) {
@@ -620,5 +625,29 @@ func TestRecorder_GivenAModelThatRefusedKeys_ShouldRecordWhatTheKeysDid(t *testi
 	}
 	if string(tape) != "key p\nkey esc\n" {
 		t.Errorf("tape = %q, want the key that acted and what the refused enter did", tape)
+	}
+}
+
+func TestRecorder_GivenAModelThatReturnsToARun_ShouldTakeBackTheKeysSinceItWasLeft(t *testing.T) {
+	dir := t.TempDir()
+	rec := NewRecorder(busyModel{}, dir, 80, 24)
+
+	for _, key := range []string{"p", "q", "q", "j", "", "i", "x"} {
+		if key == "" {
+			rec.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+			continue
+		}
+		rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+	}
+
+	if err := rec.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	tape, err := os.ReadFile(filepath.Join(dir, "recording.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(tape) != "key p\nkey q\nresize 100 30\nkey x\n" {
+		t.Errorf("tape = %q, want no key between the last q and i, but the resize", tape)
 	}
 }
