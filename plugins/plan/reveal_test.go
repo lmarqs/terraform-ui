@@ -174,6 +174,19 @@ func TestReveal_GivenALongDetail_ShouldScrollToTheAttribute(t *testing.T) {
 	}
 }
 
+func TestReveal_GivenALongerNameBeforeTheAttribute_ShouldScrollToTheAttribute(t *testing.T) {
+	change := secretChange(sdk.AttributeDiff{Key: "password_hash", OldValue: `"a"`, NewValue: `"b"`})
+	p := openDetail(t, change)
+	p.View(40, 8)
+
+	pressKey(t, p, revealKey)
+
+	body := strings.Split(ansi.Strip(p.View(40, 8)), "\n")[2]
+	if !strings.HasPrefix(body, "  password (sensitive):") {
+		t.Errorf("the first line is %q, want the revealed attribute", body)
+	}
+}
+
 func TestReveal_GivenARecording_ShouldRefuse(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, h := New(svc).(*Plugin), sdktest.NewDeps(svc)

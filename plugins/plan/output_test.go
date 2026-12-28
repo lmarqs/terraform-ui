@@ -779,7 +779,7 @@ func TestPlugin_WhenBuildInspectContentWithRisk_ShouldIncludeRiskLine(t *testing
 	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{*change}}
 	classifyAsChangeRisk(p, *change)
 
-	content := p.buildInspectContent(change)
+	content := p.buildInspectContent(change, "")
 	if !strings.Contains(content, "Risk:") {
 		t.Error("buildInspectContent should include Risk line for non-None risk")
 	}
@@ -793,7 +793,7 @@ func TestPlugin_WhenBuildInspectContentWithPhantom_ShouldIncludePhantomLine(t *t
 		IsPhantom: true,
 	}
 
-	content := p.buildInspectContent(change)
+	content := p.buildInspectContent(change, "")
 	if !strings.Contains(content, "Phantom:") {
 		t.Error("buildInspectContent should include Phantom line for phantom changes")
 	}
@@ -806,7 +806,7 @@ func TestPlugin_WhenBuildInspectContentWithModule_ShouldIncludeModuleLine(t *tes
 		Action:   sdk.ActionCreate,
 	}
 
-	content := p.buildInspectContent(change)
+	content := p.buildInspectContent(change, "")
 	if !strings.Contains(content, "Module:") {
 		t.Error("buildInspectContent should include Module line when module is set")
 	}
@@ -825,7 +825,7 @@ func TestPlugin_WhenBuildInspectContentWithForcesNew_ShouldAnnotateAttribute(t *
 		},
 	}
 
-	content := p.buildInspectContent(change)
+	content := p.buildInspectContent(change, "")
 	if !strings.Contains(content, "forces new") {
 		t.Error("buildInspectContent should annotate attributes that force replacement")
 	}
@@ -841,7 +841,7 @@ func TestPlugin_WhenBuildInspectContentWithSensitive_ShouldMaskValues(t *testing
 		},
 	}
 
-	content := p.buildInspectContent(change)
+	content := p.buildInspectContent(change, "")
 	if !strings.Contains(content, "(sensitive)") {
 		t.Error("buildInspectContent should mask sensitive attributes")
 	}

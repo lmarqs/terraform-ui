@@ -532,8 +532,7 @@ func (e *Plugin) inspectSelected() tea.Cmd {
 	if change == nil {
 		return nil
 	}
-	e.detail.Close() // q closes only the frame, and the new text must reveal nothing
-	e.detail.Open(change.Resource.Address, e.buildInspectContent(change))
+	e.detail.Open(change.Resource.Address, e.buildInspectContent(change, ""))
 	e.detail.SetSensitive(sensitiveKeys(change.AttributeDiffs))
 	e.detailDeposed = change.Resource.Deposed
 	if e.Filtering() {
@@ -560,7 +559,7 @@ func (e *Plugin) revealNext() tea.Cmd {
 	}
 	e.renderOpenDetail()
 	if name := e.detail.Revealed(); name != "" {
-		e.detail.ScrollToPrefix("  " + name)
+		e.detail.ScrollToPrefix("  " + name + " (sensitive)")
 	}
 	return nil
 }
@@ -571,7 +570,9 @@ func (e *Plugin) Leave() {
 	e.renderOpenDetail()
 }
 
-func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
+// buildInspectContent renders the details of change. Of its sensitive attributes, only
+// revealed shows its value.
+func (e *Plugin) buildInspectContent(change *sdk.PlanChange, revealed string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "Action:   %s %s\n", sdk.ActionSymbol(change.Action), string(change.Action))
@@ -602,7 +603,7 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
 
 	if len(change.AttributeDiffs) > 0 {
 		b.WriteString("\nAttributes:\n")
-		b.WriteString(sdk.RenderAttributeDiffs(change.AttributeDiffs, e.detail.Revealed()))
+		b.WriteString(sdk.RenderAttributeDiffs(change.AttributeDiffs, revealed))
 	}
 
 	if e.assessment != nil {

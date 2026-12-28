@@ -48,7 +48,7 @@ func (e *Plugin) renderOpenDetail() {
 	}
 	for _, change := range e.summary.Changes {
 		if change.Resource.InstanceKey() == e.detailKey() {
-			e.detail.SetText(e.buildInspectContent(&change))
+			e.detail.SetText(e.buildInspectContent(&change, e.detail.Revealed()))
 			return
 		}
 	}
