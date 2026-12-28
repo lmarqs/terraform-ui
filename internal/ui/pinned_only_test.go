@@ -117,3 +117,22 @@ func TestApp_GivenPinnedOnly_WhenAPinIsLeft_ShouldKeepListingOnlyPins(t *testing
 		}
 	}
 }
+
+func TestApp_GivenPinnedOnly_WhenUnpinAllIsRefused_ShouldKeepListingOnlyPins(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("state")
+	d.drain(d.press(tea.KeySpace))
+	d.press(tea.KeyCtrlP)
+	d.follow(d.key('d'))
+	d.key('y') // the removal starts and its result is not delivered
+
+	d.follow(d.press(tea.KeyCtrlU))
+
+	if d.app.commandError == "" || !d.app.holder.current.Pins.Contains(web) {
+		t.Fatalf("setup: error = %q, pins = %v; want a refused unpin", d.app.commandError, d.app.holder.current.Pins)
+	}
+	state, _ := d.app.registry.ByID("state")
+	if view := state.View(120, 24); !strings.Contains(view, "[pinned]") || strings.Contains(view, "aws_s3_bucket.data") {
+		t.Errorf("view = %q, want the pinned row alone", view)
+	}
+}

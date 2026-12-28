@@ -706,31 +706,6 @@ func TestUpdatePlanResultSuccess_WhenStalePinsPresent_ShouldPublishThePlannedCon
 	}
 }
 
-func TestPlugin_WhenClearAllPinsWithPinnedOnly_ShouldResetPinnedOnlyAndRefilter(t *testing.T) {
-	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-			{Resource: sdk.Resource{Address: "b"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	h.Ctx.Pins = []string{"a"}
-	pressList(p, tea.KeyCtrlP)
-
-	if len(p.list.Shown()) != 1 {
-		t.Fatalf("before ctrl+u: len(Shown()) = %d, want 1", len(p.list.Shown()))
-	}
-
-	pressList(p, tea.KeyCtrlU)
-	if p.list.PinnedOnly() {
-		t.Error("ctrl+u should leave the pinned-only view")
-	}
-	if len(p.list.Shown()) != 2 {
-		t.Errorf("after ctrl+u: len(Shown()) = %d, want 2", len(p.list.Shown()))
-	}
-}
-
 func TestPlugin_WhenInspectSelectedNoChange_ShouldReturnNil(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.summary = nil

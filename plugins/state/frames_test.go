@@ -538,27 +538,6 @@ func TestListFrame_ClearAllPins_RequestsClearFromApp(t *testing.T) {
 	}
 }
 
-func TestListFrame_ClearAllPins_ExitsPinnedFilter(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.a", Type: "aws_instance"},
-	}
-	p := newTestPlugin(resources)
-
-	f := &listFrame{plugin: p}
-
-	p.GetCtx().Pins = []string{"aws_instance.a"}
-	p.Update(keyMsg("ctrl+p"))
-	if !p.list.PinnedOnly() {
-		t.Fatal("expected pinnedOnly=true after ctrl+p")
-	}
-
-	f.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
-
-	if p.list.PinnedOnly() {
-		t.Error("expected pinnedOnly=false after clearing all pins")
-	}
-}
-
 func TestStateFilterFrame_WrapToggle(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: wideText}})
 	f := &listFrame{plugin: p}

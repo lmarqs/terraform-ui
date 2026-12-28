@@ -323,16 +323,21 @@ func TestCtrlP_GivenPins_ShouldToggleThePinnedOnlyViewUnderTheFilter(t *testing.
 	assertEqual(t, "shown in the full view", len(h.Shown()), 4)
 }
 
-func TestCtrlU_GivenPinnedOnlyView_ShouldLeaveItAndRequestNoPins(t *testing.T) {
+func TestCtrlU_GivenPinnedOnlyView_ShouldRequestNoPinsAndStayUntilTheyGo(t *testing.T) {
 	h := newHost(numbered(3), 0)
 	h.press("ctrl+u")
 	h.pin("disk.n01")
 	h.press("ctrl+p", "ctrl+u")
 
 	assertEqual(t, "requests", h.deps.ClearPinsCount, 2)
+	assertEqual(t, "pinned only before the pins go", h.PinnedOnly(), true)
+	assertEqual(t, "shown before the pins go", h.shown(), "disk.n01")
+	assertEqual(t, "log", strings.Count(h.log.String(), "msg=disks.pin.clear-all.request\n"), 2)
+
+	h.pin()
+
 	assertEqual(t, "pinned only", h.PinnedOnly(), false)
 	assertEqual(t, "shown", len(h.Shown()), 3)
-	assertEqual(t, "log", strings.Count(h.log.String(), "msg=disks.pin.clear-all.request\n"), 2)
 }
 
 func TestRebuild_GivenCursorOnAnExtraStop_ShouldReturnToTheFirstStop(t *testing.T) {

@@ -335,9 +335,6 @@ func togglePins(plugin *sdk.PluginBase, addresses ...string) tea.Cmd {
 }
 
 func (b *Browser[T]) clearPins() tea.Cmd {
-	if b.pinnedOnly {
-		b.setPinnedOnly(false)
-	}
 	b.Plugin.Log.Debug(b.Plugin.ID() + ".pin.clear-all.request")
 	return b.Plugin.ClearPinsFn()
 }
