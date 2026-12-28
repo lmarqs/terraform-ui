@@ -16,13 +16,13 @@ tfui follows **hexagonal architecture** (ports and adapters). Plugins are the us
 
 `pkg/sdk` is the port boundary. Everything a use case depends on from the outside world — `Service`, `Context`, events, logger, UI primitives — is exposed as an `sdk.*` interface or type. From outside their own package, plugins import `pkg/sdk`, BubbleTea for their model and commands, and the standard library.
 
-ADR-0001 named the architecture, but the rule "plugins import only `pkg/sdk`, never `internal/`" was applied as an import check only, which allowed two drifts:
+The rule of ADR-0001, "plugins import only `pkg/sdk`, never `internal/`", is not enough as an import check. Two designs passed for plugins while breaking the boundary:
 
 1. **OneShot** — a `Run(ctx context.Context, args []string) Result` interface that put CLI parsing inside the plugin. cobra parsed typed flags → re-stringified into `[]string` → plugin reparsed. Two grammars, two parsers, and the plugin knew about CLI grammar (a boundary violation the import rule didn't catch).
 
 2. **cmdadapter** — an `internal/cmdadapter` package with `Deps` interface and `RunFn` type that made plugins import both the adapter and cobra. The plugin now imported its driving adapter — the same hexagonal violation in a different shape.
 
-Both were rolled back. This record names the principle so the pattern doesn't repeat.
+The import check alone catches neither, so this record names the principle behind it.
 
 ## Consequences
 
@@ -86,14 +86,14 @@ Cobra wiring for a plugin goes in `cmd/tfui/<plugin>_command.go`; the plugin rec
 
 ## Considered Options
 
-### OneShot: `Run(ctx, args []string)` (tried, rolled back)
+### OneShot: `Run(ctx, args []string)`
 
 A stringly-typed boundary: putting `[]string` parsing in the plugin made the plugin know about CLI grammar. The typed Input eliminates this — cobra owns parsing, plugin owns domain.
 
-### cmdadapter (tried, rolled back)
+### cmdadapter
 
 Violated the hexagonal boundary: making plugins import `internal/cmdadapter` (or cobra) means the use case depends on its driving adapter. The fix: plugins expose `Activate(input)`, cmd-side files call it.
 
-### `Outputter.Output(json bool)` (replaced)
+### `Outputter.Output(json bool)`
 
 Coupled the SDK to the format decision: the `json bool` parameter forced every implementer to branch on a framework-level concept. Moving `-json` to `Input.JSON` delegates fully — the plugin reads it in Activate and decides what `Stdout()` returns. No double terraform calls needed for passthrough.

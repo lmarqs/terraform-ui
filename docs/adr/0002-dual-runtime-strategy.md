@@ -25,7 +25,7 @@ This is a system-wide invariant, not a per-call decision. Mixing execution modes
 
 ### Single composed service
 
-Previously existed as `CompositeService`, which routed each call either to a pre-seeded plan or state file or to live terraform; eliminated. Rejected -- there is no call-level routing decision to make. The execution mode defines the whole system's behavior for UX and safety reasons. Composition adds indirection without purpose when the choice is binary and session-global.
+One service would route each call either to a pre-seeded plan or state file or to live terraform. Rejected -- there is no call-level routing decision to make. The execution mode defines the whole system's behavior for UX and safety reasons. Composition adds indirection without purpose when the choice is binary and session-global.
 
 ### Decorator/wrapper pattern
 

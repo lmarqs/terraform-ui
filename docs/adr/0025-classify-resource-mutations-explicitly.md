@@ -12,9 +12,8 @@ audience: "Contributors changing policy scope, classification ownership or asses
 
 Risk policies independently classify planned resource mutations and explain their risk. They do not inspect
 other resources, issue plan-wide findings, or decide what to apply. tfui owns aggregation and threshold comparison;
-the caller decides what to do with the information. The repository owner accepted this boundary in the
-[assessment-purpose discussion](https://github.com/lmarqs/terraform-ui/issues/108). The policy API is the
-[v1 contract](../reference/risk-policy-contract.md), shipped in [#121](https://github.com/lmarqs/terraform-ui/pull/121).
+the caller decides what to do with the information. The policy API is the
+[v1 contract](../reference/risk-policy-contract.md).
 
 The owner chose independent resource classification as sufficient for the initial plugin. A broader plan-wide
 policy program would make a resource's level depend on other changes and expand the feature into decisions the
@@ -40,8 +39,8 @@ empty, `none`, partial and unavailable stay distinct.
 
 Policy failure leaves Plan review available with risk marked unavailable and the error visible. The risk command
 returns an error outcome. Apply behavior does not change. The [contract reference](../reference/risk-policy-contract.md)
-owns these definitions; the [risk policy architecture](../development/risk-policy-design.md) holds the alternatives,
-evidence and how the parts fit.
+owns these definitions; the [risk policy architecture](../development/risk-policy-design.md) says how
+the parts fit.
 
 ## Consequences
 

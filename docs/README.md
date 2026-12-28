@@ -4,6 +4,13 @@ The documentation of tfui that its code, its issues and its history do not hold.
 page, listed below; put a fact on the kind of page whose reader relies on it. Read this map before adding or moving a
 page.
 
+**Write only what a reader cannot find elsewhere.** When a code comment, a test, `mise tasks` or another page says it, link
+that or leave it out. A bug fix adds a test; it changes a page only when what the page says is no longer true.
+
+**A page is not a journal.** It says what is true now. Keep the reason for a rule and a real example that shows it; leave
+out when something changed, who decided it, which pull request shipped it and what the page said before. Git and the
+issues hold those.
+
 Planned features, refactors and reported bugs are tracked in GitHub issues and on the project board
 ([backlog](development/backlog.md)); the
 [risk implementation plan](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/tasks/prd-risk.md) is archived on the research branch. Definitions and architecture stay under `docs/`. The general glossary
@@ -56,9 +63,9 @@ How the parts fit together: the SDK, the app internals, the plugins, the event b
 directory each lives in. A fact belongs here when it is about the whole and no single file shows it. A good page
 lets a reader go from a box on the diagram to the code, and links the decision behind each shape.
 
-A feature design explains one feature's architecture as it is built: what forced it, its requirements, its parts
-and flows, the options weighed, its costs and what its fixes taught. It holds no plan or checklist; issues own
-progress. The [risk policy architecture](development/risk-policy-design.md) is one;
+A feature design says which parts one feature has, how they work together and what must hold when they change. The
+options weighed belong to its decision record, and progress to issues. The
+[risk policy architecture](development/risk-policy-design.md) is one;
 [runtime evidence](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-runtime-research.md) records the versioned research behind it.
 
 ### Guides: `guides/`
@@ -96,8 +103,8 @@ pages:
 `description` says what the page is, in one sentence opening with a verb that names its kind, such as "Records why"
 or "Lists every flag", so a reader of a listing knows whether to open it. `audience` says who opens it and when.
 `seo.description`, when present, is what search engines and link previews show in place of `description`
-(`_plugins/seo_description.rb`). Keep `layout`, `title`, `parent`, `nav_order`, `permalink`, and on plugin pages `id`,
-`key`, `category` and `default_enabled`: the site reads them.
+(`_plugins/seo_description.rb`). Keep `layout`, `title`, `permalink`, and on plugin pages `id`, `key`, `category` and
+`default_enabled`. The sidebar comes from `_data/nav.yml` alone: nothing reads `parent`, `nav_order` or `has_children`.
 
 ## Misfilings we meet
 

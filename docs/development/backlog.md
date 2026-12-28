@@ -39,7 +39,7 @@ strictly left-to-right; issues move one column at a time.
 Guidelines:
 
 - Pull from **Todo**, not **Backlog** — if something isn't Todo-ready, scope it first.
-- Keep **In Progress** small (ideally one item at a time; this repo ships small commits directly to `main`).
+- Keep **In Progress** small (ideally one item at a time).
 - An issue reaches **Done** only after the done check in [AGENTS.md](https://github.com/lmarqs/terraform-ui/blob/main/AGENTS.md#quick-reference) passes.
 
 ## Label taxonomy
@@ -65,6 +65,7 @@ a correctness-risk bug carries `bug,tech-debt`.
 
 - **Title**: imperative and specific — `State Browser: pinning a resource wipes the list`, not `pin bug`. Prefix architecture refactors with `[arch]`.
 - **Body**: Summary → Root cause / Evidence (with `file:line`) → Fix → Verification. Cross-link related issues and ADRs.
+- **Epics**: work with several parts is one issue titled `Epic: …`, with a checklist of the parts.
 - **No speculative issues**: file work that serves a real, current need (mirrors the *No Speculative Code* rule in [`tfui-conventions` skill](https://github.com/lmarqs/terraform-ui/blob/main/.agents/skills/tfui-conventions/SKILL.md)).
 - **Close via commits**: end the commit body with `Fixes #NN` so the commit reaching `main` closes the issue automatically. Use [conventional commit](https://www.conventionalcommits.org/) prefixes (`fix:`, `feat:`, `refactor:`, …) so semantic-release versions correctly.
 
@@ -86,10 +87,7 @@ gh issue create --repo lmarqs/terraform-ui \
 item=$(gh project item-add 2 --owner lmarqs --url <issue-url> --format json | jq -r .id)
 
 # Set that item's Status (field/option ids are stable per project)
-gh project field-list 2 --owner lmarqs          # discover the Status field id
+gh project field-list 2 --owner lmarqs --format json   # the Status field id and its options
 gh project item-edit --id "$item" --project-id <project-id> \
   --field-id <status-field-id> --single-select-option-id <option-id>
 ```
-
-Field and option ids are discoverable via `gh project field-list 2 --owner lmarqs`
-and a GraphQL query on the `Status` field's `options`.

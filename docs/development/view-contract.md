@@ -107,23 +107,15 @@ the exception: a killed evaluation [can leave a lock](../plugins/console.md).
 | Runs its own operation, so it reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint, import, force-unlock, a workspace change | Nothing: it neither leaves nor stops the run |
 | Waits for something it reads: the lists of State, Outputs and Workspace, Validate, a Console evaluation, and the request of Risk, Phantom or Blast Radius | Leaves, and cancels the request |
 
-- `App.escIgnored` (`internal/ui/app.go`) applies the first row to every view, and the hint bar follows it. A plugin does
-  not check for it: its `Esc` only has to be right when nothing runs.
+- `App.escIgnored` applies the first row to every view, so a plugin does not check for it: its `Esc` only has to be right
+  when nothing runs.
 - Risk, Phantom and Blast Radius report `sdk.Busy` while the host plans for them. The App tells them apart because they
   take a finished plan (`sdk.PlanCompletedHandler`).
-- `Esc` still reaches a frame above the root one, and a question that the view draws, and closes it.
-- What `q` does and what the user sees is in [Leave a view while it works](../reference/keys.md#leave-a-view-while-it-works).
 
 Terraform gets one interrupt, whatever the user presses
-([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)). `StreamFrame` therefore handles `Ctrl+C` in steps:
-
-1. The first press calls the frame's cancel function, and the hint changes from `^c cancel` to `^c quit`.
-2. The second opens a `ConfirmFrame` that asks whether to quit. The log keeps arriving behind it, and the end of the
-   command closes it.
-3. `y` or `Ctrl+C` there quits tfui, which waits for terraform to stop.
-
-`StreamFrame.Quits` tells the app which keys quit. With a prompt or the command bar open over the log, and on a finished
-log, `Ctrl+C` quits. What the user sees is in
+([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)). `StreamFrame` handles `Ctrl+C` for `plan`, `apply` and `init`,
+and `StreamFrame.Quits` tells the app which keys quit. What the user sees is in
+[Leave a view while it works](../reference/keys.md#leave-a-view-while-it-works) and
 [Stop terraform with Ctrl+C](../reference/keys.md#stop-terraform-with-ctrlc).
 
 ## Errors
@@ -145,8 +137,8 @@ log, `Ctrl+C` quits. What the user sees is in
 - Ask from the plugin that runs the action, and only once: `sdk.InputConfirm` asks in the status bar, and `sdk.BatchAction`
   words a question about several resources and lists them, each address two spaces in and its next rows at the edge. A
   `ConfirmFrame` draws the question in the view.
-- A view that draws its own question implements `IsConfirming() bool`. The app then ignores `y` until the question is on
-  screen whole, and gives it the whole terminal when its pane is too small. Until the terminal reports its size, the app
+- A view that draws its own question implements `IsConfirming() bool`. The app then ignores `y` until the terminal can fit
+  the question whole, and gives it the whole terminal when its pane is too small. Until the terminal reports its size, the app
   draws nothing and ignores a `y` that would confirm.
 - A frame that wraps another one that can ask, such as a `StreamFrame`, forwards `IsConfirming`. Without it the app takes a
   `y` for a question that does not fit.
@@ -154,18 +146,17 @@ log, `Ctrl+C` quits. What the user sees is in
 - Wrap a question about the pins in `FollowPins`, which closes it when the pins change.
 - The wizard of `tfui scaffold` takes the same keys, but is a program of its own and does not wait for the size.
 
-## Input tfui does not guard against
+## Accepted limits on fast input
 
-tfui is built for someone who reads the screen and then presses a key. What random or faster input leads to is the user's
-responsibility. These limits are accepted, so do not report them or add code for them:
+Do not report these or add code for them:
 
-- **A `y` pressed before the question is drawn answers it.** The gap is one screen refresh, about 17 ms, and Bubble Tea
-  does not say when a frame has been drawn.
-- **A recording can replay differently** when keys were pressed while terraform ran. The
-  [macro language](../reference/macro-language.md#recording--record) says how, and what to check before reusing one.
+- **A `y` pressed after a question opens but before it is drawn**, about 17 ms, answers it. Bubble Tea does not say when a
+  frame is drawn.
+- **A recording can replay differently** when keys were pressed while terraform ran
+  ([how](../reference/macro-language.md#recording--record)).
 
-This covers odd input, not harm from ordinary keys. However unusual the sequence, it is a bug when a key changes
-infrastructure or state without the question it should ask, or when one run silently cancels another.
+Still a bug, whatever the keys: a change to infrastructure or state whose question never opened, or one run silently
+cancelling another.
 
 ## Movement keys
 
@@ -220,96 +211,35 @@ This applies to every component that scrolls: a tree, a flat list, a details vie
 message or a 3-line summary, has no axis to split. A new vertical paradigm, such as virtual scroll or pagination, keeps
 its logic in the plugin and passes the panel pre-windowed rows.
 
-### What the panel promises
-
-- ANSI-safe truncation, horizontal scrolling and wrapping that never break an escape sequence.
-- One pan offset for all rows, clamped per row to `max(0, min(offset, rowWidth - viewWidth))`. A row shorter than the
-  offset shows its tail, or its whole text when it fits, so the cursor row is never blank.
-- Cuts by display cells on grapheme boundaries. A wide character, flag, ZWJ sequence or base with its combining marks is
-  kept whole or dropped whole.
-- The scroll gutter when content overflows, and a content width of the total minus the gutter.
-- The cursor row in the caller's style.
-- With `RenderWindow`, the first line of the cursor row on screen whenever the cursor is within the rows, until `Move`
-  moves the window down a cursor block taller than the view.
-
 ### Which render call to use
 
-- **`RenderWindow`**, for every list. It takes `ui.RenderWindowParams`: every row, the cursor and `CursorEnd`, one past
-  the cursor's block (such as a row and its detail rows), the size, and the offset it returned last frame. It picks the
-  window, clips it and places the gutter thumb, in rows with wrap off and in wrapped lines with wrap on. The offset it
-  returns is the window's top row in both modes, so a wrap toggle or a resize never reads it in the wrong unit. With wrap
-  off its output equals windowing in the plugin and calling `Render`.
-- **`RenderText`**, for text without a cursor: the details of Plan and State, the inspect view, logs and the list of a
-  question. It takes every row and the display line to start from, and returns the line it started from and the last one
-  that a scroll reaches. `ScrollText` says where a movement leads. When wrap or the width changes, the row at the top
-  stays there. The list of a question sets `MarkWraps`, which ends each row that continues in `↵`.
-- **`Render`**, for rows the plugin has windowed itself, without a cursor. It takes `ui.RenderParams`: the visible rows,
-  the size, the total item count for the thumb's proportion, and the window's offset in the full list for its position.
-  With wrap on it wraps within the slice and counts rows for the gutter. Console, which wraps its own history, uses it.
+The comments in `pkg/sdk/ui/content_panel.go` say what each call takes and returns.
 
-### Moving the cursor
+- **`RenderWindow`**, for every list. It takes every row and picks the ones that show. Keep the offset it returns for the
+  next frame, and ask `Move` where a key leads: only the panel knows how many lines a wrapped row takes.
+- **`RenderText`**, for text without a cursor, such as details and logs. `ScrollText` says where a movement leads.
+- **`Render`**, for rows the plugin has windowed itself. Console uses it, because it wraps its own history.
 
-`Move(move, pos, count, blocks)` returns the item a movement leads to in the list `RenderWindow` last drew. `blocks` holds
-one `ui.Block`, the rows of an item, per item, recorded while the plugin builds its rows; it is nil when every item takes
-one row. Only the panel knows how many lines a wrapped row takes, so a plugin never computes a page itself.
-
-- A page counts display lines, and goes only as far as the new window still touches the old one. It moves by at least
-  one item. It follows the terminal size and the lines a filter takes.
-- While the cursor's item is taller than the window, `Move` scrolls inside it and returns the same item
-  ([#170](https://github.com/lmarqs/terraform-ui/issues/170)). Its first visible line is the one drawn as selected.
-- `ResetScroll` clears that scroll and the pan. `ResetItemScroll` clears only that scroll: call it when the list rebuilds,
-  since another item can take the cursor's place.
-- A view that lends such an item the lines of its summary passes the usual height as `PageHeight`, because the next frame
-  may not have those lines.
+Call `ResetItemScroll` when the list rebuilds, since another item can take the cursor's place.
 
 ### The height budget
 
-A list draws no more rows than its pane has.
+A list draws no more rows than its pane has, or the cursor reaches a row that nobody sees.
 
-- `ui.HeightBudget(total, deductions...)` takes `total`, the lines from the list's first row to the bottom of the pane,
-  and the lines drawn under the list. Subtract what is above the list, such as the filter line, from `total` yourself.
-- It keeps three rows for the list at the cost of what is under it, and never more than `total`, so the cursor never
-  reaches a row that is not drawn.
-- A line above the list takes one row. `ui.FitLine` cuts the start of a longer one, as it does for a long address in the
-  details of Plan and State, because the frame would wrap it and push rows out.
-- Plan and State cut their list and details with `ui.ClipHeight`, so a standalone run, which draws no frame, does not lose
-  its top rows.
+- `ui.HeightBudget` gives the list its height. Subtract the lines above the list, such as the filter, from the total
+  yourself.
+- A line above the list takes one row. Cut a longer one with `ui.FitLine`, or the frame wraps it and pushes rows out.
+- Cut the list and the details with `ui.ClipHeight`, as Plan and State do: a standalone run draws no frame that would.
 
-### What the plugin owns
+### Keep the panel generic
 
-- Traversal that knows the domain: collapse state, pin filtering, fuzzy scoring.
-- The cursor: position, bounds, collapse-aware movement.
-- The window for `Render`; with `RenderWindow`, keeping the returned offset and passing it back.
-- The height left after its sibling elements.
-
-Plan and State leave the traversal, the cursor, the list's offset and the scroll of the details to
-[`pkg/sdk/browser`](architecture.md#overlays-input-and-frames).
-
-### What keeps the panel composable
-
-- **No lifecycle.** It has no Init/Update/View cycle: it renders when called and handles keys only when delegated, so a
-  caller can place its output beside any sibling.
-- **Rows in, lines out.** It never reorders, filters or collapses rows; `RenderWindow` only picks which lines of the given
-  rows show.
-- **State only where every caller agrees.** It holds the pan, the wrap toggle and the scroll inside an oversized cursor
-  block, which only it can measure. Other vertical state varies in meaning and stays with the plugin.
-
-### Anti-patterns
-
-- Byte-level width math on styled content: `len(line)` instead of the visual width.
-- One viewport or component owning both scroll axes, which leaves plugins fighting its lifecycle for their own vertical
-  behavior.
-- Callers replicating the pan offset or the wrap toggle.
-- Domain-specific rendering, such as tree connectors, inside the panel.
+- Collapsing, filtering, pins and the cursor stay in the plugin. The panel never reorders or hides a row.
+- The panel alone holds the pan, the wrap toggle and the scroll inside a tall row. Do not copy them.
+- Measure styled text by its display width, never with `len(line)`.
 
 ## Performance
 
-- A list builds the text of every row each frame, since with wrap on only the panel knows which rows fit; the panel then
-  draws only the visible window.
-- A row's cost must not depend on the rows around it. The tree stores each row's connector columns when it flattens, so
-  rendering does not search for a row's ancestors.
-- The cost of building every row grows linearly with the row count, in one expanded module and in a balanced expanded
-  tree. `BenchmarkRenderRows_OneModuleWithManyLeaves` and `BenchmarkRenderRows_Balanced` build 1,000, 5,000 and 20,000
-  rows: `go test -run x -bench RenderRows ./pkg/sdk/ui/tree/`.
-- Flattening the tree emits only the rows of expanded modules, and counts the resources under each module row it emits.
+- A row's cost must not depend on the rows around it, since a list builds every row each frame. The tree stores each row's
+  connectors when it flattens, for this reason. Check a change with
+  `go test -run x -bench RenderRows ./pkg/sdk/ui/tree/`.
 - The filter runs on every keystroke, with no debounce.
