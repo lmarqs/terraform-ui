@@ -26,15 +26,24 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Keep the cask
+        if: ${{ !cancelled() && steps.release.outcome == 'failure' && steps.release.outputs.version }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cask
+          path: dist/homebrew/Casks/tfui.rb
+          if-no-files-found: error
+
       - name: Login to Docker Hub
-        if: steps.release.outputs.version
+        id: login
+        if: ${{ !cancelled() && steps.release.outputs.version }}
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push Docker image
-        if: steps.release.outputs.version
+        if: ${{ !cancelled() && steps.login.outcome == 'success' }}
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -45,8 +54,8 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/terraform-ui:demo-${{ steps.release.outputs.version }}
 
       - name: Trigger pages deploy
-        # Also when the Docker steps failed: the release is out.
-        if: ${{ !cancelled() && steps.release.outcome == 'success' && steps.release.outputs.version }}
+        # Also when the cask or Docker steps failed: the release is out.
+        if: ${{ !cancelled() && steps.release.outputs.version }}
         run: gh workflow run pages.yaml --ref main
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
