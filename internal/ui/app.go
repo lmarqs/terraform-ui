@@ -398,7 +398,14 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(msg.Event)
 
 	case sdk.PlanInvalidatedEvent:
-		return a, a.invalidatePlan()
+		invalidated := a.invalidatePlan()
+		// The open view may have been opened before this event and reset by it.
+		view := a.nav.Active()
+		_, takesPlan := view.(sdk.PlanCompletedHandler)
+		if status, ok := view.(sdk.Statusable); takesPlan && ok && status.Status() == sdk.StatusIdle {
+			return a, tea.Batch(invalidated, a.activate(view))
+		}
+		return a, invalidated
 
 	case sdk.LockDetectedEvent:
 		a.lockInfo = msg.Lock
