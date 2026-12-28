@@ -1045,6 +1045,20 @@ func TestActivate_GivenInitRunning_ShouldKeepIt(t *testing.T) {
 	}
 }
 
+func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Activate(Input{Run: true})
+	p.Stack().Clear()
+
+	for range 2 {
+		p.ShowRun()
+
+		if top := p.Stack().Peek(); top != p.result || p.Stack().Depth() != 2 {
+			t.Fatalf("top frame = %q of %d, want the log over the form", top.ID(), p.Stack().Depth())
+		}
+	}
+}
+
 func TestResultFrame_WhenNonLeaveKeyInDone_ShouldStay(t *testing.T) {
 	var timer ui.Timer
 	rf := newTestResultFrame(&timer)
@@ -1194,19 +1208,5 @@ func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
 	p.Update(InitResultMsg{Err: p.running.Err(), run: p.running})
 	if !frame.Quits(ctrlC) {
 		t.Error("ctrl+c does not quit after init ended")
-	}
-}
-
-func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.Activate(Input{Run: true})
-	p.Stack().Clear()
-
-	for range 2 {
-		p.ShowRun()
-
-		if top := p.Stack().Peek(); top != p.result || p.Stack().Depth() != 2 {
-			t.Fatalf("top frame = %q of %d, want the log over the form", top.ID(), p.Stack().Depth())
-		}
 	}
 }
