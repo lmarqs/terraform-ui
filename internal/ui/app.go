@@ -869,6 +869,9 @@ func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
 }
 
 func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
+	if b, ok := p.(sdk.Busy); ok && b.Busy() {
+		return a.returnToRun(p)
+	}
 	// Busy-guard: a plugin switch may run terraform on Activate (plan, state,
 	// apply via the menu, etc). While ANY plugin is Busy() the dir lock is
 	// held; a fresh terraform call from a newly-activated plugin would
@@ -877,6 +880,18 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 		return nil
 	}
 	return a.follow(a.nav.Open(p))
+}
+
+// returnToRun shows the work p has running. It never activates p, which could start
+// terraform again.
+func (a *App) returnToRun(p sdk.Plugin) tea.Cmd {
+	if p != a.nav.Active() { // opening the active view would cancel its work
+		a.nav.Open(p)
+	}
+	if s, ok := p.(runShower); ok {
+		s.ShowRun()
+	}
+	return a.follow(navigation.Change{View: p, Entry: navigation.Tick})
 }
 
 // follow does what a change of view leaves to the App.
@@ -1285,6 +1300,11 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 // invalidating is a plugin that waits for the PlanInvalidatedEvent of its own change.
 type invalidating interface {
 	Invalidating() bool
+}
+
+// runShower is a plugin whose running log can be closed while the run goes on.
+type runShower interface {
+	ShowRun()
 }
 
 func isBusy(p sdk.Plugin) bool {

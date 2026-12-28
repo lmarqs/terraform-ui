@@ -119,6 +119,7 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 - `:workspace` and `:chdir` open on top. `Esc`, or `Enter` on a row, returns to the analysis.
 - While terraform runs a plan, an init or a workspace change, the keys are refused and the bottom line says why. A list
   that is loading does not refuse them, but a plan that the analysis needs waits for that load to end.
+  An analysis that you left with `q` while its own plan runs [opens again](#leave-a-view-while-it-works).
 
 ## Go back
 
@@ -133,9 +134,11 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 ## Leave a view while it works
 
 - **A plan, an apply, an init or a workspace change goes on** when you go Home with `q`. Over the log of a running plan or
-  init, the first `q` only closes the log, and the next one goes Home. Until the work ends, tfui refuses to open a view, to change
-  the directory, the workspace or the pins, and to quit with `q` or `:q`; the bottom line says what runs. `:q!` and
-  `Ctrl+C` quit.
+  init, the first `q` only closes the log, and the next one goes Home. Until the work ends, tfui refuses to open another
+  view, to change the directory, the workspace or the pins, and to quit with `q` or `:q`; the bottom line says what runs.
+  `:q!` and `Ctrl+C` quit.
+- **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
+  not start a second time.
 - **A load of State, Outputs or Validate stops** when you leave. The next visit loads it again.
 - **A removal or a move in State goes on** in the same way, and the list loads again when it succeeds.
 
