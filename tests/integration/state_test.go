@@ -4,7 +4,9 @@ package integration
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -128,6 +130,51 @@ func TestState_Rm_InvalidAddress_Errors(t *testing.T) {
 	_, _, err := runTfui("state", "rm", "nonexistent.resource", "-project", dir)
 	if err == nil {
 		t.Error("expected error for state rm of nonexistent address, got nil")
+	}
+}
+
+func TestState_GivenASensitiveInput_ShouldNotShowIt(t *testing.T) {
+	dir := t.TempDir()
+	writeMain(t, dir, `resource "terraform_data" "s" {
+  triggers_replace = sensitive("hunter2")
+}
+`)
+	initInDir(t, dir)
+	applyInDir(t, dir)
+	document, code := terraformIn(t, dir, "show", "-json")
+	if code != 0 {
+		t.Fatalf("terraform show -json = %d, want 0", code)
+	}
+	if !strings.Contains(document, "hunter2") {
+		t.Fatal("setup: want the sensitive value in the state document")
+	}
+
+	work := t.TempDir()
+	stateFile := filepath.Join(work, "state.json")
+	tapeFile := filepath.Join(work, "state.tape")
+	screen := filepath.Join(work, "screen.txt")
+	tape := strings.Join([]string{
+		"resize 160 50",
+		"wait view terraform_data.s",
+		"key enter",
+		"wait view triggers_replace",
+		"screenshot " + screen,
+	}, "\n") + "\n"
+	for path, content := range map[string]string{stateFile: document, tapeFile: tape} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	if _, stderr, err := runTfui("state", "-state", stateFile, "-macro", tapeFile); err != nil {
+		t.Fatalf("macro: %v\nstderr: %s", err, stderr)
+	}
+	shown, err := os.ReadFile(screen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(shown), "(sensitive)") || strings.Contains(string(shown), "hunter2") {
+		t.Errorf("screen must show (sensitive) in place of the value:\n%s", shown)
 	}
 }
 
