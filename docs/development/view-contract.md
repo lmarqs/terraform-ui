@@ -124,14 +124,17 @@ a finished log, `Ctrl+C` quits. What the user sees is in
 
 [Keys](../reference/keys.md#answer-a-question) says how every y/n question behaves. In code:
 
-- Before an action that changes infrastructure or state, ask with a summary of what will change. Only Plan's `A` skips
-  the question.
+- In a view, ask with a summary of what will change before an action that changes infrastructure or state. Only Plan's `A`
+  [skips the question](../plugins/plan.md#what-a-and-a-do). [Commands](../reference/keys.md#answer-a-question) may run
+  without one.
 - Ask from the plugin that runs the action, and only once: `sdk.InputConfirm` asks in the status bar, and `sdk.BatchAction`
   words a question about several resources and lists them, each address two spaces in and its next rows at the edge. A
   `ConfirmFrame` draws the question in the view.
 - A view that draws its own question implements `IsConfirming() bool`. The app then ignores `y` until the question is on
   screen whole, and gives it the whole terminal when its pane is too small. Until the terminal reports its size, the app
   draws nothing and ignores a `y` that would confirm.
+- A frame that wraps another one that can ask, such as a `StreamFrame`, forwards `IsConfirming`. Without it the app takes a
+  `y` for a question that does not fit.
 - Show each operand with `sdk.EscapeOperand` and give terraform the operand itself.
 - Wrap a question about the pins in `FollowPins`, which closes it when the pins change.
 - The wizard of `tfui scaffold` takes the same keys, but is a program of its own and does not wait for the size.

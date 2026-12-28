@@ -11,8 +11,8 @@ audience: "Contributors deciding how a view looks or which key it takes"
 
 # TUI UX Guidelines
 
-A letter key that acts on terraform goes in the actions bar; every other key goes in the hint bar. A screen shows only
-keys that work in it. A new key comes from the [free ones](#assigned-and-free-keys), in the [layer](#key-layers) of what
+A key that acts on terraform goes in the actions bar; a key that works the interface goes in the hint bar. A screen shows
+only keys that work in it. A new key comes from the [free ones](#assigned-and-free-keys), in the [layer](#key-layers) of what
 it does.
 
 What the keys do for a user is in [Keys](keys.md). How a view loads, fails, asks and scrolls in code is in the
@@ -143,7 +143,8 @@ A connector is two columns wide.
 
 - It is the first line of the content, above the list, and ends in `█`, the cursor of every input.
 - It is drawn only once the list has loaded, and `/` opens it only there.
-- Matching uses fzf's FuzzyMatchV2. The flat list sorts by score; the tree keeps its order.
+- Matching uses fzf's FuzzyMatchV2. The flat list sorts by score; the tree keeps its order. In Plan, a
+  filter that is exactly an action symbol [selects by action](../plugins/plan.md#filter-by-action) instead.
 - Pasted text, or several characters in one key event, is text even when it spells a key, such as `enter` or `left`.
 
 ### Scroll gutter
@@ -192,14 +193,16 @@ The palette is Dracula, in `pkg/sdk/styles.go`.
 
 ## Where a hint goes
 
-**A letter key is a terraform action and goes in the actions bar. Every other key (`Ctrl` and a letter, punctuation,
-`Space`, `Enter`, `Esc`) goes in the hint bar.** The `^` is the signal: a user sees at once which keys change
-infrastructure, without learning categories ([ADR-0014](../adr/0014-actions-bar-split.md)). The letters in the hint bar are
-`q`, `l log`, `p plan` after an action, and the `y` and `n` of a question.
+**A key that acts on terraform goes in the actions bar. A key that works the interface or moves around goes in the hint
+bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0014-actions-bar-split.md)).
+
+- Terraform actions are letters, and `!`, which opens them for the pins.
+- Interface keys are `Ctrl` and a letter, other punctuation, `Space`, `Enter` and `Esc`, and five letters: `q`, `l log`,
+  `p plan` after an action, and the `y` and `n` of a question.
 
 | Actions bar | Hint bar |
 |-------------|----------|
-| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `q` home/quit, `Esc` back |
+| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
 
 ### Actions bar
 
