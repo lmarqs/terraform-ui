@@ -462,11 +462,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.TaintRequestMsg:
-		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
+		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: a.standalone == nil})
 		return a, cmd
 
 	case sdk.UntaintRequestMsg:
-		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: true})
+		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: a.standalone == nil})
 		return a, cmd
 
 	case sdk.ActionRefusedMsg:
@@ -476,7 +476,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
 			a.nav.Step(p)
-			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: true})
+			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: a.standalone == nil})
 		}
 		return a, nil
 

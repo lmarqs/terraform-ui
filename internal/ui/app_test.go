@@ -4150,6 +4150,39 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 	}
 }
 
+func TestApp_GivenAPlanSession_WhenATaintUntaintOrImportSucceeds_ShouldOfferNoPlan(t *testing.T) {
+	yes := func(d *appDriver) { d.drain(d.key('y')) }
+	for _, tc := range []struct {
+		id      string
+		request tea.Msg
+		answer  func(d *appDriver)
+	}{
+		{"taint", sdk.TaintRequestMsg{Addresses: []string{web}}, yes},
+		{"untaint", sdk.UntaintRequestMsg{Addresses: []string{web}}, yes},
+		{"import", sdk.ImportRequestMsg{Address: web}, func(d *appDriver) {
+			d.drain(d.press(tea.KeyEnter))
+			d.drain(d.answer("i-1"))
+			yes(d)
+		}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "plan")
+			d.drain(d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault)))
+
+			d.drain(d.send(tc.request))
+			tc.answer(d)
+
+			d.expect(t, tc.id)
+			if status := d.app.ActivePlugin().(sdk.Statusable).Status(); status != sdk.StatusDone {
+				t.Fatalf("setup: status = %v, want %s done", status, tc.id)
+			}
+			if view := d.screen(); strings.Contains(view, "p plan") {
+				t.Errorf("screen =\n%s\nwant no p plan hint", view)
+			}
+		})
+	}
+}
+
 // --- Tests for TaintRequestMsg, UntaintRequestMsg, ImportRequestMsg ---
 
 func TestApp_Update_WhenReceivingTaintRequestMsg_ShouldActivateTaintPlugin(t *testing.T) {
