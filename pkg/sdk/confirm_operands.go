@@ -3,6 +3,8 @@ package sdk
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -28,9 +30,13 @@ var (
 // Confirm asks to run the action on addresses. The question names a single address,
 // or counts several, which its lines list in the order given.
 func (a BatchAction) Confirm(addresses []string, onYes func() tea.Cmd) InputRequest {
-	request := InputConfirm(fmt.Sprintf(a.question, NameOrCount(addresses)), onYes)
-	if len(addresses) > 1 {
-		request.Lines = indented(addresses)
+	shown := make([]string, len(addresses))
+	for i, address := range addresses {
+		shown[i] = EscapeOperand(address)
+	}
+	request := InputConfirm(fmt.Sprintf(a.question, NameOrCount(shown)), onYes)
+	if len(shown) > 1 {
+		request.Lines = indented(shown)
 	}
 	return request
 }
@@ -57,7 +63,7 @@ func indented(addresses []string) []string {
 func ConfirmSkipped(reason string, pins []string) string {
 	var lines []string
 	for _, pin := range pins[:min(len(pins), maxSkippedNames)] {
-		lines = append(lines, reason+": "+cutAddress(pin))
+		lines = append(lines, reason+": "+cutAddress(EscapeOperand(pin)))
 	}
 	if rest := len(pins) - maxSkippedNames; rest > 0 {
 		lines = append(lines, fmt.Sprintf("%s: and %d more", reason, rest))
@@ -81,4 +87,24 @@ func cutAddress(address string) string {
 		}
 	}
 	return ansi.Truncate(address, half, "") + "…" + string(runes[start:])
+}
+
+// EscapeOperand returns operand as a confirmation shows it: a character that draws as
+// nothing, or as a space without being one, as \x{hex}, and a byte that is not text as
+// \x{byte hex}. A backslash before "x{" is escaped too, so no two operands show alike.
+// Terraform gets the operand itself.
+func EscapeOperand(operand string) string {
+	var shown strings.Builder
+	for i, r := range operand {
+		_, size := utf8.DecodeRuneInString(operand[i:])
+		switch {
+		case r == utf8.RuneError && size == 1:
+			fmt.Fprintf(&shown, `\x{byte %x}`, operand[i])
+		case !unicode.IsPrint(r), strings.HasPrefix(operand[i:], `\x{`):
+			fmt.Fprintf(&shown, `\x{%x}`, r)
+		default:
+			shown.WriteRune(r)
+		}
+	}
+	return shown.String()
 }

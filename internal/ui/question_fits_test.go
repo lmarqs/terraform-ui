@@ -40,6 +40,12 @@ func newAskingApp(t *testing.T, standalone *StandaloneConfig) *stateActionsApp {
 		StateRmFn: s.record, TaintFn: s.record, UntaintFn: s.record, ForceUnlockFn: s.record,
 		StateMoveFn: recordFirst, ImportFn: recordFirst,
 	}
+	s.app = newAskingAppOver(t, standalone, svc).app
+	return s
+}
+
+func newAskingAppOver(t *testing.T, standalone *StandaloneConfig, svc sdk.Service) *stateActionsApp {
+	t.Helper()
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
@@ -48,8 +54,7 @@ func newAskingApp(t *testing.T, standalone *StandaloneConfig) *stateActionsApp {
 	registry.RegisterFactory("import", tfuiimport.New, plugin.PluginMeta{Nav: plugin.NavPush})
 	registry.RegisterFactory("forceunlock", tfuiforceunlock.New, plugin.PluginMeta{Nav: plugin.NavPush})
 	registry.Build(svc, nil)
-	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil, standalone)
-	return s
+	return &stateActionsApp{app: NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil, standalone)}
 }
 
 func askInView(view string, ask func(s *stateActionsApp)) func(*testing.T, tea.WindowSizeMsg) *stateActionsApp {

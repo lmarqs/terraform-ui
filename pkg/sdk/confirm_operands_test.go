@@ -72,3 +72,49 @@ func TestConfirmSkipped_GivenALongAddress_ShouldCutItsMiddle(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapeOperand_ShouldShowWhatDrawsAsNothingOrAsASpace(t *testing.T) {
+	for operand, want := range map[string]string{
+		`a.b["x \"y\" ↵ 界"]`: `a.b["x \"y\" ↵ 界"]`,
+		`a.b["\t\\x"]`:       `a.b["\t\\x"]`,
+		"a\tb":               `a\x{9}b`,
+		"a\x00\x1b[2J\x7fb":  `a\x{0}\x{1b}[2J\x{7f}b`,
+		"a\nb":               `a\x{a}b`,
+		"a\u0085b":           `a\x{85}b`,
+		"a\x85b":             `a\x{byte 85}b`,
+		"a\u00a0b":           `a\x{a0}b`,
+		"a\u200b\u202eb":     `a\x{200b}\x{202e}b`,
+		`a\x{9}b`:            `a\x{5c}x{9}b`,
+		"a\\\tb":             `a\\x{9}b`,
+	} {
+		if got := sdk.EscapeOperand(operand); got != want {
+			t.Errorf("EscapeOperand(%q) = %s, want %s", operand, got, want)
+		}
+	}
+}
+
+func TestEscapeOperand_GivenTwoOperands_ShouldNeverShowThemAlike(t *testing.T) {
+	parts := []string{"\\", "x", "{", "9", "}", "\t", "5c", "byte ", "\x85", "\u0085"}
+	shown := map[string]string{}
+	var visit func(operand string, left int)
+	visit = func(operand string, left int) {
+		got := sdk.EscapeOperand(operand)
+		if other, taken := shown[got]; taken && other != operand {
+			t.Fatalf("%q and %q both show as %s", other, operand, got)
+		}
+		shown[got] = operand
+		if left == 0 {
+			return
+		}
+		for _, part := range parts {
+			visit(operand+part, left-1)
+		}
+	}
+	visit("", 5)
+}
+
+func TestConfirmSkipped_GivenATab_ShouldShowItEscaped(t *testing.T) {
+	if got, want := sdk.ConfirmSkipped("Kept", []string{"a\tb"}), `Kept: a\x{9}b`; got != want {
+		t.Errorf("ConfirmSkipped = %q, want %q", got, want)
+	}
+}

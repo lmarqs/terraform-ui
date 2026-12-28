@@ -42,7 +42,7 @@ func (e *Plugin) requestMove(address string, followPins bool) tea.Cmd {
 					return nil
 				}
 				request := sdk.InputConfirm(
-					fmt.Sprintf("Move %s → %s?", address, dest),
+					fmt.Sprintf("Move %s → %s?", sdk.EscapeOperand(address), sdk.EscapeOperand(dest)),
 					func() tea.Cmd {
 						return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
 							err := svc.StateMove(ctx, address, dest)
