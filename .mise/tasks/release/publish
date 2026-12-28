@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
 #MISE description="Build binaries and upload to GitHub release. Called automatically by semantic-release publishCmd."
+#USAGE arg "version" help="Semantic version string (e.g. 1.2.3)"
 
 [[ -s reports/release-notes.md ]] || { echo "release notes: reports/release-notes.md is missing or empty" >&2; exit 1; }
-exec goreleaser release --clean --skip=validate --release-notes reports/release-notes.md
+goreleaser release --clean --skip=validate --release-notes reports/release-notes.md
+status=$?
+
+# GoReleaser updates the cask after publishing the release, so a failure can leave the release out.
+if [[ $status -eq 0 || $(gh release view "v$usage_version" --json isDraft --jq .isDraft) == false ]]; then
+  echo "version=$usage_version" >> "$GITHUB_OUTPUT"
+  if [[ $status -ne 0 ]]; then
+    echo "release: v$usage_version is published but a later step failed, probably the cask; see docs/development/releasing.md" >&2
+  fi
+fi
+
+exit "$status"

@@ -1,17 +1,10 @@
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
-const { PassThrough } = require("node:stream");
 const test = require("node:test");
 
-const root = path.join(__dirname, "..", "..");
-
-function optionsOf(name) {
-  const { plugins } = require("../../.releaserc.cjs");
-  return plugins.find((entry) => entry[0] === name)[1];
-}
+const { root, optionsOf, tempDir } = require("./helpers.js");
 
 async function generate(message) {
   const name = "@semantic-release/release-notes-generator";
@@ -84,12 +77,6 @@ const headings = {
   "0.29.0": "## 0.29.0 — 2025-05-09",
 };
 
-function tempDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "release-"));
-  t.after(() => fs.rmSync(dir, { recursive: true }));
-  return dir;
-}
-
 function notesOf(t, version) {
   const cwd = tempDir(t);
   const order = ["2.0.10", "2.0.1", "2.0.0", "1.0.1", "0.29.0"];
@@ -143,54 +130,4 @@ test("fails when there is no changelog", (t) => {
   assert.equal(status, 1);
   assert.equal(stdout, "");
   assert.equal(stderr, "release notes: CHANGELOG.md does not exist\n");
-});
-
-function publish(t, notes) {
-  const cwd = tempDir(t);
-  const goreleaser = path.join(cwd, "goreleaser");
-  fs.writeFileSync(goreleaser, "#!/bin/sh\necho \"goreleaser $*\"\n", { mode: 0o755 });
-  if (notes !== undefined) {
-    fs.mkdirSync(path.join(cwd, "reports"));
-    fs.writeFileSync(path.join(cwd, "reports", "release-notes.md"), notes);
-  }
-  return spawnSync(path.join(root, ".mise", "tasks", "release", "publish"), {
-    cwd,
-    env: { ...process.env, PATH: `${cwd}:${process.env.PATH}` },
-    encoding: "utf8",
-  });
-}
-
-test("publishes with the saved notes", (t) => {
-  const { status, stdout } = publish(t, "* a fix\n");
-
-  assert.equal(status, 0);
-  assert.match(stdout, /^goreleaser release .*--release-notes reports\/release-notes\.md$/m);
-});
-
-test("does not publish without notes", (t) => {
-  for (const notes of [undefined, ""]) {
-    const { status, stdout, stderr } = publish(t, notes);
-
-    assert.equal(status, 1);
-    assert.equal(stdout, "");
-    assert.equal(stderr, "release notes: reports/release-notes.md is missing or empty\n");
-  }
-});
-
-test("gives the workflow the version it released", async (t) => {
-  const name = "@semantic-release/exec";
-  const { success } = await import(name);
-  const cwd = tempDir(t);
-  const output = path.join(cwd, "output");
-
-  await success(optionsOf(name), {
-    cwd,
-    env: { ...process.env, GITHUB_OUTPUT: output },
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    logger: { log() {} },
-    nextRelease: { version: "2.0.0" },
-  });
-
-  assert.equal(fs.readFileSync(output, "utf8"), "version=2.0.0\n");
 });

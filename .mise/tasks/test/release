@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="Test the release notes. Run when changing .releaserc.cjs or release:notes."
+#MISE description="Test the release. Run when changing .releaserc.cjs, release.yaml, release:notes or release:publish."
 
 exec node --test 'tests/release/*.test.js'
