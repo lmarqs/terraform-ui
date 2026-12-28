@@ -18,8 +18,7 @@ Keep shared files in `.agents/` and harness-specific files in `adapters/<harness
 | `permission/policy.yaml` | What agents may run: `sets` of commands, and `runs` that allow, ask about or deny them; every session loads the `base` run, `attended` | The team |
 | `adapters/<harness>/` | Each harness's settings. Cook renders the base run into `permissions.allow`, `ask` and `deny` in `claude/settings.json`, and into `codex/rules/cook.rules` | Cook |
 | `adapters/<harness>/`, every other key and file | Settings such as `permissions.disableBypassPermissionsMode`, `hooks`, `env`, Codex's sandbox and approval keys, and `[mcp_servers]`, written in the harness's own format | The team |
-| `runs/README.md` | What each run leaves to each person | Cook |
-| `bin/launch` | The launcher, which starts a run the policy names: `.agents/bin/launch attended claude` | Cook |
+| `runs/README.md` | The command that starts each run, and what the run leaves to each person | Cook |
 | `/.claude/`, `/.codex/` links | Committed, so a fresh clone, a cloud session or CI reads the setup with no cooking | Cook |
 | `/.claude/settings.local.json` | Personal preferences and standing approvals | Each person; Cook never writes it |
 
@@ -35,7 +34,7 @@ Cook's own options.
 
 ## Launching
 
-Plain `claude` and `codex` load the settings above, so nobody needs the launcher. Add `--model <model>` to any line.
+Plain `claude` and `codex` load the settings above. Add `--model <model>` to any line.
 
 | Harness | Mode | Command |
 | --- | --- | --- |

@@ -59,13 +59,11 @@ while reporting `source_authority.state=partial`, `claim_safe=false`, `readiness
 and export warnings. Missing export plus failed refresh exits 1. Require successful export before presenting current
 recommendations, inspect source authority and warnings, and retain stale output only as diagnostic information.
 
-Fresh local bootstrap can omit native `metadata.json`: Viewer can rank the snapshot but returns
-`diagnostic_top_pick` and a message instead of an actionable top-level ID. Ralph 0.12.0 `beads-bv` then falls back
-to `bd ready`. Native remote bootstrap can create metadata; do not fabricate it or promise graph selection when
-the response cannot support it.
+Fresh local bootstrap can omit native `metadata.json`: Viewer can rank the snapshot but returns `diagnostic_top_pick`
+and a message instead of an actionable top-level ID. Native remote bootstrap can create metadata; do not fabricate it
+or promise graph selection when the response cannot support it.
 
 Agents use robot commands such as `--robot-triage`; people can use `bv --db "$beads_dir"` for the interactive TUI
 after a successful export. Selection never claims or reserves a task. Check current tracker state and use
 `bd --db "$beads_dir" update <id> --claim` to claim; use `bd` for ordinary task creation, updates and closure.
-Worker restrictions in ralph prompts apply to that runner's workers.
 <!-- cook:end io.github.lmarqs.cookbook:beads#viewer/viewer -->
