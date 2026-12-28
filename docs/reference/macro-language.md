@@ -64,19 +64,18 @@ recording/
 
 Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-In a replay, each terraform command ends before the next key. So the tape holds the keys that do the same there, which
-for keys pressed while terraform runs are not always the ones you typed:
+The tape leaves out these keys, pressed while terraform runs:
 
-| Pressed while terraform runs | In the tape |
-|------------------------------|-------------|
-| A key that tfui refused | Nothing |
-| `Enter` of a refused command, or of one that opens the view already on screen | `key esc`, which closes the command line |
-| A key that only closed, opened, scrolled or cancelled from the log of the running command | Nothing |
-| The keys from leaving the running view until opening it again | Nothing; if they moved the cursor of the Home menu, `key up` or `key down` follows when you are next on Home |
+- A key that tfui refused. The `Enter` of a refused `:` command is written as `key esc`, which closes the command line.
+- A key that only closed, opened, scrolled or cancelled from the log of the running command.
 
-A key that a busy view ignored, such as `a` in Plan while the plan runs, is in the tape and can act in the replay. After
-a command that you cancelled, the replay goes on as if it had finished. Check the tape of such a session before you use
-it.
+**A replay can differ from the session when you pressed other keys while terraform ran, up to running a command again.**
+A replay ends each command before the next key, so such a key acts on the result instead of on the running view. For
+example, run Init, go Home, open Init again while it runs, and press `Enter` on its result: the replay opens a new form,
+and `Enter` runs `terraform init` a second time.
+
+Before you reuse such a tape, replay it without a pipe to `sh` and check the commands that it prints
+([Command Output](#command-output-stdout)).
 
 A recording holds what you type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a
 session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and the
