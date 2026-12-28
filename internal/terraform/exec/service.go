@@ -97,6 +97,12 @@ func (s *ExecService) binary() (string, error) {
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (s *ExecService) PlanSnapshot() bool { return s.cache.PlanSnapshot() }
 
+// SeededPlan returns the plan loaded with -plan, or nil.
+func (s *ExecService) SeededPlan() *sdk.PlanSummary {
+	plan, _ := s.cache.GetPlan()
+	return plan
+}
+
 // ApplyRefusal refuses a seeded plan: it is JSON, with no plan file to apply.
 func (s *ExecService) ApplyRefusal() string {
 	if s.cache.PlanSeeded() {

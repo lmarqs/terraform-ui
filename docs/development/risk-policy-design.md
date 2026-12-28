@@ -145,7 +145,8 @@ A request runs in this order:
    returns a new `AssessmentID` at once; the plugin records it as pending. A plugin's new request cancels its
    previous one.
 2. The coordinator resolves the policy source for the captured Context and loads its snapshot. An invalid
-   `risk_policy` or an unreadable source ends the request as unavailable before any plan runs.
+   `risk_policy` or an unreadable source ends the request as unavailable before any plan runs. With no summary, the result still carries a
+   plan loaded with `-plan`, so that its reader learns when that plan failed. So does the result of step 4.
 3. When the plugin supplied a summary, a cached result for the same Context, plan identity, selection and source
    digest is returned without compiling.
 4. The policy compiles. With no summary, a broken policy ends the request as unavailable; a compiled one lets the

@@ -86,7 +86,7 @@ Home or a view ──B──→ Blast Radius (loading) ──→ Blast Radius (l
                             ├── Esc → back (cancels the request)
                             │
                             └──→ Blast Radius (error: cancelled, unusable assessment,
-                                 or, with no plan run, "plan unavailable: ..." for a
+                                 or, with no plan run or loaded, "plan unavailable: ..." for a
                                  terraform error or a policy failure with its hint)
                                     ├── Ctrl+r → Blast Radius (loading)   (request again)
                                     └── Esc → back
