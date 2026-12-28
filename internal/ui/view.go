@@ -237,20 +237,17 @@ func (a App) contentHeight(statusRows int) int {
 const rowUnderContent = 1
 
 // viewWithoutChrome draws the first row of content over statusBar, for a terminal that
-// would lose it to the chrome. Where only one of them fits, hints give way and a prompt
-// or an error does not. ok is false in a terminal with room for more.
+// would lose it to the chrome. Where only one of them fits, that is statusBar. ok is false
+// in a terminal with room for more.
 func (a App) viewWithoutChrome(content, statusBar string) (view string, ok bool) {
 	statusRows := lipgloss.Height(statusBar)
-	row := sdkui.ClipHeight(content, 1)
 	switch {
 	case a.height > statusRows+rowUnderContent:
 		return "", false
 	case a.height > statusRows:
-		return row + "\n" + statusBar, true
-	case a.input.isOpen() || a.commandError != "":
-		return statusBar, true
+		return sdkui.ClipHeight(content, 1) + "\n" + statusBar, true
 	}
-	return row, true
+	return statusBar, true
 }
 
 func (a App) contentWidth() int {

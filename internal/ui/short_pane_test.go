@@ -176,14 +176,19 @@ func TestShortPane_GivenAStandaloneViewTallerThanItsPane_ShouldKeepItsTop(t *tes
 	listed := instances("terraform_data.web", 3)
 	for name, tc := range map[string]struct {
 		open  func(t *testing.T) *stateActionsApp
-		first string
+		first func(height int) string
 	}{
 		"action palette": {func(t *testing.T) *stateActionsApp {
 			s := openShortPane(t, "state", standaloneRun("state"), listed, listed...)
 			s.press("!")
 			return s
-		}, "╭"},
-		"version": {openTallVersion, "tfui v"},
+		}, func(height int) string {
+			if height <= 10 {
+				return "d  delete"
+			}
+			return "3 pinned resources"
+		}},
+		"version": {openTallVersion, func(int) string { return "tfui v" }},
 	} {
 		for height := 7; height <= 12; height++ {
 			t.Run(fmt.Sprintf("%s/%d", name, height), func(t *testing.T) {
@@ -192,8 +197,8 @@ func TestShortPane_GivenAStandaloneViewTallerThanItsPane_ShouldKeepItsTop(t *tes
 				s.resize(80, height)
 
 				rows := strings.Split(s.screen(), "\n")
-				if len(rows) > height || !strings.Contains(rows[0], " tfui") || !strings.Contains(rows[2], tc.first) {
-					t.Errorf("want the header, then %q on the third row:\n%s", tc.first, s.screen())
+				if len(rows) > height || !strings.Contains(rows[0], " tfui") || !strings.Contains(rows[2], tc.first(height)) {
+					t.Errorf("want the header, then %q on the third row:\n%s", tc.first(height), s.screen())
 				}
 			})
 		}
@@ -221,15 +226,28 @@ func openTallVersion(t *testing.T) *stateActionsApp {
 	return s
 }
 
-func TestShortPane_GivenNoRoomForContent_ShouldKeepTheFirstRowOnScreen(t *testing.T) {
+func TestShortPane_GivenThePalette_ShouldKeepWhatNamesTheActions(t *testing.T) {
 	listed := instances("terraform_data.web", 3)
-	for _, standalone := range []*StandaloneConfig{nil, standaloneRun("state")} {
-		s := openShortPane(t, "state", standalone, listed, listed...)
+	labels := []string{"d  delete", "e  edit", "t  taint", "T  untaint", "m  move", "n  import"}
+	for _, tc := range []struct {
+		standalone *StandaloneConfig
+		allFrom    int
+	}{{nil, 12}, {standaloneRun("state"), 10}} {
+		s := openShortPane(t, "state", tc.standalone, listed, listed...)
 		s.press("!")
-		for height := 1; height <= 6; height++ {
+		for height := 1; height <= 24; height++ {
 			s.resize(80, height)
-			if screen := s.screen(); !strings.Contains(screen, "╭") {
-				t.Errorf("standalone=%t, height %d: the first row of the palette is not drawn:\n%s", standalone != nil, height, screen)
+			want := labels
+			switch {
+			case height == 1:
+				want = []string{"d delete", "Esc cancel"}
+			case height < tc.allFrom:
+				want = labels[:1]
+			}
+			for _, label := range want {
+				if screen := s.screen(); !strings.Contains(screen, label) {
+					t.Errorf("standalone=%t, height %d: the screen lacks %q:\n%s", tc.standalone != nil, height, label, screen)
+				}
 			}
 		}
 	}

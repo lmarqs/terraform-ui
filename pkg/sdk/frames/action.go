@@ -66,12 +66,10 @@ func (f *ActionFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	return f, nil
 }
 
+// View gives up the padding, then the border and then the title before an action, as far
+// as height requires.
 func (f *ActionFrame) View(width, height int) string {
 	var lines []string
-	if f.title != "" {
-		lines = append(lines, sdk.StyleTitle.Render(f.title))
-		lines = append(lines, "")
-	}
 	for _, a := range f.actions {
 		if a.Disabled {
 			lines = append(lines, sdk.StyleFaint.Render(fmt.Sprintf("  %s  %s", a.Key, a.Label)))
@@ -81,15 +79,25 @@ func (f *ActionFrame) View(width, height int) string {
 		}
 	}
 
-	content := strings.Join(lines, "\n")
-
+	actions := strings.Join(lines, "\n")
+	titled, compact := actions, actions
+	if f.title != "" {
+		title := sdk.StyleTitle.Render(f.title)
+		titled, compact = title+"\n\n"+actions, title+"\n"+actions
+	}
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(sdk.ColorPrimary).
-		Padding(1, 2).
-		Render(content)
+		Padding(1, 2)
 
-	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, box)
+	shown := actions
+	for _, layout := range []string{box.Render(titled), box.Padding(0, 2).Render(titled), compact} {
+		if lipgloss.Height(layout) <= height {
+			shown = layout
+			break
+		}
+	}
+	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, shown)
 }
 
 func (f *ActionFrame) Hints() []sdk.KeyHint {
