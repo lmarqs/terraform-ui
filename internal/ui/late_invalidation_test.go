@@ -10,7 +10,6 @@ import (
 )
 
 func TestApp_GivenAnAnalysisViewOpen_WhenThePlanIsInvalidated_ShouldPlanOnceMore(t *testing.T) {
-	// Each start opens the view and returns how to deliver what it still waits for.
 	starts := map[string]func(d *appDriver, id string) (late func()){
 		"plan pending": func(d *appDriver, id string) func() {
 			msgs := results(d.open(id))
@@ -127,6 +126,9 @@ func TestApp_GivenATaintFromPlan_WhenEscPressedBeforeTheInvalidation_ShouldRetur
 	deliver := holdInvalidation(t, d, d.key('y'))
 	before := *plans
 
+	if screen := d.screen(); strings.Contains(strings.ToLower(screen), "esc ") {
+		t.Errorf("Esc is hinted before the invalidation:\n%s", screen)
+	}
 	d.drain(d.press(tea.KeyEsc))
 
 	d.expect(t, "taint")

@@ -54,7 +54,7 @@ type standaloneRun struct {
 	state   bool // terraform show answers with a state, not a plan
 	blocked string
 	before  []keyPress // pressed before terraform blocks
-	quit    keyPress   // after is unused when terraform blocks, unless overLog
+	quit    keyPress
 	// overLog presses ctrl+c over the log of the blocked terraform, which records
 	// the interrupt and runs on. An empty quit.after then quits at the question;
 	// otherwise terraform ends and quit leaves its result.

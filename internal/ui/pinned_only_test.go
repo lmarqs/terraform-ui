@@ -124,7 +124,7 @@ func TestApp_GivenPinnedOnly_WhenUnpinAllIsRefused_ShouldKeepListingOnlyPins(t *
 	d.drain(d.press(tea.KeySpace))
 	d.press(tea.KeyCtrlP)
 	d.follow(d.key('d'))
-	d.key('y') // the removal starts and its result is not delivered
+	d.key('y')
 
 	d.follow(d.press(tea.KeyCtrlU))
 
