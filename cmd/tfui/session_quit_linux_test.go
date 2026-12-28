@@ -59,6 +59,7 @@ type standaloneRun struct {
 	// the interrupt and runs on. An empty quit.after then quits at the question;
 	// otherwise terraform ends and quit leaves its result.
 	overLog bool
+	failure string // on the stderr of the blocked terraform; "Error: terraform failed" when empty
 }
 
 func quitStandalone(t *testing.T, r standaloneRun) (code int, stdout, stderr string) {
@@ -77,10 +78,14 @@ func quitStandalone(t *testing.T, r standaloneRun) (code int, stdout, stderr str
 		trap = "trap 'echo >> interrupts' INT\n"
 		linger = "  sleep 0.2\n" // for the trap to record a late second interrupt
 	}
+	failure := r.failure
+	if failure == "" {
+		failure = "Error: terraform failed"
+	}
 	binary := fakeTerraform(t, dir, trap+`if [ "$1" = "`+r.blocked+`" ]; then
   : > started
   while [ ! -e release ]; do sleep 0.01; done
-`+linger+`  echo 'Error: terraform failed' >&2
+`+linger+`  echo '`+failure+`' >&2
   exit 1
 fi
 case "$1" in
@@ -235,6 +240,9 @@ func TestStandalone_WhenAQuitDropsNoResult_ShouldKeepTheRunsOwnOutputAndExitCode
 	}{
 		{name: "a cancelled plan", run: standaloneRun{command: buildPlanCommand, blocked: "plan", overLog: true,
 			quit: keyPress{"Error:", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
+		{name: "a plan cancelled while it waits for the state lock", run: standaloneRun{command: buildPlanCommand, blocked: "plan", overLog: true,
+			failure: "Error: Error acquiring the state lock\n\nLock Info:\n  ID:        9db590f1-b6fe-c5f2-2678-8804f089deba\n  Operation: OperationTypeApply\n",
+			quit:    keyPress{"State Lock Detected", "q"}}, wantCode: 1, wantStderr: "Error acquiring the state lock"},
 		{name: "a cancelled apply", run: standaloneRun{command: buildApplyCommand, args: []string{"--auto-approve"}, blocked: "apply", overLog: true,
 			quit: keyPress{"Apply failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
 		{name: "a cancelled init", run: standaloneRun{command: buildInitCommand, args: []string{"--upgrade"}, blocked: "init", overLog: true,
