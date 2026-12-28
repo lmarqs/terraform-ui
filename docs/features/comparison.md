@@ -19,13 +19,13 @@ documents.
 - Choose **[TFTUI](https://github.com/idoavrah/terraform-tui)** when you want destroy plans or need to reveal sensitive
   values. It is the most widely used of the four.
 - Choose **[Terraprism](https://github.com/CaptShanks/terraprism)** when you want every plan and apply kept in a
-  searchable history, or a viewer you can pipe a plan into. tfui keeps no plan history.
+  searchable history. tfui keeps no plan history.
 - Choose **[SayYoungMan/tfui](https://github.com/SayYoungMan/tfui)** when you work on Windows, or want to pick resources
   from a list and plan, apply or destroy only those.
 
 ## Side by side
 
-The other projects' columns come from their READMEs and licenses on 2026-12-27, and for SayYoungMan/tfui also from its
+The other projects' columns come from their READMEs and licenses on 2026-12-28, and for SayYoungMan/tfui also from its
 source. "Not documented" means the README does not mention it.
 
 | | tfui | TFTUI | Terraprism | SayYoungMan/tfui |
@@ -35,6 +35,7 @@ source. "Not documented" means the README does not mention it.
 | State operations | [Remove, move, import, taint, untaint](../plugins/state.md) | Remove, taint, untaint | Remove, move, taint, untaint | Taint, untaint |
 | Search | [Fuzzy, in plans, state and outputs](../plugins/state.md) | Resource names and definitions, and plan text | Addresses and identifying values | Fuzzy, in resources |
 | Plan review | [Tree by module, with attribute diffs](../plugins/plan.md) | Colored, searchable plan | Collapsible resources, filter by action, sort and search | Diff viewer |
+| Opens a piped plan | [Yes, with `-plan -`](../reference/cli-reference.md) | Not documented | Yes | Not documented |
 | Risk level per change | [Yes, with custom policies](risk-analysis.md) | Not documented | Not documented | Not documented |
 | No-op diffs marked | [Yes](phantom-changes.md) | Not documented | Not documented | Not documented |
 | Apply | [Full, or only pinned resources](../plugins/apply.md#targeting) | Full, or targeted plans from selected resources | Full, or `-target` on the command line | Full, or only selected resources |
