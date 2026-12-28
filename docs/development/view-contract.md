@@ -81,8 +81,7 @@ entry loads it. A pin change never drops State's list.
 
 - While a `state rm` or `state mv` runs, the list stays and its first line says what runs:
   `Removing aws_instance.web from state... 4s`. State ignores and stops hinting the keys that start another terraform
-  command (inspect, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels the mutation. `Esc` closes a sub-view
-  but does not leave the list.
+  command (inspect, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels the mutation.
 - `Loading...` alone is what the app draws before the terminal reports its size.
 - A terminal that reports an unusable size, as a PTY without a winsize does with 0x0, is drawn at 80x24. The work behind
   the view is done by then, so the view shows it.
@@ -98,6 +97,21 @@ entry loads it. A pin change never drops State's list.
 - It draws no actions bar, because there is nothing to act on.
 
 ### Cancellation
+
+What `Esc` does while a view works depends on what the work is. A cancelled operation can stop halfway or leave a lock
+([ADR-0013](../adr/0013-plugin-owned-operation-context.md)), while a cancelled read loses nothing.
+
+| The view | `Esc` on the view itself |
+|----------|--------------------------|
+| Runs its own operation, so it reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint, import, force-unlock, a workspace change | Nothing: it neither leaves nor stops the run |
+| Waits for something it reads: the lists of State, Outputs and Workspace, Validate, a Console evaluation, and the request of Risk, Phantom or Blast Radius | Leaves, and cancels the request |
+
+- `App.escIgnored` (`internal/ui/app.go`) applies the first row to every view, and the hint bar follows it. A plugin does
+  not check for it: its `Esc` only has to be right when nothing runs.
+- Risk, Phantom and Blast Radius report `sdk.Busy` while the host plans for them. The App tells them apart because they
+  take a finished plan (`sdk.PlanCompletedHandler`).
+- `Esc` still reaches a frame above the root one, and a question that the view draws, and closes it.
+- What `q` does and what the user sees is in [Leave a view while it works](../reference/keys.md#leave-a-view-while-it-works).
 
 Terraform gets one interrupt, whatever the user presses
 ([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)). `StreamFrame` therefore handles `Ctrl+C` in steps:

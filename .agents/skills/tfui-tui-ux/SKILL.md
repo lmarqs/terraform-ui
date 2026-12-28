@@ -26,7 +26,7 @@ Controls which plugin occupies the screen. Three behaviors declared via `NavBeha
 | **Switch** | `NavSwitch` | Covers a view of the Home menu without cancelling it | `R`, `P`, `B` |
 
 Key semantics at app level:
-- `Esc` — closes the top frame, then returns to the view below, if any
+- `Esc` — closes the top frame, then returns to the view below, if any. On a view that runs its own terraform operation it does nothing, and the hint bar leaves it out: `docs/development/view-contract.md`, Cancellation
 - `q` — closes the open sub-frames; from the main view goes home and drops the return path
 - `:` — command mode, applies target's `NavBehavior`
 

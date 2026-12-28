@@ -38,8 +38,8 @@ Press `u` on a lock error in State or Plan, or type `:forceunlock` in command mo
 | `y` / `Y` | Confirm unlock | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `Ctrl+r` | Retry | Error |
-| `Esc` | Back to the previous screen | No question open |
-| `q` | Back to Home | No question open |
+| `Esc` | Back to the previous screen; does nothing [while the unlock runs](../reference/keys.md#leave-a-view-while-it-works) | No question open |
+| `q` | Back to Home, where a running unlock goes on | No question open |
 
 ## How it runs
 
@@ -52,7 +52,7 @@ Idle → Confirming → Loading → Done/Error
 3. A question that [does not fit the terminal](../reference/keys.md#a-terminal-too-small-for-the-question) closes and changes nothing
 4. On confirmation, executes `terraform force-unlock`
 5. On success the lock badge clears and the plan is marked stale
-6. `Esc` returns you to the previous screen, and `q` goes Home
+6. When it has ended, `Esc` returns you to the previous screen, and `q` goes Home
 
 ## On the command line
 

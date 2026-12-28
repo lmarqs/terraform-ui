@@ -69,15 +69,14 @@ The tape leaves out these keys, pressed while terraform runs:
 
 - A key that tfui refuses at once, such as, on Home, `q` or the key of another view. The `Enter` of a refused `:` command
   is written as `key esc`, which closes the command line.
+- `Esc` on a view that runs terraform, where it [does nothing](keys.md#leave-a-view-while-it-works).
 - A key that only closed, opened, scrolled or cancelled from the log of the running command.
 
 It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
 
-tfui refuses some requests only after it has taken the key, and that key is in the tape. This holds for `Space`, which
-pins, for `t` and `T` in the `!` palette of a Plan that runs again, and for these keys after you left a running
-force-unlock with `Esc`: `a` or `A` to apply, `t` or `T` to taint or untaint, `n` to import, `Enter` to open a view from
-Context, and `Enter` to pick a member. In the replay nothing refuses them. A resource that the session did not pin
-is then pinned, which changes the targets of the commands that follow.
+tfui refuses some requests only after it has taken the key, and that key is in the tape. This holds for `Space`,
+which pins, in State while a removal or a move runs. In the replay nothing refuses it: a resource that the session did
+not pin is then pinned, which changes the targets of the commands that follow.
 
 **A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A
 replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view.

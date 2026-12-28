@@ -226,6 +226,8 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
   `state mv` runs, no content keys during a load, and no `q quit` standalone while a running command makes the app refuse
   it. `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks that it
   does what its hint says.
+- While a view runs its own terraform operation, `Esc` is hinted only when something is open on top of the view, because
+  it [does nothing](../development/view-contract.md#cancellation) otherwise. The App leaves the hint out.
 - With pins, the lists of Plan and State hint `^p pinned`, or `^p all` in the pinned-only view, in place of `Space pin`:
   the two hints together do not fit an 80-column bar. `Space` still works, and a user with a pin already
   knows it. An open filter has room for both hints.
@@ -244,9 +246,9 @@ During a load and after an error:
 | State, Outputs, Workspace, Validate, Import | `q` | `^r retry`, `q` |
 | Risk, Phantom, Blast Radius | `Esc back` | `^r retry`, `Esc back`; no `^r` for an invalid risk threshold |
 | Taint, Untaint | `q` | `^r retry`, `Esc back` |
-| Force Unlock | `Esc back`, `q` | `^r retry`, `Esc back`, `q` |
+| Force Unlock | `q` | `^r retry`, `Esc back`, `q` |
 | Apply | The log's keys | `Esc cancel`, `l log`; `^r retry` except for a saved plan file |
-| Init | The log's keys | `Enter back`, `Esc back` |
+| Init | The log's keys, or the form's without `Esc` once `q` closed the log | `Enter back`, `Esc back` |
 
 The log's keys are `^c cancel` while terraform runs, `^c quit` after the first press and `Esc back` when it is done. An
 open filter over a list that loads again keeps only its `Esc`.

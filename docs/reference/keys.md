@@ -75,7 +75,7 @@ Some places take fewer of these keys:
 | `Ctrl+r` | Loads the view again, or retries after an error; stays in the view | Views that load something |
 
 A key that acts on the selected row does nothing while the list is not on screen, such as during a load or after an error.
-`!` still opens on a failed plan, because it acts on the pins.
+`!` acts on the pins, so it still opens on a failed plan, but not while a plan runs.
 
 ### Pins
 
@@ -133,15 +133,21 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 
 ## Leave a view while it works
 
-- **A plan, an apply, an init or a workspace change goes on** when you go Home with `q`. Over the log of a running plan or
+- **What terraform runs for a view goes on** when you go Home with `q`: a plan, an apply, an init, a removal or a move in
+  State, a taint, an untaint, an import, a force-unlock or a workspace change. Over the log of a running plan or
   init, the first `q` only closes the log, and the next one goes Home. Until the work ends, tfui refuses to open another
   view, to taint, untaint or import, to change the directory, the workspace or the pins, and to quit with `q` or `:q`;
   the bottom line says what runs.
   `:q!` and `Ctrl+C` quit.
+- **`Esc` neither leaves such a view nor stops its terraform.** It still closes what is open on top, such as a filter,
+  details or a question. [`Ctrl+C`](#stop-terraform-with-ctrlc) is the only key that stops terraform.
 - **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
   not start a second time. tfui refuses this too while a second command runs, so neither is stopped.
-- **A load of State, Outputs or Validate stops** when you leave. The next visit loads it again.
-- **A removal or a move in State goes on** in the same way, and the list loads again when it succeeds.
+- **A view that only reads stops** when you leave, also with `Esc`: a load of State, Outputs, Validate or the workspaces,
+  and an evaluation in Console. The next visit loads the list again.
+- **Risk, Phantom Changes and Blast Radius** only read too, so `Esc` leaves and cancels the plan that runs for them. `q`
+  lets that plan go on.
+- **After a removal or a move in State** that succeeds, the list loads again, wherever you are.
 
 ## Stop terraform with Ctrl+C
 

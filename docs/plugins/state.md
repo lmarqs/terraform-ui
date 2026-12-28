@@ -69,7 +69,7 @@ While a removal or move runs, the first line says what is running and for how lo
 
 - The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
-- `Esc` still closes a filter or details but does not leave the list.
+- `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
 ### Delete a resource with its instances
 
