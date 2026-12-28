@@ -184,8 +184,7 @@ func copyLines(w io.Writer, r io.Reader) {
 	}
 }
 
-// terraformEnv is tfui's environment with the changes terraform-exec makes to it.
-// Without TF_LOG_PATH they keep terraform's log out of its stderr.
+// Without TF_LOG_PATH, blank levels keep terraform's log out of its stderr.
 func terraformEnv() []string {
 	env := append(os.Environ(), "TF_IN_AUTOMATION=1")
 	if os.Getenv("TF_LOG_PATH") == "" {
