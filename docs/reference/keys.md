@@ -209,7 +209,8 @@ project, the directory and the workspace.
 
 - `q` closes details or a log, then quits. While a plan, an apply or another change runs, tfui refuses to quit that way:
   use `Ctrl+C`.
-- `Esc` goes back as usual, and quits from the view that the command opened.
+- `Esc` goes back as usual, and quits from the view that the command opened, but not
+  [while that view runs terraform](#leave-a-view-while-it-works).
 - `:`, `C`, `R`, `P` and `B` do nothing: there is no Home and no other view to go to.
 - What a view opens as its next step still works: Plan opens Apply, and State opens Taint, Untaint and Import. After
   one of those three, `p` is not offered, because Plan cannot be opened from there.
