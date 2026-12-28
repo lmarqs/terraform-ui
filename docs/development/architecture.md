@@ -317,10 +317,9 @@ out in the same update: it quits, or activates, reopens or ticks the view.
 while any plugin is `Busy()` (Terraform runs an operation for it, holding the directory lock,
 [ADR-0016](../adr/0016-non-reentrant-dir-lock.md)), the action is refused with a message pointing to `:q!`, or to
 `Ctrl+C` in a standalone run. A risk assessment the host evaluates against a plan it already has runs no Terraform: it
-keeps the plugin's `Ready()` false so
-headless output waits, but it is not `Busy()`, so the action proceeds and cancels it. Reads such as State's list
-and Validate take the directory lock without being `Busy()`: leaving cancels them, and the next terraform command waits
-for the lock. The chokepoints are
+keeps the plugin's `Ready()` false so headless output waits, but it is not `Busy()`, so the action proceeds and
+cancels it. Reads such as State's list and Validate take the directory lock without being `Busy()`: leaving cancels
+them, and the next terraform command waits for the lock. The chokepoints are
 `ContextSwitchRequestMsg`, `PinToggleRequestMsg`, `PinClearRequestMsg` when something is pinned, `navigateTo` and
 `:q`. The workspace picker stays `Busy()` from its terraform command until the App's Context names the new workspace;
 its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every
