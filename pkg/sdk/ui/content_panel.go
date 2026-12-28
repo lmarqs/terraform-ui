@@ -118,6 +118,7 @@ func (f frameLines) rowAt(line int) (row, into int) {
 type wrapCache struct {
 	rows          []string
 	width, height int
+	marked        bool
 	lines         []string
 	starts        []int
 }
@@ -244,7 +245,7 @@ func (p *ContentPanel) itemAfter(m Move, pos, count int, blocks []Block) int {
 func (p *ContentPanel) RenderText(rows []string, width, height, offset int) (content string, top, last int) {
 	lines, drawn := rows, frameLines{rows: len(rows), page: height}
 	if p.wrapMode && len(rows) > 0 {
-		lines, drawn.starts = p.layout.wrapToFit(rows, width, height, p.wrapRow())
+		lines, drawn.starts = p.layout.wrapToFit(rows, width, height, p.MarkWraps)
 	}
 	if len(rows) > 0 && (p.text.starts != nil || drawn.starts != nil) {
 		row, into := p.text.rowAt(max(0, offset))
@@ -287,7 +288,7 @@ func (p *ContentPanel) renderSlice(params RenderParams, cursor int) string {
 
 	var lines []string
 	if p.wrapMode {
-		lines, _ = wrapRows(params.Rows[:min(len(params.Rows), params.Height)], contentWidth, WrapStyled)
+		lines, _ = wrapRows(params.Rows[:min(len(params.Rows), params.Height)], contentWidth, false)
 	} else {
 		for i, row := range params.Rows[:min(len(params.Rows), params.Height)] {
 			row = expandTabs(row)
@@ -357,7 +358,7 @@ func (p *ContentPanel) RenderWindow(params RenderWindowParams) (string, int) {
 // the window.
 func (p *ContentPanel) renderWrapped(params RenderWindowParams, top int) (string, int) {
 	rows, height := params.Rows, params.Height
-	lines, starts := p.layout.wrapToFit(rows, params.Width, height, p.wrapRow())
+	lines, starts := p.layout.wrapToFit(rows, params.Width, height, p.MarkWraps)
 	p.list.starts = starts
 	start, end := blockRows(params.Cursor, params.CursorEnd, len(rows))
 	if start >= 0 {
@@ -399,18 +400,13 @@ func blockRows(cursor, cursorEnd, total int) (int, int) {
 	return cursor, min(total, max(cursorEnd, cursor+1))
 }
 
-func (p *ContentPanel) wrapRow() wrapFunc {
-	if p.MarkWraps {
-		return WrapMarked
-	}
-	return WrapStyled
-}
-
-type wrapFunc func(row string, width int) []string
-
 // wrapRows wraps every row to width. It returns the lines and, for each row, the index of
 // its first line, followed by the line count.
-func wrapRows(rows []string, width int, wrap wrapFunc) ([]string, []int) {
+func wrapRows(rows []string, width int, marked bool) ([]string, []int) {
+	wrap := WrapStyled
+	if marked {
+		wrap = WrapMarked
+	}
 	var lines []string
 	starts := make([]int, 0, len(rows)+1)
 	for _, row := range rows {
@@ -421,19 +417,19 @@ func wrapRows(rows []string, width int, wrap wrapFunc) ([]string, []int) {
 }
 
 // wrapToFit is wrapRows at the width the gutter leaves when the lines pass height.
-func wrapToFit(rows []string, width, height int, wrap wrapFunc) ([]string, []int) {
-	lines, starts := wrapRows(rows, width, wrap)
+func wrapToFit(rows []string, width, height int, marked bool) ([]string, []int) {
+	lines, starts := wrapRows(rows, width, marked)
 	if len(lines) > height {
-		return wrapRows(rows, ContentWidth(width, true), wrap)
+		return wrapRows(rows, ContentWidth(width, true), marked)
 	}
 	return lines, starts
 }
 
 // wrapToFit returns the cache's own slices: a caller that writes into them changes the next frame.
-func (c *wrapCache) wrapToFit(rows []string, width, height int, wrap wrapFunc) ([]string, []int) {
-	if width != c.width || height != c.height || !slices.Equal(rows, c.rows) {
-		lines, starts := wrapToFit(rows, width, height, wrap)
-		*c = wrapCache{rows: slices.Clone(rows), width: width, height: height, lines: lines, starts: starts}
+func (c *wrapCache) wrapToFit(rows []string, width, height int, marked bool) ([]string, []int) {
+	if width != c.width || height != c.height || marked != c.marked || !slices.Equal(rows, c.rows) {
+		lines, starts := wrapToFit(rows, width, height, marked)
+		*c = wrapCache{rows: slices.Clone(rows), width: width, height: height, marked: marked, lines: lines, starts: starts}
 	}
 	return c.lines, c.starts
 }

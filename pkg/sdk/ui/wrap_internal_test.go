@@ -275,3 +275,23 @@ func TestContentPanel_GivenMarkWraps_ShouldMarkTheRowsOfATextAndAList(t *testing
 		t.Errorf("RenderWindow = %q, want %q", got, want)
 	}
 }
+
+func TestContentPanel_WhenMarkWrapsChanges_ShouldWrapAgain(t *testing.T) {
+	p := NewContentPanel()
+	p.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+	for _, step := range []struct {
+		marked bool
+		want   string
+	}{{false, "abcde\nf"}, {true, "abcd↵\nef"}, {false, "abcde\nf"}} {
+		p.MarkWraps = step.marked
+		if got, _, _ := p.RenderText([]string{"abcdef"}, 5, 3, 0); got != step.want {
+			t.Errorf("MarkWraps = %t: RenderText = %q, want %q", step.marked, got, step.want)
+		}
+	}
+}
+
+func TestWrapMarked_GivenTextThatHoldsTheMark_ShouldStillEndEachRowThatContinuesInOne(t *testing.T) {
+	if got, want := WrapMarked("abc↵def", 5), []string{"abc↵↵", "def"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("WrapMarked = %q, want %q", got, want)
+	}
+}

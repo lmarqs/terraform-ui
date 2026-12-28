@@ -81,7 +81,8 @@ func WrapStyled(s string, width int) []string {
 	return rows
 }
 
-// wrapMark ends a row that continues on the next. No address holds it.
+// wrapMark ends a row that continues on the next. The text can hold the same character,
+// so only the last one of such a row is the mark.
 const wrapMark = "↵"
 
 // WrapMarked is WrapStyled with a mark at the end of each row that continues, so that
