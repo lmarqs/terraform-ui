@@ -78,3 +78,25 @@ func TestSingleQuestion_GivenATab_ShouldShowItEscapedAndPassItUnchanged(t *testi
 		})
 	}
 }
+
+func TestStateDelete_GivenKeysThatDifferInAnInvisibleCharacter_ShouldAskDifferentQuestions(t *testing.T) {
+	asked := map[string]string{}
+	for address, shown := range map[string]string{
+		`terraform_data.web["ab"]`:             `terraform_data.web["ab"]`,
+		"terraform_data.web[\"a\u034fb\"]":     `terraform_data.web["a\x{34f}b"]`,
+		"terraform_data.web[\"cafe\u0301 1\"]": "terraform_data.web[\"cafe\u0301 1\"]",
+	} {
+		s := openStateListing(t, smallScreen, []string{address})
+		s.press("d")
+		screen := s.screen()
+		if !strings.Contains(screen, "Remove "+shown+" from state? (y/n)") {
+			t.Errorf("%q: want it shown as %s:\n%s", address, shown, screen)
+		}
+		_, question, _ := strings.Cut(screen, "Remove ")
+		if other, taken := asked[question]; taken {
+			t.Errorf("%q and %q ask the same question", address, other)
+		}
+		asked[question] = address
+		assertPasses(t, s, []string{address})
+	}
+}

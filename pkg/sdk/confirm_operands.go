@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -89,6 +90,19 @@ func cutAddress(address string) string {
 	return ansi.Truncate(address, half, "") + "…" + string(runes[start:])
 }
 
+// blankGlyphs draw an empty cell, or nothing, although their Unicode properties are those
+// of visible characters: the Braille blank, the Egyptian blanks, the Khitan filler and
+// the musical null notehead.
+var blankGlyphs = []rune{0x2800, 0x13441, 0x13442, 0x16fe4, 0x1d159}
+
+// drawsNothing reports whether r leaves no mark, or only a space without being one. The
+// characters that Unicode lets a font ignore are not printable, or in the two tables.
+func drawsNothing(r rune) bool {
+	return !unicode.IsPrint(r) ||
+		unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) ||
+		slices.Contains(blankGlyphs, r)
+}
+
 // EscapeOperand returns operand as a confirmation shows it: a character that draws as
 // nothing, or as a space without being one, as \x{hex}, and a byte that is not text as
 // \x{byte hex}. A backslash before "x{" is escaped too, so no two operands show alike.
@@ -100,7 +114,7 @@ func EscapeOperand(operand string) string {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			fmt.Fprintf(&shown, `\x{byte %x}`, operand[i])
-		case !unicode.IsPrint(r), strings.HasPrefix(operand[i:], `\x{`):
+		case drawsNothing(r), strings.HasPrefix(operand[i:], `\x{`):
 			fmt.Fprintf(&shown, `\x{%x}`, r)
 		default:
 			shown.WriteRune(r)
