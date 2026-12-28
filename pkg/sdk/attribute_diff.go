@@ -8,11 +8,11 @@ import (
 )
 
 // RenderAttributeDiffs renders every attribute for mutation inspection. A sensitive one
-// shows its values only when revealed names it; "" reveals none.
+// shows its values only when revealed names it; "" reveals none, not even an attribute without a name.
 func RenderAttributeDiffs(diffs []AttributeDiff, revealed string) string {
 	var b strings.Builder
 	for _, diff := range diffs {
-		if diff.Sensitive && diff.Key != revealed {
+		if diff.Sensitive && (revealed == "" || diff.Key != revealed) {
 			fmt.Fprintf(&b, "  %s: (sensitive)\n", diff.Key)
 			continue
 		}

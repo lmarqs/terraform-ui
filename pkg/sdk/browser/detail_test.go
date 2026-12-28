@@ -177,6 +177,19 @@ func TestDetailRevealNext_ShouldNameOneAfterAnotherAndThenNone(t *testing.T) {
 	}
 }
 
+// The empty name stands for "nothing revealed", so an attribute without a name stays hidden.
+func TestDetailSetSensitive_GivenAnEmptyName_ShouldLeaveItOutOfTheCycle(t *testing.T) {
+	d, _, _ := newDetail()
+	d.Open("disk.web", "text")
+	d.SetSensitive([]string{"", "password"})
+	assertEqual(t, "first", d.RevealNext(), "password")
+	assertEqual(t, "hints", hintKeys(d.Hints(0)), "Space pin, ^w wrap(off), x hide, Esc back")
+	assertEqual(t, "second", d.RevealNext(), "")
+
+	d.SetSensitive([]string{""})
+	assertEqual(t, "hints without another name", hintKeys(d.Hints(0)), "Space pin, ^w wrap(off), Esc back")
+}
+
 // The text with the value can come later, so the one before must not outlive its name.
 func TestDetailReveal_WhenTheNameChanges_ShouldShowTheHiddenTextUntilTheNextOne(t *testing.T) {
 	for name, change := range map[string]func(d *browser.Detail){

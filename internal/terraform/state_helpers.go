@@ -100,7 +100,7 @@ func ShowResourceJSON(state *tfjson.State, address, reveal string) (sdk.Resource
 	slices.Sort(sensitive)
 
 	redacted := RedactSensitiveValues(resource.AttributeValues, mask)
-	if slices.Contains(sensitive, reveal) {
+	if reveal != "" && slices.Contains(sensitive, reveal) {
 		redacted[reveal] = resource.AttributeValues[reveal]
 	}
 

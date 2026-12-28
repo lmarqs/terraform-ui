@@ -55,7 +55,10 @@ func (d *Detail) Close() {
 }
 
 // SetSensitive names the attributes that can be revealed, in the order of the text.
-func (d *Detail) SetSensitive(names []string) { d.sensitive = names }
+// It leaves out an empty name, which Revealed returns when nothing is revealed.
+func (d *Detail) SetSensitive(names []string) {
+	d.sensitive = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return name == "" })
+}
 
 // Revealed returns the attribute whose value may show, or "" when none may.
 func (d *Detail) Revealed() string { return d.revealed }

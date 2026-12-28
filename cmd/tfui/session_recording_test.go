@@ -43,16 +43,24 @@ func TestBuildApp_GivenAMacroOrARecordDirectory_ShouldTellThePluginsThatTfuiReco
 
 const secretPlan = `{"format_version":"1.2","terraform_version":"1.14.0","resource_changes":[{
 	"address":"terraform_data.a","mode":"managed","type":"terraform_data","name":"a","provider_name":"terraform.io/builtin/terraform",
-	"change":{"actions":["update"],"before":{"input":"hunter2"},"after":{"input":"hunter3"},"after_unknown":{},
-		"before_sensitive":{"input":true},"after_sensitive":{"input":true}}}]}`
+	"change":{"actions":["update"],"before":{"input":"hunter2","":"hunter4"},"after":{"input":"hunter3","":"hunter5"},"after_unknown":{},
+		"before_sensitive":{"input":true,"":true},"after_sensitive":{"input":true,"":true}}}]}`
+
+const secretState = `{"format_version":"1.0","terraform_version":"1.14.0","values":{"root_module":{"resources":[{
+	"address":"terraform_data.a","mode":"managed","type":"terraform_data","name":"a","provider_name":"terraform.io/builtin/terraform",
+	"values":{"input":"hunter2","":"hunter4"},"sensitive_values":{"input":true,"":true}}]}}}`
 
 func TestRecording_GivenARevealInATape_ShouldWriteNoValueToTheFrames(t *testing.T) {
+	const open = "wait view terraform_data.a\nkey enter\n"
+	const refused = "key x\nwait view Values stay hidden while tfui records\n"
 	for name, tc := range map[string]struct {
 		tape string
 		run  func(s *Session) error
 	}{
-		"app": {"key p\n", (*Session).runApp},
-		"verb": {"", func(s *Session) error {
+		"plan":  {"key p\n" + open + "wait view input: (sensitive)\n" + refused, (*Session).runApp},
+		"risk":  {"key R\n" + open + "wait view input: (sensitive)\n", (*Session).runApp},
+		"state": {"key s\n" + open + "wait view \"input\": \"(sensitive)\"\n" + refused, (*Session).runApp},
+		"verb": {open + "wait view input: (sensitive)\n" + refused, func(s *Session) error {
 			c := buildPlanCommand(s)
 			c.SetArgs(nil)
 			c.SetOut(io.Discard)
@@ -62,15 +70,16 @@ func TestRecording_GivenARevealInATape_ShouldWriteNoValueToTheFrames(t *testing.
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, frames := t.TempDir(), t.TempDir()
-			plan := filepath.Join(dir, "plan.json")
-			if err := os.WriteFile(plan, []byte(secretPlan), 0o600); err != nil {
-				t.Fatal(err)
+			plan, state := filepath.Join(dir, "plan.json"), filepath.Join(dir, "state.json")
+			for path, document := range map[string]string{plan: secretPlan, state: secretState} {
+				if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			tape := tc.tape + "wait view terraform_data.a\nkey enter\nwait view input: (sensitive)\nkey x\nwait view Values stay hidden while tfui records\n"
 			session := &Session{
 				cfg:          config.Config{Dir: dir, PreloadedData: true},
-				sources:      PreseedSources{Plan: plan},
-				macro:        MacroSpec{TapeURI: writeTempTape(t, tape), RecordDir: frames},
+				sources:      PreseedSources{Plan: plan, State: state},
+				macro:        MacroSpec{TapeURI: writeTempTape(t, tc.tape), RecordDir: frames},
 				effects:      Effects{Stdout: io.Discard, Stderr: io.Discard},
 				silentStderr: true,
 			}
