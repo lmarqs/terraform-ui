@@ -54,7 +54,11 @@ type standaloneRun struct {
 	state   bool // terraform show answers with a state, not a plan
 	blocked string
 	before  []keyPress // pressed before terraform blocks
-	quit    keyPress   // after is unused when terraform blocks
+	quit    keyPress   // after is unused when terraform blocks, unless overLog
+	// overLog presses ctrl+c over the log of the blocked terraform, which records
+	// the interrupt and runs on. An empty quit.after then quits at the question;
+	// otherwise terraform ends and quit leaves its result.
+	overLog bool
 }
 
 // quitStandalone runs r and quits it. A blocked terraform ends only after the
@@ -70,10 +74,15 @@ func quitStandalone(t *testing.T, r standaloneRun) (code int, stdout, stderr str
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	binary := fakeTerraform(t, dir, `if [ "$1" = "`+r.blocked+`" ]; then
+	trap, linger := "", ""
+	if r.overLog {
+		trap = "trap 'echo >> interrupts' INT\n"
+		linger = "  sleep 0.2\n" // for the trap to record a late second interrupt
+	}
+	binary := fakeTerraform(t, dir, trap+`if [ "$1" = "`+r.blocked+`" ]; then
   : > started
   while [ ! -e release ]; do sleep 0.01; done
-  echo 'Error: terraform failed' >&2
+`+linger+`  echo 'Error: terraform failed' >&2
   exit 1
 fi
 case "$1" in
@@ -96,10 +105,13 @@ esac`)
 	var out bytes.Buffer
 	errOut := &lockedBuffer{}
 	session := &Session{cfg: cfg, jsonStdout: r.json}
-	session.effects = Effects{Stdout: &out, Stderr: &closingTerminal{File: terminal, closed: func() {
+	release := func() {
 		if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0o600); err != nil {
 			t.Error(err)
 		}
+	}
+	session.effects = Effects{Stdout: &out, Stderr: &closingTerminal{File: terminal, closed: func() {
+		release()
 		deadline := time.Now().Add(time.Minute)
 		for session.guard.runs.Running() {
 			if time.Now().After(deadline) {
@@ -131,6 +143,18 @@ esac`)
 	} else {
 		waitFor(t, screen, r.quit.after)
 	}
+	if r.overLog {
+		press(keyCtrlC)
+		waitFor(t, screen, "^c quit")
+		waitForFile(t, filepath.Join(dir, "interrupts"))
+		if r.quit.after == "" {
+			press(keyCtrlC)
+			waitFor(t, screen, "Quit tfui?")
+		} else {
+			release()
+			waitFor(t, screen, r.quit.after)
+		}
+	}
 	press(r.quit.key)
 
 	select {
@@ -144,6 +168,15 @@ esac`)
 		code = exit.code
 	case err != nil:
 		t.Fatalf("Execute() error = %v", err)
+	}
+	if r.overLog {
+		recorded, err := os.ReadFile(filepath.Join(dir, "interrupts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := bytes.Count(recorded, []byte("\n")); n != 1 {
+			t.Errorf("terraform got %d interrupts, want 1", n)
+		}
 	}
 	return code, out.String(), errOut.String()
 }
@@ -159,9 +192,9 @@ func TestStandalone_WhenAQuitDropsTerraformsResult_ShouldWriteNoStdoutAndExit130
 		{"validate with q", standaloneRun{command: buildValidateCommand, blocked: "validate", quit: keyPress{key: "q"}}},
 		{"validate -json", standaloneRun{command: buildValidateCommand, json: true, blocked: "validate", quit: ctrlC}},
 		{"validate before it starts", standaloneRun{command: buildValidateCommand, blocked: "workspace", quit: ctrlC}},
-		{"init", standaloneRun{command: buildInitCommand, args: []string{"--upgrade"}, blocked: "init", quit: ctrlC}},
+		{"init", standaloneRun{overLog: true, command: buildInitCommand, args: []string{"--upgrade"}, blocked: "init", quit: ctrlC}},
 		{"init before it starts", standaloneRun{command: buildInitCommand, args: []string{"--upgrade"}, blocked: "workspace", quit: ctrlC}},
-		{"plan", standaloneRun{command: buildPlanCommand, blocked: "plan", quit: ctrlC}},
+		{"plan", standaloneRun{overLog: true, command: buildPlanCommand, blocked: "plan", quit: ctrlC}},
 		{"output", standaloneRun{command: buildOutputCommand, blocked: "output", quit: ctrlC}},
 		{"output with esc", standaloneRun{command: buildOutputCommand, blocked: "output", quit: keyPress{key: keyEsc}}},
 		{"state", standaloneRun{command: buildStateCommand, blocked: "show", quit: ctrlC}},
@@ -171,9 +204,9 @@ func TestStandalone_WhenAQuitDropsTerraformsResult_ShouldWriteNoStdoutAndExit130
 		{"risk", standaloneRun{command: buildRiskCommand, blocked: "plan", quit: ctrlC}},
 		{"risk with esc", standaloneRun{command: buildRiskCommand, blocked: "plan", quit: keyPress{key: keyEsc}}},
 		{"plan -json with esc", standaloneRun{command: buildPlanCommand, json: true, blocked: "plan", quit: keyPress{key: keyEsc}}},
-		{"apply -auto-approve", standaloneRun{command: buildApplyCommand, args: []string{"--auto-approve"}, blocked: "apply", quit: ctrlC}},
-		{"apply while it plans", standaloneRun{command: buildApplyCommand, blocked: "plan", quit: ctrlC}},
-		{"apply after the review", standaloneRun{command: buildApplyCommand, blocked: "apply",
+		{"apply -auto-approve", standaloneRun{overLog: true, command: buildApplyCommand, args: []string{"--auto-approve"}, blocked: "apply", quit: ctrlC}},
+		{"apply while it plans", standaloneRun{overLog: true, command: buildApplyCommand, blocked: "plan", quit: ctrlC}},
+		{"apply after the review", standaloneRun{overLog: true, command: buildApplyCommand, blocked: "apply",
 			before: []keyPress{{addr, "a"}, {"Are you sure", "y"}}, quit: ctrlC}},
 		{"taint", standaloneRun{command: buildTaintCommand, args: []string{addr}, blocked: "taint",
 			before: []keyPress{{addr, "y"}}, quit: ctrlC}},
@@ -202,6 +235,8 @@ func TestStandalone_WhenAQuitDropsNoResult_ShouldKeepTheRunsOwnOutputAndExitCode
 		anyStdout  bool // the quit can come before or after the reset that empties it
 		wantStderr string
 	}{
+		{name: "a cancelled plan", run: standaloneRun{command: buildPlanCommand, blocked: "plan", overLog: true,
+			quit: keyPress{"Error:", "q"}}, wantCode: 1, wantStderr: "running terraform plan"},
 		{name: "a failed validate", run: standaloneRun{command: buildValidateCommand,
 			quit: keyPress{"terraform failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
 		{name: "a failed init", run: standaloneRun{command: buildInitCommand, args: []string{"--upgrade"},
