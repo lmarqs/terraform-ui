@@ -648,13 +648,12 @@ func (e *Plugin) listActions() []ui.ActionChip {
 
 func (e *Plugin) renderResults(width, height int) string {
 	if e.summary == nil || e.summary.Empty() {
-		verdict := "No changes. Infrastructure is up-to-date."
-		if e.targeted {
-			verdict = "No changes to the targeted resources. Other resources may have changes."
-		}
-		content := sdk.StyleSuccess.Render(verdict)
-		if e.errored() {
-			content = sdk.StyleError.Render(erroredNotice)
+		content := sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
+		switch {
+		case e.errored():
+			content = renderErroredNotice()
+		case e.targeted:
+			content = sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
 		}
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			content += "\n" + e.renderOverallRisk()
@@ -667,7 +666,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	if noMatches && sectionStops(e.summary) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.errored() {
-			noChanges += "\n" + sdk.StyleError.Render(erroredNotice)
+			noChanges += "\n" + renderErroredNotice()
 		}
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
@@ -689,7 +688,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
 	summary, notice := e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice()
 	if e.errored() {
-		notice = sdk.StyleError.Render(erroredNotice)
+		notice = renderErroredNotice()
 	}
 	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
 	keep := 0
@@ -749,6 +748,8 @@ func (e *Plugin) reviewNotice() string {
 	}
 	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
 }
+
+func renderErroredNotice() string { return sdk.StyleError.Render(erroredNotice) }
 
 func renderNotAssessed() string { return sdk.StyleFaintItalic.Render("Risk not assessed yet") }
 

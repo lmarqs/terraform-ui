@@ -97,11 +97,11 @@ In a macro or dry run, a plan loaded with `-plan` can come back unchanged.
 
 A plan loaded with `-plan` is JSON, so there is no plan file for terraform to apply. `a` and `A` change nothing and say `Nothing applied: a JSON plan cannot be applied`. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
 
-To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan.
+To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan, unless that [plan failed](#a-loaded-plan-that-failed).
 
 ### A loaded plan that failed
 
-When terraform hits an error while it plans, it still writes the `-out` file, with the changes it had worked out and `"errored": true`. Loaded with `-plan`, such a plan shows those changes and this line:
+When terraform hits an error while it plans, such as a failed precondition, it can still write the `-out` file. The JSON of that file has the changes terraform had worked out and `"errored": true`. Loaded with `-plan`, such a plan shows those changes and this line:
 
 ```text
 Plan failed: terraform hit an error, so changes may be missing.

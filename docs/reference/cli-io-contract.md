@@ -104,8 +104,8 @@ status channel.
 
 ### Headless failures
 
-Every plugin command reports operational failure with empty stdout and exit 1; a
-[loaded plan that failed](#pre-seeded-data-on-subcommands) is data, so Plan writes it. Terraform failures pass through
+Every plugin command reports operational failure with empty stdout and exit 1. The exception is a
+[loaded plan that failed](#pre-seeded-data-on-subcommands): Plan still writes it to stdout. Terraform failures pass through
 the Terraform error on stderr; Risk policy failures use fixed diagnostics as specified in
 [Risk command v1](#risk-command-v1).
 
