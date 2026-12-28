@@ -50,7 +50,7 @@ pkg/sdk/                   — Public SDK (the only dependency for plugins; key 
   bus.go, events.go        — EventBus typed dispatch, events and handler interfaces
   action_runner.go         — ActionRunner: the action-mode lifecycle
   frame.go, stack.go       — Frame stack navigation primitives
-  overlay.go, input.go     — Modal overlays and input system
+  input.go                 — Input requests: confirmations, text and choices
   styles.go                — Style constants for consistent rendering
   frames/                  — Reusable frames (filter, inspect, confirm, action, form, stream)
   browser/                 — The resource list and detail view that Plan and State share
@@ -267,7 +267,8 @@ routing, so plugins stay invocation-agnostic ([ADR-0006](../adr/0006-orthogonal-
 user or a plugin asked, and gets back a `Change`: the view on the screen and how it continues. `App.follow` carries it
 out in the same update: it quits, or activates, reopens or ticks the view.
 
-- `App.navigateTo(p)` passes the busy-guard and calls `Open(p)`. For `NavPush` that cancels the active view and puts it
+- `App.navigateTo(p)` passes the busy-guard and calls `Open(p)`, or goes to `returnToRun(p)` when `p` itself is
+  `Busy()` (see Busy-guard). For `NavPush` that cancels the active view and puts it
   on the return path; for `NavReplace` it closes the active view and the return path.
 - For `NavSwitch` (risk, phantom, blastradius), `Open` puts an active view that the Home menu lists on the return path
   without cancelling it, so a load in progress finishes. Over another `NavSwitch` view it closes that view and keeps the
@@ -327,6 +328,11 @@ the old plan. The chokepoints are
 its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every
 cancellable plugin.
 
+One view passes the guard: the one that is itself `Busy()`, so that a user who left it with `q` can go back to its log or
+progress. `App.returnToRun` never activates it, which could start terraform again. It restarts the clock and, if the
+plugin has a `ShowRun()` method, as Plan and Init do, calls it to put the log on top. A view that is only `Invalidating()`
+stays refused.
+
 **View delegation.** The app calls `plugin.View(width, height)` directly. The frame stack routes input
 (`Stack.Update()`) but not rendering, so a `Stackable` plugin's `View()` delegates to its top frame itself.
 
@@ -348,12 +354,11 @@ State deletes and moves resources itself, outside action mode, and emits `PlanIn
 
 ### Overlays, Input and Frames
 
-`sdk.Overlay` (`pkg/sdk/overlay.go`) is a modal with its own `Update`, `View` and `Hints`. A plugin asks for input with
-`RequestInputMsg` wrapping an `InputRequest` (Text, Bool, Select or Filter mode) and receives `InputResponseMsg`; the
-helpers are `InputConfirm`, `InputText` and `InputSelect` (`pkg/sdk/input.go`). While a request with `Lines` is open, the
-App draws those lines, scrollable, in place of the plugin's view. `pkg/sdk/frames/` holds the reusable
-frames: `FilterFrame`, `InspectFrame`, `ConfirmFrame`, `ActionFrame` (a running operation with cancel), `FormFrame`
-(fields with validation) and `StreamFrame` (streaming output of plan, apply and init).
+A plugin asks for input with `RequestInputMsg` wrapping an `InputRequest` (Text, Bool, Select or Filter mode) and
+receives `InputResponseMsg`; the helpers are `InputConfirm`, `InputText` and `InputSelect` (`pkg/sdk/input.go`). While a
+request with `Lines` is open, the App draws those lines, scrollable, in place of the plugin's view. `pkg/sdk/frames/`
+holds the reusable frames: `FilterFrame`, `InspectFrame`, `ConfirmFrame`, `ActionFrame` (a running operation with
+cancel), `FormFrame` (fields with validation) and `StreamFrame` (streaming output of plan, apply and init).
 
 Plan and State show their resources with `pkg/sdk/browser`. `browser.Browser` owns the list: the items, the filter,
 tree mode, the pinned-only view, the cursor, the window, pin toggles and the list's keys and hints. `browser.Detail`
@@ -515,7 +520,7 @@ used for headless runs, tests and demo recording.
 | `driver.go` | Drives the model without a terminal: `NewDriver(app, w, h)`, `SendKey`, `WaitUntil`, `View` |
 | `runner.go` | Executes parsed tape commands against the driver |
 | `tape.go` | Tape parser |
-| `recorder.go` | Wraps a `tea.Model` to capture ANSI frames and generate a tape (`--record`); headless, the runner feeds it with `CaptureView()` |
+| `recorder.go` | Wraps a `tea.Model` to capture ANSI frames and generate a tape (`--record`); after each key it asks the App's `ReplayKey` what the key leaves in the tape. Headless, the runner feeds it with `CaptureView()` |
 | `key_string.go` | Maps `tea.KeyMsg` back to tape syntax |
 
 ## Testing

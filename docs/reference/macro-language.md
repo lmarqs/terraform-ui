@@ -62,11 +62,25 @@ recording/
 └── ...
 ```
 
-The generated `recording.tape` is directly replayable: `tfui -macro ./recording/recording.tape`.
+Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-A recording holds what you type: the frames show it, and `recording.tape` lists every key that tfui took. Do not share a
-recording of a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts,
-filters and the `:` command line.
+In a replay, each terraform command ends before the next key. So the tape holds the keys that do the same there, which
+for keys pressed while terraform runs are not always the ones you typed:
+
+| Pressed while terraform runs | In the tape |
+|------------------------------|-------------|
+| A key that tfui refused | Nothing |
+| `Enter` of a refused command, or of one that opens the view already on screen | `key esc`, which closes the command line |
+| A key that only closed, opened, scrolled or cancelled from the log of the running command | Nothing |
+| The keys from leaving the running view until opening it again | Nothing; if they moved the cursor of the Home menu, `key up` or `key down` follows when you are next on Home |
+
+A key that a busy view ignored, such as `a` in Plan while the plan runs, is in the tape and can act in the replay. After
+a command that you cancelled, the replay goes on as if it had finished. Check the tape of such a session before you use
+it.
+
+A recording holds what you type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a
+session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and the
+`:` command line.
 tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
 It creates missing directories with mode 0700; an existing directory keeps its mode.
 
