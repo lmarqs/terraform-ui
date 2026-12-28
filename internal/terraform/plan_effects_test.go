@@ -276,3 +276,30 @@ func TestLoadPlan_GivenActionInvocations_ShouldListThemInTerraformsOrderWithoutV
 		t.Errorf("changes = %+v, Empty() = %v; want no changes in a non-empty plan", summary.Changes, summary.Empty())
 	}
 }
+
+func TestLoadPlan_GivenTheErroredField_ShouldSayWhetherThePlanFailed(t *testing.T) {
+	// tfjson rejects the string until the retry removes deferred_changes.
+	const retried = `"deferred_changes":"unreadable",`
+	tests := []struct {
+		name   string
+		fields string
+		want   bool
+	}{
+		{name: "errored", fields: `"errored":true,"complete":false,`, want: true},
+		{name: "not errored", fields: `"errored":false,"complete":false,`},
+		{name: "absent", fields: ""},
+		{name: "errored, decoded on the retry", fields: retried + `"errored":true,`, want: true},
+		{name: "not errored, decoded on the retry", fields: retried + `"errored":false,`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			summary, err := LoadPlan([]byte(`{"format_version":"1.2",` + tt.fields + `"resource_changes":[]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if summary.Errored != tt.want {
+				t.Errorf("Errored = %t, want %t", summary.Errored, tt.want)
+			}
+		})
+	}
+}

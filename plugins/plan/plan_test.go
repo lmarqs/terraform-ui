@@ -3473,3 +3473,57 @@ func TestPlugin_Reopen_ShouldPlanOnlyWithoutACurrentPlan(t *testing.T) {
 		})
 	}
 }
+
+const (
+	failedPlanNotice = "Plan failed: terraform hit an error, so changes may be missing."
+	failedPlanReason = "terraform cannot apply a plan that failed"
+)
+
+// erroredSummary is a loaded plan that failed, as terraform writes one: errored and incomplete.
+func erroredSummary(addresses ...string) *sdk.PlanSummary {
+	summary := &sdk.PlanSummary{Preseeded: true, Incomplete: true, Errored: true}
+	for _, address := range addresses {
+		summary.Changes = append(summary.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionCreate})
+		summary.ToCreate++
+	}
+	return summary
+}
+
+func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpToDate(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		summary *sdk.PlanSummary
+		input   Input
+		filter  string
+		height  int
+		shown   string
+	}{
+		{"no changes", erroredSummary(), Input{}, "", 40, ""},
+		{"no changes, -target", erroredSummary(), Input{Targets: []string{"aws_s3_bucket.a"}}, "", 40, ""},
+		{"one change", erroredSummary("aws_s3_bucket.a"), Input{}, "", 40, "aws_s3_bucket.a"},
+		{"one change, -target", erroredSummary("aws_s3_bucket.a"), Input{Targets: []string{"aws_s3_bucket.a"}}, "", 40, "aws_s3_bucket.a"},
+		{"filter hides the change", erroredSummary("aws_s3_bucket.a"), Input{}, "nomatch", 40, "No matching changes."},
+		{"short pane", erroredSummary("aws_s3_bucket.a", "aws_s3_bucket.b"), Input{}, "", 3, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+			defer p.Shutdown()
+			p.Activate(tc.input)
+			p.Update(PlanResultMsg{Summary: tc.summary})
+			p.list.SetFilter(tc.filter)
+
+			view := ansi.Strip(p.View(120, tc.height))
+
+			for _, want := range []string{failedPlanNotice, tc.shown} {
+				if !strings.Contains(view, want) {
+					t.Errorf("view lacks %q:\n%s", want, view)
+				}
+			}
+			for _, unwanted := range []string{"[targeted]", "targeted resources", "up-to-date"} {
+				if strings.Contains(view, unwanted) {
+					t.Errorf("view says %q:\n%s", unwanted, view)
+				}
+			}
+		})
+	}
+}

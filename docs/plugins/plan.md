@@ -99,13 +99,29 @@ A plan loaded with `-plan` is JSON, so there is no plan file for terraform to ap
 
 To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan.
 
+### A loaded plan that failed
+
+When terraform hits an error while it plans, it still writes the `-out` file, with the changes it had worked out and `"errored": true`. Loaded with `-plan`, such a plan shows those changes and this line:
+
+```text
+Plan failed: terraform hit an error, so changes may be missing.
+```
+
+With no changes to show, the line takes the place of the up-to-date message.
+
+`a` and `A` say `Nothing applied: terraform cannot apply a plan that failed`, because terraform refuses to apply such a plan. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
+
+On the command line, `tfui plan` writes the tree view or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
+
+A plan that terraform makes for tfui and that fails shows terraform's error instead.
+
 ### Targeted plans
 
 A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
-A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does. A plan written by Terraform before 1.8 has no such field and shows neither.
+A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
 
@@ -229,7 +245,7 @@ In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a r
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
 
 ## Related
 

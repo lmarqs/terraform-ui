@@ -34,6 +34,8 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 
 	summary := ParsePlan(plan)
 	summary.PolicyEvidence = evidence
+	// tfjson.Plan has no field for it.
+	summary.Errored, _ = doc["errored"].(bool)
 
 	DetectPhantomChanges(summary.Changes)
 

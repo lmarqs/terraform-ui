@@ -63,3 +63,41 @@ func TestPlanCommand_GivenJSONAndSeededPlan_ShouldPrintTheGivenBytesAndRunNoTerr
 		})
 	}
 }
+
+func TestPlanCommand_GivenASeededPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *testing.T) {
+	const plan = `{"format_version":"1.2","errored":true,"complete":false,"applyable":false,"resource_changes":[{"address":"terraform_data.first","mode":"managed","type":"terraform_data","name":"first","provider_name":"terraform.io/builtin/terraform","change":{"actions":["create"],"before":null,"after":{"input":"a"},"after_unknown":{}}}]}` + "\n"
+	for _, tc := range []struct {
+		name   string
+		json   bool
+		stdout string
+	}{
+		{name: "tree", stdout: "+ terraform_data.first\n\nPlan: 1 to add, 0 to change, 0 to destroy.\nRisk: low\n"},
+		{name: "-json", json: true, stdout: plan},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSeededApply(t, plan)
+			var stdout, stderr bytes.Buffer
+			session := &Session{
+				cfg:          config.Config{Dir: s.dir, PreloadedData: true, Terraform: config.TerraformConfig{Bin: s.bin}},
+				sources:      PreseedSources{Plan: s.plan},
+				effects:      Effects{Stdout: &stdout, Stderr: &stderr},
+				jsonStdout:   tc.json,
+				silentStderr: true,
+			}
+			c := buildPlanCommand(session)
+			c.SetArgs([]string{})
+
+			code, _ := exitStatus(c.Execute())
+
+			if code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			if want := "Plan failed: terraform hit an error, so changes may be missing.\n"; !strings.HasPrefix(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to start with %q", stderr.String(), want)
+			}
+			if stdout.String() != tc.stdout {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tc.stdout)
+			}
+		})
+	}
+}

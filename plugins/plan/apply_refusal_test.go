@@ -181,3 +181,56 @@ func TestApplyRequest_GivenAContextWhosePlanCanBeApplied_ShouldApplyItsPlanFile(
 		})
 	}
 }
+
+func TestApplyRequest_GivenALoadedPlanThatFailed_ShouldSayWhyAndStartNothing(t *testing.T) {
+	services := map[string]func(*sdktest.MockService) sdk.Service{
+		"service that refuses nothing": func(svc *sdktest.MockService) sdk.Service { return svc },
+		"refusing service":             func(svc *sdktest.MockService) sdk.Service { return refusingService{svc} },
+	}
+	summaries := map[string]*sdk.PlanSummary{
+		"with changes":    erroredSummary("aws_instance.a"),
+		"without changes": erroredSummary(),
+	}
+	for serviceName, service := range services {
+		for summaryName, summary := range summaries {
+			t.Run(serviceName+" "+summaryName, func(t *testing.T) {
+				svc := &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return summary, nil }}
+				p := newTestPlugin(service(svc))
+				t.Cleanup(p.Shutdown)
+				drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
+
+				for _, key := range []string{"a", "A"} {
+					assertRefuses(t, p, key, "Nothing applied: "+failedPlanReason)
+				}
+
+				if p.Busy() || len(svc.PlanCalls) != 1 {
+					t.Errorf("an apply request started a plan")
+				}
+				for _, chip := range p.listActions() {
+					if chip.Key == "a" || chip.Key == "A" {
+						t.Errorf("the actions bar offers %q %s", chip.Key, chip.Label)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestActionFrame_GivenALoadedPlanThatFailed_ShouldShowWhyInPlaceOfApply(t *testing.T) {
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	t.Cleanup(p.Shutdown)
+	p.Activate(Input{})
+	p.Update(PlanResultMsg{Summary: erroredSummary("aws_instance.a")})
+	h.Ctx.Pins = []string{"aws_instance.a"}
+
+	pressKeys(p, "!")
+
+	for _, hint := range p.stack.Peek().Hints() {
+		if hint.Key == "a" || hint.Key == "A" {
+			t.Errorf("palette offers %q %s", hint.Key, hint.Description)
+		}
+	}
+	if view := ansi.Strip(p.View(100, 20)); !strings.Contains(view, failedPlanReason) {
+		t.Errorf("palette lacks %q:\n%s", failedPlanReason, view)
+	}
+}

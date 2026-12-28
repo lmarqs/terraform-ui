@@ -104,7 +104,8 @@ status channel.
 
 ### Headless failures
 
-Every plugin command reports operational failure with empty stdout and exit 1. Terraform failures pass through
+Every plugin command reports operational failure with empty stdout and exit 1; a
+[loaded plan that failed](#pre-seeded-data-on-subcommands) is data, so Plan writes it. Terraform failures pass through
 the Terraform error on stderr; Risk policy failures use fixed diagnostics as specified in
 [Risk command v1](#risk-command-v1).
 
@@ -148,6 +149,7 @@ resolution applies to commands only.
 | `tfui state -state file` | Addresses (from pre-seeded data) | TUI (alt-screen) | 0 |
 | `tfui state -ci -state file` | Addresses (from pre-seeded data) | — | 0 |
 | `tfui plan -plan file` | Tree view (from pre-seeded data) | TUI (alt-screen) | 0/2 |
+| `tfui plan -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | Tree view or JSON, as for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one | 1 |
 | `tfui apply -plan file`, `tfui apply -auto-approve -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
 | `tfui apply -ci -auto-approve -plan file` | — | `Nothing applied: a JSON plan cannot be applied` | 1 |
 
@@ -175,7 +177,8 @@ resolution applies to commands only.
 | `143` | Terminated by SIGTERM | All commands |
 | `129` | Hung up by SIGHUP, as when the terminal closes | All commands |
 
-[`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1.
+[`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1. So does `tfui plan` on a
+[loaded plan that failed](../plugins/plan.md#a-loaded-plan-that-failed), whether or not it has changes.
 
 A flag or argument error that stops the command before its plugin runs exits 1. So does
 [an error in `tfui.hcl`](../guides/configuration.md#what-stops-tfui), with nothing on stdout. A macro run's codes are in the

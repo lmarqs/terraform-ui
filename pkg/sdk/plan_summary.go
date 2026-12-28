@@ -39,6 +39,8 @@ type PlanSummary struct {
 	Preseeded bool
 	// Incomplete is terraform's "complete": false: changes are left out, as with -target.
 	Incomplete bool
+	// Errored is terraform's "errored": true: the plan failed, so it holds only part of the changes.
+	Errored bool
 }
 
 // SummaryLine renders the action counts as a single styled line, e.g.
