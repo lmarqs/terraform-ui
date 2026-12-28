@@ -77,12 +77,12 @@ func TestLineDiff_GivenManyScatteredEdits_ShouldRebuildBothTexts(t *testing.T) {
 	var before, after []string
 	for i := range 4000 {
 		line := fmt.Sprintf("line %d", i)
-		switch {
-		case i%14 == 0:
+		switch i % 14 {
+		case 0:
 			before, after = append(before, line), append(after, line+" changed")
-		case i%14 == 2:
+		case 2:
 			before = append(before, line)
-		case i%14 == 4:
+		case 4:
 			after = append(after, line)
 		default:
 			before, after = append(before, line), append(after, line)
