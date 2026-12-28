@@ -173,7 +173,7 @@ func (f *FormFrame) rows(width int) (rows []string, first, last int) {
 		if selected {
 			first = len(rows)
 		}
-		rows = append(rows, ui.WrapStyled(f.renderField(field, selected), width)...)
+		rows = append(rows, ui.WrapStyled(f.renderField(field, selected, width), width)...)
 		if selected {
 			last = len(rows)
 		}
@@ -181,7 +181,14 @@ func (f *FormFrame) rows(width int) (rows []string, first, last int) {
 	return rows, first, last
 }
 
-func (f *FormFrame) renderField(field FormField, selected bool) string {
+const (
+	labelColumn = 16
+	// valueRoom is what a narrow pane keeps beside the labels: the cursor, a short
+	// value such as a checkbox, and the mark after it.
+	valueRoom = 11
+)
+
+func (f *FormFrame) renderField(field FormField, selected bool, width int) string {
 	if field.IsAction {
 		return f.renderAction(field, selected)
 	}
@@ -191,7 +198,8 @@ func (f *FormFrame) renderField(field FormField, selected bool) string {
 		cursor = sdk.StyleKey.Render("▸ ")
 	}
 
-	label := sdk.StyleFaint.Render(fmt.Sprintf("%-16s", field.Label))
+	column := max(0, min(labelColumn, width-valueRoom))
+	label := sdk.StyleFaint.Render(fmt.Sprintf("%-*s", column, field.Label+" "))
 
 	value := field.Value()
 	if selected {

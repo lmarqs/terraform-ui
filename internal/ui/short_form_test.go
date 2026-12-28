@@ -51,3 +51,41 @@ func TestShortForm_ShouldDrawTheFieldTheCursorIsOn(t *testing.T) {
 		}
 	}
 }
+
+func TestShortForm_GivenANarrowPaneOfOneRow_WhenSpacePressed_ShouldShowTheCheckboxChange(t *testing.T) {
+	for name, tc := range map[string]struct {
+		open          func(t *testing.T) *appDriver
+		width, height int
+	}{
+		"full": {func(t *testing.T) *appDriver {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("init")
+			return d
+		}, 23, 7},
+		"standalone": {newStandaloneInit, 21, 5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := tc.open(t)
+			d.send(tea.WindowSizeMsg{Width: tc.width, Height: tc.height})
+			for _, field := range []struct{ label, before, after string }{
+				{"upgrade", "[ ]", "[x]"},
+				{"reconfigure", "[ ]", "[x]"},
+				{"backend", "[x]", "[ ]"},
+				{"get", "[x]", "[ ]"},
+				{"force-copy", "[ ]", "[x]"},
+			} {
+				for _, state := range []string{field.before, field.after} {
+					if !slices.ContainsFunc(strings.Split(d.screen(), "\n"), func(row string) bool {
+						return strings.Contains(row, "▸ "+field.label+" ") && strings.Contains(row, state)
+					}) {
+						t.Errorf("want %s %s:\n%s", field.label, state, d.screen())
+					}
+					if state == field.before {
+						d.key(' ')
+					}
+				}
+				d.key('j')
+			}
+		})
+	}
+}
