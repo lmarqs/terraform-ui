@@ -42,6 +42,7 @@ type ModuleImpact struct {
 	Score       ImpactScore
 	Unavailable bool
 	NotAssessed bool
+	Unscored    bool // the plan failed, so the module may have more changes
 }
 
 // Plugin implements the blast radius visualization feature.
@@ -315,7 +316,7 @@ func (e *Plugin) renderModuleRow(mi ModuleImpact, idx int) string {
 
 	module := mi.Group.Module
 	impactBadge := renderImpactBadge(mi.Score)
-	if mi.Unavailable {
+	if mi.Unavailable || mi.Unscored {
 		impactBadge = sdk.StyleError.Render("[unavailable]")
 	}
 	if mi.NotAssessed {

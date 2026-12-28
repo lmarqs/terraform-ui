@@ -25,7 +25,7 @@ func TestView_GivenAPlanThatFailed_ShouldSaySoInsteadOfAnOverallImpact(t *testin
 		height     int
 		want       []string
 	}{
-		{"modules", eventSummary().Changes, low, 20, []string{"1 module(s) affected, 1 total change(s)", "module.db"}},
+		{"modules", eventSummary().Changes, low, 20, []string{"1 module(s) affected, 1 total change(s)", "module.db (1 changes)  [unavailable]"}},
 		{"modules, 2 rows", eventSummary().Changes, low, 2, []string{"module.db"}},
 		{"no changes", nil, low, 20, nil},
 		{"unusable assessment", eventSummary().Changes, unusable, 20, []string{"Blast radius unavailable", "module.db"}},
@@ -47,12 +47,30 @@ func TestView_GivenAPlanThatFailed_ShouldSaySoInsteadOfAnOverallImpact(t *testin
 					t.Errorf("view should contain %q:\n%s", want, view)
 				}
 			}
-			for _, claim := range []string{"Minimal blast radius", "Blast radius is zero"} {
+			for _, claim := range []string{"Minimal blast radius", "Blast radius is zero", "[minimal]"} {
 				if strings.Contains(view, claim) {
 					t.Errorf("view claims a complete result with %q:\n%s", claim, view)
 				}
 			}
 		})
+	}
+}
+
+func TestView_GivenAPlanThatFailed_ShouldListItsModulesByAddress(t *testing.T) {
+	summary := &sdk.PlanSummary{Errored: true, Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "module.a.aws_instance.x", Module: "module.a"}, Action: sdk.ActionCreate},
+		{Resource: sdk.Resource{Address: "module.b.aws_instance.x", Module: "module.b"}, Action: sdk.ActionDelete},
+		{Resource: sdk.Resource{Address: "module.b.aws_instance.y", Module: "module.b"}, Action: sdk.ActionDelete},
+		{Resource: sdk.Resource{Address: "module.b.aws_instance.z", Module: "module.b"}, Action: sdk.ActionDelete},
+	}}
+	p, _, _ := newBlastHarness(t, summary, classifiedEvent(summary, sdk.RiskLow, "Host classification.").Assessment)
+	runBlastCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary}))
+	runBlastCmd(p, p.Activate())
+
+	view := ansi.Strip(p.View(100, 20))
+
+	if a, b := strings.Index(view, "module.a"), strings.Index(view, "module.b"); a < 0 || b < a {
+		t.Fatalf("want module.a before module.b:\n%s", view)
 	}
 }
 

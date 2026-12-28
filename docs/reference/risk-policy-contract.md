@@ -647,6 +647,8 @@ can retain their scores, but the overall banner reads `Blast radius unavailable:
 followed by the failure's error code in parentheses and the host's hint on the next line, rather than a maximum
 over completed groups. List unavailable groups first, then existing score order for complete groups, address
 order to break ties. A global source/compile/evidence failure makes all affected groups unavailable.
+A [plan that failed](#assessment-aggregation-and-user-facing-states) may miss changes of any group, so every group's impact is unavailable, and
+the banner is that plan's notice.
 SDK-facing assessment values carry validity explicitly; no evaluator types cross the boundary.
 
 Regression examples: one custom-low database deletion yields minimal impact under existing arithmetic (no hidden

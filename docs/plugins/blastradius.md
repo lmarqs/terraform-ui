@@ -38,7 +38,7 @@ followed by the error code in parentheses: the assessment's own code, else the c
 A hint for that code, such as how to recover from `source_changed`, appears on the line below.
 `Ctrl+r` requests the assessment again.
 
-On a plan loaded with `-plan` that failed, the view starts with `Plan failed: terraform hit an error, so changes may be missing.` and gives no highest impact. Each module's score covers only the changes in that plan.
+On a plan loaded with `-plan` that failed, the view starts with `Plan failed: terraform hit an error, so changes may be missing.` and gives no impact, neither the highest nor a module's. Each module shows `[unavailable]` in place of its score, because it may have more changes than the plan holds, and the modules are in address order.
 
 ### Keys
 
