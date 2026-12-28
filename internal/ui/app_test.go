@@ -5813,6 +5813,39 @@ func newOpenFilterApp(t *testing.T, id string, factory func(terraform.Service) p
 	return model.(App), fp
 }
 
+func TestApp_GivenAStateFileWithASecret_WhenFilteringState_ShouldFindOnlyWhatIsNotSensitive(t *testing.T) {
+	state := `{"format_version":"1.0","values":{"root_module":{"resources":[{
+		"address":"aws_db.x","mode":"managed","type":"aws_db","name":"x",
+		"values":{"id":"DB-1","password":"hunter2"},"sensitive_values":{"password":true}}]}}}`
+	cache := terraform.NewServiceCache()
+	if err := cache.SeedState("", []byte(state)); err != nil {
+		t.Fatal(err)
+	}
+	resources, err := terraform.NewMacroService("", cache, "").StateList(context.Background())
+	if err != nil || len(resources) != 1 {
+		t.Fatalf("setup: StateList = %v, %v; want one resource", resources, err)
+	}
+
+	for filter, want := range map[string]string{"hunter": "No resources found.", "db-1": "aws_db.x  aws_db (matches id)"} {
+		t.Run(filter, func(t *testing.T) {
+			app, p := newOpenFilterApp(t, "state", tfuistate.New, tfuistate.StateListMsg{Resources: resources}, false)
+			for _, key := range filter {
+				model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
+				app = model.(App)
+			}
+
+			view := ansi.Strip(app.nav.Active().View(80, 20))
+
+			if p.Filter() != filter {
+				t.Fatalf("Filter() = %q, want %q", p.Filter(), filter)
+			}
+			if !strings.Contains(view, want) {
+				t.Errorf("view lacks %q:\n%s", want, view)
+			}
+		})
+	}
+}
+
 // A details load that a reload superseded must not reach the reloaded list: it
 // used to cover the open filter, and q then left the filter drawn without the keys.
 func TestApp_GivenStateReloadedWhileDetailsLoad_WhenTheyArrive_ShouldKeepTheFilterInCharge(t *testing.T) {

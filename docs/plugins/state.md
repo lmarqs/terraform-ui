@@ -76,6 +76,8 @@ While a removal or move runs, the first line says what is running and for how lo
 
 Press `/` and type or paste part of a value, such as an ID, an ARN or a tag. From 3 characters on, the filter also searches the text values in each resource's attributes, nested ones included. The characters have to appear next to each other, and upper and lower case are the same. Numbers and booleans are not searched.
 
+The filter takes only [some characters](../reference/keys.md#filter-a-list), so no spaces, `=`, `,` or non-ASCII letters. To find a value that holds one of them, type a part without it.
+
 Such a row names the first attribute that matches:
 
 ```text
