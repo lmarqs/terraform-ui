@@ -18,10 +18,9 @@ The **coordinator** is the agent working with the user: it owns task selection, 
 A **worker** is an agent assigned a task with acceptance criteria. Worker completion and coordinator acceptance are
 separate: a closed Bead still needs review.
 
-Beads stores the execution tasks, grouped into an **epic**. GitHub issues remain the project backlog; the epic breaks
-that work into tasks a worker can complete and test. The
-[Beads skill](https://github.com/lmarqs/terraform-ui/blob/main/.agents/skills/beads/SKILL.md) owns tool setup and
-tracker discovery.
+The maintainer's private Beads store, kept outside this repository, holds the execution tasks, grouped into an
+**epic**. GitHub issues remain the project [backlog](backlog.md); the epic breaks that work into tasks a worker can
+complete and test.
 
 The coordinator proceeds with routine fixes and reviews. It asks for input when a scope or product decision remains
 open, or when an action needs access or authorization the user has not already granted. Publishing and merging

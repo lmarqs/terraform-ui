@@ -1,8 +1,0 @@
-"export":
-    "git-add": false
-    "auto": false
-"dolt":
-    "auto-push": false
-    "local-only": false
-sync:
-    remote: "git+ssh://git@github.com/lmarqs/terraform-ui.git"

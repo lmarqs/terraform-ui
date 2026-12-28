@@ -52,38 +52,6 @@ recipes:
     sha256: "82da7bd32dc32fa907e4ebab488d81af7212ed625a0f9ccf92d11f729c9cb434"
     arguments: {}
     owns: {}
-  - name: "io.github.lmarqs.cookbook:beads#tracker"
-    source: "io.github.lmarqs.cookbook:beads:17.0.0#tracker"
-    sha256: "43453c2aaf3f2e20a12ed09411ce6534b415c3ba6955b10e476d6547e333c944"
-    arguments:
-      "share": ["team"]
-      "instructions": [".agents/skills/beads/SKILL.md"]
-    owns:
-      sections:
-        - file: ".agents/skills/beads/SKILL.md"
-          id: "io.github.lmarqs.cookbook:beads#tracker/tracker"
-        - file: ".gitignore"
-          id: "io.github.lmarqs.cookbook:beads#tracker/tracker"
-      keys:
-        - file: ".beads/config.yaml"
-          path: ["dolt","auto-push"]
-        - file: ".beads/config.yaml"
-          path: ["dolt","local-only"]
-        - file: ".beads/config.yaml"
-          path: ["export","auto"]
-        - file: ".beads/config.yaml"
-          path: ["export","git-add"]
-  - name: "io.github.lmarqs.cookbook:beads#viewer"
-    source: "io.github.lmarqs.cookbook:beads:17.0.0#viewer"
-    sha256: "43453c2aaf3f2e20a12ed09411ce6534b415c3ba6955b10e476d6547e333c944"
-    arguments:
-      "instructions": [".agents/skills/beads/SKILL.md"]
-    owns:
-      sections:
-        - file: ".agents/skills/beads/SKILL.md"
-          id: "io.github.lmarqs.cookbook:beads#viewer/viewer"
-        - file: ".gitignore"
-          id: "io.github.lmarqs.cookbook:beads#viewer/viewer"
   - name: "io.github.lmarqs.cookbook:git#worktrees"
     source: "io.github.lmarqs.cookbook:git:17.0.0#worktrees"
     sha256: "f7423fc4a23e095201def4311c844448e8038c33a269028eff185c9a19d86130"
