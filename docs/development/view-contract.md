@@ -81,7 +81,10 @@ entry loads it. A pin change never drops State's list.
 
 - While a `state rm` or `state mv` runs, the list stays and its first line says what runs:
   `Removing aws_instance.web from state... 4s`. State ignores and stops hinting the keys that start another terraform
-  command (inspect, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels the mutation.
+  command (inspect, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `x`, `!`), so none of them cancels the mutation.
+- While State reads a value that `x` reveals, the details stay and their title says so:
+  `aws_db_instance.main Revealing password... 4s`. The list below them stays loaded. `Esc`, `q`, another `x` and leaving
+  State drop the answer.
 - `Loading...` alone is what the app draws before the terminal reports its size.
 - A terminal that reports an unusable size, as a PTY without a winsize does with 0x0, is drawn at 80x24. The work behind
   the view is done by then, so the view shows it.
@@ -124,6 +127,8 @@ and `StreamFrame.Quits` tells the app which keys quit. What the user sees is in
   failed first: `✗ Taint failed: …`.
 - Show terraform's own output. Do not sanitize or summarize it.
 - When a resource cannot be inspected, State keeps its list and shows the first line of the error in it.
+- When a value cannot be revealed, State keeps the details with every value hidden and shows the first line of the error
+  below their title, until the next key.
 - A lock error in Plan or State shows who holds the lock and since when, with `u force-unlock` in the actions bar.
 - `Ctrl+r` retries where a retry can help. [The hints of each view](../reference/tui-ux.md#hint-bar) follow.
 

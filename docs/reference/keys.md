@@ -72,7 +72,7 @@ Some places take fewer of these keys:
 | `[` / `]` | Collapses / expands every module of the tree | Plan, State |
 | `Ctrl+w` | Turns line wrapping on or off | Lists and details with long rows |
 | `←` / `→` | Scrolls sideways while wrapping is off | Lists and details with long rows |
-| `x` | [Reveals the next sensitive value](../plugins/plan.md#sensitive-values), and hides it after the last | Details in Plan |
+| `x` | Reveals the next sensitive value ([Plan](../plugins/plan.md#sensitive-values), [State](../plugins/state.md#sensitive-values)), and hides it after the last | Details in Plan and State |
 | `Ctrl+r` | Loads the view again, or retries after an error; stays in the view | Views that load something |
 
 A key that acts on the selected row does nothing while the list is not on screen, such as during a load or after an error.

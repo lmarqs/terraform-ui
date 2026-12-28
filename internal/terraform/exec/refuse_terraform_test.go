@@ -29,7 +29,7 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 		"force-unlock":     func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") },
 		"console":          func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
 		"state list":       func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
-		"state show":       func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b"); return err },
+		"state show":       func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b", ""); return err },
 		"state rm":         func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") },
 		"state mv":         func(ctx context.Context, s sdk.Service) error { return s.StateMove(ctx, "a.b", "a.c") },
 		"import":           func(ctx context.Context, s sdk.Service) error { return s.Import(ctx, "a.b", "id") },

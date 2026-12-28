@@ -3,8 +3,10 @@ package terraform
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	tfjson "github.com/hashicorp/terraform-json"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // ParseStateResources recursively extracts resources from a state module.
@@ -34,21 +36,34 @@ func ParseStateResources(module *tfjson.StateModule) []Resource {
 }
 
 // ShowResourceJSON renders a single resource from parsed state as indented,
-// sensitive-redacted JSON. Both Service adapters route Show through this one
-// function so the exec path and the recorded-command (macro) path can never
-// diverge — previously each hand-rolled the display struct and the macro copy
-// silently dropped the Tainted field (#46).
-func ShowResourceJSON(state *tfjson.State, address string) (string, error) {
+// sensitive-redacted JSON; reveal names the one sensitive attribute that keeps its
+// value. Both Service adapters route Show through this one function so the exec
+// path and the recorded-command (macro) path can never diverge — previously each
+// hand-rolled the display struct and the macro copy silently dropped the Tainted
+// field (#46).
+func ShowResourceJSON(state *tfjson.State, address, reveal string) (sdk.ResourceDetail, error) {
 	if state == nil || state.Values == nil {
-		return "", fmt.Errorf("no state available")
+		return sdk.ResourceDetail{}, fmt.Errorf("no state available")
 	}
 
 	resource := FindResourceInState(state.Values.RootModule, address)
 	if resource == nil {
-		return "", fmt.Errorf("resource %q not found in state", address)
+		return sdk.ResourceDetail{}, fmt.Errorf("resource %q not found in state", address)
 	}
 
-	redacted := RedactSensitiveValues(resource.AttributeValues, sensitiveMask(resource.SensitiveValues))
+	mask := sensitiveMask(resource.SensitiveValues)
+	var sensitive []string
+	for name := range resource.AttributeValues {
+		if maskMarked(mask, name) {
+			sensitive = append(sensitive, name)
+		}
+	}
+	slices.Sort(sensitive)
+
+	redacted := RedactSensitiveValues(resource.AttributeValues, mask)
+	if slices.Contains(sensitive, reveal) {
+		redacted[reveal] = resource.AttributeValues[reveal]
+	}
 
 	display := struct {
 		Address      string                 `json:"address"`
@@ -69,7 +84,7 @@ func ShowResourceJSON(state *tfjson.State, address string) (string, error) {
 	// json.MarshalIndent cannot fail here: the struct holds only strings and a
 	// map[string]interface{} produced by json.Unmarshal (JSON-safe types).
 	output, _ := json.MarshalIndent(display, "", "  ")
-	return string(output), nil
+	return sdk.ResourceDetail{Text: string(output), Sensitive: sensitive}, nil
 }
 
 // FindResourceInState searches for a resource by address in the state module tree.

@@ -101,7 +101,7 @@ func needsRows(key string) bool {
 // a module row.
 func runsTerraform(key string) bool {
 	switch key {
-	case "ctrl+r", "d", "m", "t", "T", "n", "!":
+	case "ctrl+r", "d", "m", "t", "T", "n", "x", "!":
 		return true
 	}
 	return false
@@ -129,7 +129,7 @@ func (e *Plugin) withheldHints() sdk.HintSet {
 	if !e.mutating {
 		return 0
 	}
-	return sdk.HintSetInspect | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
+	return sdk.HintSetInspect | sdk.HintSetReveal | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
@@ -145,6 +145,7 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
+	f.plugin.revealErr = ""
 	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
 		return f, nil
 	}
@@ -152,6 +153,7 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	address := f.plugin.detail.Address()
 	switch keyMsg.String() {
 	case "esc":
+		f.plugin.stopReveal()
 		f.plugin.detail.Close()
 		return nil, nil
 	case "d":
@@ -166,6 +168,8 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: []string{address}} }
 	case "n":
 		return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: address} }
+	case "x":
+		return f, f.plugin.revealNext()
 	default:
 		cmd, _ := f.plugin.detail.HandleKey(keyMsg)
 		return f, cmd

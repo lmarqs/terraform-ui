@@ -63,7 +63,7 @@ var serviceCalls = map[string]serviceCall{
 	"WorkspaceList":   {"workspace list", func(ctx context.Context, s sdk.Service) error { _, err := s.WorkspaceList(ctx); return err }, nil},
 	"WorkspaceSelect": {"workspace select", func(ctx context.Context, s sdk.Service) error { return s.WorkspaceSelect(ctx, "dev") }, nil},
 	"StateList":       {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err }, nil},
-	"Show":            {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b"); return err }, nil},
+	"Show":            {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b", ""); return err }, nil},
 	"Output":          {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
 	"OutputJSON":      {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
 	"Validate":        {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},

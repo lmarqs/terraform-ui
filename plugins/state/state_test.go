@@ -313,7 +313,9 @@ func TestUpdate_WhenGAndGKeys_ShouldMoveToEndAndStart(t *testing.T) {
 }
 
 func TestUpdate_WhenEnterKey_ShouldInspectSelected(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
@@ -840,7 +842,9 @@ func TestSelectedResource_WhenCalled_ShouldReturnCursorItem(t *testing.T) {
 }
 
 func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{
@@ -1176,7 +1180,9 @@ func TestUpdate_WhenDownAndUpKeys_ShouldMoveSelection(t *testing.T) {
 }
 
 func TestInspectSelected_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return "", errors.New("show failed") }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{}, errors.New("show failed")
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{
@@ -1828,7 +1834,9 @@ func TestInspectSelected_WhenLoading_ShouldReturnNil(t *testing.T) {
 }
 
 func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{{Address: "aws_instance.web"}}

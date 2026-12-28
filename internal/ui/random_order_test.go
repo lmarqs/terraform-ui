@@ -198,7 +198,7 @@ var opened = []string{"q", "R", "P", "B", "C", "p", "s", "w", "i", "v", ":state"
 // viewKeys are the keys that do something in a view.
 var viewKeys = map[string][]string{
 	"plan":      {"j", "k", "enter", " ", "a", "a", "A", "t", "e", "ctrl+r", "/", "!", "u", "l", "ctrl+u"},
-	"state":     {"j", "k", "enter", " ", "d", "d", "m", "m", "t", "T", "n", "n", "e", "ctrl+r", "/", "!", "u", "u", "ctrl+u"},
+	"state":     {"j", "k", "enter", " ", "d", "d", "m", "m", "t", "T", "n", "n", "e", "x", "ctrl+r", "/", "!", "u", "u", "ctrl+u"},
 	"workspace": {"j", "j", "k", "enter", "s", "n", "d", "ctrl+r"},
 	"chdir":     {"j", "k", "enter", "enter"},
 	"init":      {"enter", "enter", "j", " "},
@@ -514,8 +514,8 @@ func (s *session) service(dir string) *sdktest.MockService {
 		StateListFn: func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return resources(resourcesOf()...), ctx.Err()
 		},
-		ShowFn: func(ctx context.Context, address string) (string, error) {
-			return "id = 1", s.terraform(ctx, "show", dir, address)
+		ShowFn: func(ctx context.Context, address, _ string) (sdk.ResourceDetail, error) {
+			return sdk.ResourceDetail{Text: "id = 1", Sensitive: []string{"password", "token"}}, s.terraform(ctx, "show", dir, address)
 		},
 		StateRmFn:   func(ctx context.Context, address string) error { return s.terraform(ctx, "rm", dir, address) },
 		StateMoveFn: func(ctx context.Context, source, _ string) error { return s.terraform(ctx, "mv", dir, source) },

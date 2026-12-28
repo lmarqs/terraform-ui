@@ -282,12 +282,12 @@ func openStateList(t *testing.T, items [][]string) movementApp {
 func openLongStateDetails(t *testing.T, items [][]string) movementApp {
 	m := openMovementView(t, &sdktest.MockService{
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) { return resources(web), nil },
-		ShowFn: func(context.Context, string) (string, error) {
+		ShowFn: func(context.Context, string, string) (sdk.ResourceDetail, error) {
 			lines := make([]string, len(items))
 			for i, item := range items {
 				lines[i] = item[0]
 			}
-			return strings.Join(lines, "\n"), nil
+			return sdk.ResourceDetail{Text: strings.Join(lines, "\n")}, nil
 		},
 	}, "state")
 	m.tap(enterKey)
@@ -972,8 +972,8 @@ func TestMovement_GivenALineAboveTheRowsThatIsWiderThanThePane_ShouldPassNoRowUn
 				StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 					return []sdk.Resource{{Address: "terraform_data." + long}}, nil
 				},
-				ShowFn: func(context.Context, string) (string, error) {
-					return strings.Join(slices.Concat(ones(40)...), "\n"), nil
+				ShowFn: func(context.Context, string, string) (sdk.ResourceDetail, error) {
+					return sdk.ResourceDetail{Text: strings.Join(slices.Concat(ones(40)...), "\n")}, nil
 				},
 			}, "state")
 			m.tap(enterKey)

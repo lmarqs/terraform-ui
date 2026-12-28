@@ -34,13 +34,13 @@ func (s *ExecService) StateList(ctx context.Context, opts ...sdk.StateListOption
 }
 
 // Show returns detailed information about a specific resource.
-// Sensitive attribute values are redacted before returning.
-func (s *ExecService) Show(ctx context.Context, address string) (string, error) {
+// Sensitive attribute values are redacted before returning, except the one of reveal.
+func (s *ExecService) Show(ctx context.Context, address, reveal string) (sdk.ResourceDetail, error) {
 	state, err := s.loadState(ctx)
 	if err != nil {
-		return "", err
+		return sdk.ResourceDetail{}, err
 	}
-	return terraform.ShowResourceJSON(state, address)
+	return terraform.ShowResourceJSON(state, address, reveal)
 }
 
 // StateRm removes a resource from state.

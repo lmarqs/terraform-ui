@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -23,10 +24,12 @@ type StateListMsg struct {
 
 // ResourceDetailMsg is sent when resource detail loads.
 type ResourceDetailMsg struct {
-	Address string
-	Detail  string
-	Err     error
-	read    uint64 // numbers the load that produced the message
+	Address   string
+	Reveal    string // the attribute whose value Detail shows; "" when the details open
+	Detail    string
+	Sensitive []string // the attributes that can be revealed, in the order of Detail
+	Err       error
+	read      uint64 // numbers the load that produced the message
 }
 
 // StateDeletedMsg is sent when a resource is successfully removed from state.
@@ -69,6 +72,8 @@ type Plugin struct {
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	inspectErr   string
+	revealing    bool   // terraform reads the value of detail.Revealed()
+	revealErr    string // why the last reveal failed, until the next key
 	lockInfo     *sdk.StateLock
 	cancelFn     context.CancelFunc
 	input        Input
@@ -179,6 +184,7 @@ func (e *Plugin) invalidate() tea.Cmd {
 // reset clears all plugin state to initial values, except a filter the user is
 // typing in: closing it would hand the next key to the App.
 func (e *Plugin) reset() {
+	e.stopReveal()
 	e.reads++
 	if !e.mutating {
 		e.timer.Stop()
@@ -302,8 +308,9 @@ func (e *Plugin) Refresh() tea.Cmd {
 // also drops the result of a load, which may have arrived already: the next entry
 // shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
+	e.stopReveal()
 	e.cancelInflight()
-	e.inspectErr = ""
+	e.inspectErr, e.revealErr = "", ""
 	if e.status != sdk.StatusLoading || e.mutating {
 		return
 	}
@@ -336,7 +343,7 @@ func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
 	}
 }
 
-func (e *Plugin) loadDetail(address string) tea.Cmd {
+func (e *Plugin) loadDetail(address, reveal string) tea.Cmd {
 	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
@@ -344,8 +351,10 @@ func (e *Plugin) loadDetail(address string) tea.Cmd {
 	e.reads++
 	read := e.reads
 	return func() tea.Msg {
-		detail, err := svc.Show(ctx, address)
-		return ResourceDetailMsg{Address: address, Detail: detail, Err: err, read: read}
+		detail, err := svc.Show(ctx, address, reveal)
+		return ResourceDetailMsg{
+			Address: address, Reveal: reveal, Detail: detail.Text, Sensitive: detail.Sensitive, Err: err, read: read,
+		}
 	}
 }
 
@@ -371,6 +380,9 @@ func (e *Plugin) settle(read uint64) (superseded bool, load tea.Cmd) {
 func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ui.TimerTickMsg:
+		if !e.detailOnTop() {
+			e.stopReveal() // q closes the frame without telling the plugin
+		}
 		return e, e.timer.Tick()
 
 	case StateListMsg:
@@ -443,6 +455,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if msg.read != e.reads {
 			return e, nil
 		}
+		if msg.Reveal != "" {
+			e.finishReveal(msg)
+			return e, nil
+		}
 		e.timer.Stop()
 		e.status = sdk.StatusDone
 		if msg.Err != nil {
@@ -450,7 +466,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.inspectErr = "Cannot inspect: " + diagnosticSummary(msg.Err)
 			return e, nil
 		}
-		e.detail.Open(msg.Address, msg.Detail)
+		e.detail.Open(msg.Address, ui.VisibleText(msg.Detail))
+		e.detail.SetSensitive(msg.Sensitive)
+		e.revealErr = ""
 		e.Log.Debug("state.inspect", "address", msg.Address)
 		e.stack.Push(&detailFrame{plugin: e})
 		return e, nil
@@ -490,12 +508,76 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 		return nil
 	}
 	e.Log.Debug("state.inspect.start", "address", r.Address)
+	e.stopReveal()
 	e.status = sdk.StatusLoading
 	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.errMsg = "Loading " + r.Address + "..."
-	return tea.Batch(e.loadDetail(r.Address), e.timer.Start())
+	return tea.Batch(e.loadDetail(r.Address, ""), e.timer.Start())
+}
+
+// revealNext hides the revealed attribute and reads the value of the next one.
+func (e *Plugin) revealNext() tea.Cmd {
+	moved, refused := e.detail.HandleReveal()
+	if !moved {
+		return refused
+	}
+	e.stopReveal()
+	name := e.detail.Revealed()
+	if name == "" {
+		return nil
+	}
+	e.revealing = true
+	return tea.Batch(e.loadDetail(e.detail.Address(), name), e.timer.Start())
+}
+
+// stopReveal cancels the read that a reveal waits for, if any, and drops its answer.
+func (e *Plugin) stopReveal() {
+	if !e.revealing {
+		return
+	}
+	e.revealing = false
+	e.cancelInflight()
+	e.reads++
+	e.timer.Stop()
+}
+
+// finishReveal shows the value in msg, unless the details that asked for it are gone or
+// moved on to another attribute.
+func (e *Plugin) finishReveal(msg ResourceDetailMsg) {
+	e.revealing = false
+	e.timer.Stop()
+	if !e.detailOnTop() || msg.Address != e.detail.Address() || msg.Reveal != e.detail.Revealed() {
+		return
+	}
+	if msg.Err != nil {
+		e.Log.Debug("state.reveal.error", "address", msg.Address, "attribute", msg.Reveal, "error", msg.Err.Error())
+		e.detail.Mask()
+		e.revealErr = "Cannot reveal " + sdk.Printable(msg.Reveal) + ": " + diagnosticSummary(msg.Err)
+		return
+	}
+	e.Log.Debug("state.reveal", "address", msg.Address, "attribute", msg.Reveal)
+	e.detail.SetText(ui.VisibleText(msg.Detail))
+	e.detail.ScrollToPrefix(topLevelKey(msg.Reveal))
+}
+
+// topLevelKey is how the row of a top-level attribute starts in the text of Show. A key
+// inside an attribute has a deeper indent.
+func topLevelKey(name string) string {
+	key, _ := json.Marshal(name) // a string always encodes
+	return "    " + string(key) + ": "
+}
+
+// Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
+func (e *Plugin) Leave() {
+	e.stopReveal()
+	e.detail.Mask()
+}
+
+func (e *Plugin) detailOnTop() bool {
+	top := e.stack.Peek()
+	return top != nil && top.ID() == "inspect"
 }
 
 // listOnTop reports whether the list, with or without its filter, is the view on
@@ -629,8 +711,14 @@ func (e *Plugin) renderDetail(width, height int) string {
 	if e.isTaintedAddress(e.detail.Address()) {
 		marks = " " + sdk.StyleUpdate.Render("[tainted]")
 	}
+	if e.revealing {
+		elapsed := "... " + e.timer.FormatElapsed()
+		name := ansi.Truncate("Revealing "+sdk.Printable(e.detail.Revealed()), max(0, width/2-len(elapsed)), "…")
+		marks += " " + sdk.StyleFaintItalic.Render(name+elapsed)
+	}
 	title, body := e.detail.Render(marks, width, ui.HeightBudget(height-2, ui.ActionsBarHeight))
-	return ui.ClipHeight(title+"\n\n"+body+ui.RenderActionsBar(e.detailActions(), width), height)
+	failure := sdk.StyleError.Render(ansi.Truncate(ui.VisibleText(e.revealErr), width, "…"))
+	return ui.ClipHeight(title+"\n"+failure+"\n"+body+ui.RenderActionsBar(e.detailActions(), width), height)
 }
 
 func (e *Plugin) isTaintedAddress(address string) bool {

@@ -31,12 +31,12 @@ func openShortPane(t *testing.T, id string, standalone *StandaloneConfig, listed
 			}
 			return resources, nil
 		},
-		ShowFn: func(context.Context, string) (string, error) {
+		ShowFn: func(context.Context, string, string) (sdk.ResourceDetail, error) {
 			lines := make([]string, detailLines)
 			for i := range lines {
 				lines[i] = fmt.Sprintf("attr_%d", 10+i)
 			}
-			return strings.Join(lines, "\n"), nil
+			return sdk.ResourceDetail{Text: strings.Join(lines, "\n")}, nil
 		},
 		PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
 			diffs := make([]sdk.AttributeDiff, detailLines)

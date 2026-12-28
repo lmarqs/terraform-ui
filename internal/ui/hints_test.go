@@ -447,6 +447,12 @@ func openStateDetails(d *appDriver) {
 	d.follow(details)
 }
 
+// openSecretStateDetails opens details with one sensitive attribute, "password".
+func openSecretStateDetails(d *appDriver) {
+	d.app.svc.(*sdktest.MockService).ShowFn = showSecret
+	d.follow(d.press(tea.KeyEnter))
+}
+
 func stateStates() []hintState {
 	inModules := tfuistate.StateListMsg{Resources: resources("module.a.aws_vpc.main", "module.b.aws_vpc.main")}
 	invalidate := func(d *appDriver) { d.send(sdk.PlanInvalidatedEvent{}) }
@@ -470,6 +476,7 @@ func stateStates() []hintState {
 		{name: "filter on a tree", open: func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
 		{name: "filter on a tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
 		{"details", openStateDetails, []string{web}},
+		{name: "details with a sensitive value", open: openSecretStateDetails},
 		{"palette", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.key('!') }, []string{"aws_s3_bucket.data"}},
 		{"palette for a batch", func(d *appDriver) { d.pin(web, "aws_s3_bucket.data"); d.key('!') }, []string{web, "aws_s3_bucket.data"}},
 		{name: "mutation", open: mutate},
@@ -477,6 +484,7 @@ func stateStates() []hintState {
 		{name: "mutation on a tree", open: func(d *appDriver) { openTree(inModules)(d); mutate(d) }},
 		{name: "mutation under a filter", open: func(d *appDriver) { d.pin("aws_instance.web"); mutate(d); d.key('/') }},
 		{"mutation under details", func(d *appDriver) { openStateDetails(d); mutate(d) }, []string{web}},
+		{name: "mutation under details with a sensitive value", open: func(d *appDriver) { openSecretStateDetails(d); mutate(d) }},
 		{name: "mutation after an invalidation", open: func(d *appDriver) { mutate(d); invalidate(d) }},
 		{name: "error", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New("state list failed")}) }},
 		{name: "locked", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New(lockError)}) }},
@@ -484,7 +492,10 @@ func stateStates() []hintState {
 }
 
 func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
-	checkHints(t, stateView, stateStates())
+	// Not in stateStates, for the reason that planStates lacks them.
+	revealing := hintState{name: "details while a value loads", open: func(d *appDriver) { openSecretStateDetails(d); d.key('x') }}
+	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretStateDetails(d); d.follow(d.key('x')) }}
+	checkHints(t, stateView, append(stateStates(), revealing, revealed))
 }
 
 // State's details take m and n without a hint, so checkHints does not press them.

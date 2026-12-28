@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -89,6 +90,94 @@ func TestReveal_WhenPlanIsLeft_ShouldHideTheValue(t *testing.T) {
 			}
 			if d.app.nav.Active() != plan {
 				d.visit("plan")
+			}
+			if screen := d.screen(); strings.Contains(screen, secretValue) {
+				t.Errorf("the value shows on the way back:\n%s", screen)
+			}
+		})
+	}
+}
+
+// showSecret answers Show with one sensitive attribute, "password".
+func showSecret(ctx context.Context, _, reveal string) (sdk.ResourceDetail, error) {
+	value := `"(sensitive)"`
+	if reveal == "password" {
+		value = secretValue
+	}
+	text := "{\n  \"values\": {\n    \"password\": " + value + "\n  }\n}"
+	return sdk.ResourceDetail{Text: text, Sensitive: []string{"password"}}, ctx.Err()
+}
+
+// newRevealedStateApp returns an App on State's details with a secret on screen.
+func newRevealedStateApp(t *testing.T) *appDriver {
+	t.Helper()
+	svc := listService()
+	svc.ShowFn = showSecret
+	d := newRoutedApp(t, svc, "")
+	d.visit("state")
+	d.openDetails(t, web)
+	d.drain(d.key('x'))
+	if !strings.Contains(d.screen(), secretValue) {
+		t.Fatalf("setup: the value is not on screen:\n%s", d.screen())
+	}
+	return d
+}
+
+func TestRevealInState_WhenAnotherViewOpens_ShouldHideTheValue(t *testing.T) {
+	for key, analysis := range analysisViews {
+		for _, waiting := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/waiting=%t", analysis, waiting), func(t *testing.T) {
+				d := newRevealedStateApp(t)
+				state := d.app.nav.Active()
+				var answer tea.Cmd
+				if waiting {
+					d.key('x')
+					answer = d.key('x')
+				}
+
+				opened := d.key(key)
+				d.expect(t, analysis)
+				if view := state.View(120, 30); strings.Contains(view, secretValue) {
+					t.Errorf("the covered view shows the value:\n%s", view)
+				}
+				d.drain(answer)
+				d.drain(opened)
+				d.drain(d.press(tea.KeyEsc))
+
+				d.expect(t, "state")
+				if screen := d.screen(); strings.Contains(screen, secretValue) || !strings.Contains(screen, `"password": "(sensitive)"`) || strings.Contains(screen, "Revealing") {
+					t.Errorf("screen =\n%s\nwant the details with the value hidden", screen)
+				}
+			})
+		}
+	}
+}
+
+func TestRevealInState_WhenStateIsLeft_ShouldHideTheValue(t *testing.T) {
+	command := func(name string) func(d *appDriver) {
+		return func(d *appDriver) { d.drain(d.open(name)) }
+	}
+	for name, leave := range map[string]func(d *appDriver){
+		"q closes the details": func(d *appDriver) { d.key('q') },
+		"q goes Home":          func(d *appDriver) { d.key('q'); d.drain(d.key('q')) },
+		"C":                    func(d *appDriver) { d.drain(d.key('C')) },
+		":state":               command("state"),
+		":plan":                command("plan"),
+		":workspace":           command("workspace"),
+		"a taint":              func(d *appDriver) { d.drain(d.key('t')); d.expect(t, "taint") },
+		"a chdir switch":       func(d *appDriver) { d.send(sdk.ContextSwitchRequestMsg{Chdir: "next", Workspace: "default"}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newRevealedStateApp(t)
+			state, _ := d.app.registry.ByID("state")
+
+			leave(d)
+
+			if screen := d.screen() + state.View(120, 30); strings.Contains(screen, secretValue) {
+				t.Errorf("the value is still shown:\n%s", screen)
+			}
+			if d.app.nav.Active() != state {
+				d.visit("state")
 			}
 			if screen := d.screen(); strings.Contains(screen, secretValue) {
 				t.Errorf("the value shows on the way back:\n%s", screen)

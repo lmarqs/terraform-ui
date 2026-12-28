@@ -57,6 +57,7 @@ Press `s` on Home. tfui loads the current state.
 | `T` | Untaint → opens Untaint | List (cursor item) & detail |
 | `n` | Import → opens Import | List (cursor item) & detail |
 | `e` | Edit in $EDITOR | List (cursor item) & detail |
+| `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a resource with sensitive attributes |
 | `!` | Batch action palette | List (when pins > 0) |
 | `Ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
@@ -67,13 +68,19 @@ When terraform cannot show a resource, the list stays, and one line in it gives 
 
 While a removal or move runs, the first line says what is running and for how long, and:
 
-- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
+- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `x` and `!`.
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
 - `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
 ### Sensitive values
 
 In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
+
+`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it. While terraform reads the value, the title says `Revealing password... 4s`, and `Esc` closes the details without waiting. When terraform cannot read it, the line below the title says why.
+
+A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk.
+
+While tfui records, with `-record` or `-macro`, values stay hidden, because the frames go to disk. `x` then only says `Values stay hidden while tfui records`.
 
 `-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them. Prefer the output of `terraform show -json`.
 

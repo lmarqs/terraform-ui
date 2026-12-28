@@ -224,7 +224,7 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
   else of the plugin (`sdk.Hintable`). Build it from `sdk.HintSet`, so a key reads the same everywhere.
 - `Hints()` depends on the plugin's status. It never offers a key that does not work: no `Enter`, `Space`, `[` or `]`
   without a row or module to act on, no `x` in details without a sensitive value or while tfui records, no `^p` without
-  a pin and a loaded item, no `Space` or `^u` while a `state rm` or `state mv` runs, no content keys during a load, and
+  a pin and a loaded item, no `Space`, `^u` or `x` while a `state rm` or `state mv` runs, no content keys during a load, and
   no `q quit` standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every
   hinted key in each state of Plan, State and Outputs, and checks that it does what its hint says.
 - While a view runs its own terraform operation, `Esc` is hinted only when something is open on top of the view, because
@@ -314,7 +314,7 @@ Before you use a free key, add it here. The meaning is the short form; [Keys](ke
 | `u` | Force-unlock: State, Plan, on a lock error |
 | `v` | Home: Validate |
 | `w` | Home: Workspace |
-| `x` | Reveal a sensitive value: Plan's details |
+| `x` | Reveal a sensitive value: the details of Plan and State |
 | `y` / `Y` | Yes: question |
 | `~` | Home: Console |
 | `:` | Command bar |
