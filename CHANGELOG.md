@@ -1,3 +1,21 @@
+## [2.0.13](https://github.com/lmarqs/terraform-ui/compare/v2.0.12...v2.0.13) (2026-12-28)
+
+
+### Bug Fixes
+
+* **browser:** keep the pinned-only view when unpin all is refused ([919a9aa](https://github.com/lmarqs/terraform-ui/commit/919a9aa6e12b4e4d4963eb6740255e273e8a0998))
+* **sdk:** keep the log going while the cancel question is open ([4ff9215](https://github.com/lmarqs/terraform-ui/commit/4ff9215af53349fc8b8439be96af24c1775fea36))
+* **state:** keep Plan closed until a change's plan invalidation arrives ([de78759](https://github.com/lmarqs/terraform-ui/commit/de78759db36cbea2a02f6c33dbc7362149843de5))
+* **taint:** exit 0 when the user quits right after a change that succeeded ([08ad7ae](https://github.com/lmarqs/terraform-ui/commit/08ad7ae8e8a5743d1719ff354155bc26000a1a10))
+* **tui:** cancel terraform on the first ctrl+c over its log, then ask before quitting ([8c4bde1](https://github.com/lmarqs/terraform-ui/commit/8c4bde1a1a85f733564138e5bd45ee8a55ebe1ff))
+* **tui:** do not panic on a frame whose type cannot be compared ([f261e02](https://github.com/lmarqs/terraform-ui/commit/f261e02c80afbfac785a64bf1f76aef644cfd5bf))
+* **tui:** drop a late request after a sub-view opened and closed ([ebaf3ad](https://github.com/lmarqs/terraform-ui/commit/ebaf3add40f21348d38a82108fa6d52b6b249daa))
+* **tui:** hint no p plan after a taint, untaint or import in a verb session ([52d0caf](https://github.com/lmarqs/terraform-ui/commit/52d0cafe6276f822a32a35b2b37a458cdd217193))
+* **tui:** name ctrl+c, not :q!, when a standalone run is busy ([4b56303](https://github.com/lmarqs/terraform-ui/commit/4b56303a79ae96cbe1019081adaad0cc78318ce9))
+* **tui:** quit at once on y at the quit question, and on ctrl+c over an ended log ([b52e419](https://github.com/lmarqs/terraform-ui/commit/b52e4194c3fd1d6eb26ae632249fd3c4e3df7959))
+* **tui:** quit on ctrl+c at a prompt, the command bar or an overlay ([7f72ab9](https://github.com/lmarqs/terraform-ui/commit/7f72ab93b10be8492630ff2bd5a8e8514a49ae81))
+* **tui:** replan an analysis view that a late plan invalidation reset ([09064e2](https://github.com/lmarqs/terraform-ui/commit/09064e2d934c9d90050bcc05b505047a46bb8044))
+
 ## [2.0.12](https://github.com/lmarqs/terraform-ui/compare/v2.0.11...v2.0.12) (2026-12-28)
 
 
