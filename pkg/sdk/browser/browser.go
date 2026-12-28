@@ -345,7 +345,7 @@ func (b *Browser[T]) Hints() []sdk.KeyHint {
 		set |= sdk.HintSetClearPins
 	}
 	if pinnedOnly := b.pinnedOnlyHint(); pinnedOnly != 0 {
-		// The two together push q off an 80-column bar, and a user with a pin knows Space.
+		// The two together do not fit an 80-column bar, and a user with a pin knows Space.
 		set = set&^sdk.HintSetPin | pinnedOnly
 	}
 	return b.hints(set)

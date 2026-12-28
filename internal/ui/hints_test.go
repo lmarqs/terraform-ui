@@ -614,7 +614,7 @@ func TestApp_GivenRemovalRunning_ShouldHintNoPinChangeButThePinnedOnlyView(t *te
 	}
 }
 
-// The bar cuts what does not fit at the right, where the way out is.
+// The list's hints fit an 80-column bar, so none is dropped.
 func TestApp_GivenPinsAt80Columns_ShouldHintCtrlPAndQ(t *testing.T) {
 	for _, v := range []viewCase{planView, stateView} {
 		t.Run(v.id, func(t *testing.T) {
@@ -631,6 +631,29 @@ func TestApp_GivenPinsAt80Columns_ShouldHintCtrlPAndQ(t *testing.T) {
 
 			if bar := d.hintBar(); !strings.Contains(bar, "^p all") || !strings.Contains(bar, "q home") {
 				t.Errorf("bottom line = %q, want ^p all and q home", bar)
+			}
+		})
+	}
+}
+
+func TestApp_GivenAPinInAModuleTreeAt80Columns_ShouldHintWholeKeysAndQ(t *testing.T) {
+	const nested = "module.net.aws_vpc.main"
+	for _, v := range []viewCase{planView, stateView} {
+		t.Run(v.id, func(t *testing.T) {
+			svc := listService()
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return changes(nested, web), nil }
+			svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+				return resources(nested, web), nil
+			}
+			d := newRoutedApp(t, svc, "")
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.visit(v.id)
+			d.pin(nested)
+			d.press(tea.KeyCtrlT)
+
+			want := "Enter inspect  / filter  ^t flat  [ collapse  ] expand  ^p pinned  q home"
+			if bar := strings.TrimSpace(d.hintBar()); bar != want {
+				t.Errorf("bottom line = %q, want %q", bar, want)
 			}
 		})
 	}
