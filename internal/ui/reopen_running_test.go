@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -82,76 +83,84 @@ func (d *appDriver) reopenKey(name string) tea.Cmd {
 	return d.key([]rune(name)[0])
 }
 
+func holdPlan(svc *sdktest.MockService, h *heldCall) {
+	svc.PlanFn = func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return changes(web), h.run(ctx)
+	}
+}
+
+func fromState(key rune) func(d *appDriver) tea.Cmd {
+	return func(d *appDriver) tea.Cmd {
+		d.visit("state")
+		d.drain(d.key(key))
+		return d.key('y')
+	}
+}
+
+type terraformRun struct {
+	id, key string
+	hold    func(svc *sdktest.MockService, h *heldCall)
+	start   func(d *appDriver) tea.Cmd
+	want    string
+}
+
+// terraformRuns are the operations of the views that run terraform themselves.
+var terraformRuns = []terraformRun{
+	{"plan", "p", holdPlan, func(d *appDriver) tea.Cmd { return d.key('p') }, "│terraform plan..."},
+	{"init", "i", func(svc *sdktest.MockService, h *heldCall) {
+		svc.InitFn = func(ctx context.Context, _ sdk.InitOptions) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd { d.visit("init"); return d.press(tea.KeyEnter) }, "│terraform init..."},
+	{"apply", "a", func(svc *sdktest.MockService, h *heldCall) {
+		svc.ApplyFn = func(ctx context.Context, _ sdk.ApplyOptions) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd { d.visit("plan"); d.drain(d.key('a')); return d.key('y') }, "│terraform apply..."},
+	{"state", "s", func(svc *sdktest.MockService, h *heldCall) {
+		svc.StateRmFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, fromState('d'), "Removing " + web},
+	{"workspace", "w", func(svc *sdktest.MockService, h *heldCall) {
+		svc.WorkspaceNewFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd {
+		d.visit("workspace")
+		d.follow(d.key('n'))
+		return d.answer("feature")
+	}, "Creating feature"},
+	{"workspace", ":workspace", func(svc *sdktest.MockService, h *heldCall) {
+		svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd {
+		d.visit("workspace")
+		d.key('j')
+		d.key('d')
+		return d.key('y')
+	}, "Deleting staging"},
+	{"taint", ":taint", func(svc *sdktest.MockService, h *heldCall) {
+		svc.TaintFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, fromState('t'), "Tainting " + web},
+	{"untaint", ":untaint", func(svc *sdktest.MockService, h *heldCall) {
+		svc.UntaintFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, fromState('T'), "Untainting " + web},
+	{"import", ":import", func(svc *sdktest.MockService, h *heldCall) {
+		svc.ImportFn = func(ctx context.Context, _, _ string) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd {
+		d.visit("state")
+		d.drain(d.key('n'))
+		d.follow(d.press(tea.KeyEnter))
+		d.drain(d.answer("i-1"))
+		return d.key('y')
+	}, "Importing " + web},
+	{"forceunlock", ":forceunlock", func(svc *sdktest.MockService, h *heldCall) {
+		svc.ForceUnlockFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd {
+		d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
+		d.visit("forceunlock")
+		return d.key('y')
+	}, "Force-unlocking lock-1"},
+}
+
 func TestReopen_GivenAViewThatRunsTerraform_WhenOpenedFromHome_ShouldShowItsProgress(t *testing.T) {
-	holdPlan := func(svc *sdktest.MockService, h *heldCall) {
-		svc.PlanFn = func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return changes(web), h.run(ctx)
-		}
-	}
-	fromState := func(key rune) func(d *appDriver) tea.Cmd {
-		return func(d *appDriver) tea.Cmd {
-			d.visit("state")
-			d.drain(d.key(key))
-			return d.key('y')
-		}
-	}
-	for _, tc := range []struct {
-		id, key string
-		hold    func(svc *sdktest.MockService, h *heldCall)
-		start   func(d *appDriver) tea.Cmd
-		want    string
-	}{
-		{"plan", "p", holdPlan, func(d *appDriver) tea.Cmd { return d.key('p') }, "│terraform plan..."},
-		{"init", "i", func(svc *sdktest.MockService, h *heldCall) {
-			svc.InitFn = func(ctx context.Context, _ sdk.InitOptions) error { return h.run(ctx) }
-		}, func(d *appDriver) tea.Cmd { d.visit("init"); return d.press(tea.KeyEnter) }, "│terraform init..."},
-		{"apply", "a", func(svc *sdktest.MockService, h *heldCall) {
-			svc.ApplyFn = func(ctx context.Context, _ sdk.ApplyOptions) error { return h.run(ctx) }
-		}, func(d *appDriver) tea.Cmd { d.visit("plan"); d.drain(d.key('a')); return d.key('y') }, "│terraform apply..."},
-		{"state", "s", func(svc *sdktest.MockService, h *heldCall) {
-			svc.StateRmFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
-		}, fromState('d'), "Removing " + web},
-		{"workspace", "w", func(svc *sdktest.MockService, h *heldCall) {
-			svc.WorkspaceNewFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
-		}, func(d *appDriver) tea.Cmd {
-			d.visit("workspace")
-			d.follow(d.key('n'))
-			return d.answer("feature")
-		}, "Creating feature"},
-		{"workspace", ":workspace", func(svc *sdktest.MockService, h *heldCall) {
-			svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return h.run(ctx) }
-		}, func(d *appDriver) tea.Cmd {
-			d.visit("workspace")
-			d.key('j')
-			d.key('d')
-			return d.key('y')
-		}, "Deleting staging"},
-		{"taint", ":taint", func(svc *sdktest.MockService, h *heldCall) {
-			svc.TaintFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
-		}, fromState('t'), "Tainting " + web},
-		{"untaint", ":untaint", func(svc *sdktest.MockService, h *heldCall) {
-			svc.UntaintFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
-		}, fromState('T'), "Untainting " + web},
-		{"import", ":import", func(svc *sdktest.MockService, h *heldCall) {
-			svc.ImportFn = func(ctx context.Context, _, _ string) error { return h.run(ctx) }
-		}, func(d *appDriver) tea.Cmd {
-			d.visit("state")
-			d.drain(d.key('n'))
-			d.follow(d.press(tea.KeyEnter))
-			d.drain(d.answer("i-1"))
-			return d.key('y')
-		}, "Importing " + web},
-		{"forceunlock", ":forceunlock", func(svc *sdktest.MockService, h *heldCall) {
-			svc.ForceUnlockFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
-		}, func(d *appDriver) tea.Cmd {
-			d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
-			d.visit("forceunlock")
-			return d.key('y')
-		}, "Force-unlocking lock-1"},
+	for _, tc := range append(slices.Clone(terraformRuns), []terraformRun{
 		{"risk", "R", holdPlan, func(d *appDriver) tea.Cmd { return d.key('R') }, "Loading risk assessment..."},
 		{"phantom", "P", holdPlan, func(d *appDriver) tea.Cmd { return d.key('P') }, "Loading plan..."},
 		{"blastradius", "B", holdPlan, func(d *appDriver) tea.Cmd { return d.key('B') }, "Loading risk assessment..."},
-	} {
+	}...) {
 		t.Run(tc.id+"/"+tc.key, func(t *testing.T) {
 			t.Parallel() // the clock ticks once a second
 			svc := listService()
@@ -294,13 +303,6 @@ func TestReopen_GivenARunOnHome_WhenAnotherViewIsAsked_ShouldRefuse(t *testing.T
 	}
 }
 
-// holdUntilReleased ignores a cancelled context, as terraform does while it winds down.
-func (h *heldCall) holdUntilReleased(ctx context.Context) error {
-	h.started <- ctx
-	<-h.release
-	return ctx.Err()
-}
-
 func newHeldCall(t *testing.T) *heldCall {
 	h := &heldCall{started: make(chan context.Context, 8), release: make(chan struct{})}
 	t.Cleanup(func() { close(h.release) })
@@ -345,31 +347,6 @@ func TestReopen_GivenTwoRuns_WhenOneIsAskedFor_ShouldRefuseAndCancelNeither(t *t
 				t.Errorf("plan = %v, taint = %v; want both to go on", plan.Err(), taint.Err())
 			}
 		})
-	}
-}
-
-func TestReopen_GivenAForceUnlockThatWindsDown_WhenAskedForOverARunningPlan_ShouldKeepThePlan(t *testing.T) {
-	svc, unlocks, plans := listService(), newHeldCall(t), newHeldCall(t)
-	svc.ForceUnlockFn = func(ctx context.Context, _ string) error { return unlocks.holdUntilReleased(ctx) }
-	d := &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
-	d.visit("plan")
-	svc.PlanFn = func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-		return changes(web), plans.run(ctx)
-	}
-	d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
-	d.visit("forceunlock")
-	d.launch(d.key('y'))
-	<-unlocks.started
-	d.follow(d.press(tea.KeyEsc))
-	d.expect(t, "plan")
-	d.launch(d.press(tea.KeyCtrlR))
-	plan := <-plans.started
-
-	d.open("forceunlock")
-
-	d.expect(t, "plan")
-	if plan.Err() != nil || !strings.Contains(d.app.commandError, "plan is running") {
-		t.Errorf("plan = %v, commandError = %q; want the refusal and the plan to go on", plan.Err(), d.app.commandError)
 	}
 }
 

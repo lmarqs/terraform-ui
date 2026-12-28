@@ -118,7 +118,7 @@ type App struct {
 
 // keyTrace is what ReplayKey cannot see after a key.
 type keyTrace struct {
-	refused     bool       // requireIdle refused what the key asked for
+	refused     bool       // the App refused what the key asked for
 	commandLine bool       // the command line took the key
 	running     sdk.Plugin // the busy view that the key went to, or nil
 	overLog     bool       // the log of its run was on top
@@ -701,6 +701,22 @@ func (a App) traceKey() keyTrace {
 	return trace
 }
 
+// escIgnored reports whether Esc has nothing to close but a view that runs terraform.
+// Only q leaves that view, and only ctrl+c stops the run.
+func (a App) escIgnored() bool {
+	active := a.nav.Active()
+	// Not isBusy: once terraform has ended, a key may leave the view.
+	if b, ok := active.(sdk.Busy); !ok || !b.Busy() {
+		return false
+	}
+	// Risk, Phantom and Blast Radius only read the plan that they wait for.
+	if _, ok := active.(sdk.PlanCompletedHandler); ok {
+		return false
+	}
+	s, ok := active.(sdk.Stackable)
+	return !a.viewAsks() && (!ok || s.Stack().Depth() <= 1)
+}
+
 func showsLog(p sdk.Plugin) bool {
 	_, ok := topFrame(p).(frames.Quitter)
 	return ok
@@ -767,6 +783,11 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	if msg.String() == "esc" && a.escIgnored() {
+		a.lastKey.refused = true
+		return a, nil
+	}
+
 	global := msg.String()
 	if a.capturesKeys() && global != "ctrl+s" {
 		global = ""
@@ -811,17 +832,11 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if active != nil {
 		// For stackable plugins, route keys through the frame stack
 		if stackable, ok := active.(sdk.Stackable); ok && !stackable.Stack().IsEmpty() {
-			top := stackable.Stack().Peek()
 			cmd := stackable.Stack().Update(msg)
 			if !stackable.Stack().IsEmpty() {
 				return a, cmd
 			}
-			change := a.nav.LastFrameClosed()
-			if change.Quits && !a.requireIdle("quit") {
-				stackable.Stack().Push(top) // the refused quit leaves the frame open
-				return a, cmd
-			}
-			return a, tea.Batch(cmd, a.follow(change))
+			return a, tea.Batch(cmd, a.follow(a.nav.LastFrameClosed()))
 		}
 		_, cmd := active.Update(msg)
 		return a, cmd

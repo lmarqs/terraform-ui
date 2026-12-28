@@ -1546,7 +1546,7 @@ func TestFrame_GivenAChangeRunning_WhenAListArrives_ShouldStillIgnoreEveryAction
 		"error": {Err: errors.New("canceled")},
 	} {
 		for _, key := range []tea.KeyMsg{
-			{Type: tea.KeyEnter}, {Type: tea.KeyEsc}, {Type: tea.KeyCtrlR},
+			{Type: tea.KeyEnter}, {Type: tea.KeyCtrlR},
 			{Type: tea.KeyRunes, Runes: []rune{'s'}}, {Type: tea.KeyRunes, Runes: []rune{'n'}}, {Type: tea.KeyRunes, Runes: []rune{'d'}},
 		} {
 			t.Run(name+"/"+key.String(), func(t *testing.T) {
