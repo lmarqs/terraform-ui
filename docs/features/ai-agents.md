@@ -31,7 +31,7 @@ An agent reading raw `terraform plan` output pays for every line of it — attri
 
 tfui addresses both:
 
-- **Concise by construction.** One line per create, update, delete or replace, a plan summary, and a [risk classification](risk-analysis.md), without the TUI.
+- **Concise by construction.** One line per create, update, delete or replace, a plan summary, and a [risk classification](risk-analysis.md), without the TUI. `(phantom)` after an address marks an update whose values are [equal after normalization](../plugins/phantom.md#what-counts-as-phantom).
 - **Headless by detection.** Agent environments are recognized before any rendering decision is made, so `tfui plan` inside an agent session can never hang on an alt-screen.
 
 ## Benchmark: context-window footprint
@@ -127,7 +127,8 @@ Add one block to your project's `CLAUDE.md` (or `AGENTS.md`):
 Use `tfui` instead of raw `terraform` for read/review operations:
 
 - `tfui plan` — one line per create, update, delete or replace + summary + risk level (exit 2 = changes present;
-  forgets, moves, imports, output changes and action invocations have no line, `tfui plan -json` has them)
+  forgets, moves, imports, output changes and action invocations have no line, `tfui plan -json` has them);
+  `(phantom)` marks an update whose values are equal after normalization
 - `tfui validate` — compact diagnostics (exit 1 = invalid)
 - `tfui state` — resource addresses, one per line
 - `tfui output` — key=value pairs

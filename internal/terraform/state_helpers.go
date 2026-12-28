@@ -48,7 +48,7 @@ func ShowResourceJSON(state *tfjson.State, address string) (string, error) {
 		return "", fmt.Errorf("resource %q not found in state", address)
 	}
 
-	redacted := RedactSensitiveValues(resource.AttributeValues, resource.SensitiveValues)
+	redacted := RedactSensitiveValues(resource.AttributeValues, sensitiveMask(resource.SensitiveValues))
 
 	display := struct {
 		Address      string                 `json:"address"`
@@ -93,36 +93,59 @@ func FindResourceInState(module *tfjson.StateModule, address string) *tfjson.Sta
 	return nil
 }
 
+// sensitiveMask decodes terraform's mask. One it cannot read marks every value, so
+// that a secret is never shown.
+func sensitiveMask(raw json.RawMessage) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	var mask any
+	if err := json.Unmarshal(raw, &mask); err != nil {
+		return true
+	}
+	switch mask.(type) {
+	case bool, map[string]any:
+		if readableMask(mask) {
+			return mask
+		}
+	}
+	return true
+}
+
+func readableMask(mask any) bool {
+	switch value := mask.(type) {
+	case nil, bool:
+		return true
+	case map[string]any:
+		for _, child := range value {
+			if !readableMask(child) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		for _, child := range value {
+			if !readableMask(child) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 // RedactSensitiveValues replaces sensitive attribute values with "(sensitive)".
-func RedactSensitiveValues(values map[string]interface{}, sensitive interface{}) map[string]interface{} {
+func RedactSensitiveValues(values map[string]interface{}, mask interface{}) map[string]interface{} {
 	if values == nil {
 		return nil
 	}
 	result := make(map[string]interface{}, len(values))
 	for k, v := range values {
-		if isSensitiveKey(sensitive, k) {
+		if maskMarked(mask, k) {
 			result[k] = "(sensitive)"
 		} else {
 			result[k] = v
 		}
 	}
 	return result
-}
-
-func isSensitiveKey(sensitive interface{}, key string) bool {
-	if sensitive == nil {
-		return false
-	}
-	switch s := sensitive.(type) {
-	case bool:
-		return s
-	case map[string]interface{}:
-		if v, ok := s[key]; ok {
-			if b, ok := v.(bool); ok {
-				return b
-			}
-			return v != nil
-		}
-	}
-	return false
 }

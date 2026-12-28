@@ -252,15 +252,20 @@ stops its tape before the next command, or inside a `sleep` or `wait`.
 ```
 + aws_s3_bucket.logs
 ~ aws_iam_role.api
+~ aws_security_group.web (phantom)
 - aws_security_group.old
 -/+ aws_instance.web
 
-Plan: 1 to add, 2 to change, 1 to destroy.
+Plan: 1 to add, 3 to change, 1 to destroy.
 Risk: high
 ```
 
 Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
 only when a change carries risk.
+
+`(phantom)` after the address marks an update whose values are equal after normalization, by the rules of
+[Phantom Changes](../plugins/phantom.md#what-counts-as-phantom). It still counts as a change in the summary, the risk
+and the exit code.
 
 The tree view and its counts list only create, update, delete and replace. Forgets, output changes, action invocations, and
 moves and imports with no other change are left out of it and still count for exit code 2.
