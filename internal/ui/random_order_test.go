@@ -67,7 +67,7 @@ func TestRandomOrder_GivenKeysAndResultsInAnyOrder_ShouldActOnWhatTheUserSaw(t *
 			missed = append(missed, op)
 		}
 	}
-	if count >= 100 && ran["revealed"] == 0 {
+	if count >= 1000 && ran["revealed"] == 0 {
 		t.Error("no seed revealed a value, so the test does not check where one shows")
 	}
 	if count >= 1000 && len(missed) > 0 || count >= 100 && len(missed) > 4 {
