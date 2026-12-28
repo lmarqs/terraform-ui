@@ -68,7 +68,6 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	return f, nil
 }
 
-// TakesInterrupt implements frames.InterruptTaker.
 func (f *resultFrame) TakesInterrupt() bool {
 	return f.status == sdk.StatusLoading && f.stream.TakesInterrupt()
 }

@@ -164,7 +164,6 @@ func (v verb) doneLabel(done []string) string {
 // plan for an edit made there, must not open before it.
 func (p *Plugin) Busy() bool { return p.ActionRunner.Busy() || p.invalidating }
 
-// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
 func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	p.invalidating = false
 	return nil

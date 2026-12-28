@@ -200,7 +200,6 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	return f, nil
 }
 
-// TakesInterrupt implements InterruptTaker.
 func (f *StreamFrame) TakesInterrupt() bool { return !f.done && f.confirm == nil }
 
 func (f *StreamFrame) handleScroll(msg tea.KeyMsg) {

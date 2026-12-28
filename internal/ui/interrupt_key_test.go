@@ -12,8 +12,9 @@ import (
 
 func TestHandleKey_GivenSomethingTakesText_WhenCtrlCPressed_ShouldQuit(t *testing.T) {
 	answered := func(string) tea.Cmd { t.Error("ctrl+c answered the prompt"); return nil }
+	confirmed := func() tea.Cmd { return answered("y") }
 	for name, open := range map[string]func(*App){
-		"confirmation": func(a *App) { a.input.open(sdk.InputConfirm("Remove?", nil)) },
+		"confirmation": func(a *App) { a.input.open(sdk.InputConfirm("Remove?", confirmed)) },
 		"text prompt":  func(a *App) { a.input.open(sdk.InputText("ID:", "i-1", answered)) },
 		"command bar":  func(a *App) { a.commandMode = true },
 		"overlay":      func(a *App) { a.activeOverlay = &mockOverlay{id: "overlay"} },
