@@ -401,6 +401,7 @@ func TestLoadState_GivenARawStateWithSensitiveAttributes_ShouldHideThem(t *testi
 		"absent":                 {``, nil, []string{"hunter2", "prod", "db-1"}},
 		"not a list of paths":    {`,"sensitive_attributes":{"x":1}`, []string{"hunter2", "prod", "db-1"}, nil},
 		"path of an index":       {`,"sensitive_attributes":[[{"type":"index","value":0}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"attribute of an index":  {`,"sensitive_attributes":[[{"type":"index","value":0},{"type":"get_attr","value":"password"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
 		"path without steps":     {`,"sensitive_attributes":[[]]`, []string{"hunter2", "prod", "db-1"}, nil},
 		"attribute with no name": {`,"sensitive_attributes":[[{"type":"get_attr"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
 	} {
@@ -573,6 +574,12 @@ func TestIsKeySensitive_GivenScalarWithoutBooleanMarks_ShouldReturnFalse(t *test
 		if isKeySensitive(mask, "password") {
 			t.Errorf("unsupported mask %v must not invent a sensitive mark", mask)
 		}
+	}
+}
+
+func TestMaskMarked_GivenANullChild_ShouldReturnFalse(t *testing.T) {
+	if maskMarked(map[string]any{"password": nil}, "password") {
+		t.Error("a null child must not mark its attribute")
 	}
 }
 

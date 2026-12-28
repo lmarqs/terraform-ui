@@ -105,9 +105,33 @@ func sensitiveMask(raw json.RawMessage) any {
 	}
 	switch mask.(type) {
 	case bool, map[string]any:
-		return mask
+		if readableMask(mask) {
+			return mask
+		}
 	}
 	return true
+}
+
+func readableMask(mask any) bool {
+	switch value := mask.(type) {
+	case nil, bool:
+		return true
+	case map[string]any:
+		for _, child := range value {
+			if !readableMask(child) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		for _, child := range value {
+			if !readableMask(child) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // RedactSensitiveValues replaces sensitive attribute values with "(sensitive)".
