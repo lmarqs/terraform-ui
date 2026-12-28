@@ -375,23 +375,25 @@ func (e *Plugin) View(width, height int) string {
 	}
 }
 
+// renderConfirmation takes more rows than height where the question, the risk and the
+// answer keys do, so that the App can tell that they do not fit.
 func (e *Plugin) renderConfirmation(width, height int) string {
 	header := sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?")
 	prompt := sdk.StyleKey.Render("[y]es") + " / " + sdk.StyleFaint.Render("[n]o")
 	if e.input.Plan == nil {
 		detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
-		return header + "\n" + detail + "\n\n" + prompt
+		return strings.Join(wrapRows(width, header, detail, "", prompt), "\n")
 	}
 
 	summary := e.input.Plan.SummaryLine()
 	if e.input.Targeted {
 		summary += " " + sdk.StyleUpdate.Render("[targeted]")
 	}
-	return strings.Join(ui.FitRows(slices.Concat(
+	return strings.Join(slices.Concat(
 		wrapRows(width, header),
 		e.confirmationDetails(summary, width, height-len(wrapRows(width, header, prompt))),
 		wrapRows(width, prompt),
-	), height), "\n")
+	), "\n")
 }
 
 // confirmationDetails returns what stands between the question and its answer keys.
@@ -404,8 +406,11 @@ func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
 	}
 	var list, number []string
 	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
-		list = destroyedList(destroyed, width)
 		number = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
+		whole := false
+		if list, whole = destroyedList(destroyed, width); !whole {
+			list = number
+		}
 	}
 	about := append(wrapRows(width, summary), risk...)
 	blank := []string{""}
@@ -431,7 +436,7 @@ func destroyedInstances(plan *sdk.PlanSummary) []string {
 	for _, change := range plan.Changes {
 		switch change.Action {
 		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
-			label := change.Resource.Address
+			label := sdk.EscapeOperand(change.Resource.Address)
 			if change.Resource.Deposed != "" {
 				label += " (deposed " + change.Resource.Deposed + ")"
 			}

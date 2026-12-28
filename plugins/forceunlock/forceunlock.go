@@ -80,7 +80,7 @@ func (p *Plugin) confirmUnlock(lockID string) tea.Cmd {
 	return func() tea.Msg {
 		return sdk.RequestInputMsg{
 			Request: sdk.InputConfirm(
-				fmt.Sprintf("Force-unlock %s? This is dangerous if another operation is running.", lockID),
+				fmt.Sprintf("Force-unlock %s? This is dangerous if another operation is running.", sdk.EscapeOperand(lockID)),
 				func() tea.Cmd { return p.start(lockID) },
 			),
 		}

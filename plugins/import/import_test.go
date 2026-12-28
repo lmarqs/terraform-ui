@@ -475,7 +475,7 @@ func confirmationAfterEditingTheAddress(t *testing.T, p *Plugin, input Input) sd
 	t.Helper()
 	address := p.Activate(input)().(sdk.RequestInputMsg).Request
 	id := address.Callback("aws_instance.edited")().(sdk.RequestInputMsg).Request
-	if address.Reword != nil || id.Reword != nil {
+	if address.Closed != nil || id.Closed != nil {
 		t.Error("a text prompt must stay open: closing it sends the typing on as keys")
 	}
 	return id.Callback("i-1")().(sdk.RequestInputMsg).Request
@@ -485,15 +485,15 @@ func TestPlugin_GivenAnImportFromThePins_ShouldCloseItsQuestionOnlyWhenThePinsCh
 	p, h := newTestPlugin(&sdktest.MockService{})
 	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 	confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web", FromPins: true})
-	if confirm.Reword == nil {
+	if confirm.Closed == nil {
 		t.Fatal("the confirmation must follow the pins")
 	}
 
-	if prompt, closed := confirm.Reword(); closed != "" || prompt != "Import i-1 as aws_instance.edited? (y/n)" {
-		t.Errorf("with the same pins: prompt = %q, closed = %q", prompt, closed)
+	if closed := confirm.Closed(); closed != "" || confirm.Prompt != "Import i-1 as aws_instance.edited? (y/n)" {
+		t.Errorf("with the same pins: prompt = %q, closed = %q", confirm.Prompt, closed)
 	}
 	h.Ctx = h.Ctx.WithPins(nil)
-	if _, closed := confirm.Reword(); closed != "the pinned resources are different now" {
+	if closed := confirm.Closed(); closed != "the pinned resources are different now" {
 		t.Errorf("closed = %q, want the changed pins", closed)
 	}
 }
@@ -502,7 +502,7 @@ func TestPlugin_GivenAnImportOfARow_ShouldKeepItsQuestionThroughPinChanges(t *te
 	p, h := newTestPlugin(&sdktest.MockService{})
 	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 
-	if confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web"}); confirm.Reword != nil {
+	if confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web"}); confirm.Closed != nil {
 		t.Error("the question of a row import must not follow the pins")
 	}
 }

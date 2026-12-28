@@ -42,11 +42,12 @@ The form starts from its defaults each time you open it.
 | `j` / `k` / `↑` / `↓` | Move by one | Log |
 | `PgUp` / `PgDn` | Move by a page | Log |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
+| `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
 | `Esc` | Return home; an init that runs goes on | Form |
 | `Esc` | Return to the form | Error |
 | `Esc` | Return home | Success |
 
-`Esc` does nothing in the log of a running init.
+`Esc` does nothing in the log of a running init. `q` closes the log and the init goes on.
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 

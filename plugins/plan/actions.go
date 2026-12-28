@@ -11,22 +11,21 @@ import (
 
 // actionTargets returns the addresses to act on: the changes the pins select
 // and then the pins that select none, which terraform answers for, or the
-// cursor's change when nothing is pinned. marked holds the first group, which
-// the list can show as pinned rows.
-func (e *Plugin) actionTargets() (targets, marked []string) {
+// cursor's change when nothing is pinned.
+func (e *Plugin) actionTargets() []string {
 	if e.HasPins() {
 		var changes []sdk.PlanChange
 		if e.summary != nil {
 			changes = e.summary.Changes
 		}
 		selected, unlisted := e.ResolvePins(changedAddresses(changes))
-		return slices.Concat(selected, unlisted), selected
+		return slices.Concat(selected, unlisted)
 	}
 	change := e.SelectedChange()
 	if change != nil {
-		return []string{change.Resource.Address}, nil
+		return []string{change.Resource.Address}
 	}
-	return nil, nil
+	return nil
 }
 
 func changedAddresses(changes []sdk.PlanChange) []string {
@@ -35,44 +34,6 @@ func changedAddresses(changes []sdk.PlanChange) []string {
 		addresses[i] = c.Resource.Address
 	}
 	return addresses
-}
-
-// requestBatch sends the request once the user can identify every target, in its
-// confirmation or in the list. Without a finished plan no list is on the screen.
-func (e *Plugin) requestBatch(action sdk.BatchAction, targets, marked []string, request func(shown []string) tea.Msg) tea.Cmd {
-	if e.status != sdk.StatusDone && !e.Screen().ConfirmNamesAll(action, targets, "") {
-		reason := fmt.Sprintf("Nothing %s: the list is not shown, and a confirmation in this terminal cannot name every resource in full", action.Changed)
-		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
-	}
-	if refusal := e.Screen().RefuseBatch(action, targets, marked, ""); refusal != nil {
-		return refusal
-	}
-	if e.showHiddenTargets(action, targets, marked) {
-		return nil
-	}
-	msg := request(e.shown(marked))
-	return func() tea.Msg { return msg }
-}
-
-// shown returns the marked addresses when the list is on the screen with a row for
-// each, so that a confirmation may point to it, and none otherwise.
-func (e *Plugin) shown(marked []string) []string {
-	if e.status == sdk.StatusDone && e.list.ShowsAll(marked) {
-		return marked
-	}
-	return nil
-}
-
-// showHiddenTargets gives every pinned change its own row and reports true when
-// the confirmation cannot name every target and the list hides one of them. The
-// request then ends there, so the user sees what the next one acts on.
-func (e *Plugin) showHiddenTargets(action sdk.BatchAction, targets, marked []string) bool {
-	if e.Screen().ConfirmNamesAll(action, targets, "") || e.list.ShowsAll(marked) {
-		return false
-	}
-	e.Log.Debug("plan.batch.show_hidden")
-	e.list.Reveal()
-	return true
 }
 
 // applyScope says what an apply request covers: taint and untaint act on the
@@ -100,7 +61,7 @@ func counted(n int, noun string) string {
 }
 
 func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
-	targets, marked := e.actionTargets()
+	targets := e.actionTargets()
 
 	title := ""
 	if batch && len(targets) > 1 {
@@ -126,18 +87,14 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch(sdk.BatchTaint, targets, marked, func(shown []string) tea.Msg {
-					return sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
-				})
+				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets, Batch: true} }
 			},
 		},
 		frames.Action{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch(sdk.BatchUntaint, targets, marked, func(shown []string) tea.Msg {
-					return sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
-				})
+				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets, Batch: true} }
 			},
 		},
 	)

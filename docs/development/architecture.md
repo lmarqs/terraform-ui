@@ -154,7 +154,6 @@ Plugins are:
 | `Context` | `func() *Context` returning the current snapshot |
 | `Pin` | Toggles a group of pin addresses; triggers a Context replacement |
 | `ClearPins` | Removes every pin |
-| `Screen` | Returns the current size of the terminal, for a prompt that has to fit it |
 | `ReloadSettings` | Reads the root and the active member's `tfui.hcl` again, for the switch that follows a workspace change; an error means that terraform must not change the workspace |
 | `RequestAssessment` | Asks the host to assess a plan summary against the risk policy; returns the request's `AssessmentID`, and the result arrives as a `RiskAssessedEvent` carrying it |
 | `PlanCurrent` | Reports whether the plan of a run, named by its `PlanCompletedEvent.Request`, may still be applied |
@@ -350,7 +349,8 @@ State deletes and moves resources itself, outside action mode, and emits `PlanIn
 
 `sdk.Overlay` (`pkg/sdk/overlay.go`) is a modal with its own `Update`, `View` and `Hints`. A plugin asks for input with
 `RequestInputMsg` wrapping an `InputRequest` (Text, Bool, Select or Filter mode) and receives `InputResponseMsg`; the
-helpers are `InputConfirm`, `InputText` and `InputSelect` (`pkg/sdk/input.go`). `pkg/sdk/frames/` holds the reusable
+helpers are `InputConfirm`, `InputText` and `InputSelect` (`pkg/sdk/input.go`). While a request with `Lines` is open, the
+App draws those lines, scrollable, in place of the plugin's view. `pkg/sdk/frames/` holds the reusable
 frames: `FilterFrame`, `InspectFrame`, `ConfirmFrame`, `ActionFrame` (a running operation with cancel), `FormFrame`
 (fields with validation) and `StreamFrame` (streaming output of plan, apply and init).
 

@@ -14,7 +14,7 @@ default_enabled: true
 
 # State Browser
 
-Browse the state as a filterable tree, read any resource's attributes, and remove, move, taint or untaint resources after a confirmation.
+Browse the state as a filterable tree, read any resource's attributes, and remove, move, taint or untaint resources. The view asks before each change; [the commands do not](#state-mutations).
 
 ![State browser]({{ site.baseurl }}/assets/demo/state-browse.gif)
 
@@ -25,11 +25,11 @@ Browse the state as a filterable tree, read any resource's attributes, and remov
 | List resources | Press `s` | `tfui state -ci` |
 | Inspect resource | `s` → navigate → `Enter` | `terraform state show ADDR` |
 | Remove from state | `s` → navigate → `d` → `y` | `tfui state rm ADDR` |
-| Rename in state | `s` → navigate → `m` → type B → `Enter` → `y` | `tfui state mv A B` |
+| Rename in state | `s` → navigate → `m` → type the new address → `Enter` → `y` | `tfui state mv ADDR NEW_ADDR` |
 | Taint resource | `s` → navigate → `t` → `y` | `tfui state taint ADDR` |
 | Untaint resource | `s` → navigate → `T` → `y` | `tfui state untaint ADDR` |
 | Import resource | `s` → navigate → `n` → `Enter` → type ID → `Enter` → `y` | `tfui import ADDR ID` |
-| Batch delete | `s` → pin multiple → `!` → `d` → `y` | `tfui state rm X Y` |
+| Batch delete | `s` → pin multiple → `!` → `d` → `y` | `tfui state rm ADDR1 ADDR2` |
 
 ## In tfui
 
@@ -58,50 +58,63 @@ Press `s` on Home. tfui loads the current state.
 | `n` | Import → opens Import | List (cursor item) & detail |
 | `e` | Edit in $EDITOR | List (cursor item) & detail |
 | `!` | Batch action palette | List (when pins > 0) |
-| `ctrl+r` | Reload state | List, except while loading |
+| `Ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
-| `Esc` / `q` | Back / exit detail | Any |
+| `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state` | Any |
+| `q` | Close details; from the list, go Home, or quit a standalone `tfui state` | Any, except an open filter |
 
 When terraform cannot show a resource, the list stays, and one line in it gives the first line of the error until the next key in the list. A terminal too short for both shows the resources without that line.
 
-While a removal or move runs, the keys that start another terraform command do nothing: `Enter` on a resource, `ctrl+r`,
-`d`, `m`, `t`, `T`, `n` and `!`. Pins cannot change either: the app refuses `Space` and `Ctrl+u`. `Esc` still closes a filter or details but does not leave the list. The first line says
-what is running and for how long.
+While a removal or move runs, the first line says what is running and for how long, and:
+
+- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
+- Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
+- `Esc` still closes a filter or details but does not leave the list.
 
 ### Delete a resource with its instances
 
 `terraform state rm aws_instance.web` also removes every instance of that resource, such as `aws_instance.web[0]`. When the list holds both, `d` on the row without a key asks about all of them:
 
-```
-Remove 3 resources from state?
+```text
   aws_instance.web
   aws_instance.web[0]
-  aws_instance.web[1] (y/n)
+  aws_instance.web[1]
+
+Remove 3 resources from state? (y/n)
 ```
 
-In the list, when they do not all fit, the question names the row and as many instances as fit, and counts the others, as in "and 12 more, instances of the same resource". If you resize the terminal, the question adapts, or closes and changes nothing. In a terminal too small for the question, or under 9 rows when it has to count some, `d` removes nothing and says so. The detail view covers the list, so there `d` asks only when every name fits, and otherwise removes nothing and says to delete from the list. `d` on a row with a key removes only that instance.
+The addresses take the place of the list or the detail view, whole, and the movement keys scroll them. `d` on a row with a key removes only that instance.
 
 ### Batch actions
 
-The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. The delete confirmation counts every listed resource it removes and every unlisted pin it passes to terraform, and names them all when the whole question fits the terminal. A larger batch names as many as fit, pins that match no listed resource first, and counts the rest, as in "and 12 more, marked as pinned in the list"; scroll the list to see those. A single address too long for the question is cut in the middle. In a terminal too small for the question, `d`, `t` and `T` change nothing and say so. A question that counts or cuts an address also needs a terminal of at least 9 rows, which shows the list; in a shorter one they change nothing and say so. If you resize the terminal while the question is open, the question adapts; when it no longer fits, or a filter hides a resource it cannot name, it closes and changes nothing. A question about the pins (a delete, taint or untaint from the `!` palette, or the confirmation of a move or an import from it) also closes, changes nothing and says so when the pins change, as when a finished plan prunes one. The destination prompt of a palette move and the address and ID prompts of a palette import stay open; if the resource is no longer pinned when you submit the last one, the confirmation does not open. A question about the row under the cursor stays open.
+Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several.
 
-In the palette, `m` needs a pin that selects one listed resource. When the pin matches none, it moves nothing and says so, because `state mv` moves every instance of an address without its instance key.
+**What the pins select.** A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance. Those rows show as pinned, and `Space` on any of them drops that pin.
 
-When the confirmation cannot name every resource and a filter or a collapsed module hides one, the first `d`, `t` or `T` drops the filter, expands the tree and asks nothing. Open the palette again and repeat the key to get the confirmation.
+**What the question lists.** A delete, taint or untaint question about several resources gives their number and lists each address whole, in place of the view. The movement keys scroll it, and no filter or collapsed module hides an address. They come in the order the action goes through them:
 
-Delete passes no instance to terraform after the address of its resource without a key, because that call already removes every instance and terraform would fail to find one again. The confirmation and the result count it when it is listed. A pin on an unlisted instance of that resource is left out of both.
+1. the listed resources, in the order of the pins that select them
+2. the pins that match no listed resource, which terraform answers for
 
-Delete stops at the first error; if it had already removed some, the result says how many above the error, as in "1 of 2 removed".
+**When the pins change**, as when a finished plan unpins a resource it does not change, the palette and any question about the pins close and change nothing. A prompt for a new address or an ID stays open; if the resource is no longer pinned when you submit the last one, the confirmation does not open. A question about the row under the cursor also stays open.
+
+**Moving a pin that matches no listed resource** does nothing and says so, because `state mv` moves every instance of an address without its instance key.
+
+### How a batch delete runs
+
+- **One call covers a resource and its instances.** After the address of a resource without a key, delete makes no call for its instances: terraform already removed them and would fail to find one again. The question and the result count such an instance when it is listed, and leave out a pin on an unlisted one.
+- **Some pins are left out.** `state rm` removes every instance of an address without its instance key, so delete skips an unlisted pin without one, such as `aws_instance.web`. It keeps one that names a single instance, such as `aws_instance.web[0]`. The question starts with the pins it skips, naming two and counting the rest, and still asks about the other resources.
+- **The first error stops it.** If it had already removed some, the result says how many above the error, as in "1 of 2 removed".
 
 Whenever a delete, from the palette or with `d`, removes something, or a move succeeds, the plan is marked stale: Plan re-plans the next time you open it.
 
-The confirmation names every pin it passes on that matches no listed resource, and terraform reports the ones it receives and does not know. When those pins do not all fit in the confirmation in full, `d`, `t` and `T` change nothing and say so, with the first names; in a terminal under 9 rows they say only that it is too small.
+### A terminal too small for the question
 
-Delete first leaves out the unlisted pins that do not name a single instance (`aws_instance.web[0]`), because `state rm` removes every instance of an address without its instance key. Delete still asks about the other resources, and the confirmation starts with the pins it does not remove, naming two and counting the rest; those lines leave less room for the names.
+A question that [does not fit the terminal](../reference/tui-ux.md#rules), such as one about an address too long for it, closes and changes nothing. Make the terminal larger and press the key again.
 
 ## Moving between screens
 
-```
+```text
 Home ──s──→ State (list)
                │
                ├── Enter → Detail (inspect) ──Esc──→ back to list
@@ -110,13 +123,15 @@ Home ──s──→ State (list)
                ├── m → Enter new address ──Enter──→ Confirm move ──y──→ moved, refresh
                ├── t → Confirm taint ──y──→ tainted, refresh
                ├── Space → toggle pin
-               ├── ! → Batch palette (d/m/t/T/n/e) → act on all pinned
+               ├── ! → Batch palette → act on the pinned resources
                └── q → Home
 ```
 
 ## On the command line
 
 ### State Mutations
+
+**These commands run at once, without asking.** For a question first, use the view, or [`tfui taint`](taint.md#on-the-command-line) and [`tfui untaint`](untaint.md#on-the-command-line).
 
 ```bash
 # Remove resource from state (does NOT destroy infrastructure)

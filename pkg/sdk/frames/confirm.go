@@ -1,10 +1,11 @@
 package frames
 
 import (
-	"fmt"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // ConfirmFrame displays a y/n confirmation prompt and consumes all input
@@ -49,8 +50,15 @@ func (f *ConfirmFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 }
 
 func (f *ConfirmFrame) View(width, height int) string {
-	return fmt.Sprintf("%s (y/n)", f.Prompt)
+	var rows []string
+	for _, line := range strings.Split(f.Prompt+" (y/n)", "\n") {
+		rows = append(rows, ui.WrapMarked(line, width)...)
+	}
+	return strings.Join(rows, "\n")
 }
+
+// IsConfirming tells the App that y answers what the frame draws.
+func (f *ConfirmFrame) IsConfirming() bool { return true }
 
 func (f *ConfirmFrame) Hints() []sdk.KeyHint {
 	return []sdk.KeyHint{

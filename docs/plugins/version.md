@@ -27,13 +27,14 @@ See which tfui and which terraform you are running, with the platform and the pr
 
 ## In tfui
 
-Type `:version` in command mode. `Esc` or `q` returns to where you were.
+Type `:version` in command mode. `Esc` returns to where you were, and `q` goes Home.
 
 ### Keys
 
 | Key | Action | When |
 |-----|--------|------|
-| `q` / `Esc` | Back to previous view | Always |
+| `Esc` | Back to the previous view | Always |
+| `q` | Back to Home | Always |
 
 ## On the command line
 

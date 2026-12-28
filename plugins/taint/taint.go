@@ -94,26 +94,15 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 }
 
 func (p *Plugin) confirm() tea.Cmd {
-	addresses, marked := p.addresses, p.input.MarkedPinned
-	wording := func() (prompt string, ok bool) {
-		subject, names, ok := p.Screen().ConfirmOperands(p.verb.action, addresses, marked, "")
-		prompt = p.verb.action.Question(subject)
-		if names != "" {
-			prompt += "\n" + names
-		}
-		return prompt, ok
-	}
 	asked := p.question
-	request := sdk.InputConfirmFitting(wording, func() tea.Cmd {
+	request := p.verb.action.Confirm(p.addresses, func() tea.Cmd {
 		if asked != p.question {
 			return nil
 		}
 		return p.Start()
 	})
 	if p.input.Batch {
-		request = p.FollowPins(request, addresses)
-	} else {
-		request.Reword = nil
+		request = p.FollowPins(request, p.addresses)
 	}
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
@@ -139,18 +128,11 @@ func (p *Plugin) spec() sdk.ActionSpec {
 		Operands:   len(addrs),
 		Changed:    v.action.Changed,
 		Idle:       "Waiting for confirmation...",
-		Running:    func() string { return v.running + " " + label(addrs) },
+		Running:    func() string { return v.running + " " + sdk.NameOrCount(addrs) },
 		Done:       v.doneLabel,
 		ErrorLabel: v.failed,
 		OfferPlan:  p.input.OfferPlan,
 	}
-}
-
-func label(addrs []string) string {
-	if len(addrs) > 1 {
-		return fmt.Sprintf("%d resources", len(addrs))
-	}
-	return addrs[0]
 }
 
 func (v verb) doneLabel(done []string) string {

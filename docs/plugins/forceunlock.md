@@ -16,6 +16,8 @@ audience: "Users whose state is stuck behind a lock"
 
 Remove a stale state lock. After a lock error tfui already has the lock ID, so `u` opens this screen with it filled in.
 
+**Check first that nobody else is running terraform on this state.** The lock keeps two runs from writing the state at the same time. Remove it only when the run that took it has ended.
+
 ![Force Unlock]({{ site.baseurl }}/assets/demo/forceunlock.gif)
 
 ## What you can do
@@ -35,8 +37,9 @@ Press `u` on a lock error in State or Plan, or type `:forceunlock` in command mo
 |-----|--------|------|
 | `y` / `Y` | Confirm unlock | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
-| `ctrl+r` | Retry | Error |
-| `q` / `Esc` | Back to previous screen | Always |
+| `Ctrl+r` | Retry | Error |
+| `Esc` | Back to the previous screen | No question open |
+| `q` | Back to Home | No question open |
 
 ## How it runs
 
@@ -46,15 +49,16 @@ Idle → Confirming → Loading → Done/Error
 
 1. If tfui knows the lock from an earlier lock error, it asks to confirm unlocking that lock ID
 2. Otherwise it asks whether to enter a lock ID by hand, then asks for it
-3. On confirmation, executes `terraform force-unlock`
-4. On success the lock badge clears and the plan is marked stale
-5. `q` or `Esc` returns you to the previous screen
+3. A question that [does not fit the terminal](../reference/tui-ux.md#rules) closes and changes nothing
+4. On confirmation, executes `terraform force-unlock`
+5. On success the lock badge clears and the plan is marked stale
+6. `Esc` returns you to the previous screen, and `q` goes Home
 
 ## On the command line
 
 ```bash
 tfui force-unlock <lock-id>          # Asks y/n on the terminal
-tfui force-unlock -force <lock-id>  # Skip confirmation (CI)
+tfui force-unlock -force <lock-id>   # Skip confirmation (CI)
 ```
 
 Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).

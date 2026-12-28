@@ -1,8 +1,17 @@
 package ui
 
 import (
+	"strings"
+
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+)
+
+const (
+	promptCursor = "█"
+	yesNoKeys    = "(y/n) " + promptCursor
 )
 
 // inputPrompt is the App's status bar prompt for a plugin's input request.
@@ -12,7 +21,8 @@ type inputPrompt struct {
 	prompt   string
 	answer   string
 	callback func(string) tea.Cmd
-	rewordFn func() (string, string)
+	closedFn func() string
+	lines    *scrolledLines
 }
 
 func (p *inputPrompt) open(req sdk.InputRequest) {
@@ -22,22 +32,27 @@ func (p *inputPrompt) open(req sdk.InputRequest) {
 		prompt:   req.Prompt,
 		answer:   req.Default,
 		callback: req.Callback,
-		rewordFn: req.Reword,
+		closedFn: req.Closed,
+	}
+	if len(req.Lines) > 0 {
+		p.lines = newScrolledLines(req.Lines)
 	}
 }
 
-// reword replaces the prompt with its text as things stand. It returns why the
-// question cannot stand, or "" when it can.
-func (p *inputPrompt) reword() (closed string) {
-	if p.rewordFn == nil {
+// closed returns why the question cannot stand, or "" while it can.
+func (p *inputPrompt) closed() string {
+	if p.closedFn == nil {
 		return ""
 	}
-	p.prompt, closed = p.rewordFn()
-	return closed
+	return p.closedFn()
 }
 
 func (p *inputPrompt) isOpen() bool {
 	return p.active
+}
+
+func (p *inputPrompt) hasLines() bool {
+	return p.lines != nil
 }
 
 func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
@@ -48,6 +63,10 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 			return p.submit("y")
 		case "n", "N", "esc":
 			p.close()
+		default:
+			if p.hasLines() {
+				p.lines.scroll(msg)
+			}
 		}
 	default:
 		switch msg.String() {
@@ -68,8 +87,22 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-func (p *inputPrompt) view() string {
-	return p.prompt + " " + p.answer + "█"
+func (p *inputPrompt) rows(width int) []string {
+	text := p.prompt + " " + p.answer + promptCursor
+	unsplit := promptCursor
+	if strings.HasSuffix(text, yesNoKeys) {
+		unsplit = yesNoKeys
+	}
+	var rows []string
+	for _, line := range strings.Split(strings.TrimSuffix(text, unsplit), "\n") {
+		rows = append(rows, sdkui.WrapMarked(line, width)...)
+	}
+	last := len(rows) - 1
+	if ansi.StringWidth(rows[last]+unsplit) > width {
+		return append(rows, unsplit)
+	}
+	rows[last] += unsplit
+	return rows
 }
 
 func (p *inputPrompt) submit(answer string) tea.Cmd {

@@ -6,8 +6,10 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // labelQAsHome relabels the plugins' shared "q quit" hint for the full TUI,
@@ -77,13 +79,7 @@ var homeHints = []sdk.KeyHint{
 func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 	switch {
 	case a.input.isOpen():
-		prompt := lipgloss.NewStyle().
-			Background(sdk.ColorBg).
-			Foreground(sdk.ColorText).
-			Bold(true).
-			Padding(0, 1).
-			Width(a.width).
-			Render(a.input.view())
+		prompt := a.renderPrompt()
 		if a.commandError != "" {
 			return a.renderCommandError() + "\n" + prompt
 		}
@@ -101,6 +97,92 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 		return a.statusBar.RenderHints(idleHints, a.width)
 	}
 	return ""
+}
+
+// renderPrompt pads the rows itself: lipgloss wraps at a set Width, which leaves
+// blank rows in a long word of wide characters and drops spaces.
+func (a App) renderPrompt() string {
+	style := lipgloss.NewStyle().
+		Background(sdk.ColorBg).
+		Foreground(sdk.ColorText).
+		Bold(true)
+	width := a.promptWidth()
+	rows := a.input.rows(width)
+	for i, row := range rows {
+		rows[i] = style.Render(" " + row + strings.Repeat(" ", max(0, width-ansi.StringWidth(row))) + " ")
+	}
+	return strings.Join(rows, "\n")
+}
+
+func (a App) promptWidth() int { return a.width - 2 }
+
+// sizeKnown is false only before the first WindowSizeMsg arrives: an unusable size
+// reported by the terminal is substituted, never left at zero.
+func (a App) sizeKnown() bool { return a.width > 0 && a.height > 0 }
+
+// questionFits reports whether the terminal shows an open y/n question whole and leaves
+// a row for its lines. A text prompt always fits: were it closed, the typing would go on
+// as keys.
+func (a App) questionFits() bool {
+	if !a.sizeKnown() || a.input.mode != sdk.InputRequestBool {
+		return true
+	}
+	width := a.promptWidth()
+	rows := a.input.rows(width)
+	if slices.ContainsFunc(rows, func(row string) bool { return ansi.StringWidth(row) > width }) {
+		return false
+	}
+	if a.input.hasLines() {
+		height := a.contentHeight(len(rows))
+		return height >= 1 && a.input.lines.fit(a.contentWidth(), height)
+	}
+	return len(rows) <= a.height
+}
+
+const tooSmallForQuestion = "The terminal is too small for this question: make it larger"
+
+// viewAsks reports whether the next key answers a y/n question that the view draws
+// itself, such as Apply's confirmation.
+func (a App) viewAsks() bool {
+	if a.activeOverlay != nil || a.input.isOpen() || a.commandMode {
+		return false
+	}
+	var asker any = a.nav.Active()
+	if top := topFrame(a.nav.Active()); top != nil {
+		asker = top
+	}
+	question, ok := asker.(interface{ IsConfirming() bool })
+	return ok && question.IsConfirming()
+}
+
+// asksUnseen reports whether the next key answers a y/n question that is not on the
+// terminal whole.
+func (a App) asksUnseen() bool {
+	statusBarAsks := a.input.isOpen() && a.input.mode == sdk.InputRequestBool
+	if !a.sizeKnown() {
+		return statusBarAsks || a.viewAsks()
+	}
+	return a.viewQuestionHidden()
+}
+
+func (a App) viewQuestionHidden() bool {
+	return a.viewAsks() && !a.viewFits(a.width, a.height)
+}
+
+// viewFits reports whether the view shows whole in width and height. A view that asks
+// draws past them rather than leave out what the question needs.
+func (a App) viewFits(width, height int) bool {
+	drawnWidth, drawnHeight := lipgloss.Size(a.nav.Active().View(width, height))
+	return drawnWidth <= width && drawnHeight <= height
+}
+
+// viewQuestionAlone draws the question of a view without the rest of the screen.
+func (a App) viewQuestionAlone() string {
+	if a.viewQuestionHidden() {
+		message := strings.Join(sdkui.WrapStyled(tooSmallForQuestion, a.width), "\n")
+		return sdkui.ClipHeight(message, a.height)
+	}
+	return a.nav.Active().View(a.width, a.height)
 }
 
 func (a App) renderCommandError() string {
@@ -125,24 +207,58 @@ func (a App) renderOverlay(statusBar string) string {
 	if hints := a.activeOverlay.Hints(); hints != nil {
 		statusBar = a.statusBar.RenderHints(hints, a.width)
 	}
-	overlayView := lipgloss.Place(a.width, a.height-a.footerHeight(statusBar), lipgloss.Center, lipgloss.Center, box)
+	overlayView := lipgloss.Place(a.width, a.height-lipgloss.Height(statusBar), lipgloss.Center, lipgloss.Center, box)
 	return overlayView + "\n" + statusBar
 }
 
-// footerHeight is how many rows of the screen statusBar takes from the view above it.
-// An open question takes only one: it is worded to push the header off the top, so
-// that the pinned rows it points to stay on the screen.
-func (a App) footerHeight(statusBar string) int {
-	if a.input.isOpen() {
-		return 1
+const (
+	headerHeight     = 3
+	commandBarHeight = 3
+	borderHeight     = 2
+
+	standaloneHeaderHeight = 1
+	blankRowsAroundContent = 2
+)
+
+// contentHeight is how many rows are left for the view above a status bar of
+// statusRows: none, or less, in a terminal too short for one.
+func (a App) contentHeight(statusRows int) int {
+	if a.standalone != nil {
+		return a.height - standaloneHeaderHeight - blankRowsAroundContent - statusRows
 	}
-	return lipgloss.Height(statusBar)
+	height := a.height - headerHeight - borderHeight - statusRows
+	if a.commandMode {
+		height -= commandBarHeight
+	}
+	return height
+}
+
+// rowUnderContent is the frame's bottom border, or the blank row of a standalone run.
+const rowUnderContent = 1
+
+// viewWithoutChrome draws the first row of content over statusBar, for a terminal that
+// would lose it to the chrome. Where only one of them fits, that is statusBar. ok is false
+// in a terminal with room for more.
+func (a App) viewWithoutChrome(content, statusBar string) (view string, ok bool) {
+	statusRows := lipgloss.Height(statusBar)
+	switch {
+	case a.height > statusRows+rowUnderContent:
+		return "", false
+	case a.height > statusRows:
+		return sdkui.ClipHeight(content, 1) + "\n" + statusBar, true
+	}
+	return statusBar, true
+}
+
+func (a App) contentWidth() int {
+	if a.standalone != nil {
+		return a.width
+	}
+	return a.width - 2
 }
 
 func (a App) View() string {
-	// Only before the first WindowSizeMsg arrives: an unusable size reported by
-	// the terminal is substituted, never left at zero.
-	if a.width == 0 || a.height == 0 {
+	if !a.sizeKnown() {
 		return "Loading..."
 	}
 
@@ -152,14 +268,11 @@ func (a App) View() string {
 	}
 
 	statusBar := a.renderStatusBar(homeHints)
-	headerHeight := 3
-	footerHeight := a.footerHeight(statusBar)
-	borderChrome := 2
-	commandBarHeight := 0
-	if a.commandMode {
-		commandBarHeight = 3
+	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
+	innerWidth := a.contentWidth()
+	if a.viewAsks() && !a.viewFits(innerWidth, contentHeight) {
+		return a.viewQuestionAlone()
 	}
-	contentHeight := a.height - headerHeight - commandBarHeight - borderChrome - footerHeight
 
 	title := "Home"
 	filtered, total, pinned := 0, 0, 0
@@ -167,6 +280,14 @@ func (a App) View() string {
 	active := a.nav.Active()
 	if active != nil {
 		title = active.Name()
+	}
+
+	var content string
+	switch {
+	case a.input.hasLines():
+		filtered, total = len(a.input.lines.rows), len(a.input.lines.rows)
+		content = a.input.lines.view(innerWidth, contentHeight)
+	case active != nil:
 		if c, ok := active.(sdk.Countable); ok {
 			filtered, total = c.Count()
 		}
@@ -176,13 +297,8 @@ func (a App) View() string {
 		if pos, ok := active.(sdk.Positionable); ok {
 			cursor, navigable = pos.CursorPosition()
 		}
-	}
-
-	var content string
-	innerWidth := a.width - 2
-	if active != nil {
 		content = active.View(innerWidth, contentHeight)
-	} else {
+	default:
 		home := a.homeView
 		if a.holder.reading != nil {
 			home = home.Waiting()
@@ -191,10 +307,14 @@ func (a App) View() string {
 	}
 
 	header := a.header.Render(a.width)
-	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderChrome)
+	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderHeight)
 
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
+	}
+
+	if view, ok := a.viewWithoutChrome(content, statusBar); ok {
+		return view
 	}
 
 	var parts []string
@@ -209,10 +329,10 @@ func (a App) View() string {
 
 func (a App) viewStandalone() string {
 	statusBar := a.renderStatusBar(nil)
-	headerHeight := 1
-	footerHeight := a.footerHeight(statusBar)
-	padding := 2 // blank row after header + blank row before footer
-	contentHeight := a.height - headerHeight - footerHeight - padding
+	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
+	if a.viewAsks() && !a.viewFits(a.width, contentHeight) {
+		return a.viewQuestionAlone()
+	}
 
 	// Minimal header: context info on left, tfui on right
 	headerStyle := lipgloss.NewStyle().
@@ -242,12 +362,18 @@ func (a App) viewStandalone() string {
 
 	// Content
 	var content string
-	if active := a.nav.Active(); active != nil {
-		content = active.View(a.width, contentHeight)
+	if a.input.hasLines() {
+		content = a.input.lines.view(a.width, contentHeight)
+	} else if active := a.nav.Active(); active != nil {
+		content = sdkui.ClipHeight(active.View(a.width, contentHeight), max(1, contentHeight))
 	}
 
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
+	}
+
+	if view, ok := a.viewWithoutChrome(content, statusBar); ok {
+		return view
 	}
 
 	return header + "\n\n" + content + "\n\n" + statusBar

@@ -37,8 +37,9 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 |-----|--------|------|
 | `y` / `Y` | Confirm untaint | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
+| [Movement keys](../reference/tui-ux.md#movement-keys) | Scroll the addresses of a batch | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui untaint`, which has no Plan) | Done |
-| `ctrl+r` | Retry, continuing with the address that failed | Error |
+| `Ctrl+r` | Retry, continuing with the address that failed | Error |
 | `Esc` | Back to the screen you came from | Idle, Done, Error |
 
 ## How it runs
@@ -47,9 +48,11 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 Idle → Confirming → Loading → Done/Error
 ```
 
-1. tfui asks "Untaint \<address\>?", or "Untaint 30 resources?" for a batch. Standalone `tfui untaint` names every address in full. A batch from State or Plan names every address when the whole question fits the terminal. A larger batch names as many as fit and counts the rest, as in "and 12 more, marked as pinned in the list"; a filter or a collapsed module must not hide those rows, but you may have to scroll to them. Pins that match nothing in the list are named first; when they do not all fit in full, or the terminal is too small for the question, it changes nothing and says so. So does a batch whose question would count or cut a resource in a terminal of fewer than 9 rows, too short to show the list. If you resize the terminal while a batch question is open, the question adapts; when it no longer fits, it closes and changes nothing. A batch question also closes, changes nothing and says so when the pins change, as when a finished plan prunes one; a question about the row under the cursor stays open.
-2. On `y`, it runs `terraform untaint` for each address in turn, with the lock settings of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting) or of [the plan session](../reference/cli-reference.md#tfui-plan) it started from, and stops at the first error. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 untainted", and the plan is marked stale. `ctrl+r` continues with the address that failed, and shows how many were done before while it runs.
+1. tfui asks "Untaint \<address\>?", or "Untaint 30 resources?" for a batch. A batch lists every address whole, in the order terraform gets them. A question about the pins [closes and changes nothing](../reference/tui-ux.md#rules) when they change, and so does any question that does not fit the terminal.
+2. On `y`, it runs `terraform untaint` for each address in turn and stops at the first error. The lock settings are those of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting), or of [the plan session](../reference/cli-reference.md#tfui-plan) it started from.
 3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
+
+After an error, `Ctrl+r` continues with the address that failed. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 untainted", and the plan is marked stale.
 
 ## On the command line
 

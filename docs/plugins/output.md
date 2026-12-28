@@ -52,9 +52,9 @@ Values come from `terraform output -json`.
 | `/` | Filter outputs by name | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |
-| `ctrl+r` | Refresh outputs | Outputs loaded or failed |
+| `Ctrl+r` | Refresh outputs | Outputs loaded or failed |
 | `Esc` | Close filter; otherwise back to Home | Filter / List |
-| `q` | Back to home | Always |
+| `q` | Back to Home; quits a standalone `tfui output` | Any, except an open filter |
 
 Inside a selected value taller than the view, moving by one or by a page scrolls the value first.
 

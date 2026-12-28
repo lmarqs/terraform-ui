@@ -1,14 +1,20 @@
 package ui
 
 import (
+	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 type submittedMsg struct{}
+
+// shownPrompt returns what the prompt draws where nothing wraps.
+func shownPrompt(p *inputPrompt) string { return strings.Join(p.rows(math.MaxInt32), "\n") }
 
 // openPrompt opens a prompt that records every answer its callback receives.
 func openPrompt(mode sdk.InputRequestMode, answer string) (*inputPrompt, *[]string) {
@@ -119,8 +125,8 @@ func TestInputPrompt_WhenDeclinedOrCancelled_ShouldCloseWithoutSubmitting(t *tes
 			if p.isOpen() {
 				t.Error("prompt should be closed")
 			}
-			if got := p.view(); got != " █" {
-				t.Errorf("view() after close = %q, want no old prompt or answer", got)
+			if got := shownPrompt(p); got != " █" {
+				t.Errorf("prompt after close = %q, want no old prompt or answer", got)
 			}
 		})
 	}
@@ -151,8 +157,8 @@ func TestInputPrompt_GivenTextOrSelect_WhenEnter_ShouldSubmitAnswerAndClose(t *t
 			if p.isOpen() {
 				t.Error("prompt should be closed")
 			}
-			if got := p.view(); got != " █" {
-				t.Errorf("view() after close = %q, want no old prompt or answer", got)
+			if got := shownPrompt(p); got != " █" {
+				t.Errorf("prompt after close = %q, want no old prompt or answer", got)
 			}
 		})
 	}
@@ -191,8 +197,8 @@ func TestInputPrompt_GivenTextOrSelect_WhenEdited_ShouldUpdateAnswer(t *testing.
 				if !p.isOpen() {
 					t.Error("prompt should stay open")
 				}
-				if want := "Name: " + tt.want + "█"; p.view() != want {
-					t.Errorf("view() = %q, want %q", p.view(), want)
+				if want := "Name: " + tt.want + "█"; shownPrompt(p) != want {
+					t.Errorf("shown = %q, want %q", shownPrompt(p), want)
 				}
 			})
 		}
@@ -239,8 +245,8 @@ func TestInputPrompt_WhenOpenedAgain_ShouldReplaceTheRequest(t *testing.T) {
 		},
 	})
 
-	if got := p.view(); got != "Address: aws█" {
-		t.Errorf("view() = %q, want %q", got, "Address: aws█")
+	if got := shownPrompt(p); got != "Address: aws█" {
+		t.Errorf("shown = %q, want %q", got, "Address: aws█")
 	}
 	p.update(keyPress("y"))
 	p.update(keyPress("enter"))
@@ -256,7 +262,82 @@ func TestInputPrompt_WhenOpenedAgain_ShouldReplaceTheRequest(t *testing.T) {
 func TestInputPrompt_GivenDefault_ShouldViewPromptAnswerAndCursor(t *testing.T) {
 	p, _ := openPrompt(sdk.InputRequestText, "ab")
 
-	if got := p.view(); got != "Name: ab█" {
-		t.Errorf("view() = %q, want %q", got, "Name: ab█")
+	if got := shownPrompt(p); got != "Name: ab█" {
+		t.Errorf("shown = %q, want %q", got, "Name: ab█")
+	}
+}
+
+func yesNoRows(question string, width int) []string {
+	p := &inputPrompt{}
+	p.open(sdk.InputConfirm(question, nil))
+	return p.rows(width)
+}
+
+func joined(rows []string) string { return strings.ReplaceAll(strings.Join(rows, ""), "↵", "") }
+
+func assertWrapped(t *testing.T, rows []string, width int, want string) {
+	t.Helper()
+	for _, row := range rows {
+		if strings.TrimSpace(row) == "" || ansi.StringWidth(row) > width {
+			t.Errorf("blank row or row wider than %d: %q in %q", width, row, rows)
+		}
+	}
+	if got := joined(rows); got != want {
+		t.Errorf("rows hold %q, want %q", got, want)
+	}
+}
+
+func TestInputPrompt_GivenALongWordOfWideCharacters_ShouldFillEachRowToTheEdge(t *testing.T) {
+	question := `Remove module.app["` + strings.Repeat("界", 100) + `"].aws_x.web from state?`
+	for _, width := range []int{30, 31, 78} {
+		rows := yesNoRows(question, width)
+
+		assertWrapped(t, rows, width, question+" (y/n) █")
+		for _, row := range rows[:len(rows)-2] {
+			if ansi.StringWidth(row) < width-1 {
+				t.Errorf("width %d: row %q stops short of the edge", width, row)
+			}
+		}
+	}
+}
+
+func TestInputPrompt_ShouldKeepEverySpaceOfTheQuestion(t *testing.T) {
+	const width = 30
+	for offset := range 2 * width {
+		question := "Remove " + strings.Repeat("a", offset) + `["a  b"] from state?`
+
+		rows := yesNoRows(question, width)
+
+		if got := joined(rows); got != question+" (y/n) █" {
+			t.Errorf("offset %d: rows hold %q", offset, got)
+		}
+	}
+}
+
+func TestInputPrompt_ShouldNotSplitTheAnswerKeys(t *testing.T) {
+	const width = 30
+	for length := 1; length <= 200; length++ {
+		question := strings.Repeat("q", length)
+
+		rows := yesNoRows(question, width)
+
+		assertWrapped(t, rows, width, question+" (y/n) █")
+		if last := rows[len(rows)-1]; !strings.HasSuffix(last, "(y/n) █") {
+			t.Errorf("length %d: last row = %q, want the answer keys whole", length, last)
+		}
+	}
+}
+
+func TestInputPrompt_GivenAFullLastRow_ShouldPutTheCursorOnItsOwnRow(t *testing.T) {
+	p, _ := openPrompt(sdk.InputRequestText, "abcd")
+
+	if got, want := p.rows(10), []string{"Name: abcd", "█"}; !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+}
+
+func TestInputPrompt_GivenAQuestionOfSeveralLines_ShouldStartARowAtEach(t *testing.T) {
+	if got, want := yesNoRows("Remove 2 resources?\n  a.b\n  c.d", 30), []string{"Remove 2 resources?", "  a.b", "  c.d (y/n) █"}; !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
 	}
 }

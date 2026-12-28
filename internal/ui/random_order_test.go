@@ -413,7 +413,7 @@ func (s *session) checkPrompt(from keystroke) {
 	if from.frame == "actions" || !strings.Contains("dmtTn", from.key) || from.view != "state" && from.view != "plan" {
 		return
 	}
-	if asks := s.app.input.view(); !strings.Contains(asks, from.target) {
+	if asks := shownPrompt(&s.app.input); !strings.Contains(asks, from.target) {
 		s.fail("%q on %s asks %q", from.key, from.target, asks)
 	}
 }

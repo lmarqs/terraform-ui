@@ -102,12 +102,11 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 		want   []string
 		title  string
 		filter string
-		marked []string
 	}{
-		{"several instances", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "", []string{"aws_instance.web[0]", "aws_instance.web[1]"}},
-		{"an instance the filter hides", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "web[0]", nil},
-		{"one instance", sdk.Pins{"aws_instance.db"}, []string{"aws_instance.db[3]"}, "aws_instance.db[3]", "", []string{"aws_instance.db[3]"}},
-		{"pin with no change", sdk.Pins{"aws_instance.gone"}, []string{"aws_instance.gone"}, "aws_instance.gone", "", nil},
+		{"several instances", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", ""},
+		{"an instance the filter hides", sdk.Pins{"aws_instance.web"}, []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "2 pinned resources", "web[0]"},
+		{"one instance", sdk.Pins{"aws_instance.db"}, []string{"aws_instance.db[3]"}, "aws_instance.db[3]", ""},
+		{"pin with no change", sdk.Pins{"aws_instance.gone"}, []string{"aws_instance.gone"}, "aws_instance.gone", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newPlanPluginWithChanges(changes)
@@ -126,8 +125,8 @@ func TestPlanPalette_GivenAPinWithoutInstanceKey_ShouldTaintTheInstancesItSelect
 			if !slices.Equal(untaint.Addresses, tc.want) {
 				t.Errorf("untaint addresses = %q, want %q", untaint.Addresses, tc.want)
 			}
-			if !slices.Equal(taint.MarkedPinned, tc.marked) || !slices.Equal(untaint.MarkedPinned, tc.marked) {
-				t.Errorf("MarkedPinned = %q and %q, want %q", taint.MarkedPinned, untaint.MarkedPinned, tc.marked)
+			if !taint.Batch || !untaint.Batch {
+				t.Error("the question does not follow the pins")
 			}
 		})
 	}
@@ -141,36 +140,27 @@ func twentyPins() sdk.Pins {
 	return pins
 }
 
-func TestPlanPalette_GivenTargetsTheFilterHides_ShouldShowThemAndAskNothing(t *testing.T) {
+func TestPlanPalette_GivenTargetsTheListLacks_ShouldRequestThemAndLeaveTheFilter(t *testing.T) {
 	pins := twentyPins()
-	var changes []sdk.PlanChange
-	for _, address := range pins {
-		changes = append(changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}})
-	}
 	for _, key := range "tT" {
-		p, h := newPlanPluginWithChanges(changes)
+		p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: pins[7]}}, {Resource: sdk.Resource{Address: pins[8]}}})
 		h.Ctx.Pins = pins
-		pressList(p, tea.KeyCtrlP)
-		p.list.SetFilter("aws_x.a[7]")
+		p.list.SetFilter(pins[7])
 
 		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-		if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); cmd != nil {
-			t.Errorf("%c answered %#v while the filter hides targets", key, cmd())
+		var got []string
+		switch msg := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})().(type) {
+		case sdk.TaintRequestMsg:
+			got = msg.Addresses
+		case sdk.UntaintRequestMsg:
+			got = msg.Addresses
 		}
-		if !p.list.ShowsAll(pins) || !p.list.PinnedOnly() {
-			t.Errorf("%c does not list every pinned change in the pinned-only view", key)
-		}
-	}
-}
 
-func TestPlanPalette_GivenMorePinsWithoutAChangeThanAPromptNames_ShouldRefuse(t *testing.T) {
-	p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}}})
-	h.Ctx.Pins = append(twentyPins(), "aws_instance.web")
-	for key, changed := range map[rune]string{'t': "tainted", 'T': "untainted"} {
-		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-		refused, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})().(sdk.ActionRefusedMsg)
-		if want := "Nothing " + changed + ": 20 pins match nothing in the list"; !ok || !strings.HasPrefix(refused.Reason, want) {
-			t.Errorf("%c answered %+v, want %q", key, refused, want)
+		if want := slices.Concat(pins[7:9], pins[:7], pins[9:]); !slices.Equal(got, want) {
+			t.Errorf("%c requested %q, want the changes and then the other pins %q", key, got, want)
+		}
+		if p.list.Filter() != pins[7] {
+			t.Errorf("%c changed the filter to %q", key, p.list.Filter())
 		}
 	}
 }

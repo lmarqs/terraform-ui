@@ -37,7 +37,7 @@ Press `~` from the home menu, type an expression and press `Enter`.
 | `Enter` | Evaluate expression | Input |
 | `↑` / `↓` | Recall previous expressions | Input |
 | `PgUp` / `PgDn` | Scroll the output by a page | Input or evaluating |
-| `Ctrl+U` | Clear current input | Input |
+| `Ctrl+u` | Clear current input | Input |
 | `Esc` | Back to home, cancelling a running evaluation | Input or evaluating |
 | `q` | Back to home (when input empty) | Empty input |
 

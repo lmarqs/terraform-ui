@@ -44,7 +44,12 @@ func TestApplyPlan_GivenAnyHeight_ShouldShowTheWholeListOrTheNumber(t *testing.T
 				address += strings.Repeat("n", lengths[i%len(lengths)]-len(address))
 				plan.Changes = append(plan.Changes, planChange(address, sdk.ActionDelete))
 				if i < 10 {
-					listed += (len("  ") + len(address) + width - 1) / width
+					// A row that continues ends in a mark of one cell.
+					if cells := len("  ") + len(address); cells > width {
+						listed += (cells + width - 2) / (width - 1)
+					} else {
+						listed++
+					}
 				}
 			}
 			if count > 10 {
@@ -67,7 +72,7 @@ func TestApplyPlan_GivenAnyHeight_ShouldShowTheWholeListOrTheNumber(t *testing.T
 					}
 					continue
 				}
-				shown := strings.Join(rows, "")
+				shown := strings.ReplaceAll(strings.Join(rows, ""), "↵", "")
 				for i, change := range plan.Changes {
 					if strings.Contains(shown, change.Resource.Address) != (i < 10) {
 						t.Errorf("%d of %v cells in %d rows: want the first 10 addresses whole, address %d is not as expected:\n%s", count, lengths, height, i, view)
@@ -127,5 +132,16 @@ func TestApplyPlan_GivenANarrowPane_ShouldWrapTheCountAndKeepTheAnswers(t *testi
 
 	if shown := strings.Join(confirmationRows(input, width, 40), ""); !strings.Contains(shown, "… and 2 more") {
 		t.Errorf("confirmation should count the 2 left out, got %q", shown)
+	}
+}
+
+func TestConfirmation_GivenAnAddressWithACharacterWiderThanARow_ShouldNumberTheListInstead(t *testing.T) {
+	address := "terraform_data.web[\"\u0915" + strings.Repeat("\u093e", 85) + "\"]"
+	plan := &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{planChange(address, sdk.ActionDelete)}}
+	for width, listed := range map[int]bool{80: false, 120: true} {
+		view := strings.Join(confirmationRows(Input{Plan: plan}, width, 30), "\n")
+		if strings.Contains(view, address) != listed || strings.Contains(view, "Destroys or replaces: 1") == listed {
+			t.Errorf("width %d: want the address listed = %t:\n%s", width, listed, view)
+		}
 	}
 }

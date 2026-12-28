@@ -55,7 +55,6 @@ func (c StandaloneConfig) entryID() string {
 // shared indirection through a holder makes the live read trivially correct.
 type contextHolder struct {
 	current  *sdk.Context
-	screen   sdk.Screen
 	settings *config.Settings // what the next Context is built from
 	reading  *workspaceRead   // not nil until terraform names the workspace of the next Context
 	failure  error            // why the session cannot start in its member
@@ -151,7 +150,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
-		holder:        &contextHolder{screen: sdk.DefaultScreen, settings: settings},
+		holder:        &contextHolder{settings: settings},
 		review:        review,
 		risk:          riskassess.New(cfg, review),
 		bus:           bus,
@@ -228,7 +227,6 @@ func (a App) Init() tea.Cmd {
 		Logger:      logging.Logger(),
 		Service:     a.holder.current.Service,
 		Context:     func() *sdk.Context { return holder.current },
-		Screen:      func() sdk.Screen { return holder.screen },
 		PlanCurrent: a.review.Current,
 		ReloadSettings: func() error {
 			settings, err := a.load(holder.current.WorkingDir)
@@ -476,11 +474,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.TaintRequestMsg:
-		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: a.standalone == nil})
+		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, Batch: msg.Batch, OfferPlan: a.standalone == nil})
 		return a, cmd
 
 	case sdk.UntaintRequestMsg:
-		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, MarkedPinned: msg.MarkedPinned, Batch: msg.Batch, OfferPlan: a.standalone == nil})
+		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, Batch: msg.Batch, OfferPlan: a.standalone == nil})
 		return a, cmd
 
 	case sdk.ActionRefusedMsg:
@@ -529,7 +527,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		a.width = usableDimension(msg.Width, fallbackWidth)
 		a.height = usableDimension(msg.Height, fallbackHeight)
-		a.holder.screen = sdk.Screen{Width: a.width, Height: a.height}
 		a.fitInput()
 		return a, nil
 	}
@@ -671,10 +668,16 @@ func (a *App) invalidatePlan() tea.Cmd {
 	return a.bus.Dispatch(sdk.PlanInvalidatedEvent{})
 }
 
-// AcceptsKey reports whether Update acts on msg. It drops every key after a quit, and all
-// but ctrl+c until terraform names the workspace. A recording leaves out what it drops.
+// AcceptsKey reports whether Update acts on msg. It drops every key after a quit, all but
+// ctrl+c until terraform names the workspace, and a yes to a question that the terminal
+// does not show. A recording leaves out what it drops.
 func (a App) AcceptsKey(msg tea.KeyMsg) bool {
-	return !a.quitting && (a.holder.reading == nil || msg.Type == tea.KeyCtrlC)
+	saysYes := msg.String() == "y" || msg.String() == "Y"
+	switch {
+	case a.quitting, saysYes && a.asksUnseen():
+		return false
+	}
+	return a.holder.reading == nil || msg.Type == tea.KeyCtrlC
 }
 
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -1032,8 +1035,6 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	prev := a.holder.current
 	a.holder.current = next
 	a.startupPins = nil
-	// Before any plugin reacts: taint and untaint drop the addresses their
-	// question is worded from.
 	a.fitInput()
 	a.review.ContextReplaced(reason)
 	if reason == sdk.ContextSwitched {
@@ -1239,10 +1240,12 @@ func (a App) commandMatches() []string {
 	return matches
 }
 
-// fitInput words an open question for the current screen and Context, or closes it
-// unanswered when it cannot stand.
+// fitInput closes an open question unanswered when it cannot stand.
 func (a *App) fitInput() {
-	closed := a.input.reword()
+	closed := a.input.closed()
+	if closed == "" && !a.questionFits() {
+		closed = "the terminal is too small for it"
+	}
 	if closed == "" {
 		return
 	}

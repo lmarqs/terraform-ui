@@ -144,7 +144,7 @@ The movement keys work the same in every list, details view and log:
 - In a list they move the cursor; in a details view or a log they scroll. They stop at the first and the last row.
 - A page is the lines the view last had for its rows, so it follows the terminal size and the lines a filter takes. It never leaves a gap between the old screen and the new one, with wrap on or off: a list moves by the whole items that fit, at least one.
 - `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view, and the selection stays on it. Its first visible line is the one drawn as selected. `PgUp` enters such an item from below at its last line; the other keys enter it at its first, except `End` on the last item.
-- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. A y/n question ignores them all. A text prompt takes `g`, `G`, `j` and `k` as text and ignores the rest. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
+- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. In a y/n question they scroll the resources it lists, and do nothing when it lists none. A text prompt takes `g`, `G`, `j` and `k` as text and ignores the rest. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
 - An action that an inspect frame binds to `j`, `k`, `PgDn`, `PgUp`, `Home` or `End` runs instead of the movement. `↓`, `↑`, `g` and `G` always scroll.
 - The hint bar of a list, details view or log does not show them (§13).
 
@@ -535,7 +535,8 @@ pre-windowed rows.
   it wraps within the slice and counts rows for the gutter. Console, which wraps its own history, uses it.
 - `RenderText` takes every row of a text without a cursor and the display line to start from, and returns the line it
   started from and the last one that a scroll reaches. `ScrollText` says where a movement leads. When wrap or the width
-  changes, the row at the top stays there. The Plan and State detail views, the inspect view and the stream view use it.
+  changes, the row at the top stays there. The Plan and State detail views, the inspect view, the stream view and the list
+  of a question use it. The last one sets `MarkWraps`, which ends each row that continues in `↵`.
 - `RenderWindow` takes `ui.RenderWindowParams`: every row, the cursor and `CursorEnd`, one past the cursor's block
   (such as a row and its detail rows), the size, and the offset it returned last frame. It picks the window, clips it
   and places the gutter thumb, in rows with wrap off and in wrapped lines with wrap on. The offset it returns is the
@@ -855,7 +856,11 @@ Activate → Form (home state)
 ### Rules
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
-- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this. `ctrl+c` quits and confirms nothing.
+- In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this. `ctrl+c` quits and confirms nothing. Until the terminal reports its size the TUI draws nothing, so it ignores a `y` or `Y` that would confirm; a text prompt takes it as text. The scaffold wizard is a program of its own and does not wait for the size.
+- A question that a view draws itself (Apply's confirmation, the deletion of a workspace, the quit while terraform stops) takes the whole terminal when its pane has no room for it: the header, the frame and the hints go first. Where that is still too small, tfui says "The terminal is too small for this question: make it larger" and ignores `y` until it is; `n` and `Esc` still cancel.
+- A question from the status bar, the deletion of a workspace and the list of Apply's confirmation show an operand that could pass for another one escaped: a tab, a control character, or one that draws nothing or only a blank, as `\x{9}`, with its code in hexadecimal, and a byte that is not text as `\x{byte 85}`. A `\x{` that is in the operand itself shows as `\x{5c}x{`. Terraform gets the operand as it was given.
+- A delete, taint or untaint question about one resource names it. A question about several gives their number and lists each address in the content area, in place of the view, in the order the action goes through them. An address starts two spaces in, and a longer one continues on the next row at the edge, so none is cut. In any status bar question, in this list and in the list of Apply's confirmation, a row that continues ends in `↵`, so two addresses that differ only in spaces there look different. The [movement keys](#movement-keys) scroll the list.
+- tfui asks a y/n question of the status bar only where the terminal shows it whole and, when it lists resources, leaves a row for the list. Otherwise, on opening or after a resize, it closes, changes nothing and says "the terminal is too small for it". One address too long for the terminal is refused the same way, and so is one with a single character wider than a row, such as a letter with dozens of vowel signs: make the terminal larger. A text prompt stays open at any size.
 - A delete, move, taint or untaint question about the pins closes, changes nothing and says so when the pins change, as when a finished plan prunes one. A question about the row under the cursor stays open. So does a free text prompt, such as the palette's move destination; the confirmation after it closes instead.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`

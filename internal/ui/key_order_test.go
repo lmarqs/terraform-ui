@@ -1030,7 +1030,7 @@ func TestKeyOrder_GivenAWorkspaceSelectedWithS_WhenThePickerIsReopened_ShouldLoa
 
 // A refusal names resources, so it must not appear over what the user opened meanwhile.
 func TestKeyOrder_GivenABatchRefused_WhenTheUserMovesOnFirst_ShouldNotReportItThere(t *testing.T) {
-	const refusal = "Nothing tainted"
+	const refusal = "Nothing removed"
 	moves := map[string]struct {
 		on       func(d *appDriver)
 		reported bool
@@ -1046,10 +1046,9 @@ func TestKeyOrder_GivenABatchRefused_WhenTheUserMovesOnFirst_ShouldNotReportItTh
 		t.Run(name, func(t *testing.T) {
 			d := newRoutedApp(t, listService(), "")
 			d.visit("state")
-			d.deliver(sdk.PinToggleRequestMsg{Addresses: []string{web, "aws_s3_bucket.data"}})
-			d.send(tea.WindowSizeMsg{Width: 120, Height: 5})
+			d.deliver(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.gone"}})
 			d.key('!')
-			refused := d.key('t')
+			refused := d.key('d')
 
 			move.on(d)
 			d.drain(refused)

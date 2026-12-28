@@ -24,6 +24,14 @@ type stateActionsApp struct {
 	refuse string
 }
 
+func (s *stateActionsApp) record(_ context.Context, address string) error {
+	s.passed = append(s.passed, address)
+	if address == s.refuse {
+		return errors.New("refused by terraform")
+	}
+	return nil
+}
+
 func openStateWithPins(t *testing.T, pins ...string) *stateActionsApp {
 	t.Helper()
 	return openStateListing(t, tea.WindowSizeMsg{Width: 120, Height: 40}, []string{
@@ -37,13 +45,6 @@ func openStateWithPins(t *testing.T, pins ...string) *stateActionsApp {
 func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...string) *stateActionsApp {
 	t.Helper()
 	s := &stateActionsApp{}
-	record := func(_ context.Context, address string) error {
-		s.passed = append(s.passed, address)
-		if address == s.refuse {
-			return errors.New("refused by terraform")
-		}
-		return nil
-	}
 	svc := &sdktest.MockService{
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 			resources := make([]sdk.Resource, len(listed))
@@ -52,9 +53,9 @@ func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pin
 			}
 			return resources, nil
 		},
-		StateRmFn: record,
-		TaintFn:   record,
-		UntaintFn: record,
+		StateRmFn: s.record,
+		TaintFn:   s.record,
+		UntaintFn: s.record,
 	}
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})

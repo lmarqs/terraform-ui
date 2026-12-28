@@ -24,7 +24,7 @@ Run `terraform validate` and get errors first, then warnings, each with its file
 |---|---|---|
 | Validate configuration | Press `v` | `tfui validate -ci` |
 | Get diagnostics as JSON | — | `tfui validate -json` |
-| Re-validate after fix | `v` → `ctrl+r` | `tfui validate -ci` |
+| Re-validate after fix | `v` → `Ctrl+r` | `tfui validate -ci` |
 
 ## In tfui
 
@@ -40,8 +40,8 @@ Press `v` on Home. Validation starts at once.
 | `Enter` / `i` | Expand diagnostic detail | List |
 | `←` / `→` | Scroll the list horizontally when wrapping is off | List |
 | `Ctrl+w` | Toggle wrapping | List |
-| `ctrl+r` | Re-run validation | Validation finished or failed |
-| `q` | Back to home | Always |
+| `Ctrl+r` | Re-run validation | Validation finished or failed |
+| `q` | Back to Home; quits a standalone `tfui validate` | Always |
 
 Inside a selected diagnostic taller than the view, moving by one or by a page scrolls the diagnostic first.
 

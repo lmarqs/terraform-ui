@@ -1,9 +1,11 @@
 package frames
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -223,5 +225,35 @@ func TestCloseActions_WhenTheStackIsEmpty_ShouldDoNothing(t *testing.T) {
 
 	if !stack.IsEmpty() {
 		t.Error("stack should stay empty")
+	}
+}
+
+func TestActionFrame_View_GivenLessHeight_ShouldKeepTheActionsLongest(t *testing.T) {
+	f := NewActionFrame("3 pinned", []Action{{Key: "d", Label: "delete"}, {Key: "m", Label: "move", Disabled: true}})
+	for height, want := range map[int]struct{ rows, blanks, borders, titles int }{
+		8: {8, 3, 2, 1},
+		7: {6, 1, 2, 1},
+		6: {6, 1, 2, 1},
+		5: {3, 0, 0, 1},
+		3: {3, 0, 0, 1},
+		2: {2, 0, 0, 0},
+		0: {2, 0, 0, 0},
+	} {
+		view := ansi.Strip(f.View(40, height))
+		if !strings.Contains(view, "d  delete") || !strings.Contains(view, "m  move") {
+			t.Errorf("height %d: an action is missing:\n%s", height, view)
+		}
+		rows, blanks := 0, 0
+		for _, row := range strings.Split(view, "\n") {
+			if strings.TrimSpace(row) != "" {
+				rows++
+			}
+			if strings.Trim(row, " │") == "" && strings.Contains(row, "│") {
+				blanks++
+			}
+		}
+		if borders := strings.Count(view, "╭") + strings.Count(view, "╰"); rows != want.rows || blanks != want.blanks || borders != want.borders || strings.Count(view, "3 pinned") != want.titles {
+			t.Errorf("height %d: rows = %d, blanks = %d, borders = %d, want %+v:\n%s", height, rows, blanks, borders, want, view)
+		}
 	}
 }

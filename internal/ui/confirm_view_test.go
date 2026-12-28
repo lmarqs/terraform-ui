@@ -90,12 +90,12 @@ func TestApp_View_GivenABatchPrompt_ShouldShowTheQuestionAndItsAnswerKeys(t *tes
 		height    int
 		texts     []string
 	}{
-		{"remove 50", "d", confirmAddresses(50, "r"), 24, []string{"Remove 50 resources from state?", "null_resource.r17", "[*] null_resource.r49", "and 32 more, marked as pinned in the list (y/n)"}},
-		{"taint 50", "t", confirmAddresses(50, "r"), 24, []string{"Taint 50 resources? (will recreate on next apply)", "null_resource.r17", "and 32 more, marked as pinned in the list (y/n)"}},
-		{"remove 50 on a short terminal", "d", confirmAddresses(50, "r"), 12, []string{"Remove 50 resources from state?", "null_resource.r05", "[*] null_resource.r49", "and 44 more, marked as pinned in the list (y/n)"}},
-		{"taint 50 on a short terminal", "t", confirmAddresses(50, "r"), 12, []string{"Taint 50 resources?", "null_resource.r05", "and 44 more, marked as pinned in the list (y/n)"}},
-		{"long addresses", "d", long, 24, []string{"Remove 10 resources from state?", "(y/n)"}},
-		{"long addresses on a short terminal", "d", long, 12, []string{"Remove 10 resources from state?", "(y/n)"}},
+		{"remove 50", "d", confirmAddresses(50, "r"), 24, []string{"Remove 50 resources from state? (y/n)", "  null_resource.r00", "  null_resource.r17"}},
+		{"taint 50", "t", confirmAddresses(50, "r"), 24, []string{"Taint 50 resources? (will recreate on next apply) (y/n)", "  null_resource.r00", "  null_resource.r17"}},
+		{"remove 50 on a short terminal", "d", confirmAddresses(50, "r"), 12, []string{"Remove 50 resources from state? (y/n)", "  null_resource.r00", "  null_resource.r05"}},
+		{"taint 50 on a short terminal", "t", confirmAddresses(50, "r"), 12, []string{"Taint 50 resources? (will recreate on next apply) (y/n)", "  null_resource.r00", "  null_resource.r05"}},
+		{"long addresses", "d", long, 24, []string{"Remove 10 resources from state? (y/n)"}},
+		{"long addresses on a short terminal", "d", long, 12, []string{"Remove 10 resources from state? (y/n)"}},
 	}
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		for _, tt := range tests {
@@ -114,9 +114,30 @@ func TestApp_View_GivenALongRowQuestionThatFits_ShouldShowTheWholeAddress(t *tes
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		d := newRowPromptApp(t, standalone, address, 48, 10)
 
-		shown := strings.Join(strings.Fields(terminal(d.app)), "")
+		shown := squash(terminal(d.app))
 		if want := "Remove" + address + "fromstate?(y/n)"; !strings.Contains(shown, want) {
 			t.Errorf("the terminal should show the whole question:\n%s", terminal(d.app))
+		}
+	})
+}
+
+func TestApp_View_GivenAnAddressOfWideCharacters_ShouldShowItWholeInTheQuestion(t *testing.T) {
+	address := `module.app["` + strings.Repeat("界", 33) + `"].aws_x.web`
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		d := newRowPromptApp(t, standalone, address, 80, 24)
+
+		screen := terminal(d.app)
+		_, asked, found := strings.Cut(ansi.Strip(screen), "Remove ")
+		if !found {
+			t.Fatalf("no question on the terminal:\n%s", screen)
+		}
+		if got, want := squash(asked), address+"fromstate?(y/n)█"; got != want {
+			t.Errorf("the question ends %q, want %q:\n%s", got, want, screen)
+		}
+		for _, row := range strings.Split("Remove "+asked, "\n") {
+			if strings.TrimSpace(row) == "" || ansi.StringWidth(row) > 80 {
+				t.Errorf("blank row or row past the edge %q:\n%s", row, screen)
+			}
 		}
 	})
 }
@@ -136,15 +157,19 @@ func TestApp_View_GivenAnyAddressLength_ShouldShowTheAnswerKeys(t *testing.T) {
 
 var longAddress = "null_resource." + strings.Repeat("n", 900)
 
-func TestApp_View_GivenAQuestionTallerThanTheTerminal_ShouldEndWithTheAnswerKeys(t *testing.T) {
+func TestApp_View_GivenAQuestionTallerThanTheTerminal_ShouldNotAskIt(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		for _, height := range []int{1, 4, 6} {
-			d := newRowPromptApp(t, standalone, longAddress, 80, height)
+			list := viewCase{"state", tfuistate.New, tfuistate.StateListMsg{Resources: resources(longAddress)}}
+			d, _ := newListApp(t, list, standalone)
+			d.send(tea.WindowSizeMsg{Width: 80, Height: height})
 
-			rows := strings.Split(terminal(d.app), "\n")
-			if last := rows[len(rows)-1]; !strings.Contains(last, "from state? (y/n)") {
-				t.Errorf("height %d: last row = %q, want the answer keys", height, last)
+			d.follow(d.key('d'))
+
+			if d.app.input.isOpen() || strings.Contains(terminal(d.app), "(y/n)") {
+				t.Errorf("height %d: asks a question that does not fit:\n%s", height, terminal(d.app))
 			}
+			assertDrawn(t, d.app, tooSmallLine)
 		}
 	})
 }
@@ -163,15 +188,15 @@ func TestApp_View_GivenAPromptAndACommandError_ShouldShowBoth(t *testing.T) {
 	})
 }
 
-func TestApp_View_GivenABatchPromptThatFits_ShouldNameEveryAddress(t *testing.T) {
+func TestApp_View_GivenABatchThatFits_ShouldListEveryAddress(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
-		for names := 2; names <= 19; names++ {
+		for names := 2; names <= 18; names++ {
 			addresses := confirmAddresses(names, "r")
 			d := newPromptApp(t, standalone, "d", addresses, 80, 24)
 
 			var rows []string
 			for _, address := range addresses {
-				rows = append(rows, "   "+address)
+				rows = append(rows, "  "+address)
 			}
 			assertDrawn(t, d.app, append(rows, fmt.Sprintf("Remove %d resources from state?", names), "(y/n)")...)
 		}

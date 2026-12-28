@@ -29,7 +29,7 @@ var verbCases = []verbCase{
 		id: "taint", name: "Taint", description: "Mark resources for recreation on next apply",
 		newPlugin:  New,
 		onePrompt:  "Taint aws_instance.web? (will recreate on next apply) (y/n)",
-		manyPrompt: "Taint 3 resources? (will recreate on next apply)\n  a\n  b\n  c (y/n)",
+		manyPrompt: "Taint 3 resources? (will recreate on next apply) (y/n)",
 		running:    "Tainting aws_instance.web", runningMany: "Tainting 3 resources",
 		doneOne: "✓ Tainted aws_instance.web", doneMany: "✓ Tainted 3 resources",
 		errorLabel: "Taint failed",
@@ -41,7 +41,7 @@ var verbCases = []verbCase{
 		id: "untaint", name: "Untaint", description: "Remove taint mark from resources",
 		newPlugin:  NewUntaint,
 		onePrompt:  "Untaint aws_instance.web? (y/n)",
-		manyPrompt: "Untaint 3 resources?\n  a\n  b\n  c (y/n)",
+		manyPrompt: "Untaint 3 resources? (y/n)",
 		running:    "Untainting aws_instance.web", runningMany: "Untainting 3 resources",
 		doneOne: "✓ Untainted aws_instance.web", doneMany: "✓ Untainted 3 resources",
 		errorLabel: "Untaint failed",
@@ -259,22 +259,14 @@ func TestPlugin_Confirm(t *testing.T) {
 			}
 		})
 
-		t.Run("multi-address prompt lists count and addresses", func(t *testing.T) {
+		t.Run("multi-address question counts the addresses and lists each", func(t *testing.T) {
 			p, _ := v.newTestPlugin(&sdktest.MockService{})
-			req := p.Activate(Input{Addrs: []string{"a", "b", "c"}})().(sdk.RequestInputMsg)
-			if req.Request.Prompt != v.manyPrompt {
-				t.Errorf("prompt = %q, want %q", req.Request.Prompt, v.manyPrompt)
+			req := p.Activate(Input{Addrs: []string{"a", "b", "c"}})().(sdk.RequestInputMsg).Request
+			if req.Prompt != v.manyPrompt || !slices.Equal(req.Lines, []string{"  a", "  b", "  c"}) {
+				t.Errorf("question = %q with the lines %q, want %q", req.Prompt, req.Lines, v.manyPrompt)
 			}
-		})
-
-		t.Run("without a list to point to, every one of twelve addresses is named", func(t *testing.T) {
-			addrs := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
-			p, _ := v.newTestPlugin(&sdktest.MockService{})
-			req := p.Activate(Input{Addrs: addrs})().(sdk.RequestInputMsg)
-			want := strings.Replace(v.manyPrompt, "3 resources", "12 resources", 1)
-			want = strings.Replace(want, "  c (y/n)", "  c\n  d\n  e\n  f\n  g\n  h\n  i\n  j\n  k\n  l (y/n)", 1)
-			if req.Request.Prompt != want {
-				t.Errorf("prompt = %q, want %q", req.Request.Prompt, want)
+			if req.Closed != nil {
+				t.Error("a question about typed addresses must not follow the pins")
 			}
 		})
 
@@ -547,7 +539,7 @@ func TestPlugin_GivenABatchQuestion_WhenThePinsChange_ShouldCloseIt(t *testing.T
 
 		h.Ctx = h.Ctx.WithPins(sdk.Pins{"a"})
 
-		if _, closed := req.Reword(); closed != "the pinned resources are different now" {
+		if closed := req.Closed(); closed != "the pinned resources are different now" {
 			t.Errorf("closed = %q, want the changed pins", closed)
 		}
 	})
