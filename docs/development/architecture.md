@@ -206,7 +206,7 @@ Once the session quits (`App.quit`), `Update` ignores every message, so nothing 
 `AssessmentID` of the assessment Plan requested when the plan finished, whose result may never be dispatched. Before
 dispatching a completion, the App unpins the addresses the plan no longer changes (a pin on a resource without its
 instance key counts as changed while one of its instances changes); that pin change lands first, so plugins that reset
-on it keep the plan.
+on it keep the plan. A plan with `PlanSummary.Errored` unpins nothing, because it may only have left an address out.
 
 `internal/planreview` alone decides whether a plan is current, which means that it may still be applied. It numbers
 every host request, so a plan run's ID orders it against invalidations and other plans. A plan is current from the

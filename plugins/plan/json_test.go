@@ -210,3 +210,47 @@ func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAga
 		})
 	}
 }
+
+func TestOutputPort_GivenALoadedPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *testing.T) {
+	const tree = "+ " + jsonAddress + "\n\nPlan: 1 to add, 0 to change, 0 to destroy.\n"
+	const empty = "\nPlan: 0 to add, 0 to change, 0 to destroy.\n"
+	const notice = failedPlanNotice + "\n"
+	targeted := erroredSummary(jsonAddress)
+	targeted.Errored = false
+	high := classifiedAt(sdk.RiskHigh)
+	unassessed := &sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorEvaluationFailed}
+	for _, tt := range []struct {
+		name       string
+		summary    *sdk.PlanSummary
+		json       bool
+		assessment *sdk.PolicyAssessment
+		stdout     string
+		stderr     string
+		code       int
+	}{
+		{"with changes", erroredSummary(jsonAddress), false, nil, tree, notice, 1},
+		{"classified", erroredSummary("aws_db_instance.main"), false, &high, "+ aws_db_instance.main\n\nPlan: 1 to add, 0 to change, 0 to destroy.\n", notice, 1},
+		{"without changes", erroredSummary(), false, nil, empty, notice, 1},
+		{"-json with changes", erroredSummary(jsonAddress), true, nil, jsonDocument, notice, 1},
+		{"-json without changes", erroredSummary(), true, nil, jsonDocument, notice, 1},
+		{"risk unavailable", erroredSummary(jsonAddress), false, unassessed, tree, notice + "risk unavailable: " + string(sdk.ErrorEvaluationFailed) + "\n", 1},
+		{"targeted", targeted, false, nil, tree, "", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := jsonService(tt.summary)
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return tt.summary, nil }
+			p := newTestPlugin(svc)
+			t.Cleanup(p.Shutdown)
+			drainActivate(t, p, Input{JSON: tt.json})
+			p.setAssessment(tt.assessment)
+
+			assertStdout(t, p, tt.stdout)
+			if got := string(p.Stderr()); got != tt.stderr {
+				t.Errorf("Stderr() = %q, want %q", got, tt.stderr)
+			}
+			if got := p.ExitCode(); got != tt.code {
+				t.Errorf("ExitCode() = %d, want %d", got, tt.code)
+			}
+		})
+	}
+}

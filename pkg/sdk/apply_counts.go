@@ -9,17 +9,23 @@ import (
 	"sync"
 )
 
-// ApplyCounts is terraform's post-apply resource tally — what actually changed,
-// as opposed to what the plan proposed.
+// ApplyCounts is terraform's post-apply tally — what actually changed, as
+// opposed to what the plan proposed.
 type ApplyCounts struct {
 	Added     int
 	Changed   int
 	Destroyed int
+	// Invoked is terraform's count of invoked provider actions.
+	Invoked int
 }
 
 // String renders the tally in terraform's own wording.
 func (c ApplyCounts) String() string {
-	return fmt.Sprintf("%d added, %d changed, %d destroyed", c.Added, c.Changed, c.Destroyed)
+	s := fmt.Sprintf("%d added, %d changed, %d destroyed", c.Added, c.Changed, c.Destroyed)
+	if c.Invoked > 0 {
+		s += fmt.Sprintf(". Actions: %d invoked", c.Invoked)
+	}
+	return s
 }
 
 // Add records one completed resource action in the tally.
@@ -41,6 +47,10 @@ func (c ApplyCounts) Empty() bool {
 
 // applyTallyField matches one "<n> <verb>" pair of terraform's tally line.
 var applyTallyField = regexp.MustCompile(`(\d+) (added|changed|destroyed)`)
+
+// applyInvokedField matches the count of provider actions that terraform adds to
+// its tally line when it invoked any.
+var applyInvokedField = regexp.MustCompile(`(\d+) invoked`)
 
 // applyProgressLine matches terraform's per-resource completion notice, e.g.
 // "aws_instance.web: Creation complete after 3s [id=i-123]".
@@ -94,6 +104,11 @@ func ParseApplyCounts(line string) (ApplyCounts, bool) {
 			counts.Changed = n
 		case "destroyed":
 			counts.Destroyed = n
+		}
+	}
+	if m := applyInvokedField.FindStringSubmatch(line); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil {
+			counts.Invoked = n
 		}
 	}
 	return counts, true

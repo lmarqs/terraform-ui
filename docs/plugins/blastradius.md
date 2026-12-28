@@ -38,6 +38,8 @@ followed by the error code in parentheses: the assessment's own code, else the c
 A hint for that code, such as how to recover from `source_changed`, appears on the line below.
 `Ctrl+r` requests the assessment again.
 
+On a plan loaded with `-plan` that failed, the view starts with `Plan failed: terraform hit an error, so changes may be missing.` and gives no impact, neither the highest nor a module's. Each module shows `[unavailable]` in place of its score, because it may have more changes than the plan holds, and the modules are in address order.
+
 ### Keys
 
 | Key | Action | When |
@@ -84,7 +86,7 @@ Home or a view ──B──→ Blast Radius (loading) ──→ Blast Radius (l
                             ├── Esc → back (cancels the request)
                             │
                             └──→ Blast Radius (error: cancelled, unusable assessment,
-                                 or, with no plan run, "plan unavailable: ..." for a
+                                 or, with no plan run or loaded, "plan unavailable: ..." for a
                                  terraform error or a policy failure with its hint)
                                     ├── Ctrl+r → Blast Radius (loading)   (request again)
                                     └── Esc → back

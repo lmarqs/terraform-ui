@@ -74,6 +74,18 @@ func awaitFile(t *testing.T, path string) {
 	}
 }
 
+// cancelOnceStarted runs call and cancels it when the fake terraform creates started in dir.
+func cancelOnceStarted(t *testing.T, svc *ExecService, dir string, call func(context.Context, *ExecService) error) error {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() { result <- call(ctx, svc) }()
+	awaitFile(t, filepath.Join(dir, "started"))
+	cancel()
+	return <-result
+}
+
 func TestExecServiceConsole_WhenEvaluationSucceeds_ShouldRunInWorkingDirWithExpressionOnStdin(t *testing.T) {
 	svc, dir := newConsoleService(t, `[ "$*" = "console -no-color" ] || { echo "args: $*" >&2; exit 2; }
 pwd

@@ -28,6 +28,18 @@ func TestParseApplyCounts_GivenTerraformOutput_ShouldReadTheTally(t *testing.T) 
 			wantHit: true,
 		},
 		{
+			name:    "invoked actions follow the resource tally",
+			line:    "Apply complete! Resources: 1 added, 0 changed, 0 destroyed. Actions: 4 invoked.",
+			want:    ApplyCounts{Added: 1, Invoked: 4},
+			wantHit: true,
+		},
+		{
+			name:    "apply that only invoked an action",
+			line:    "Apply complete! Resources: 0 added, 0 changed, 0 destroyed. Actions: 1 invoked.",
+			want:    ApplyCounts{Invoked: 1},
+			wantHit: true,
+		},
+		{
 			name:    "styled output around the tally",
 			line:    "\x1b[1m\x1b[32mApply complete! Resources: 7 added, 0 changed, 0 destroyed.\x1b[0m",
 			want:    ApplyCounts{Added: 7},
@@ -61,10 +73,29 @@ func TestParseApplyCounts_GivenTerraformOutput_ShouldReadTheTally(t *testing.T) 
 }
 
 func TestApplyCounts_String_WhenCalled_ShouldMatchTerraformWording(t *testing.T) {
-	got := ApplyCounts{Added: 1, Changed: 0, Destroyed: 2}.String()
-	want := "1 added, 0 changed, 2 destroyed"
-	if got != want {
-		t.Errorf("String() = %q, want %q", got, want)
+	tests := []struct {
+		name   string
+		counts ApplyCounts
+		want   string
+	}{
+		{
+			name:   "resources only",
+			counts: ApplyCounts{Added: 1, Changed: 0, Destroyed: 2},
+			want:   "1 added, 0 changed, 2 destroyed",
+		},
+		{
+			name:   "invoked actions follow the resources",
+			counts: ApplyCounts{Added: 1, Invoked: 4},
+			want:   "1 added, 0 changed, 0 destroyed. Actions: 4 invoked",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.counts.String(); got != tt.want {
+				t.Errorf("String() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

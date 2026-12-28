@@ -61,6 +61,7 @@ Opened after Plan, Risk uses the plan you reviewed. With no current plan, tfui r
 | `No eligible mutations (N changes not assessed).` | The plan has only changes that get no level: reads, no-ops, output changes, and moves or imports that change nothing else |
 | Some levels and some failed rows, with no overall level | Part of the plan could not be assessed. You can still open each row |
 | Risk unavailable | The risk policy or the plan data has an error. Plan still works |
+| `Plan failed: terraform hit an error, so changes may be missing.`, above any changes by level | The plan loaded with `-plan` failed, so it holds only part of the changes. They keep their levels, with no overall level |
 | Terraform's error | `terraform plan` failed |
 
 A level of `none` means that the policy says so. It does not promise that the change is safe. A change marked `(phantom)` still gets a level.
@@ -164,7 +165,7 @@ use the same assessment; Blast Radius combines it with counts and destructive ac
 
 ### Limits
 
-The levels are rules of thumb, not a guarantee that a change is safe. When plan data is missing or invalid, or the policy fails, tfui shows risk as unavailable, never as `none`. When only part of the plan could be assessed, there is no overall level and `tfui risk` fails.
+The levels are rules of thumb, not a guarantee that a change is safe. When plan data is missing or invalid, or the policy fails, tfui shows risk as unavailable, never as `none`. When only part of the plan could be assessed, there is no overall level and `tfui risk` fails. It also fails on a loaded plan that failed, whatever the threshold.
 
 For the exact difference between these states, see the [policy contract](../reference/risk-policy-contract.md#assessment-aggregation-and-user-facing-states).
 

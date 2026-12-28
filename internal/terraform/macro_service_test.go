@@ -1042,3 +1042,20 @@ func TestMacroService_PlanSnapshot_ShouldBeTrueForAStdinPlan(t *testing.T) {
 		t.Error("PlanSnapshot() = true, want false without a seeded plan")
 	}
 }
+
+func TestMacroService_SeededPlan_ShouldReturnOnlyALoadedPlan(t *testing.T) {
+	cache := NewServiceCache()
+	if err := cache.SeedPlan("", planJSONOf("null_resource.a")); err != nil {
+		t.Fatal(err)
+	}
+	service := NewMacroService("terraform", cache, "")
+	if plan := service.SeededPlan(); plan == nil || len(plan.Changes) != 1 {
+		t.Errorf("SeededPlan() = %+v, want the loaded plan", plan)
+	}
+	if commands := service.Commands(); len(commands) != 0 {
+		t.Errorf("SeededPlan() recorded %v, want no command", commands)
+	}
+	if plan := NewMacroService("terraform", nil, "").SeededPlan(); plan != nil {
+		t.Errorf("SeededPlan() = %+v, want nil without a loaded plan", plan)
+	}
+}

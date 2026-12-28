@@ -186,3 +186,49 @@ func TestRequestAssessment_GivenNilSummary_ShouldPlanThePins(t *testing.T) {
 		})
 	}
 }
+
+type seededService struct {
+	*sdktest.MockService
+	plan *sdk.PlanSummary
+}
+
+func (s seededService) SeededPlan() *sdk.PlanSummary { return s.plan }
+
+func TestRequestAssessment_GivenBrokenPolicyAndASeededPlan_ShouldPublishThePlanWithoutPlanning(t *testing.T) {
+	seeded, supplied := reviewedRiskSummary(), reviewedRiskSummary()
+	for _, tt := range []struct {
+		name, policy string
+		supplied     *sdk.PlanSummary
+		seeded       *sdk.PlanSummary
+		want         *sdk.PlanSummary
+		code         sdk.ErrorCode
+	}{
+		{"unreadable source", "", nil, seeded, seeded, sdk.ErrorSourceUnreadable},
+		{"uncompilable policy", "package tfui.risk.v1\nimport rego.v1\nclassification := {", nil, seeded, seeded, sdk.ErrorCompilationFailed},
+		{"supplied summary", "", supplied, seeded, supplied, sdk.ErrorSourceUnreadable},
+		{"no seeded plan", "", nil, nil, nil, sdk.ErrorSourceUnreadable},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			writePolicyFile(t, root, "tfui.hcl", `defaults { risk_policy = "policy.rego" }`)
+			if tt.policy != "" {
+				writePolicyFile(t, root, "policy.rego", tt.policy)
+			}
+			svc := &sdktest.MockService{}
+			h := newHarness(t, root, svc)
+			h.current.Service = seededService{svc, tt.seeded}
+
+			ev := requestRisk(t, h, h.request(tt.supplied))
+
+			if ev.Summary != tt.want {
+				t.Errorf("summary = %p, want %p", ev.Summary, tt.want)
+			}
+			if ev.Err != nil || ev.Assessment.ErrorCode != tt.code {
+				t.Errorf("error %v and assessment %+v, want %s", ev.Err, ev.Assessment, tt.code)
+			}
+			if len(svc.PlanCalls) != 0 {
+				t.Errorf("Service.Plan called %d times, want 0", len(svc.PlanCalls))
+			}
+		})
+	}
+}

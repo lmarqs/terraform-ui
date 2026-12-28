@@ -534,6 +534,7 @@ rather than silently dropping it. Terraform acquisition failure remains its own 
 | Input incomplete or policy cannot compile/load | `unavailable` | null | `Risk unavailable: input incomplete.` or fixed source/compile diagnostic. Command error. |
 | One resource fails, others succeed | `partial` | null | `Risk unavailable: 1 of 3 eligible mutations failed; 2 classified.` Keep valid resource rows with reasons, mark failed rows unavailable. Command error. |
 | All eligible evaluations fail | `unavailable` | null | `Risk unavailable: 3 of 3 eligible mutations failed.` Command error. |
+| The plan failed (`"errored": true`), so it holds only part of its changes | As assessed | Not shown or reported | `Plan failed: terraform hit an error, so changes may be missing.` Keep valid resource rows with reasons. No threshold comparison. Command error. |
 | Cancelled or superseded Context/source | No publishable assessment | No value | Discard late results; cancellation follows existing signal exits. Never reuse the old aggregate. |
 
 Evaluate the remaining finite resource list after a resource failure to aid TUI review; cancellation stops it.
@@ -646,6 +647,8 @@ can retain their scores, but the overall banner reads `Blast radius unavailable:
 followed by the failure's error code in parentheses and the host's hint on the next line, rather than a maximum
 over completed groups. List unavailable groups first, then existing score order for complete groups, address
 order to break ties. A global source/compile/evidence failure makes all affected groups unavailable.
+A [plan that failed](#assessment-aggregation-and-user-facing-states) may miss changes of any group, so every group's impact is unavailable, and
+the banner is that plan's notice.
 SDK-facing assessment values carry validity explicitly; no evaluator types cross the boundary.
 
 Regression examples: one custom-low database deletion yields minimal impact under existing arithmetic (no hidden

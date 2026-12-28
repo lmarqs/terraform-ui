@@ -81,7 +81,7 @@ A plan is stale after:
 - something invalidates it, such as an apply, even a failed or cancelled one
 - a replan fails or is cancelled
 
-An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown. When a plan finishes, tfui unpins the resources it does not change. That leaves the plan current, with its risk, and so does going Home and coming back.
+An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown. When a plan finishes, tfui unpins the resources it does not change, unless the [plan failed](#a-loaded-plan-that-failed). The unpin leaves the plan current, with its risk, and so does going Home and coming back.
 
 On a stale plan, `a` and `A` plan again, and the list shows the result with this line under its summary:
 
@@ -97,7 +97,25 @@ In a macro or dry run, a plan loaded with `-plan` can come back unchanged.
 
 A plan loaded with `-plan` is JSON, so there is no plan file for terraform to apply. `a` and `A` change nothing and say `Nothing applied: a JSON plan cannot be applied`. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
 
-To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan.
+To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan, unless that [plan failed](#a-loaded-plan-that-failed).
+
+### A loaded plan that failed
+
+When terraform hits an error while it plans, such as a failed precondition, it can still write the `-out` file. The JSON of that file has the changes terraform had worked out and `"errored": true`. Loaded with `-plan`, such a plan shows those changes under this line:
+
+```text
+Plan failed: terraform hit an error, so changes may be missing.
+```
+
+With no changes to show, the line takes the place of the up-to-date message. Each change keeps its risk badge, but the plan gets no overall risk, because a missing change could be riskier.
+
+`a` and `A` say `Nothing applied: terraform cannot apply a plan that failed`, because terraform refuses to apply such a plan. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
+
+Such a plan unpins nothing, because it may only have left a pinned resource out.
+
+On the command line, `tfui plan` writes the tree view without its `Risk:` line, or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
+
+A plan that terraform makes for tfui and that fails shows terraform's error instead.
 
 ### Targeted plans
 
@@ -105,7 +123,7 @@ A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
-A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does. A plan written by Terraform before 1.8 has no such field and shows neither.
+A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
 
@@ -176,6 +194,8 @@ The list gives up its rows first, down to the cursor's row, then the summary its
 
 While Plan asks you to review a new plan, the order after the list is the risk, the actions bar, the summary and last the `Nothing applied yet` line, from its start where it wraps. The filter line and the row under the cursor stay.
 
+On a [loaded plan that failed](#a-loaded-plan-that-failed), the `Plan failed` line stands above the list and outlasts every other row. Where the whole line would leave the list no row, it is cut to one row.
+
 ## Moving between screens
 
 ```text
@@ -229,7 +249,7 @@ In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a r
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
 
 ## Related
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/browser"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -27,6 +28,10 @@ type Input struct {
 	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
 	JSON bool
 }
+
+const (
+	erroredRefusal = "terraform cannot apply a plan that failed"
+)
 
 // PlanResultMsg is sent when the plan operation completes.
 type PlanResultMsg struct {
@@ -472,7 +477,8 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	e.assessment = nil
 	e.rows = nil
 	if summary != nil {
-		e.targeted = summary.Incomplete || e.targeted && !summary.Preseeded
+		// A failed plan is incomplete too, but not because of targets.
+		e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
 		e.list.SetItems(summary.Changes, sectionStops(summary))
 	} else {
 		e.list.SetItems(nil, 0)
@@ -642,11 +648,13 @@ func (e *Plugin) listActions() []ui.ActionChip {
 
 func (e *Plugin) renderResults(width, height int) string {
 	if e.summary == nil || e.summary.Empty() {
-		verdict := "No changes. Infrastructure is up-to-date."
-		if e.targeted {
-			verdict = "No changes to the targeted resources. Other resources may have changes."
+		content := sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
+		switch {
+		case e.errored():
+			content = renderErroredNotice()
+		case e.targeted:
+			content = sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
 		}
-		content := sdk.StyleSuccess.Render(verdict)
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			content += "\n" + e.renderOverallRisk()
 		}
@@ -654,9 +662,13 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 
 	filterLine := e.list.FilterLine(width)
+	header := e.paneHeader(filterLine, width, height)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
 	if noMatches && sectionStops(e.summary) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
+		if e.errored() {
+			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), nil, 0).render(noChanges)
+		}
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
 		}
@@ -670,10 +682,6 @@ func (e *Plugin) renderResults(width, height int) string {
 	sections := e.sections()
 	rows = appendSectionRows(rows, sections)
 
-	var header []string
-	if filterLine != "" {
-		header = []string{strings.TrimRight(filterLine, "\n")}
-	}
 	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
 	summary, notice := e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice()
 	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
@@ -685,6 +693,24 @@ func (e *Plugin) renderResults(width, height int) string {
 	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows), sections), width, layout.bodyRows))
 }
 
+// paneHeader is what stays above the list however short the pane is: that the plan
+// failed, and the filter. The notice takes one row where the whole of it would leave
+// the list none.
+func (e *Plugin) paneHeader(filterLine string, width, height int) []string {
+	var filter []string
+	if filterLine != "" {
+		filter = []string{strings.TrimRight(filterLine, "\n")}
+	}
+	if !e.errored() {
+		return filter
+	}
+	notice := wrapFooter(width, renderErroredNotice())
+	if len(notice)+len(filter) >= height {
+		notice = []string{ansi.Truncate(renderErroredNotice(), width, "…")}
+	}
+	return append(notice, filter...)
+}
+
 // targetedLabel marks a plan that covers only its targets; for any other plan it
 // is empty.
 func (e *Plugin) targetedLabel() string {
@@ -692,6 +718,12 @@ func (e *Plugin) targetedLabel() string {
 		return ""
 	}
 	return " " + sdk.StyleUpdate.Render("[targeted]")
+}
+
+// errored reports whether the finished run shows a plan that failed. Only a loaded
+// plan can: a plan that terraform makes for the run fails the run instead.
+func (e *Plugin) errored() bool {
+	return e.status == sdk.StatusDone && e.summary != nil && e.summary.Errored
 }
 
 // renderRow draws a change after its pin marker; label is its address, or the last part
@@ -728,6 +760,8 @@ func (e *Plugin) reviewNotice() string {
 	}
 	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
 }
+
+func renderErroredNotice() string { return sdk.StyleError.Render(sdk.ErroredPlanNotice) }
 
 func renderNotAssessed() string { return sdk.StyleFaintItalic.Render("Risk not assessed yet") }
 
@@ -821,22 +855,27 @@ func (e *Plugin) Stdout() ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-// Stderr reports policy availability separately from successful Plan output;
-// Terraform planning failures retain their own diagnostic.
+// Stderr says that a loaded plan had failed and reports policy availability
+// separately from successful Plan output; Terraform planning failures retain
+// their own diagnostic.
 func (e *Plugin) Stderr() []byte {
-	if e.status != sdk.StatusError {
-		if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && !e.input.JSON && diagnostic != "" {
-			return []byte("risk unavailable: " + sdk.DiagnosticError{Code: diagnostic, Hint: e.riskHint}.Error() + "\n")
-		}
-		return nil
+	if e.status == sdk.StatusError {
+		return []byte(e.errMsg + "\n")
 	}
-	return []byte(e.errMsg + "\n")
+	var out []byte
+	if e.errored() {
+		out = []byte(sdk.ErroredPlanNotice + "\n")
+	}
+	if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && !e.input.JSON && diagnostic != "" {
+		out = append(out, "risk unavailable: "+sdk.DiagnosticError{Code: diagnostic, Hint: e.riskHint}.Error()+"\n"...)
+	}
+	return out
 }
 
-// ExitCode returns 1 when the plan run failed, 2 when the plan has changes,
-// 0 when clean.
+// ExitCode returns 1 when the plan run failed or the loaded plan had, 2 when the
+// plan has changes, 0 when clean.
 func (e *Plugin) ExitCode() int {
-	if e.status == sdk.StatusError {
+	if e.status == sdk.StatusError || e.errored() {
 		return 1
 	}
 	if e.summary != nil && !e.summary.Empty() {
@@ -913,6 +952,9 @@ func (e *Plugin) holdsStalePlan() bool {
 // applyRefusal says why the plan on the screen cannot be applied, and is empty when
 // it can be.
 func (e *Plugin) applyRefusal() string {
+	if e.errored() {
+		return erroredRefusal
+	}
 	if reason := sdk.ApplyRefusal(e.Svc); reason != "" {
 		return reason
 	}

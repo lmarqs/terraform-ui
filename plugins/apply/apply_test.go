@@ -385,6 +385,12 @@ func TestView_WhenDone_ShouldShowTerraformCounts(t *testing.T) {
 		},
 		{name: "no tally shows no numbers", width: 80, want: "Apply complete."},
 		{
+			name:   "invoked actions follow the resources",
+			counts: &sdk.ApplyCounts{Added: 1, Invoked: 4},
+			width:  120,
+			want:   "Apply complete. Resources: 1 added, 0 changed, 0 destroyed. Actions: 4 invoked.",
+		},
+		{
 			name:   "narrow view wraps the sentence",
 			counts: &sdk.ApplyCounts{Added: 1},
 			width:  30,
@@ -940,6 +946,11 @@ func TestStderr_WhenApplyReportedATally_ShouldReportTheCounts(t *testing.T) {
 			name:   "destroy tally reports the destroyed count",
 			result: ApplyResultMsg{Counts: &sdk.ApplyCounts{Destroyed: 2}},
 			want:   "Apply complete. Resources: 0 added, 0 changed, 2 destroyed.\n",
+		},
+		{
+			name:   "invoked actions follow the resources",
+			result: ApplyResultMsg{Counts: &sdk.ApplyCounts{Added: 1, Invoked: 4}},
+			want:   "Apply complete. Resources: 1 added, 0 changed, 0 destroyed. Actions: 4 invoked.\n",
 		},
 		{
 			name:   "no tally falls back to the bare outcome",

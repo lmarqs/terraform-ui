@@ -103,7 +103,7 @@ The reviewed plan while an apply request may still run it. It ends when the stat
 _Avoid_: valid plan, latest plan, fresh plan
 
 **Pin**:
-A user-selected resource marked for targeted operations. Pins scope `plan` to specific resources. Root `-target` starts a session with pins. A pin without its instance key selects every instance of its resource. Always a resource address — never a module path, so pinning a module row pins every resource beneath it, and a row reports itself pinned only when all of them are. Plugin-derived state — scoped to the current Context, shared across plugins within it (pin in state, consume in plan). Transient by design: a pin ends when the user removes it, when a completed plan does not change it, when an apply finishes, or with the Context on a chdir or workspace switch. Going Home keeps it. No cross-session persistence.
+A user-selected resource marked for targeted operations. Pins scope `plan` to specific resources. Root `-target` starts a session with pins. A pin without its instance key selects every instance of its resource. Always a resource address — never a module path, so pinning a module row pins every resource beneath it, and a row reports itself pinned only when all of them are. Plugin-derived state — scoped to the current Context, shared across plugins within it (pin in state, consume in plan). Transient by design: a pin ends when the user removes it, when a completed plan that did not fail does not change it, when an apply finishes, or with the Context on a chdir or workspace switch. Going Home keeps it. No cross-session persistence.
 _Avoid_: selection, mark, target (as noun for the set)
 
 **Target**:

@@ -32,7 +32,8 @@ func CheckEnv() error {
 // operation survives a cancel at any moment.
 type terraformCLI struct {
 	tf     *tfexec.Terraform
-	output io.Writer // of terraform's stdout and stderr
+	output io.Writer    // of terraform's stdout and stderr
+	stderr bytes.Buffer // of the last command that terraform-exec started
 }
 
 func newTerraformCLI(workingDir, binaryPath string) (*terraformCLI, error) {
@@ -54,8 +55,11 @@ func (c *terraformCLI) streamTo(w io.Writer) {
 		return
 	}
 	c.output = &lockedWriter{w: w}
-	c.tf.SetStdout(c.output)
-	c.tf.SetStderr(c.output)
+}
+
+func (c *terraformCLI) setWriters(output io.Writer) {
+	c.tf.SetStdout(output)
+	c.tf.SetStderr(io.MultiWriter(&c.stderr, output))
 }
 
 // lockedWriter lets terraform's stdout and stderr, which are read at the same time,
@@ -76,11 +80,29 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 func (c *terraformCLI) run(ctx context.Context, operation func(context.Context, *tfexec.Terraform) error) error {
 	started := newStartContext(ctx)
 	defer started.release()
+	started.beforeStart = c.stderr.Reset
 	c.tf.SetLogger(started)
-	if err := c.unblankLogVariables(started); err != nil {
-		return withCause(err)
+	c.setWriters(c.output)
+	err := c.unblankLogVariables(started)
+	if err == nil {
+		err = operation(started, c.tf)
 	}
-	return withCause(operation(started, c.tf))
+	return c.withStderrOfCancelled(withCause(err))
+}
+
+// withStderrOfCancelled adds what terraform-exec leaves out of the error of a cancelled
+// command.
+func (c *terraformCLI) withStderrOfCancelled(err error) error {
+	var exit *exec.ExitError
+	if !errors.Is(err, context.Canceled) || !errors.As(err, &exit) {
+		return err
+	}
+	return withStderr(err, &c.stderr)
+}
+
+// withStderr keeps terraform's text off the first line, the only one the log takes.
+func withStderr(err error, stderr *bytes.Buffer) error {
+	return fmt.Errorf("%w\n%s", err, stderr)
 }
 
 func firstSetLogLevelVariable() string {
@@ -112,10 +134,8 @@ func (c *terraformCLI) unblankLogVariables(ctx context.Context) error {
 }
 
 func (c *terraformCLI) readVersionUnstreamed(ctx context.Context) error {
-	c.tf.SetStdout(io.Discard)
-	c.tf.SetStderr(io.Discard)
-	defer c.tf.SetStdout(c.output)
-	defer c.tf.SetStderr(c.output)
+	c.setWriters(io.Discard)
+	defer c.setWriters(c.output)
 	_, _, err := c.tf.Version(ctx, false)
 	return err
 }
@@ -146,27 +166,43 @@ func (c *terraformCLI) runArgs(ctx context.Context, args ...string) error {
 	reads.Go(func() { copyLines(io.MultiWriter(&failure, c.output), stderr) })
 	reads.Wait() // Wait closes the pipes
 	err = cmd.Wait()
+	var exit *exec.ExitError
 	switch {
 	case err == nil:
 		return nil
-	case ctx.Err() != nil:
-		return ctx.Err()
+	case ctx.Err() == nil:
+		return withStderr(err, &failure)
+	case errors.As(err, &exit):
+		return withStderr(cancelledExit{ExitError: exit, cancellation: ctx.Err()}, &failure)
 	default:
-		return fmt.Errorf("%w\n%s", err, failure.String())
+		return ctx.Err()
 	}
 }
+
+// cancelledExit is the failure of a cancelled terraform. It matches the cancellation too,
+// and unwraps to the exit status, so that rootCause finds it.
+type cancelledExit struct {
+	*exec.ExitError
+	cancellation error
+}
+
+func (e cancelledExit) Is(target error) bool { return target == e.cancellation }
+func (e cancelledExit) Unwrap() error        { return e.ExitError }
 
 // These versions refuse variables with a saved plan, and have no ephemeral variables,
 // whose values newer ones need again at apply.
 var refusingVersion = regexp.MustCompile(`(?m)^(?:Terraform v(?:0|1\.[0-9])\.|OpenTofu v1\.(?:[0-9]|10)\.)`)
 
-func (c *terraformCLI) knownToRefuseVariablesWithPlan(ctx context.Context) bool {
+// knownToRefuseVariablesWithPlan is false when the version cannot be read. Its error is
+// only ever a cancellation.
+func (c *terraformCLI) knownToRefuseVariablesWithPlan(ctx context.Context) (bool, error) {
 	var output bytes.Buffer
 	probe := &terraformCLI{tf: c.tf, output: &lockedWriter{w: &output}}
-	if err := probe.runArgs(ctx, "version"); err != nil {
-		return false
+	err := probe.runArgs(ctx, "version")
+	if errors.Is(err, context.Canceled) {
+		return false, err
 	}
-	return refusingVersion.Match(output.Bytes())
+	return err == nil && refusingVersion.Match(output.Bytes()), nil
 }
 
 // copyLines writes each line whole, so the lines of two streams do not mix. It reads r
@@ -204,7 +240,8 @@ func terraformEnv() []string {
 // is also its logger.
 type startContext struct {
 	context.Context
-	release func() bool
+	release     func() bool
+	beforeStart func() // may be nil
 
 	mu       sync.Mutex
 	starting bool
@@ -226,6 +263,9 @@ func newStartContext(parent context.Context) *startContext {
 
 // Printf receives terraform-exec's log line for a command it is about to start.
 func (c *startContext) Printf(string, ...interface{}) {
+	if c.beforeStart != nil {
+		c.beforeStart()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.Context.Err() != nil {

@@ -109,7 +109,7 @@ Pin semantics:
 - PRIMARY: scoping `plan` and `apply` to specific resources
 - SECONDARY: enabling batch state actions via `!` palette
 - GRANULARITY: `Space` on a leaf row toggles that resource; on a module row it toggles every resource beneath it as one group — `[*]` when all are pinned, `[-]` when some are, and a partly-pinned module completes before it clears
-- LIFECYCLE: pins live on the Context, shared by every plugin (pin in state, consume in plan). They survive a re-plan and going Home. A finished plan unpins the resources it does not change. An apply that ends, also with an error, and a chdir or workspace switch remove all. No cross-session persistence.
+- LIFECYCLE: pins live on the Context, shared by every plugin (pin in state, consume in plan). They survive a re-plan and going Home. A finished plan unpins the resources it does not change, unless the plan failed. An apply that ends, also with an error, and a chdir or workspace switch remove all. No cross-session persistence.
 
 ## Actions Bar (inside bordered frame)
 

@@ -13,6 +13,7 @@ const (
 	outcomeLoading
 	outcomeInvalidThreshold
 	outcomePlanFailed
+	outcomePlanErrored // the plan was assessed, but holds only part of its changes
 	outcomeUnusable
 	outcomeDone
 )
@@ -114,6 +115,8 @@ func (e *Plugin) HandleRiskAssessed(ev sdk.RiskAssessedEvent) tea.Cmd {
 	return nil
 }
 
+func (e *Plugin) planErrored() bool { return e.summary != nil && e.summary.Errored }
+
 func (e *Plugin) acceptAssessment(ev sdk.RiskAssessedEvent) {
 	e.timer.Stop()
 	if ev.Err != nil {
@@ -125,7 +128,15 @@ func (e *Plugin) acceptAssessment(ev sdk.RiskAssessedEvent) {
 	e.assessment = &assessment
 	e.analyze(ev.Summary, assessment.Rows())
 	if !assessment.Usable() {
-		e.outcome = outcome{kind: outcomeUnusable, diagnostic: unavailable(failureDiagnostic(assessment, ev.Hint))}
+		diagnostic := unavailable(failureDiagnostic(assessment, ev.Hint))
+		if e.planErrored() {
+			diagnostic = sdk.ErroredPlanNotice + "\n" + diagnostic
+		}
+		e.outcome = outcome{kind: outcomeUnusable, diagnostic: diagnostic}
+		return
+	}
+	if e.planErrored() {
+		e.outcome = outcome{kind: outcomePlanErrored, diagnostic: sdk.ErroredPlanNotice}
 		return
 	}
 	e.outcome = outcome{kind: outcomeDone}

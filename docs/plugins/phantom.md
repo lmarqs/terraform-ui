@@ -39,6 +39,7 @@ The screen fills as soon as a plan exists:
 - `Esc` while it loads cancels the request. A plan that ends after `Esc` is ignored, so the next `P` plans again.
 - If that plan cannot be produced, the view shows `plan unavailable` with terraform's error. `Ctrl+r` retries, and
   `Esc` leaves the view.
+- On a plan loaded with `-plan` that failed, the view starts with `Plan failed: terraform hit an error, so changes may be missing.`, and its counts cover only the changes in that plan.
 - The plan needs no risk policy: a [risk](risk.md) policy that fails to load leaves the view's plan untouched.
 - A change of chdir, workspace or pins drops the plan, and the view returns to its empty state until the next plan
   or the next opening with `P`.

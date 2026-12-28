@@ -395,3 +395,61 @@ func TestRiskCommand_GivenUnresolvablePaths_ShouldNameTheFailingStep(t *testing.
 		})
 	}
 }
+
+const failedPlanJSON = `{"format_version":"1.2","errored":true,"complete":false,"applyable":false,"resource_changes":[{"address":"terraform_data.first","mode":"managed","type":"terraform_data","name":"first","provider_name":"terraform.io/builtin/terraform","change":{"actions":["create"],"before":null,"after":{"input":"a"},"after_unknown":{}}}]}`
+
+func TestRiskCommand_GivenASeededPlanThatFailed_ShouldExitOneWithoutAReport(t *testing.T) {
+	for name, tc := range map[string]struct {
+		json bool
+		args []string
+	}{
+		"text":                {},
+		"-json":               {json: true},
+		"below the threshold": {args: []string{"--risk-threshold", "high"}},
+		"threshold met":       {args: []string{"--risk-threshold", "low"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSeededApply(t, failedPlanJSON)
+			var stdout, stderr bytes.Buffer
+			c := buildRiskCommand(&Session{
+				cfg:          config.Config{Dir: s.dir, PreloadedData: true, Terraform: config.TerraformConfig{Bin: s.bin}},
+				sources:      PreseedSources{Plan: s.plan},
+				effects:      Effects{Stdout: &stdout, Stderr: &stderr},
+				jsonStdout:   tc.json,
+				silentStderr: true,
+			})
+			c.SetArgs(append([]string{}, tc.args...))
+
+			code, _ := exitStatus(c.Execute())
+
+			if code != 1 {
+				t.Errorf("exit %d, want 1", code)
+			}
+			if want := "Plan failed: terraform hit an error, so changes may be missing.\n"; stderr.String() != want {
+				t.Errorf("stderr = %q, want %q", stderr.String(), want)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout = %q, want no report", stdout.String())
+			}
+		})
+	}
+}
+
+func TestRiskCommand_GivenASeededPlanThatFailedAndABrokenPolicy_ShouldReportBoth(t *testing.T) {
+	const selector = `defaults { risk_policy = "policy.rego" }`
+	for _, tc := range []struct{ name, configuration, policy, code string }{
+		{"missing source", `defaults { risk_policy = "missing.rego" }`, "", "source_unreadable"},
+		{"policy that does not compile", selector, "package tfui.risk.v1\nimport rego.v1\nclassification := {", "compilation_failed"},
+	} {
+		for _, args := range [][]string{nil, {"--json"}} {
+			t.Run(fmt.Sprint(tc.name, args), func(t *testing.T) {
+				code, stdout, stderr := runSeededRiskCommand(t, failedPlanJSON, tc.configuration, tc.policy, args...)
+
+				want := "Plan failed: terraform hit an error, so changes may be missing.\nrisk unavailable: " + tc.code + "\n"
+				if code != 1 || stdout != "" || stderr != want {
+					t.Errorf("exit %d stdout %q stderr %q, want exit 1, no stdout and stderr %q", code, stdout, stderr, want)
+				}
+			})
+		}
+	}
+}

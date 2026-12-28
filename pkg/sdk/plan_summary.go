@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// ErroredPlanNotice says that a plan with Errored set shows only part of the changes.
+const ErroredPlanNotice = "Plan failed: terraform hit an error, so changes may be missing."
+
 // OutputChange is a change to a root output value. It carries no value: an output
 // may be sensitive, and only its name and action are shown.
 type OutputChange struct {
@@ -39,6 +42,8 @@ type PlanSummary struct {
 	Preseeded bool
 	// Incomplete is terraform's "complete": false: changes are left out, as with -target.
 	Incomplete bool
+	// Errored is terraform's "errored": true: the plan failed, so it holds only part of the changes.
+	Errored bool
 }
 
 // SummaryLine renders the action counts as a single styled line, e.g.

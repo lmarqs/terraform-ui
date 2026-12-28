@@ -97,6 +97,12 @@ func (s *ExecService) binary() (string, error) {
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (s *ExecService) PlanSnapshot() bool { return s.cache.PlanSnapshot() }
 
+// SeededPlan returns the plan loaded with -plan, or nil.
+func (s *ExecService) SeededPlan() *sdk.PlanSummary {
+	plan, _ := s.cache.GetPlan()
+	return plan
+}
+
 // ApplyRefusal refuses a seeded plan: it is JSON, with no plan file to apply.
 func (s *ExecService) ApplyRefusal() string {
 	if s.cache.PlanSeeded() {
@@ -232,8 +238,15 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	}
 	settings := s.settings
 	hasVariables := len(settings.Vars) > 0 || len(settings.VarFiles) > 0
-	if opts.PlanFile != "" && hasVariables && tf.knownToRefuseVariablesWithPlan(ctx) {
-		settings.Vars, settings.VarFiles = nil, nil
+	if opts.PlanFile != "" && hasVariables {
+		refused, err := tf.knownToRefuseVariablesWithPlan(ctx)
+		if err != nil {
+			logging.Logger().Debug("terraform.result", "cmd", "apply", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
+			return fmt.Errorf("running terraform apply: %w", err)
+		}
+		if refused {
+			settings.Vars, settings.VarFiles = nil, nil
+		}
 	}
 	applyOpts = append(applyOpts, settingOptions[tfexec.ApplyOption](settings)...)
 
@@ -499,9 +512,6 @@ func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, e
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("terraform %s: %w\n%s", args[0], err, stderr.String())
-	}
-	if stderr.Len() > 0 {
-		logging.Logger().Debug("terraform.stderr", "cmd", args[0], "stderr", stderr.String())
 	}
 	if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
 		return nil, fmt.Errorf("terraform %s printed no JSON", args[0])
