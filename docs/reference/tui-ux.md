@@ -144,6 +144,7 @@ A connector is two columns wide.
 - It is the first line of the content, above the list, and ends in `█`, the cursor of every input.
 - It is drawn only once the list has loaded, and `/` opens it only there.
 - Matching uses fzf's FuzzyMatchV2. The flat list sorts by score; the tree keeps its order.
+- Pasted text, or several characters in one key event, is text even when it spells a key, such as `enter` or `left`.
 
 ### Scroll gutter
 

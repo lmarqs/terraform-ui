@@ -127,7 +127,8 @@ a finished log, `Ctrl+C` quits. What the user sees is in
 - Before an action that changes infrastructure or state, ask with a summary of what will change. Only Plan's `A` skips
   the question.
 - Ask from the plugin that runs the action, and only once: `sdk.InputConfirm` asks in the status bar, and `sdk.BatchAction`
-  words a question about several resources and lists them. A `ConfirmFrame` draws the question in the view.
+  words a question about several resources and lists them, each address two spaces in and its next rows at the edge. A
+  `ConfirmFrame` draws the question in the view.
 - A view that draws its own question implements `IsConfirming() bool`. The app then ignores `y` until the question is on
   screen whole, and gives it the whole terminal when its pane is too small. Until the terminal reports its size, the app
   draws nothing and ignores a `y` that would confirm.

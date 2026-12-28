@@ -103,8 +103,8 @@ Press `/` and type. Matching is fuzzy: the letters have to appear in order, not 
 
 ## Risk, Phantom Changes and Blast Radius
 
-`R`, `P` and `B` work on Home and in every view that Home lists. They open over that view and leave it as it is, even
-while it loads.
+`R`, `P` and `B` work on Home and in every view that Home lists; elsewhere, as in Apply's confirmation, they do nothing.
+They open over the view and leave it as it is, even while it loads.
 
 - `Esc` returns to that view with its pins, details and form fields, without running terraform again. If the directory
   or the workspace changed meanwhile, the view loads again.
@@ -119,8 +119,9 @@ while it loads.
 
 - `Esc` returns to the view you came from when the current one was opened from it, such as Taint from State.
 - Opening a view that is still open below, by its key or a command, goes back to it and closes the views above it.
+  `Esc` from there leads where it did before.
 - Going back this way to a view that failed, or to a plan that a change of state or configuration made outdated, runs it
-  again. `Esc` does not. Changed pins do not make a plan outdated: press `Ctrl+r` to plan with them.
+  again; Plan also reads the risk policy again. `Esc` does neither. Changed pins do not make a plan outdated: press `Ctrl+r` to plan with them.
 - A key acts on what was on screen when you pressed it. If that view or question closes before tfui gets to the key,
   the key is dropped.
 
