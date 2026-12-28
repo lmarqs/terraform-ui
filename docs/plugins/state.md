@@ -60,8 +60,8 @@ Press `s` on Home. tfui loads the current state.
 | `!` | Batch action palette | List (when pins > 0) |
 | `Ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
-| `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state` | Any |
-| `q` | Close details; from the list, go Home, or quit a standalone `tfui state` | Any, except an open filter |
+| `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state`, but not [while a removal or move runs](../reference/keys.md#leave-a-view-while-it-works) | Any |
+| `q` | Close details; from the list, go Home, or quit a standalone `tfui state`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while a removal or move runs | Any, except an open filter |
 
 When terraform cannot show a resource, the list stays, and one line in it gives the first line of the error until the next key in the list. A terminal too short for both shows the resources without that line.
 
@@ -69,7 +69,7 @@ While a removal or move runs, the first line says what is running and for how lo
 
 - The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
-- `Esc` still closes a filter or details but does not leave the list.
+- `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
 ### Delete a resource with its instances
 

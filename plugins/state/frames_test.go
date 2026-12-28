@@ -2077,6 +2077,7 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "!"} {
 			t.Run(name+" "+key, func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
+				p.GetCtx().Pins = sdk.Pins{"aws_instance.web"} // "!" acts on pins
 				hideList(p)
 				status := p.Status()
 
@@ -2481,9 +2482,8 @@ func TestTimer_GivenMutationRunning_ShouldTickUntilItEnds(t *testing.T) {
 	}
 }
 
-func TestEsc_GivenMutationRunning_ShouldOnlyCloseSubViews(t *testing.T) {
+func TestEsc_GivenASubViewWhileAMutationRuns_ShouldCloseOnlyTheSubView(t *testing.T) {
 	views := map[string]func(p *Plugin){
-		"list":    func(*Plugin) {},
 		"filter":  func(p *Plugin) { p.Update(keyMsg("/")) },
 		"details": func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) },
 		"palette": func(p *Plugin) { p.stack.Push(p.buildActionFrame("aws_instance.web", true)) },
@@ -2495,10 +2495,8 @@ func TestEsc_GivenMutationRunning_ShouldOnlyCloseSubViews(t *testing.T) {
 				run()
 				open(p)
 
-				for range 2 {
-					if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
-						t.Errorf("Esc returned %#v, want nothing", cmd())
-					}
+				if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
+					t.Errorf("Esc returned %#v, want nothing", cmd())
 				}
 
 				if p.Stack().Depth() != 1 || (*ctx).Err() != nil || !p.Busy() {

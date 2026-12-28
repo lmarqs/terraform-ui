@@ -46,8 +46,8 @@ func TestStandalone_GivenARunningInitOnItsForm_WhenEscPressed_ShouldKeepTheFormU
 	if quits(esc) {
 		t.Fatal("Esc quit while init runs")
 	}
-	if !strings.Contains(d.app.commandError, "init is running") {
-		t.Errorf("error = %q, want the quit refused", d.app.commandError)
+	if d.app.commandError != "" {
+		t.Errorf("error = %q, want Esc ignored", d.app.commandError)
 	}
 	if screen := d.screen(); !strings.Contains(screen, "Run terraform init") {
 		t.Errorf("want the form on the screen:\n%s", screen)

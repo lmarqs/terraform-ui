@@ -26,7 +26,7 @@ Controls which plugin occupies the screen. Three behaviors declared via `NavBeha
 | **Switch** | `NavSwitch` | Covers a view of the Home menu without cancelling it | `R`, `P`, `B` |
 
 Key semantics at app level:
-- `Esc` — closes the top frame, then returns to the view below, if any
+- `Esc` — closes the top frame, then returns to the view below, if any. On a view that runs its own terraform operation it does nothing, and the hint bar leaves it out: `docs/development/view-contract.md`, Cancellation
 - `q` — closes the open sub-frames; from the main view goes home and drops the return path
 - `:` — command mode, applies target's `NavBehavior`
 
@@ -43,7 +43,7 @@ App: [Home] → [State Plugin (NavReplace)]
 ```
 
 - Input goes to the deepest leaf frame only
-- `Esc` pops the innermost frame (if stack depth > 1) or triggers plugin deactivation
+- `Esc` pops the innermost frame (if stack depth > 1) or triggers plugin deactivation, except on a view that runs its own operation
 - `q` clears the stack to its first frame, before the app sees it as "go home"
 - Each frame declares its own `Hints() []KeyHint`
 
@@ -68,7 +68,7 @@ Frame lifecycle:
 :state → :workspace (NavPush, state on the return path)
   ├── User presses Enter → ContextChangedEvent → request's `Closes` names the picker → back to state
   ├── User presses s → ContextChangedEvent → `Closes` empty → stays in :workspace, Esc → back to state
-  ├── User presses Esc → DeactivateMsg → back to state
+  ├── User presses Esc, no change running → DeactivateMsg → back to state
   └── User presses q → global handler → home (return path dropped)
 ```
 

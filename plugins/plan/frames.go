@@ -72,7 +72,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, f.plugin.Refresh()
 		}
 	case "!":
-		if f.plugin.PinnedCount() > 0 {
+		if f.plugin.PinnedCount() > 0 && !f.plugin.Busy() {
 			f.plugin.stack.Push(f.plugin.buildActionFrame(true))
 		}
 	default:
@@ -83,8 +83,8 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 }
 
 // needsRows reports whether key targets the cursor row or filters the rows, which outlive
-// a failed or cancelled re-plan whose view hides them. "!" targets the pins, so its
-// palette stays open to a failed plan.
+// a failed or cancelled re-plan whose view hides them. "!" targets the pins, so a
+// failed plan still opens its palette.
 func needsRows(key string) bool {
 	switch key {
 	case "enter", "i", " ", "t", "T", "e", "/":

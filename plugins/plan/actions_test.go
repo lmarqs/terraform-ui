@@ -379,7 +379,7 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 	}
 }
 
-// The palette opens on any plan that has pins, for taint and untaint. It offers
+// The palette opens on any plan that has pins and does not run, for taint and untaint. It offers
 // apply only where the list keys apply.
 func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUntaint(t *testing.T) {
 	for _, tc := range []struct {
@@ -394,13 +394,6 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 		{"failed plan", func(t *testing.T) *Plugin {
 			p, _ := newPartlyHiddenPlan(t, false)
 			p.Update(PlanResultMsg{Err: errors.New("boom")})
-			return p
-		}},
-		{"result not in yet", func(t *testing.T) *Plugin {
-			p, _ := newPartlyHiddenPlan(t, false)
-			p.Refresh()
-			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
-			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 			return p
 		}},
 	} {
@@ -450,11 +443,6 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldRequestEveryPin(t *testing.T) 
 		{"no plan yet", func(p *Plugin) { p.reset() }},
 		{"failed plan", func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }},
 		{"cancelled plan", func(p *Plugin) { p.Refresh(); p.Cancel() }},
-		{"result not in yet", func(p *Plugin) {
-			p.Refresh()
-			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
-			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-		}},
 	} {
 		t.Run(screen.name, func(t *testing.T) {
 			p, h := newPlanPluginWithChanges(changes)
@@ -575,6 +563,41 @@ func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldF
 
 			if !p.CapturesKeys() || p.Filter() != "aws" || p.list.PinnedOnly() || len(p.list.Shown()) != 2 {
 				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.list.PinnedOnly(), p.list.Shown())
+			}
+		})
+	}
+}
+
+func TestPalette_GivenPins_WhenBangPressed_ShouldOpenUnlessThePlanRuns(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(p *Plugin)
+		status  sdk.Status
+		depth   int
+	}{
+		"list loaded": {func(*Plugin) {}, sdk.StatusDone, 2},
+		"plan failed": {func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("plan failed")}) }, sdk.StatusError, 2},
+		"plan runs again, log closed": {func(p *Plugin) {
+			p.Refresh()
+			p.stack.Clear()
+		}, sdk.StatusLoading, 1},
+		"log ended, result not in yet": {func(p *Plugin) {
+			p.Refresh()
+			p.stack.Update(frames.StreamDoneMsg{Stream: p.streamCh})
+			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		}, sdk.StatusLoading, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}}})
+			h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+			tc.prepare(p)
+			if p.Status() != tc.status || p.Stack().Depth() != 1 {
+				t.Fatalf("setup: status = %v, stack depth = %d; want %v on the list", p.Status(), p.Stack().Depth(), tc.status)
+			}
+
+			pressKeys(p, "!")
+
+			if got := p.Stack().Depth(); got != tc.depth {
+				t.Errorf("stack depth = %d, want %d", got, tc.depth)
 			}
 		})
 	}

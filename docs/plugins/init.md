@@ -43,13 +43,13 @@ The form starts from its defaults each time you open it.
 | `PgUp` / `PgDn` | Move by a page | Log |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
 | `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
-| `Esc` | Return home; an init that runs goes on | Form |
+| `Esc` | Return home | Form, while no init runs |
 | `Esc` | Return to the form | Error |
 | `Esc` | Return home | Success |
 
 In a short terminal, the form scrolls to keep the focused field on screen.
 
-`Esc` does nothing in the log of a running init. `q` closes the log and the init goes on.
+While init runs, `Esc` [does nothing](../reference/keys.md#leave-a-view-while-it-works), over the log and on the form. `q` closes the log, and again goes Home; the init goes on. A standalone `tfui init` [refuses to quit](../reference/keys.md#a-view-started-as-a-command) with that second `q`.
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 

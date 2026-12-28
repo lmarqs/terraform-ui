@@ -39,7 +39,7 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui import`, which has no Plan) | Done |
 | `Ctrl+r` | Retry | Error |
-| `Esc` | Back to the screen you came from | Idle, Done, Error |
+| `Esc` | Back to the screen you came from; does nothing [while terraform runs](../reference/keys.md#leave-a-view-while-it-works) | Idle, Done, Error |
 
 ## How it runs
 

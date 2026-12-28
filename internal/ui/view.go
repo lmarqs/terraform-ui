@@ -43,6 +43,9 @@ func activeHints(p sdk.Plugin) []sdk.KeyHint {
 // nil when it has none.
 func (a App) pluginHints() []sdk.KeyHint {
 	hints := activeHints(a.nav.Active())
+	if hints != nil && a.escIgnored() {
+		hints = slices.DeleteFunc(slices.Clone(hints), func(h sdk.KeyHint) bool { return h.Key == "Esc" })
+	}
 	switch {
 	case hints == nil:
 		return nil

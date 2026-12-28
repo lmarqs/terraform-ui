@@ -50,7 +50,10 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 	case tea.KeyMsg:
 		if f.status == sdk.StatusLoading {
-			_, cmd := f.stream.Update(msg)
+			next, cmd := f.stream.Update(msg)
+			if next == nil {
+				return nil, cmd // Esc closed the log, which ends just before its result arrives
+			}
 			return f, cmd
 		}
 		if f.status == sdk.StatusError {

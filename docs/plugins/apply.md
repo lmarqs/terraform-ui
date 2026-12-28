@@ -86,8 +86,8 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
 | `Esc` | Return to the result | Finished log |
 | `Ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |
-| `Esc` | Back to Plan; quits a standalone `tfui apply` | Done, Error |
-| `q` | Back to Home, where a running apply goes on; quits a standalone `tfui apply` | Always |
+| `Esc` | Back to Plan; quits a standalone `tfui apply`; does nothing [while terraform applies](../reference/keys.md#leave-a-view-while-it-works) | Done, Error |
+| `q` | Back to Home, where a running apply goes on; quits a standalone `tfui apply`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the apply runs | Always |
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 

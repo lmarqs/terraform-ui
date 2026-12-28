@@ -44,7 +44,7 @@ Press `w`, or pick Workspace in [Context](context.md), to open the Workspace vie
 | `d` | Delete selected workspace (not the current or `default` workspace) | List |
 | `Ctrl+r` | Refresh workspace list | List |
 | `y` / `n` | Delete the workspace that the question names / keep it | Delete question |
-| `Esc` | Go back / cancel create or delete | Always |
+| `Esc` | Go back, or close the prompt or question of a create or delete; does nothing [while a change runs](../reference/keys.md#leave-a-view-while-it-works) | Always |
 
 ## On the command line
 

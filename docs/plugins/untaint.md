@@ -40,7 +40,7 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 | [Movement keys](../reference/keys.md#move-around) | Scroll the addresses of a batch | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui untaint`, which has no Plan) | Done |
 | `Ctrl+r` | Retry, continuing with the address that failed | Error |
-| `Esc` | Back to the screen you came from | Idle, Done, Error |
+| `Esc` | Back to the screen you came from; does nothing [while terraform runs](../reference/keys.md#leave-a-view-while-it-works) | Idle, Done, Error |
 
 ## How it runs
 

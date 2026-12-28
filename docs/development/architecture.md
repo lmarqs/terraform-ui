@@ -327,15 +327,15 @@ Plan. The chokepoints are
 `ContextSwitchRequestMsg`, `PinToggleRequestMsg`, `PinClearRequestMsg` when something is pinned, `navigateTo` and
 `:q`, and the requests to act on addresses: `TaintRequestMsg`, `UntaintRequestMsg` and `ImportRequestMsg`.
 The workspace picker stays `Busy()` from its terraform command until the App's Context names the new workspace;
-its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every
-cancellable plugin.
+its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling and
+filtering bypass it, and `Esc` has [a rule of its own](view-contract.md#cancellation). `:q!` skips the guard and cancels
+every cancellable plugin.
 
 One view passes the guard: the one that is itself `Busy()`, so that a user who left it with `q` can go back to its log or
-progress. While another plugin is busy too, such as a force-unlock that is still ending after `Esc`, it is refused as
-well: opening it closes the views above it, which would cancel their work. `App.returnToRun` never activates it, which could
-start terraform again. It restarts the clock and, if the plugin has a `ShowRun()` method, as Plan and Init do, calls it
-to put the log on top. A view that is only `Invalidating()`
-stays refused.
+progress. If another plugin is busy too, it is refused as well: opening it closes the views above it, which would cancel
+their work. `App.returnToRun` never activates it, which could start terraform again. It restarts the clock and, if the
+plugin has a `ShowRun()` method, as Plan and Init do, calls it to put the log on top. A view that is only
+`Invalidating()` stays refused.
 
 **View delegation.** The app calls `plugin.View(width, height)` directly. The frame stack routes input
 (`Stack.Update()`) but not rendering, so a `Stackable` plugin's `View()` delegates to its top frame itself.

@@ -18,7 +18,7 @@ now. A view's own keys, such as `d` in State, are on [its page](../features/inde
 
 | Key | What it does |
 |-----|--------------|
-| `Esc` | Closes what is open: a filter, details, a finished log or a question. In a view opened over another one, goes back to that one |
+| `Esc` | Closes what is open: a filter, details, a finished log or a question. In a view opened over another one, goes back to that one, but not during [a run that `Esc` does not leave](#leave-a-view-while-it-works) |
 | `q` | Closes details or a log; in a view's main screen, goes Home; on Home, quits |
 | `:` | Opens the command line: `:` and a view's name opens that view, `:q` quits, `:q!` quits even while terraform runs |
 | `C` | Opens [Context](../plugins/context.md), to change the directory or the workspace |
@@ -75,7 +75,7 @@ Some places take fewer of these keys:
 | `Ctrl+r` | Loads the view again, or retries after an error; stays in the view | Views that load something |
 
 A key that acts on the selected row does nothing while the list is not on screen, such as during a load or after an error.
-`!` still opens on a failed plan, because it acts on the pins.
+`!` acts on the pins, so it still opens on a failed plan, but not while a plan runs.
 
 ### Pins
 
@@ -123,7 +123,8 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 
 ## Go back
 
-- `Esc` returns to the view you came from when the current one was opened from it, such as Taint from State.
+- `Esc` returns to the view you came from when the current one was opened from it, such as Taint from State, but not
+  [while its terraform runs](#leave-a-view-while-it-works).
 - Opening a view that is still open below, by its key or a command, goes back to it and closes the views above it.
   `Esc` from there leads where it did before.
 - Going back this way to a view that failed, or to a plan that a change of state or configuration made outdated, runs it
@@ -133,15 +134,21 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 
 ## Leave a view while it works
 
-- **A plan, an apply, an init or a workspace change goes on** when you go Home with `q`. Over the log of a running plan or
+- **What terraform runs for a view goes on** when you go Home with `q`: a plan, an apply, an init, a removal or a move in
+  State, a taint, an untaint, an import, a force-unlock or a workspace change. Over the log of a running plan or
   init, the first `q` only closes the log, and the next one goes Home. Until the work ends, tfui refuses to open another
   view, to taint, untaint or import, to change the directory, the workspace or the pins, and to quit with `q` or `:q`;
   the bottom line says what runs.
   `:q!` and `Ctrl+C` quit.
+- **`Esc` neither leaves such a view nor stops its terraform.** It still closes what is open on top, such as a filter,
+  details or a question. [`Ctrl+C`](#stop-terraform-with-ctrlc) is the only key that stops terraform.
 - **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
   not start a second time. tfui refuses this too while a second command runs, so neither is stopped.
-- **A load of State, Outputs or Validate stops** when you leave. The next visit loads it again.
-- **A removal or a move in State goes on** in the same way, and the list loads again when it succeeds.
+- **A view that only reads stops** when you leave, also with `Esc`: a load of State, Outputs, Validate or the workspaces,
+  and an evaluation in Console. The next visit loads the list again.
+- **Risk, Phantom Changes and Blast Radius** only read too, so `Esc` leaves and cancels the plan that runs for them. `q`
+  lets that plan go on.
+- **After a removal or a move in State** that succeeds, the list loads again, wherever you are.
 
 ## Stop terraform with Ctrl+C
 
@@ -203,7 +210,8 @@ project, the directory and the workspace.
 
 - `q` closes details or a log, then quits. While a plan, an apply or another change runs, tfui refuses to quit that way:
   use `Ctrl+C`.
-- `Esc` goes back as usual, and quits from the view that the command opened.
+- `Esc` goes back as usual, and quits from the view that the command opened, but not
+  during [a run that `Esc` does not leave](#leave-a-view-while-it-works).
 - `:`, `C`, `R`, `P` and `B` do nothing: there is no Home and no other view to go to.
 - What a view opens as its next step still works: Plan opens Apply, and State opens Taint, Untaint and Import. After
   one of those three, `p` is not offered, because Plan cannot be opened from there.

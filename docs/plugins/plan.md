@@ -53,13 +53,13 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
-| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List (when pins > 0) |
+| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List, also of a failed plan, but not while a plan runs (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
 | `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
 | `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
-| `Esc` | Close details or a finished log; from the list, go Home, or quit a standalone `tfui plan` | List, detail & finished log |
-| `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan` | Always |
+| `Esc` | Close details or a finished log; from the list, go Home, or quit a standalone `tfui plan`; does nothing [while terraform plans](../reference/keys.md#leave-a-view-while-it-works) | List, detail & finished log |
+| `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the plan runs | Always |
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
