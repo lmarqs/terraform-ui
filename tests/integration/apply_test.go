@@ -39,7 +39,7 @@ func copyDir(t *testing.T, src, dst string) {
 	}
 
 	for _, e := range entries {
-		if e.Name() == ".terraform" || e.Name() == ".terraform.lock.hcl" {
+		if e.Name() == ".terraform" {
 			continue
 		}
 		srcPath := filepath.Join(src, e.Name())

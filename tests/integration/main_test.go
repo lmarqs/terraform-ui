@@ -39,6 +39,7 @@ func run(m *testing.M) int {
 	pluginCache := filepath.Join(runDir, "plugin-cache")
 	if err := errors.Join(
 		os.Mkdir(pluginCache, 0o755),
+		os.Unsetenv("TF_DATA_DIR"),
 		os.Setenv("TF_PLUGIN_CACHE_DIR", pluginCache),
 		// Without this, an init with no lock file downloads the provider again despite the cache.
 		os.Setenv("TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE", "1"),
