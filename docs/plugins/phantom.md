@@ -22,8 +22,7 @@ Find the updates that appear in the plan but change nothing, with the reason for
 
 | To | In tfui | On the command line |
 |---|---|---|
-| Identify phantom changes | Press `P` | `(phantom)` mark after the address in the text output of `tfui plan` |
-| Spot phantoms while reviewing | `(phantom)` mark on the change in Plan | The same mark |
+| Identify phantom changes | Press `P`, or look for the `(phantom)` mark in Plan | `(phantom)` mark in the text output of `tfui plan` |
 | See phantom explanations | `P` → expand change | — |
 
 ## In tfui
@@ -112,6 +111,9 @@ Plan: 0 to add, 2 to change, 0 to destroy.
 
 A phantom change still counts in the summary, the risk and the exit code. `tfui plan -json` prints terraform's own
 document, without the mark. The explanation of each phantom change is only in the TUI.
+
+A script that reads addresses from the text output strips only a trailing ` (phantom)`, because the key in an address
+can hold spaces, or it reads them from `tfui plan -json`.
 
 ## Related
 

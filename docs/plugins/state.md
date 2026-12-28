@@ -73,7 +73,7 @@ While a removal or move runs, the first line says what is running and for how lo
 
 ### Sensitive values
 
-In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`.
+In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
 
 `-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them. Prefer the output of `terraform show -json`.
 

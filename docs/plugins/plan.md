@@ -234,12 +234,15 @@ tfui plan -project ./infra -chdir modules/networking
 ```text
 + aws_instance.web
 ~ aws_security_group.main
+~ aws_iam_role.app (phantom)
 - aws_s3_bucket.old
 -/+ aws_db_instance.primary
 
-Plan: 1 to add, 2 to change, 1 to destroy.
+Plan: 1 to add, 3 to change, 1 to destroy.
 Risk: critical
 ```
+
+`(phantom)` after an address marks an update that [changes nothing](phantom.md#what-counts-as-phantom). A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
 
 Replacements count under "change". The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
 

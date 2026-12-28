@@ -37,7 +37,7 @@ source. "Not documented" means the README does not mention it.
 | Plan review | [Tree by module, with attribute diffs](../plugins/plan.md) | Colored, searchable plan | Collapsible resources, filter by action, sort and search | Diff viewer |
 | Opens a piped plan | [Yes, with `-plan -`](../reference/cli-reference.md) | Not documented | Yes | Not documented |
 | Risk level per change | [Yes, with custom policies](risk-analysis.md) | Not documented | Not documented | Not documented |
-| No-op diffs marked | [Yes](phantom-changes.md) | Not documented | Not documented | Not documented |
+| No-op diffs marked | [Yes, in the TUI and the text output](phantom-changes.md) | Not documented | Not documented | Not documented |
 | Apply | [Full, or only pinned resources](../plugins/apply.md#targeting) | Full, or targeted plans from selected resources | Full, or `-target` on the command line | Full, or only selected resources |
 | Destroy plan | No | Yes | Yes | Destroys selected resources, without a saved plan |
 | Workspaces | [List, switch, create, delete](../plugins/workspace.md) | Switch | Passed through to terraform | Planned |
