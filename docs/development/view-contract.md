@@ -108,7 +108,8 @@ Terraform gets one interrupt, whatever the user presses
 3. `y` or `Ctrl+C` there quits tfui, which waits for terraform to stop.
 
 `StreamFrame.Quits` tells the app which keys quit. With a prompt or the command bar open over the log, and on a finished
-log, `Ctrl+C` quits. What the user sees is in [Stop terraform with Ctrl+C](../reference/keys.md#stop-terraform-with-ctrlc).
+log, `Ctrl+C` quits. What the user sees is in
+[Stop terraform with Ctrl+C](../reference/keys.md#stop-terraform-with-ctrlc).
 
 ## Errors
 
