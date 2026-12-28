@@ -584,3 +584,41 @@ func TestRecorder_GivenAModelThatDropsKeys_ShouldRecordOnlyTheAcceptedOnes(t *te
 		t.Errorf("tape = %q, want only the accepted key", tape)
 	}
 }
+
+// busyModel refuses s, and closes its command line on enter as esc would.
+type busyModel struct {
+	recorderTestModel
+	updated bool
+}
+
+func (m busyModel) Update(tea.Msg) (tea.Model, tea.Cmd) {
+	m.updated = true
+	return m, nil
+}
+
+func (m busyModel) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
+	if pressed.Type == tea.KeyEnter {
+		return tea.KeyMsg{Type: tea.KeyEsc}, m.updated
+	}
+	return pressed, m.updated && pressed.String() != "s"
+}
+
+func TestRecorder_GivenAModelThatRefusedKeys_ShouldRecordWhatTheKeysDid(t *testing.T) {
+	dir := t.TempDir()
+	rec := NewRecorder(busyModel{}, dir, 80, 24)
+
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	rec.Update(tea.KeyMsg{Type: tea.KeyEnter})
+
+	if err := rec.Finalize(); err != nil {
+		t.Fatal(err)
+	}
+	tape, err := os.ReadFile(filepath.Join(dir, "recording.tape"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(tape) != "key p\nkey esc\n" {
+		t.Errorf("tape = %q, want the key that acted and what the refused enter did", tape)
+	}
+}

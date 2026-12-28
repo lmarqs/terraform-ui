@@ -1603,24 +1603,6 @@ type mockPinnablePlugin struct {
 
 func (m *mockPinnablePlugin) PinnedCount() int { return m.pinnedCount }
 
-type mockOverlay struct {
-	id         string
-	viewOutput string
-	hints      []sdk.KeyHint
-	updateFn   func(tea.Msg) (sdk.Overlay, tea.Cmd)
-}
-
-func (o *mockOverlay) ID() string           { return o.id }
-func (o *mockOverlay) Open() tea.Cmd        { return nil }
-func (o *mockOverlay) View(_, _ int) string { return o.viewOutput }
-func (o *mockOverlay) Hints() []sdk.KeyHint { return o.hints }
-func (o *mockOverlay) Update(msg tea.Msg) (sdk.Overlay, tea.Cmd) {
-	if o.updateFn != nil {
-		return o.updateFn(msg)
-	}
-	return o, nil
-}
-
 type mockFrame struct {
 	id       string
 	hints    []sdk.KeyHint
@@ -1665,14 +1647,6 @@ func (m *mockBusyCancellablePlugin) Busy() bool { return m.busy }
 
 // --- Helper functions ---
 
-func setupAppWithOverlay(overlay sdk.Overlay) App {
-	app := setupTestApp()
-	app.width = 80
-	app.height = 24
-	app.activeOverlay = overlay
-	return app
-}
-
 // --- Tests for Update branches ---
 
 func TestApp_Update_WhenReceivingPlanCompletedEvent_ShouldDispatchToBus(t *testing.T) {
@@ -1694,21 +1668,6 @@ func TestApp_Update_WhenReceivingPlanInvalidatedEvent_ShouldDispatchToBus(t *tes
 	_ = model.(App)
 	if cmd != nil {
 		t.Error("PlanInvalidatedEvent with no handlers should return nil cmd")
-	}
-}
-
-func TestApp_Update_WhenReceivingOverlayDismissMsg_ShouldClearOverlay(t *testing.T) {
-	overlay := &mockOverlay{id: "test-overlay", viewOutput: "overlay content"}
-	app := setupAppWithOverlay(overlay)
-
-	model, cmd := app.Update(sdk.OverlayDismissMsg{})
-	updated := model.(App)
-
-	if updated.activeOverlay != nil {
-		t.Error("OverlayDismissMsg should clear the active overlay")
-	}
-	if cmd != nil {
-		t.Error("OverlayDismissMsg should return nil cmd")
 	}
 }
 
@@ -1911,47 +1870,6 @@ func TestApp_Update_WhenReceivingGenericEvent_ShouldDispatchToBus(t *testing.T) 
 	_ = model.(App)
 }
 
-func TestApp_Update_WhenOverlayActive_ShouldRouteNonKeyMsgToOverlay(t *testing.T) {
-	overlay := &mockOverlay{
-		id:         "test-overlay",
-		viewOutput: "overlay",
-		updateFn: func(msg tea.Msg) (sdk.Overlay, tea.Cmd) {
-			return &mockOverlay{id: "updated-overlay", viewOutput: "updated"}, nil
-		},
-	}
-	app := setupTestApp()
-	app.activeOverlay = overlay
-
-	// Send a non-key, non-event message → should route to overlay
-	model, _ := app.Update(customMsg{})
-	updated := model.(App)
-
-	if updated.activeOverlay == nil {
-		t.Fatal("overlay should still be active")
-	}
-	if updated.activeOverlay.ID() != "updated-overlay" {
-		t.Errorf("overlay ID = %q, want %q", updated.activeOverlay.ID(), "updated-overlay")
-	}
-}
-
-func TestApp_Update_WhenOverlayReturnsNil_ShouldClearOverlay(t *testing.T) {
-	overlay := &mockOverlay{
-		id: "test-overlay",
-		updateFn: func(msg tea.Msg) (sdk.Overlay, tea.Cmd) {
-			return nil, nil
-		},
-	}
-	app := setupTestApp()
-	app.activeOverlay = overlay
-
-	model, _ := app.Update(customMsg{})
-	updated := model.(App)
-
-	if updated.activeOverlay != nil {
-		t.Error("overlay returning nil should clear activeOverlay")
-	}
-}
-
 func TestApp_Update_WhenContextSwitchChdir_ShouldUpdateHeader(t *testing.T) {
 	app := setupTestApp()
 
@@ -1978,45 +1896,6 @@ func TestApp_Update_WhenContextSwitchWorkspace_ShouldUpdateHeader(t *testing.T) 
 }
 
 // --- Tests for handleKey branches ---
-
-func TestApp_HandleKey_WhenOverlayActive_ShouldRouteKeyToOverlay(t *testing.T) {
-	overlayGotKey := false
-	overlay := &mockOverlay{
-		id: "key-overlay",
-		updateFn: func(msg tea.Msg) (sdk.Overlay, tea.Cmd) {
-			if _, ok := msg.(tea.KeyMsg); ok {
-				overlayGotKey = true
-			}
-			return &mockOverlay{id: "key-overlay"}, nil
-		},
-	}
-	app := setupTestApp()
-	app.activeOverlay = overlay
-
-	app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
-
-	if !overlayGotKey {
-		t.Error("key should be routed to overlay when active")
-	}
-}
-
-func TestApp_HandleKey_WhenOverlayDismissedByKey_ShouldClearOverlay(t *testing.T) {
-	overlay := &mockOverlay{
-		id: "dismiss-overlay",
-		updateFn: func(msg tea.Msg) (sdk.Overlay, tea.Cmd) {
-			return nil, nil
-		},
-	}
-	app := setupTestApp()
-	app.activeOverlay = overlay
-
-	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	updated := model.(App)
-
-	if updated.activeOverlay != nil {
-		t.Error("overlay returning nil on key should clear activeOverlay")
-	}
-}
 
 func TestApp_HandleKey_WhenInputActiveBool_ShouldHandleYes(t *testing.T) {
 	app := setupTestApp()
@@ -2665,40 +2544,6 @@ func TestApp_View_WhenInputActive_ShouldShowPrompt(t *testing.T) {
 	output := app.View()
 	if !strings.Contains(output, "Apply?") {
 		t.Error("View() should display input prompt")
-	}
-}
-
-func TestApp_View_WhenOverlayActive_ShouldRenderOverlay(t *testing.T) {
-	overlay := &mockOverlay{
-		id:         "test-overlay",
-		viewOutput: "overlay-content-xyz",
-		hints:      []sdk.KeyHint{{Key: "esc", Description: "close"}},
-	}
-	app := setupTestApp()
-	app.width = 80
-	app.height = 24
-	app.activeOverlay = overlay
-
-	output := app.View()
-	if !strings.Contains(output, "overlay-content-xyz") {
-		t.Error("View() should contain overlay content")
-	}
-}
-
-func TestApp_View_WhenOverlayActiveNoHints_ShouldStillRender(t *testing.T) {
-	overlay := &mockOverlay{
-		id:         "test-overlay",
-		viewOutput: "overlay-no-hints",
-		hints:      nil,
-	}
-	app := setupTestApp()
-	app.width = 80
-	app.height = 24
-	app.activeOverlay = overlay
-
-	output := app.View()
-	if !strings.Contains(output, "overlay-no-hints") {
-		t.Error("View() should render overlay even without hints")
 	}
 }
 
@@ -4933,58 +4778,6 @@ func TestApp_View_WhenStandaloneWithPlainPlugin_ShouldShowDefaultStatusBar(t *te
 	output := app.View()
 	if output == "" {
 		t.Error("standalone View() with plain plugin should not be empty")
-	}
-}
-
-func TestApp_View_WhenStandaloneWithOverlay_ShouldRenderOverlay(t *testing.T) {
-	cfg := config.Config{
-		Dir:       "/test/dir",
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-
-	sc := &StandaloneConfig{PluginID: "state"}
-	app := NewApp(cfg, svc, registry, nil, sc)
-	app.width = 80
-	app.height = 24
-	app.show(&mockPlugin{id: "state", name: "State", viewOutput: "state view"})
-	app.activeOverlay = &mockOverlay{
-		id:         "test-overlay",
-		viewOutput: "standalone-overlay-content",
-		hints:      []sdk.KeyHint{{Key: "esc", Description: "close"}},
-	}
-
-	output := app.View()
-	if !strings.Contains(output, "standalone-overlay-content") {
-		t.Error("standalone View() with overlay should render overlay content")
-	}
-}
-
-func TestApp_View_WhenStandaloneWithOverlayNoHints_ShouldStillRender(t *testing.T) {
-	cfg := config.Config{
-		Dir:       "/test/dir",
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.Build(nil, nil)
-
-	sc := &StandaloneConfig{PluginID: "state"}
-	app := NewApp(cfg, svc, registry, nil, sc)
-	app.width = 80
-	app.height = 24
-	app.show(&mockPlugin{id: "state", name: "State", viewOutput: "state view"})
-	app.activeOverlay = &mockOverlay{
-		id:         "test-overlay",
-		viewOutput: "standalone-overlay-no-hints",
-		hints:      nil,
-	}
-
-	output := app.View()
-	if !strings.Contains(output, "standalone-overlay-no-hints") {
-		t.Error("standalone View() with overlay (no hints) should render overlay")
 	}
 }
 

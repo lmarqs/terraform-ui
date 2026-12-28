@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -163,5 +164,32 @@ func TestStatusBar_RenderHints_WithSeparatorHint(t *testing.T) {
 	}
 	if !strings.Contains(output, "│") {
 		t.Error("RenderHints() should contain separator")
+	}
+}
+
+func TestStatusBar_RenderHints_GivenTooManyHints_ShouldDropWholeHintsButNoWayOut(t *testing.T) {
+	hints := []sdk.KeyHint{
+		{Key: "Enter", Description: "inspect"},
+		{Key: "^r", Description: "refresh"},
+		{Key: "Esc", Description: "back"},
+		{Key: "q", Description: "home"},
+		{Key: "l", Description: "log"},
+	}
+	for width, want := range map[int]string{
+		80: "Enter inspect  ^r refresh  Esc back  q home  l log",
+		50: "Enter inspect  ^r refresh  Esc back  q home  l log",
+		49: "Enter inspect  ^r refresh  Esc back  q home",
+		42: "Enter inspect  Esc back  q home",
+		30: "Esc back  q home",
+		10: "Esc back",
+		8:  "Esc back",
+		5:  "",
+	} {
+		if got := strings.TrimSpace(ansi.Strip(NewStatusBar().RenderHints(hints, width))); got != want {
+			t.Errorf("width %d: hints = %q, want %q", width, got, want)
+		}
+	}
+	if hints[1].Key != "^r" {
+		t.Errorf("RenderHints changed its argument to %v", hints)
 	}
 }

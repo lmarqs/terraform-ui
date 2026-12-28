@@ -1,6 +1,7 @@
 package components
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -45,8 +46,24 @@ func (s StatusBar) Render(width int) string {
 	return s.renderLine(bindings, width)
 }
 
-// RenderHints formats a slice of KeyHint into a styled status bar string.
+// RenderHints formats a slice of KeyHint into a styled status bar string. Hints that do not
+// fit go whole, from the right, but Esc and q go last: they are the way out.
 func (s StatusBar) RenderHints(hints []sdk.KeyHint, width int) string {
+	bindings := joinHints(hints)
+	for len(hints) > 0 && lipgloss.Width(bindings) > width {
+		drop := len(hints) - 1
+		for i, h := range hints {
+			if h.Key != "Esc" && h.Key != "q" {
+				drop = i
+			}
+		}
+		hints = slices.Concat(hints[:drop], hints[drop+1:])
+		bindings = joinHints(hints)
+	}
+	return s.renderLine(bindings, width)
+}
+
+func joinHints(hints []sdk.KeyHint) string {
 	var parts []string
 	for _, h := range hints {
 		if h.Key == "" {
@@ -55,8 +72,7 @@ func (s StatusBar) RenderHints(hints []sdk.KeyHint, width int) string {
 			parts = append(parts, sdk.StyleKey.Render(h.Key)+" "+h.Description)
 		}
 	}
-	bindings := strings.Join(parts, "  ")
-	return s.renderLine(bindings, width)
+	return strings.Join(parts, "  ")
 }
 
 // renderLine composes the final status bar: appends the binary name, clamps the

@@ -302,6 +302,15 @@ func (e *Plugin) cancelInflight() {
 	}
 }
 
+// ShowRun puts the log of the running plan on top, where `q` may have closed it.
+func (e *Plugin) ShowRun() {
+	if e.stack.Peek() == e.lastStream {
+		return
+	}
+	e.stack.Clear()
+	e.stack.Push(e.lastStream)
+}
+
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.cancelInflight()
 	e.reviewed = 0

@@ -233,9 +233,12 @@ func (a *ActionRunner) View() string {
 	return StyleFaintItalic.Render(a.spec.Idle) // idle / pre-run placeholder
 }
 
-// Hints returns the standard hint sets for the Done/Error/default states.
+// Hints returns the standard hint sets for each state.
 func (a *ActionRunner) Hints() []KeyHint {
 	switch a.status {
+	case StatusLoading:
+		// Not nil, which would draw the status bar's generic hints, with their Esc.
+		return HintSetQuit.Hints()
 	case StatusDone:
 		if a.spec.OfferPlan {
 			return []KeyHint{{Key: "p", Description: "plan"}, HintCancel}

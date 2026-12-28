@@ -129,7 +129,7 @@ Terraform action keys live inside the plugin frame as two-tone button chips (bol
 
 UI/navigation keys only. Always 1 line.
 
-- Contains: `Enter`, `/`, `Space`, `^t`, `[`, `]`, `^r`, `^w`, `^u`, `:`, `q`, `Esc`, and the letters `l` (log), `p` (plan after an action) and `y`/`n` (a question)
+- Contains: `Enter`, `/`, `Space`, `^t`, `^p`, `[`, `]`, `^r`, `^w`, `^u`, `:`, `q`, `Esc`, and the letters `l` (log), `p` (plan after an action) and `y`/`n` (a question)
 - Lists, details and logs do NOT show `↑↓` (scroll indicators teach this)
 - Context-sensitive: content changes per frame/state
 - No novel notation (no `d/D`, no `(t/T) taint/untaint`)

@@ -19,9 +19,12 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
+	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
+	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
 
 const lockError = `Error: Error acquiring the state lock
@@ -262,6 +265,8 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"^u unpin all":   func(k pressedKey) bool { return k.pins.HasAny() && !k.d.app.holder.current.Pins.HasAny() },
 	"^t tree":        func(k pressedKey) bool { return k.offers("^t", "flat") },
 	"^t flat":        func(k pressedKey) bool { return k.offers("^t", "tree") && !k.shows("▶") && !k.shows("▼") },
+	"^p pinned":      func(k pressedKey) bool { return k.offers("^p", "all") && k.shows("[pinned]") },
+	"^p all":         func(k pressedKey) bool { return k.offers("^p", "pinned") && !k.shows("[pinned]") },
 	"[ collapse":     func(k pressedKey) bool { return k.shows("▶") && !k.shows("▼") },
 	"] expand":       func(k pressedKey) bool { return k.shows("▼") && !k.shows("▶") },
 	"^w wrap(on)":    func(k pressedKey) bool { return k.offers("^w", "wrap(off)") },
@@ -391,6 +396,7 @@ func planStates() []hintState {
 		{name: "loading behind the log", open: func(d *appDriver) { d.press(tea.KeyCtrlR); d.key('q') }},
 		{name: "list", open: func(*appDriver) {}},
 		{name: "list with pins", open: func(d *appDriver) { d.pin(web, "aws_s3_bucket.data") }},
+		{name: "pinned only", open: func(d *appDriver) { d.pin(web); d.press(tea.KeyCtrlP) }},
 		{name: "list without a match", open: func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
 		{name: "tree", open: openTree(inModules)},
 		{name: "tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT) }},
@@ -399,6 +405,8 @@ func planStates() []hintState {
 		{name: "no changes after a run", open: func(d *appDriver) { rerun(d, tfuiplan.PlanResultMsg{Summary: changes()}) }},
 		{name: "log", open: func(d *appDriver) { rerun(d, planView.loaded); d.key('l') }},
 		{name: "filter", open: func(d *appDriver) { d.key('/') }},
+		{name: "filter with pins", open: func(d *appDriver) { d.pin(web); d.key('/') }},
+		{name: "filter on pinned only", open: func(d *appDriver) { d.pin(web); d.press(tea.KeyCtrlP); d.key('/') }},
 		{name: "filter without a match", open: func(d *appDriver) { d.typeKeys("/zz") }},
 		{name: "filter on a tree", open: func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
 		{name: "filter on a tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
@@ -440,11 +448,14 @@ func stateStates() []hintState {
 		{name: "loading details", open: func(d *appDriver) { d.press(tea.KeyEnter) }},
 		{name: "list", open: func(*appDriver) {}},
 		{name: "list with pins", open: func(d *appDriver) { d.pin(web, "aws_s3_bucket.data") }},
+		{name: "pinned only", open: func(d *appDriver) { d.pin(web); d.press(tea.KeyCtrlP) }},
 		{name: "list without a match", open: func(d *appDriver) { d.typeKeys("/zz"); d.press(tea.KeyEsc) }},
 		{name: "empty list", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{}) }},
 		{name: "tree", open: openTree(inModules)},
 		{name: "tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT) }},
 		{name: "filter", open: func(d *appDriver) { d.key('/') }},
+		{name: "filter with pins", open: func(d *appDriver) { d.pin(web); d.key('/') }},
+		{name: "filter on pinned only", open: func(d *appDriver) { d.pin(web); d.press(tea.KeyCtrlP); d.key('/') }},
 		{name: "filter without a match", open: func(d *appDriver) { d.typeKeys("/zz") }},
 		{name: "filter on a tree", open: func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
 		{name: "filter on a tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
@@ -575,7 +586,7 @@ func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyN
 
 // A mutation leaves State's filter, details and pins on screen, but the App
 // refuses every pin change until it ends.
-func TestApp_GivenRemovalRunning_ShouldNotHintPinChanges(t *testing.T) {
+func TestApp_GivenRemovalRunning_ShouldHintNoPinChangeButThePinnedOnlyView(t *testing.T) {
 	for name, open := range map[string]func(d *appDriver){
 		"list":    func(*appDriver) {},
 		"filter":  func(d *appDriver) { d.key('/') },
@@ -595,6 +606,54 @@ func TestApp_GivenRemovalRunning_ShouldNotHintPinChanges(t *testing.T) {
 				if hint.Key == "Space" || hint.Key == "^u" {
 					t.Errorf("hints %s %s, which the App refuses", hint.Key, hint.Description)
 				}
+			}
+			if pinned := (sdk.KeyHint{Key: "^p", Description: "pinned"}); name != "details" && !slices.Contains(hintedKeys(d.app), pinned) {
+				t.Errorf("hints = %v, want ^p pinned, which works meanwhile", hintedKeys(d.app))
+			}
+		})
+	}
+}
+
+// The list's hints fit an 80-column bar, so none is dropped.
+func TestApp_GivenPinsAt80Columns_ShouldHintCtrlPAndQ(t *testing.T) {
+	for _, v := range []viewCase{planView, stateView} {
+		t.Run(v.id, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.visit(v.id)
+			d.pin(web)
+
+			if bar := d.hintBar(); !strings.Contains(bar, "^p pinned") || !strings.Contains(bar, "q home") {
+				t.Errorf("bottom line = %q, want ^p pinned and q home", bar)
+			}
+
+			d.press(tea.KeyCtrlP)
+
+			if bar := d.hintBar(); !strings.Contains(bar, "^p all") || !strings.Contains(bar, "q home") {
+				t.Errorf("bottom line = %q, want ^p all and q home", bar)
+			}
+		})
+	}
+}
+
+func TestApp_GivenAPinInAModuleTreeAt80Columns_ShouldHintWholeKeysAndQ(t *testing.T) {
+	const nested = "module.net.aws_vpc.main"
+	for _, v := range []viewCase{planView, stateView} {
+		t.Run(v.id, func(t *testing.T) {
+			svc := listService()
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return changes(nested, web), nil }
+			svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+				return resources(nested, web), nil
+			}
+			d := newRoutedApp(t, svc, "")
+			d.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+			d.visit(v.id)
+			d.pin(nested)
+			d.press(tea.KeyCtrlT)
+
+			want := "Enter inspect  / filter  ^t flat  [ collapse  ] expand  ^p pinned  q home"
+			if bar := strings.TrimSpace(d.hintBar()); bar != want {
+				t.Errorf("bottom line = %q, want %q", bar, want)
 			}
 		})
 	}
@@ -630,5 +689,64 @@ func TestApp_GivenPlanIdleAfterAContextSwitch_WhenEnterIsPressed_ShouldPlan(t *t
 				t.Errorf("ran %d plans, view = %q; want the new plan's changes", plans, view)
 			}
 		})
+	}
+}
+
+// The actions' commands never run, so each one stays busy.
+func TestApp_GivenAnActionRunning_ShouldHintOnlyWorkingKeys(t *testing.T) {
+	taint := func(p plugin.Plugin) tea.Cmd {
+		return p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{web}, AutoConfirm: true})
+	}
+	for id, start := range map[string]func(p plugin.Plugin) tea.Cmd{
+		"taint":   taint,
+		"untaint": taint,
+		"import": func(p plugin.Plugin) tea.Cmd {
+			return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: web, ID: "i-1", AutoConfirm: true})
+		},
+		"forceunlock": func(p plugin.Plugin) tea.Cmd {
+			return p.(*tfuiforceunlock.Plugin).Activate(tfuiforceunlock.Input{LockID: "lock-1", Force: true})
+		},
+	} {
+		for _, standalone := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/standalone=%t", id, standalone), func(t *testing.T) {
+				open := func() *appDriver {
+					verb := ""
+					if standalone {
+						verb = id
+					}
+					d := newRoutedApp(t, &sdktest.MockService{}, verb)
+					p, _ := d.app.registry.ByID(id)
+					if start(p) == nil || !isBusy(p) {
+						t.Fatal("setup: the action does not run")
+					}
+					d.app.show(p)
+					return d
+				}
+				hints := open().app.pluginHints()
+				if hints == nil {
+					t.Fatal("no hints, so the status bar shows its generic ones")
+				}
+				for _, hint := range hints {
+					d := open()
+					var result tea.Msg
+					if cmd := d.send(keyOf(t, hint)); cmd != nil {
+						if next := d.send(firstResult(cmd)); next != nil {
+							result = firstResult(next)
+						}
+					}
+					_, quit := result.(tea.QuitMsg)
+					switch name := hint.Key + " " + hint.Description; name {
+					case "q home":
+						d.expect(t, "")
+					case "Esc back":
+						if !quit && d.app.nav.Active() != nil {
+							t.Errorf("%s did nothing: screen\n%s", name, d.screen())
+						}
+					default:
+						t.Errorf("the test does not say what %q must do", name)
+					}
+				}
+			})
+		}
 	}
 }

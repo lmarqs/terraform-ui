@@ -292,8 +292,7 @@ func (b *Browser[T]) openFilter() {
 		OnToggle:   b.toggleTree,
 		OnKey:      b.handleViewKey,
 		Hints: func() []sdk.KeyHint {
-			set := b.rowHints() | sdk.HintSetBack
-			return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode})
+			return b.hints(b.rowHints() | b.pinnedOnlyHint() | sdk.HintSetBack)
 		},
 	}))
 }
@@ -345,7 +344,22 @@ func (b *Browser[T]) Hints() []sdk.KeyHint {
 	if b.Plugin.HasPins() {
 		set |= sdk.HintSetClearPins
 	}
-	return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode})
+	if pinnedOnly := b.pinnedOnlyHint(); pinnedOnly != 0 {
+		// The two together do not fit an 80-column bar, and a user with a pin knows Space.
+		set = set&^sdk.HintSetPin | pinnedOnly
+	}
+	return b.hints(set)
+}
+
+func (b *Browser[T]) hints(set sdk.HintSet) []sdk.KeyHint {
+	return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode, PinnedFilter: b.pinnedOnly})
+}
+
+func (b *Browser[T]) pinnedOnlyHint() sdk.HintSet {
+	if len(b.items) == 0 || !b.Plugin.HasPins() {
+		return 0
+	}
+	return sdk.HintSetPinnedFilter
 }
 
 func (b *Browser[T]) rowHints() sdk.HintSet {

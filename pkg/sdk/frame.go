@@ -66,7 +66,7 @@ const (
 	HintSetCollapse                         // [ collapse
 	HintSetExpand                           // ] expand
 	HintSetWrap                             // ^w wrap(on/off) (dynamic label)
-	HintSetPinnedFilter                     // ^p pinned(on/off) (dynamic label)
+	HintSetPinnedFilter                     // ^p pinned/all (dynamic label)
 	HintSetRefresh                          // ^r refresh
 	HintSetRetry                            // ^r retry
 	HintSetClearPins                        // ^u unpin all
@@ -79,7 +79,7 @@ const (
 type HintSetOpts struct {
 	TreeMode     bool // for HintSetTree: true → shows "tree", false → shows "flat"
 	WrapMode     bool // for HintSetWrap: true → shows "wrap(on)", false → shows "wrap(off)"
-	PinnedFilter bool // for HintSetPinnedFilter: true → shows "pinned(on)", false → shows "pinned(off)"
+	PinnedFilter bool // for HintSetPinnedFilter: true → shows "all", false → shows "pinned"
 	Pinned       bool // appends [pinned] indicator at the end
 }
 
@@ -163,9 +163,9 @@ func resolveDynamic(bit HintSet, opts HintSetOpts) KeyHint {
 		return KeyHint{Key: "^w", Description: "wrap(off)"}
 	case HintSetPinnedFilter:
 		if opts.PinnedFilter {
-			return KeyHint{Key: "^p", Description: "pinned(on)"}
+			return KeyHint{Key: "^p", Description: "all"}
 		}
-		return KeyHint{Key: "^p", Description: "pinned(off)"}
+		return KeyHint{Key: "^p", Description: "pinned"}
 	default:
 		return KeyHint{}
 	}

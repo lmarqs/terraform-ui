@@ -19,7 +19,6 @@ func TestHandleKey_GivenSomethingTakesText_WhenCtrlCPressed_ShouldQuit(t *testin
 		"confirmation": func(a *App) { a.input.open(sdk.InputConfirm("Remove?", confirmed)) },
 		"text prompt":  func(a *App) { a.input.open(sdk.InputText("ID:", "i-1", answered)) },
 		"command bar":  func(a *App) { a.commandMode = true },
-		"overlay":      func(a *App) { a.activeOverlay = &mockOverlay{id: "overlay"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			app := setupTestApp()

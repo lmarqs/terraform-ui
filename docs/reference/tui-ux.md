@@ -118,9 +118,7 @@ cursor row, or on the pins through `!` ([ADR-0011](../adr/0011-batch-through-pal
 
 - The content border is square, in the primary color, with the title built into its top line.
 - The batch palette is a rounded box, centered in the content area.
-- An `sdk.Overlay` is a rounded box, centered on an otherwise empty screen above the hint bar. It takes every key except
-  `Ctrl+C`, shows its own hints, and closes when its `Update` returns nil or on `sdk.OverlayDismissMsg`. No view opens
-  one: pickers, errors and confirmations draw in the content area or the bottom line.
+- Pickers, errors and confirmations draw in the content area or the bottom line.
 
 ### Tree
 
@@ -202,7 +200,7 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 
 | Actions bar | Hint bar |
 |-------------|----------|
-| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
+| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `^p` pinned/all, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
 
 ### Actions bar
 
@@ -220,12 +218,17 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 
 ### Hint bar
 
+- A hint is whole or absent. When the bar is too narrow, hints go from the right, and `Esc` and `q` go last.
 - It is always one line and comes from `Hints()`: of the top frame when the plugin has a frame stack (`sdk.Stackable`),
   else of the plugin (`sdk.Hintable`). Build it from `sdk.HintSet`, so a key reads the same everywhere.
 - `Hints()` depends on the plugin's status. It never offers a key that does not work: no `Enter`, `Space`, `[` or `]`
-  without a row or module to act on, no pin keys while a `state rm` or `state mv` runs, no content keys during a load, and
-  no `q quit` standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every hinted
-  key in each state of Plan, State and Outputs, and checks that it does what its hint says.
+  without a row or module to act on, no `^p` without a pin and a loaded item, no `Space` or `^u` while a `state rm` or
+  `state mv` runs, no content keys during a load, and no `q quit` standalone while a running command makes the app refuse
+  it. `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks that it
+  does what its hint says.
+- With pins, the lists of Plan and State hint `^p pinned`, or `^p all` in the pinned-only view, in place of `Space pin`:
+  the two hints together do not fit an 80-column bar. `Space` still works, and a user with a pin already
+  knows it. An open filter has room for both hints.
 - A list, details view or log does not hint the movement keys; the scroll gutter teaches them. A form hints
   `↑↓ navigate`, and Console `↑↓ history`, because the arrows do something else there.
 - An alias is never hinted, only its primary key.
@@ -240,7 +243,7 @@ During a load and after an error:
 | Plan | The log's keys, or `q` once `q` closed the log | `^r retry`, `q`; no `^r` for a plan read from stdin, which cannot be read again |
 | State, Outputs, Workspace, Validate, Import | `q` | `^r retry`, `q` |
 | Risk, Phantom, Blast Radius | `Esc back` | `^r retry`, `Esc back`; no `^r` for an invalid risk threshold |
-| Taint, Untaint | `Esc back` | `^r retry`, `Esc back` |
+| Taint, Untaint | `q` | `^r retry`, `Esc back` |
 | Force Unlock | `Esc back`, `q` | `^r retry`, `Esc back`, `q` |
 | Apply | The log's keys | `Esc cancel`, `l log`; `^r retry` except for a saved plan file |
 | Init | The log's keys | `Enter back`, `Esc back` |

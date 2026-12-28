@@ -104,7 +104,6 @@ type App struct {
 	homeView      views.HomeView
 
 	nav             *navigation.Navigation
-	activeOverlay   sdk.Overlay
 	activeChdir     sdk.Chdir     // tracks last known active chdir for header updates
 	activeWorkspace sdk.Workspace // tracks current workspace for config re-resolution
 	lockInfo        *sdk.StateLock
@@ -113,7 +112,16 @@ type App struct {
 	commandInput    string
 	commandError    string
 
-	input inputPrompt
+	input   inputPrompt
+	lastKey keyTrace
+}
+
+// keyTrace is what ReplayKey cannot see after a key.
+type keyTrace struct {
+	refused     bool       // requireIdle refused what the key asked for
+	commandLine bool       // the command line took the key
+	running     sdk.Plugin // the busy view that the key went to, or nil
+	overLog     bool       // the log of its run was on top
 }
 
 // SettingsLoader reads and checks the tfui.hcl files that apply to dir, as config.Load does.
@@ -427,10 +435,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.header = a.header.WithStale(false)
 		return a, a.bus.Dispatch(msg)
 
-	case sdk.OverlayDismissMsg:
-		a.activeOverlay = nil
-		return a, nil
-
 	case sdk.NavigateMsg:
 		if p, ok := a.registry.ByID(msg.PluginID); ok {
 			// Standalone mode: only allow NavPush navigation (sub-states)
@@ -486,7 +490,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.ImportRequestMsg:
-		if p, ok := a.registry.ByID("import"); ok {
+		if p, ok := a.registry.ByID("import"); ok && a.requireIdle("import") {
 			a.nav.Step(p)
 			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: a.standalone == nil})
 		}
@@ -515,6 +519,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
+		a.lastKey = a.traceKey()
 		if !a.AcceptsKey(msg) {
 			return a, nil
 		}
@@ -529,17 +534,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.height = usableDimension(msg.Height, fallbackHeight)
 		a.fitInput()
 		return a, nil
-	}
-
-	// If an overlay is active, route messages to it
-	if a.activeOverlay != nil {
-		updated, cmd := a.activeOverlay.Update(msg)
-		if updated == nil {
-			a.activeOverlay = nil
-		} else {
-			a.activeOverlay = updated
-		}
-		return a, cmd
 	}
 
 	// Timer ticks route only to the active plugin (ticks are unscoped —
@@ -680,6 +674,38 @@ func (a App) AcceptsKey(msg tea.KeyMsg) bool {
 	return a.holder.reading == nil || msg.Type == tea.KeyCtrlC
 }
 
+// ReplayKey returns the key that does in a replay what pressed, the last key, just did, or
+// false if none does. A replay ends each command before the next key: nothing is busy, so
+// nothing is refused, and the log of a running command is gone.
+func (a App) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
+	last := a.lastKey
+	switch {
+	case a.quitting:
+		return pressed, true
+	case last.refused && last.commandLine:
+		return tea.KeyMsg{Type: tea.KeyEsc}, true // the refusal closed the command line
+	case last.refused:
+		return pressed, false
+	}
+	onlyLog := last.running == a.nav.Active() && !a.commandMode && (last.overLog || showsLog(last.running))
+	return pressed, !onlyLog
+}
+
+func (a App) traceKey() keyTrace {
+	trace := keyTrace{commandLine: a.commandMode}
+	active := a.nav.Active()
+	// Not isBusy: once terraform has ended, a key can leave the log.
+	if b, ok := active.(sdk.Busy); ok && b.Busy() && !a.takesText() {
+		trace.running, trace.overLog = active, showsLog(active)
+	}
+	return trace
+}
+
+func showsLog(p sdk.Plugin) bool {
+	_, ok := topFrame(p).(frames.Quitter)
+	return ok
+}
+
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	a.commandError = ""
 
@@ -698,17 +724,6 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if quits {
 		cmd := a.quit()
-		return a, cmd
-	}
-
-	// Overlay captures all input when active
-	if a.activeOverlay != nil {
-		updated, cmd := a.activeOverlay.Update(msg)
-		if updated == nil {
-			a.activeOverlay = nil
-		} else {
-			a.activeOverlay = updated
-		}
 		return a, cmd
 	}
 
@@ -819,7 +834,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // takesText reports whether the next key goes to something the user types into.
 // That text can hold a secret, so it stays out of the debug log.
 func (a App) takesText() bool {
-	return a.activeOverlay != nil || a.input.isOpen() || a.commandMode || a.capturesKeys()
+	return a.input.isOpen() || a.commandMode || a.capturesKeys()
 }
 
 func (a App) capturesKeys() bool {
@@ -869,6 +884,13 @@ func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
 }
 
 func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
+	if b, ok := p.(sdk.Busy); ok && b.Busy() {
+		// Opening p closes the views above it, which would cancel another run.
+		if !a.requireIdleBut(p, "navigate:"+p.ID()) {
+			return nil
+		}
+		return a.returnToRun(p)
+	}
 	// Busy-guard: a plugin switch may run terraform on Activate (plan, state,
 	// apply via the menu, etc). While ANY plugin is Busy() the dir lock is
 	// held; a fresh terraform call from a newly-activated plugin would
@@ -877,6 +899,18 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 		return nil
 	}
 	return a.follow(a.nav.Open(p))
+}
+
+// returnToRun shows the work p has running. It never activates p, which could start
+// terraform again.
+func (a *App) returnToRun(p sdk.Plugin) tea.Cmd {
+	if p != a.nav.Active() { // opening the active view would cancel its work
+		a.nav.Open(p)
+	}
+	if s, ok := p.(runShower); ok {
+		s.ShowRun()
+	}
+	return a.follow(navigation.Change{View: p, Entry: navigation.Tick})
 }
 
 // follow does what a change of view leaves to the App.
@@ -1120,8 +1154,11 @@ var builtinCommands = []builtinCommand{
 // requireIdle refuses an action, which reason names, while a plugin's terraform holds the
 // directory (ADR-0016), or while the plan invalidation of an ended change is still queued:
 // Plan would open on the old plan.
-func (a *App) requireIdle(reason string) bool {
-	p := a.busyPlugin()
+func (a *App) requireIdle(reason string) bool { return a.requireIdleBut(nil, reason) }
+
+// requireIdleBut is requireIdle for an action that the work of own does not hinder.
+func (a *App) requireIdleBut(own sdk.Plugin, reason string) bool {
+	p := a.busyPluginBut(own)
 	if p == nil {
 		return true
 	}
@@ -1129,15 +1166,18 @@ func (a *App) requireIdle(reason string) bool {
 	if a.standalone != nil {
 		wayOut = "ctrl+c to stop it"
 	}
+	a.lastKey.refused = true
 	a.commandError = fmt.Sprintf("%s is running — press %s (blocked: %s)", p.ID(), wayOut, reason)
 	logging.Logger().Debug("busy.guard.reject", "reason", reason, "busy_plugin", p.ID())
 	return false
 }
 
 // busyPlugin returns a plugin that requireIdle waits for, or nil.
-func (a *App) busyPlugin() sdk.Plugin {
+func (a *App) busyPlugin() sdk.Plugin { return a.busyPluginBut(nil) }
+
+func (a *App) busyPluginBut(own sdk.Plugin) sdk.Plugin {
 	for _, p := range a.registry.All() {
-		if isBusy(p) {
+		if p != own && isBusy(p) {
 			return p
 		}
 	}
@@ -1275,7 +1315,7 @@ func usableDimension(reported, fallback int) int {
 // openTaint pushes the taint or untaint plugin and activates it with input.
 func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 	p, ok := a.registry.ByID(id)
-	if !ok {
+	if !ok || !a.requireIdle(id) {
 		return nil
 	}
 	logging.Logger().Debug("taint.open", "id", id, "targets", len(input.Addrs))
@@ -1286,6 +1326,11 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 // invalidating is a plugin that waits for the PlanInvalidatedEvent of its own change.
 type invalidating interface {
 	Invalidating() bool
+}
+
+// runShower is a plugin whose running log can be closed while the run goes on.
+type runShower interface {
+	ShowRun()
 }
 
 func isBusy(p sdk.Plugin) bool {

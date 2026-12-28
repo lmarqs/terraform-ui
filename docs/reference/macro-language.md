@@ -57,16 +57,40 @@ recording/
 ├── manifest.json       # Frame timing + terminal dimensions
 ├── recording.tape      # Reconstructed tape (interactive mode only)
 ├── session.log         # Debug log (JSON lines)
-├── frame_0001.txt      # Rendered frame at start, then after each command
+├── frame_0001.txt      # Rendered frames: at the start and after each macro command,
+│                       # or at each update of an interactive session
 ├── frame_0002.txt
 └── ...
 ```
 
-The generated `recording.tape` is directly replayable: `tfui -macro ./recording/recording.tape`.
+Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-A recording holds what you type: the frames show it, and `recording.tape` lists every key that tfui took. Do not share a
-recording of a session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts,
-filters and the `:` command line.
+The tape leaves out these keys, pressed while terraform runs:
+
+- A key that tfui refuses at once, such as, on Home, `q` or the key of another view. The `Enter` of a refused `:` command
+  is written as `key esc`, which closes the command line.
+- A key that only closed, opened, scrolled or cancelled from the log of the running command.
+
+It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
+
+tfui refuses some requests only after it has taken the key, and that key is in the tape. This holds for `Space`, which
+pins, for `t` and `T` in the `!` palette of a Plan that runs again, and for these keys after you left a running
+force-unlock with `Esc`: `a` or `A` to apply, `t` or `T` to taint or untaint, `n` to import, `Enter` to open a view from
+Context, and `Enter` to pick a member. In the replay nothing refuses them. A resource that the session did not pin
+is then pinned, which changes the targets of the commands that follow.
+
+**A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A
+replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view.
+For example, run Init, go Home, open Init again while it runs, and press `Enter` on its result: the replay opens a new
+form, and `Enter` adds a second `terraform init` to the printed commands. A command that you cancelled counts as
+completed in the replay.
+
+Before you reuse the tape of such a session, replay it without a pipe to `sh` and check the commands that it prints
+([Command Output](#command-output-stdout)).
+
+A recording holds what you type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a
+session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and the
+`:` command line.
 tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
 It creates missing directories with mode 0700; an existing directory keeps its mode.
 

@@ -144,7 +144,7 @@ const tooSmallForQuestion = "The terminal is too small for this question: make i
 // viewAsks reports whether the next key answers a y/n question that the view draws
 // itself, such as Apply's confirmation.
 func (a App) viewAsks() bool {
-	if a.activeOverlay != nil || a.input.isOpen() || a.commandMode {
+	if a.input.isOpen() || a.commandMode {
 		return false
 	}
 	var asker any = a.nav.Active()
@@ -192,23 +192,6 @@ func (a App) renderCommandError() string {
 		Padding(0, 1).
 		Width(a.width).
 		Render(a.commandError)
-}
-
-// renderOverlay renders the active overlay centered over the screen, above
-// statusBar or the overlay's own hints.
-func (a App) renderOverlay(statusBar string) string {
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(sdk.ColorPrimary).
-		Padding(1, 2).
-		Width(a.width / 2).
-		MaxHeight(a.height - 4).
-		Render(a.activeOverlay.View(a.width, a.height))
-	if hints := a.activeOverlay.Hints(); hints != nil {
-		statusBar = a.statusBar.RenderHints(hints, a.width)
-	}
-	overlayView := lipgloss.Place(a.width, a.height-lipgloss.Height(statusBar), lipgloss.Center, lipgloss.Center, box)
-	return overlayView + "\n" + statusBar
 }
 
 const (
@@ -309,10 +292,6 @@ func (a App) View() string {
 	header := a.header.Render(a.width)
 	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderHeight)
 
-	if a.activeOverlay != nil {
-		return a.renderOverlay(statusBar)
-	}
-
 	if view, ok := a.viewWithoutChrome(content, statusBar); ok {
 		return view
 	}
@@ -366,10 +345,6 @@ func (a App) viewStandalone() string {
 		content = a.input.lines.view(a.width, contentHeight)
 	} else if active := a.nav.Active(); active != nil {
 		content = sdkui.ClipHeight(active.View(a.width, contentHeight), max(1, contentHeight))
-	}
-
-	if a.activeOverlay != nil {
-		return a.renderOverlay(statusBar)
 	}
 
 	if view, ok := a.viewWithoutChrome(content, statusBar); ok {

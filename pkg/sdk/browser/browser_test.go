@@ -496,13 +496,25 @@ func TestHints_GivenView_ShouldNameTheKeysThatAct(t *testing.T) {
 		{name: "extra stop", items: modules, extra: 1, keys: []string{"G"}, want: "/ filter, ^t tree, ^r refresh, q quit"},
 		{name: "no items", want: "/ filter, ^t tree, ^r refresh, q quit"},
 		{name: "pins", items: modules, pins: []string{"disk.root"},
-			want: "Enter inspect, / filter, Space pin, ^t tree, ^r refresh, ^u unpin all, q quit"},
+			want: "Enter inspect, / filter, ^t tree, ^p pinned, ^r refresh, ^u unpin all, q quit"},
+		{name: "pinned-only view", items: modules, pins: []string{"disk.root"}, keys: []string{"ctrl+p"},
+			want: "Enter inspect, / filter, ^t tree, ^p all, ^r refresh, ^u unpin all, q quit"},
+		{name: "pinned-only view without a row", items: modules, pins: []string{"disk.gone"}, keys: []string{"ctrl+p"},
+			want: "/ filter, ^t tree, ^p all, ^r refresh, ^u unpin all, q quit"},
+		{name: "pins, no items", pins: []string{"disk.gone"}, want: "/ filter, ^t tree, ^r refresh, ^u unpin all, q quit"},
+		{name: "pins, pin changes withheld", items: modules, pins: []string{"disk.root"}, withheld: sdk.HintSetPin | sdk.HintSetClearPins,
+			want: "Enter inspect, / filter, ^t tree, ^p pinned, ^r refresh, q quit"},
 		{name: "withheld", items: modules, withheld: sdk.HintSetInspect | sdk.HintSetRefresh,
 			want: "/ filter, Space pin, ^t tree, q quit"},
 		{name: "open filter", items: modules, keys: []string{"/"}, want: "Enter inspect, Space pin, Esc back"},
 		{name: "open filter in the tree", items: modules, keys: []string{"ctrl+t", "/"},
 			want: "Enter inspect, Space pin, [ collapse, ] expand, Esc back"},
 		{name: "open filter, withheld", items: modules, keys: []string{"/"}, withheld: sdk.HintSetPin, want: "Enter inspect, Esc back"},
+		{name: "open filter, pins", items: modules, pins: []string{"disk.root"}, keys: []string{"/"},
+			want: "Enter inspect, Space pin, ^p pinned, Esc back"},
+		{name: "open filter in the pinned-only view", items: modules, pins: []string{"disk.root"}, keys: []string{"ctrl+p", "/"},
+			want: "Enter inspect, Space pin, ^p all, Esc back"},
+		{name: "open filter, pins, no items", pins: []string{"disk.gone"}, keys: []string{"/"}, want: "Esc back"},
 		{name: "open filter without a match", items: modules, keys: []string{"/", "z"}, want: "Esc back"},
 	}
 	for _, tt := range tests {
@@ -520,6 +532,17 @@ func TestHints_GivenView_ShouldNameTheKeysThatAct(t *testing.T) {
 			assertEqual(t, "hints", hintKeys(hints), tt.want)
 		})
 	}
+}
+
+func TestHints_GivenTheLastPinGone_ShouldOfferSpaceAgain(t *testing.T) {
+	h := newHost(modules, 0)
+	h.pin("disk.root")
+	h.press("ctrl+p")
+
+	h.pin()
+	h.PinsChanged()
+
+	assertEqual(t, "hints", hintKeys(h.Hints()), "Enter inspect, / filter, Space pin, ^t tree, ^r refresh, q quit")
 }
 
 func TestFilterLine_GivenView_ShouldSayWhatNarrowsTheList(t *testing.T) {

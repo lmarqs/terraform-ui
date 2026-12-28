@@ -19,12 +19,11 @@ var logo = [3]string{
 // Header renders a 3-line info block with project, chdir, workspace on
 // the left, and an ASCII logo on the right.
 type Header struct {
-	dir         string
-	workspace   string
-	chdir       string
-	pinnedCount int
-	lockInfo    *sdk.StateLock
-	stale       bool
+	dir       string
+	workspace string
+	chdir     string
+	lockInfo  *sdk.StateLock
+	stale     bool
 }
 
 // NewHeader creates a header.
@@ -44,12 +43,6 @@ func (h Header) WithChdir(chdir string) Header {
 // WithWorkspace returns a copy with the workspace updated.
 func (h Header) WithWorkspace(ws string) Header {
 	h.workspace = ws
-	return h
-}
-
-// WithPinnedCount returns a copy with the pinned targets count.
-func (h Header) WithPinnedCount(count int) Header {
-	h.pinnedCount = count
 	return h
 }
 
@@ -82,11 +75,7 @@ func (h Header) Render(width int) string {
 		chdirVal = "-"
 	}
 
-	projectParts := []string{filepath.Base(h.dir)}
-	if h.pinnedCount > 0 {
-		projectParts = append(projectParts, sdk.StyleSuccess.Render(fmt.Sprintf("%d pinned", h.pinnedCount)))
-	}
-	line1Left := headerLabelStyle.Render(" Project:") + " " + headerValueStyle.Render(strings.Join(projectParts, " │ "))
+	line1Left := headerLabelStyle.Render(" Project:") + " " + headerValueStyle.Render(filepath.Base(h.dir))
 	line2Left := headerLabelStyle.Render(" Chdir:") + " " + headerValueStyle.Render(chdirVal)
 
 	wsParts := []string{h.workspace}
