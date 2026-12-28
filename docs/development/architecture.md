@@ -319,9 +319,10 @@ while any plugin is `Busy()` (Terraform runs an operation for it, holding the di
 `Ctrl+C` in a standalone run. A risk assessment the host evaluates against a plan it already has runs no Terraform: it
 keeps the plugin's `Ready()` false so headless output waits, but it is not `Busy()`, so the action proceeds and
 cancels it. Reads such as State's list and Validate take the directory lock without being `Busy()`: leaving cancels
-them, and the next terraform command waits for the lock. The guard also refuses while State, taint or untaint is
-`Invalidating()`: terraform has ended, but the plan invalidation of the change is still queued, and Plan would open on
-the old plan. The chokepoints are
+them, and the next terraform command waits for the lock. The guard also refuses while State, taint,
+untaint, import, init or force-unlock is `Invalidating()`: terraform has ended, but the plan invalidation of the change
+is still queued, and Plan would open on the old plan. Force-unlock also waits for its `LockClearedEvent`, which resets
+Plan. The chokepoints are
 `ContextSwitchRequestMsg`, `PinToggleRequestMsg`, `PinClearRequestMsg` when something is pinned, `navigateTo` and
 `:q`. The workspace picker stays `Busy()` from its terraform command until the App's Context names the new workspace;
 its `ContextSwitchRequestMsg` has `Selected` set and passes the guard. UI-only actions such as scrolling, filtering and esc bypass it. `:q!` skips the guard and cancels every
