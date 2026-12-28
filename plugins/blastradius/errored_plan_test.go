@@ -74,6 +74,26 @@ func TestView_GivenAPlanThatFailed_ShouldListItsModulesByAddress(t *testing.T) {
 	}
 }
 
+func TestView_GivenAPlanThatFailedAndAPartialAssessment_ShouldListItsModulesByAddress(t *testing.T) {
+	low := sdk.RiskLow
+	summary := &sdk.PlanSummary{Errored: true, Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "module.a.aws_instance.x", Module: "module.a"}, Action: sdk.ActionCreate},
+		{Resource: sdk.Resource{Address: "module.b.aws_instance.x", Module: "module.b"}, Action: sdk.ActionCreate},
+	}}
+	p, _, _ := newBlastHarness(t, summary, sdk.PolicyAssessment{Status: sdk.AssessmentPartial, Resources: []sdk.PolicyResourceAssessment{
+		{Address: "module.a.aws_instance.x", Status: sdk.ResourceClassified, Level: &low},
+		{Address: "module.b.aws_instance.x", Status: sdk.ResourceUnavailable, ErrorCode: sdk.ErrorResultInvalid},
+	}})
+	runBlastCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary}))
+	runBlastCmd(p, p.Activate())
+
+	view := ansi.Strip(p.View(100, 20))
+
+	if a, b := strings.Index(view, "module.a"), strings.Index(view, "module.b"); a < 0 || b < a {
+		t.Fatalf("want module.a before module.b:\n%s", view)
+	}
+}
+
 func TestView_GivenAPlanThatFailedAndATallExpandedModule_ShouldKeepTheNoticeAndTheLastChange(t *testing.T) {
 	modules := numberedModules(1)
 	modules[0].Group.Changes = nil

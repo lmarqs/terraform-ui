@@ -425,7 +425,8 @@ func calculateImpact(group sdk.ModuleGroup) ImpactScore {
 
 func sortByImpact(modules []ModuleImpact) {
 	sort.Slice(modules, func(i, j int) bool {
-		if modules[i].Unavailable != modules[j].Unavailable {
+		scored := !modules[i].Unscored && !modules[j].Unscored
+		if scored && modules[i].Unavailable != modules[j].Unavailable {
 			return modules[i].Unavailable
 		}
 		if modules[i].Score != modules[j].Score {
