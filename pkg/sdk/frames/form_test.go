@@ -693,3 +693,19 @@ func TestFormFrame_GivenAScrolledForm_WhenThePaneGrows_ShouldShowEveryField(t *t
 		}
 	}
 }
+
+func TestFormFrame_GivenAWrappedValueThatFitsThePane_WhenItTakesTheCursor_ShouldDrawItWhole(t *testing.T) {
+	const width = 40
+	long := strings.Repeat("x", 3*width)
+	f, _ := tallForm(map[string]string{"delta": long})
+	drawn(f, width, 6)
+	for range 3 {
+		f.Update(keyMsg("down"))
+	}
+
+	lines := drawn(f, width, 6)
+
+	if got := strings.Count(strings.Join(lines, ""), "x"); got != len(long) {
+		t.Errorf("%d of %d characters are drawn:\n%s", got, len(long), strings.Join(lines, "\n"))
+	}
+}
