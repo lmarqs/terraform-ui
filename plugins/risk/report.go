@@ -267,7 +267,7 @@ func (e *Plugin) Stderr() []byte {
 
 func (e *Plugin) ExitCode() int {
 	switch e.outcome.kind {
-	case outcomeInvalidThreshold, outcomePlanFailed, outcomeUnusable:
+	case outcomeInvalidThreshold, outcomePlanFailed, outcomePlanErrored, outcomeUnusable:
 		return 1
 	case outcomeDone:
 		if e.thresholdMet() {

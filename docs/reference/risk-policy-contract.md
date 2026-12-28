@@ -534,6 +534,7 @@ rather than silently dropping it. Terraform acquisition failure remains its own 
 | Input incomplete or policy cannot compile/load | `unavailable` | null | `Risk unavailable: input incomplete.` or fixed source/compile diagnostic. Command error. |
 | One resource fails, others succeed | `partial` | null | `Risk unavailable: 1 of 3 eligible mutations failed; 2 classified.` Keep valid resource rows with reasons, mark failed rows unavailable. Command error. |
 | All eligible evaluations fail | `unavailable` | null | `Risk unavailable: 3 of 3 eligible mutations failed.` Command error. |
+| The plan failed (`"errored": true`), so it holds only part of its changes | As assessed | Not shown or reported | `Plan failed: terraform hit an error, so changes may be missing.` Keep valid resource rows with reasons. No threshold comparison. Command error. |
 | Cancelled or superseded Context/source | No publishable assessment | No value | Discard late results; cancellation follows existing signal exits. Never reuse the old aggregate. |
 
 Evaluate the remaining finite resource list after a resource failure to aid TUI review; cancellation stops it.

@@ -119,6 +119,7 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | <code>tfui state rm&#124;taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci` (policy failure) | — | fixed diagnostic | 1 |
+| `tfui risk -ci -plan file`, with or without `-json`, [the plan had failed](#risk-command-v1) | — | `Plan failed: terraform hit an error, so changes may be missing.` | 1 |
 
 ### Full TUI mode (`tfui` no command)
 
@@ -177,7 +178,7 @@ resolution applies to commands only.
 | `143` | Terminated by SIGTERM | All commands |
 | `129` | Hung up by SIGHUP, as when the terminal closes | All commands |
 
-[`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1. So does `tfui plan` on a
+[`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1. So do `tfui plan` and `tfui risk` on a
 [loaded plan that failed](../plugins/plan.md#a-loaded-plan-that-failed), whether or not it has changes.
 
 A flag or argument error that stops the command before its plugin runs exits 1. So does
@@ -196,6 +197,7 @@ schemas and threshold semantics; this table owns its channels and exits.
 | Complete, threshold off or below; or empty eligible set | Complete text/JSON report | Empty | 0 |
 | Complete, inclusive threshold met | Same complete text/JSON report | `risk threshold met: high >= high` (actual levels substituted), followed by LF | 3 |
 | Configuration/source/input/compilation/evaluation/validation failure, including partial | Empty, including JSON mode | Fixed diagnostic from the risk contract, followed by LF | 1 |
+| Plan loaded with `-plan` that failed (`"errored": true`), whatever its assessment or threshold | Empty, including JSON mode | `Plan failed: terraform hit an error, so changes may be missing.`, then the fixed diagnostic when the assessment failed too, each followed by LF | 1 |
 | Terraform acquisition fails | Empty | Existing Terraform error pass-through | 1 |
 | SIGINT / SIGTERM / SIGHUP or interrupted acquisition | Empty | Existing interrupt behavior | 130 / 143 / 129 |
 

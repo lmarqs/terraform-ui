@@ -30,7 +30,6 @@ type Input struct {
 }
 
 const (
-	erroredNotice  = "Plan failed: terraform hit an error, so changes may be missing."
 	erroredRefusal = "terraform cannot apply a plan that failed"
 )
 
@@ -762,7 +761,7 @@ func (e *Plugin) reviewNotice() string {
 	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
 }
 
-func renderErroredNotice() string { return sdk.StyleError.Render(erroredNotice) }
+func renderErroredNotice() string { return sdk.StyleError.Render(sdk.ErroredPlanNotice) }
 
 func renderNotAssessed() string { return sdk.StyleFaintItalic.Render("Risk not assessed yet") }
 
@@ -865,7 +864,7 @@ func (e *Plugin) Stderr() []byte {
 	}
 	var out []byte
 	if e.errored() {
-		out = []byte(erroredNotice + "\n")
+		out = []byte(sdk.ErroredPlanNotice + "\n")
 	}
 	if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && !e.input.JSON && diagnostic != "" {
 		out = append(out, "risk unavailable: "+sdk.DiagnosticError{Code: diagnostic, Hint: e.riskHint}.Error()+"\n"...)
