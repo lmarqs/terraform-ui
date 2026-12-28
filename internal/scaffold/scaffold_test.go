@@ -146,7 +146,7 @@ func TestDetectMembers_WhenEmptyDir_ShouldReturnNil(t *testing.T) {
 	}
 }
 
-func TestDetectMembers_WhenAbsPathFails_ShouldReturnNil(t *testing.T) {
+func TestDetectMembers_GivenARemovedWorkingDirectory_ShouldReturnNil(t *testing.T) {
 	tmpDir := t.TempDir()
 	subDir := filepath.Join(tmpDir, "vanish")
 	os.MkdirAll(subDir, 0755)

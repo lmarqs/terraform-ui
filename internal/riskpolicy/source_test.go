@@ -433,7 +433,7 @@ func TestLoadSource_GivenNonregularSelectedFileOrModule_ShouldRejectWithoutReadi
 	}
 }
 
-func TestLoadSource_GivenDeletedInvocationDirectory_ShouldReportUnreadable(t *testing.T) {
+func TestLoadSource_GivenARemovedWorkingDirectory_ShouldReportUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	cwd := filepath.Join(dir, "cwd")
 	if err := os.Mkdir(cwd, 0755); err != nil {

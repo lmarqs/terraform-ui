@@ -28,11 +28,6 @@ type DetectedMember struct {
 
 // DetectMembers scans the directory for terraform project directories.
 func DetectMembers(dir string) []DetectedMember {
-	absDir, err := filepath.Abs(dir)
-	if err != nil {
-		return nil
-	}
-
 	candidates := []string{
 		"modules/*",
 		"envs/*",
@@ -42,14 +37,14 @@ func DetectMembers(dir string) []DetectedMember {
 
 	var members []DetectedMember
 	for _, candidate := range candidates {
-		fullPattern := filepath.Join(absDir, candidate)
+		fullPattern := filepath.Join(dir, candidate)
 		matches, err := filepath.Glob(fullPattern)
 		if err != nil {
 			continue
 		}
 		for _, match := range matches {
 			if config.HasTerraformFiles(match) {
-				rel, _ := filepath.Rel(absDir, match)
+				rel, _ := filepath.Rel(dir, match)
 				members = append(members, DetectedMember{
 					Path:    rel,
 					Enabled: true,
@@ -58,7 +53,7 @@ func DetectMembers(dir string) []DetectedMember {
 		}
 	}
 
-	if config.HasTerraformFiles(absDir) {
+	if config.HasTerraformFiles(dir) {
 		members = append(members, DetectedMember{
 			Path:    ".",
 			Enabled: true,

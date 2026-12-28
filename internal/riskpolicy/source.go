@@ -101,10 +101,6 @@ func productionModule(name string) bool {
 }
 
 func (r sourceReader) readSource(path string) ([]Module, error) {
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return nil, sdk.ErrorSourceUnreadable
-	}
 	info, err := r.stat(path)
 	if err != nil {
 		return nil, sdk.ErrorSourceUnreadable
