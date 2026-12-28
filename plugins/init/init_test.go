@@ -1196,3 +1196,21 @@ func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
 		t.Error("ctrl+c does not quit after init ended")
 	}
 }
+
+func TestResultFrame_GivenTheQuitQuestion_WhenInitEnds_ShouldStopConfirming(t *testing.T) {
+	f := newTestResultFrame(&ui.Timer{})
+	if f.IsConfirming() {
+		t.Error("IsConfirming() = true while init runs, want false")
+	}
+
+	f.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	f.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if !f.IsConfirming() {
+		t.Error("IsConfirming() = false at the quit question, want true")
+	}
+
+	f.Update(InitResultMsg{})
+	if f.IsConfirming() {
+		t.Error("IsConfirming() = true after init ended, want false")
+	}
+}
