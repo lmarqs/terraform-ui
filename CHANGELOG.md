@@ -1,3 +1,10 @@
+# [2.1.0](https://github.com/lmarqs/terraform-ui/compare/v2.0.17...v2.1.0) (2026-12-28)
+
+
+### Features
+
+* **state:** hide sensitive values, and mark phantom changes in plan text ([#254](https://github.com/lmarqs/terraform-ui/issues/254)) ([568a0d3](https://github.com/lmarqs/terraform-ui/commit/568a0d389d78fae965b7611389d8df92fc75d815))
+
 ## [2.0.17](https://github.com/lmarqs/terraform-ui/compare/v2.0.16...v2.0.17) (2026-12-28)
 
 
