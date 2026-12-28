@@ -95,7 +95,7 @@ func TestCancelPlugin_GivenPendingPlanRequest_ShouldCancelTheHostPlan(t *testing
 	_, cmd := deps.RequestPlan()
 	done := make(chan tea.Msg, 1)
 	go func() { done <- cmd() }()
-	planCtx := <-started
+	planCtx := awaitHostPlan(t, started)
 
 	deactivateActivePlugin(&app)
 

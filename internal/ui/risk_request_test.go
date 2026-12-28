@@ -124,6 +124,17 @@ func blockingPlanService() (*sdktest.MockService, <-chan context.Context) {
 	return svc, started
 }
 
+func awaitHostPlan(t *testing.T, started <-chan context.Context) context.Context {
+	t.Helper()
+	select {
+	case ctx := <-started:
+		return ctx
+	case <-time.After(5 * time.Second):
+		t.Fatal("the host plan did not reach the Terraform service")
+		return nil
+	}
+}
+
 func TestCancel_GivenHostPlanForNilSummary_ShouldCancelTerraformContext(t *testing.T) {
 	for name, cancel := range map[string]func(*App){
 		"deactivate": func(app *App) {
@@ -139,7 +150,7 @@ func TestCancel_GivenHostPlanForNilSummary_ShouldCancelTerraformContext(t *testi
 			done := make(chan tea.Msg, 1)
 			cmd := cmdOf(deps.RequestAssessment(nil))
 			go func() { done <- cmd() }()
-			planCtx := <-started
+			planCtx := awaitHostPlan(t, started)
 
 			cancel(&app)
 
@@ -164,7 +175,7 @@ func TestRequestAssessment_GivenContextChangeDuringHostPlan_ShouldCancelTerrafor
 			cmd := cmdOf(deps.RequestAssessment(nil))
 			done := make(chan tea.Msg, 1)
 			go func() { done <- cmd() }()
-			planCtx := <-started
+			planCtx := awaitHostPlan(t, started)
 
 			drainPolicyAppCommand(&app, func() tea.Msg { return change })
 
@@ -289,7 +300,7 @@ func TestQuitKey_GivenIdlePluginWithHostPlan_ShouldCancelTerraformContext(t *tes
 	done := make(chan tea.Msg, 1)
 	cmd := cmdOf(deps.RequestAssessment(nil))
 	go func() { done <- cmd() }()
-	planCtx := <-started
+	planCtx := awaitHostPlan(t, started)
 
 	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
 	app = model.(App)
@@ -324,7 +335,7 @@ func TestCancelPlugin_GivenHostPlanForNilSummary_ShouldCancelOnlyThatPluginsRequ
 	done := make(chan tea.Msg, 1)
 	cmd := cmdOf(deps["requester"].RequestAssessment(nil))
 	go func() { done <- cmd() }()
-	planCtx := <-started
+	planCtx := awaitHostPlan(t, started)
 
 	app.cancelPlugin(probes["other"])
 	if planCtx.Err() != nil {
