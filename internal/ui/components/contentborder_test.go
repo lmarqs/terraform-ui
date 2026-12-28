@@ -153,3 +153,13 @@ func TestContentBorder_Render_VeryNarrowWidth(t *testing.T) {
 		t.Error("Render with very narrow width should still produce output")
 	}
 }
+
+func TestContentBorder_Render_GivenNoRoomForContent_ShouldKeepItsFirstRow(t *testing.T) {
+	for _, height := range []int{3, 2, 1, 0, -1} {
+		output := NewContentBorder().Render("one\ntwo\nthree", "Title", 0, 0, 0, 0, 0, 40, height)
+
+		if lines := strings.Split(output, "\n"); len(lines) != 3 || !strings.Contains(lines[1], "one") {
+			t.Errorf("height %d: want one row between the borders:\n%s", height, output)
+		}
+	}
+}

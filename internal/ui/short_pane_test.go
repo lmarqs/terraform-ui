@@ -14,6 +14,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
+	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 )
 
 const detailLines = 30
@@ -168,6 +169,69 @@ func TestShortPane_GivenAStandaloneDetailView_ShouldKeepItsTopOnScreen(t *testin
 				t.Errorf("the top of the detail is pushed off the screen:\n%s", screen)
 			}
 		})
+	}
+}
+
+func TestShortPane_GivenAStandaloneViewTallerThanItsPane_ShouldKeepItsTop(t *testing.T) {
+	listed := instances("terraform_data.web", 3)
+	for name, tc := range map[string]struct {
+		open  func(t *testing.T) *stateActionsApp
+		first string
+	}{
+		"action palette": {func(t *testing.T) *stateActionsApp {
+			s := openShortPane(t, "state", standaloneRun("state"), listed, listed...)
+			s.press("!")
+			return s
+		}, "╭"},
+		"version": {openTallVersion, "tfui v"},
+	} {
+		for height := 7; height <= 12; height++ {
+			t.Run(fmt.Sprintf("%s/%d", name, height), func(t *testing.T) {
+				s := tc.open(t)
+
+				s.resize(80, height)
+
+				rows := strings.Split(s.screen(), "\n")
+				if len(rows) > height || !strings.Contains(rows[0], " tfui") || !strings.Contains(rows[2], tc.first) {
+					t.Errorf("want the header, then %q on the third row:\n%s", tc.first, s.screen())
+				}
+			})
+		}
+	}
+}
+
+func openTallVersion(t *testing.T) *stateActionsApp {
+	t.Helper()
+	providers := map[string]string{}
+	for i := range 20 {
+		providers[fmt.Sprintf("provider%02d", i)] = "1.0.0"
+	}
+	svc := &sdktest.MockService{VersionFn: func(context.Context) (*sdk.VersionInfo, error) {
+		return &sdk.VersionInfo{TerraformVersion: "1.14.0", Providers: providers}, nil
+	}}
+	registry := plugin.NewRegistry()
+	registry.RegisterFactory("version", tfuiversion.New, plugin.PluginMeta{})
+	registry.Build(svc, nil)
+	s := &stateActionsApp{}
+	s.app = NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil, &StandaloneConfig{PluginID: "version", Activate: func(p sdk.Plugin) tea.Cmd {
+		return p.(*tfuiversion.Plugin).Activate(tfuiversion.Input{})
+	}})
+	s.send(smallScreen)
+	drainPolicyAppCommand(&s.app, s.app.Init())
+	return s
+}
+
+func TestShortPane_GivenNoRoomForContent_ShouldKeepTheFirstRowOnScreen(t *testing.T) {
+	listed := instances("terraform_data.web", 3)
+	for _, standalone := range []*StandaloneConfig{nil, standaloneRun("state")} {
+		s := openShortPane(t, "state", standalone, listed, listed...)
+		s.press("!")
+		for height := 4; height <= 6; height++ {
+			s.resize(80, height)
+			if screen := s.screen(); !strings.Contains(screen, "╭") {
+				t.Errorf("standalone=%t, height %d: the first row of the palette is not drawn:\n%s", standalone != nil, height, screen)
+			}
+		}
 	}
 }
 

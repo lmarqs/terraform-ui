@@ -39,19 +39,20 @@ func (c ContentBorder) Render(content, title string, filtered, total, pinned, cu
 	topBorder = borderFg.Render(topBorder)
 	bottomBorder = borderFg.Render(bottomBorder)
 
-	contentStyle := lipgloss.NewStyle().
+	// lipgloss reads MaxHeight(0) as no limit.
+	rows := max(1, height-2)
+	rendered := lipgloss.NewStyle().
 		Width(innerWidth).
-		Height(height - 2).
-		MaxHeight(height - 2)
+		Height(rows).
+		MaxHeight(rows).
+		Render(content)
 
-	rendered := contentStyle.Render(content)
-
-	var lines []string
+	lines := []string{topBorder}
 	for _, line := range strings.Split(rendered, "\n") {
 		lines = append(lines, borderFg.Render("│")+line+strings.Repeat(" ", max(0, innerWidth-lipgloss.Width(line)))+borderFg.Render("│"))
 	}
 
-	return topBorder + "\n" + strings.Join(lines, "\n") + "\n" + bottomBorder
+	return strings.Join(append(lines, bottomBorder), "\n")
 }
 
 func formatBorderTitle(title string, filtered, total, pinned, cursor, navigable int) string {

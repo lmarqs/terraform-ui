@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // labelQAsHome relabels the plugins' shared "q quit" hint for the full TUI,
@@ -253,7 +254,7 @@ func (a App) viewStandalone() string {
 	// Content
 	var content string
 	if active := a.nav.Active(); active != nil {
-		content = active.View(a.width, contentHeight)
+		content = sdkui.ClipHeight(active.View(a.width, contentHeight), max(1, contentHeight))
 	}
 
 	if a.activeOverlay != nil {
