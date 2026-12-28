@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="Create .venv and install the demo's Python packages. Run once after clone or when requirements.txt changes."
-set -e
+#MISE description="Install the demo's Python packages into .venv, which mise creates. Run once after clone or when uv.lock changes."
 
-python -m venv .venv
-.venv/bin/python -m pip install -q -r requirements.txt
+exec uv sync --locked

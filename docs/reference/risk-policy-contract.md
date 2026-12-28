@@ -8,17 +8,12 @@ audience: "Policy authors and contributors implementing the first-version risk i
 
 # Risk policy contract
 
-This is the **implemented first-version public contract**, published under delegated contributor decision authority
-on 2026-11-15. The coordinator selected the exact interfaces from D-01a/b and reviewed D-02/D-03 evidence;
-the owner did not select these details. Stress and refine this version after merge through explicit revisions.
+This is version 1 of the interface between tfui and a risk policy: what a policy receives, what it must return, how tfui
+finds it, and what `tfui risk` reports. Plan, Risk and Blast Radius show the same classifications.
 
-Plan and Risk share selected-policy classifications; `tfui risk` provides the report and comparison described
-below. The [session verification](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-evidence/session-integration.md) and
-[preservation gates](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-evidence/preservation-gates.md) record the tested production paths
-and their limits. The [Risk guide](../plugins/risk.md) explains use. [ADR-0024](../adr/0024-embed-rego-for-risk-policies.md)
-and [ADR-0025](../adr/0025-classify-resource-mutations-explicitly.md) record the decisions; the [design](../development/risk-policy-design.md) records alternatives
-and residual risks. Historical disposable evidence establishes feasibility within its stated bounds, not broader
-production guarantees.
+[Risk](../plugins/risk.md) explains use, and the [design](../development/risk-policy-design.md) how the parts fit.
+[ADR-0024](../adr/0024-embed-rego-for-risk-policies.md) and
+[ADR-0025](../adr/0025-classify-resource-mutations-explicitly.md) hold the decisions and the alternatives.
 
 ## Purpose and philosophy
 
