@@ -1,3 +1,10 @@
+## [2.0.16](https://github.com/lmarqs/terraform-ui/compare/v2.0.15...v2.0.16) (2026-12-28)
+
+
+### Bug Fixes
+
+* **plan:** say when a plan failed, and keep terraform's errors and action counts ([#248](https://github.com/lmarqs/terraform-ui/issues/248)) ([75ee810](https://github.com/lmarqs/terraform-ui/commit/75ee81019d18aa37a1cb5373899319e9ec8653a0)), closes [#244](https://github.com/lmarqs/terraform-ui/issues/244)
+
 ## [2.0.15](https://github.com/lmarqs/terraform-ui/compare/v2.0.14...v2.0.15) (2026-12-28)
 
 
