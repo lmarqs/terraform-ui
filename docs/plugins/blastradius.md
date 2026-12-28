@@ -27,15 +27,15 @@ See which modules a plan touches, highest impact first, with a score for each mo
 
 ## In tfui
 
-Press `B` on Home or in any view the Home menu lists to open the Blast Radius view. `Esc` returns to the view it was opened from, which is as you left it, or to Home when it was opened from Home. It assesses the plan you reviewed; with no plan run in the session, it asks the host to run `terraform plan` first. The view shows:
+Press `B` on Home or in any view the Home menu lists to open the Blast Radius view. `Esc` returns to the view it was opened from, which is as you left it, or to Home when it was opened from Home. It assesses the plan you reviewed; with no plan run in the session, tfui runs `terraform plan` first. The view shows:
 
 1. **Summary line** — the highest module impact, the number of modules affected and the total changes
 2. **Module rows** — one per module, each with its change count, impact badge and add/change/destroy/replace counts
 3. **Expanded module** — `Enter` lists the module's changes with their risk badges
 
-When the assessment is unusable, the summary line reads `Blast radius unavailable: incomplete risk assessment`
+When the risk assessment cannot be used, the summary line reads `Blast radius unavailable: incomplete risk assessment`
 followed by the error code in parentheses: the assessment's own code, else the code of the first failed change.
-A hint from the host for that code, such as how to recover from `source_changed`, appears on the line below.
+A hint for that code, such as how to recover from `source_changed`, appears on the line below.
 `Ctrl+r` requests the assessment again.
 
 ### Keys
@@ -90,9 +90,9 @@ Home or a view ──B──→ Blast Radius (loading) ──→ Blast Radius (l
                                     └── Esc → back
 ```
 
-While the host runs `terraform plan` for a cold open, `Esc` cancels the request and leaves the view; `q` goes Home without cancelling it, as in Risk. A result that arrives after `Esc` is ignored, so the next `B` plans again.
+While tfui runs `terraform plan` for this view, `Esc` cancels the request and leaves the view; `q` goes Home without cancelling it, as in Risk. A result that arrives after `Esc` is ignored, so the next `B` plans again.
 
-A plan that completes while Blast Radius loads replaces its request with one for the completed plan, even when that plan also unpins addresses it no longer changes.
+A plan that completes while Blast Radius loads replaces its request with one for the completed plan, even when tfui then unpins addresses that plan does not change.
 
 ## On the command line
 

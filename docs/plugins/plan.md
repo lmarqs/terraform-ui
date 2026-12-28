@@ -48,30 +48,50 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `[` / `]` | Collapse/expand all (tree) | Tree mode |
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
-| `a` | Apply, after a confirmation. On a stale plan it replans and shows the new plan without applying; press `a` again on that plan (see [Applying a stale plan](#applying-a-stale-plan)). If a filter, the pinned-only view or a collapsed group hides changes of the plan, it first shows every change; press it again to go on. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
-| `A` | Auto-approve (apply immediately, no confirmation). On a stale plan it replans and shows the new plan, as `a` does; press `A` again on that plan. If a filter, the pinned-only view or a collapsed group hides changes of the plan, the first `A` shows every change and applies nothing; press `A` again to apply that same plan. If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan. A plan is stale after a pin change you make, an invalidation (such as after an apply, even a failed or cancelled one), or a cancelled or failed replan. A plan that an invalidation made stale shows no risk until Plan runs again; a pin change keeps a risk already shown. The App's pruning of pins with no changes leaves the plan current and keeps its risk assessment; the plan stays when you go Home and come back. Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List |
+| `a` | Apply, after a confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
+| `A` | Apply at once, with no confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
 | `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
-| `ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
+| `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
-| `Esc` / `q` | Back to home | Always |
+| `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
+| `Esc` | Close details or a finished log; from the list, go Home, or quit a standalone `tfui plan` | List, detail & finished log |
+| `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan` | Always |
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
+### What `a` and `A` do
+
+Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one. They apply only a plan you can see, so the first press does something else when:
+
+- **Changes are hidden** by a filter, the pinned-only view or a collapsed group. The first press shows every change and applies nothing; press again to go on.
+- **The plan is stale.** The first press [plans again](#applying-a-stale-plan) and applies nothing; press again on the new plan.
+- **The plan came from `-plan`.** It [cannot be applied](#a-plan-loaded-with--plan).
+
+If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan.
+
 ### Applying a stale plan
 
-`a` and `A` apply only a plan you can see. On a stale plan, such as after you pin a resource, they plan again and the list shows the result with this line under its summary:
+A plan is stale after:
 
-```
+- you change the pins
+- something invalidates it, such as an apply, even a failed or cancelled one
+- a replan fails or is cancelled
+
+An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown. When a plan finishes, tfui unpins the resources it does not change. That leaves the plan current, with its risk, and so does going Home and coming back.
+
+On a stale plan, `a` and `A` plan again, and the list shows the result with this line under its summary:
+
+```text
 Nothing applied yet: review this plan, then press a or A again.
 ```
 
-In a short pane, once the list is down to the row under the cursor, the risk goes first, then the actions bar, then the summary. This line goes last, from its start where it wraps, so the filter line and the row under the cursor stay. In a macro or dry run, a plan loaded with `-plan` can come back unchanged.
+The line goes away once you press `a` or `A` again, when the plan goes stale and when Plan runs again. A replan with nothing to change shows only its verdict, and a failed one its error. If you leave Plan before the replan ends, nothing opens when it does.
 
-`a` on that plan opens Apply's confirmation, and `A` applies it. The line goes away once you ask, when the plan goes stale and when Plan runs again. A replan with nothing to change shows only its verdict, and a failed one its error. If you leave Plan before the replan ends, nothing opens when it does.
+In a macro or dry run, a plan loaded with `-plan` can come back unchanged.
 
 ### A plan loaded with `-plan`
 
@@ -83,15 +103,25 @@ To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picki
 
 A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
-A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when the App has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
+A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
 A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does. A plan written by Terraform before 1.8 has no such field and shows neither.
 
-Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. When the App prunes pins with no changes, Plan therefore leaves the pinned-only view and shows every change.
+Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
 
-A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it and stays while any of them changes. Those instances show as pinned, `Ctrl+p` lists them, and taint and untaint from the `!` palette act on the ones the plan changes. Their question lists every address in place of the view, those that no change matches last, and the movement keys scroll it. It does so too while a filter or a collapsed module hides some, or after a failed or cancelled plan. A question that [does not fit the terminal](../reference/tui-ux.md#rules) closes and changes nothing. A taint or untaint question from the `!` palette closes, changes nothing and says so when the pins change, as when a finished plan prunes one; a question about the row under the cursor stays open. `Space` on any of them drops the pin for all of them. `a` and `A` still show every change first.
+### Pins without an instance key
 
-The `!` palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. Open it again to act on the pins that are left.
+A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it, and stays while any of them changes:
+
+- Those instances show as pinned, and `Ctrl+p` lists them.
+- `Space` on any of them drops the pin for all of them.
+- Taint and untaint from the `!` palette act on the ones the plan changes.
+
+### Batch taint and untaint
+
+The `!` palette asks about every pinned resource at once. The question lists each address in place of the view, those that no change matches last, and the movement keys scroll it. It does so too while a filter or a collapsed module hides some, or after a failed or cancelled plan.
+
+When the pins change, as when a finished plan unpins a resource, the palette and its question close and change nothing. Open the palette again to act on the pins that are left. The [rules for questions](../reference/tui-ux.md#rules) also say what happens when one does not fit the terminal.
 
 ### Forgets, moves, imports and outputs
 
@@ -103,13 +133,16 @@ The `!` palette closes when the pins change, as when a finished plan prunes one,
 | `~.` | Move to another address | `(moved from <address>)` |
 | `+.` | Import into the state | `(imported from <id>)` |
 
-The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts it first; the details have the whole address or ID. A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
+The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts it first; the details have the whole address or ID.
 
-The outputs that change are listed under the resource rows, after `Changes to Outputs:`, each as the marker of its action and its name, with no value. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on an output or on a module row of the tree view, the actions bar leaves out `edit`, `taint` and `untaint`.
+A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
 
-The provider actions that applying invokes are listed last, after `Actions to invoke:`, each as its address and, in parentheses, the event and resource that invoke it, as in `action.local_command.hello (AfterCreate of terraform_data.a)`. One asked for with `-invoke` has no parentheses, and no row shows a value of the action's configuration. These rows behave as output rows do: they cannot be pinned, tainted, untainted, edited or inspected, and a filter never leaves one out.
+Outputs and provider actions follow the resource rows:
 
-In a short terminal the list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays. While Plan asks you to review a new plan, [another order](#applying-a-stale-plan) applies.
+- **Outputs that change** come after `Changes to Outputs:`, each as the marker of its action and its name, with no value.
+- **Provider actions that applying invokes** come last, after `Actions to invoke:`, each as its address and, in parentheses, the event and resource that invoke it, as in `action.local_command.hello (AfterCreate of terraform_data.a)`. One asked for with `-invoke` has no parentheses, and no row shows a value of the action's configuration.
+
+The cursor reaches these rows, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on one of them or on a module row of the tree view, the actions bar leaves out `edit`, `taint` and `untaint`.
 
 A pin becomes a `-target` of the next plan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
 
@@ -135,11 +168,17 @@ When the whole filter text is one of these symbols, the list keeps only the chan
 
 Any other text is a fuzzy match on the resource address, so `+aws` or `-/` search addresses. The action filter combines with `Ctrl+p` (pinned only) and with tree view.
 
-A filter narrows the list, not the apply: `a` and `A` first drop a filter that hides changes and expand a collapsed group, as the keybindings above say.
+A filter narrows the list, not the apply: `a` and `A` first drop a filter that hides changes and expand a collapsed group, as [described above](#what-a-and-a-do).
+
+### In a short terminal
+
+The list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
+
+While Plan asks you to review a new plan, the order after the list is the risk, the actions bar, the summary and last the `Nothing applied yet` line, from its start where it wraps. The filter line and the row under the cursor stay.
 
 ## Moving between screens
 
-```
+```text
 Home ──p──→ Plan (loading) ──→ Plan (results)
                                   │
                                   ├── Enter → expand diffs
@@ -171,7 +210,8 @@ tfui plan -project ./infra -chdir modules/networking
 ### Output Examples
 
 **Headless:**
-```
+
+```text
 + aws_instance.web
 ~ aws_security_group.main
 - aws_s3_bucket.old

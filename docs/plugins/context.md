@@ -38,8 +38,7 @@ Changing the context invalidates what every screen holds: each reloads for the n
 |-----|--------|------|
 | `j` / `k` / `↑` / `↓` | Navigate between fields | Dashboard |
 | `Enter` | Open picker for selected field | Dashboard |
-| `Esc` | Go back | Always |
-| `q` | Go home | Always |
+| `Esc` / `q` | Back to Home | Always |
 
 ### Fields
 

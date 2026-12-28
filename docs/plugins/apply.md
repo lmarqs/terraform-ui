@@ -6,7 +6,7 @@ id: apply
 key: a
 seo:
   description: "Apply Terraform changes from a terminal UI: review the plan, confirm, target pinned resources, and track elapsed time."
-description: "Describes how Apply applies changes: confirmation, pins and its settings."
+description: "Describes how Apply applies changes: the confirmation, targets, results and exit codes."
 audience: "Users applying changes after reviewing a plan, and contributors changing apply"
 category: operations
 default_enabled: true
@@ -22,19 +22,20 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 
 | To | In tfui | On the command line |
 |---|---|---|
-| Apply all changes | `p` → `a` → `y` | `tfui apply` |
-| Apply specific resources | `p` → pin X → `a` → review → `a` → `y` | `tfui apply -target X` |
+| Apply all changes | `p` → `a` → `y` | `tfui apply` → `a` → `y` |
+| Apply specific resources | `p` → pin X → `a` → review → `a` → `y` | `tfui apply -target X` → `a` → `y` |
+| Apply without review or confirmation | `p` → `A` | `tfui apply -auto-approve` |
 | Check apply result | Success/error screen | Exit code + stderr outcome |
 
 ## In tfui
 
 Press `a` in Plan after reviewing the changes. Opened from Home, Apply has no reviewed plan and stays idle until Plan hands it one. Plan hands it none for [a plan loaded with `-plan`](plan.md#a-plan-loaded-with--plan).
 
-Apply runs every change in the plan and shows the elapsed time. Pins become terraform targets of the plan, which also covers what they depend on.
+Apply runs every change in the plan and shows terraform's log with the elapsed time. To apply only some resources, see [Targeting](#targeting).
 
 ### Confirmation
 
-```
+```text
 Are you sure you want to apply these changes?
 Plan: 1 to change, 1 to destroy [targeted]
 Overall risk: CRITICAL
@@ -44,18 +45,33 @@ Destroys or replaces:
 [y]es / [n]o
 ```
 
-- The counts, the `[targeted]` mark and the risk are those of the Plan view. The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`; Plan's list names them. The line reads `Risk not assessed yet`, and stays so, when you ask to apply before the assessment ends.
-- `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays. An address longer than a row continues on the next one, and the row before ends in `↵`.
-- On a short terminal the blank row goes first, then a list that does not fit whole becomes its number, as in `Destroys or replaces: 2`, and then the counts row goes, with its `[targeted]` mark; make the terminal taller to see the list. The number also replaces the list when an address has a single character wider than a row. The smallest terminals show only the question, the risk and `[y]es / [n]o`, without the header, the frame and the hints. Where even those do not fit, Apply [asks for a larger terminal](../reference/tui-ux.md#rules) and ignores `y`.
+- The counts, the `[targeted]` mark and the risk are those of the Plan view.
+- The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`. Plan's list names them.
+- The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends, and stays so.
+- `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
+- An address longer than a row continues on the next one, and the row before ends in `↵`.
 - Leaving the confirmation, with `n`, `Esc`, `q` or by opening another view, ends the request. Press `a` in Plan to ask again.
 
 While another operation runs, such as a replan, Apply does not open and the status bar says which one.
+
+### Confirmation on a short terminal
+
+The confirmation cannot scroll, so on a short terminal it leaves out, in this order:
+
+1. the blank row
+2. the list of addresses, which becomes its number, as in `Destroys or replaces: 2`
+3. the counts row, with its `[targeted]` mark
+4. the number
+
+The question, the risk and `[y]es / [n]o` always stay. Where they need it, they take the whole terminal, without the header, the frame and the hints. Where even they do not fit, Apply [asks for a larger terminal](../reference/tui-ux.md#rules) and ignores `y`.
+
+The number also replaces the list when an address has a single character wider than a row.
 
 ### Result
 
 A successful apply shows `Apply complete. Resources: …` with terraform's counts, or only `Apply complete.` when terraform printed none, and the duration.
 
-After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan marked stale without running terraform, and `a` or `A` there makes a new plan to review; a standalone `tfui apply` quits on `Esc`. A failed `tfui apply -auto-approve` can be retried with `ctrl+r`.
+After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan marked stale without running terraform, and `a` or `A` there makes a new plan to review; a standalone `tfui apply` quits on `Esc`. A failed `tfui apply -auto-approve` can be retried with `Ctrl+r`.
 
 ### Keys
 
@@ -63,33 +79,41 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 |-----|--------|------|
 | `y` / `Y` | Confirm and apply | Confirming |
 | `n` / `N` / `Esc` | Cancel and return to Plan | Confirming |
+| `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running |
 | `l` | Show the terraform log | Done, Error |
 | `j` / `k` / `↑` / `↓` | Move by one | Log |
 | `PgUp` / `PgDn` | Move by a page | Log |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
 | `Esc` | Return to the result | Finished log |
-| `ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |
+| `Ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |
 | `Esc` | Back to Plan; quits a standalone `tfui apply` | Done, Error |
-| `q` | Back to home | Always |
+| `q` | Back to Home, where a running apply goes on; quits a standalone `tfui apply` | Always |
 
 While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
 
 ## Targeting
 
-**CLI:** `tfui apply -target=X` opens the plan view with those targets, and `a` applies the saved plan. Without `-target`, that plan covers every resource. `tfui apply -auto-approve -target=X` has no saved plan: terraform plans and applies in one run, with the command's targets. Without `-target`, `tfui apply -auto-approve` applies every pending change. Apply never reads a plan an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
+**In tfui:** pin resources with `Space` in Plan. Press `a`, and Plan makes a new plan with the pins as terraform targets and applies nothing yet. Press `a` again to open its confirmation, or `A` to apply it without one.
 
-**TUI:** Pin resources with `Space` in the Plan view. Press `a` and Plan shows a new plan with the pins as terraform targets, with nothing applied. Press `a` again to confirm and apply it, or `A` to apply it without a confirmation.
+**On the command line:** `-target` limits the plan, and without it the plan covers every resource.
+
+- `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
+- `tfui apply -auto-approve -target X` plans and applies in one run, with no saved plan to review.
+- Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
+
+Either way, terraform also plans what the targets depend on.
 
 ## Moving between screens
 
-```
+```text
 Plan ──a──→ Apply (confirming)
-Plan ──a or A, plan stale──→ Plan (new plan, nothing applied) ──a──→ Apply (confirming)
-Plan ──A──→ Apply (auto-approve: skip confirmation)
-               │
-               ├── y → Apply (running) → Apply (success)
-               │                       → Apply (error) ──Esc──→ Plan (same plan, stale)
-               └── n/Esc → return to plan
+               ├── y ──→ Apply (running)
+               └── n/Esc ──→ Plan
+Plan ──A──→ Apply (running)
+Plan ──a or A, plan stale──→ Plan (new plan, nothing applied)
+
+Apply (running) ──→ Apply (success)
+                └─→ Apply (error) ──Esc──→ Plan (same plan, stale)
 ```
 
 ## On the command line
@@ -119,13 +143,13 @@ Without `-auto-approve`, `tfui apply` opens Plan first; press `a` there to hand 
 
 Apply writes nothing to stdout. The outcome goes to stderr, and the exit code is the signal. A successful run prints the same sentence as the success screen:
 
-```
+```text
 Apply complete. Resources: 1 added, 0 changed, 0 destroyed.
 ```
 
 The counts are terraform's own, so you can check an apply against the approved plan. Terraform prints none for a failed run, so the outcome reports what did finish:
 
-```
+```text
 Error: creating local_file: ...
 Applied before the failure: 1 added, 0 changed, 0 destroyed.
 ```

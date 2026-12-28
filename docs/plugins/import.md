@@ -38,7 +38,7 @@ When it finishes or you cancel, `Esc` returns you to the screen you came from.
 | `y` / `Y` | Confirm import | Confirming |
 | `n` / `N` / `Esc` | Cancel | Confirming |
 | `p` | Navigate to plan (not offered by standalone `tfui import`, which has no Plan) | Done |
-| `ctrl+r` | Retry | Error |
+| `Ctrl+r` | Retry | Error |
 | `Esc` | Back to the screen you came from | Idle, Done, Error |
 
 ## How it runs
@@ -48,9 +48,11 @@ Prompts → Confirming → Loading → Done/Error
 ```
 
 1. tfui asks "Resource address:" (filled in when you came from State), then "Resource ID:".
-2. It asks "Import \<id\> as \<address\>?" When the address came from the pins (State's `!` palette) and they change, the question closes and imports nothing. A question that [does not fit the terminal](../reference/tui-ux.md#rules) closes and changes nothing. The prompts stay open; if the resource is no longer pinned when you submit the ID, the question does not open.
+2. It asks "Import \<id\> as \<address\>?" A question that does not fit the terminal [closes and changes nothing](../reference/tui-ux.md#rules).
 3. On `y`, it runs `terraform import <address> <id>` with the var-files, variables and lock settings of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting).
 4. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
+
+When the address came from the pins (State's `!` palette) and the pins change, the question closes and imports nothing. The prompts stay open, but if the resource is no longer pinned when you submit the ID, the question does not open.
 
 ## On the command line
 
