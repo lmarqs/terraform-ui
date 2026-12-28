@@ -267,8 +267,8 @@ func TestHintSet_WhenPinnedFilterDynamic_ShouldReflectState(t *testing.T) {
 		opts     HintSetOpts
 		wantDesc string
 	}{
-		{"ShouldShowPinnedOnWhenTrue", HintSetOpts{PinnedFilter: true}, "pinned(on)"},
-		{"ShouldShowPinnedOffWhenFalse", HintSetOpts{PinnedFilter: false}, "pinned(off)"},
+		{"ShouldShowAllWhenTrue", HintSetOpts{PinnedFilter: true}, "all"},
+		{"ShouldShowPinnedWhenFalse", HintSetOpts{PinnedFilter: false}, "pinned"},
 	}
 
 	for _, tt := range tests {
