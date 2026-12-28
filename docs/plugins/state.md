@@ -71,6 +71,12 @@ While a removal or move runs, the first line says what is running and for how lo
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
 - `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
+### Sensitive values
+
+In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`.
+
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them. Prefer the output of `terraform show -json`.
+
 ### Delete a resource with its instances
 
 `terraform state rm aws_instance.web` also removes every instance of that resource, such as `aws_instance.web[0]`. When the list holds both, `d` on the row without a key asks about all of them:

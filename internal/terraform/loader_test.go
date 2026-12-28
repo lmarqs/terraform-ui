@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -381,6 +382,46 @@ func TestParseRawState(t *testing.T) {
 				}
 				if resources[i].ProviderName != want {
 					t.Errorf("resources[%d].ProviderName = %q, want %q", i, resources[i].ProviderName, want)
+				}
+			}
+		})
+	}
+}
+
+func TestLoadState_GivenARawStateWithSensitiveAttributes_ShouldHideThem(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sensitive    string
+		hidden, seen []string
+	}{
+		"attribute":              {`,"sensitive_attributes":[[{"type":"get_attr","value":"password"}]]`, []string{"hunter2"}, []string{"prod", "db-1"}},
+		"key of an attribute":    {`,"sensitive_attributes":[[{"type":"get_attr","value":"tags"},{"type":"index","value":{"value":"env","type":"string"}}]]`, []string{"prod"}, []string{"hunter2", "db-1"}},
+		"several paths":          {`,"sensitive_attributes":[[{"type":"get_attr","value":"password"}],[{"type":"get_attr","value":"tags"}]]`, []string{"hunter2", "prod"}, []string{"db-1"}},
+		"no path":                {`,"sensitive_attributes":[]`, nil, []string{"hunter2", "prod", "db-1"}},
+		"null":                   {`,"sensitive_attributes":null`, nil, []string{"hunter2", "prod", "db-1"}},
+		"absent":                 {``, nil, []string{"hunter2", "prod", "db-1"}},
+		"not a list of paths":    {`,"sensitive_attributes":{"x":1}`, []string{"hunter2", "prod", "db-1"}, nil},
+		"path of an index":       {`,"sensitive_attributes":[[{"type":"index","value":0}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"path without steps":     {`,"sensitive_attributes":[[]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"attribute with no name": {`,"sensitive_attributes":[[{"type":"get_attr"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, state, err := LoadState([]byte(`{"version":4,"resources":[{"mode":"managed","type":"a","name":"b","instances":[
+				{"attributes":{"id":"db-1","password":"hunter2","tags":{"env":"prod"}}` + tc.sensitive + `}]}]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := ShowResourceJSON(state, "a.b")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, text := range tc.hidden {
+				if strings.Contains(got, text) {
+					t.Errorf("shows %q:\n%s", text, got)
+				}
+			}
+			for _, text := range tc.seen {
+				if !strings.Contains(got, text) {
+					t.Errorf("hides %q:\n%s", text, got)
 				}
 			}
 		})

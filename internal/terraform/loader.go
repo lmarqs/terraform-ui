@@ -132,7 +132,6 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 	}
 
 	stateResources := make([]*tfjson.StateResource, 0)
-	sdkResources := make([]sdk.Resource, 0)
 
 	for _, r := range raw.Resources {
 		if r.Mode == "data" {
@@ -149,14 +148,7 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 				Name:            r.Name,
 				ProviderName:    providerName,
 				AttributeValues: inst.Attributes,
-			})
-
-			sdkResources = append(sdkResources, sdk.Resource{
-				Address:      address,
-				Type:         r.Type,
-				Name:         r.Name,
-				Module:       ExtractModule(address),
-				ProviderName: providerName,
+				SensitiveValues: rawSensitiveMask(inst.SensitiveAttrs),
 			})
 		}
 	}
@@ -170,7 +162,37 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 		},
 	}
 
-	return sdkResources, state, nil
+	return ParseStateResources(state.Values.RootModule), state, nil
+}
+
+// rawSensitiveMask converts the paths a state file marks sensitive to the mask of
+// `terraform show -json`. Paths it cannot read mark every value, so that a secret is
+// never shown.
+func rawSensitiveMask(paths json.RawMessage) json.RawMessage {
+	if len(paths) == 0 {
+		return nil
+	}
+	everything := json.RawMessage("true")
+	var parsed [][]struct {
+		Type  string `json:"type"`
+		Value any    `json:"value"`
+	}
+	if err := json.Unmarshal(paths, &parsed); err != nil {
+		return everything
+	}
+	marks := make(map[string]bool, len(parsed))
+	for _, path := range parsed {
+		if len(path) == 0 || path[0].Type != "get_attr" {
+			return everything
+		}
+		name, ok := path[0].Value.(string)
+		if !ok {
+			return everything
+		}
+		marks[name] = true
+	}
+	mask, _ := json.Marshal(marks) // A map of booleans always marshals.
+	return mask
 }
 
 func buildAddress(module, resourceType, name string, indexKey interface{}) string {
