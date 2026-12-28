@@ -222,6 +222,26 @@ func (a App) contentHeight(statusRows int) int {
 	return height
 }
 
+// rowUnderContent is the frame's bottom border, or the blank row of a standalone run.
+const rowUnderContent = 1
+
+// viewWithoutChrome draws the first row of content over statusBar, for a terminal that
+// would lose it to the chrome. Where only one of them fits, hints give way and a prompt
+// or an error does not. ok is false in a terminal with room for more.
+func (a App) viewWithoutChrome(content, statusBar string) (view string, ok bool) {
+	statusRows := lipgloss.Height(statusBar)
+	row := sdkui.ClipHeight(content, 1)
+	switch {
+	case a.height > statusRows+rowUnderContent:
+		return "", false
+	case a.height > statusRows:
+		return row + "\n" + statusBar, true
+	case a.input.isOpen() || a.commandError != "":
+		return statusBar, true
+	}
+	return row, true
+}
+
 func (a App) View() string {
 	if !a.sizeKnown() {
 		return "Loading..."
@@ -278,6 +298,10 @@ func (a App) View() string {
 		return a.renderOverlay(statusBar)
 	}
 
+	if view, ok := a.viewWithoutChrome(content, statusBar); ok {
+		return view
+	}
+
 	var parts []string
 	parts = append(parts, header)
 	if a.commandMode {
@@ -331,6 +355,10 @@ func (a App) viewStandalone() string {
 
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
+	}
+
+	if view, ok := a.viewWithoutChrome(content, statusBar); ok {
+		return view
 	}
 
 	return header + "\n\n" + content + "\n\n" + statusBar

@@ -226,11 +226,29 @@ func TestShortPane_GivenNoRoomForContent_ShouldKeepTheFirstRowOnScreen(t *testin
 	for _, standalone := range []*StandaloneConfig{nil, standaloneRun("state")} {
 		s := openShortPane(t, "state", standalone, listed, listed...)
 		s.press("!")
-		for height := 4; height <= 6; height++ {
+		for height := 1; height <= 6; height++ {
 			s.resize(80, height)
 			if screen := s.screen(); !strings.Contains(screen, "╭") {
 				t.Errorf("standalone=%t, height %d: the first row of the palette is not drawn:\n%s", standalone != nil, height, screen)
 			}
 		}
 	}
+}
+
+func TestShortPane_GivenNoRoomBesideAPrompt_ShouldKeepThePrompt(t *testing.T) {
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		var run *StandaloneConfig
+		if standalone {
+			run = standaloneRun("state")
+		}
+		s := openShortPane(t, "state", run, instances("terraform_data.web", 3))
+		s.press("m")
+		for height := 1; height <= 3; height++ {
+			s.resize(80, height)
+			rows := strings.Split(s.screen(), "\n")
+			if len(rows) > height || !strings.Contains(rows[len(rows)-1], "Move to: terraform_data.web[10]█") {
+				t.Errorf("height %d: want the prompt last:\n%s", height, s.screen())
+			}
+		}
+	})
 }
