@@ -1,3 +1,19 @@
+## [2.0.10](https://github.com/lmarqs/terraform-ui/compare/v2.0.9...v2.0.10) (2026-12-28)
+
+
+### Bug Fixes
+
+* **import:** close a palette import when the pins change ([a90b74d](https://github.com/lmarqs/terraform-ui/commit/a90b74da962efae063bd17b253be497c4b7c58bb))
+* **state:** keep the inspect error in the list, on one line ([c57dc66](https://github.com/lmarqs/terraform-ui/commit/c57dc664adc00c5ad60b30d5074fb32f44a9857f))
+* **state:** keep the list when a batch delete has nothing to remove ([34a0405](https://github.com/lmarqs/terraform-ui/commit/34a04050ca18f3b5691988565e9066b6bb2a0383))
+* **state:** print an empty loaded list after a failed removal ([41035f2](https://github.com/lmarqs/terraform-ui/commit/41035f2aa0feb84f1487fdd17cbc7e82cd96ca57))
+* **state:** print the loaded list after a failed removal ([a8aa413](https://github.com/lmarqs/terraform-ui/commit/a8aa413a75dde73ba724bdea1e069a386ad60322))
+* **state:** refuse to move a pin that matches no listed resource ([58d0067](https://github.com/lmarqs/terraform-ui/commit/58d0067520e23c14a58306d858061c03f94df5e5))
+* **state:** show the inspect error without the address, also in an empty view ([06a6628](https://github.com/lmarqs/terraform-ui/commit/06a662853741bccc4aa662b6f0d4733ee3de2fe6))
+* **state:** show why inspecting a resource failed ([bc69769](https://github.com/lmarqs/terraform-ui/commit/bc697690920ec71cca666ca3e7b372dd68cebcfa))
+* **state:** write nothing to stdout when state -json fails ([f6160ae](https://github.com/lmarqs/terraform-ui/commit/f6160ae293f7a7107b681b7ec8ca7f3a6ffb5412))
+* **taint:** continue a retry with the address that failed ([0ff779d](https://github.com/lmarqs/terraform-ui/commit/0ff779d4f0c401f483c3d54bf725523ab500b727))
+
 ## [2.0.9](https://github.com/lmarqs/terraform-ui/compare/v2.0.8...v2.0.9) (2026-12-28)
 
 
