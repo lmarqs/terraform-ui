@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/macro"
+	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -162,6 +164,68 @@ func TestRecord_GivenKeysWhileTerraformRuns_ShouldReplayToTheSameView(t *testing
 			if len(live.svc.PlanCalls) != 1 || len(replayed.svc.PlanCalls) != 1 {
 				t.Errorf("%d plans live and %d in the replay, want 1", len(live.svc.PlanCalls), len(replayed.svc.PlanCalls))
 			}
+		})
+	}
+}
+
+// loggedPlugin keeps its log on screen. Esc asks to leave it once terraform has ended.
+type loggedPlugin struct {
+	mockPlugin
+	stack              sdk.Stack
+	busy, invalidating bool
+}
+
+func (p *loggedPlugin) Stack() *sdk.Stack  { return &p.stack }
+func (p *loggedPlugin) Busy() bool         { return p.busy }
+func (p *loggedPlugin) Invalidating() bool { return p.invalidating }
+
+type loggedFrame struct{ plugin *loggedPlugin }
+
+func (f loggedFrame) ID() string                { return "log" }
+func (f loggedFrame) View(int, int) string      { return "log" }
+func (f loggedFrame) Hints() []sdk.KeyHint      { return nil }
+func (f loggedFrame) Quits(key tea.KeyMsg) bool { return false }
+func (f loggedFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
+	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyEsc && !f.plugin.busy {
+		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
+	}
+	return f, nil
+}
+
+func TestRecord_GivenALogOnScreen_ShouldLeaveOutItsKeysOnlyWhileTerraformRuns(t *testing.T) {
+	for name, tc := range map[string]struct {
+		busy, invalidating bool
+		keys, tape, view   string
+	}{
+		"terraform runs":                         {busy: true, keys: "esc", view: "init"},
+		"terraform ended, events queued":         {invalidating: true, keys: "esc", tape: "key esc\n"},
+		"events queued, another view is refused": {invalidating: true, keys: ": s t a t e enter", tape: "key :\nkey s\nkey t\nkey a\nkey t\nkey e\nkey esc\n", view: "init"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &loggedPlugin{mockPlugin: mockPlugin{id: "init", name: "Init"}, busy: tc.busy, invalidating: tc.invalidating}
+			p.stack.Push(loggedFrame{p})
+			registry := plugin.NewRegistry()
+			registry.RegisterFactory("init", func(sdk.Service) sdk.Plugin { return p }, plugin.PluginMeta{Keybinding: "i", MenuVisible: true})
+			registry.RegisterFactory("state", func(sdk.Service) sdk.Plugin { return &mockPlugin{id: "state", name: "State"} }, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
+			if err := registry.Build(nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			app := NewApp(config.Config{Dir: t.TempDir()}, newMockService("default", nil), registry, nil)
+			begin(app)
+			app.nav.Start(p)
+			dir := t.TempDir()
+			recorder := macro.NewRecorder(app, dir, 80, 24)
+			driver := macro.NewDriver(recorder, 80, 24)
+
+			for _, key := range strings.Fields(tc.keys) {
+				driver.SendKey(key)
+			}
+
+			recorder.Update(tea.WindowSizeMsg{Width: 80, Height: 24}) // an empty recording has no tape
+			if tape, want := finishTape(t, recorder, dir), tc.tape+"resize 80 24\n"; tape != want {
+				t.Errorf("tape = %q, want %q", tape, want)
+			}
+			(&appDriver{recorder.Inner().(App)}).expect(t, tc.view)
 		})
 	}
 }

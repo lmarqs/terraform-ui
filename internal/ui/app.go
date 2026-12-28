@@ -693,7 +693,9 @@ func (a App) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
 
 func (a App) traceKey() keyTrace {
 	trace := keyTrace{commandLine: a.commandMode}
-	if active := a.nav.Active(); isBusy(active) && !a.takesText() {
+	active := a.nav.Active()
+	// Not isBusy: once terraform has ended, a key can leave the log.
+	if b, ok := active.(sdk.Busy); ok && b.Busy() && !a.takesText() {
 		trace.running, trace.overLog = active, showsLog(active)
 	}
 	return trace
