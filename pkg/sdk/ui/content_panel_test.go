@@ -1328,8 +1328,32 @@ func TestContentPanel_TextFits_ShouldCountTheGutterBesideAWideCharacter(t *testi
 	} {
 		panel := ui.NewContentPanel()
 		panel.MarkWraps = true
+		panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
 		if got := panel.TextFits([]string{"a", wide, "b"}, tc.width, tc.height); got != tc.fits {
 			t.Errorf("TextFits in %dx%d = %t, want %t", tc.width, tc.height, got, tc.fits)
+		}
+	}
+}
+
+func TestContentPanel_TextFits_ShouldFollowTheWrapMode(t *testing.T) {
+	for _, tc := range []struct {
+		row   string
+		width int
+		wraps bool
+		fits  bool
+	}{
+		{row: "abcdefgh", width: 4, wraps: false, fits: false},
+		{row: "abcdefgh", width: 8, wraps: false, fits: true},
+		{row: "a\tb", width: 4, wraps: false, fits: false},
+		{row: "abcdefgh", width: 4, wraps: true, fits: true},
+	} {
+		panel := ui.NewContentPanel()
+		panel.MarkWraps = true
+		if tc.wraps {
+			panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+		}
+		if got := panel.TextFits([]string{tc.row}, tc.width, 10); got != tc.fits {
+			t.Errorf("wraps=%t: TextFits(%q, %d) = %t, want %t", tc.wraps, tc.row, tc.width, got, tc.fits)
 		}
 	}
 }
