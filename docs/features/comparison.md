@@ -18,7 +18,7 @@ documents.
   a short plan output for CI and coding agents.
 - Choose **[TFTUI](https://github.com/idoavrah/terraform-tui)** when you want destroy plans or need to reveal sensitive
   values. It is the most widely used of the four.
-- Choose **[Terraprism](https://github.com/CaptShanks/terraprism)** when you want every plan and apply kept in a
+- Choose **[Terraprism](https://github.com/CaptShanks/terraprism)** when you want plans and applies kept in a
   searchable history. tfui keeps no plan history.
 - Choose **[SayYoungMan/tfui](https://github.com/SayYoungMan/tfui)** when you work on Windows, or want to pick resources
   from a list and plan, apply or destroy only those.
