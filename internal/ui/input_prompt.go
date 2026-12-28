@@ -1,8 +1,17 @@
 package ui
 
 import (
+	"strings"
+
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	sdkui "github.com/lmarqs/terraform-ui/pkg/sdk/ui"
+)
+
+const (
+	promptCursor = "█"
+	yesNoKeys    = "(y/n) " + promptCursor
 )
 
 // inputPrompt is the App's status bar prompt for a plugin's input request.
@@ -68,8 +77,22 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-func (p *inputPrompt) view() string {
-	return p.prompt + " " + p.answer + "█"
+func (p *inputPrompt) rows(width int) []string {
+	text := p.prompt + " " + p.answer + promptCursor
+	unsplit := promptCursor
+	if strings.HasSuffix(text, yesNoKeys) {
+		unsplit = yesNoKeys
+	}
+	var rows []string
+	for _, line := range strings.Split(strings.TrimSuffix(text, unsplit), "\n") {
+		rows = append(rows, sdkui.WrapStyled(line, width)...)
+	}
+	last := len(rows) - 1
+	if ansi.StringWidth(rows[last]+unsplit) > width {
+		return append(rows, unsplit)
+	}
+	rows[last] += unsplit
+	return rows
 }
 
 func (p *inputPrompt) submit(answer string) tea.Cmd {

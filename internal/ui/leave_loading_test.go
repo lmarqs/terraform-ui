@@ -80,7 +80,7 @@ func TestApp_GivenAnInspectionLoads_WhenTheUserLeavesAndReturns_ShouldShowTheLis
 		if cmd := d.key('d'); cmd != nil {
 			d.follow(cmd)
 		}
-		if prompt := d.app.input.view(); !strings.Contains(prompt, "aws_instance.web") {
+		if prompt := shownPrompt(&d.app.input); !strings.Contains(prompt, "aws_instance.web") {
 			t.Errorf("d prompts %q, want the row under the cursor", prompt)
 		}
 	})

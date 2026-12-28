@@ -121,6 +121,27 @@ func TestApp_View_GivenALongRowQuestionThatFits_ShouldShowTheWholeAddress(t *tes
 	})
 }
 
+func TestApp_View_GivenAnAddressOfWideCharacters_ShouldShowItWholeInTheQuestion(t *testing.T) {
+	address := `module.app["` + strings.Repeat("界", 33) + `"].aws_x.web`
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		d := newRowPromptApp(t, standalone, address, 80, 24)
+
+		screen := terminal(d.app)
+		_, asked, found := strings.Cut(ansi.Strip(screen), "Remove ")
+		if !found {
+			t.Fatalf("no question on the terminal:\n%s", screen)
+		}
+		if got, want := strings.Join(strings.Fields(asked), ""), address+"fromstate?(y/n)█"; got != want {
+			t.Errorf("the question ends %q, want %q:\n%s", got, want, screen)
+		}
+		for _, row := range strings.Split("Remove "+asked, "\n") {
+			if strings.TrimSpace(row) == "" || ansi.StringWidth(row) > 80 {
+				t.Errorf("blank row or row past the edge %q:\n%s", row, screen)
+			}
+		}
+	})
+}
+
 // The cursor follows "(y/n)" and can wrap onto a row of its own.
 func TestApp_View_GivenAnyAddressLength_ShouldShowTheAnswerKeys(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
@@ -141,9 +162,13 @@ func TestApp_View_GivenAQuestionTallerThanTheTerminal_ShouldEndWithTheAnswerKeys
 		for _, height := range []int{1, 4, 6} {
 			d := newRowPromptApp(t, standalone, longAddress, 80, height)
 
-			rows := strings.Split(terminal(d.app), "\n")
-			if last := rows[len(rows)-1]; !strings.Contains(last, "from state? (y/n)") {
+			screen := terminal(d.app)
+			rows := strings.Split(screen, "\n")
+			if last := rows[len(rows)-1]; !strings.Contains(last, "(y/n) █") {
 				t.Errorf("height %d: last row = %q, want the answer keys", height, last)
+			}
+			if asked := strings.Join(strings.Fields(screen), ""); height > 1 && !strings.HasSuffix(asked, "fromstate?(y/n)█") {
+				t.Errorf("height %d: want the question to end above the answer keys:\n%s", height, screen)
 			}
 		}
 	})

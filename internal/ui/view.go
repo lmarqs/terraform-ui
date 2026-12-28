@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -77,13 +78,7 @@ var homeHints = []sdk.KeyHint{
 func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 	switch {
 	case a.input.isOpen():
-		prompt := lipgloss.NewStyle().
-			Background(sdk.ColorBg).
-			Foreground(sdk.ColorText).
-			Bold(true).
-			Padding(0, 1).
-			Width(a.width).
-			Render(a.input.view())
+		prompt := a.renderPrompt()
 		if a.commandError != "" {
 			return a.renderCommandError() + "\n" + prompt
 		}
@@ -101,6 +96,21 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 		return a.statusBar.RenderHints(idleHints, a.width)
 	}
 	return ""
+}
+
+// renderPrompt pads the rows itself: lipgloss wraps at a set Width, which leaves
+// blank rows in a long word of wide characters and drops spaces.
+func (a App) renderPrompt() string {
+	style := lipgloss.NewStyle().
+		Background(sdk.ColorBg).
+		Foreground(sdk.ColorText).
+		Bold(true)
+	width := a.width - 2
+	rows := a.input.rows(width)
+	for i, row := range rows {
+		rows[i] = style.Render(" " + row + strings.Repeat(" ", max(0, width-ansi.StringWidth(row))) + " ")
+	}
+	return strings.Join(rows, "\n")
 }
 
 func (a App) renderCommandError() string {
