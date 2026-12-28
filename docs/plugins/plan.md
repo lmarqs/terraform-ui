@@ -78,7 +78,7 @@ The details of a change show each attribute with its old value after `-` and its
 
 - **JSON in a string**, such as a policy, is indented first, so the diff shows the keys that changed. When only its formatting changed, the old and the new value show whole.
 - **A final newline** shows as an empty last line.
-- **Characters that do not print** show escaped in such a line diff, such as `\x1b`, and a tab shows as 4 spaces.
+- **Characters that do not print** show escaped, such as `\x1b`; in changed lines a tab shows as 4 spaces.
 
 The [Risk](risk.md) details show the same diffs.
 

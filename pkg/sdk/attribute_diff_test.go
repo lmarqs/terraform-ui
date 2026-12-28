@@ -159,3 +159,24 @@ func TestRenderCompactAttributeDiffs_GivenPartlyUnknownValueAtNarrowWidth_Should
 		t.Fatalf("rows = %q, want %q", got, want)
 	}
 }
+
+func TestRenderAttributeDiffs_GivenControlCharactersOnOneLine_ShouldShowThemAsText(t *testing.T) {
+	got := RenderAttributeDiffs([]AttributeDiff{{Key: "name", OldValue: "\"a\u009b2J\"", NewValue: "\"b\x7f\""}})
+	want := "  name:\n" + `    - "a\u009b2J"` + "\n" + `    + "b\x7f"` + "\n"
+	if got != want {
+		t.Errorf("diff = %q, want %q", got, want)
+	}
+}
+
+func TestRenderCompactAttributeDiffs_GivenControlCharacters_ShouldShowThemAsTextWithinTheWidth(t *testing.T) {
+	diffs := []AttributeDiff{{Key: "name", OldValue: "\"a\u009b2J\"\nx", NewValue: "\"b\x7f\"\ny"}}
+	for width, want := range map[int]string{
+		80: `    name: "a\u009b2J" x → "b\x7f" y`,
+		30: `    name: "a\u009… → "b\x7f" y`,
+	} {
+		got := RenderCompactAttributeDiffs(diffs, width)
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("width %d: rows = %q, want %q", width, got, want)
+		}
+	}
+}

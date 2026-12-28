@@ -26,8 +26,8 @@ func RenderAttributeDiffs(diffs []AttributeDiff) string {
 			}
 			continue
 		}
-		fmt.Fprintf(&b, "    - %s\n", diff.OldValue)
-		fmt.Fprintf(&b, "    + %s\n", diff.NewValue)
+		fmt.Fprintf(&b, "    - %s\n", printableLine(diff.OldValue))
+		fmt.Fprintf(&b, "    + %s\n", printableLine(diff.NewValue))
 	}
 	return b.String()
 }
@@ -49,8 +49,8 @@ func RenderCompactAttributeDiffs(diffs []AttributeDiff, width int) []string {
 		}
 		value := "(sensitive)"
 		if !diff.Sensitive {
-			oldValue := strings.ReplaceAll(diff.OldValue, "\n", " ")
-			newValue := strings.ReplaceAll(diff.NewValue, "\n", " ")
+			oldValue := printableLine(strings.ReplaceAll(diff.OldValue, "\n", " "))
+			newValue := printableLine(strings.ReplaceAll(diff.NewValue, "\n", " "))
 			budget := max(0, width-ansi.StringWidth(diff.Key)-compactRowFixedWidth-len(suffix))
 			oldWidth := min(ansi.StringWidth(oldValue), budget/2)
 			newWidth := max(0, budget-oldWidth)
