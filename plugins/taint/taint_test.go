@@ -566,6 +566,7 @@ func (v verbCase) recordingServiceFailingOn(t *testing.T, addr string, failures 
 
 func pressRetryAndFinish(t *testing.T, p *Plugin) {
 	t.Helper()
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
 	runHeadless(t, p, cmd)
 }
@@ -613,6 +614,7 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
 			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
 
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 			start := p.Activate(Input{Addrs: []string{"d", "e"}, AutoConfirm: true})
 
 			if got := p.View(80, 24); strings.Contains(got, partial) {
@@ -623,5 +625,55 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 				t.Errorf("calls = %s, want a,b,d,e", got)
 			}
 		})
+	})
+}
+
+func runWithoutInvalidation(t *testing.T, p *Plugin) {
+	t.Helper()
+	request := p.Activate(Input{Addrs: []string{"a", "b"}})().(sdk.RequestInputMsg)
+	run := request.Request.Callback("y")().(tea.BatchMsg)[0]
+	p.Update(run())
+}
+
+func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusyAndIgnoreKeys(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		refused := errors.New("refused")
+		for name, tc := range map[string]struct {
+			failOn string
+			busy   bool
+		}{
+			"succeeds":           {"", true},
+			"fails midway":       {"b", true},
+			"fails at the first": {"a", false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				p, _ := v.newTestPlugin(v.serviceFor(t, func(_ context.Context, addr string) error {
+					if addr == tc.failOn {
+						return refused
+					}
+					return nil
+				}))
+
+				runWithoutInvalidation(t, p)
+
+				if p.Busy() != tc.busy {
+					t.Fatalf("Busy() = %t, want %t", p.Busy(), tc.busy)
+				}
+				if tc.busy {
+					for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyCtrlR}} {
+						if _, cmd := p.Update(key); cmd != nil {
+							t.Errorf("%s acted while the invalidation was pending", key)
+						}
+					}
+				}
+				p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+				if p.Busy() {
+					t.Error("Busy() = true after the invalidation arrived")
+				}
+				if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd == nil {
+					t.Error("esc does nothing after the invalidation arrived")
+				}
+			})
+		}
 	})
 }

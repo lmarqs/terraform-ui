@@ -2812,3 +2812,26 @@ func TestHandlePlanInvalidated_GivenTheListArrivedFirst_ShouldAnnounceItAgain(t 
 		t.Errorf("status = %v without a StateRefreshedEvent; the App would keep marking the new list stale", p.Status())
 	}
 }
+
+func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldStayBusy(t *testing.T) {
+	for name, result := range map[string]tea.Msg{
+		"delete":              StateDeletedMsg{Address: "aws_instance.web"},
+		"move":                StateMovedMsg{Source: "aws_instance.web"},
+		"batch failed midway": StateListMsg{Err: errors.New("refused"), partial: "1 of 2 removed\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.Init(sdktest.NewDeps(p.Svc).Deps)
+
+			p.Update(result)
+
+			if !p.Busy() {
+				t.Fatal("Busy() = false before the invalidation arrived")
+			}
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+			if p.Busy() {
+				t.Error("Busy() = true after the invalidation arrived")
+			}
+		})
+	}
+}

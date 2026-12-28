@@ -49,7 +49,8 @@ type Plugin struct {
 	addresses []string
 	// question numbers the confirmation in force: the App may still hold the
 	// prompt of an earlier one, whose answer must run nothing.
-	question int
+	question     int
+	invalidating bool
 }
 
 // New creates a new taint plugin.
@@ -159,11 +160,27 @@ func (v verb) doneLabel(done []string) string {
 	return fmt.Sprintf("✓ %s %d resources", v.done, len(done))
 }
 
+// Busy lasts until the plan invalidation of a run arrives: Plan, which keeps its
+// plan for an edit made there, must not open before it.
+func (p *Plugin) Busy() bool { return p.ActionRunner.Busy() || p.invalidating }
+
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
+func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	p.invalidating = false
+	return nil
+}
+
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
+	running := p.ActionRunner.Busy()
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
+		// A run that changed something ends with the command that emits OnSuccess.
+		if running && !p.ActionRunner.Busy() && cmd != nil {
+			p.invalidating = true
+		}
 		return p, cmd
 	}
-	if key, ok := msg.(tea.KeyMsg); ok {
+	// While invalidating, Esc would return to Plan past the App's busy guard.
+	if key, ok := msg.(tea.KeyMsg); ok && !p.invalidating {
 		return p, p.StandardKeys(key)
 	}
 	return p, nil
