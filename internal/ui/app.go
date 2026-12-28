@@ -1115,18 +1115,9 @@ var builtinCommands = []builtinCommand{
 	{"q!", (*App).cmdForceQuit},
 }
 
-// requireIdle is the universal busy-guard chokepoint. Every action that
-// would mutate terraform inputs, replace the active Context, or start a
-// new terraform call routes through this. While ANY registered plugin is
-// Busy — holding a terraform operation (DirLock per ADR-0016) — the action is
-// rejected and `commandError` names the way out: `:q!`, or ctrl+c in a
-// standalone run, which has no command bar. A pending policy-only assessment
-// holds no lock, so the action proceeds and cancelPlugin or the Context change
-// cancels it. UI-only actions (scrolling, filtering, esc) bypass this on
-// purpose — see `docs/development/architecture.md` § Navigation.
-//
-// reason is a short label used in the rejection message ("plan", "chdir",
-// "quit", …) so the user knows which action was refused.
+// requireIdle refuses an action, which reason names, while a plugin's terraform holds the
+// directory (ADR-0016), or while the plan invalidation of an ended change is still queued:
+// Plan would open on the old plan.
 func (a *App) requireIdle(reason string) bool {
 	p := a.busyPlugin()
 	if p == nil {
@@ -1141,7 +1132,7 @@ func (a *App) requireIdle(reason string) bool {
 	return false
 }
 
-// busyPlugin returns a plugin that holds the directory, or nil.
+// busyPlugin returns a plugin that requireIdle waits for, or nil.
 func (a *App) busyPlugin() sdk.Plugin {
 	for _, p := range a.registry.All() {
 		if isBusy(p) {
@@ -1289,7 +1280,6 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 }
 
 // invalidating is a plugin that waits for the PlanInvalidatedEvent of its own change.
-// Terraform has ended, so it is not Busy, but Plan must not open on the old plan.
 type invalidating interface {
 	Invalidating() bool
 }

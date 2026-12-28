@@ -34,13 +34,11 @@ func TestHandleKey_GivenSomethingTakesText_WhenCtrlCPressed_ShouldQuit(t *testin
 	}
 }
 
-// launch runs cmd and what it batches in the background, as the program does while
-// the test goes on pressing keys.
-func launch(cmd tea.Cmd) {
+func runInBackground(cmd tea.Cmd) {
 	go func() {
 		if batch, ok := cmd().(tea.BatchMsg); ok {
 			for _, sub := range batch {
-				launch(sub)
+				runInBackground(sub)
 			}
 		}
 	}()
@@ -58,8 +56,6 @@ var terraformLogs = map[string]func(d *appDriver) tea.Cmd{
 	},
 }
 
-// newRunningLog returns an App on the log of a terraform run that lasts until its
-// context is cancelled, and that context.
 func newRunningLog(t *testing.T, id string) (*appDriver, context.Context) {
 	t.Helper()
 	started := make(chan context.Context, 1)
@@ -79,8 +75,8 @@ func newRunningLog(t *testing.T, id string) (*appDriver, context.Context) {
 		InitFn:  func(ctx context.Context, _ sdk.InitOptions) error { return run(ctx) },
 	}, "")
 	d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault))
-	launch(terraformLogs[id](d))
-	return d, <-started
+	runInBackground(terraformLogs[id](d))
+	return d, awaitTerraform(t, started)
 }
 
 const stoppingQuestion = "Terraform is still stopping. Quit tfui?"

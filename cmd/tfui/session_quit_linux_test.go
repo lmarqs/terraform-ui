@@ -61,8 +61,6 @@ type standaloneRun struct {
 	overLog bool
 }
 
-// quitStandalone runs r and quits it. A blocked terraform ends only after the
-// TUI has closed and before tfui looks at the run, so its result is always dropped.
 func quitStandalone(t *testing.T, r standaloneRun) (code int, stdout, stderr string) {
 	t.Helper()
 	shown := "plan.json"

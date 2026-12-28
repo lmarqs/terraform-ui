@@ -87,8 +87,7 @@ func WaitForLine(ch <-chan string) tea.Cmd {
 	}
 }
 
-// Quitter is the log of a command, which decides whether a key quits tfui.
-// The App then quits in the same update, and no queued message acts in between.
+// Quitter is a frame that gives up some of its keys to quit tfui.
 type Quitter interface {
 	Quits(key tea.KeyMsg) bool
 }

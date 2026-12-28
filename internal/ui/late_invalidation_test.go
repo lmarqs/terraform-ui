@@ -49,9 +49,7 @@ func TestApp_GivenAnAnalysisViewOpen_WhenThePlanIsInvalidated_ShouldPlanOnceMore
 	}
 }
 
-// holdInvalidation runs end, the command that runs a change, and delivers what follows
-// from its result but the PlanInvalidatedEvent, which it returns still queued.
-func holdInvalidation(t *testing.T, d *appDriver, end tea.Cmd) (deliver func()) {
+func runChangeAndHoldInvalidation(t *testing.T, d *appDriver, end tea.Cmd) (deliver func()) {
 	t.Helper()
 	var held []tea.Msg
 	for _, result := range results(end) {
@@ -99,7 +97,7 @@ func TestApp_GivenAChangeWhoseInvalidationIsQueued_WhenPlanIsAsked_ShouldRefuseU
 			d := newRoutedApp(t, svc, "")
 			d.visit("plan")
 			d.visit("state")
-			deliver := holdInvalidation(t, d, change(d))
+			deliver := runChangeAndHoldInvalidation(t, d, change(d))
 			before := *plans
 
 			d.drain(d.open("plan"))
@@ -123,7 +121,7 @@ func TestApp_GivenATaintFromPlan_WhenEscPressedBeforeTheInvalidation_ShouldRetur
 	d := newRoutedApp(t, svc, "")
 	d.visit("plan")
 	d.follow(d.follow(d.key('t')))
-	deliver := holdInvalidation(t, d, d.key('y'))
+	deliver := runChangeAndHoldInvalidation(t, d, d.key('y'))
 	before := *plans
 
 	if screen := d.screen(); strings.Contains(strings.ToLower(screen), "esc ") {
