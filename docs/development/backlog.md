@@ -13,8 +13,6 @@ audience: "Contributors filing or moving an issue"
 
 Planned features and refactors, and bugs that users report, are tracked as
 **GitHub issues** organized on the **[terraform-ui project board](https://github.com/users/lmarqs/projects/2)**.
-Small known bugs and follow-ups found during development are tracked in the
-maintainer's Beads store, which is private.
 
 ## Where things live
 

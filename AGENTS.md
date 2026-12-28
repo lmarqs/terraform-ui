@@ -70,8 +70,8 @@ Enforced by none.
   on stderr when helpful, and terraform's error reaches the user as is. The `tfui-conventions` skill lists what
   speculative code looks like.
 - Commits: conventional commits (`feat:`, `fix:`, `test:`, `ci:`, `refactor:`, `docs:`, `chore:`); break large
-  changes into reviewable chunks; planned work and reported bugs are GitHub issues, small known bugs are in the
-  maintainer's Beads store (`docs/development/backlog.md`).
+  changes into reviewable chunks; planned work and reported bugs are GitHub issues
+  (`docs/development/backlog.md`).
 - Deploy: a push to `main` runs semantic-release, which tags, writes `CHANGELOG.md` and runs goreleaser.
 
 ## Gotchas
