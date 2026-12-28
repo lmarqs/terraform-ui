@@ -53,7 +53,7 @@ SDK types (`pkg/sdk/`):
 - `Stackable` interface: on plugins that use frame-based navigation
 
 Reusable frames (`pkg/sdk/frames/`):
-- `FilterFrame`: takes printable keys as text, except those its callbacks handle (`Space`, `[`, `]`)
+- `FilterFrame`: the filter of plan and state. Takes only the characters `docs/reference/keys.md`, Filter a list, names as text; outputs has a filter of its own
 - `InspectFrame`: scrollable detail + configurable action keys
 - `ConfirmFrame`: blocks all input except y/n/Esc
 
@@ -74,12 +74,13 @@ Frame lifecycle:
 
 ## Keybinding Rules
 
-Two layers — bare alpha keys talk to terraform, everything else talks to the interface:
+Two layers — some keys act on terraform, the rest work the interface:
 
 - Bare lowercase = terraform action on cursor resource; on Home, opens a view
 - Bare uppercase = global view switch, or the inverse or automatic variant of an action (`T`, `A`)
 - `Ctrl` and a letter = interface control (view modes and reload)
-- Non-alpha / punctuation = navigation and mode triggers
+- `!` = terraform actions on the pins
+- Any other punctuation = navigation and mode triggers
 - `q` / `Esc` = leave (universal TUI convention, exception to alpha rule)
 
 Invariants:
@@ -108,7 +109,7 @@ Pin semantics:
 - PRIMARY: scoping `plan` and `apply` to specific resources
 - SECONDARY: enabling batch state actions via `!` palette
 - GRANULARITY: `Space` on a leaf row toggles that resource; on a module row it toggles every resource beneath it as one group — `[*]` when all are pinned, `[-]` when some are, and a partly-pinned module completes before it clears
-- LIFECYCLE: pins live on the Context, shared by every plugin (pin in state, consume in plan). They survive a re-plan and going Home. A finished plan unpins the resources it does not change, and a chdir or workspace switch removes all. No cross-session persistence.
+- LIFECYCLE: pins live on the Context, shared by every plugin (pin in state, consume in plan). They survive a re-plan and going Home. A finished plan unpins the resources it does not change. An apply that ends, also with an error, and a chdir or workspace switch remove all. No cross-session persistence.
 
 ## Actions Bar (inside bordered frame)
 
@@ -128,7 +129,7 @@ Terraform action keys live inside the plugin frame as two-tone button chips (bol
 
 UI/navigation keys only. Always 1 line.
 
-- Contains: `Enter`, `/`, `Space`, `^t`, `[`, `]`, `^r`, `^w`, `^u`, `:`, `q`, `Esc`, and the letters `l` (log) and `p` (plan after an action)
+- Contains: `Enter`, `/`, `Space`, `^t`, `[`, `]`, `^r`, `^w`, `^u`, `:`, `q`, `Esc`, and the letters `l` (log), `p` (plan after an action) and `y`/`n` (a question)
 - Lists, details and logs do NOT show `↑↓` (scroll indicators teach this)
 - Context-sensitive: content changes per frame/state
 - No novel notation (no `d/D`, no `(t/T) taint/untaint`)
@@ -136,7 +137,7 @@ UI/navigation keys only. Always 1 line.
 
 ## The Split Rule
 
-**Bare key = actions bar. `Ctrl` and a letter, or punctuation = hint bar.** The modifier is the visual signal.
+**A key that acts on terraform, `!` included = actions bar. A key that works the interface or moves around, `q`, `l`, `p`, `y` and `n` included = hint bar.**
 
 ## Scroll Indicators
 
@@ -174,7 +175,7 @@ Confirmations belong to the plugin that EXECUTES the action, not the plugin that
 - State delete and move confirmation → owned by state plugin (via `InputConfirm`)
 - Taint, untaint, import, force-unlock and workspace delete confirm in their own plugin
 
-`A` in plan applies without a confirmation by design.
+`A` in plan skips the confirmation by design; `docs/plugins/plan.md`, What `a` and `A` do, says when it applies.
 
 Never double-confirm: if plugin A requests an action from plugin B, only B confirms. Plugin A just emits the request message.
 
