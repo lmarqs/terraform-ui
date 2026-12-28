@@ -1251,3 +1251,19 @@ func TestInvalidating_GivenAnInit_WhenItEnds_ShouldWaitOnlyAfterSuccess(t *testi
 		})
 	}
 }
+
+func TestResultFrame_GivenTheLogEndedBeforeItsResult_WhenEscPressed_ShouldCloseTheLogAsHinted(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+	p.Activate(Input{Run: true})
+	p.Update(sdkframes.StreamDoneMsg{Stream: p.ch})
+	if hints := p.Stack().Hints(); len(hints) != 1 || hints[0] != sdk.HintBack {
+		t.Fatalf("setup: hints = %v, want only Esc back", hints)
+	}
+
+	p.Stack().Update(tea.KeyMsg{Type: tea.KeyEsc})
+
+	if top := p.Stack().Peek().ID(); top != "form" || !p.Busy() {
+		t.Errorf("top frame = %q, Busy() = %t; want the form while init runs", top, p.Busy())
+	}
+}
