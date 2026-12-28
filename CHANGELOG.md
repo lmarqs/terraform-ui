@@ -1,3 +1,15 @@
+## [2.0.9](https://github.com/lmarqs/terraform-ui/compare/v2.0.8...v2.0.9) (2026-12-28)
+
+
+### Bug Fixes
+
+* **plan:** escape control characters in a structured import identity ([1933321](https://github.com/lmarqs/terraform-ui/commit/19333212a3efeaacf7ff14e72ab03a1b8b22ed01))
+* **plan:** expand collapsed groups before an apply ([2e444e5](https://github.com/lmarqs/terraform-ui/commit/2e444e5503d2f35818e2b06df3514fcb39acbc20))
+* **plan:** offer edit, taint and untaint only on a resource ([732abae](https://github.com/lmarqs/terraform-ui/commit/732abae55d50bccd3e9bc59e3b12f45f82f4d552))
+* **plan:** say when a loaded plan covers only its targets ([b0e4002](https://github.com/lmarqs/terraform-ui/commit/b0e40021b0c68c15a5de67b353bf8cb2bb672262))
+* **plan:** show the provider actions that applying invokes ([35f7b12](https://github.com/lmarqs/terraform-ui/commit/35f7b12950a761162faa43ea572030fcd0b7b857))
+* **plan:** stop showing the risk of an invalidated plan ([262d314](https://github.com/lmarqs/terraform-ui/commit/262d3147d72944fb9ae7c2ddc392e81995f3e96f))
+
 ## [2.0.8](https://github.com/lmarqs/terraform-ui/compare/v2.0.7...v2.0.8) (2026-12-28)
 
 
