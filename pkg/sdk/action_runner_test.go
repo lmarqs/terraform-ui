@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -428,6 +429,14 @@ func TestActionRunner_Hints(t *testing.T) {
 		}
 		if !found {
 			t.Error("Error hints should contain retry")
+		}
+	})
+
+	t.Run("Loading offers only quit", func(t *testing.T) {
+		a := newRunner(taintLikeSpec(func(context.Context) ([]string, error) { return nil, nil }))
+		a.Start()
+		if hints := a.Hints(); !slices.Equal(hints, []KeyHint{HintQuit}) {
+			t.Errorf("Loading hints = %+v, want [{q quit}]", hints)
 		}
 	})
 

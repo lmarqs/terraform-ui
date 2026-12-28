@@ -620,6 +620,18 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 	})
 }
 
+func TestPlugin_GivenARun_ShouldNotHintEsc(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p, _ := v.newTestPlugin(&sdktest.MockService{})
+
+		p.Activate(Input{Addrs: []string{"a"}, AutoConfirm: true})
+
+		if hints := p.Hints(); !p.Busy() || !slices.Equal(hints, []sdk.KeyHint{sdk.HintQuit}) {
+			t.Errorf("Busy() = %t, hints = %v; want only q", p.Busy(), hints)
+		}
+	})
+}
+
 func runWithoutInvalidation(t *testing.T, p *Plugin) {
 	t.Helper()
 	request := p.Activate(Input{Addrs: []string{"a", "b"}})().(sdk.RequestInputMsg)

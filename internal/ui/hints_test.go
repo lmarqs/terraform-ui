@@ -19,9 +19,12 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
+	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
+	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
+	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
 
 const lockError = `Error: Error acquiring the state lock
@@ -630,5 +633,64 @@ func TestApp_GivenPlanIdleAfterAContextSwitch_WhenEnterIsPressed_ShouldPlan(t *t
 				t.Errorf("ran %d plans, view = %q; want the new plan's changes", plans, view)
 			}
 		})
+	}
+}
+
+// The actions' commands never run, so each one stays busy.
+func TestApp_GivenAnActionRunning_ShouldHintOnlyWorkingKeys(t *testing.T) {
+	taint := func(p plugin.Plugin) tea.Cmd {
+		return p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{web}, AutoConfirm: true})
+	}
+	for id, start := range map[string]func(p plugin.Plugin) tea.Cmd{
+		"taint":   taint,
+		"untaint": taint,
+		"import": func(p plugin.Plugin) tea.Cmd {
+			return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: web, ID: "i-1", AutoConfirm: true})
+		},
+		"forceunlock": func(p plugin.Plugin) tea.Cmd {
+			return p.(*tfuiforceunlock.Plugin).Activate(tfuiforceunlock.Input{LockID: "lock-1", Force: true})
+		},
+	} {
+		for _, standalone := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/standalone=%t", id, standalone), func(t *testing.T) {
+				open := func() *appDriver {
+					verb := ""
+					if standalone {
+						verb = id
+					}
+					d := newRoutedApp(t, &sdktest.MockService{}, verb)
+					p, _ := d.app.registry.ByID(id)
+					if start(p) == nil || !isBusy(p) {
+						t.Fatal("setup: the action does not run")
+					}
+					d.app.show(p)
+					return d
+				}
+				hints := open().app.pluginHints()
+				if hints == nil {
+					t.Fatal("no hints, so the status bar shows its generic ones")
+				}
+				for _, hint := range hints {
+					d := open()
+					var result tea.Msg
+					if cmd := d.send(keyOf(t, hint)); cmd != nil {
+						if next := d.send(firstResult(cmd)); next != nil {
+							result = firstResult(next)
+						}
+					}
+					_, quit := result.(tea.QuitMsg)
+					switch name := hint.Key + " " + hint.Description; name {
+					case "q home":
+						d.expect(t, "")
+					case "Esc back":
+						if !quit && d.app.nav.Active() != nil {
+							t.Errorf("%s did nothing: screen\n%s", name, d.screen())
+						}
+					default:
+						t.Errorf("the test does not say what %q must do", name)
+					}
+				}
+			})
+		}
 	}
 }

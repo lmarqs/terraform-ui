@@ -240,7 +240,7 @@ During a load and after an error:
 | Plan | The log's keys, or `q` once `q` closed the log | `^r retry`, `q`; no `^r` for a plan read from stdin, which cannot be read again |
 | State, Outputs, Workspace, Validate, Import | `q` | `^r retry`, `q` |
 | Risk, Phantom, Blast Radius | `Esc back` | `^r retry`, `Esc back`; no `^r` for an invalid risk threshold |
-| Taint, Untaint | `Esc back` | `^r retry`, `Esc back` |
+| Taint, Untaint | `q` | `^r retry`, `Esc back` |
 | Force Unlock | `Esc back`, `q` | `^r retry`, `Esc back`, `q` |
 | Apply | The log's keys | `Esc cancel`, `l log`; `^r retry` except for a saved plan file |
 | Init | The log's keys | `Enter back`, `Esc back` |
