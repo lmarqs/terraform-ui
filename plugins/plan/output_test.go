@@ -2401,3 +2401,12 @@ func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
 		})
 	}
 }
+
+func TestStdout_GivenAPhantomChange_ShouldMarkItAfterTheAddress(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.summary = &sdk.PlanSummary{ToUpdate: 2, Changes: []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: `module.a["x y"].aws_s3_bucket.logs`}, Action: sdk.ActionUpdate, IsPhantom: true},
+		{Resource: sdk.Resource{Address: "aws_iam_role.app"}, Action: sdk.ActionUpdate},
+	}}
+	assertStdout(t, p, "~ module.a[\"x y\"].aws_s3_bucket.logs (phantom)\n~ aws_iam_role.app\n\nPlan: 0 to add, 2 to change, 0 to destroy.\n")
+}

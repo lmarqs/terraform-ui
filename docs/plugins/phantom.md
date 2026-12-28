@@ -22,8 +22,8 @@ Find the updates that appear in the plan but change nothing, with the reason for
 
 | To | In tfui | On the command line |
 |---|---|---|
-| Identify phantom changes | Press `P` | — |
-| Spot phantoms while reviewing | `(phantom)` mark on the change in Plan | — |
+| Identify phantom changes | Press `P` | `(phantom)` mark after the address in the text output of `tfui plan` |
+| Spot phantoms while reviewing | `(phantom)` mark on the change in Plan | The same mark |
 | See phantom explanations | `P` → expand change | — |
 
 ## In tfui
@@ -82,6 +82,7 @@ The rules are fixed.
 
 - In the [Plan](plan.md) review, a phantom change is marked `(phantom)` in faint italic text, and its
   inspect view says `Phantom:  yes (no real change detected)`.
+- In the text output of `tfui plan`, `(phantom)` follows the address.
 - In the [Risk](risk.md) view, a phantom change keeps the risk level of its action and resource type.
 - In the [Blast Radius](blastradius.md) view, a phantom change is marked `(phantom)` in its module.
 - This screen lists only the phantom changes, each with its explanation.
@@ -100,7 +101,17 @@ Home or a view ──P──→ Phantom Changes (loading) ──→ Phantom Chan
 
 ## On the command line
 
-Phantom Changes has no command: the analysis is available only in the TUI.
+Phantom Changes has no command. The text output of `tfui plan` marks each phantom change after its address:
+
+```text
+~ aws_iam_role.app
+~ aws_s3_bucket.logs (phantom)
+
+Plan: 0 to add, 2 to change, 0 to destroy.
+```
+
+A phantom change still counts in the summary, the risk and the exit code. `tfui plan -json` prints terraform's own
+document, without the mark. The explanation of each phantom change is only in the TUI.
 
 ## Related
 

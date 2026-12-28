@@ -853,7 +853,11 @@ func (e *Plugin) Stdout() ([]byte, error) {
 	var b strings.Builder
 	for _, change := range e.summary.Mutations() {
 		sym := plainActionSymbol(change.Action)
-		fmt.Fprintf(&b, "%s %s\n", sym, change.Resource.Address)
+		fmt.Fprintf(&b, "%s %s", sym, change.Resource.Address)
+		if change.IsPhantom {
+			b.WriteString(" (phantom)")
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "Plan: %d to add, %d to change, %d to destroy.\n",
