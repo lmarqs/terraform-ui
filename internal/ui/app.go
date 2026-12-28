@@ -682,6 +682,11 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		logging.Logger().Debug("key.press", "key", msg.String(), "view", activeView)
 	}
 
+	if msg.String() == "ctrl+c" {
+		cmd := a.quit()
+		return a, cmd
+	}
+
 	// Overlay captures all input when active
 	if a.activeOverlay != nil {
 		updated, cmd := a.activeOverlay.Update(msg)
@@ -733,15 +738,12 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Global keys. A plugin capturing keys keeps all but ctrl+c and ctrl+s.
+	// Global keys. A plugin capturing keys keeps all but ctrl+s.
 	global := msg.String()
-	if a.capturesKeys() && global != "ctrl+c" && global != "ctrl+s" {
+	if a.capturesKeys() && global != "ctrl+s" {
 		global = ""
 	}
 	switch global {
-	case "ctrl+c":
-		cmd := a.quit()
-		return a, cmd
 	case "C":
 		if a.standalone != nil {
 			break
