@@ -104,7 +104,6 @@ type App struct {
 	homeView      views.HomeView
 
 	nav             *navigation.Navigation
-	activeOverlay   sdk.Overlay
 	activeChdir     sdk.Chdir     // tracks last known active chdir for header updates
 	activeWorkspace sdk.Workspace // tracks current workspace for config re-resolution
 	lockInfo        *sdk.StateLock
@@ -427,10 +426,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.header = a.header.WithStale(false)
 		return a, a.bus.Dispatch(msg)
 
-	case sdk.OverlayDismissMsg:
-		a.activeOverlay = nil
-		return a, nil
-
 	case sdk.NavigateMsg:
 		if p, ok := a.registry.ByID(msg.PluginID); ok {
 			// Standalone mode: only allow NavPush navigation (sub-states)
@@ -529,17 +524,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.height = usableDimension(msg.Height, fallbackHeight)
 		a.fitInput()
 		return a, nil
-	}
-
-	// If an overlay is active, route messages to it
-	if a.activeOverlay != nil {
-		updated, cmd := a.activeOverlay.Update(msg)
-		if updated == nil {
-			a.activeOverlay = nil
-		} else {
-			a.activeOverlay = updated
-		}
-		return a, cmd
 	}
 
 	// Timer ticks route only to the active plugin (ticks are unscoped —
@@ -701,17 +685,6 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return a, cmd
 	}
 
-	// Overlay captures all input when active
-	if a.activeOverlay != nil {
-		updated, cmd := a.activeOverlay.Update(msg)
-		if updated == nil {
-			a.activeOverlay = nil
-		} else {
-			a.activeOverlay = updated
-		}
-		return a, cmd
-	}
-
 	// Input prompt mode
 	if a.input.isOpen() {
 		cmd := a.input.update(msg)
@@ -819,7 +792,7 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // takesText reports whether the next key goes to something the user types into.
 // That text can hold a secret, so it stays out of the debug log.
 func (a App) takesText() bool {
-	return a.activeOverlay != nil || a.input.isOpen() || a.commandMode || a.capturesKeys()
+	return a.input.isOpen() || a.commandMode || a.capturesKeys()
 }
 
 func (a App) capturesKeys() bool {

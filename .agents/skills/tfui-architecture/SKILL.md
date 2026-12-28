@@ -1,6 +1,6 @@
 ---
 name: tfui-architecture
-description: "tfui's core SDK abstractions: PluginDeps and the immutable Context, pins vs targets, event bus, plugin interface and optional interfaces, routing and navigation, action mode, Service and ServiceCache, source layer, macro engine, test harness, overlays and frames. Use before editing pkg/sdk/ or internal/, or when designing a plugin, event or SDK addition."
+description: "tfui's core SDK abstractions: PluginDeps and the immutable Context, pins vs targets, event bus, plugin interface and optional interfaces, routing and navigation, action mode, Service and ServiceCache, source layer, macro engine, test harness, input and frames. Use before editing pkg/sdk/ or internal/, or when designing a plugin, event or SDK addition."
 ---
 
 # Architecture
@@ -38,7 +38,7 @@ harness is in `docs/development/testing.md` § Plugin Test Harness, the tape lan
 | Navigation: active view, return path, late requests | `internal/navigation/` | Navigation |
 | Busy-guard, Context ownership | `internal/ui/app.go` | Config Resolution |
 | Action mode | `pkg/sdk/action_runner.go` | Action Mode |
-| Overlays, input, frames | `pkg/sdk/overlay.go`, `input.go`, `frames/` | Overlays, Input and Frames |
+| Input, frames | `pkg/sdk/input.go`, `frames/` | Overlays, Input and Frames |
 | Service, cache, sources | `pkg/sdk/service.go`, `internal/terraform/`, `internal/source/` | Terraform Integration |
 | Session pipeline | `cmd/tfui/session.go` | Entry Point |
 | Macro engine | `internal/macro/` | Macro Engine |

@@ -33,7 +33,6 @@ func TestApp_HandleKey_WhenTheUserEntersText_ShouldKeepItOutOfTheLog(t *testing.
 		setup func(*App)
 		msg   tea.KeyMsg
 	}{
-		{"overlay", func(a *App) { a.activeOverlay = &mockOverlay{id: "overlay"} }, key},
 		{"prompt", func(a *App) { a.input.open(sdk.InputText("ID:", "", nil)) }, key},
 		{"command line", func(a *App) { a.commandMode = true }, key},
 		{"plugin that captures keys", func(a *App) {

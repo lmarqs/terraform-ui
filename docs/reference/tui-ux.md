@@ -118,9 +118,7 @@ cursor row, or on the pins through `!` ([ADR-0011](../adr/0011-batch-through-pal
 
 - The content border is square, in the primary color, with the title built into its top line.
 - The batch palette is a rounded box, centered in the content area.
-- An `sdk.Overlay` is a rounded box, centered on an otherwise empty screen above the hint bar. It takes every key except
-  `Ctrl+C`, shows its own hints, and closes when its `Update` returns nil or on `sdk.OverlayDismissMsg`. No view opens
-  one: pickers, errors and confirmations draw in the content area or the bottom line.
+- Pickers, errors and confirmations draw in the content area or the bottom line.
 
 ### Tree
 

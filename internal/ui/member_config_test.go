@@ -593,11 +593,10 @@ func TestView_GivenAnErrorOfManyRows_ShouldKeepTheScreenWithinTheTerminal(t *tes
 		"chdir":     func(m *memberApp) { m.send(sdk.NavigateMsg{PluginID: "chdir"}) },
 		"workspace": func(m *memberApp) { m.press("w") },
 		"command":   func(m *memberApp) { m.press(":") },
-		"overlay":   func(m *memberApp) { m.app.activeOverlay = &mockOverlay{id: "overlay"} },
 	}
 	for _, standalone := range []*StandaloneConfig{nil, {PluginID: "chdir"}} {
 		for view, show := range open {
-			if standalone != nil && view != "chdir" && view != "overlay" {
+			if standalone != nil && view != "chdir" {
 				continue
 			}
 			name := view
@@ -607,7 +606,7 @@ func TestView_GivenAnErrorOfManyRows_ShouldKeepTheScreenWithinTheTerminal(t *tes
 			t.Run(name, func(t *testing.T) {
 				m := newMemberApp(t, memberRun{files: threeMembers(rootOnly), cfg: config.Config{Chdir: "good"}, standalone: standalone})
 				m.begin()
-				if standalone == nil || view == "overlay" {
+				if standalone == nil {
 					show(m)
 				}
 
