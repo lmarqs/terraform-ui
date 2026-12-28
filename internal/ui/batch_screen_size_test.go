@@ -69,6 +69,18 @@ func TestBatchConfirmation_WhenTheScreenIsResized_ShouldKeepAskingAboutTheSameRe
 	}
 }
 
+func TestBatchConfirmation_GivenAScreenTooSmallForTheQuestion_ShouldRefuse(t *testing.T) {
+	listed := instances("terraform_data.web", 19)
+	for _, tc := range batchCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			s := tc.open(t, listed, listed...)
+			s.resize(80, 5)
+			s.press("!" + tc.key)
+			assertRefusedAsTooSmall(t, s)
+		})
+	}
+}
+
 func TestPlanPalette_WhenTheScreenShrinksOverAFailedPlan_ShouldKeepAsking(t *testing.T) {
 	listed := instances("terraform_data.web", 19)
 	for _, key := range []string{"t", "T"} {

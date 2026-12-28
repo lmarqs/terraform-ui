@@ -157,19 +157,19 @@ func TestApp_View_GivenAnyAddressLength_ShouldShowTheAnswerKeys(t *testing.T) {
 
 var longAddress = "null_resource." + strings.Repeat("n", 900)
 
-func TestApp_View_GivenAQuestionTallerThanTheTerminal_ShouldEndWithTheAnswerKeys(t *testing.T) {
+func TestApp_View_GivenAQuestionTallerThanTheTerminal_ShouldNotAskIt(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		for _, height := range []int{1, 4, 6} {
-			d := newRowPromptApp(t, standalone, longAddress, 80, height)
+			list := viewCase{"state", tfuistate.New, tfuistate.StateListMsg{Resources: resources(longAddress)}}
+			d, _ := newListApp(t, list, standalone)
+			d.send(tea.WindowSizeMsg{Width: 80, Height: height})
 
-			screen := terminal(d.app)
-			rows := strings.Split(screen, "\n")
-			if last := rows[len(rows)-1]; !strings.Contains(last, "(y/n) █") {
-				t.Errorf("height %d: last row = %q, want the answer keys", height, last)
+			d.follow(d.key('d'))
+
+			if d.app.input.isOpen() || strings.Contains(terminal(d.app), "(y/n)") {
+				t.Errorf("height %d: asks a question that does not fit:\n%s", height, terminal(d.app))
 			}
-			if asked := strings.Join(strings.Fields(screen), ""); height > 1 && !strings.HasSuffix(asked, "fromstate?(y/n)█") {
-				t.Errorf("height %d: want the question to end above the answer keys:\n%s", height, screen)
-			}
+			assertDrawn(t, d.app, tooSmallLine)
 		}
 	})
 }

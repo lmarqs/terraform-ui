@@ -106,12 +106,33 @@ func (a App) renderPrompt() string {
 		Background(sdk.ColorBg).
 		Foreground(sdk.ColorText).
 		Bold(true)
-	width := a.width - 2
+	width := a.promptWidth()
 	rows := a.input.rows(width)
 	for i, row := range rows {
 		rows[i] = style.Render(" " + row + strings.Repeat(" ", max(0, width-ansi.StringWidth(row))) + " ")
 	}
 	return strings.Join(rows, "\n")
+}
+
+func (a App) promptWidth() int { return a.width - 2 }
+
+// questionFits reports whether the terminal shows an open y/n question whole and leaves
+// a row for its lines. A text prompt always fits: were it closed, the typing would go on
+// as keys.
+func (a App) questionFits() bool {
+	sizeKnown := a.width > 0 && a.height > 0
+	if !sizeKnown || a.input.mode != sdk.InputRequestBool {
+		return true
+	}
+	width := a.promptWidth()
+	rows := a.input.rows(width)
+	if slices.ContainsFunc(rows, func(row string) bool { return ansi.StringWidth(row) > width }) {
+		return false
+	}
+	if a.input.hasLines() {
+		return a.contentHeight(len(rows)) >= 1
+	}
+	return len(rows) <= a.height
 }
 
 func (a App) renderCommandError() string {

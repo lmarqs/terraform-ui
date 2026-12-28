@@ -156,6 +156,18 @@ func TestStateDelete_GivenMoreInstancesThanTheScreenHolds_ShouldListEach(t *test
 	}
 }
 
+func TestStateDelete_GivenAScreenTooSmallToListTheInstances_ShouldRefuse(t *testing.T) {
+	small := tea.WindowSizeMsg{Width: 80, Height: 5}
+	opened := sdiOpen(t, small, sdiListed)
+	opened.press("d")
+	assertRefusedAsTooSmall(t, opened)
+
+	resized := sdiOpen(t, smallScreen, sdiListed)
+	resized.press("d")
+	resized.send(small)
+	assertRefusedAsTooSmall(t, resized)
+}
+
 // terraform fails a state rm of an instance that an earlier one already removed.
 func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPassIt(t *testing.T) {
 	const db, other = "terraform_data.db", "terraform_data.other"

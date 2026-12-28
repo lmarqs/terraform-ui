@@ -82,6 +82,10 @@ Remove 3 resources from state? (y/n)
 
 The addresses take the place of the list or the detail view, whole, and the movement keys scroll them. `d` on a row with a key removes only that instance.
 
+### A terminal too small for the question
+
+A delete, move, taint, untaint or import question that [does not fit the terminal](../reference/tui-ux.md#rules), such as one about an address too long for it, closes and changes nothing. Make the terminal larger and press the key again.
+
 ### Batch actions
 
 The `!` palette acts on the listed resources the pins select. A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance; those rows show as pinned, and `Space` on any of them drops that pin. The palette closes when the pins change, as when a finished plan prunes one, so it never acts on an address that is no longer pinned. A delete, taint or untaint question about several resources counts them and lists each address whole in place of the view, in the order terraform gets them: first the listed ones, then the pins that match no listed resource, which terraform answers for. The movement keys scroll them. A filter or a collapsed module hides none of them. A question about the pins (a delete, taint or untaint from the `!` palette, or the confirmation of a move or an import from it) also closes, changes nothing and says so when the pins change, as when a finished plan prunes one. The destination prompt of a palette move and the address and ID prompts of a palette import stay open; if the resource is no longer pinned when you submit the last one, the confirmation does not open. A question about the row under the cursor stays open.

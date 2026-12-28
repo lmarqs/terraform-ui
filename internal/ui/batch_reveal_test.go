@@ -205,17 +205,23 @@ func TestBatchConfirmation_GivenManyUnlistedPins_ShouldListEachWhole(t *testing.
 	}
 }
 
-func TestBatchConfirmation_GivenOneLongUnlistedPin_ShouldNameItWhole(t *testing.T) {
-	pin := fmt.Sprintf(`terraform_data.gone["%s"]`, strings.Repeat("k", 1300))
-	for _, tc := range batchCases()[:3] {
-		t.Run(tc.name, func(t *testing.T) {
-			s := tc.open(t, []string{"terraform_data.web[0]"}, pin)
-			s.press("!" + tc.key)
-			if screen := squash(s.screen()); !strings.Contains(screen, pin) || !strings.Contains(screen, "(y/n)") {
-				t.Errorf("want the question with the whole address:\n%s", s.screen())
-			}
-			assertPasses(t, s, []string{pin})
-		})
+func TestBatchConfirmation_GivenOneLongUnlistedPin_ShouldNameItWholeOrRefuse(t *testing.T) {
+	for cells, fits := range map[int]bool{1300: true, 1900: false, 3000: false} {
+		pin := fmt.Sprintf(`terraform_data.gone["%s"]`, strings.Repeat("k", cells))
+		for _, tc := range batchCases()[:3] {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, cells), func(t *testing.T) {
+				s := tc.open(t, []string{"terraform_data.web[0]"}, pin)
+				s.press("!" + tc.key)
+				if !fits {
+					assertRefusedAsTooSmall(t, s)
+					return
+				}
+				if screen := squash(s.screen()); !strings.Contains(screen, pin) || !strings.Contains(screen, "(y/n)") {
+					t.Errorf("want the question with the whole address:\n%s", s.screen())
+				}
+				assertPasses(t, s, []string{pin})
+			})
+		}
 	}
 }
 

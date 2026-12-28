@@ -46,9 +46,10 @@ Idle → Confirming → Loading → Done/Error
 
 1. If tfui knows the lock from an earlier lock error, it asks to confirm unlocking that lock ID
 2. Otherwise it asks whether to enter a lock ID by hand, then asks for it
-3. On confirmation, executes `terraform force-unlock`
-4. On success the lock badge clears and the plan is marked stale
-5. `q` or `Esc` returns you to the previous screen
+3. A question that [does not fit the terminal](../reference/tui-ux.md#rules) closes and changes nothing
+4. On confirmation, executes `terraform force-unlock`
+5. On success the lock badge clears and the plan is marked stale
+6. `q` or `Esc` returns you to the previous screen
 
 ## On the command line
 

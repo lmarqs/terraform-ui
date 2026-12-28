@@ -232,13 +232,21 @@ func TestQuestionLines_GivenAnAddressWiderThanTheScreen_ShouldShowEveryCell(t *t
 	}
 }
 
-func TestQuestionLines_GivenAShortTerminal_ShouldReachEveryLine(t *testing.T) {
+func TestQuestionLines_GivenAShortTerminal_ShouldReachEveryLineOrNotAsk(t *testing.T) {
 	listed := instances("terraform_data.web", 11)
 	for _, tc := range questionCases() {
-		for height := 9; height >= 6; height-- {
+		for height := 9; height >= 4; height-- {
 			t.Run(fmt.Sprintf("%s/%d", tc.name, height), func(t *testing.T) {
 				s := tc.open(t, listed, listed...)
 				s.resize(80, height)
+				smallest := 7
+				if s.app.standalone != nil {
+					smallest = 5
+				}
+				if height < smallest {
+					assertRefusedAsTooSmall(t, s)
+					return
+				}
 				if s.question(tc.key, len(listed)) == "" {
 					t.Fatalf("the question is not on the screen:\n%s", s.screen())
 				}

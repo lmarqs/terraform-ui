@@ -24,7 +24,7 @@ func (l *scrolledLines) scroll(key tea.KeyMsg) {
 }
 
 func (l *scrolledLines) view(width, height int) string {
-	content, top, _ := l.panel.RenderText(l.rows, width, max(1, height), l.offset)
+	content, top, _ := l.panel.RenderText(l.rows, width, height, l.offset)
 	l.offset = top
 	return content
 }

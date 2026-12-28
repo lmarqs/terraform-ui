@@ -1237,6 +1237,9 @@ func (a App) commandMatches() []string {
 // fitInput closes an open question unanswered when it cannot stand.
 func (a *App) fitInput() {
 	closed := a.input.closed()
+	if closed == "" && !a.questionFits() {
+		closed = "the terminal is too small for it"
+	}
 	if closed == "" {
 		return
 	}
