@@ -81,12 +81,12 @@ func removesOneAtMost(address string) bool {
 // deletePinned removes the listed resources the pins select. A pin that selects
 // none is passed on for terraform to answer only when it names one instance.
 func (e *Plugin) deletePinned() tea.Cmd {
-	marked, unlisted := e.ResolvePins(e.listedAddresses())
-	addresses := slices.Clone(marked)
+	selected, unlisted := e.ResolvePins(e.listedAddresses())
+	addresses := slices.Clone(selected)
 	var skipped []string
 	for _, pin := range unlisted {
 		switch {
-		case sdk.Pins(marked).Contains(pin):
+		case sdk.Pins(selected).Contains(pin):
 			// The list has no such instance, and the call for its resource covers it.
 		case removesOneAtMost(pin):
 			addresses = append(addresses, pin)
@@ -98,14 +98,7 @@ func (e *Plugin) deletePinned() tea.Cmd {
 		reason := fmt.Sprintf("Nothing removed: %s matches no listed resource", strings.Join(skipped, ", "))
 		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
 	}
-	note := skippedNote(skipped)
-	if refusal := e.Screen().RefuseBatch(sdk.BatchRemove, addresses, marked, note); refusal != nil {
-		return refusal
-	}
-	if e.showHiddenTargets(sdk.BatchRemove, addresses, marked, note) {
-		return nil
-	}
-	return e.batchDelete(addresses, e.shown(marked), skipped)
+	return e.batchDelete(addresses, skipped)
 }
 
 func (e *Plugin) listedAddresses() []string {
@@ -116,76 +109,13 @@ func (e *Plugin) listedAddresses() []string {
 	return addresses
 }
 
-// requestBatch sends the request once the user can identify every target, in its
-// confirmation or in the list.
-func (e *Plugin) requestBatch(action sdk.BatchAction, targets, marked []string, request func(shown []string) tea.Msg) tea.Cmd {
-	if refusal := e.Screen().RefuseBatch(action, targets, marked, ""); refusal != nil {
-		return refusal
-	}
-	if e.showHiddenTargets(action, targets, marked, "") {
-		return nil
-	}
-	msg := request(e.shown(marked))
-	return func() tea.Msg { return msg }
-}
-
-// shown returns the marked addresses when the list has a row for each and Inspect
-// does not cover it, so that a confirmation may point to it, and none otherwise.
-func (e *Plugin) shown(marked []string) []string {
-	if !e.inspecting() && e.list.ShowsAll(marked) {
-		return marked
-	}
-	return nil
-}
-
-// showHiddenTargets gives every pinned resource its own row and reports true when
-// the confirmation cannot name every target and the list hides one of them. The
-// request then ends there, so the user sees what the next one acts on.
-func (e *Plugin) showHiddenTargets(action sdk.BatchAction, targets, marked []string, skipped string) bool {
-	if e.Screen().ConfirmNamesAll(action, targets, skipped) || e.list.ShowsAll(marked) {
-		return false
-	}
-	e.Log.Debug("state.batch.show_hidden")
-	e.list.Reveal()
-	return true
-}
-
-func (e *Plugin) inspecting() bool {
-	_, ok := e.stack.Peek().(*detailFrame)
-	return ok
-}
-
-func skippedNote(pins []string) string {
-	return sdk.ConfirmSkipped("Not removed, matches no listed resource", pins)
-}
-
-// removeQuestion words the confirmation of a removal for the current screen, and
-// reports whether it fits. The arguments are those of sdk.Screen.ConfirmOperands.
-func (e *Plugin) removeQuestion(action sdk.BatchAction, addresses, marked []string, note string) (prompt string, ok bool) {
-	subject, names, ok := e.Screen().ConfirmOperands(action, addresses, marked, note)
-	prompt = action.Question(subject)
-	if note != "" {
-		prompt = note + "\n" + prompt
-	}
-	if names != "" {
-		prompt += "\n" + names
-	}
-	return prompt, ok
-}
-
 // batchDelete deletes the addresses sequentially, after a confirmation that
-// also names the skipped pins. marked holds the addresses the list shows as
-// pinned rows.
-func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
+// also names the skipped pins.
+func (e *Plugin) batchDelete(addresses, skipped []string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
-	note := skippedNote(skipped)
-	subject, _, _ := e.Screen().ConfirmOperands(sdk.BatchRemove, addresses, marked, note)
-	question := func() (prompt string, ok bool) {
-		return e.removeQuestion(sdk.BatchRemove, addresses, marked, note)
-	}
-	request := sdk.InputConfirmFitting(question, func() tea.Cmd {
-		return e.mutate(fmt.Sprintf("Removing %s from state", subject), func(ctx context.Context, read uint64) tea.Msg {
+	request := sdk.BatchRemove.Confirm(addresses, func() tea.Cmd {
+		return e.mutate(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), func(ctx context.Context, read uint64) tea.Msg {
 			for i, addr := range addresses {
 				if sdk.Pins(addresses[:i]).Contains(addr) {
 					continue // terraform already removed it and would fail to find it
@@ -199,15 +129,17 @@ func (e *Plugin) batchDelete(addresses, marked, skipped []string) tea.Cmd {
 			return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
 		})
 	})
+	if note := sdk.ConfirmSkipped("Not removed, matches no listed resource", skipped); note != "" {
+		request.Prompt = note + "\n" + request.Prompt
+	}
 	request = e.FollowPins(request, addresses)
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
 // actionTargets returns the addresses to act on: the listed resources the pins
 // select and then the pins that select none, which terraform answers for, or
-// the cursor's resource when nothing is pinned. marked holds the first group,
-// which the list can show as pinned rows.
-func (e *Plugin) actionTargets() (targets, marked []string) {
+// the cursor's resource when nothing is pinned. selected holds the first group.
+func (e *Plugin) actionTargets() (targets, selected []string) {
 	if e.HasPins() {
 		selected, unlisted := e.ResolvePins(e.listedAddresses())
 		return slices.Concat(selected, unlisted), selected
@@ -221,7 +153,7 @@ func (e *Plugin) actionTargets() (targets, marked []string) {
 
 // buildActionFrame creates the action palette for the given address context.
 func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFrame {
-	targets, marked := e.actionTargets()
+	targets, selected := e.actionTargets()
 	multiTarget := batch && len(targets) > 1
 
 	title := address
@@ -246,7 +178,7 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Disabled: multiTarget,
 			Handler: func() tea.Cmd {
 				// Terraform moves every instance of an address without its key.
-				if e.HasPins() && len(marked) == 0 {
+				if e.HasPins() && len(selected) == 0 {
 					reason := fmt.Sprintf("Nothing moved: %s matches no listed resource", address)
 					return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: reason} }
 				}
@@ -257,18 +189,14 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch(sdk.BatchTaint, targets, marked, func(shown []string) tea.Msg {
-					return sdk.TaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
-				})
+				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets, Batch: true} }
 			},
 		},
 		{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return e.requestBatch(sdk.BatchUntaint, targets, marked, func(shown []string) tea.Msg {
-					return sdk.UntaintRequestMsg{Addresses: targets, MarkedPinned: shown, Batch: true}
-				})
+				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets, Batch: true} }
 			},
 		},
 		{
@@ -299,7 +227,9 @@ func (e *Plugin) buildActionFrame(address string, batch bool) *frames.ActionFram
 func (e *Plugin) requestDelete(address string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
-	remove := func() tea.Cmd {
+	removed, _ := sdk.Pins{address}.Resolve(e.listedAddresses())
+	instances := slices.DeleteFunc(removed, func(a string) bool { return a == address })
+	request := sdk.BatchRemove.Confirm(slices.Concat([]string{address}, instances), func() tea.Cmd {
 		return e.mutate(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context, read uint64) tea.Msg {
 			err := svc.StateRm(ctx, address)
 			if err != nil {
@@ -309,26 +239,7 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 			log.Debug("state.rm.success", "address", address)
 			return StateDeletedMsg{Address: address, read: read}
 		})
-	}
-	request := sdk.InputConfirm(sdk.BatchRemove.Question(address), remove)
-
-	removed, _ := sdk.Pins{address}.Resolve(e.listedAddresses())
-	instances := slices.DeleteFunc(removed, func(a string) bool { return a == address })
-	if len(instances) > 0 {
-		addresses, marked := slices.Concat(instances, []string{address}), e.shown(instances)
-		tooSmall := "Nothing removed: the terminal is too small for the confirmation"
-		if e.inspecting() {
-			addresses = slices.Concat([]string{address}, instances)
-			tooSmall = "Nothing removed: the confirmation cannot name every instance here. Press Esc and delete from the list"
-		}
-		question := func() (prompt string, ok bool) {
-			return e.removeQuestion(sdk.RemoveInstances, addresses, marked, "")
-		}
-		if _, ok := question(); !ok {
-			return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: tooSmall} }
-		}
-		request = sdk.InputConfirmFitting(question, remove)
-	}
+	})
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 

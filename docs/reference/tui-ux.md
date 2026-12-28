@@ -144,7 +144,7 @@ The movement keys work the same in every list, details view and log:
 - In a list they move the cursor; in a details view or a log they scroll. They stop at the first and the last row.
 - A page is the lines the view last had for its rows, so it follows the terminal size and the lines a filter takes. It never leaves a gap between the old screen and the new one, with wrap on or off: a list moves by the whole items that fit, at least one.
 - `↓` / `↑` and `PgDn` / `PgUp` first scroll inside a selected item taller than the view, and the selection stays on it. Its first visible line is the one drawn as selected. `PgUp` enters such an item from below at its last line; the other keys enter it at its first, except `End` on the last item.
-- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. A y/n question ignores them all. A text prompt takes `g`, `G`, `j` and `k` as text and ignores the rest. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
+- An open filter keeps its keys: `↑` and `↓` move by one, the letters are typed and the other movement keys do nothing. In a y/n question they scroll the resources it lists, and do nothing when it lists none. A text prompt takes `g`, `G`, `j` and `k` as text and ignores the rest. Forms and the Home menu take `↑`, `↓`, `j` and `k` only. In Console, `↑` and `↓` recall expressions and `PgUp` and `PgDn` scroll the output.
 - An action that an inspect frame binds to `j`, `k`, `PgDn`, `PgUp`, `Home` or `End` runs instead of the movement. `↓`, `↑`, `g` and `G` always scroll.
 - The hint bar of a list, details view or log does not show them (§13).
 
@@ -856,6 +856,7 @@ Activate → Form (home state)
 
 - While a filter is open, only `ctrl+c` and `ctrl+s` keep their global meaning (§6)
 - In y/n confirmations, `y` or `Y` confirms; `n`, `N` or `Esc` cancels; `Enter` does nothing. `ConfirmFrame`, `InputConfirm`, the apply prompt and the scaffold wizard all follow this. `ctrl+c` quits and confirms nothing.
+- A delete, taint or untaint question about one resource names it. A question about several gives their number and lists each address in the content area, in place of the view, in the order terraform gets them. An address starts two spaces in, and a longer one continues on the next row at the edge, so none is cut. The [movement keys](#movement-keys) scroll the list.
 - A delete, move, taint or untaint question about the pins closes, changes nothing and says so when the pins change, as when a finished plan prunes one. A question about the row under the cursor stays open. So does a free text prompt, such as the palette's move destination; the confirmation after it closes instead.
 - Keys that act on the cursor row do nothing while the list is not drawn (loading, error). `!` follows the same rule in state; in plan it acts on the pinned set, so it still opens on a failed plan
 - While a `state rm` or `state mv` runs, State ignores and stops hinting the keys that start another terraform command (inspect, `ctrl+r`, `d`, `m`, `t`, `T`, `n`, `!`), so none of them cancels it. `Esc` closes a sub-view but does not leave the list, and the first line says what runs: `"Removing aws_instance.web from state... 4s"`

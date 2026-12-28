@@ -136,18 +136,30 @@ func (a App) renderOverlay(statusBar string) string {
 	if hints := a.activeOverlay.Hints(); hints != nil {
 		statusBar = a.statusBar.RenderHints(hints, a.width)
 	}
-	overlayView := lipgloss.Place(a.width, a.height-a.footerHeight(statusBar), lipgloss.Center, lipgloss.Center, box)
+	overlayView := lipgloss.Place(a.width, a.height-lipgloss.Height(statusBar), lipgloss.Center, lipgloss.Center, box)
 	return overlayView + "\n" + statusBar
 }
 
-// footerHeight is how many rows of the screen statusBar takes from the view above it.
-// An open question takes only one: it is worded to push the header off the top, so
-// that the pinned rows it points to stay on the screen.
-func (a App) footerHeight(statusBar string) int {
-	if a.input.isOpen() {
-		return 1
+const (
+	headerHeight     = 3
+	commandBarHeight = 3
+	borderHeight     = 2
+
+	standaloneHeaderHeight = 1
+	blankRowsAroundContent = 2
+)
+
+// contentHeight is how many rows are left for the view above a status bar of
+// statusRows: none, or less, in a terminal too short for one.
+func (a App) contentHeight(statusRows int) int {
+	if a.standalone != nil {
+		return a.height - standaloneHeaderHeight - blankRowsAroundContent - statusRows
 	}
-	return lipgloss.Height(statusBar)
+	height := a.height - headerHeight - borderHeight - statusRows
+	if a.commandMode {
+		height -= commandBarHeight
+	}
+	return height
 }
 
 func (a App) View() string {
@@ -163,14 +175,7 @@ func (a App) View() string {
 	}
 
 	statusBar := a.renderStatusBar(homeHints)
-	headerHeight := 3
-	footerHeight := a.footerHeight(statusBar)
-	borderChrome := 2
-	commandBarHeight := 0
-	if a.commandMode {
-		commandBarHeight = 3
-	}
-	contentHeight := a.height - headerHeight - commandBarHeight - borderChrome - footerHeight
+	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
 
 	title := "Home"
 	filtered, total, pinned := 0, 0, 0
@@ -178,6 +183,15 @@ func (a App) View() string {
 	active := a.nav.Active()
 	if active != nil {
 		title = active.Name()
+	}
+
+	var content string
+	innerWidth := a.width - 2
+	switch {
+	case a.input.hasLines():
+		filtered, total = len(a.input.lines.rows), len(a.input.lines.rows)
+		content = a.input.lines.view(innerWidth, contentHeight)
+	case active != nil:
 		if c, ok := active.(sdk.Countable); ok {
 			filtered, total = c.Count()
 		}
@@ -187,13 +201,8 @@ func (a App) View() string {
 		if pos, ok := active.(sdk.Positionable); ok {
 			cursor, navigable = pos.CursorPosition()
 		}
-	}
-
-	var content string
-	innerWidth := a.width - 2
-	if active != nil {
 		content = active.View(innerWidth, contentHeight)
-	} else {
+	default:
 		home := a.homeView
 		if a.holder.reading != nil {
 			home = home.Waiting()
@@ -202,7 +211,7 @@ func (a App) View() string {
 	}
 
 	header := a.header.Render(a.width)
-	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderChrome)
+	bordered := a.contentBorder.Render(content, title, filtered, total, pinned, cursor, navigable, a.width, contentHeight+borderHeight)
 
 	if a.activeOverlay != nil {
 		return a.renderOverlay(statusBar)
@@ -220,10 +229,7 @@ func (a App) View() string {
 
 func (a App) viewStandalone() string {
 	statusBar := a.renderStatusBar(nil)
-	headerHeight := 1
-	footerHeight := a.footerHeight(statusBar)
-	padding := 2 // blank row after header + blank row before footer
-	contentHeight := a.height - headerHeight - footerHeight - padding
+	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
 
 	// Minimal header: context info on left, tfui on right
 	headerStyle := lipgloss.NewStyle().
@@ -253,7 +259,9 @@ func (a App) viewStandalone() string {
 
 	// Content
 	var content string
-	if active := a.nav.Active(); active != nil {
+	if a.input.hasLines() {
+		content = a.input.lines.view(a.width, contentHeight)
+	} else if active := a.nav.Active(); active != nil {
 		content = sdkui.ClipHeight(active.View(a.width, contentHeight), max(1, contentHeight))
 	}
 

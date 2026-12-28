@@ -205,7 +205,10 @@ func (k pressedKey) moves() bool { return len(k.targets) == 1 && k.asks("Move to
 func (k pressedKey) deletes() bool {
 	question := "Remove " + k.targets[0] + " from state?"
 	if len(k.targets) > 1 {
-		question = fmt.Sprintf("Remove %d resources from state?\n  %s", len(k.targets), strings.Join(k.targets, "\n  "))
+		question = fmt.Sprintf("Remove %d resources from state?", len(k.targets))
+		if !slices.Equal(k.d.app.input.lines.rows, indentedRows(k.targets)) {
+			return false
+		}
 	}
 	if !k.asks(question + " (y/n) ") {
 		return false

@@ -40,8 +40,6 @@ type PluginBase struct {
 	Log *slog.Logger
 	// GetCtx returns the live immutable Context snapshot. Set by InitBase.
 	GetCtx func() *Context
-	// Screen returns the current size of the terminal. Set by InitBase.
-	Screen func() Screen
 	// PinFn toggles a group of resource addresses. Set by InitBase.
 	PinFn func(...string) tea.Cmd
 	// ClearPinsFn removes every pin. Set by InitBase.
@@ -55,7 +53,6 @@ func NewPluginBase(id, name, description string) PluginBase {
 		id:          id,
 		name:        name,
 		description: description,
-		Screen:      func() Screen { return DefaultScreen },
 		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }
@@ -75,9 +72,6 @@ func (b *PluginBase) InitBase(deps *PluginDeps) {
 	b.Svc = deps.Service
 	if deps.Logger != nil {
 		b.Log = deps.Logger
-	}
-	if deps.Screen != nil {
-		b.Screen = deps.Screen
 	}
 	b.GetCtx = deps.Context
 	b.PinFn = deps.Pin
@@ -186,17 +180,13 @@ func (b *PluginBase) PinnedLookup() func(address string) bool {
 // travels as a message, so a pin can go before this call takes its copy of them.
 func (b *PluginBase) FollowPins(request InputRequest, targets []string) InputRequest {
 	pins := slices.Clone(b.PinnedAddresses())
-	prompt, reword := request.Prompt, request.Reword
-	request.Reword = func() (string, string) {
+	request.Closed = func() string {
 		selected := b.PinnedLookup()
 		unselected := func(target string) bool { return !selected(target) }
 		if !slices.Equal(b.PinnedAddresses(), pins) || slices.ContainsFunc(targets, unselected) {
-			return prompt, "the pinned resources are different now"
+			return "the pinned resources are different now"
 		}
-		if reword == nil {
-			return prompt, ""
-		}
-		return reword()
+		return ""
 	}
 	return request
 }

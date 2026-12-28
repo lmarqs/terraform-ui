@@ -2749,7 +2749,7 @@ func TestDelete_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, _ := newTrackingPlugin(&sdktest.MockService{StateRmFn: tc.rm}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-			end := answer(p.batchDelete([]string{"a", "b"}, nil, nil), "y")
+			end := answer(p.batchDelete([]string{"a", "b"}, nil), "y")
 			tc.supersede(p)
 
 			_, cmd := p.Update(firstResult(end))

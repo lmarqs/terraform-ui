@@ -21,7 +21,8 @@ type inputPrompt struct {
 	prompt   string
 	answer   string
 	callback func(string) tea.Cmd
-	rewordFn func() (string, string)
+	closedFn func() string
+	lines    *scrolledLines
 }
 
 func (p *inputPrompt) open(req sdk.InputRequest) {
@@ -31,22 +32,27 @@ func (p *inputPrompt) open(req sdk.InputRequest) {
 		prompt:   req.Prompt,
 		answer:   req.Default,
 		callback: req.Callback,
-		rewordFn: req.Reword,
+		closedFn: req.Closed,
+	}
+	if len(req.Lines) > 0 {
+		p.lines = newScrolledLines(req.Lines)
 	}
 }
 
-// reword replaces the prompt with its text as things stand. It returns why the
-// question cannot stand, or "" when it can.
-func (p *inputPrompt) reword() (closed string) {
-	if p.rewordFn == nil {
+// closed returns why the question cannot stand, or "" while it can.
+func (p *inputPrompt) closed() string {
+	if p.closedFn == nil {
 		return ""
 	}
-	p.prompt, closed = p.rewordFn()
-	return closed
+	return p.closedFn()
 }
 
 func (p *inputPrompt) isOpen() bool {
 	return p.active
+}
+
+func (p *inputPrompt) hasLines() bool {
+	return p.lines != nil
 }
 
 func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
@@ -57,6 +63,10 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 			return p.submit("y")
 		case "n", "N", "esc":
 			p.close()
+		default:
+			if p.hasLines() {
+				p.lines.scroll(msg)
+			}
 		}
 	default:
 		switch msg.String() {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -154,13 +153,24 @@ func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *
 	})
 }
 
+func assertQuestion(t *testing.T, req sdk.InputRequest, question string, listed ...string) {
+	t.Helper()
+	var lines []string
+	for _, address := range listed {
+		lines = append(lines, "  "+address)
+	}
+	if req.Prompt != question+" (y/n)" || !slices.Equal(req.Lines, lines) {
+		t.Errorf("question = %q with the lines %q, want %q with %q", req.Prompt, req.Lines, question, lines)
+	}
+}
+
 func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(t *testing.T) {
 	addresses := []string{"aws_instance.a", "aws_instance.b", "aws_instance.c"}
 
 	t.Run("ShouldDeleteAllOnConfirmation", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses, nil, nil)
+		cmd := p.batchDelete(addresses, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
@@ -180,7 +190,7 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 	t.Run("ShouldStopOnFirstError", func(t *testing.T) {
 		svc := &sdktest.MockService{StateRmFn: func(_ context.Context, _ string) error { return errors.New("rm failed") }}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses, nil, nil)
+		cmd := p.batchDelete(addresses, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		execCmd := reqMsg.Request.Callback("y")
@@ -194,19 +204,16 @@ func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(
 		}
 	})
 
-	t.Run("ShouldListTheAddressesInThePrompt", func(t *testing.T) {
+	t.Run("ShouldListTheAddresses", func(t *testing.T) {
 		p, _ := newTrackingPlugin(&sdktest.MockService{}, nil)
-		reqMsg := p.batchDelete(addresses, nil, nil)().(sdk.RequestInputMsg)
-		want := "Remove 3 resources from state?\n  aws_instance.a\n  aws_instance.b\n  aws_instance.c (y/n)"
-		if reqMsg.Request.Prompt != want {
-			t.Errorf("prompt = %q, want %q", reqMsg.Request.Prompt, want)
-		}
+		req := p.batchDelete(addresses, nil)().(sdk.RequestInputMsg).Request
+		assertQuestion(t, req, "Remove 3 resources from state?", addresses...)
 	})
 
 	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses, nil, nil)
+		cmd := p.batchDelete(addresses, nil)
 		msg := cmd()
 		reqMsg := msg.(sdk.RequestInputMsg)
 		result := reqMsg.Request.Callback("n")
@@ -842,13 +849,13 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 	}{
 		{
 			"pin without its instance key", sdk.Pins{"aws_instance.web"},
-			"Remove 2 resources from state?\n  aws_instance.web[0]\n  aws_instance.web[1]",
+			"Remove 2 resources from state?",
 			[]string{"aws_instance.web[0]", "aws_instance.web[1]"},
 		},
 		{"one resource", sdk.Pins{"aws_instance.db"}, "Remove aws_instance.db from state?", []string{"aws_instance.db"}},
 		{
 			"unlisted instance", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
-			"Remove 2 resources from state?\n  aws_instance.gone[0]\n  aws_instance.db",
+			"Remove 2 resources from state?",
 			[]string{"aws_instance.db", "aws_instance.gone[0]"},
 		},
 		{
@@ -868,9 +875,11 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 
 			req := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.RequestInputMsg)
-			if req.Request.Prompt != tc.prompt+" (y/n)" {
-				t.Errorf("prompt = %q, want %q and (y/n)", req.Request.Prompt, tc.prompt)
+			lines := tc.passed
+			if len(lines) == 1 {
+				lines = nil
 			}
+			assertQuestion(t, req.Request, tc.prompt, lines...)
 			firstResult(req.Request.Callback("y"))
 
 			if !slices.Equal(passed, tc.passed) {
@@ -886,25 +895,23 @@ func TestStatePalette_GivenAnUnlistedInstanceOfAPinnedResource_ShouldLeaveItOut(
 
 	req := pressBatch(p, 'd').(sdk.RequestInputMsg)
 
-	if want := "Remove 2 resources from state?\n  aws_x.web\n  aws_x.web[0] (y/n)"; req.Request.Prompt != want {
-		t.Errorf("prompt = %q, want %q", req.Request.Prompt, want)
-	}
+	assertQuestion(t, req.Request, "Remove 2 resources from state?", "aws_x.web", "aws_x.web[0]")
 }
 
-func TestDetailFrame_GivenMoreInstancesThanItsQuestionNames_ShouldSayToDeleteFromTheList(t *testing.T) {
+func TestDetailFrame_GivenManyInstances_ShouldListEveryOne(t *testing.T) {
+	addresses := []string{"aws_x.web"}
 	resources := []sdk.Resource{{Address: "aws_x.web"}}
 	for i := range 30 {
-		resources = append(resources, sdk.Resource{Address: fmt.Sprintf("aws_x.web[%d]", i)})
+		addresses = append(addresses, fmt.Sprintf("aws_x.web[%d]", i))
+		resources = append(resources, sdk.Resource{Address: addresses[i+1]})
 	}
 	p, _ := newTestPluginWithHarness(resources)
 	showDetail(p)
 	p.detail.Open("aws_x.web", "")
 
-	refused, ok := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.ActionRefusedMsg)
+	req := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.RequestInputMsg)
 
-	if want := "Press Esc and delete from the list"; !ok || !strings.HasSuffix(refused.Reason, want) {
-		t.Errorf("refusal = %q, want it to end with %q", refused.Reason, want)
-	}
+	assertQuestion(t, req.Request, "Remove 31 resources from state?", addresses...)
 }
 
 func TestStatePalette_GivenOnlyAnUnlistedWholeResource_ShouldRemoveNothingAndSaySo(t *testing.T) {
@@ -950,39 +957,18 @@ func TestRequestMove_GivenPinnedTargets_WhenThePinsChange_ShouldCloseTheConfirma
 
 	h.Ctx = h.Ctx.WithPins(nil)
 
-	if _, closed := confirm.Reword(); closed != "the pinned resources are different now" {
+	if closed := confirm.Closed(); closed != "the pinned resources are different now" {
 		t.Errorf("closed = %q, want the changed pins", closed)
 	}
 }
 
-func TestRequestDelete_GivenAnAddressWithInstances_ShouldAskAboutEachOrRefuse(t *testing.T) {
+func TestRequestDelete_GivenAnAddressWithInstances_ShouldListItAheadOfEach(t *testing.T) {
 	const web = "aws_x.web"
-	resources := []sdk.Resource{{Address: web}, {Address: web + "[0]"}, {Address: web + "2[0]"}}
-	for _, tc := range []struct {
-		name   string
-		screen sdk.Screen
-		want   string
-	}{
-		{"fits", sdk.DefaultScreen, "Remove 2 resources from state?\n  aws_x.web\n  aws_x.web[0] (y/n)"},
-		{"too small", sdk.Screen{Width: 80, Height: 5}, "Nothing removed: the terminal is too small for the confirmation"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTrackingPlugin(&sdktest.MockService{}, resources)
-			p.Screen = func() sdk.Screen { return tc.screen }
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: web + "[0]"}, {Address: web}, {Address: web + "2[0]"}})
 
-			var got string
-			switch msg := p.requestDelete(web)().(type) {
-			case sdk.RequestInputMsg:
-				got = msg.Request.Prompt
-			case sdk.ActionRefusedMsg:
-				got = msg.Reason
-			}
+	req := p.requestDelete(web)().(sdk.RequestInputMsg).Request
 
-			if got != tc.want {
-				t.Errorf("answer = %q, want %q", got, tc.want)
-			}
-		})
-	}
+	assertQuestion(t, req, "Remove 2 resources from state?", web, web+"[0]")
 }
 
 func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldPassTheAddressOnly(t *testing.T) {

@@ -3,6 +3,7 @@ package plan
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,7 +31,7 @@ func TestActionTargets_WhenNoPins_ShouldReturnCursorAddress(t *testing.T) {
 	}
 	p, _ := newPlanPluginWithChanges(changes)
 
-	targets, _ := p.actionTargets()
+	targets := p.actionTargets()
 	if len(targets) != 1 || targets[0] != "aws_instance.a" {
 		t.Errorf("expected [aws_instance.a], got %v", targets)
 	}
@@ -45,7 +46,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 	p, h := newPlanPluginWithChanges(changes)
 	h.Ctx.Pins = []string{"aws_instance.b", "aws_instance.c"}
 
-	targets, _ := p.actionTargets()
+	targets := p.actionTargets()
 	if len(targets) != 2 {
 		t.Errorf("expected 2 pinned targets, got %d", len(targets))
 	}
@@ -54,7 +55,7 @@ func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
 func TestActionTargets_WhenEmptyList_ShouldReturnNil(t *testing.T) {
 	p, _ := newPlanPluginWithChanges(nil)
 
-	targets, _ := p.actionTargets()
+	targets := p.actionTargets()
 	if targets != nil {
 		t.Errorf("expected nil targets for empty list, got %v", targets)
 	}
@@ -436,17 +437,12 @@ func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUn
 	}
 }
 
-// Only a finished plan has its list on the screen. An earlier one still resolves
-// the pins, so its rows must not stand in for a name in the confirmation.
-func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResource(t *testing.T) {
-	var addresses []string
+func TestPlanPalette_GivenNoListOnTheScreen_ShouldRequestEveryPin(t *testing.T) {
+	pins := twentyPins()
 	var changes []sdk.PlanChange
-	for i := range 20 {
-		address := fmt.Sprintf("aws_x.a[%d]", i)
-		addresses = append(addresses, address)
+	for _, address := range pins {
 		changes = append(changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}})
 	}
-	long := []string{"aws_x.a", "aws_x." + strings.Repeat("w", 1500)}
 	for _, screen := range []struct {
 		name  string
 		leave func(p *Plugin)
@@ -460,28 +456,18 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldAskOnlyWhenItNamesEveryResourc
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 		}},
 	} {
-		for _, tc := range []struct {
-			name string
-			pins []string
-			asks bool
-		}{{"as many as fit", addresses[:19], true}, {"one more than fits", addresses, false}, {"one it would cut", long, false}} {
-			t.Run(screen.name+"/"+tc.name, func(t *testing.T) {
-				p, h := newPlanPluginWithChanges(changes)
-				h.Ctx.Pins = tc.pins
-				screen.leave(p)
+		t.Run(screen.name, func(t *testing.T) {
+			p, h := newPlanPluginWithChanges(changes)
+			h.Ctx.Pins = pins
+			screen.leave(p)
 
-				taint, refusedTaint := pressKeys(p, "!t")().(sdk.ActionRefusedMsg)
-				untaint, refusedUntaint := pressKeys(p, "!T")().(sdk.ActionRefusedMsg)
+			taint := pressKeys(p, "!t")().(sdk.TaintRequestMsg)
+			untaint := pressKeys(p, "!T")().(sdk.UntaintRequestMsg)
 
-				if refusedTaint == tc.asks || refusedUntaint == tc.asks {
-					t.Fatalf("refused = %v and %v, want asks = %v", refusedTaint, refusedUntaint, tc.asks)
-				}
-				const why = ": the list is not shown, and a confirmation in this terminal cannot name every resource in full"
-				if !tc.asks && (taint.Reason != "Nothing tainted"+why || untaint.Reason != "Nothing untainted"+why) {
-					t.Errorf("reasons = %q and %q", taint.Reason, untaint.Reason)
-				}
-			})
-		}
+			if !slices.Equal(taint.Addresses, pins) || !slices.Equal(untaint.Addresses, pins) {
+				t.Errorf("requested %q and %q, want every pin", taint.Addresses, untaint.Addresses)
+			}
+		})
 	}
 }
 

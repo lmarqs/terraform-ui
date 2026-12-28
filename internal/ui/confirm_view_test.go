@@ -90,12 +90,12 @@ func TestApp_View_GivenABatchPrompt_ShouldShowTheQuestionAndItsAnswerKeys(t *tes
 		height    int
 		texts     []string
 	}{
-		{"remove 50", "d", confirmAddresses(50, "r"), 24, []string{"Remove 50 resources from state?", "null_resource.r17", "[*] null_resource.r49", "and 32 more, marked as pinned in the list (y/n)"}},
-		{"taint 50", "t", confirmAddresses(50, "r"), 24, []string{"Taint 50 resources? (will recreate on next apply)", "null_resource.r17", "and 32 more, marked as pinned in the list (y/n)"}},
-		{"remove 50 on a short terminal", "d", confirmAddresses(50, "r"), 12, []string{"Remove 50 resources from state?", "null_resource.r05", "[*] null_resource.r49", "and 44 more, marked as pinned in the list (y/n)"}},
-		{"taint 50 on a short terminal", "t", confirmAddresses(50, "r"), 12, []string{"Taint 50 resources?", "null_resource.r05", "and 44 more, marked as pinned in the list (y/n)"}},
-		{"long addresses", "d", long, 24, []string{"Remove 10 resources from state?", "(y/n)"}},
-		{"long addresses on a short terminal", "d", long, 12, []string{"Remove 10 resources from state?", "(y/n)"}},
+		{"remove 50", "d", confirmAddresses(50, "r"), 24, []string{"Remove 50 resources from state? (y/n)", "  null_resource.r00", "  null_resource.r17"}},
+		{"taint 50", "t", confirmAddresses(50, "r"), 24, []string{"Taint 50 resources? (will recreate on next apply) (y/n)", "  null_resource.r00", "  null_resource.r17"}},
+		{"remove 50 on a short terminal", "d", confirmAddresses(50, "r"), 12, []string{"Remove 50 resources from state? (y/n)", "  null_resource.r00", "  null_resource.r05"}},
+		{"taint 50 on a short terminal", "t", confirmAddresses(50, "r"), 12, []string{"Taint 50 resources? (will recreate on next apply) (y/n)", "  null_resource.r00", "  null_resource.r05"}},
+		{"long addresses", "d", long, 24, []string{"Remove 10 resources from state? (y/n)"}},
+		{"long addresses on a short terminal", "d", long, 12, []string{"Remove 10 resources from state? (y/n)"}},
 	}
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		for _, tt := range tests {
@@ -188,15 +188,15 @@ func TestApp_View_GivenAPromptAndACommandError_ShouldShowBoth(t *testing.T) {
 	})
 }
 
-func TestApp_View_GivenABatchPromptThatFits_ShouldNameEveryAddress(t *testing.T) {
+func TestApp_View_GivenABatchThatFits_ShouldListEveryAddress(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
-		for names := 2; names <= 19; names++ {
+		for names := 2; names <= 18; names++ {
 			addresses := confirmAddresses(names, "r")
 			d := newPromptApp(t, standalone, "d", addresses, 80, 24)
 
 			var rows []string
 			for _, address := range addresses {
-				rows = append(rows, "   "+address)
+				rows = append(rows, "  "+address)
 			}
 			assertDrawn(t, d.app, append(rows, fmt.Sprintf("Remove %d resources from state?", names), "(y/n)")...)
 		}

@@ -52,11 +52,7 @@ type EditRequestMsg struct {
 // registered and how to push it onto the nav stack.
 type TaintRequestMsg struct {
 	Addresses []string
-	// MarkedPinned holds the leading addresses, which the sender's list shows as
-	// pinned rows. It is empty when that list is hidden or hides one of them.
-	MarkedPinned []string
-	// Batch marks an action on the pins: its confirmation has to fit the screen and
-	// identify every address, there or in the list.
+	// Batch marks an action on the pins: its confirmation closes when they change.
 	Batch bool
 }
 
@@ -64,11 +60,7 @@ type TaintRequestMsg struct {
 // of addresses.
 type UntaintRequestMsg struct {
 	Addresses []string
-	// MarkedPinned holds the leading addresses, which the sender's list shows as
-	// pinned rows. It is empty when that list is hidden or hides one of them.
-	MarkedPinned []string
-	// Batch marks an action on the pins: its confirmation has to fit the screen and
-	// identify every address, there or in the list.
+	// Batch marks an action on the pins: its confirmation closes when they change.
 	Batch bool
 }
 

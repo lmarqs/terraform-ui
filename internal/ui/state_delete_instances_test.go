@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -66,23 +65,18 @@ func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...stri
 	return s
 }
 
-func sdiSquash(text string) string { return strings.Join(strings.Fields(text), "") }
-
-// sdiAssertAsks checks the whole question, so no other name can be in it.
-func sdiAssertAsks(t *testing.T, s *stateActionsApp, lines ...string) {
+// sdiAssertAsks checks the question and all it lists, so no other name can be in it.
+func sdiAssertAsks(t *testing.T, s *stateActionsApp, question string, listed ...string) {
 	t.Helper()
-	want := strings.Join(lines, "\n") + " (y/n)"
-	if !strings.Contains(sdiSquash(s.screen()), sdiSquash(want)) {
-		t.Errorf("want the question:\n%s\nscreen:\n%s", want, s.screen())
+	if !strings.Contains(squash(s.screen()), squash(question+" (y/n)")) {
+		t.Fatalf("want the question %q:\n%s", question, s.screen())
 	}
-}
-
-// sdiTruncated words the question that names the first resources of total and
-// counts the rest.
-func sdiTruncated(listed []string, named int) []string {
-	lines := []string{fmt.Sprintf("Remove %d resources from state?", len(listed))}
-	lines = append(lines, listed[:named]...)
-	return append(lines, fmt.Sprintf("and %d more, instances of the same resource", len(listed)-named))
+	if len(listed) == 0 {
+		return
+	}
+	if lines := s.allLines(); !slices.Equal(lines, indentedRows(listed)) {
+		t.Errorf("the question lists %q, want %q:\n%s", lines, listed, s.screen())
+	}
 }
 
 func sdiAssertPasses(t *testing.T, s *stateActionsApp, want ...string) {
@@ -146,81 +140,20 @@ func TestStateDelete_GivenAnAddressThatCoversNothingElse_ShouldAskAboutItAlone(t
 	}
 }
 
-// 80x16 leaves 12 rows: the question, ten names and the count of the other 11.
-func TestStateDelete_GivenMoreInstancesThanFit_ShouldCountTheRest(t *testing.T) {
+func TestStateDelete_GivenMoreInstancesThanTheScreenHolds_ShouldListEach(t *testing.T) {
 	listed := append([]string{sdiWeb}, instances(sdiWeb, 20)...)
-	s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 16}, listed)
-
-	s.press("d")
-
-	sdiAssertAsks(t, s, sdiTruncated(listed, 10)...)
-	if view := s.screen(); strings.Contains(view, "pinned") {
-		t.Errorf("speaks of pins without one:\n%s", view)
+	for name, keys := range map[string]string{"in the list": "d", "in the detail view": "id"} {
+		t.Run(name, func(t *testing.T) {
+			s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 16}, listed)
+			s.press(keys)
+			sdiAssertAsks(t, s, "Remove 21 resources from state?", listed...)
+			for _, height := range []int{50, 24, 12} {
+				s.resize(80, height)
+				sdiAssertAsks(t, s, "Remove 21 resources from state?", listed...)
+			}
+			sdiAssertPasses(t, s, sdiWeb)
+		})
 	}
-	sdiAssertPasses(t, s, sdiWeb)
-}
-
-func TestStateDelete_GivenAScreenTooSmallToNameTheInstances_ShouldRefuse(t *testing.T) {
-	s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 5}, sdiListed)
-
-	s.press("d")
-
-	view := s.screen()
-	if strings.Contains(view, "(y/n)") || !strings.Contains(view, "Nothing removed: the terminal is too small for the confirmation") {
-		t.Errorf("want a refusal:\n%s", view)
-	}
-	sdiAssertPasses(t, s)
-}
-
-func TestStateDelete_WhenTheScreenIsResized_ShouldRewordTheQuestionOrCloseIt(t *testing.T) {
-	listed := append([]string{sdiWeb}, instances(sdiWeb, 20)...)
-	s := sdiOpen(t, smallScreen, listed)
-	s.press("d")
-	sdiAssertAsks(t, s, sdiTruncated(listed, 18)...)
-
-	s.resize(80, 16)
-	sdiAssertAsks(t, s, sdiTruncated(listed, 10)...)
-	s.resize(80, 50)
-	sdiAssertAsks(t, s, append([]string{"Remove 21 resources from state?"}, listed...)...)
-
-	s.resize(80, 5)
-	if view := s.screen(); strings.Contains(view, "(y/n)") || !strings.Contains(view, "nothing changed") {
-		t.Errorf("want the question closed:\n%s", view)
-	}
-	sdiAssertPasses(t, s)
-}
-
-// A count points to the list, which Inspect covers, so there every name must fit.
-func TestStateDelete_GivenInspectCoversTheList_ShouldAskOnlyWhenItNamesEveryInstance(t *testing.T) {
-	listed := append([]string{sdiWeb}, instances(sdiWeb, 20)...)
-	every := append([]string{"Remove 21 resources from state?"}, listed...)
-	const refusal = "Nothing removed: the confirmation cannot name every instance here. Press Esc and delete from the list"
-
-	t.Run("too short", func(t *testing.T) {
-		s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 16}, listed)
-		s.press("id")
-		if view := s.screen(); strings.Contains(view, "(y/n)") || !strings.Contains(sdiSquash(view), sdiSquash(refusal)) {
-			t.Errorf("want a refusal that names the list:\n%s", view)
-		}
-		sdiAssertPasses(t, s)
-
-		s.send(tea.KeyMsg{Type: tea.KeyEsc})
-		s.press("d")
-		sdiAssertAsks(t, s, sdiTruncated(listed, 10)...)
-	})
-	t.Run("tall enough, then resized", func(t *testing.T) {
-		s := sdiOpen(t, tea.WindowSizeMsg{Width: 80, Height: 50}, listed)
-		s.press("id")
-		sdiAssertAsks(t, s, every...)
-
-		s.resize(80, 40)
-		sdiAssertAsks(t, s, every...)
-		s.resize(80, 16)
-		if view := s.screen(); strings.Contains(view, "(y/n)") || !strings.Contains(view, "nothing changed") {
-			t.Errorf("want the question closed:\n%s", view)
-		}
-		sdiAssertPasses(t, s)
-	})
 }
 
 // terraform fails a state rm of an instance that an earlier one already removed.
@@ -231,7 +164,8 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPass
 		name     string
 		pins     []string
 		refuse   string
-		question []string
+		question string
+		asks     []string
 		passed   []string
 		left     []string
 		result   string
@@ -239,14 +173,16 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPass
 		{
 			name:     "listed instance",
 			pins:     []string{sdiWeb, db},
-			question: []string{"Remove 3 resources from state?", sdiWeb, sdiWeb + "[0]", db},
+			question: "Remove 3 resources from state?",
+			asks:     []string{sdiWeb, sdiWeb + "[0]", db},
 			passed:   []string{sdiWeb, db},
 			left:     []string{other},
 		},
 		{
 			name:     "unlisted instance",
 			pins:     []string{sdiWeb, sdiWeb + "[7]"},
-			question: []string{"Remove 2 resources from state?", sdiWeb, sdiWeb + "[0]"},
+			question: "Remove 2 resources from state?",
+			asks:     []string{sdiWeb, sdiWeb + "[0]"},
 			passed:   []string{sdiWeb},
 			left:     []string{db, other},
 		},
@@ -254,7 +190,8 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPass
 			name:     "failure beside an unlisted instance",
 			pins:     []string{sdiWeb, sdiWeb + "[7]", db},
 			refuse:   db,
-			question: []string{"Remove 3 resources from state?", sdiWeb, sdiWeb + "[0]", db},
+			question: "Remove 3 resources from state?",
+			asks:     []string{sdiWeb, sdiWeb + "[0]", db},
 			passed:   []string{sdiWeb, db},
 			result:   "2 of 3 removed",
 		},
@@ -262,7 +199,8 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPass
 			name:     "failure after a covered instance",
 			pins:     []string{sdiWeb, db, other},
 			refuse:   other,
-			question: []string{"Remove 4 resources from state?", sdiWeb, sdiWeb + "[0]", db, other},
+			question: "Remove 4 resources from state?",
+			asks:     []string{sdiWeb, sdiWeb + "[0]", db, other},
 			passed:   []string{sdiWeb, db, other},
 			result:   "3 of 4 removed",
 		},
@@ -273,7 +211,7 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPass
 
 			s.press("!d")
 
-			sdiAssertAsks(t, s, tc.question...)
+			sdiAssertAsks(t, s, tc.question, tc.asks...)
 			sdiAssertPasses(t, s, tc.passed...)
 			if tc.result == "" {
 				sdiAssertLists(t, s, tc.left...)
