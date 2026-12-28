@@ -1,3 +1,11 @@
+## [2.0.17](https://github.com/lmarqs/terraform-ui/compare/v2.0.16...v2.0.17) (2026-12-28)
+
+
+### Bug Fixes
+
+* **tui:** give Esc one meaning while a view runs terraform ([#251](https://github.com/lmarqs/terraform-ui/issues/251)) ([51860f8](https://github.com/lmarqs/terraform-ui/commit/51860f8312ce7c5b28fef1e142b851ae2392e8a8)), closes [#244](https://github.com/lmarqs/terraform-ui/issues/244)
+* **tui:** open a running view again, and let no run cancel another ([#250](https://github.com/lmarqs/terraform-ui/issues/250)) ([379676c](https://github.com/lmarqs/terraform-ui/commit/379676c57440d4e72e4550bb438d29411da5bdeb)), closes [#244](https://github.com/lmarqs/terraform-ui/issues/244)
+
 ## [2.0.16](https://github.com/lmarqs/terraform-ui/compare/v2.0.15...v2.0.16) (2026-12-28)
 
 
