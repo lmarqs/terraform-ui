@@ -375,23 +375,25 @@ func (e *Plugin) View(width, height int) string {
 	}
 }
 
+// renderConfirmation takes more rows than height where the question, the risk and the
+// answer keys do, so that the App can tell that they do not fit.
 func (e *Plugin) renderConfirmation(width, height int) string {
 	header := sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?")
 	prompt := sdk.StyleKey.Render("[y]es") + " / " + sdk.StyleFaint.Render("[n]o")
 	if e.input.Plan == nil {
 		detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
-		return header + "\n" + detail + "\n\n" + prompt
+		return strings.Join(wrapRows(width, header, detail, "", prompt), "\n")
 	}
 
 	summary := e.input.Plan.SummaryLine()
 	if e.input.Targeted {
 		summary += " " + sdk.StyleUpdate.Render("[targeted]")
 	}
-	return strings.Join(ui.FitRows(slices.Concat(
+	return strings.Join(slices.Concat(
 		wrapRows(width, header),
 		e.confirmationDetails(summary, width, height-len(wrapRows(width, header, prompt))),
 		wrapRows(width, prompt),
-	), height), "\n")
+	), "\n")
 }
 
 // confirmationDetails returns what stands between the question and its answer keys.

@@ -138,6 +138,42 @@ func (a App) questionFits() bool {
 	return len(rows) <= a.height
 }
 
+const tooSmallForQuestion = "The terminal is too small for this question: make it larger"
+
+// viewAsks reports whether the next key answers a y/n question that the view draws
+// itself, such as Apply's confirmation.
+func (a App) viewAsks() bool {
+	if a.activeOverlay != nil || a.input.isOpen() || a.commandMode {
+		return false
+	}
+	var asker any = a.nav.Active()
+	if top := topFrame(a.nav.Active()); top != nil {
+		asker = top
+	}
+	question, ok := asker.(interface{ IsConfirming() bool })
+	return ok && question.IsConfirming()
+}
+
+func (a App) viewQuestionHidden() bool {
+	return a.viewAsks() && !a.viewFits(a.width, a.height)
+}
+
+// viewFits reports whether the view shows whole in width and height. A view that asks
+// draws past them rather than leave out what the question needs.
+func (a App) viewFits(width, height int) bool {
+	drawnWidth, drawnHeight := lipgloss.Size(a.nav.Active().View(width, height))
+	return drawnWidth <= width && drawnHeight <= height
+}
+
+// viewQuestionAlone draws the question of a view without the rest of the screen.
+func (a App) viewQuestionAlone() string {
+	if a.viewQuestionHidden() {
+		message := strings.Join(sdkui.WrapStyled(tooSmallForQuestion, a.width), "\n")
+		return sdkui.ClipHeight(message, a.height)
+	}
+	return a.nav.Active().View(a.width, a.height)
+}
+
 func (a App) renderCommandError() string {
 	return lipgloss.NewStyle().
 		Background(sdk.ColorBg).
@@ -198,6 +234,10 @@ func (a App) View() string {
 
 	statusBar := a.renderStatusBar(homeHints)
 	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
+	innerWidth := a.width - 2
+	if a.viewAsks() && !a.viewFits(innerWidth, contentHeight) {
+		return a.viewQuestionAlone()
+	}
 
 	title := "Home"
 	filtered, total, pinned := 0, 0, 0
@@ -208,7 +248,6 @@ func (a App) View() string {
 	}
 
 	var content string
-	innerWidth := a.width - 2
 	switch {
 	case a.input.hasLines():
 		filtered, total = len(a.input.lines.rows), len(a.input.lines.rows)
@@ -252,6 +291,9 @@ func (a App) View() string {
 func (a App) viewStandalone() string {
 	statusBar := a.renderStatusBar(nil)
 	contentHeight := a.contentHeight(lipgloss.Height(statusBar))
+	if a.viewAsks() && !a.viewFits(a.width, contentHeight) {
+		return a.viewQuestionAlone()
+	}
 
 	// Minimal header: context info on left, tfui on right
 	headerStyle := lipgloss.NewStyle().

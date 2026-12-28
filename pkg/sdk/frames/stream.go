@@ -215,6 +215,9 @@ func (f *StreamFrame) Quits(key tea.KeyMsg) bool {
 	return false
 }
 
+// IsConfirming tells the App that y answers what the frame draws.
+func (f *StreamFrame) IsConfirming() bool { return f.confirm != nil }
+
 func (f *StreamFrame) handleScroll(msg tea.KeyMsg) {
 	move := ui.MoveFor(msg)
 	switch move {
