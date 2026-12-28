@@ -152,3 +152,24 @@ func TestHandleKey_GivenAFinishedLogReopened_WhenCtrlCPressed_ShouldQuit(t *test
 		t.Errorf("ctrl+c did not quit:\n%s", d.screen())
 	}
 }
+
+func TestRequireIdle_GivenABusyPlugin_WhenRefusing_ShouldNameAKeyThatWorks(t *testing.T) {
+	for name, tc := range map[string]struct {
+		standalone *StandaloneConfig
+		want       string
+	}{
+		"full TUI":   {nil, "plan is running — press :q! to force-quit (blocked: quit)"},
+		"standalone": {&StandaloneConfig{PluginID: "plan"}, "plan is running — press ctrl+c to stop it (blocked: quit)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := setupTestAppWithBusyPlugin(true)
+			app.standalone = tc.standalone
+
+			app.requireIdle("quit")
+
+			if app.commandError != tc.want {
+				t.Errorf("commandError = %q, want %q", app.commandError, tc.want)
+			}
+		})
+	}
+}

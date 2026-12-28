@@ -1110,11 +1110,11 @@ var builtinCommands = []builtinCommand{
 // would mutate terraform inputs, replace the active Context, or start a
 // new terraform call routes through this. While ANY registered plugin is
 // Busy — holding a terraform operation (DirLock per ADR-0016) — the action is
-// rejected and `commandError` is set to a uniform message instructing the user
-// to escape via `:q!`. A pending policy-only assessment holds no lock, so the
-// action proceeds and cancelPlugin or the Context change cancels it. UI-only
-// actions (scrolling, filtering, esc) bypass this on purpose — see
-// `docs/development/architecture.md` § Navigation.
+// rejected and `commandError` names the way out: `:q!`, or ctrl+c in a
+// standalone run, which has no command bar. A pending policy-only assessment
+// holds no lock, so the action proceeds and cancelPlugin or the Context change
+// cancels it. UI-only actions (scrolling, filtering, esc) bypass this on
+// purpose — see `docs/development/architecture.md` § Navigation.
 //
 // reason is a short label used in the rejection message ("plan", "chdir",
 // "quit", …) so the user knows which action was refused.
@@ -1123,7 +1123,11 @@ func (a *App) requireIdle(reason string) bool {
 	if p == nil {
 		return true
 	}
-	a.commandError = fmt.Sprintf("%s is running — press :q! to force-quit (blocked: %s)", p.ID(), reason)
+	wayOut := ":q! to force-quit"
+	if a.standalone != nil {
+		wayOut = "ctrl+c to stop it"
+	}
+	a.commandError = fmt.Sprintf("%s is running — press %s (blocked: %s)", p.ID(), wayOut, reason)
 	logging.Logger().Debug("busy.guard.reject", "reason", reason, "busy_plugin", p.ID())
 	return false
 }
