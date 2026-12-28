@@ -19,7 +19,7 @@ function read(dir, name) {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
 }
 
-function publish(t, { notes = "* a fix\n", goreleaser = 0, gh = "exit 1" } = {}) {
+function publish(t, { notes = "* a fix\n", goreleaser = 0, gh = "exit 1", output = "output" } = {}) {
   const cwd = tempDir(t);
   stub(cwd, "goreleaser", `exit ${goreleaser}`);
   stub(cwd, "gh", gh);
@@ -32,7 +32,7 @@ function publish(t, { notes = "* a fix\n", goreleaser = 0, gh = "exit 1" } = {})
     env: {
       ...process.env,
       PATH: `${cwd}:${process.env.PATH}`,
-      GITHUB_OUTPUT: path.join(cwd, "output"),
+      GITHUB_OUTPUT: path.join(cwd, output),
       usage_version: "2.0.0",
     },
     encoding: "utf8",
@@ -40,7 +40,7 @@ function publish(t, { notes = "* a fix\n", goreleaser = 0, gh = "exit 1" } = {})
   return {
     status,
     stderr,
-    output: read(cwd, "output"),
+    output: read(cwd, output),
     goreleaser: read(cwd, "goreleaser.args"),
     gh: read(cwd, "gh.args"),
   };
@@ -77,6 +77,15 @@ test("reports no version when the release is not known to be published", (t) => 
     assert.equal(result.output, "", gh);
     assert.equal(result.gh, askedGitHub, gh);
     assert.doesNotMatch(result.stderr, /is published/, gh);
+  }
+});
+
+test("fails when it cannot report the version of a published release", (t) => {
+  for (const [goreleaser, expected] of [[0, 1], [3, 3]]) {
+    const result = publish(t, { goreleaser, gh: "echo false", output: "missing/output" });
+
+    assert.equal(result.status, expected);
+    assert.match(result.stderr, /v2\.0\.0 is published but .*GITHUB_OUTPUT.*docs\/development\/releasing\.md/);
   }
 });
 

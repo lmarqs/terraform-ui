@@ -8,7 +8,10 @@ status=$?
 
 # GoReleaser updates the cask after publishing the release, so a failure can leave the release out.
 if [[ $status -eq 0 || $(gh release view "v$usage_version" --json isDraft --jq .isDraft) == false ]]; then
-  echo "version=$usage_version" >> "$GITHUB_OUTPUT"
+  if ! echo "version=$usage_version" >> "$GITHUB_OUTPUT"; then
+    echo "release: v$usage_version is published but its version could not be written to GITHUB_OUTPUT, so the image and the docs are skipped; see docs/development/releasing.md" >&2
+    exit $((status ? status : 1))
+  fi
   if [[ $status -ne 0 ]]; then
     echo "release: v$usage_version is published but a later step failed, probably the cask; see docs/development/releasing.md" >&2
   fi
