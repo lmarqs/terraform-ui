@@ -500,9 +500,6 @@ func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, e
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("terraform %s: %w\n%s", args[0], err, stderr.String())
 	}
-	if stderr.Len() > 0 {
-		logging.Logger().Debug("terraform.stderr", "cmd", args[0], "stderr", stderr.String())
-	}
 	if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
 		return nil, fmt.Errorf("terraform %s printed no JSON", args[0])
 	}

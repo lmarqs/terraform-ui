@@ -95,6 +95,42 @@ while :; do sleep 0.01; done`)
 	}
 }
 
+func TestExecService_GivenDebugLogging_WhenAJSONCommandWarns_ShouldNotLogTheWarning(t *testing.T) {
+	const typed = "s3cr3t"
+	for name, call := range map[string]func(context.Context, *ExecService) ([]byte, error){
+		"plan": func(ctx context.Context, s *ExecService) ([]byte, error) {
+			_, err := s.Plan(ctx, sdk.PlanOptions{})
+			return nil, err
+		},
+		"plan json": func(ctx context.Context, s *ExecService) ([]byte, error) {
+			_, data, err := s.PlanJSON(ctx, sdk.PlanOptions{})
+			return data, err
+		},
+		"validate": func(ctx context.Context, s *ExecService) ([]byte, error) { return s.ValidateJSON(ctx) },
+		"output":   func(ctx context.Context, s *ExecService) ([]byte, error) { return s.OutputJSON(ctx) },
+		"version":  func(ctx context.Context, s *ExecService) ([]byte, error) { return s.VersionJSON(ctx) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			logDir := startDebugLog(t)
+			svc, _ := newConsoleService(t, `[ "$1" = plan ] && exit 0
+echo "Warning: value `+typed+` is deprecated" >&2
+echo '{"format_version":"1.2"}'`)
+
+			data, err := call(context.Background(), svc)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(data), typed) {
+				t.Errorf("JSON holds terraform's stderr: %s", data)
+			}
+			if log := string(readFile(t, filepath.Join(logDir, "session.log"))); strings.Contains(log, typed) {
+				t.Errorf("log holds terraform's stderr: %s", log)
+			}
+		})
+	}
+}
+
 func startDebugLog(t *testing.T) (logDir string) {
 	t.Helper()
 	logDir = t.TempDir()
