@@ -7,19 +7,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// RenderAttributeDiffs renders every attribute for mutation inspection.
-func RenderAttributeDiffs(diffs []AttributeDiff) string {
+// RenderAttributeDiffs renders every attribute for mutation inspection. A sensitive one
+// shows its values only when revealed names it; "" reveals none.
+func RenderAttributeDiffs(diffs []AttributeDiff, revealed string) string {
 	var b strings.Builder
 	for _, diff := range diffs {
-		if diff.Sensitive {
+		if diff.Sensitive && diff.Key != revealed {
 			fmt.Fprintf(&b, "  %s: (sensitive)\n", diff.Key)
 			continue
 		}
-		if diff.ForcesNew {
-			fmt.Fprintf(&b, "  %s (forces new):\n", diff.Key)
-		} else {
-			fmt.Fprintf(&b, "  %s:\n", diff.Key)
+		label := diff.Key
+		if diff.Sensitive {
+			label += " (sensitive)"
 		}
+		if diff.ForcesNew {
+			label += " (forces new)"
+		}
+		fmt.Fprintf(&b, "  %s:\n", label)
 		if lines, ok := lineDiff(diff.OldValue, diff.NewValue); ok {
 			for _, line := range lines {
 				fmt.Fprintf(&b, "    %s\n", line)

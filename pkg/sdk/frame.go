@@ -66,6 +66,7 @@ const (
 	HintSetCollapse                         // [ collapse
 	HintSetExpand                           // ] expand
 	HintSetWrap                             // ^w wrap(on/off) (dynamic label)
+	HintSetReveal                           // x reveal/hide (dynamic label)
 	HintSetPinnedFilter                     // ^p pinned/all (dynamic label)
 	HintSetRefresh                          // ^r refresh
 	HintSetRetry                            // ^r retry
@@ -79,6 +80,7 @@ const (
 type HintSetOpts struct {
 	TreeMode     bool // for HintSetTree: true → shows "tree", false → shows "flat"
 	WrapMode     bool // for HintSetWrap: true → shows "wrap(on)", false → shows "wrap(off)"
+	RevealedLast bool // for HintSetReveal: true → shows "hide", false → shows "reveal"
 	PinnedFilter bool // for HintSetPinnedFilter: true → shows "all", false → shows "pinned"
 	Pinned       bool // appends [pinned] indicator at the end
 }
@@ -104,6 +106,7 @@ var hintOrder = []hintDef{
 	{bit: HintSetCollapse, hint: KeyHint{Key: "[", Description: "collapse"}},
 	{bit: HintSetExpand, hint: KeyHint{Key: "]", Description: "expand"}},
 	{bit: HintSetWrap, dynamic: true},
+	{bit: HintSetReveal, dynamic: true},
 	{bit: HintSetPinnedFilter, dynamic: true},
 	{bit: HintSetRefresh, hint: KeyHint{Key: "^r", Description: "refresh"}},
 	{bit: HintSetRetry, hint: KeyHint{Key: "^r", Description: "retry"}},
@@ -161,6 +164,11 @@ func resolveDynamic(bit HintSet, opts HintSetOpts) KeyHint {
 			return KeyHint{Key: "^w", Description: "wrap(on)"}
 		}
 		return KeyHint{Key: "^w", Description: "wrap(off)"}
+	case HintSetReveal:
+		if opts.RevealedLast {
+			return KeyHint{Key: "x", Description: "hide"}
+		}
+		return KeyHint{Key: "x", Description: "reveal"}
 	case HintSetPinnedFilter:
 		if opts.PinnedFilter {
 			return KeyHint{Key: "^p", Description: "all"}

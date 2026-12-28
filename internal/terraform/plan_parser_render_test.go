@@ -27,7 +27,7 @@ func TestParsePlan_GivenUnknownAndSensitiveEvidence_ShouldPreserveReviewNotation
 			if len(summary.Changes) != 1 {
 				t.Fatalf("changes = %d, want 1", len(summary.Changes))
 			}
-			view := sdk.RenderAttributeDiffs(summary.Changes[0].AttributeDiffs)
+			view := sdk.RenderAttributeDiffs(summary.Changes[0].AttributeDiffs, "")
 			if !strings.Contains(view, "(known after apply)") {
 				t.Errorf("review must distinguish unknown from null:\n%s", view)
 			}
@@ -125,7 +125,7 @@ func TestParsePlan_GivenPartlySensitiveAndPartlyUnknownMap_ShouldMaskTheWholeVal
 	if len(diffs) != 1 || !diffs[0].Sensitive {
 		t.Fatalf("diffs = %+v, want one wholly sensitive diff", diffs)
 	}
-	view := sdk.RenderAttributeDiffs(diffs)
+	view := sdk.RenderAttributeDiffs(diffs, "")
 	if strings.Contains(view, "env") || strings.Contains(view, "before-secret") || strings.Contains(view, "after-secret") {
 		t.Errorf("partly sensitive map must stay wholly masked:\n%s", view)
 	}

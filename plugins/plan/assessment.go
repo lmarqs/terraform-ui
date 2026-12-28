@@ -37,6 +37,12 @@ func (e *Plugin) setAssessment(assessment *sdk.PolicyAssessment) {
 		e.rows = assessment.Rows()
 		e.assessedRisk = e.highestRisk()
 	}
+	e.renderOpenDetail()
+}
+
+// renderOpenDetail renders the text of the open detail again, with the value of the
+// attribute it reveals.
+func (e *Plugin) renderOpenDetail() {
 	if e.detail.Address() == "" || e.summary == nil {
 		return
 	}

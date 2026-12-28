@@ -281,6 +281,14 @@ func (p *ContentPanel) ScrollText(m Move, offset, rows int) int {
 	return m.Apply(offset, max(rows, p.text.line(p.text.rows)), p.text.page)
 }
 
+// ScrollTextTo returns the offset that makes the next RenderText start at row of a text
+// that can differ from the last one drawn. It drops that one's layout, so that RenderText
+// takes the offset as a row.
+func (p *ContentPanel) ScrollTextTo(row int) int {
+	p.text = frameLines{rows: row + 1, page: p.text.page}
+	return row
+}
+
 // Render draws rows the caller windowed itself, with no row selected.
 func (p *ContentPanel) Render(params RenderParams) string {
 	return p.renderSlice(params, -1)

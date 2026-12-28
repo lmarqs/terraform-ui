@@ -249,6 +249,7 @@ func (a App) Init() tea.Cmd {
 		ClearPins: func() tea.Cmd {
 			return func() tea.Msg { return sdk.PinClearRequestMsg{} }
 		},
+		Recording: a.cfg.Recording,
 	}
 
 	for _, p := range a.registry.All() {
@@ -300,9 +301,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.quitting {
 		return a, nil
 	}
-	wasBusy, hadPushes := isBusy(a.nav.Active()), framePushes(a.nav.Active())
+	before := a.nav.Active()
+	wasBusy, hadPushes := isBusy(before), framePushes(before)
 	model, cmd := a.update(msg)
 	app := model.(App)
+	if left, ok := before.(sdk.Leaver); ok && before != app.nav.Active() {
+		left.Leave()
+	}
 	if !wasBusy && isBusy(app.nav.Active()) || framePushes(app.nav.Active()) != hadPushes {
 		app.nav.Supersede()
 	}

@@ -54,6 +54,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
 | `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List, also of a failed plan, but not while a plan runs (when pins > 0) |
+| `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a change with sensitive attributes |
 | `l` | Show the terraform log | After a plan ran |
 | `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
@@ -80,7 +81,15 @@ The details of a change show each attribute with its old value after `-` and its
 - **A final newline** shows as an empty last line, except in indented JSON, where the diff leaves it out.
 - **Characters that do not print** show escaped, such as `\x1b`; in changed lines a tab shows as 4 spaces.
 
-The [Risk](risk.md) details show the same diffs.
+The [Risk](risk.md) details show the same diffs, where sensitive values always stay hidden.
+
+### Sensitive values
+
+An attribute that terraform marks sensitive shows as `(sensitive)`. In the details, `x` reveals the first one and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it.
+
+A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk.
+
+While tfui records, with `-record` or `-macro`, values stay hidden, because the frames go to disk. `x` then only says `Values stay hidden while tfui records`.
 
 ### What `a` and `A` do
 

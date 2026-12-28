@@ -1160,6 +1160,25 @@ func TestContentPanel_Move_WhenNothingWasDrawn_ShouldMoveByOne(t *testing.T) {
 	}
 }
 
+func TestContentPanel_ScrollTextTo_GivenAnotherText_ShouldStartAtTheRow(t *testing.T) {
+	for _, wrap := range []bool{false, true} {
+		t.Run(fmt.Sprintf("wrap=%t", wrap), func(t *testing.T) {
+			panel := ui.NewContentPanel()
+			if wrap {
+				panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
+			}
+			panel.RenderText([]string{"one", "two", "three"}, 12, 2, 0)
+
+			offset := panel.ScrollTextTo(3)
+			content, _, _ := panel.RenderText([]string{"a long row of many words", "b", "c", "target", "e", "f"}, 12, 2, offset)
+
+			if !strings.HasPrefix(content, "target") {
+				t.Errorf("content = %q, want it to start with target", content)
+			}
+		})
+	}
+}
+
 func TestContentPanel_RenderText_ShouldScrollByLinesToTheEnd(t *testing.T) {
 	tests := []struct {
 		name     string

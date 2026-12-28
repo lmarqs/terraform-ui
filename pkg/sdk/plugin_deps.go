@@ -60,4 +60,7 @@ type PluginDeps struct {
 	// ClearPins removes every pin from the active Context.
 	// Returns a tea.Cmd with the same semantics as Pin.
 	ClearPins func() tea.Cmd
+	// Recording reports that the frames of the session can go to disk, so no view may
+	// show a sensitive value.
+	Recording bool
 }

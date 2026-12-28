@@ -46,7 +46,7 @@ func TestRenderAttributeDiffs_GivenAMultiLineValue_ShouldShowTheChangedLines(t *
 	got := RenderAttributeDiffs([]AttributeDiff{
 		{Key: "user_data", OldValue: `"a\nb"`, NewValue: `"a\nc"`, ForcesNew: true},
 		{Key: "policy", OldValue: "null", NewValue: `"x\ny"`},
-	})
+	}, "")
 	want := strings.Join([]string{
 		"  user_data (forces new):", "      a", "    - b", "    + c",
 		"  policy:", "    + x", "    + y", "",
@@ -57,7 +57,7 @@ func TestRenderAttributeDiffs_GivenAMultiLineValue_ShouldShowTheChangedLines(t *
 }
 
 func TestRenderAttributeDiffs_GivenASensitiveMultiLineValue_ShouldShowNoLineOfIt(t *testing.T) {
-	got := RenderAttributeDiffs([]AttributeDiff{{Key: "user_data", OldValue: `"a\nhunter2"`, NewValue: `"a\nhunter3"`, Sensitive: true}})
+	got := RenderAttributeDiffs([]AttributeDiff{{Key: "user_data", OldValue: `"a\nhunter2"`, NewValue: `"a\nhunter3"`, Sensitive: true}}, "")
 	if want := "  user_data: (sensitive)\n"; got != want {
 		t.Errorf("diff = %q, want %q", got, want)
 	}

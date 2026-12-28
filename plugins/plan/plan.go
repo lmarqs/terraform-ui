@@ -532,13 +532,43 @@ func (e *Plugin) inspectSelected() tea.Cmd {
 	if change == nil {
 		return nil
 	}
+	e.detail.Close() // q closes only the frame, and the new text must reveal nothing
 	e.detail.Open(change.Resource.Address, e.buildInspectContent(change))
+	e.detail.SetSensitive(sensitiveKeys(change.AttributeDiffs))
 	e.detailDeposed = change.Resource.Deposed
 	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.stack.Push(&detailFrame{plugin: e})
 	return nil
+}
+
+func sensitiveKeys(diffs []sdk.AttributeDiff) []string {
+	var keys []string
+	for _, diff := range diffs {
+		if diff.Sensitive {
+			keys = append(keys, diff.Key)
+		}
+	}
+	return keys
+}
+
+func (e *Plugin) revealNext() tea.Cmd {
+	moved, refused := e.detail.HandleReveal()
+	if !moved {
+		return refused
+	}
+	e.renderOpenDetail()
+	if name := e.detail.Revealed(); name != "" {
+		e.detail.ScrollToPrefix("  " + name)
+	}
+	return nil
+}
+
+// Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
+func (e *Plugin) Leave() {
+	e.detail.Mask()
+	e.renderOpenDetail()
 }
 
 func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
@@ -572,7 +602,7 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
 
 	if len(change.AttributeDiffs) > 0 {
 		b.WriteString("\nAttributes:\n")
-		b.WriteString(sdk.RenderAttributeDiffs(change.AttributeDiffs))
+		b.WriteString(sdk.RenderAttributeDiffs(change.AttributeDiffs, e.detail.Revealed()))
 	}
 
 	if e.assessment != nil {

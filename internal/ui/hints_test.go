@@ -269,6 +269,8 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"^p all":         func(k pressedKey) bool { return k.offers("^p", "pinned") && !k.shows("[pinned]") },
 	"[ collapse":     func(k pressedKey) bool { return k.shows("▶") && !k.shows("▼") },
 	"] expand":       func(k pressedKey) bool { return k.shows("▼") && !k.shows("▶") },
+	"x reveal":       func(k pressedKey) bool { return k.shows(secretValue) && k.offers("x", "hide") },
+	"x hide":         func(k pressedKey) bool { return !k.shows(secretValue) && k.offers("x", "reveal") },
 	"^w wrap(on)":    func(k pressedKey) bool { return k.offers("^w", "wrap(off)") },
 	"^w wrap(off)":   func(k pressedKey) bool { return k.offers("^w", "wrap(on)") },
 	"l log":          func(k pressedKey) bool { return k.top() == "stream" },
@@ -381,6 +383,11 @@ func openTree(modules tea.Msg) func(d *appDriver) {
 	}
 }
 
+func openSecretDetails(d *appDriver) {
+	d.send(tfuiplan.PlanResultMsg{Summary: secretChanges()})
+	d.press(tea.KeyEnter)
+}
+
 func planStates() []hintState {
 	inModules := tfuiplan.PlanResultMsg{Summary: changes("module.a.aws_vpc.main", "module.b.aws_vpc.main")}
 	failed := tfuiplan.PlanResultMsg{Err: errors.New("plan failed")}
@@ -417,6 +424,7 @@ func planStates() []hintState {
 			d.press(tea.KeyEnter)
 			d.follow(d.press(tea.KeySpace))
 		}, []string{web}},
+		{name: "details with a sensitive value", open: openSecretDetails},
 		{"palette", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.key('!') }, []string{"aws_s3_bucket.data"}},
 		{name: "error", open: func(d *appDriver) { d.send(failed) }},
 		{name: "error with pins", open: func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed) }},
@@ -426,7 +434,9 @@ func planStates() []hintState {
 }
 
 func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
-	checkHints(t, planView, planStates())
+	// Not in planStates: an analysis view does not give the same screen back over a revealed value.
+	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretDetails(d); d.key('x') }}
+	checkHints(t, planView, append(planStates(), revealed))
 }
 
 // openStateDetails opens the first row's details and leaves the cursor on the second:
