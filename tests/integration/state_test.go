@@ -133,6 +133,31 @@ func TestState_Rm_InvalidAddress_Errors(t *testing.T) {
 	}
 }
 
+func TestState_GivenAVerb_ShouldAnswerAsTerraformDoes(t *testing.T) {
+	for _, args := range [][]string{
+		{"list"}, {"list", "-id=x", "local_file.one"}, {"show", "local_file.one"}, {"pull"}, {"identities", "-json"},
+		{"rm", "local_file.one", "nonexistent.resource"}, {"rm", "-dry-run", "local_file.one", "local_file.two"}, {"rm"}, {"bogus"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir, other := copyFixture(t, "state-ops"), copyFixture(t, "state-ops")
+			var stdout, stderr strings.Builder
+			terraform := exec.Command("terraform", append([]string{"state"}, args...)...)
+			terraform.Dir, terraform.Stdout, terraform.Stderr = other, &stdout, &stderr
+			_ = terraform.Run()
+
+			gotStdout, gotStderr, err := runTfui(append([]string{"-project", dir, "state"}, args...)...)
+
+			if code := terraform.ProcessState.ExitCode(); code == 0 && err != nil || code != 0 && !isExitCode(err, code) {
+				t.Errorf("error = %v, want exit code %d", err, code)
+			}
+			if gotStdout != stdout.String() || gotStderr != stderr.String() {
+				t.Errorf("stdout %q stderr %q, want %q and %q", gotStdout, gotStderr, stdout.String(), stderr.String())
+			}
+			assertStateEquals(t, dir, stateList(t, other))
+		})
+	}
+}
+
 func TestState_GivenASensitiveInput_ShouldNotShowIt(t *testing.T) {
 	dir := t.TempDir()
 	writeMain(t, dir, `resource "terraform_data" "s" {

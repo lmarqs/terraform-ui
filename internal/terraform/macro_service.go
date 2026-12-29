@@ -182,9 +182,9 @@ func (r *MacroService) OutputJSON(_ context.Context) ([]byte, error) {
 	return []byte("{}"), nil
 }
 
-// OutputNamed records `terraform output` with names. There is no value to return.
-func (r *MacroService) OutputNamed(_ context.Context, names []string, opts sdk.OutputOptions) ([]byte, error) {
-	r.record(OutputCommand(r.settings, names, opts))
+// Passthrough records command with args. There is no output to return.
+func (r *MacroService) Passthrough(_ context.Context, command, args []string, _ bool) ([]byte, error) {
+	r.record(PassthroughCommand(r.settings, command, args))
 	return nil, nil
 }
 

@@ -74,9 +74,9 @@ holds the rules a contributor follows when writing a command, each with its reas
 
 ## 6. Imperative commands
 
-Workspace operations and force-unlock run with no TUI. They are one-shot operations: the operation is the entire
+Workspace operations, force-unlock and `tfui state VERB` run with no TUI. They are one-shot operations: the operation is the entire
 interaction, so a TUI would add nothing. Workspace operations and `force-unlock -force` print a status message to stderr.
-For `force-unlock` without `-force`, terraform asks and prints for itself: it gets tfui's stdin, stdout and stderr, and
+For `tfui state VERB` and `force-unlock` without `-force`, terraform asks and prints for itself: it gets tfui's stdin, stdout and stderr, and
 tfui exits with its code.
 
 ```bash

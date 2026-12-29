@@ -274,7 +274,7 @@ func (s *nopService) PlanJSON(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSu
 }
 func (s *nopService) ValidateJSON(_ context.Context) ([]byte, error) { return nil, nil }
 func (s *nopService) OutputJSON(_ context.Context) ([]byte, error)   { return nil, nil }
-func (s *nopService) OutputNamed(context.Context, []string, sdk.OutputOptions) ([]byte, error) {
+func (s *nopService) Passthrough(context.Context, []string, []string, bool) ([]byte, error) {
 	return nil, nil
 }
 func (s *nopService) VersionJSON(_ context.Context) ([]byte, error)  { return nil, nil }

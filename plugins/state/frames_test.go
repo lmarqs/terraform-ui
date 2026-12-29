@@ -793,7 +793,7 @@ func TestCancel_GivenWorkRunning_ShouldDropOnlyALoad(t *testing.T) {
 		{"details loading", func(p *Plugin) { p.InspectSelected() }, sdk.StatusDone},
 		{"list loading", func(p *Plugin) { p.Refresh() }, sdk.StatusIdle},
 		{"subcommand running", func(p *Plugin) {
-			p.Activate(Input{Subcommand: "rm", Targets: []string{"aws_instance.web"}})
+			p.Activate(Input{Subcommand: "taint", Targets: []string{"aws_instance.web"}})
 		}, sdk.StatusLoading},
 	}
 	for _, tt := range tests {

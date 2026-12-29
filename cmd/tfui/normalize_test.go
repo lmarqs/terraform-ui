@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +40,34 @@ func TestNormalizeArgs_ShouldGiveLongFlagsTheirSecondDash(t *testing.T) {
 			}
 			if !slices.Equal(args, tc.args) {
 				t.Errorf("normalizeArgs changed its input to %q", args)
+			}
+		})
+	}
+}
+
+func TestCommandLine_ShouldLeaveWhatFollowsAStateVerbToTerraform(t *testing.T) {
+	for args, want := range map[string]struct{ args, extra string }{
+		"-chdir d state rm -dry-run -lock-timeout 5s a -record r": {"state --chdir d --record r -- rm -dry-run -lock-timeout 5s a", ""},
+		"-project state state show -id=x a":                       {"state --project state -- show -id=x a", ""},
+		"state -ci=true pull --macro=t":                           {"state --ci=true --macro=t -- pull", ""},
+		"state push - -state -":                                   {"state --state - -- push -", ""},
+		"state rm -- -ci":                                         {"state -- rm -- -ci", ""},
+		"state rm a -macro":                                       {"state --macro -- rm a", ""},
+		"state -ci":                                               {"state --ci", ""},
+		"state -foo rm a":                                         {"state --foo rm a", ""},
+		"state -- rm":                                             {"state", "rm"},
+		"state taint a -ci":                                       {"state taint a --ci", ""},
+		"-dry-run state rm a":                                     {"--dry-run state rm a", ""},
+		"output -raw state rm":                                    {"output --raw state rm", ""},
+		"plan -ci -- -compact-warnings":                           {"plan --ci", "-compact-warnings"},
+	} {
+		t.Run(args, func(t *testing.T) {
+			root, _, _ := buildRoot()
+
+			got, extra := commandLine(root, strings.Fields(args))
+
+			if strings.Join(got, " ") != want.args || strings.Join(extra, " ") != want.extra {
+				t.Errorf("commandLine() = %q, %q, want %q, %q", got, extra, want.args, want.extra)
 			}
 		})
 	}

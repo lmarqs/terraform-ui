@@ -1,6 +1,11 @@
 package main
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+)
 
 var knownValueFlags = map[string]bool{
 	"target":         true,
@@ -16,6 +21,57 @@ var knownValueFlags = map[string]bool{
 	"backend-config": true,
 	"plugin-dir":     true,
 	"get":            true,
+}
+
+// commandLine turns the arguments of tfui into those that root parses, and returns apart
+// what follows `--`. The arguments of a terraform state verb go behind a `--` of their own,
+// where root leaves them alone.
+func commandLine(root *cobra.Command, args []string) (parsed, extra []string) {
+	if own, verb := splitStateVerb(root, args); len(verb) > 0 {
+		return slices.Concat([]string{"state"}, normalizeArgs(own), []string{"--"}, verb), nil
+	}
+	args, extra = splitPassthrough(args)
+	return normalizeArgs(args), extra
+}
+
+// splitStateVerb takes the global flags of tfui out of `state VERB ARGS...`. verb is the
+// rest from VERB on, in the order typed, and empty when args is another command.
+func splitStateVerb(root *cobra.Command, args []string) (own, verb []string) {
+	inState := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if len(verb) > 0 && arg == "--" {
+			return own, append(verb, args[i:]...)
+		}
+		if arg == "-" || !strings.HasPrefix(arg, "-") {
+			switch {
+			case len(verb) > 0:
+				verb = append(verb, arg)
+			case inState && arg != "taint" && arg != "untaint":
+				verb = []string{arg}
+			case !inState && arg == "state":
+				inState = true
+			default:
+				return nil, nil
+			}
+			continue
+		}
+		name, hasValue := extractFlagName(strings.TrimPrefix(arg[1:], "-"))
+		flag := root.PersistentFlags().Lookup(name)
+		switch {
+		case flag != nil:
+			own = append(own, arg)
+			if !hasValue && flag.NoOptDefVal == "" && i+1 < len(args) {
+				i++
+				own = append(own, args[i])
+			}
+		case len(verb) > 0:
+			verb = append(verb, arg)
+		default:
+			return nil, nil
+		}
+	}
+	return own, verb
 }
 
 func normalizeArgs(args []string) []string {

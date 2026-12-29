@@ -40,10 +40,6 @@ func moveByPrompt(p *Plugin, dest string) {
 	deliver(p, confirm.Request.Callback("y"))
 }
 
-func moveByCLI(p *Plugin, dest string) {
-	deliver(p, p.Activate(Input{Subcommand: "mv", Targets: []string{"aws_instance.web", dest}}))
-}
-
 func assertLogged(t *testing.T, log string, events []string, typed string) {
 	t.Helper()
 	for _, event := range events {
@@ -81,20 +77,17 @@ func TestLog_WhenResourceMoved_ShouldLeaveOutTheDestination(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		move    func(*Plugin, string)
 		moveErr func(context.Context, string, string) error
 		events  []string
 	}{
-		{"prompt", moveByPrompt, nil, []string{"state.move.success", "state.moved"}},
-		{"failed prompt", moveByPrompt, quoting, []string{"state.move.error", "state.load.error"}},
-		{"command line", moveByCLI, nil, []string{"state.mv.success"}},
-		{"failed command line", moveByCLI, quoting, []string{"state.mv.error"}},
+		{"prompt", nil, []string{"state.move.success", "state.moved"}},
+		{"failed prompt", quoting, []string{"state.move.error", "state.load.error"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, log := newLoggedPlugin(&sdktest.MockService{StateMoveFn: tt.moveErr})
 
-			tt.move(p, typedDest)
+			moveByPrompt(p, typedDest)
 
 			assertLogged(t, log.String(), tt.events, typedDest)
 			if !strings.Contains(log.String(), "source=aws_instance.web") {

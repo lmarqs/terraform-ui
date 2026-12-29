@@ -379,15 +379,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string, opts sdk.F
 		err = s.change(ctx, command)
 	} else {
 		err = s.exclusively(ctx, command.Verb, func(ctx context.Context) error {
-			binary, err := s.binary()
-			if err != nil {
-				return err
-			}
-			cmd := exec.CommandContext(ctx, binary, append([]string{command.Verb}, command.Args...)...)
-			cmd.Dir = s.workingDir
-			cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-			return cmd.Run()
+			return s.runOnTerminal(ctx, command)
 		})
 	}
 	if err != nil {
@@ -540,12 +532,15 @@ func (s *ExecService) OutputJSON(ctx context.Context) ([]byte, error) {
 	return s.runJSON(ctx, "output", "-json", "-no-color")
 }
 
-// OutputNamed runs `terraform output` with names and returns its stdout.
-func (s *ExecService) OutputNamed(ctx context.Context, names []string, opts sdk.OutputOptions) ([]byte, error) {
-	command := terraform.OutputCommand(s.settings, names, opts)
-	var printed []byte
-	err := s.exclusively(ctx, command.Verb, func(ctx context.Context) (err error) {
-		printed, err = s.runArgs(ctx, nil, slices.Concat([]string{command.Verb, "-no-color"}, command.Flags, command.Args)...)
+// Passthrough runs command with args, on the terminal or for its stdout.
+func (s *ExecService) Passthrough(ctx context.Context, command, args []string, onTerminal bool) (printed []byte, err error) {
+	err = s.exclusively(ctx, strings.Join(command, " "), func(ctx context.Context) (err error) {
+		if onTerminal {
+			return s.runOnTerminal(ctx, terraform.PassthroughCommand(s.settings, command, args))
+		}
+		args = append([]string{"-no-color"}, args...)
+		passed := terraform.PassthroughCommand(s.settings, command, args)
+		printed, err = s.runArgs(ctx, nil, append([]string{passed.Verb}, passed.Args...)...)
 		return err
 	})
 	return printed, err
