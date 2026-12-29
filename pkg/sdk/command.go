@@ -6,12 +6,11 @@ import "strings"
 // to a runnable shell command. Every service operation maps to exactly
 // one Command.
 type Command struct {
-	Binary  string   // "terraform" or "tofu"
-	Verb    string   // "plan", "apply", "state rm", "taint", etc.
-	Args    []string // positional arguments (addresses, IDs)
-	Flags   []string // flags like "-target=X"
-	Dir     string   // working directory, serialized as -chdir=<Dir> (omitted if empty)
-	NoStdin bool     // detaches the command from the shell's stdin with </dev/null
+	Binary string   // "terraform" or "tofu"
+	Verb   string   // "plan", "apply", "state rm", "taint", etc.
+	Args   []string // positional arguments (addresses, IDs)
+	Flags  []string // flags like "-target=X"
+	Dir    string   // working directory, serialized as -chdir=<Dir> (omitted if empty)
 }
 
 // String serializes the command to a string a POSIX shell runs as written.
@@ -29,9 +28,6 @@ func (c Command) String() string {
 	}
 	for _, tok := range c.Args {
 		parts = append(parts, shellQuote(tok))
-	}
-	if c.NoStdin {
-		parts = append(parts, "</dev/null")
 	}
 	return strings.Join(parts, " ")
 }

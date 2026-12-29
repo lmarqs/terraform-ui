@@ -222,14 +222,9 @@ func (r *MacroService) ForceUnlock(_ context.Context, lockID string, opts sdk.Fo
 	return nil
 }
 
-// Console records `terraform console` without the expression, which can hold a
-// secret. There is no result to return, and an empty one would read as terraform's.
+// Console records nothing. There is no result to return, and an empty one would read as
+// terraform's.
 func (r *MacroService) Console(_ context.Context, _ string) (string, error) {
-	command := newCommand("console", r.settings, nil)
-	// Console reads stdin to its end, so in a script piped to a shell it would take
-	// the commands after it as expressions.
-	command.NoStdin = true
-	r.record(command)
 	return "", sdk.ErrNotRun
 }
 

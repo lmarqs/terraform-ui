@@ -161,7 +161,7 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 	}
 }
 
-func TestMacroService_WhenConsole_ShouldRecordCommandWithoutExpressionAndSayItDidNotRun(t *testing.T) {
+func TestMacroService_WhenConsole_ShouldRecordNothingAndSayItDidNotRun(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "/work")
 
 	out, err := svc.Console(context.Background(), "var.secret")
@@ -169,9 +169,8 @@ func TestMacroService_WhenConsole_ShouldRecordCommandWithoutExpressionAndSayItDi
 	if out != "" || !errors.Is(err, sdk.ErrNotRun) {
 		t.Errorf("Console() = (%q, %v), want no output and ErrNotRun", out, err)
 	}
-	want := []sdk.Command{{Binary: "terraform", Dir: "/work", Verb: "console", NoStdin: true}}
-	if got := svc.Commands(); !reflect.DeepEqual(got, want) {
-		t.Errorf("Commands() = %#v, want %#v", got, want)
+	if got := svc.Commands(); len(got) != 0 {
+		t.Errorf("Commands() = %#v, want none", got)
 	}
 }
 
