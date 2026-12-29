@@ -226,7 +226,7 @@ func waitReturns(r *Runs) bool {
 	}
 }
 
-func TestRuns_WhenKillableInterrupted_ShouldCancelOnlyKillableCallsTrackedBeforeAndAfter(t *testing.T) {
+func TestRuns_WhenKillableInterrupted_ShouldSpareOnlyTheOrdinaryCallsThatRun(t *testing.T) {
 	r := NewRuns()
 	ordinaryBefore, doneA := r.Track(context.Background())
 	defer doneA()
@@ -242,13 +242,13 @@ func TestRuns_WhenKillableInterrupted_ShouldCancelOnlyKillableCallsTrackedBefore
 	if killableBefore.Err() == nil || killableAfter.Err() == nil {
 		t.Errorf("killable contexts = %v before and %v after, want both cancelled", killableBefore.Err(), killableAfter.Err())
 	}
-	if ordinaryBefore.Err() != nil || ordinaryAfter.Err() != nil {
-		t.Errorf("ordinary contexts = %v before and %v after, want both live", ordinaryBefore.Err(), ordinaryAfter.Err())
+	if ordinaryBefore.Err() != nil || ordinaryAfter.Err() == nil {
+		t.Errorf("ordinary contexts = %v before and %v after, want only the later one cancelled", ordinaryBefore.Err(), ordinaryAfter.Err())
 	}
 
 	r.Interrupt()
 
-	if ordinaryBefore.Err() == nil || ordinaryAfter.Err() == nil {
+	if ordinaryBefore.Err() == nil {
 		t.Error("Interrupt left an ordinary call running")
 	}
 }

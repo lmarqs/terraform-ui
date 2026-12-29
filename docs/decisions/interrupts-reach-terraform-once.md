@@ -28,6 +28,7 @@ changing, saves the state and unlocks it. After a second, terraform exits at onc
 | Any other screen | Waits, then exits | tfui |
 | No screens (`-ci`, a CI job), on Linux | Waits, then exits | tfui: the terminal does not reach terraform |
 | No screens, on macOS | Waits, then exits | The terminal |
+| Terraform's own question, in `tfui force-unlock` without `-force` | Waits, then exits | The terminal |
 
 ## Why
 

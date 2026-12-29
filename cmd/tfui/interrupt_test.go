@@ -227,6 +227,24 @@ func TestInterruptGuard_FirstSignal_ShouldInterruptWhatTheTerminalDidNotAndEndRu
 	}
 }
 
+func TestInterruptGuard_FirstSignalWhileTerraformHasTheTerminal_ShouldForwardAllButSIGINT(t *testing.T) {
+	for _, tc := range []struct {
+		sig  syscall.Signal
+		want string
+	}{{syscall.SIGINT, "interruptKillable"}, {syscall.SIGTERM, "interrupt"}, {syscall.SIGHUP, "interrupt"}} {
+		t.Run(tc.sig.String(), func(t *testing.T) {
+			h := newInterruptHarness(t, false, true, false)
+			h.guard.terraformHasTerminal = true
+
+			h.firstSignal(t, tc.sig)
+
+			if got, want := h.snapshot(), []string{tc.want, "endRun"}; !reflect.DeepEqual(got, want) {
+				t.Errorf("events = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func TestInterruptGuard_SignalWhileTerminalHeldByEditor_ShouldHaveNoEffect(t *testing.T) {
 	tests := []struct {
 		name string

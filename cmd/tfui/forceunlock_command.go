@@ -27,13 +27,16 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 			if force && svc.recorder == nil {
 				fmt.Fprintf(os.Stderr, "Removing lock %s...\n", lockID)
 			}
-			err = svc.ForceUnlock(context.Background(), lockID, sdk.ForceUnlockOptions{Force: force})
-			var exit *exec.ExitError
-			if !force && errors.As(err, &exit) {
-				return &exitError{exit.ExitCode()}
-			}
-			if err != nil {
-				return fmt.Errorf("force-unlock failed: %w", err)
+			svc.terraformHasTerminal = !force
+			if err := svc.run("force-unlock", func(ctx context.Context) error {
+				err := svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: force})
+				var exit *exec.ExitError
+				if !force && errors.As(err, &exit) {
+					return &exitError{exit.ExitCode()}
+				}
+				return err
+			}); err != nil {
+				return err
 			}
 			if !force && svc.recorder == nil {
 				return nil // terraform has said so

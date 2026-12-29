@@ -16,9 +16,7 @@ type Runs struct {
 	nextID      int
 	tracked     map[int]*trackedRun
 	interrupted bool
-	// killableInterrupted is interrupted for the killable calls alone.
-	killableInterrupted bool
-	killed              bool // by KillKillable
+	killed      bool // by KillKillable
 }
 
 type trackedRun struct {
@@ -70,7 +68,7 @@ func (r *Runs) track(ctx context.Context, killable bool) (context.Context, *trac
 	r.outstanding++
 	run := &trackedRun{cancel: cancel, killable: killable}
 	r.tracked[id] = run
-	if r.interrupted || killable && r.killableInterrupted {
+	if r.interrupted {
 		cancel()
 	}
 	r.mu.Unlock()
@@ -100,14 +98,14 @@ func (r *Runs) Interrupt() {
 	}
 }
 
-// InterruptKillable is Interrupt for the TrackKillable calls alone. It is for a
-// signal that terraform received without tfui: the other calls must not get a
-// second interrupt, but only a cancelled context starts a killable call's grace
-// period.
+// InterruptKillable is Interrupt, but leaves the other calls that already run
+// alone. It is for a signal that terraform received without tfui: those calls must
+// not get a second interrupt, but only a cancelled context starts a killable call's
+// grace period.
 func (r *Runs) InterruptKillable() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.killableInterrupted = true
+	r.interrupted = true
 	for _, run := range r.tracked {
 		if run.killable {
 			run.cancel()
