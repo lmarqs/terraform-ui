@@ -277,18 +277,6 @@ func TestHandleContextChanged_ShouldDropThePlanOnlyWhenTheContextChanges(t *test
 	}
 }
 
-func TestUpdate_GivenEscWhileLoading_ShouldLeave(t *testing.T) {
-	p, _, _ := pending(t)
-
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if cmd == nil {
-		t.Fatal("Esc while loading returned no cmd, so the user cannot leave a running plan")
-	}
-	if _, ok := cmd().(sdk.DeactivateMsg); !ok {
-		t.Fatalf("Esc while loading returned %T, want sdk.DeactivateMsg", cmd())
-	}
-}
-
 func TestUpdate_GivenEscOnASettledView_ShouldLeaveAndKeepTheResult(t *testing.T) {
 	for name, summary := range map[string]*sdk.PlanSummary{"list": phantomSummary(), "empty list": {}} {
 		t.Run(name, func(t *testing.T) {

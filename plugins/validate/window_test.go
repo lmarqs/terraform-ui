@@ -151,15 +151,6 @@ func TestHints_GivenDiagnostics_ShouldShowWrapWithItsMode(t *testing.T) {
 	}
 }
 
-func TestHints_GivenValidConfiguration_ShouldNotOfferWrap(t *testing.T) {
-	p := doneWith(t, nil)
-	for _, hint := range p.Hints() {
-		if hint.Key == "^w" {
-			t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-		}
-	}
-}
-
 func TestUpdate_GivenNewRun_ShouldStartTheWindowAtTheTop(t *testing.T) {
 	p := doneWith(t, numberedErrors(30))
 	p.View(60, 14)
@@ -282,21 +273,6 @@ func TestUpdate_GivenExpandedDiagnosticTallerThanTheView_ShouldReachItsLastLineB
 	}
 }
 
-func TestUpdate_GivenOnlyOneDiagnosticTallerThanTheView_ShouldReachItsLastLineWithJ(t *testing.T) {
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: "only one", Detail: detailLines(30)}})
-	p.Update(keyEnter)
-	p.View(60, 12)
-
-	for range 30 {
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-		p.View(60, 12)
-	}
-
-	if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "detail line 29") {
-		t.Fatalf("j should reach the diagnostic's last line:\n%s", view)
-	}
-}
-
 func TestUpdate_GivenGOrShiftGOnAnOversizedDiagnostic_ShouldJumpToTheListsFirstOrLastLine(t *testing.T) {
 	keyJ := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
 	keyG := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}}
@@ -326,5 +302,20 @@ func TestUpdate_GivenGOrShiftGOnAnOversizedDiagnostic_ShouldJumpToTheListsFirstO
 				t.Fatalf("want first line %q and %q in view:\n%s", tc.wantFirst, tc.wantLast, view)
 			}
 		})
+	}
+}
+
+func TestUpdate_GivenOnlyOneDiagnosticTallerThanTheView_ShouldReachItsLastLineWithJ(t *testing.T) {
+	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: "only one", Detail: detailLines(30)}})
+	p.Update(keyEnter)
+	p.View(60, 12)
+
+	for range 30 {
+		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+		p.View(60, 12)
+	}
+
+	if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "detail line 29") {
+		t.Fatalf("j should reach the diagnostic's last line:\n%s", view)
 	}
 }

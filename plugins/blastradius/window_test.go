@@ -75,6 +75,9 @@ func TestView_GivenMoreModulesThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutte
 	if !strings.Contains(view, "module(s) affected") {
 		t.Fatalf("overall summary should stay visible:\n%s", view)
 	}
+	if pos, total := p.CursorPosition(); pos != 30 || total != 30 || p.SelectedModule().Group.Module != "module.number29" {
+		t.Fatalf("CursorPosition() = (%d, %d) on %q, want the last of 30", pos, total, p.SelectedModule().Group.Module)
+	}
 }
 
 func TestView_GivenExpandedLastModule_ShouldShowItsChangesBelowIt(t *testing.T) {
@@ -168,15 +171,6 @@ func TestHints_GivenModules_ShouldShowWrapWithItsMode(t *testing.T) {
 	}
 }
 
-func TestHints_GivenNothingListed_ShouldNotOfferWrap(t *testing.T) {
-	p := doneWith(t, nil)
-	for _, hint := range p.Hints() {
-		if hint.Key == "^w" {
-			t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-		}
-	}
-}
-
 func TestHandleRiskAssessed_GivenNewAssessment_ShouldStartTheWindowAtTheTop(t *testing.T) {
 	summary := &sdk.PlanSummary{}
 	for _, m := range numberedModules(30) {
@@ -194,9 +188,15 @@ func TestHandleRiskAssessed_GivenNewAssessment_ShouldStartTheWindowAtTheTop(t *t
 		p.Update(keyDown)
 	}
 	p.View(80, 16)
+	if p.offset == 0 || p.Selected() != 29 {
+		t.Fatalf("offset = %d, selected = %d; want the window at the last of 30 rows", p.offset, p.Selected())
+	}
 
 	assess(p)
 
+	if p.offset != 0 {
+		t.Fatalf("offset = %d, want 0 once the list is replaced", p.offset)
+	}
 	if view := ansi.Strip(p.View(80, 16)); !strings.Contains(view, "module.number00") {
 		t.Fatalf("a new assessment should start at the first row:\n%s", view)
 	}

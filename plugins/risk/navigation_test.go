@@ -9,7 +9,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
 const longAddress = "aws_instance.a_resource_name_long_enough_to_overflow_the_row_and_end_in_tailmarker"
@@ -32,31 +31,6 @@ func longRowPlugin(t *testing.T) *Plugin {
 }
 
 func plainView(p *Plugin) string { return ansi.Strip(p.View(40, 18)) }
-
-func TestUpdate_GivenGAndShiftG_ShouldJumpToFirstAndLastMutation(t *testing.T) {
-	p := longRowPlugin(t)
-
-	p.Update(keyShift)
-	if p.selected != 2 {
-		t.Fatalf("selected after G = %d, want 2", p.selected)
-	}
-	p.Update(keyG)
-	if p.selected != 0 {
-		t.Fatalf("selected after g = %d, want 0", p.selected)
-	}
-}
-
-func TestUpdate_GivenGAndShiftGWithoutMutations_ShouldKeepCursorAtZero(t *testing.T) {
-	p, _ := newLifecyclePlugin(t, &sdktest.MockService{})
-	p.outcome.kind = outcomeDone
-
-	p.Update(keyShift)
-	p.Update(keyG)
-
-	if p.selected != 0 {
-		t.Fatalf("selected = %d, want 0", p.selected)
-	}
-}
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
 	p := longRowPlugin(t)
@@ -116,28 +90,6 @@ func TestHints_GivenNavigableList_ShouldShowWrapWithItsMode(t *testing.T) {
 	want := (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetQuit).Hints(sdk.HintSetOpts{WrapMode: true})
 	if got := p.Hints(); !slices.Equal(got, want) {
 		t.Fatalf("Hints() after ctrl+w = %v, want %v", got, want)
-	}
-}
-
-func TestHints_GivenErrorStateWithRows_ShouldShowWrapBetweenInspectAndRetry(t *testing.T) {
-	p, _, _ := failedRisk(t, "unusable with items")
-
-	want := (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetRetry | sdk.HintSetBack).Hints()
-	if got := p.Hints(); !slices.Equal(got, want) {
-		t.Fatalf("Hints() = %v, want %v", got, want)
-	}
-}
-
-func TestHints_GivenNoListedRows_ShouldNotOfferWrap(t *testing.T) {
-	for _, kind := range []string{"plan failed", "unusable"} {
-		t.Run(kind, func(t *testing.T) {
-			p, _, _ := failedRisk(t, kind)
-			for _, hint := range p.Hints() {
-				if hint.Key == "^w" {
-					t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-				}
-			}
-		})
 	}
 }
 

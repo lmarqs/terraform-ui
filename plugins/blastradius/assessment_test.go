@@ -158,7 +158,7 @@ func TestActivate_GivenForgetMoveAndImport_ShouldAssessAsWithoutThem(t *testing.
 	with := activateAssessmentBlast(t, &sdk.PlanSummary{Changes: append(effects, updates...)}, assessment)
 
 	modules, total := with.Count()
-	if modules != 1 || total != 2 {
+	if modules != 1 || total != 2 || with.ModuleCount() != modules || with.TotalChanges() != total {
 		t.Errorf("Count() = (%d, %d), want (1, 2)", modules, total)
 	}
 	if got, want := with.View(120, 40), without.View(120, 40); got != want {
