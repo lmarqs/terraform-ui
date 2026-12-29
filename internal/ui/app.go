@@ -115,16 +115,7 @@ type App struct {
 	commandInput    string
 	commandError    string
 
-	input   inputPrompt
-	lastKey keyTrace
-}
-
-// keyTrace is what ReplayKey cannot see after a key.
-type keyTrace struct {
-	refused     bool       // the App refused what the key asked for
-	commandLine bool       // the command line took the key
-	running     sdk.Plugin // the busy view that the key went to, or nil
-	overLog     bool       // the log of its run was on top
+	input inputPrompt
 }
 
 // SettingsLoader reads and checks the tfui.hcl files that apply to dir, as config.Load does.
@@ -530,8 +521,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
-		a.lastKey = a.traceKey()
-		if !a.AcceptsKey(msg) {
+		if !a.acceptsKey(msg) {
 			return a, nil
 		}
 		if a.waiting() != "" {
@@ -685,10 +675,10 @@ func (a *App) invalidatePlan() tea.Cmd {
 	return a.bus.Dispatch(sdk.PlanInvalidatedEvent{})
 }
 
-// AcceptsKey reports whether Update acts on msg. It drops every key after a quit, all but
+// acceptsKey reports whether Update acts on msg. It drops every key after a quit, all but
 // ctrl+c until terraform names or selects the workspace, and a yes to a question that the
-// terminal does not show. A recording leaves out what it drops.
-func (a App) AcceptsKey(msg tea.KeyMsg) bool {
+// terminal does not show.
+func (a App) acceptsKey(msg tea.KeyMsg) bool {
 	saysYes := msg.String() == "y" || msg.String() == "Y"
 	switch {
 	case a.quitting, saysYes && a.asksUnseen():
@@ -711,30 +701,9 @@ func (a App) waiting() string {
 	return ""
 }
 
-// ReplayKey returns the key that does in a replay what pressed, the last key, just did, or
-// false if none does. A replay ends each command before the next key: nothing is busy, so
-// nothing is refused, and the log of a running command is gone.
-func (a App) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
-	if frames.IsTextInput(pressed) {
-		pressed.Runes = a.takenText(pressed.Runes)
-		return pressed, len(pressed.Runes) > 0
-	}
-	last := a.lastKey
-	switch {
-	case a.quitting:
-		return pressed, true
-	case last.refused && last.commandLine:
-		return tea.KeyMsg{Type: tea.KeyEsc}, true // the refusal closed the command line
-	case last.refused:
-		return pressed, false
-	}
-	onlyLog := last.running == a.nav.Active() && !a.commandMode && (last.overLog || showsLog(last.running))
-	return pressed, !onlyLog
-}
-
-// takenText returns the part of pasted that the open text prompt or filter took. Nothing
+// TakenText returns the part of pasted that the open text prompt or filter took. Nothing
 // else takes a paste, and as single keys it would act on the view.
-func (a App) takenText(pasted []rune) []rune {
+func (a App) TakenText(pasted []rune) []rune {
 	accepts := func(rune) bool { return false }
 	if a.input.isOpen() {
 		accepts = a.input.accepts
@@ -750,15 +719,6 @@ func (a App) takenText(pasted []rune) []rune {
 	return taken
 }
 
-func (a App) traceKey() keyTrace {
-	trace := keyTrace{commandLine: a.commandMode}
-	active := a.nav.Active()
-	if isBusy(active) && !a.takesText() {
-		trace.running, trace.overLog = active, showsLog(active)
-	}
-	return trace
-}
-
 // escIgnored reports whether Esc would quit a standalone run while terraform changes
 // something. As q does, it then stays.
 func (a App) escIgnored() bool {
@@ -769,11 +729,6 @@ func (a App) escIgnored() bool {
 	s, ok := active.(sdk.Stackable)
 	quits := active.ID() == a.standalone.PluginID || len(a.nav.Below()) == 0
 	return quits && (!ok || s.Stack().Depth() <= 1)
-}
-
-func showsLog(p sdk.Plugin) bool {
-	_, ok := topFrame(p).(frames.Quitter)
-	return ok
 }
 
 func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -838,7 +793,6 @@ func (a App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if msg.String() == "esc" && a.escIgnored() {
-		a.lastKey.refused = true
 		return a, nil
 	}
 
@@ -1159,7 +1113,6 @@ func (a *App) requireIdleBut(own sdk.Plugin, reason string) bool {
 	if a.standalone != nil {
 		wayOut = "ctrl+c to stop it"
 	}
-	a.lastKey.refused = true
 	a.commandError = fmt.Sprintf("%s is running — press %s (blocked: %s)", p.ID(), wayOut, reason)
 	logging.Logger().Debug("busy.guard.reject", "reason", reason, "busy_plugin", p.ID())
 	return false

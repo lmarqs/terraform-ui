@@ -7,6 +7,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuiapply "github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
@@ -16,6 +17,11 @@ import (
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
+
+func showsLog(p sdk.Plugin) bool {
+	_, ok := topFrame(p).(frames.Quitter)
+	return ok
+}
 
 // escRun is a run on the screen of the full TUI or of its standalone verb.
 type escRun struct {
