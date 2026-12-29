@@ -82,6 +82,13 @@ type Busy interface {
 	Busy() bool
 }
 
+// ChangeResult is the message that ends a change to the state or the configuration. When
+// it Changed something, the App invalidates the plans as it takes the message: a key that
+// is already queued would come before an event, and apply the plan from before the change.
+type ChangeResult interface {
+	Changed() bool
+}
+
 // RunShower is an optional interface for a plugin whose running log the user can close
 // while the run goes on. ShowRun puts it on top again.
 type RunShower interface {

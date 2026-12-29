@@ -172,13 +172,12 @@ func TestRecord_GivenKeysWhileTerraformRuns_ShouldReplayToTheSameView(t *testing
 // loggedPlugin keeps its log on screen. Esc asks to leave it once terraform has ended.
 type loggedPlugin struct {
 	mockPlugin
-	stack              sdk.Stack
-	busy, invalidating bool
+	stack sdk.Stack
+	busy  bool
 }
 
-func (p *loggedPlugin) Stack() *sdk.Stack  { return &p.stack }
-func (p *loggedPlugin) Busy() bool         { return p.busy }
-func (p *loggedPlugin) Invalidating() bool { return p.invalidating }
+func (p *loggedPlugin) Stack() *sdk.Stack { return &p.stack }
+func (p *loggedPlugin) Busy() bool        { return p.busy }
 
 type loggedFrame struct{ plugin *loggedPlugin }
 
@@ -195,15 +194,14 @@ func (f loggedFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 
 func TestRecord_GivenALogOnScreen_ShouldLeaveOutItsKeysOnlyWhileTerraformRuns(t *testing.T) {
 	for name, tc := range map[string]struct {
-		busy, invalidating bool
-		keys, tape, view   string
+		busy             bool
+		keys, tape, view string
 	}{
-		"terraform runs":                         {busy: true, keys: "esc", view: "init"},
-		"terraform ended, events queued":         {invalidating: true, keys: "esc", tape: "key esc\n"},
-		"events queued, another view is refused": {invalidating: true, keys: ": s t a t e enter", tape: "key :\nkey s\nkey t\nkey a\nkey t\nkey e\nkey esc\n", view: "init"},
+		"terraform runs":  {busy: true, keys: "esc", view: "init"},
+		"terraform ended": {keys: "esc", tape: "key esc\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := &loggedPlugin{mockPlugin: mockPlugin{id: "init", name: "Init"}, busy: tc.busy, invalidating: tc.invalidating}
+			p := &loggedPlugin{mockPlugin: mockPlugin{id: "init", name: "Init"}, busy: tc.busy}
 			p.stack.Push(loggedFrame{p})
 			registry := plugin.NewRegistry()
 			registry.RegisterFactory("init", func(sdk.Service) sdk.Plugin { return p }, plugin.PluginMeta{Keybinding: "i", MenuVisible: true})

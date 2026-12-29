@@ -300,6 +300,16 @@ func TestOutput_WhenARemovalFailed_ShouldWriteTheLoadedList(t *testing.T) {
 	}
 }
 
+func TestPlugin_GivenAListOnTheScreen_WhenTheLockIsCleared_ShouldKeepIt(t *testing.T) {
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
+
+	p.HandleLockCleared(sdk.LockClearedEvent{})
+
+	if p.Status() != sdk.StatusDone {
+		t.Errorf("status = %v, want the list kept: the unlock already made the App load it again", p.Status())
+	}
+}
+
 func TestPlugin_WhenHandleLockCleared_ShouldClearLockAndReset(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -425,12 +435,12 @@ func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *tes
 func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalidation(t *testing.T) {
 	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
 
-	_, cmd := p.Update(stateChangedMsg{err: errors.New("refused"), partial: "1 of 2 removed\n"})
-	event, ok := cmd().(sdk.PlanInvalidatedEvent)
-	if !ok {
+	end := stateChangedMsg{err: errors.New("refused"), partial: "1 of 2 removed\n"}
+	p.Update(end)
+	if !end.Changed() {
 		t.Fatal("a delete that failed midway should invalidate the plan")
 	}
-	p.HandlePlanInvalidated(event)
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 
 	if view := p.View(80, 20); !strings.HasPrefix(view, "1 of 2 removed\n") || !strings.Contains(view, "Error: refused") {
 		t.Errorf("view after the invalidation = %q, want the count and the error", view)

@@ -49,8 +49,7 @@ type Plugin struct {
 	addresses []string
 	// question numbers the confirmation in force: the App may still hold the
 	// prompt of an earlier one, whose answer must run nothing.
-	question     int
-	invalidating bool
+	question int
 }
 
 // New creates a new taint plugin.
@@ -124,7 +123,6 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			}
 			return done, nil
 		},
-		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
 		Operands:   len(addrs),
 		Changed:    v.action.Changed,
 		Idle:       "Waiting for confirmation...",
@@ -142,34 +140,14 @@ func (v verb) doneLabel(done []string) string {
 	return fmt.Sprintf("✓ %s %d resources", v.done, len(done))
 }
 
-func (p *Plugin) Invalidating() bool { return p.invalidating }
-
-func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	p.invalidating = false
-	return nil
-}
-
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
-	running := p.Busy()
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
-		// A run that changed something ends with the command that emits OnSuccess.
-		if running && !p.Busy() && cmd != nil {
-			p.invalidating = true
-		}
 		return p, cmd
 	}
-	// While invalidating, Esc would return to Plan past the App's busy guard.
-	if key, ok := msg.(tea.KeyMsg); ok && !p.invalidating {
+	if key, ok := msg.(tea.KeyMsg); ok {
 		return p, p.StandardKeys(key)
 	}
 	return p, nil
-}
-
-func (p *Plugin) Hints() []sdk.KeyHint {
-	if p.invalidating {
-		return sdk.HintSetQuit.Hints()
-	}
-	return p.ActionRunner.Hints()
 }
 
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }

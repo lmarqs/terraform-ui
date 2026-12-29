@@ -386,7 +386,6 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 		want      sdk.Status
 	}{
 		{"plan invalidated", func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }, sdk.StatusIdle},
-		{"lock cleared", func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) }, sdk.StatusIdle},
 		{"context switched", func(p *Plugin) {
 			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
 		}, sdk.StatusIdle},
@@ -578,7 +577,7 @@ func TestMutation_GivenALoadBesideIt_WhenItEnds_ShouldShowTheResult(t *testing.T
 				during := stateListMsgIn(t, p.Refresh())
 				fresh := recordLoads(p)
 
-				_, cmd := p.Update(end)
+				p.Update(end)
 
 				if err != nil {
 					p.Update(during)
@@ -587,14 +586,15 @@ func TestMutation_GivenALoadBesideIt_WhenItEnds_ShouldShowTheResult(t *testing.T
 					}
 					return
 				}
-				if !p.Invalidating() || !emits[sdk.PlanInvalidatedEvent](cmd) {
+				if change, ok := end.(sdk.ChangeResult); !ok || !change.Changed() {
 					t.Fatal("Plan would keep the plan made before the change")
 				}
-				load := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+				p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+				load := p.Activate(Input{}) // by the App
 				p.Update(during)
 				p.Update(stateListMsgIn(t, load))
-				if !slices.Equal(*fresh, []bool{true}) || p.Status() != sdk.StatusDone || p.Invalidating() {
-					t.Errorf("loads that skip the cache = %v, status = %v; want one fresh load", *fresh, p.Status())
+				if len(*fresh) != 1 || p.Status() != sdk.StatusDone {
+					t.Errorf("%d loads, status = %v; want one after the change", len(*fresh), p.Status())
 				}
 			})
 		}
@@ -986,24 +986,5 @@ func TestListFrame_GivenAKeyOfTheList_ShouldLeaveItToTheList(t *testing.T) {
 				t.Errorf("command = %t, view =\n%s\nwant the list to move", cmd != nil, now)
 			}
 		})
-	}
-}
-
-func TestMutation_GivenTwoThatSucceed_WhenBothEventsArrive_ShouldLoadTheListAfterBoth(t *testing.T) {
-	p, first, _ := newMutatingPlugin(t, "remove", nil)
-	second := mutations["move"](p)
-	recordLoads(p)
-	p.Update(first())
-	p.Update(firstResult(second))
-
-	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-	load := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-
-	if load == nil || p.Invalidating() {
-		t.Fatalf("load = %t, Invalidating() = %t; want a load after the last event", load != nil, p.Invalidating())
-	}
-	p.Update(stateListMsgIn(t, load))
-	if p.Status() != sdk.StatusDone || len(p.resources) != 0 {
-		t.Errorf("status = %v with %d resources, want the list after both changes", p.Status(), len(p.resources))
 	}
 }

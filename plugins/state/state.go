@@ -39,6 +39,9 @@ type stateChangedMsg struct {
 	partial string // the sdk.PartialResult of a removal that failed midway
 }
 
+// Changed implements sdk.ChangeResult.
+func (m stateChangedMsg) Changed() bool { return m.err == nil || m.partial != "" }
+
 // cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
 type cliTaintDoneMsg struct {
@@ -67,7 +70,6 @@ type Plugin struct {
 	changeFailed bool   // errMsg is of a change, which no load may cover before the user has read it
 	partial      string // the line above errMsg when a batch failed midway
 	inspectErr   string
-	invalidating int // the plan invalidations of State's own changes that are on the way
 	lockInfo     *sdk.StateLock
 	input        Input
 }
@@ -96,7 +98,6 @@ func New(svc sdk.Service) sdk.Plugin {
 func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return len(e.changes) > 0 || e.tainting }
-func (e *Plugin) Invalidating() bool { return e.invalidating > 0 }
 func (e *Plugin) Filter() string     { return e.list.Filter() }
 func (e *Plugin) Count() (int, int)  { return len(e.list.Shown()), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
@@ -121,15 +122,9 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. A failure stays on the
 // screen: a removal that fails midway changed the state, too, and says how far it got.
-// After a change of its own, State loads the list again.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	own := e.Invalidating()
-	e.invalidating = max(0, e.invalidating-1)
-	switch {
-	case e.status == sdk.StatusError:
+	if e.status == sdk.StatusError {
 		return nil
-	case own:
-		return e.Refresh()
 	}
 	return e.invalidate()
 }
@@ -137,6 +132,9 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
+	if e.status != sdk.StatusError {
+		return nil
+	}
 	return e.invalidate()
 }
 
@@ -297,16 +295,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if len(e.changes) == 0 {
 			e.changing.Stop()
 		}
-		var failed, changed tea.Cmd
-		if msg.err != nil {
-			failed = e.fail(msg.err, msg.partial)
-			e.changeFailed = true
+		if msg.err == nil {
+			return e, nil
 		}
-		if msg.err == nil || msg.partial != "" {
-			e.invalidating++
-			changed = func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
-		}
-		return e, tea.Batch(failed, changed)
+		e.changeFailed = true
+		return e, e.fail(msg.err, msg.partial)
 
 	case cliTaintDoneMsg:
 		e.tainting = false
