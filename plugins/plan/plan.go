@@ -599,7 +599,7 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange, revealed string) st
 		fmt.Fprintf(&b, "Risk:     %s\n", sdk.RiskBadge(level))
 	}
 	if change.IsPhantom {
-		b.WriteString("Phantom:  yes (no real change detected)\n")
+		b.WriteString("Phantom:  yes (only null against an absent field)\n")
 	}
 
 	if len(change.AttributeDiffs) > 0 {

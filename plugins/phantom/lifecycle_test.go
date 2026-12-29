@@ -24,7 +24,7 @@ var (
 func phantomSummary() *sdk.PlanSummary {
 	return &sdk.PlanSummary{Changes: []sdk.PlanChange{
 		{Resource: sdk.Resource{Address: "aws_security_group.web"}, Action: sdk.ActionUpdate, IsPhantom: true, AttributeDiffs: []sdk.AttributeDiff{
-			{Key: "tags", OldValue: `["a","b"]`, NewValue: `["b","a"]`},
+			{Key: "tags", OldValue: `{"env":null}`, NewValue: `{}`},
 		}},
 		{Resource: sdk.Resource{Address: "aws_instance.real"}, Action: sdk.ActionUpdate},
 	}}

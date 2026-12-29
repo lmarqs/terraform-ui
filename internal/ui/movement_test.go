@@ -333,12 +333,12 @@ func openRiskList(t *testing.T, items [][]string) movementApp {
 	return openMovementView(t, planService(t, plannedRows(items)), "risk")
 }
 
-// openPhantoms lists updates whose attributes differ only in the order of a list.
+// openPhantoms lists updates whose attributes differ only in null against an absent field.
 func openPhantoms(t *testing.T, items [][]string) movementApp {
 	planned := make([]resourceChange, len(items))
 	for i, item := range items {
-		before, after := attributes(item, []int{1, 2}), attributes(item, []int{2, 1})
-		before["policy"], after["policy"] = []int{1, 2}, []int{2, 1}
+		before, after := attributes(item, map[string]any{"note": nil}), attributes(item, map[string]any{})
+		before["policy"], after["policy"] = map[string]any{"note": nil}, map[string]any{}
 		planned[i] = resourceChange{name: item[0], before: before, after: after}
 	}
 	m := openMovementView(t, planService(t, planned), "phantom")

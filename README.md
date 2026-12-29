@@ -47,7 +47,7 @@ Press `p` to plan, `Enter` to read a change, `Esc` to go back and `q` to quit.
 | `p` | [Plan](docs/plugins/plan.md) | Read the changes as a list or a tree of modules, pin some, replan with only those, and apply |
 | `R` | [Risk Analysis](docs/plugins/risk.md) | See the changes from critical to low, with the reason for each level |
 | `B` | [Blast Radius](docs/plugins/blastradius.md) | See which modules the plan hits hardest |
-| `P` | [Phantom Changes](docs/plugins/phantom.md) | Find updates that differ only in list order, or in null against absent fields |
+| `P` | [Phantom Changes](docs/plugins/phantom.md) | Find updates that differ only in null against absent fields |
 | `s` | [State](docs/plugins/state.md) | Search and inspect resources; remove, move, import, taint or untaint them |
 | `w` | [Workspaces](docs/plugins/workspace.md) | Switch, create and delete workspaces |
 

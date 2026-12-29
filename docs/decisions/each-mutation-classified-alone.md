@@ -42,4 +42,5 @@ shows an error, and the plan has no level.
 ## What we rejected
 
 - **Filling gaps from the built-in policy.** The project's policy would no longer show where a level comes from.
-- **Skipping updates that change only list order or nulls**, called phantom in tfui. The order can matter.
+- **Skipping updates that differ only in null against an absent field**, called phantom in tfui. The policy decides
+  whether that matters.

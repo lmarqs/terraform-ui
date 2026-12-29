@@ -39,9 +39,8 @@ goes to Home; both keep the pins.
 
 ## 3. Look through the phantom changes
 
-Press `P`, in the plan or in Risk. This lists the updates whose values are equal once tfui ignores the order of
-lists and treats null and absent alike. Order can matter, as in a command's arguments, so read the diff before you leave
-one out. [Phantom changes](../plugins/phantom.md) gives the rules.
+Press `P`, in the plan or in Risk. This lists the updates whose values differ only in a field that is null
+on one side and absent on the other. [Phantom changes](../plugins/phantom.md) gives the rules.
 
 ## 4. Check which modules are hit
 

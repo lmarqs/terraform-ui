@@ -48,7 +48,7 @@ Add this to the `CLAUDE.md` or `AGENTS.md` of your project:
 To read or review, use `tfui` instead of `terraform`:
 
 - `tfui plan`: one line per create, update, delete or replace, a summary and the risk level. Exits 2 when there are
-  changes. `(phantom)` marks an update that differs only in list order, or in null against absent fields.
+  changes. `(phantom)` marks an update that differs only in null against absent fields.
 - `tfui plan -json`: terraform's own plan document, with every attribute, move, import and output.
 - `tfui validate`: errors and warnings with file and line. Exits 1 when the configuration is invalid.
 - `tfui state`: the resource addresses, one per line.

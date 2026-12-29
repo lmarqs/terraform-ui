@@ -107,7 +107,7 @@ type ActionSummary struct {
 }
 
 // PhantomResult holds the outcome of phantom change detection, including counts
-// and the addresses of resources identified as phantom (cosmetic-only) changes.
+// and the addresses of resources identified as phantom.
 type PhantomResult struct {
 	PhantomCount     int
 	RealCount        int

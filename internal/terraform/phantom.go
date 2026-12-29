@@ -1,13 +1,10 @@
 package terraform
 
-import (
-	"encoding/json"
-	"sort"
-)
+import "encoding/json"
 
-// DetectPhantomChanges scans update-type changes and marks those whose attribute
-// diffs are semantically equivalent (e.g., JSON reordering) as phantom. It mutates
-// the IsPhantom field on each qualifying change and returns aggregate results.
+// DetectPhantomChanges marks as phantom the updates whose values differ only in null
+// against an absent field. It mutates the IsPhantom field on each qualifying change
+// and returns aggregate results.
 func DetectPhantomChanges(changes []PlanChange) PhantomResult {
 	result := PhantomResult{
 		PhantomAddresses: make([]string, 0),
@@ -30,8 +27,8 @@ func DetectPhantomChanges(changes []PlanChange) PhantomResult {
 	return result
 }
 
-// IsPhantomChange reports whether a single change is phantom by normalizing all
-// attribute diff values as JSON and checking for semantic equality.
+// IsPhantomChange reports whether a change is an update whose attribute values are all
+// equal once null object fields are dropped.
 func IsPhantomChange(change *PlanChange) bool {
 	if change.Action != ActionUpdate {
 		return false
@@ -53,50 +50,25 @@ func normalizeJSON(s string) string {
 	if err := json.Unmarshal([]byte(s), &v); err != nil {
 		return s
 	}
-	normalized := normalizeValue(v)
-	// json.Marshal cannot fail here: normalizeValue only returns types that
-	// json.Unmarshal produces (nil, bool, float64, string, map, slice).
-	b, _ := json.Marshal(normalized)
+	dropNullFields(v)
+	// json.Marshal cannot fail here: v holds only what json.Unmarshal produces.
+	b, _ := json.Marshal(v)
 	return string(b)
 }
 
-func normalizeValue(v interface{}) interface{} {
-	if v == nil {
-		return nil
-	}
-
+func dropNullFields(v interface{}) {
 	switch val := v.(type) {
 	case map[string]interface{}:
-		normalized := make(map[string]interface{})
 		for k, child := range val {
 			if child == nil {
+				delete(val, k)
 				continue
 			}
-			normalized[k] = normalizeValue(child)
+			dropNullFields(child)
 		}
-		return normalized
-
 	case []interface{}:
-		type keyed struct {
-			key string
-			val interface{}
+		for _, child := range val {
+			dropNullFields(child)
 		}
-		items := make([]keyed, len(val))
-		for i, elem := range val {
-			norm := normalizeValue(elem)
-			b, _ := json.Marshal(norm)
-			items[i] = keyed{key: string(b), val: norm}
-		}
-		sort.Slice(items, func(i, j int) bool {
-			return items[i].key < items[j].key
-		})
-		result := make([]interface{}, len(items))
-		for i, item := range items {
-			result[i] = item.val
-		}
-		return result
-
-	default:
-		return v
 	}
 }

@@ -10,11 +10,10 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// PhantomChange holds a phantom change with its explanation.
+// PhantomChange holds a phantom change with its attribute diffs.
 type PhantomChange struct {
-	Change      sdk.PlanChange
-	Explanation string
-	Attributes  []sdk.AttributeDiff
+	Change     sdk.PlanChange
+	Attributes []sdk.AttributeDiff
 }
 
 // Plugin implements the phantom change detection feature.
@@ -40,7 +39,7 @@ type Plugin struct {
 // New creates a new phantom change detection plugin.
 func New(svc sdk.Service) sdk.Plugin {
 	p := &Plugin{
-		PluginBase: sdk.NewPluginBase("phantom", "Phantom Changes", "Detect and explain phantom (no-op) changes"),
+		PluginBase: sdk.NewPluginBase("phantom", "Phantom Changes", "Find updates that differ only in null against absent"),
 		expanded:   make(map[int]bool),
 		panel:      ui.NewContentPanel(),
 	}
@@ -107,9 +106,8 @@ func (e *Plugin) Analyze(summary *sdk.PlanSummary) {
 	for _, change := range changes {
 		if change.IsPhantom {
 			pc := PhantomChange{
-				Change:      change,
-				Explanation: explainPhantom(change),
-				Attributes:  change.AttributeDiffs,
+				Change:     change,
+				Attributes: change.AttributeDiffs,
 			}
 			e.phantoms = append(e.phantoms, pc)
 		}
@@ -245,7 +243,7 @@ func (e *Plugin) renderBanner(width int) string {
 		len(e.phantoms), e.total,
 	))
 	note := sdk.StyleFaint.Render(
-		"These changes appear in the plan but result in no actual infrastructure modification.",
+		"Their values differ only in null against an absent field.",
 	)
 	return ansi.Truncate(banner, max(0, width), "") + "\n" + ansi.Truncate(note, max(0, width), "") + "\n\n"
 }
@@ -266,9 +264,8 @@ func (e *Plugin) renderPhantomRow(pc PhantomChange, idx int) string {
 // ending in a blank row. Each value gets its own row so a long old value cannot push the new
 // one out of view.
 func (e *Plugin) renderPhantomDetails(pc PhantomChange) []string {
-	rows := []string{"   " + sdk.StyleFaintItalic.Render("Reason: "+pc.Explanation)}
+	rows := []string{"   " + sdk.StyleFaintItalic.Render("Reason: null on one side, absent on the other")}
 
-	// Show attribute diffs that are cosmetic
 	for _, diff := range pc.Attributes {
 		key := sdk.StyleKey.Render("     " + diff.Key)
 		if diff.Sensitive {
@@ -280,31 +277,4 @@ func (e *Plugin) renderPhantomDetails(pc PhantomChange) []string {
 			sdk.StyleFaint.Render("       + "+diff.NewValue))
 	}
 	return append(rows, "")
-}
-
-func explainPhantom(change sdk.PlanChange) string {
-	if len(change.AttributeDiffs) == 0 {
-		return "empty diff detected"
-	}
-
-	// Check common patterns
-	hasJSON := false
-	hasOrdering := false
-	for _, diff := range change.AttributeDiffs {
-		if strings.Contains(diff.Key, "json") || strings.Contains(diff.Key, "policy") {
-			hasJSON = true
-		}
-		if strings.Contains(diff.Key, "tags") || strings.Contains(diff.Key, "labels") {
-			hasOrdering = true
-		}
-	}
-
-	switch {
-	case hasJSON:
-		return "JSON/policy field reordering or whitespace difference"
-	case hasOrdering:
-		return "tag/label ordering difference (cosmetic)"
-	default:
-		return "semantically equivalent values with different serialization"
-	}
 }
