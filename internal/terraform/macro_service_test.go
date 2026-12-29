@@ -56,7 +56,7 @@ func TestMacroService_GivenAStateFileThatBreaks_ShouldReportItsErrorUntilARefres
 	if got, err := svc.StateList(ctx, sdk.SkipCache()); err == nil || len(got) != 0 {
 		t.Errorf("StateList() of a broken file = %v, %v; want its error", got, err)
 	}
-	if _, err := svc.Show(ctx, sdk.InstanceKey{Address: "null_resource.test"}, ""); err == nil || !strings.Contains(err.Error(), "parsing state") {
+	if _, err := svc.Show(ctx, sdk.InstanceKey{Address: "null_resource.test"}); err == nil || !strings.Contains(err.Error(), "parsing state") {
 		t.Errorf("Show() error = %v, want the parse error", err)
 	}
 
@@ -73,7 +73,7 @@ func TestMacroService_GivenAnEmptyCache_ShouldAnswerReadsWithoutRecordingThem(t 
 	if got, err := svc.StateList(ctx); err != nil || got == nil || len(got) != 0 {
 		t.Errorf("StateList() = %#v, %v, want an empty non-nil slice", got, err)
 	}
-	if got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}, ""); err != nil || got.Text != "{}" {
+	if got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}); err != nil || got.Text != "{}" {
 		t.Errorf("Show() = %q, %v, want {}", got.Text, err)
 	}
 	if got, err := svc.Workspace(ctx); err != nil || got != "default" {
@@ -268,7 +268,7 @@ func TestMacroService_WhenShowWithTaintedResource_ShouldIncludeTaintedField(t *t
 	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
 
 	svc := NewMacroService("terraform", cache, "")
-	result, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.web"}, "")
+	result, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.web"})
 	if err != nil {
 		t.Fatalf("Show() error = %v", err)
 	}
@@ -290,7 +290,7 @@ func TestShowResourceJSON_GivenAStateWithoutTheResource_ShouldFail(t *testing.T)
 			Resources: []*tfjson.StateResource{{Address: "aws_instance.api"}},
 		}}},
 	} {
-		if _, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, ""); err == nil {
+		if _, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}); err == nil {
 			t.Errorf("%s: ShowResourceJSON() error = nil, want one", name)
 		}
 	}
@@ -315,7 +315,7 @@ func TestShowResourceJSON_WhenResourceFound_ShouldReturnJSON(t *testing.T) {
 		},
 	}
 
-	result, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, "")
+	result, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"})
 	if err != nil {
 		t.Fatalf("ShowResourceJSON() error = %v", err)
 	}

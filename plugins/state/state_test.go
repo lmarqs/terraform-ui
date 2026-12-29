@@ -600,7 +600,7 @@ func TestInspect_ShouldOpenTheDetailsOfTheRow(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTestPlugin([]sdk.Resource{{Address: address}})
-			p.Svc = &sdktest.MockService{ShowFn: func(_ context.Context, key sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+			p.Svc = &sdktest.MockService{ShowFn: func(_ context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
 				return sdk.ResourceDetail{Text: "details of " + key.Address}, nil
 			}}
 
@@ -633,7 +633,7 @@ func TestInspect_WhenItFails_ShouldSayWhyInTheList(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-			p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+			p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey) (sdk.ResourceDetail, error) {
 				return sdk.ResourceDetail{}, errors.New(tc.err)
 			}}
 			p.list.SetFilter(tc.filter)
@@ -966,7 +966,7 @@ func TestActivate_WhenServiceSucceeds_ShouldReturnStateListMsg(t *testing.T) {
 }
 
 func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
 	}}
 	p := New(svc).(*Plugin)

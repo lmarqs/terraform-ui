@@ -19,7 +19,7 @@ func loadOne(t *testing.T, document string) ([]sdk.ResourceValue, sdk.ResourceDe
 	if err != nil || len(resources) != 1 {
 		t.Fatalf("LoadState() = %v, %v; want one resource", resources, err)
 	}
-	detail, err := ShowResourceJSON(state, resources[0].InstanceKey(), "")
+	detail, err := ShowResourceJSON(state, resources[0].InstanceKey())
 	if err != nil {
 		t.Fatal(err)
 	}

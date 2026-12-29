@@ -13,7 +13,7 @@ type MockService struct {
 	PlanFn            func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error)
 	ApplyFn           func(ctx context.Context, opts sdk.ApplyOptions) error
 	StateListFn       func(ctx context.Context, opts ...sdk.StateListOption) ([]sdk.Resource, error)
-	ShowFn            func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error)
+	ShowFn            func(ctx context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error)
 	WorkspaceFn       func(ctx context.Context) (string, error)
 	WorkspaceListFn   func(ctx context.Context) ([]string, error)
 	WorkspaceSelectFn func(ctx context.Context, name string) error
@@ -92,10 +92,10 @@ func (m *MockService) StateList(ctx context.Context, opts ...sdk.StateListOption
 	return nil, nil
 }
 
-func (m *MockService) Show(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
+func (m *MockService) Show(ctx context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	m.ShowCalls = append(m.ShowCalls, key.Address)
 	if m.ShowFn != nil {
-		return m.ShowFn(ctx, key, reveal)
+		return m.ShowFn(ctx, key)
 	}
 	return sdk.ResourceDetail{}, nil
 }

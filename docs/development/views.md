@@ -297,8 +297,8 @@ What the user sees is in [Leave a view while it works](../reference/keys.md#leav
 - The error takes the place of the content, in `sdk.StyleError`, after `Error: ` or what failed, such as `Apply failed: `.
   If the failed run still has rows to show, as in Risk and Blast Radius, show both, with the hints of both.
 - Show terraform's own output. Do not sanitize or summarize it.
-- When only a detail fails, keep the list or the details, and show the first line of the error in them. State does so when
-  it cannot inspect a resource or reveal a value.
+- When only a detail fails, keep the list, and show the first line of the error in it. State does so when it cannot
+  inspect a resource.
 - A lock error in Plan or State shows who holds the lock and since when, with `u force-unlock` in the actions bar.
 
 ## Questions

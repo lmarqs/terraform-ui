@@ -31,7 +31,7 @@ func openShortPane(t *testing.T, id string, standalone *StandaloneConfig, listed
 			}
 			return resources, nil
 		},
-		ShowFn: func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+		ShowFn: func(context.Context, sdk.InstanceKey) (sdk.ResourceDetail, error) {
 			lines := make([]string, detailLines)
 			for i := range lines {
 				lines[i] = fmt.Sprintf("attr_%d", 10+i)

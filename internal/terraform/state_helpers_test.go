@@ -35,7 +35,7 @@ func TestShowResourceJSON_GivenTerraformsMask_ShouldHideOnlyWhatIsSensitive(t *t
 				AttributeValues: map[string]any{"id": "db-1", "password": "hunter2", "tags": map[string]any{"env": "prod"}},
 				SensitiveValues: json.RawMessage(tc.mask),
 			}}}}}
-			got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "")
+			got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,25 +66,26 @@ func secretState(mask string) *tfjson.State {
 func TestShowResourceJSON_GivenAnAttributeToReveal_ShouldShowOnlyThatOne(t *testing.T) {
 	const mask = `{"password":true,"token":{"key":true},"gone":true}`
 	for reveal, want := range map[string]struct{ password, token bool }{
-		"":         {false, false},
 		"password": {true, false},
 		"token":    {false, true},
-		"id":       {false, false},
-		"gone":     {false, false},
 	} {
 		t.Run("reveal="+reveal, func(t *testing.T) {
-			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"}, reveal)
+			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(got.Text, `"password": "hunter2"`) != want.password {
-				t.Errorf("want password shown = %t:\n%s", want.password, got.Text)
+			if strings.Contains(got.Text, "hunter2") || strings.Contains(got.Text, "s3cr3t") || strings.Contains(fmt.Sprintf("%+v", got), "hunter2") {
+				t.Errorf("a value shows before it is revealed: %+v", got)
 			}
-			if strings.Contains(got.Text, `"env": "prod"`) != want.token || strings.Contains(got.Text, `"key": "s3cr3t"`) != want.token {
-				t.Errorf("want the whole token shown = %t:\n%s", want.token, got.Text)
+			text := got.Reveal(reveal)
+			if strings.Contains(text, `"password": "hunter2"`) != want.password {
+				t.Errorf("want password shown = %t:\n%s", want.password, text)
 			}
-			if !strings.Contains(got.Text, `"id": "db-1"`) || strings.Contains(got.Text, "gone") {
-				t.Errorf("want the id, and no attribute that the values lack:\n%s", got.Text)
+			if strings.Contains(text, `"env": "prod"`) != want.token || strings.Contains(text, `"key": "s3cr3t"`) != want.token {
+				t.Errorf("want the whole token shown = %t:\n%s", want.token, text)
+			}
+			if !strings.Contains(text, `"id": "db-1"`) || strings.Contains(text, "gone") {
+				t.Errorf("want the id, and no attribute that the values lack:\n%s", text)
 			}
 			if names := []string{"password", "token"}; !slices.Equal(got.Sensitive, names) {
 				t.Errorf("Sensitive = %q, want %q", got.Sensitive, names)
@@ -96,15 +97,15 @@ func TestShowResourceJSON_GivenAnAttributeToReveal_ShouldShowOnlyThatOne(t *test
 func TestShowResourceJSON_GivenAnUnreadableMask_ShouldListEveryAttribute(t *testing.T) {
 	for _, mask := range []string{`{"password":`, `{"token":{"key":"x"}}`, `true`} {
 		t.Run(mask, func(t *testing.T) {
-			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"}, "id")
+			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if names := []string{"id", "password", "token"}; !slices.Equal(got.Sensitive, names) {
 				t.Errorf("Sensitive = %q, want %q", got.Sensitive, names)
 			}
-			if !strings.Contains(got.Text, "db-1") || strings.Contains(got.Text, "hunter2") || strings.Contains(got.Text, "s3cr3t") {
-				t.Errorf("want only the id revealed:\n%s", got.Text)
+			if text := got.Reveal("id"); !strings.Contains(text, "db-1") || strings.Contains(text, "hunter2") || strings.Contains(text, "s3cr3t") {
+				t.Errorf("want only the id revealed:\n%s", text)
 			}
 		})
 	}
@@ -117,7 +118,7 @@ func TestShowResourceJSON_GivenHTMLCharacters_ShouldNotEscapeThem(t *testing.T) 
 		SensitiveValues: json.RawMessage(`{"password":true}`),
 	}}}}}
 
-	got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "password")
+	got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +132,8 @@ func TestShowResourceJSON_GivenHTMLCharacters_ShouldNotEscapeThem(t *testing.T) 
     "password": "h<u>n&t\"e\\r"
   }
 }`
-	if got.Text != want {
-		t.Errorf("text =\n%q\nwant\n%q", got.Text, want)
+	if text := got.Reveal("password"); text != want {
+		t.Errorf("text =\n%q\nwant\n%q", text, want)
 	}
 }
 
@@ -142,7 +143,7 @@ func TestShowResourceJSON_GivenASensitiveAttributeWithoutAName_ShouldNeverShowIt
 			Address: "a.b", AttributeValues: map[string]any{"": "hunter2"}, SensitiveValues: json.RawMessage(mask),
 		}}}}}
 
-		got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "")
+		got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"})
 
 		if err != nil || strings.Contains(got.Text, "hunter2") || !strings.Contains(got.Text, `"": "(sensitive)"`) {
 			t.Errorf("mask %s: error %v, text =\n%s\nwant the value hidden", mask, err, got.Text)
@@ -181,15 +182,15 @@ func TestLoadState_GivenACurrentAndADeposedObject_ShouldKeepThemApart(t *testing
 				if resource.Deposed != want[id][0] {
 					t.Errorf("%s: Deposed = %q, want %q", id, resource.Deposed, want[id][0])
 				}
-				got, err := ShowResourceJSON(state, resource.InstanceKey(), "password")
+				got, err := ShowResourceJSON(state, resource.InstanceKey())
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(got.Text, id) || !strings.Contains(got.Text, want[id][1]) {
-					t.Errorf("%s: details =\n%s\nwant its own id and %s", id, got.Text, want[id][1])
+				if text := got.Reveal("password"); !strings.Contains(text, id) || !strings.Contains(text, want[id][1]) {
+					t.Errorf("%s: details =\n%s\nwant its own id and %s", id, text, want[id][1])
 				}
 			}
-			if _, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "module.m.db.x", Deposed: "gone"}, ""); err == nil {
+			if _, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "module.m.db.x", Deposed: "gone"}); err == nil {
 				t.Error("an object that is gone gave the details of another")
 			}
 		})

@@ -29,7 +29,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("StateList() = (%v, %v), want (nil, nil)", resources, err)
 	}
 
-	show, err := m.Show(ctx, sdk.InstanceKey{Address: "addr"}, "")
+	show, err := m.Show(ctx, sdk.InstanceKey{Address: "addr"})
 	if show.Text != "" || err != nil {
 		t.Errorf("Show() = (%q, %v), want (\"\", nil)", show.Text, err)
 	}
@@ -167,7 +167,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	m := &MockService{
 		ApplyFn:     func(_ context.Context, _ sdk.ApplyOptions) error { return e },
 		StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) { return nil, e },
-		ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		ShowFn: func(_ context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
 			return sdk.ResourceDetail{Text: "x"}, e
 		},
 		WorkspaceFn:       func(_ context.Context) (string, error) { return "ws", e },
@@ -194,8 +194,8 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if _, err := m.StateList(ctx); err != e {
 		t.Errorf("StateList() err = %v, want %v", err, e)
 	}
-	if s, _ := m.Show(ctx, sdk.InstanceKey{Address: "a"}, ""); s.Text != "x" {
-		t.Errorf("Show() = %q, want %q", s, "x")
+	if s, _ := m.Show(ctx, sdk.InstanceKey{Address: "a"}); s.Text != "x" {
+		t.Errorf("Show() = %q, want %q", s.Text, "x")
 	}
 	if ws, _ := m.Workspace(ctx); ws != "ws" {
 		t.Errorf("Workspace() = %q, want %q", ws, "ws")

@@ -529,12 +529,10 @@ func (s *session) service(dir string) *sdktest.MockService {
 		StateListFn: func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return resources(resourcesOf()...), ctx.Err()
 		},
-		ShowFn: func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
-			text := "id = 1"
-			if reveal != "" {
-				text = revealedMarker
-			}
-			return sdk.ResourceDetail{Text: text, Sensitive: []string{"password", "token"}}, s.terraform(ctx, "show", dir, key.Address)
+		ShowFn: func(ctx context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
+			return sdk.ResourceDetail{
+				Text: "id = 1", Sensitive: []string{"password", "token"}, Reveal: func(string) string { return revealedMarker },
+			}, s.terraform(ctx, "show", dir, key.Address)
 		},
 		StateRmFn:   func(ctx context.Context, address string) error { return s.terraform(ctx, "rm", dir, address) },
 		StateMoveFn: func(ctx context.Context, source, _ string) error { return s.terraform(ctx, "mv", dir, source) },
