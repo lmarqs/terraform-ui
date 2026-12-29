@@ -38,7 +38,7 @@ func (e *Plugin) requestMove(batch bool, address string) tea.Cmd {
 					return nil
 				}
 				request := sdk.InputConfirm(
-					fmt.Sprintf("Move %s → %s?", sdk.EscapeOperand(address), sdk.EscapeOperand(dest)),
+					fmt.Sprintf("Move %s → %s?", sdk.Printable(address), sdk.Printable(dest)),
 					func() tea.Cmd {
 						return e.change(fmt.Sprintf("Moving %s → %s", address, dest), batch, func(ctx context.Context) (string, error) {
 							err := svc.StateMove(ctx, address, dest)

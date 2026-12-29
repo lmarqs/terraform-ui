@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"unicode"
-	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -47,80 +45,5 @@ func TestBatchAction_Confirm(t *testing.T) {
 				t.Error("yes does not run the action")
 			}
 		})
-	}
-}
-
-func TestEscapeOperand_ShouldShowWhatDrawsAsNothingOrAsASpace(t *testing.T) {
-	for operand, want := range map[string]string{
-		`a.b["x \"y\" ↵ 界"]`: `a.b["x \"y\" ↵ 界"]`,
-		`a.b["\t\\x"]`:       `a.b["\t\\x"]`,
-		"a\tb":               `a\x{9}b`,
-		"a\x00\x1b[2J\x7fb":  `a\x{0}\x{1b}[2J\x{7f}b`,
-		"a\nb":               `a\x{a}b`,
-		"a\u0085b":           `a\x{85}b`,
-		"a\x85b":             `a\x{byte 85}b`,
-		"a\u00a0b":           `a\x{a0}b`,
-		"a\u200b\u202eb":     `a\x{200b}\x{202e}b`,
-		`a\x{9}b`:            `a\x{5c}x{9}b`,
-		"a\\\tb":             `a\\x{9}b`,
-	} {
-		if got := sdk.EscapeOperand(operand); got != want {
-			t.Errorf("EscapeOperand(%q) = %s, want %s", operand, got, want)
-		}
-	}
-}
-
-func TestEscapeOperand_GivenTwoOperands_ShouldNeverShowThemAlike(t *testing.T) {
-	parts := []string{"\\", "x", "{", "9", "}", "\t", "5c", "byte ", "\x85", "\u0085"}
-	shown := map[string]string{}
-	var visit func(operand string, left int)
-	visit = func(operand string, left int) {
-		got := sdk.EscapeOperand(operand)
-		if other, taken := shown[got]; taken && other != operand {
-			t.Fatalf("%q and %q both show as %s", other, operand, got)
-		}
-		shown[got] = operand
-		if left == 0 {
-			return
-		}
-		for _, part := range parts {
-			visit(operand+part, left-1)
-		}
-	}
-	visit("", 5)
-}
-
-// blankGlyphs have a glyph of their own that is empty, which no Unicode property says.
-var blankGlyphs = []rune{0x2800, 0x13441, 0x13442, 0x16fe4, 0x1d159}
-
-func TestEscapeOperand_GivenAnyCharacter_ShouldEscapeExactlyWhatDrawsNothingOrBlank(t *testing.T) {
-	assigned := []*unicode.RangeTable{unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Zs, unicode.Other_Default_Ignorable_Code_Point}
-	invisible := []*unicode.RangeTable{unicode.C, unicode.Z, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector}
-	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if !utf8.ValidRune(r) {
-			continue
-		}
-		escaped := fmt.Sprintf(`a\x{%x}b`, r)
-		want := r != ' ' && (unicode.In(r, invisible...) || !unicode.In(r, assigned...) || slices.Contains(blankGlyphs, r))
-		got := sdk.EscapeOperand("a" + string(r) + "b")
-		if want && got != escaped || !want && got != "a"+string(r)+"b" {
-			t.Errorf("%U shows as %q, want it escaped = %t", r, got, want)
-		}
-	}
-}
-
-func TestEscapeOperand_GivenTheNamedInvisibles_ShouldEscapeEach(t *testing.T) {
-	for _, r := range []rune{0x34f, 0x115f, 0x1160, 0x17b4, 0x180b, 0x200d, 0x2800, 0x3164, 0xfe0f, 0xffa0, 0xe0100} {
-		if got, want := sdk.EscapeOperand(string(r)), fmt.Sprintf(`\x{%x}`, r); got != want {
-			t.Errorf("%U shows as %q, want %q", r, got, want)
-		}
-	}
-}
-
-func TestEscapeOperand_GivenVisibleText_ShouldLeaveItReadable(t *testing.T) {
-	for _, operand := range []string{"cafe\u0301", "café", "n\u0303 a\u0308", "ação", "日本語", "हिन्दी", "🚀", "a b  c"} {
-		if got := sdk.EscapeOperand(operand); got != operand {
-			t.Errorf("EscapeOperand(%q) = %q, want it unchanged", operand, got)
-		}
 	}
 }

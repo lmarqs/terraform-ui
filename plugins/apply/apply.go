@@ -428,7 +428,7 @@ func destroyedInstances(plan *sdk.PlanSummary) []string {
 	for _, change := range plan.Mutations() {
 		switch change.Action {
 		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
-			label := sdk.EscapeOperand(change.Resource.Address)
+			label := sdk.Printable(change.Resource.Address)
 			if change.Resource.Deposed != "" {
 				label += " (deposed " + change.Resource.Deposed + ")"
 			}

@@ -5,9 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -245,18 +243,11 @@ func (e *Plugin) Stdout() ([]byte, error) {
 }
 
 func instanceLabel(address, deposed string) string {
-	label := escapedAddress(address)
+	label := sdk.Printable(address)
 	if deposed != "" {
-		label += " (deposed " + escapedAddress(deposed) + ")"
+		label += " (deposed " + sdk.Printable(deposed) + ")"
 	}
 	return label
-}
-
-func escapedAddress(address string) string {
-	if strings.ContainsFunc(address, unicode.IsControl) {
-		return strconv.QuoteToASCII(address)
-	}
-	return address
 }
 
 func (e *Plugin) Stderr() []byte {

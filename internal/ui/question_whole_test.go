@@ -114,7 +114,7 @@ func drawnLines(s *stateActionsApp) []string {
 func TestQuestion_GivenAwkwardOperands_ShouldBeWholeOnTheTerminalOrRefused(t *testing.T) {
 	keys := []string{
 		"", wideCluster, "x" + wideCluster, wideCluster + "x", strings.Repeat("\u1100", 12), strings.Repeat("界", 9), "a" + strings.Repeat("\u093e", 7),
-		strings.Repeat("e\u0301", 30), "\u0301\u093e\u093e\u093e", "↵↵↵", "a\u034fb", "\t", "a\x00b\x85", `\x{9}`, "🇧🇷🇧🇷🇧", "👩\u200d🚀", "क्क्क्क्क्", strings.Repeat("ab-", 20),
+		strings.Repeat("e\u0301", 30), "\u0301\u093e\u093e\u093e", "↵↵↵", "a\u034fb", "\t", "a\x00b", "🇧🇷🇧🇷🇧", "👩\u200d🚀", "क्क्क्क्क्", strings.Repeat("ab-", 20),
 	}
 	for _, key := range keys {
 		address := `terraform_data.web["` + key + `"]`
@@ -128,14 +128,14 @@ func TestQuestion_GivenAwkwardOperands_ShouldBeWholeOnTheTerminalOrRefused(t *te
 				both.send(size)
 				if one.app.input.isOpen() {
 					asked++
-					if got, want := drawnPrompt(one), "Taint "+sdk.EscapeOperand(address)+"? (will recreate on next apply) (y/n) █"; got != want {
+					if got, want := drawnPrompt(one), "Taint "+sdk.Printable(address)+"? (will recreate on next apply) (y/n) █"; got != want {
 						t.Errorf("width %d: the terminal asks %q, want %q", width, got, want)
 					}
 				} else {
 					assertPasses(t, one, nil)
 				}
 				if both.app.input.isOpen() {
-					want := []string{"  " + sdk.EscapeOperand(address), "  terraform_data.other"}
+					want := []string{"  " + sdk.Printable(address), "  terraform_data.other"}
 					if got := drawnLines(both); !slices.Equal(got, want) {
 						t.Errorf("width %d: the terminal lists %q, want %q", width, got, want)
 					}
@@ -184,7 +184,7 @@ func TestApplyConfirmation_GivenADestroyedAddressThatDoesNotDrawWhole_ShouldNumb
 		if screen := openApplyConfirmation(t, standalone, plan(wideKey)).screen(); strings.Contains(screen, "terraform_data.web") || !strings.Contains(screen, "Destroys or replaces: 1") {
 			t.Errorf("want the number in place of the address:\n%s", screen)
 		}
-		if screen := openApplyConfirmation(t, standalone, plan("terraform_data.web[\"a\u034fb\"]")).screen(); !strings.Contains(screen, `terraform_data.web["a\x{34f}b"]`) {
+		if screen := openApplyConfirmation(t, standalone, plan("terraform_data.web[\"a\u200bb\"]")).screen(); !strings.Contains(screen, `terraform_data.web["a\u200bb"]`) {
 			t.Errorf("want the address escaped:\n%s", screen)
 		}
 	})

@@ -158,7 +158,7 @@ func TestReport_GivenUntrustedResourceAddress_ShouldEscapeTerminalControlsInDiag
 	a.Resources = append(a.Resources, sdk.PolicyResourceAssessment{Address: "aws_instance.bad\x1b[31m", Status: "unavailable", ErrorCode: "result_invalid"})
 	p := newReportPlugin(t, a)
 	runLifecycleCmd(p, p.Activate(Input{}))
-	if got := string(p.Stderr()); got != "risk unavailable: result_invalid for \"aws_instance.bad\\x1b[31m\"\n" {
+	if got := string(p.Stderr()); got != "risk unavailable: result_invalid for aws_instance.bad\\x1b[31m\n" {
 		t.Fatalf("unsafe diagnostic = %q", got)
 	}
 }
@@ -172,7 +172,7 @@ func TestReport_GivenUntrustedResourceAddress_ShouldEscapeTerminalControlsInText
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.ContainsRune(string(out), '\x1b') || !strings.Contains(string(out), `"aws_instance.bad\x1b[31m"`) {
+	if strings.ContainsRune(string(out), '\x1b') || !strings.Contains(string(out), `aws_instance.bad\x1b[31m`) {
 		t.Fatalf("text report contains unescaped terminal metadata: %q", out)
 	}
 }

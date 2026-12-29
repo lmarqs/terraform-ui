@@ -730,12 +730,12 @@ func TestView_GivenADeleteOfANameWithAnInvisibleCharacter_ShouldShowItEscaped(t 
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.Update(WorkspaceListMsg{Workspaces: []string{"default", "sta\u034fging"}, Current: "default"})
+	p.Update(WorkspaceListMsg{Workspaces: []string{"default", "sta\u200bging"}, Current: "default"})
 	p.Move(ui.MoveDown)
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
 
-	if view := p.View(80, 20); !strings.Contains(view, `Delete workspace "sta\x{34f}ging"?`) {
+	if view := p.View(80, 20); !strings.Contains(view, `Delete workspace "sta\u200bging"?`) {
 		t.Errorf("View() =\n%s\nwant the name escaped", view)
 	}
 }

@@ -147,7 +147,7 @@ func TestReport_GivenControlCharacterInDeposedKey_ShouldEscapeItInText(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`delete aws_instance.web (deposed "0001\x1b[31m"): high`, `delete aws_instance.web (deposed "0002\x1b[31m"): not assessed (no_op)`} {
+	for _, want := range []string{`delete aws_instance.web (deposed 0001\x1b[31m): high`, `delete aws_instance.web (deposed 0002\x1b[31m): not assessed (no_op)`} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("text = %q, want line containing %q", out, want)
 		}
@@ -163,7 +163,7 @@ func TestStderr_GivenDeposedInstanceFailed_ShouldNameItsDeposedKey(t *testing.T)
 		name, deposed, want string
 	}{
 		{"plain key", "00000001", "risk unavailable: result_invalid for aws_instance.web (deposed 00000001)\n"},
-		{"key with terminal controls", "0000\x1b[31m", "risk unavailable: result_invalid for aws_instance.web (deposed \"0000\\x1b[31m\")\n"},
+		{"key with terminal controls", "0000\x1b[31m", "risk unavailable: result_invalid for aws_instance.web (deposed 0000\\x1b[31m)\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := deposedRiskPlugin(t, sdk.PolicyAssessment{Status: sdk.AssessmentPartial, Resources: []sdk.PolicyResourceAssessment{

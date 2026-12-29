@@ -241,7 +241,7 @@ func (e *Plugin) renderPhantomRow(change sdk.PlanChange, idx int) string {
 		indicator = "v"
 	}
 
-	address := sdk.StylePhantom.Render(change.Resource.Address)
+	address := sdk.StylePhantom.Render(sdk.Printable(change.Resource.Address))
 	attrCount := sdk.StyleFaint.Render(fmt.Sprintf("(%d attrs)", len(change.AttributeDiffs)))
 
 	return fmt.Sprintf(" %s %s %s  %s", indicator, sdk.StylePhantom.Render("~"), address, attrCount)
@@ -254,14 +254,14 @@ func (e *Plugin) renderPhantomDetails(change sdk.PlanChange) []string {
 	rows := []string{"   " + sdk.StyleFaintItalic.Render("Reason: null on one side, absent on the other")}
 
 	for _, diff := range change.AttributeDiffs {
-		key := sdk.StyleKey.Render("     " + diff.Key)
+		key := sdk.StyleKey.Render("     " + sdk.Printable(diff.Key))
 		if diff.Sensitive {
 			rows = append(rows, key+": "+sdk.StyleFaintItalic.Render("(sensitive)"))
 			continue
 		}
 		rows = append(rows, key+":",
-			sdk.StyleFaint.Render("       - "+diff.OldValue),
-			sdk.StyleFaint.Render("       + "+diff.NewValue))
+			sdk.StyleFaint.Render("       - "+sdk.Printable(diff.OldValue)),
+			sdk.StyleFaint.Render("       + "+sdk.Printable(diff.NewValue)))
 	}
 	return append(rows, "")
 }

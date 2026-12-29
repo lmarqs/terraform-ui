@@ -87,7 +87,7 @@ func (p *Plugin) confirmImport() tea.Cmd {
 	p.Arm(p.spec())
 	address, id := p.address, p.id
 	request := sdk.InputConfirm(
-		fmt.Sprintf("Import %s as %s?", sdk.EscapeOperand(id), sdk.EscapeOperand(address)),
+		fmt.Sprintf("Import %s as %s?", sdk.Printable(id), sdk.Printable(address)),
 		func() tea.Cmd { return p.Start() },
 	)
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }

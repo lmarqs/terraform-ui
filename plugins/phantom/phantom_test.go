@@ -171,3 +171,19 @@ func drawn(view string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+func TestView_GivenTextThatDoesNotPrint_ShouldShowItEscaped(t *testing.T) {
+	p := doneWith(t, []sdk.PlanChange{{
+		Resource: sdk.Resource{Address: "a.b[\"\x1b[31m\"]"}, Action: sdk.ActionUpdate, IsPhantom: true,
+		AttributeDiffs: []sdk.AttributeDiff{{Key: "k\x1b[2J", OldValue: "old\nvalue\r", NewValue: "new\tvalue\x1b[1A"}},
+	}})
+	p.Update(keyEnter)
+
+	view := ansi.Strip(p.View(80, 20))
+
+	for _, want := range []string{`a.b["\x1b[31m"]`, `k\x1b[2J:`, `- old\nvalue\r`, `+ new\tvalue\x1b[1A`} {
+		if !strings.Contains(view, want) {
+			t.Errorf("View() =\n%s\nwant %s", view, want)
+		}
+	}
+}

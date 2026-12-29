@@ -65,7 +65,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 		p := f.plugin
 		confirm := frames.NewConfirmFrame(
-			fmt.Sprintf(`Delete workspace "%s"?`, sdk.EscapeOperand(ws)),
+			fmt.Sprintf(`Delete workspace "%s"?`, sdk.Printable(ws)),
 			func() tea.Cmd { return p.deleteWorkspace(ws) },
 			nil,
 		)
