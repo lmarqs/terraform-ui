@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -525,14 +526,16 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 }
 
 // ValidateJSON runs `terraform validate -json` and returns the raw bytes. Terraform exits 1
-// for an invalid configuration too: when it printed JSON, that is its answer and no error.
+// for an invalid configuration too: with JSON, and not cancelled, that is its answer and no error.
 func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
 	data, err := s.runJSON(ctx, "validate", "-json", "-no-color")
-	if err != nil && !json.Valid(data) {
+	var exit *exec.ExitError
+	invalidConfiguration := errors.As(err, &exit) && exit.ExitCode() == 1 && !errors.Is(err, context.Canceled) && json.Valid(data)
+	if err != nil && !invalidConfiguration {
 		return nil, err
 	}
 	return data, nil

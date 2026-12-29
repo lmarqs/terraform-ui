@@ -2,6 +2,8 @@ package exec
 
 import (
 	"context"
+	"errors"
+	osexec "os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -40,6 +42,42 @@ exit 1`)
 			}
 			if data != nil || err == nil || !strings.Contains(err.Error(), "Error: no such command") {
 				t.Errorf("ValidateJSON() = %q, %v, want terraform's error alone", data, err)
+			}
+		})
+	}
+}
+
+var validations = map[string]func(context.Context, *ExecService) error{
+	"Validate":     func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
+	"ValidateJSON": func(ctx context.Context, s *ExecService) error { _, err := s.ValidateJSON(ctx); return err },
+}
+
+func TestValidate_GivenJSONAndAnotherExitStatusThan1_ShouldFail(t *testing.T) {
+	for name, validate := range validations {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := newConsoleService(t, `echo '{"valid":true,"diagnostics":[]}'
+exit 2`)
+
+			err := validate(context.Background(), svc)
+
+			var exit *osexec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 2 {
+				t.Errorf("error = %v, want exit status 2", err)
+			}
+		})
+	}
+}
+
+func TestValidate_GivenJSON_WhenCancelled_ShouldReturnTheCancellation(t *testing.T) {
+	for name, validate := range validations {
+		t.Run(name, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `trap 'exit 1' INT
+echo '{"valid":true,"diagnostics":[]}'
+: > started
+while :; do sleep 0.01; done`)
+
+			if err := cancelOnceStarted(t, svc, dir, validate); !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want a cancellation", err)
 			}
 		})
 	}
