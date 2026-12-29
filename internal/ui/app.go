@@ -60,6 +60,7 @@ type contextHolder struct {
 	reading  *workspaceRead   // not nil until terraform names the workspace of the next Context
 	failure  error            // why the session cannot start in its member
 	unseen   map[string]bool  // the views whose run ended while another view was on the screen
+	applying *sdk.Context     // the Context whose pins the latest apply uses up
 }
 
 // workspaceRead asks terraform for the workspace selected in place, whose settings the
@@ -372,9 +373,6 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.workspaceLoaded(msg)
 
 	case sdk.PinToggleRequestMsg:
-		if !a.requireIdle("pin") {
-			return a, nil
-		}
 		current := a.holder.current
 		if current == nil {
 			return a, nil
@@ -530,6 +528,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if p, ok := a.registry.ByID("apply"); ok {
 			logging.Logger().Debug("apply.open", "plan", msg.PlanFile, "auto_approve", msg.AutoApprove)
 			a.nav.Step(p)
+			a.holder.applying = a.holder.current
 			return a, p.(*tfuiapply.Plugin).ApplyPlan(msg.PlanFile, tfuiapply.Input{
 				AutoApprove: msg.AutoApprove,
 				Plan:        msg.Plan,
@@ -579,11 +578,14 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if change, ok := msg.(sdk.ChangeResult); ok && change.Changed() {
 		cmds = append(cmds, a.invalidatePlan())
 	}
-	// Even a failed apply uses up the plan and its pins. Both end here, once Apply is
-	// no longer busy: a key that is already queued would come before a message, and
+	// Even a failed apply uses up the plan and its pins, unless the user has changed them
+	// since. Both end here: a key that is already queued would come before a message, and
 	// apply the plan again or plan with the same pins.
 	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
-		cmds = append(cmds, a.clearPins(), a.invalidatePlan())
+		if a.holder.applying == a.holder.current {
+			cmds = append(cmds, a.clearPins())
+		}
+		cmds = append(cmds, a.invalidatePlan())
 	}
 	return a, tea.Batch(cmds...)
 }
@@ -993,14 +995,10 @@ func (a *App) clearPins() tea.Cmd {
 	if current == nil {
 		return nil
 	}
-	if !current.Pins.HasAny() && (!a.review.Targeted() || a.busyPlugin() != nil) {
-		// Nothing to clear, or only a pruned scope the user cannot see, which is no
-		// reason to report a refusal while a plugin is busy. Skip the Context
-		// replacement so we don't fire a redundant ContextChangedEvent — that would
-		// needlessly reset plugins, and if a handler re-emits clear it could loop.
-		return nil
-	}
-	if !a.requireIdle("pin") {
+	if !current.Pins.HasAny() && !a.review.Targeted() {
+		// Nothing to clear. Skip the Context replacement so we don't fire a redundant
+		// ContextChangedEvent — that would needlessly reset plugins, and if a handler
+		// re-emits clear it could loop.
 		return nil
 	}
 	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
@@ -1062,8 +1060,7 @@ func startupPinsFrom(targets []string) sdk.Pins {
 }
 
 // pruneStalePins unpins the addresses summary no longer changes, so the pins
-// stay within the plan the user reviews. While a plugin is busy it leaves them
-// without an error, since the user asked for nothing; the next plan prunes them.
+// stay within the plan the user reviews.
 // A failed plan prunes none: it may only have left an address out.
 func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	current := a.holder.current
@@ -1075,7 +1072,7 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 		changed[i] = c.Resource.Address
 	}
 	_, stale := current.Pins.Resolve(changed)
-	if len(stale) == 0 || a.busyPlugin() != nil {
+	if len(stale) == 0 {
 		return nil
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))

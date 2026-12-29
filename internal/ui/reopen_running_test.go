@@ -541,3 +541,26 @@ func TestPlan_GivenAReplanDuringAnApply_WhenTheApplyEnds_ShouldFinishItsPlanButN
 		})
 	}
 }
+
+func TestPins_GivenAChangeDuringARun_WhenItEnds_ShouldKeepThePinsOfTheUser(t *testing.T) {
+	for id, start := range map[string]func(d *appDriver) tea.Cmd{
+		"plan":  func(d *appDriver) tea.Cmd { return d.press(tea.KeyCtrlR) },
+		"apply": func(d *appDriver) tea.Cmd { d.drain(d.key('a')); return d.key('y') },
+	} {
+		t.Run(id, func(t *testing.T) {
+			d := newRoutedApp(t, listService(), "")
+			d.visit("plan")
+			end := start(d)
+			d.pin(web)
+
+			d.drain(end)
+
+			if pins := d.app.holder.current.Pins; d.app.commandError != "" || !slices.Equal(pins, sdk.Pins{web}) {
+				t.Errorf("pins = %v, commandError = %q; want the pin made during the run", pins, d.app.commandError)
+			}
+			d.visit("plan")
+			d.key('a')
+			d.expect(t, "plan") // a plan without the pin is not applied
+		})
+	}
+}
