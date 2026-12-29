@@ -91,7 +91,7 @@ func TestPlugin_WhenBuildInspectContentWithModule_ShouldIncludeModuleLine(t *tes
 	}
 }
 
-func TestPlugin_WhenUpdateTimerTickMsg_ShouldReturnTickCmd(t *testing.T) {
+func TestUpdate_GivenAStoppedTimer_WhenTimerTickMsg_ShouldNotTickAgain(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusLoading
 

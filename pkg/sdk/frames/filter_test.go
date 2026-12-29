@@ -120,34 +120,16 @@ func TestFilterFrame_EnterCallsOnSelect(t *testing.T) {
 	}
 }
 
-func TestFilterFrame_Backspace(t *testing.T) {
-	var lastFilter string
-	f := NewFilterFrame(FilterOpts{
-		OnFilter: func(q string) { lastFilter = q },
-	})
-	f.Query = "abc"
-
-	result, _ := f.Update(keyMsg("backspace"))
-	if result == nil {
-		t.Fatal("backspace should not pop")
-	}
-	if f.Query != "ab" {
-		t.Fatalf("expected query %q, got %q", "ab", f.Query)
-	}
-	if lastFilter != "ab" {
-		t.Fatal("OnFilter should be called on backspace")
-	}
-}
-
 func TestFilterFrame_EveryDeleteKey_ShouldRemoveTheLastCharacter(t *testing.T) {
 	for _, key := range []tea.KeyType{tea.KeyBackspace, tea.KeyCtrlH, tea.KeyDelete} {
-		f := NewFilterFrame(FilterOpts{})
-		f.Query = "a"
+		var filtered string
+		f := NewFilterFrame(FilterOpts{OnFilter: func(q string) { filtered = q }})
+		f.Query = "abc"
 
 		result, _ := f.Update(tea.KeyMsg{Type: key})
 
-		if result != sdk.Frame(f) || f.Query != "" {
-			t.Errorf("%s: frame = %v, query = %q; want the frame and an empty query", key, result, f.Query)
+		if result != sdk.Frame(f) || f.Query != "ab" || filtered != "ab" {
+			t.Errorf("%s: frame = %v, query = %q, filtered by %q; want the frame and ab", key, result, f.Query, filtered)
 		}
 	}
 }

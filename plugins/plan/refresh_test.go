@@ -46,6 +46,21 @@ func TestRefresh_ShouldAskTheServiceToRereadASeededPlan(t *testing.T) {
 	}
 }
 
+func TestRefresh_GivenAFailedRun_ShouldPlanAgain(t *testing.T) {
+	svc := &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return nil, errors.New("boom") }}
+	p := newTestPlugin(svc)
+	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
+	if p.status != sdk.StatusError {
+		t.Fatalf("status = %v, want the failure", p.status)
+	}
+
+	drainAssessmentPlan(t, p, p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlR}), nil)
+
+	if len(svc.PlanCalls) != 2 {
+		t.Errorf("plan calls = %d, want 2 (Activate, ^r)", len(svc.PlanCalls))
+	}
+}
+
 func TestRefresh_WhenThePlanFileCannotBeRead_ShouldShowTheErrorInPlace(t *testing.T) {
 	summary := &sdk.PlanSummary{ToCreate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}}
 	fail := false

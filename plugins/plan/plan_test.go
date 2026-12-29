@@ -1565,17 +1565,6 @@ func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T)
 	}
 }
 
-func TestCtrlR_ShouldPlanAgainOnlyAfterARun(t *testing.T) {
-	for status, want := range map[sdk.Status]bool{sdk.StatusIdle: false, sdk.StatusLoading: false, sdk.StatusError: true, sdk.StatusDone: true} {
-		p := newTestPlugin(&sdktest.MockService{})
-		p.status = status
-
-		if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlR}); (cmd != nil) != want {
-			t.Errorf("status %v: planned again = %t, want %t", status, cmd != nil, want)
-		}
-	}
-}
-
 // The replan after a pin change shows a plan the user has not reviewed, so it must
 // not apply until a fresh request on that plan.
 func TestApplyRequest_GivenAStalePlan_ShouldReplanAndApplyOnlyOnAnotherRequest(t *testing.T) {
@@ -1585,10 +1574,13 @@ func TestApplyRequest_GivenAStalePlan_ShouldReplanAndApplyOnlyOnAnotherRequest(t
 
 			cmd := pressKeys(p, key)
 
-			if !p.Busy() {
-				t.Error("Busy() = false, want a replan")
+			if cmd == nil || !p.Busy() {
+				t.Fatalf("command = %t, Busy() = %t; want a replan", cmd != nil, p.Busy())
 			}
 			drainAndAssertNoApply(t, cmd)
+			if calls := p.Svc.(*sdktest.MockService).PlanCalls; len(calls) != 1 {
+				t.Errorf("plan calls = %d, want the replan", len(calls))
+			}
 			_, cmd = p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: twoChanges()}})
 			if req := findApplyRequest(cmd); req != nil {
 				t.Fatalf("request = %+v after the replan, want the new plan shown without applying", *req)
@@ -1607,6 +1599,15 @@ func TestConfigure(t *testing.T) {
 	p := newTestPlugin(svc)
 	if err := p.Configure(map[string]interface{}{"key": "value"}); err != nil {
 		t.Errorf("Configure() = %v, want nil", err)
+	}
+}
+
+func TestView_GivenAResultWithoutASummary_ShouldSayNothingChanges(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Update(PlanResultMsg{})
+
+	if view := p.View(80, 24); !strings.Contains(view, "No changes. Infrastructure is up-to-date.") {
+		t.Errorf("View() = %q, want no changes", view)
 	}
 }
 

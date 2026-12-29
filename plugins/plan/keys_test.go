@@ -2,6 +2,8 @@ package plan
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,14 +14,15 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
+var namedKeys = map[string]tea.KeyType{
+	"enter": tea.KeyEnter, "esc": tea.KeyEsc, "ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT,
+	"up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
+	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "home": tea.KeyHome, "end": tea.KeyEnd,
+}
+
 func keyNamed(name string) tea.KeyMsg {
-	switch name {
-	case "enter":
-		return tea.KeyMsg{Type: tea.KeyEnter}
-	case "esc":
-		return tea.KeyMsg{Type: tea.KeyEsc}
-	case "ctrl+r":
-		return tea.KeyMsg{Type: tea.KeyCtrlR}
+	if keyType, ok := namedKeys[name]; ok {
+		return tea.KeyMsg{Type: keyType}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(name)}
 }
@@ -68,6 +71,66 @@ func TestKeys_GivenNothingToActOn_ShouldDoNothing(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestKeys_GivenAKeyOfTheListOrTheDetails_ShouldLeaveItToThem(t *testing.T) {
+	const wide = "with_a_name_that_is_a_good_deal_wider_than_the_view"
+	var changes []sdk.PlanChange
+	for i := range 20 {
+		change := sdk.PlanChange{Resource: sdk.Resource{Address: fmt.Sprintf("module.a.aws_instance.%s_%02d", wide, i)}, Action: sdk.ActionUpdate}
+		for j := range 40 {
+			change.AttributeDiffs = append(change.AttributeDiffs, sdk.AttributeDiff{Key: fmt.Sprintf("%s_%02d", wide, j), OldValue: "a", NewValue: "b"})
+		}
+		changes = append(changes, change)
+	}
+	moves := map[string]string{
+		"down": "", "j": "", "pgdown": "", "end": "", "G": "", "right": "",
+		"up": "G", "k": "G", "pgup": "G", "home": "G", "g": "G", "left": "right",
+	}
+	list := maps.Clone(moves)
+	maps.Copy(list, map[string]string{"i": "", "enter": "", "]": "ctrl+t", "[": "ctrl+t ]"})
+	toList := func(p *Plugin, key tea.KeyMsg) { p.list.HandleKey(key) }
+	toDetails := func(p *Plugin, key tea.KeyMsg) { p.detail.HandleKey(key) }
+	for view, tc := range map[string]struct {
+		open string
+		keys map[string]string
+		pass func(*Plugin, tea.KeyMsg)
+	}{"list": {"", list, toList}, "details": {"enter ", moves, toDetails}} {
+		for key, before := range tc.keys {
+			t.Run(view+"/"+key, func(t *testing.T) {
+				drawn := func(p *Plugin) string { return fmt.Sprintln(p.CursorPosition()) + p.View(40, 12) }
+				ready := func() *Plugin {
+					p, _ := newPlanPluginWithChanges(changes)
+					drawn(p)
+					for _, key := range strings.Fields(tc.open + before) {
+						p.stack.Update(keyNamed(key))
+						drawn(p)
+					}
+					return p
+				}
+				p, direct := ready(), ready()
+				was := drawn(p)
+
+				cmd := p.stack.Update(keyNamed(key))
+				tc.pass(direct, keyNamed(key))
+
+				if now, want := drawn(p), drawn(direct); now != want || now == was || cmd != nil {
+					t.Errorf("command = %t, view =\n%s\nwant the key to give\n%s", cmd != nil, now, want)
+				}
+			})
+		}
+	}
+}
+
+// An apply request opens the hidden rows first, as ] does, so only an open tree tells them apart.
+func TestExpandKey_GivenAnOpenTree_ShouldNotAskToApply(t *testing.T) {
+	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "module.a.aws_instance.one"}, Action: sdk.ActionCreate}})
+	pressList(p, tea.KeyCtrlT)
+	pressKeys(p, "]")
+
+	if cmd := pressKeys(p, "]"); cmd != nil || p.Busy() {
+		t.Errorf("command = %t, Busy() = %t; want nothing", cmd != nil, p.Busy())
 	}
 }
 
@@ -146,8 +209,11 @@ func TestListFrame_Hints_ShouldNameTheKeysThatAct(t *testing.T) {
 				p.lastStream = frames.NewStreamFrame("terraform plan", nil, nil)
 			}
 
-			if got := p.stack.Hints(); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("hints = %v, want %v", got, tc.want)
+			for _, lock := range []*sdk.StateLock{nil, {ID: "abc-123"}} {
+				p.lockInfo = lock
+				if got := p.stack.Hints(); !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("hints with lock %v = %v, want %v", lock, got, tc.want)
+				}
 			}
 		})
 	}
