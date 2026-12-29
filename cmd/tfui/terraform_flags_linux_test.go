@@ -13,11 +13,11 @@ import (
 // typedFlags are flags of both plan and apply, with values that only terraform can judge.
 var typedFlags = []string{
 	"-var", "size=a=b", "-var-file", "x,y.tfvars", "-var=size=", `-target=module.a["x,y"].b.c`, "-replace", "d.e", "-lock=false",
-	"-refresh=maybe", "-lock-timeout=nonsense", "-parallelism=0", "-lock", "--compact-warnings", "-var=novalue",
+	"-refresh=maybe", "-destroy", "-lock-timeout=nonsense", "-parallelism=0", "-lock", "--compact-warnings", "-var=novalue",
 }
 
 const typedText = `-var=size=a=b -var-file=x,y.tfvars -var=size= -target=module.a["x,y"].b.c -replace=d.e -lock=false ` +
-	`-refresh=maybe -lock-timeout=nonsense -parallelism=0 -lock=true -compact-warnings=true -var=novalue`
+	`-refresh=maybe -destroy=true -lock-timeout=nonsense -parallelism=0 -lock=true -compact-warnings=true -var=novalue`
 
 const tempPlanFile = `-out=\S+/plan\.tfplan`
 
@@ -71,13 +71,14 @@ func TestTypedFlags_ShouldReachTerraformAsTypedAfterTheSettings(t *testing.T) {
 
 func TestApplyCommand_GivenTypedFlagsAndAReview_ShouldGiveEachCommandItsOwn(t *testing.T) {
 	s := newTypedFlagsProject(t)
-	r := startTUI(t, s, "apply", "-chdir", "m", "-target=a.b", "-var", "size=big", "-backup=b", "-auto-approve=false", "-lock=false", "--", "-new")
-	waitFor(t, r.screen, "aws_instance.web")
+	r := startTUI(t, s, "apply", "-chdir", "m", "-target=a.b", "-destroy", "-var", "size=big", "-backup=b", "-auto-approve=false", "-lock=false", "--", "-new")
+	waitFor(t, r.screen, "[targeted] [destroy]")
 	r.press("a", "sure")
+	waitFor(t, r.screen, "[targeted] [destroy]")
 	r.press("y", "Apply complete")
 	r.quit()
 
-	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile+" -target=a.b -var=size=big -lock=false -new")
+	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile+" -target=a.b -destroy=true -var=size=big -lock=false -new")
 	assertRan(t, s, "apply", "apply -no-color -input=false "+fileText+` -var=size=big -backup=b -auto-approve=false -lock=false \S+/plan\.tfplan`)
 }
 
@@ -197,10 +198,10 @@ func TestRootTarget_GivenAModule_ShouldReachThePlan(t *testing.T) {
 
 func TestCommands_GivenAFlagThatTfuiDoesNotHave_ShouldReportItWithoutTerraform(t *testing.T) {
 	for _, args := range []string{
-		"plan -destroy", "plan -refresh-only", "plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
+		"plan -refresh-only", "plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
 		"init -no-color", "init -input=false", "import -input=false a.b id", "validate -no-color", "output -no-color",
 		"workspace select -lock=false qa", "taint -force a.b",
-		"apply -auto-approve -destroy", "apply -auto-approve -refresh-only", "apply -auto-approve -out=x",
+		"apply -auto-approve -refresh-only", "apply -auto-approve -out=x",
 	} {
 		t.Run(args, func(t *testing.T) {
 			s := newTypedFlagsProject(t)

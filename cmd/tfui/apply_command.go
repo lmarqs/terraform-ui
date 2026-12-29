@@ -23,7 +23,7 @@ func buildApplyCommand(s *Session) *cobra.Command {
 	typed := bindTerraformFlags(c, "apply")
 	c.RunE = func(cmd *cobra.Command, args []string) error {
 		s.cfg.CommandFlags = *typed
-		approved := turnedOn(*typed, "auto-approve")
+		approved := typed.TurnedOn("auto-approve")
 		file := strings.Join(args, "")
 		if file == "" && approved && !s.recordsCommands() {
 			file = s.sources.Plan

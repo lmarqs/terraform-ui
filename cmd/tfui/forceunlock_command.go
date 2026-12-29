@@ -17,7 +17,7 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 	}
 	typed := bindTerraformFlags(cmd, "force-unlock")
 	cmd.RunE = func(_ *cobra.Command, args []string) error {
-		lockID, force := args[0], turnedOn(*typed, "force")
+		lockID, force := args[0], typed.TurnedOn("force")
 		svc, err := imperativeService(session, "forceunlock", "force-unlock", *typed)
 		if err != nil {
 			return err

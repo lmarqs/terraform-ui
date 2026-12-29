@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -24,6 +25,17 @@ func (f TypedFlags) Values(name string) []string {
 		}
 	}
 	return values
+}
+
+// TurnedOn reports whether the switch name is typed and on. It also is with a value that is
+// no boolean, for terraform to reject.
+func (f TypedFlags) TurnedOn(name string) bool {
+	values := f.Values(name)
+	if len(values) == 0 {
+		return false
+	}
+	on, err := strconv.ParseBool(values[len(values)-1])
+	return on || err != nil
 }
 
 // Split returns the flags, and apart the arguments that follow a "--".

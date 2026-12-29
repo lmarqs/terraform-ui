@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+func TestTypedFlags_TurnedOn_ShouldLeaveAValueThatIsNoBooleanToTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		typed TypedFlags
+		want  bool
+	}{
+		{nil, false},
+		{TypedFlags{"-auto-approve=true"}, true},
+		{TypedFlags{"-auto-approve=1"}, true},
+		{TypedFlags{"-auto-approve=false"}, false},
+		{TypedFlags{"-auto-approve=true", "-auto-approve=false"}, false},
+		{TypedFlags{"-auto-approve=maybe"}, true},
+	} {
+		if got := tc.typed.TurnedOn("auto-approve"); got != tc.want {
+			t.Errorf("%q.TurnedOn() = %t, want %t", tc.typed, got, tc.want)
+		}
+	}
+}
+
 func TestTypedFlags_ShouldFindFlagsByTheirWholeName(t *testing.T) {
 	typed := TypedFlags{"-var=a=1", "-var-file=f", "-lock", "-var=b="}
 

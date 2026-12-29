@@ -15,7 +15,7 @@ var (
 	variableFlags = flagSet{"var": true, "var-file": true}
 	lockFlags     = flagSet{"lock": false, "lock-timeout": true}
 	// planningFlags change nothing in the apply of a saved plan, and terraform does not say so.
-	planningFlags = flagSet{"refresh": false, "replace": true, "target": true}
+	planningFlags = flagSet{"destroy": false, "refresh": false, "replace": true, "target": true}
 	// stateFlags are those of the commands that change one resource in the state.
 	stateFlags = union(lockFlags, flagSet{"backup": true, "ignore-remote-version": false, "state": true, "state-out": true})
 )

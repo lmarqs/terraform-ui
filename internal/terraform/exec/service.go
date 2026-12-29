@@ -164,6 +164,7 @@ func (s *ExecService) plan(ctx context.Context, opts sdk.PlanOptions) (summary *
 		if summary, err = terraform.LoadPlan(data); err != nil {
 			return fmt.Errorf("reading plan file: %w", err)
 		}
+		summary.Destroy = s.settings.Typed.TurnedOn("destroy")
 		return nil
 	})
 	return summary, data, err
