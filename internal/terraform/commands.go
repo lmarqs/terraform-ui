@@ -10,45 +10,35 @@ import (
 // The functions below build the commands that need the same arguments for running and for
 // recording. They leave the binary and the directory to the caller.
 
-// PlanCommand and ApplyCommand leave out opts.ExtraArgs, which only a recording holds.
+// PlanCommand and ApplyCommand add only what no typed flag in settings says already.
 func PlanCommand(settings sdk.TerraformSettings, opts sdk.PlanOptions) sdk.Command {
 	var flags []string
-	if opts.PlanFile != "" {
+	if opts.PlanFile != "" && len(settings.Typed.Values("out")) == 0 {
 		flags = append(flags, "-out="+opts.PlanFile)
 	}
+	typed := settings.Typed.Values("target")
 	for _, t := range opts.Targets {
-		flags = append(flags, "-target="+t)
+		if !slices.Contains(typed, t) {
+			flags = append(flags, "-target="+t)
+		}
 	}
-	for _, r := range opts.Replace {
-		flags = append(flags, "-replace="+r)
-	}
-	if opts.Destroy {
-		flags = append(flags, "-destroy")
-	}
-	switch opts.Refresh {
-	case sdk.RefreshOnly:
-		flags = append(flags, "-refresh-only")
-	case sdk.RefreshDisabled:
-		flags = append(flags, "-refresh=false")
-	case sdk.RefreshEnabled:
-		flags = append(flags, "-refresh=true")
-	case sdk.RefreshDefault:
-	}
-	return newCommand("plan", settings, flags)
+	command := newCommand("plan", settings, flags)
+	command.Flags = append(command.Flags, opts.ExtraArgs...)
+	return command
 }
 
 func ApplyCommand(settings sdk.TerraformSettings, opts sdk.ApplyOptions) sdk.Command {
-	var flags, args []string
-	for _, t := range opts.Targets {
-		flags = append(flags, "-target="+t)
+	var flags []string
+	if opts.AutoApprove && len(settings.Typed.Values("auto-approve")) == 0 {
+		flags = []string{"-auto-approve"}
 	}
-	if opts.AutoApprove {
-		flags = append(flags, "-auto-approve")
+	if opts.PlanFile == "" {
+		command := newCommand("apply", settings, flags)
+		command.Flags = append(command.Flags, opts.ExtraArgs...)
+		return command
 	}
-	if opts.PlanFile != "" {
-		args = []string{opts.PlanFile}
-	}
-	return newCommand("apply", settings, flags, args...)
+	settings.Typed = settings.Typed.Keep(func(name string) bool { return !planningFlags.has(name) })
+	return newCommand("apply", settings, flags, opts.PlanFile)
 }
 
 func InitCommand(settings sdk.TerraformSettings, opts sdk.InitOptions) sdk.Command {
@@ -148,7 +138,9 @@ func forceFlag(force bool) []string {
 	return nil
 }
 
-// newCommand puts the settings that verb has a flag for ahead of flags.
+// newCommand puts flags between the settings of tfui.hcl and the typed flags, each where
+// verb has the flag. Terraform stops at a typed flag with a wrong value and takes what
+// follows for more errors.
 func newCommand(verb string, settings sdk.TerraformSettings, flags []string, args ...string) sdk.Command {
-	return sdk.Command{Verb: verb, Flags: slices.Concat(SettingFlags(verb, settings), flags), Args: args}
+	return sdk.Command{Verb: verb, Flags: slices.Concat(SettingFlags(verb, settings), flags, settings.Typed.Keep(flagsOf[verb].has)), Args: args}
 }

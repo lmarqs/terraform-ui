@@ -2,7 +2,6 @@ package main
 
 import (
 	"io"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,36 +13,23 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/plugins/apply"
-	"github.com/spf13/cobra"
 )
 
-// TestBuildApplyCommand_WhenAutoApproveAndTarget_ShouldBindIntoTypedInput verifies
-// cobra parses --auto-approve and --target directly into apply.Input fields. We
-// don't run the command — we trigger flag parsing and then read the closure-
-// captured Input value.
-func TestBuildApplyCommand_WhenAutoApproveAndTarget_ShouldBindIntoTypedInput(t *testing.T) {
-	session := &Session{cfg: config.Config{}}
-	var captured apply.Input
-	c := buildApplyCommand(session)
-	// Replace RunE with a probe that captures the parsed Input. The original
-	// closure dispatches into Session.RunPlugin which we don't exercise here.
-	c.RunE = func(_ *cobra.Command, _ []string) error {
-		captured = apply.Input{
-			AutoApprove: mustBool(c, "auto-approve"),
-			Targets:     mustStringArray(c, "target"),
+func TestAutoApproved_ShouldLeaveAValueThatIsNoBooleanToTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		typed sdk.TypedFlags
+		want  bool
+	}{
+		{nil, false},
+		{sdk.TypedFlags{"-auto-approve"}, true},
+		{sdk.TypedFlags{"-auto-approve=1"}, true},
+		{sdk.TypedFlags{"-auto-approve=false"}, false},
+		{sdk.TypedFlags{"-auto-approve", "-auto-approve=false"}, false},
+		{sdk.TypedFlags{"-auto-approve=maybe"}, true},
+	} {
+		if got := autoApproved(tc.typed); got != tc.want {
+			t.Errorf("autoApproved(%q) = %t, want %t", tc.typed, got, tc.want)
 		}
-		return nil
-	}
-
-	c.SetArgs([]string{"--auto-approve", "--target=aws_instance.web"})
-	if err := c.Execute(); err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	if !captured.AutoApprove {
-		t.Errorf("Input.AutoApprove = false, want true")
-	}
-	if len(captured.Targets) != 1 || captured.Targets[0] != "aws_instance.web" {
-		t.Errorf("Input.Targets = %v, want [aws_instance.web]", captured.Targets)
 	}
 }
 
@@ -125,43 +111,5 @@ func TestApplyCommand_GivenNonInteractiveWithoutAutoApprove_ShouldRejectWithoutR
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("apply ran instead of being rejected")
-	}
-}
-
-func mustBool(c *cobra.Command, name string) bool {
-	v, err := c.Flags().GetBool(name)
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
-func mustStringArray(c *cobra.Command, name string) []string {
-	v, err := c.Flags().GetStringArray(name)
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
-// TestPlanInputForApply covers the interactive `tfui apply` handoff: plan
-// produces the plan file apply consumes, so --target and the lock flags go to
-// plan.
-func TestPlanInputForApply(t *testing.T) {
-	tests := []struct {
-		name        string
-		input       apply.Input
-		wantTargets []string
-	}{
-		{name: "--target is passed to plan", input: apply.Input{Targets: []string{"aws_instance.web"}}, wantTargets: []string{"aws_instance.web"}},
-		{name: "no --target plans without targets", wantTargets: nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := planInputForApply(tt.input)
-			if !slices.Equal(got.Targets, tt.wantTargets) {
-				t.Errorf("Targets = %v, want %v", got.Targets, tt.wantTargets)
-			}
-		})
 	}
 }

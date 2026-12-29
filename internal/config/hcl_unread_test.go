@@ -143,8 +143,8 @@ func TestLoad_GivenValuesThatTerraformJudges_ShouldPassThemOn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := settings.Resolve("").TerraformSettings(CommandFlags{})
-	if got.Parallelism != -1 || got.LockTimeout != "soon" || got.Vars["count"] != "3" {
+	got := settings.Resolve("").TerraformSettings(nil)
+	if got.Parallelism != "-1" || got.LockTimeout != "soon" || got.Vars["count"] != "3" {
 		t.Errorf("settings = %+v, want them as written", got)
 	}
 }
@@ -165,7 +165,7 @@ workspace "prod-eu" {
 	}
 
 	for workspace, want := range map[string]string{"": "top", "prod-us": "glob", "prod-eu": "exact"} {
-		if got := Resolve(&RootConfig{}, child, workspace).Vars()["region"]; got != want {
+		if got := Resolve(&RootConfig{}, child, workspace).vars["region"]; got != want {
 			t.Errorf("workspace %q: region = %q, want %q", workspace, got, want)
 		}
 	}
@@ -177,7 +177,7 @@ func TestLoadRoot_GivenParallelismZero_ShouldLeaveTerraformItsDefault(t *testing
 
 	cfg, err := LoadRoot(dir)
 
-	if err != nil || cfg.Defaults.Parallelism != 0 {
+	if err != nil || cfg.Defaults.Parallelism != "0" {
 		t.Errorf("LoadRoot() = %+v, %v, want parallelism 0", cfg, err)
 	}
 }

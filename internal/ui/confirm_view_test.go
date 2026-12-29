@@ -216,10 +216,14 @@ func newConfirmApp(t *testing.T, standalone bool) (d *appDriver, assessed tea.Ms
 	var sc *StandaloneConfig
 	if standalone {
 		sc = &StandaloneConfig{PluginID: "apply", EntryID: "plan", Activate: func(p sdk.Plugin) tea.Cmd {
-			return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{Targets: []string{"aws_db_instance.database"}})
+			return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{})
 		}}
 	}
-	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil, sc)
+	cfg := config.Config{Dir: t.TempDir()}
+	if standalone {
+		cfg.CommandFlags = sdk.TypedFlags{"-target=aws_db_instance.database"}
+	}
+	app := NewApp(cfg, svc, registry, nil, sc)
 	begin(app)
 	d = &appDriver{app}
 	d.send(tea.WindowSizeMsg{Width: 80, Height: 24})

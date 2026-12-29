@@ -3,15 +3,10 @@ package apply
 import "github.com/lmarqs/terraform-ui/pkg/sdk"
 
 // Input is the typed DTO carrying parsed CLI flags into the apply plugin's
-// lifecycle. cmd/tfui/apply_command.go binds cobra flags directly into this
-// struct and hands it to Plugin.Activate.
+// lifecycle. The flags that go to terraform are in the Context's settings.
 type Input struct {
 	// AutoApprove skips the confirm step and starts the apply immediately.
 	AutoApprove bool
-	// Targets are passed to terraform's `-target=` flag on a one-shot apply
-	// (no plan file). Ignored when a staged plan file is present, per
-	// terraform's own constraint.
-	Targets []string
 	// Plan is the reviewed plan the confirmation describes. nil when no reviewed
 	// plan was handed over.
 	Plan *sdk.PlanSummary

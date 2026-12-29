@@ -65,8 +65,8 @@ func TestConfig_Monorepo_ShouldParseFullConfig(t *testing.T) {
 	if cfg.Members[0].Path != "modules/vpc" {
 		t.Errorf("Members[0].Path = %q, want %q", cfg.Members[0].Path, "modules/vpc")
 	}
-	if cfg.Defaults.Parallelism != 10 {
-		t.Errorf("Defaults.Parallelism = %d, want 10", cfg.Defaults.Parallelism)
+	if cfg.Defaults.Parallelism != "10" {
+		t.Errorf("Defaults.Parallelism = %q, want 10", cfg.Defaults.Parallelism)
 	}
 }
 
@@ -88,7 +88,7 @@ func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.
 
 	resolved := settings.Resolve("production")
 
-	varFiles := resolved.TerraformSettings(config.CommandFlags{}).VarFiles
+	varFiles := resolved.TerraformSettings(nil).VarFiles
 	expected := []string{"common/tags.tfvars", "base.tfvars", "prod.tfvars"}
 	if len(varFiles) != len(expected) {
 		t.Fatalf("VarFiles = %v, want %v", varFiles, expected)
@@ -99,7 +99,7 @@ func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.
 		}
 	}
 
-	vars := resolved.Vars()
+	vars := resolved.TerraformSettings(nil).Vars
 	if vars["environment"] != "prod" {
 		t.Errorf("Vars()[environment] = %q, want %q", vars["environment"], "prod")
 	}
@@ -111,7 +111,7 @@ func TestConfig_Monorepo_ResolveDevGlob_ShouldMatchWorkspace(t *testing.T) {
 
 	resolved := settings.Resolve("dev-us-east-1")
 
-	vars := resolved.Vars()
+	vars := resolved.TerraformSettings(nil).Vars
 	if vars["environment"] != "dev" {
 		t.Errorf("Vars()[environment] = %q, want %q (from dev-* workspace)", vars["environment"], "dev")
 	}
@@ -137,23 +137,20 @@ func TestConfig_Monorepo_ResolveStagingWorkspace_ShouldSwitchVarFiles(t *testing
 	dir := configFixtureDir("monorepo")
 	settings := loadConfig(t, dir, filepath.Join(dir, "modules", "vpc"))
 
-	prodResolved := settings.Resolve("production")
-	stagingResolved := settings.Resolve("staging")
+	prod := settings.Resolve("production").TerraformSettings(nil)
+	staging := settings.Resolve("staging").TerraformSettings(nil)
 
-	prodFiles := prodResolved.TerraformSettings(config.CommandFlags{}).VarFiles
-	stagingFiles := stagingResolved.TerraformSettings(config.CommandFlags{}).VarFiles
-
-	if prodFiles[2] != "prod.tfvars" {
-		t.Errorf("production VarFiles[2] = %q, want prod.tfvars", prodFiles[2])
+	if prod.VarFiles[2] != "prod.tfvars" {
+		t.Errorf("production VarFiles[2] = %q, want prod.tfvars", prod.VarFiles[2])
 	}
-	if stagingFiles[2] != "staging.tfvars" {
-		t.Errorf("staging VarFiles[2] = %q, want staging.tfvars", stagingFiles[2])
+	if staging.VarFiles[2] != "staging.tfvars" {
+		t.Errorf("staging VarFiles[2] = %q, want staging.tfvars", staging.VarFiles[2])
 	}
 
-	if prodResolved.Vars()["environment"] != "prod" {
-		t.Errorf("production env = %q", prodResolved.Vars()["environment"])
+	if prod.Vars["environment"] != "prod" {
+		t.Errorf("production env = %q", prod.Vars["environment"])
 	}
-	if stagingResolved.Vars()["environment"] != "staging" {
-		t.Errorf("staging env = %q", stagingResolved.Vars()["environment"])
+	if staging.Vars["environment"] != "staging" {
+		t.Errorf("staging env = %q", staging.Vars["environment"])
 	}
 }

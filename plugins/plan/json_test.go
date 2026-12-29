@@ -102,7 +102,9 @@ func TestActivate_GivenJSONAndTargets_ShouldLabelOnlyAPlanMadeForThem(t *testing
 		"loaded with -plan": {loaded, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p := drainActivate(t, newTestPlugin(jsonService(tt.summary)), Input{JSON: true, Targets: []string{jsonAddress}})
+			p, h := newTestPluginWithHarness(jsonService(tt.summary))
+			h.Ctx.Typed = sdk.TypedFlags{"-target=" + jsonAddress}
+			drainActivate(t, p, Input{JSON: true})
 
 			view := ansi.Strip(p.View(100, 30))
 			if !strings.Contains(view, jsonAddress) || strings.Contains(view, "[targeted]") != tt.want {
@@ -177,7 +179,6 @@ func assertRefuses(t *testing.T, p *Plugin, key, want string) {
 
 func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAgainOnlyAfterAnInvalidation(t *testing.T) {
 	const first, second = `{"run":1}`, `{"run":2}`
-	started := Input{JSON: true, Targets: []string{jsonAddress}}
 	enter := map[string]func(p *Plugin) tea.Cmd{
 		"Activate": func(p *Plugin) tea.Cmd { return p.Activate(Input{}) },
 		"Reopen":   (*Plugin).Reopen,
@@ -191,7 +192,7 @@ func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAga
 				}
 				return jsonSummary(), []byte(second), nil
 			}
-			p := drainActivate(t, newTestPlugin(svc), started)
+			p := drainActivate(t, newTestPlugin(svc), Input{JSON: true})
 
 			if cmd := enter(p); cmd != nil || len(svc.PlanJSONCalls) != 1 {
 				t.Fatalf("without an invalidation: cmd = %t, PlanJSON calls = %d; want none and 1", cmd != nil, len(svc.PlanJSONCalls))
@@ -205,8 +206,6 @@ func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAga
 			if len(svc.PlanJSONCalls) != 2 || len(svc.PlanCalls) != 0 {
 				t.Fatalf("PlanJSON ran %d times and Plan %d, want 2 and 0", len(svc.PlanJSONCalls), len(svc.PlanCalls))
 			}
-			again := svc.PlanJSONCalls[1]
-			assertTargets(t, again.Targets, started.Targets)
 		})
 	}
 }

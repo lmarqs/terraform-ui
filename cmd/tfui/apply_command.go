@@ -2,9 +2,9 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/plugins/apply"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -12,48 +12,42 @@ import (
 )
 
 // buildApplyCommand wires `tfui apply`. With --auto-approve it activates the
-// apply plugin with its typed Input (cobra binds --auto-approve and --target).
-// Without it, the run enters through the plan plugin, which receives the
-// targets and hands the saved plan over to apply.
+// apply plugin. Without it, the run enters through the plan plugin, which hands the
+// saved plan over to apply.
 func buildApplyCommand(s *Session) *cobra.Command {
-	var input apply.Input
-	var lock bool
-	var lockTimeout string
-	var variables variableFlags
 	c := &cobra.Command{
 		Use:   "apply",
-		Short: "Run terraform apply (with plan file or directly with targets)",
+		Short: "Review a plan and apply it, or plan and apply at once with -auto-approve",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			s.cfg.CommandFlags = config.CommandFlags{Lock: lockModeFrom(cmd, lock), LockTimeout: sdk.LockTimeout(lockTimeout)}
-			if err := variables.addTo(&s.cfg.CommandFlags); err != nil {
-				return err
-			}
-			if err := requireApplyConfirmable(s, input.AutoApprove); err != nil {
-				return err
-			}
-			if input.AutoApprove {
-				return s.RunPlugin(cmd.Context(), "apply", func(p sdk.Plugin) tea.Cmd {
-					return p.(*apply.Plugin).Activate(input)
-				})
-			}
-			planInput := planInputForApply(input)
-			return s.RunPluginFrom(cmd.Context(), "apply", "plan", func(p sdk.Plugin) tea.Cmd {
-				return p.(*tfuiplan.Plugin).Activate(planInput)
-			})
-		},
 	}
-	c.Flags().BoolVar(&input.AutoApprove, "auto-approve", false, "Skip confirmation prompt")
-	c.Flags().StringArrayVar(&input.Targets, "target", nil, "Resource target, repeatable and taken verbatim (plans+applies in one shot)")
-	bindVariableFlags(c, &variables)
-	bindLockFlags(c, &lock, &lockTimeout)
+	typed := bindTerraformFlags(c, "apply")
+	c.RunE = func(cmd *cobra.Command, _ []string) error {
+		s.cfg.CommandFlags = *typed
+		approved := autoApproved(*typed)
+		if err := requireApplyConfirmable(s, approved); err != nil {
+			return err
+		}
+		if approved {
+			return s.RunPlugin(cmd.Context(), "apply", func(p sdk.Plugin) tea.Cmd {
+				return p.(*apply.Plugin).Activate(apply.Input{AutoApprove: true})
+			})
+		}
+		return s.RunPluginFrom(cmd.Context(), "apply", "plan", func(p sdk.Plugin) tea.Cmd {
+			return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{})
+		})
+	}
 	return c
 }
 
-// planInputForApply maps the interactive `tfui apply` flags onto the plan run
-// that produces the plan file apply consumes.
-func planInputForApply(input apply.Input) tfuiplan.Input {
-	return tfuiplan.Input{Targets: input.Targets}
+// autoApproved reports whether terraform apply gets typed at once. It does with a value
+// that is no boolean too, for terraform to reject.
+func autoApproved(typed sdk.TypedFlags) bool {
+	values := typed.Values("auto-approve")
+	if len(values) == 0 {
+		return false
+	}
+	approved, err := strconv.ParseBool(values[len(values)-1])
+	return approved || err != nil
 }
 
 // requireApplyConfirmable mirrors terraform's own behavior: `terraform apply`

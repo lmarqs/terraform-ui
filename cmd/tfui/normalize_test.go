@@ -75,3 +75,12 @@ func TestCommandLine_ShouldLeaveWhatFollowsAStateVerbToTerraform(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeArgs_GivenTerraformFlagsWithOneDash_ShouldKeepTheirValues(t *testing.T) {
+	got := normalizeArgs([]string{"plan", "-var", "x=a=b", "-var=y=-z", "-var-file", "p.tfvars", "-parallelism=2", "-state-out", "-x"})
+
+	want := []string{"plan", "--var", "x=a=b", "--var=y=-z", "--var-file", "p.tfvars", "--parallelism=2", "--state-out", "-x"}
+	if !slices.Equal(got, want) {
+		t.Errorf("normalizeArgs() = %q, want %q", got, want)
+	}
+}

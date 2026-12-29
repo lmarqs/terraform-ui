@@ -4,17 +4,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/spf13/cobra"
 )
 
+// knownValueFlags are the flags that take a value beside those terraform.TakesValue knows.
 var knownValueFlags = map[string]bool{
-	"target":         true,
-	"var":            true,
-	"var-file":       true,
-	"replace":        true,
-	"out":            true,
-	"parallelism":    true,
-	"lock-timeout":   true,
 	"chdir":          true,
 	"workspace":      true,
 	"input":          true,
@@ -106,7 +101,7 @@ func normalizeArgs(args []string) []string {
 
 		name, hasEquals := extractFlagName(arg[1:])
 
-		if knownValueFlags[name] {
+		if knownValueFlags[name] || terraform.TakesValue(name) {
 			out = append(out, "-"+arg)
 			if !hasEquals && i+1 < len(args) {
 				i++
@@ -143,10 +138,10 @@ func splitPassthrough(args []string) (before, after []string) {
 	return args, nil
 }
 
-// passthroughWarning tells a live run that its `--` arguments go nowhere: only
-// MacroService records them, and ExecService has no way to forward them.
-func passthroughWarning(extraArgs []string, recording bool) string {
-	if len(extraArgs) == 0 || recording {
+// passthroughWarning tells a live run of verb that its `--` arguments go nowhere. The root
+// command, whose name is verb too, plans with them.
+func passthroughWarning(verb string, extraArgs []string, recording bool) string {
+	if len(extraArgs) == 0 || recording || verb == "tfui" || verb == "plan" || verb == "apply" {
 		return ""
 	}
 	return "warning: ignoring arguments after --: " + strings.Join(extraArgs, " ") + "; only a -macro or -dry-run run records them\n"

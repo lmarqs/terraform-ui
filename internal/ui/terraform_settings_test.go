@@ -88,9 +88,9 @@ func (m *memberApp) boundSettings(t *testing.T) sdk.TerraformSettings {
 	return bound
 }
 
-var sessionLock = config.CommandFlags{Lock: sdk.LockDisabled, LockTimeout: "9s"}
+var sessionLock = sdk.TypedFlags{"-lock=false", "-lock-timeout=9s"}
 
-func TestContextSettings_GivenLockFlags_ShouldHoldThemUntilTheContextSwitches(t *testing.T) {
+func TestContextSettings_GivenTypedFlags_ShouldHoldThemUntilTheContextSwitches(t *testing.T) {
 	files := map[string]string{
 		"tfui.hcl":       goodRoot + "defaults {\n  lock = true\n  lock_timeout = \"1s\"\n  parallelism = 3\n}\n",
 		"m/tfui.hcl":     "var \"old\" {\n  value = \"1\"\n}\nworkspace \"staging\" {\n  lock_timeout = \"7s\"\n}\n",
@@ -103,22 +103,22 @@ func TestContextSettings_GivenLockFlags_ShouldHoldThemUntilTheContextSwitches(t 
 	}{
 		"member": {
 			sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"},
-			sdk.TerraformSettings{Vars: fresh, Parallelism: 3, Lock: sdk.LockEnabled, LockTimeout: "1s"},
+			sdk.TerraformSettings{Vars: fresh, Parallelism: "3", Lock: sdk.LockEnabled, LockTimeout: "1s"},
 		},
 		"workspace": {
 			sdk.ContextSwitchRequestMsg{Chdir: "m", Workspace: "staging"},
-			sdk.TerraformSettings{Vars: old, Parallelism: 3, Lock: sdk.LockEnabled, LockTimeout: "7s"},
+			sdk.TerraformSettings{Vars: old, Parallelism: "3", Lock: sdk.LockEnabled, LockTimeout: "7s"},
 		},
 		"the same member again": {
 			sdk.ContextSwitchRequestMsg{Chdir: "m", Closes: "chdir"},
-			sdk.TerraformSettings{Vars: old, Parallelism: 3, Lock: sdk.LockEnabled, LockTimeout: "1s"},
+			sdk.TerraformSettings{Vars: old, Parallelism: "3", Lock: sdk.LockEnabled, LockTimeout: "1s"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMemberApp(t, memberRun{files: files, cfg: config.Config{Chdir: "m", CommandFlags: sessionLock}})
 			logSettings(m.svc)
 			m.begin()
-			started := sdk.TerraformSettings{Vars: old, Parallelism: 3, Lock: sdk.LockDisabled, LockTimeout: "9s"}
+			started := sdk.TerraformSettings{Vars: old, Parallelism: "3", Lock: sdk.LockEnabled, LockTimeout: "1s", Typed: sessionLock}
 			if got := m.boundSettings(t); !reflect.DeepEqual(got, started) {
 				t.Fatalf("at startup: %+v, want %+v", got, started)
 			}
@@ -136,26 +136,6 @@ func TestContextSettings_GivenLockFlags_ShouldHoldThemUntilTheContextSwitches(t 
 	}
 }
 
-// lockCases are the lock settings of tfui.hcl, the command line's and what comes of them.
-var lockCases = map[string]struct {
-	defaults    string
-	flags       config.CommandFlags
-	wantLock    sdk.LockMode
-	wantTimeout sdk.LockTimeout
-}{
-	"no setting":                       {},
-	"flag disables an enabled default": {defaults: "lock = true", flags: config.CommandFlags{Lock: sdk.LockDisabled}, wantLock: sdk.LockDisabled},
-	"flag enables a disabled default":  {defaults: "lock = false", flags: config.CommandFlags{Lock: sdk.LockEnabled}, wantLock: sdk.LockEnabled},
-	"no flag keeps the default":        {defaults: "lock = false", wantLock: sdk.LockDisabled},
-	"timeout flag over the default":    {defaults: `lock_timeout = "30s"`, flags: config.CommandFlags{LockTimeout: "5s"}, wantTimeout: "5s"},
-	"no timeout flag keeps it":         {defaults: `lock_timeout = "30s"`, wantTimeout: "30s"},
-	"both flags": {
-		defaults: "lock = true\n  lock_timeout = \"5s\"", flags: config.CommandFlags{Lock: sdk.LockDisabled, LockTimeout: "30s"},
-		wantLock: sdk.LockDisabled, wantTimeout: "30s",
-	},
-	"no flag keeps both": {defaults: "lock = false\n  lock_timeout = \"5s\"", wantLock: sdk.LockDisabled, wantTimeout: "5s"},
-}
-
 func planVerb(input tfuiplan.Input) *StandaloneConfig {
 	return &StandaloneConfig{PluginID: "plan", Activate: func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(input) }}
 }
@@ -166,7 +146,7 @@ func (m *memberApp) enterPlan(input tfuiplan.Input) {
 	drainPolicyAppCommand(&m.app, plan.(*tfuiplan.Plugin).Activate(input))
 }
 
-func TestLockFlags_ShouldReachEveryPlanAndApplyOfTheirSession(t *testing.T) {
+func TestTypedFlags_ShouldReachEveryPlanAndApplyOfTheirSession(t *testing.T) {
 	again := func(m *memberApp) { m.send(tea.KeyMsg{Type: tea.KeyCtrlR}) }
 	invalidate := func(m *memberApp) { m.send(sdk.PlanInvalidatedEvent{}) }
 	for name, run := range map[string]struct {
@@ -190,33 +170,32 @@ func TestLockFlags_ShouldReachEveryPlanAndApplyOfTheirSession(t *testing.T) {
 			[]string{"apply"},
 		},
 	} {
-		for setting, tc := range lockCases {
-			t.Run(name+"/"+setting, func(t *testing.T) {
-				m := newMemberApp(t, memberRun{
-					loads:      true,
-					files:      map[string]string{"tfui.hcl": "defaults {\n  " + tc.defaults + "\n}\n"},
-					cfg:        config.Config{CommandFlags: tc.flags},
-					standalone: run.verb,
-				})
-				log := logSettings(m.svc)
-				m.begin()
-
-				run.act(m)
-
-				if !slices.Equal(log.verbs, run.want) {
-					t.Fatalf("terraform ran %q, want %q:\n%s", log.verbs, run.want, m.app.View())
-				}
-				for i, got := range log.settings {
-					if got.Lock != tc.wantLock || got.LockTimeout != tc.wantTimeout {
-						t.Errorf("%s %d ran with lock %v, lock timeout %q; want %v, %q", log.verbs[i], i, got.Lock, got.LockTimeout, tc.wantLock, tc.wantTimeout)
-					}
-				}
+		t.Run(name, func(t *testing.T) {
+			m := newMemberApp(t, memberRun{
+				loads:      true,
+				files:      map[string]string{"tfui.hcl": "defaults {\n  lock = true\n}\n"},
+				cfg:        config.Config{CommandFlags: sessionLock},
+				standalone: run.verb,
 			})
-		}
+			log := logSettings(m.svc)
+			m.begin()
+
+			run.act(m)
+
+			if !slices.Equal(log.verbs, run.want) {
+				t.Fatalf("terraform ran %q, want %q:\n%s", log.verbs, run.want, m.app.View())
+			}
+			want := sdk.TerraformSettings{Lock: sdk.LockEnabled, Typed: sessionLock}
+			for i, got := range log.settings {
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s %d ran with %+v, want %+v", log.verbs[i], i, got, want)
+				}
+			}
+		})
 	}
 }
 
-func TestLockFlags_GivenAContextSwitch_WhenPlanIsReentered_ShouldPlanWithoutThem(t *testing.T) {
+func TestTypedFlags_GivenAContextSwitch_WhenPlanIsReentered_ShouldPlanWithoutThem(t *testing.T) {
 	for change, request := range map[string]sdk.ContextSwitchRequestMsg{
 		"chdir":     {Chdir: "other", Workspace: "default"},
 		"workspace": {Chdir: "m", Workspace: "staging"},
@@ -239,55 +218,13 @@ func TestLockFlags_GivenAContextSwitch_WhenPlanIsReentered_ShouldPlanWithoutThem
 					t.Fatalf("terraform ran %q, want %q twice", log.verbs, verb)
 				}
 				first, second := log.settings[0], log.settings[1]
-				if first.Lock != sdk.LockDisabled || first.LockTimeout != "9s" {
+				if !slices.Equal(first.Typed, sessionLock) {
 					t.Errorf("before the switch: %+v, want the command line's lock", first)
 				}
-				if second.Lock != sdk.LockEnabled || second.LockTimeout != "3s" {
+				if second.Lock != sdk.LockEnabled || second.LockTimeout != "3s" || second.Typed != nil {
 					t.Errorf("after the switch: %+v, want the lock of tfui.hcl", second)
 				}
 			})
 		}
-	}
-}
-
-func TestContextSettings_GivenVariableFlags_WhenTheContextSwitches_ShouldEndThem(t *testing.T) {
-	files := map[string]string{
-		"tfui.hcl":       goodRoot + "defaults {\n  parallelism = 3\n  var_file \"base.tfvars\" {}\n}\n",
-		"m/tfui.hcl":     "var \"size\" {\n  value = \"small\"\n}\nvar \"zone\" {\n  value = \"a\"\n}\n",
-		"other/tfui.hcl": "var \"size\" {\n  value = \"medium\"\n}\n",
-	}
-	flags := config.CommandFlags{VarFiles: []string{"x.tfvars"}, Vars: map[string]string{"size": "large"}, Parallelism: 9}
-	started := sdk.TerraformSettings{
-		VarFiles: []string{"base.tfvars", "x.tfvars"}, Vars: map[string]string{"size": "large", "zone": "a"}, Parallelism: 9,
-	}
-	ofMember := sdk.TerraformSettings{
-		VarFiles: []string{"base.tfvars"}, Vars: map[string]string{"size": "small", "zone": "a"}, Parallelism: 3,
-	}
-	for name, tc := range map[string]struct {
-		change sdk.ContextSwitchRequestMsg
-		want   sdk.TerraformSettings
-	}{
-		"member": {
-			sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"},
-			sdk.TerraformSettings{VarFiles: []string{"base.tfvars"}, Vars: map[string]string{"size": "medium"}, Parallelism: 3},
-		},
-		"workspace":             {sdk.ContextSwitchRequestMsg{Chdir: "m", Workspace: "staging"}, ofMember},
-		"the same member again": {sdk.ContextSwitchRequestMsg{Chdir: "m", Closes: "chdir"}, ofMember},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := newMemberApp(t, memberRun{files: files, cfg: config.Config{Chdir: "m", CommandFlags: flags}})
-			logSettings(m.svc)
-			m.begin()
-			m.send(sdk.PinToggleRequestMsg{Addresses: []string{web}})
-			if got := m.boundSettings(t); !reflect.DeepEqual(got, started) {
-				t.Fatalf("before the switch: %+v, want %+v", got, started)
-			}
-
-			m.send(tc.change)
-
-			if got := m.boundSettings(t); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("after the switch: %+v, want %+v", got, tc.want)
-			}
-		})
 	}
 }

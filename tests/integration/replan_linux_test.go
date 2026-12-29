@@ -65,6 +65,39 @@ func TestPlan_GivenATargetAndATaint_ShouldReplanAndApplyOnlyTheTarget(t *testing
 	tui.quit()
 }
 
+func TestPlan_GivenOutAndATaint_ShouldReplanToTheFileAndApplyIt(t *testing.T) {
+	dir := copyFixture(t, "replan-targeted")
+	applyInDir(t, dir)
+
+	tui := startTUI(t, "plan", "-project", dir, "-var", "alpha=typed", "-out=mine.tfplan", "--", "-compact-warnings")
+	tui.await("~ terraform_data.alpha", "auto-apply")
+	planFile := filepath.Join(dir, "mine.tfplan")
+	first, err := os.ReadFile(planFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tui.press("t")
+	tui.await("terraform_data.alpha?")
+	tui.press("y")
+	tui.await("Tainted terraform_data.alpha")
+	tui.press("\x1b")
+	tui.await("-/+ terraform_data.alpha", "auto-apply")
+	if second, err := os.ReadFile(planFile); err != nil || bytes.Equal(first, second) {
+		t.Errorf("the replan did not write the file again: %v", err)
+	}
+
+	tui.press("a")
+	tui.await("[y]es")
+	tui.press("y")
+	tui.await("Apply complete.")
+	assertInput(t, dir, "terraform_data.alpha", "typed")
+	tui.press("\x1b")
+	tui.await("Infrastructure is up-to-date")
+	tui.quit()
+	assertFileExists(t, planFile)
+}
+
 func assertTargetedToAlpha(t *testing.T, step, shown string) {
 	t.Helper()
 	if !strings.Contains(shown, "[targeted]") {

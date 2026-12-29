@@ -66,7 +66,6 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			binary := cfg.TerraformBinary()
 			logging.Init(macroSpec.RecordDir != "", version, cfg.Dir, binary, macroSpec.RecordDir)
 
-			cfg.ExtraArgs = extraArgs
 			if err := rejectModuleTargets(targets); err != nil {
 				return err
 			}
@@ -83,7 +82,11 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			session.jsonStdout = jsonStdout
 			session.dryRun = dryRun
 			session.silentStderr = session.resolveSilentStderr()
-			session.effects.WriteStderr([]byte(passthroughWarning(extraArgs, session.recordsCommands())))
+			warning := passthroughWarning(verb, extraArgs, session.recordsCommands())
+			session.effects.WriteStderr([]byte(warning))
+			if warning == "" {
+				session.cfg.ExtraArgs = extraArgs
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -98,7 +101,7 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	rootCmd.PersistentFlags().StringVar(&sources.State, "state", "", "Pre-seed state data from a file, or from stdin with -")
 	rootCmd.PersistentFlags().StringVar(&macroSpec.TapeURI, "macro", "", "Run a macro tape (headless TUI recording) from a file, or from stdin with -")
 	rootCmd.PersistentFlags().StringVar(&macroSpec.RecordDir, "record", "", "Record session frames and tape to directory")
-	rootCmd.PersistentFlags().StringVar(&cfg.Chdir, "chdir", "", "Directory that terraform runs in, absolute or relative to the project; it must hold .tf or .tofu files")
+	rootCmd.PersistentFlags().StringVar(&cfg.Chdir, "chdir", "", "Directory that terraform runs in, absolute or relative to the project")
 	rootCmd.PersistentFlags().BoolVar(&ciMode, "ci", false, "Suppress TUI (CI-friendly output)")
 	rootCmd.PersistentFlags().BoolVar(&jsonStdout, "json", false, "Output JSON (terraform-compatible)")
 

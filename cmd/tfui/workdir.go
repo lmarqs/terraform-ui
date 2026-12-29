@@ -22,7 +22,7 @@ type directService struct {
 	session  *Session
 	recorder *terraform.MacroService // nil when terraform runs
 	settings *config.Settings
-	flags    *config.CommandFlags // nil when the command has no flag for a setting
+	flags    *sdk.TypedFlags // nil when the command has no flag for a setting
 	// terraformHasTerminal is set when terraform asks its question there itself.
 	terraformHasTerminal bool
 }
@@ -80,7 +80,7 @@ func (d *directService) run(name string, operation func(context.Context) error, 
 	return output()
 }
 
-// readSettings gives the service the command's flags over the settings that tfui.hcl has
+// readSettings gives the service the command's flags after the settings that tfui.hcl has
 // for the workspace that is selected now.
 func (d *directService) readSettings(ctx context.Context) error {
 	if d.flags == nil {
@@ -130,12 +130,12 @@ func imperativeService(session *Session, pluginID string) (*directService, error
 }
 
 // configuredService is imperativeService for a command that has a flag for a setting.
-func configuredService(session *Session, pluginID string, flags config.CommandFlags) (*directService, error) {
+func configuredService(session *Session, pluginID string, flags *sdk.TypedFlags) (*directService, error) {
 	svc, err := imperativeService(session, pluginID)
 	if err != nil {
 		return nil, err
 	}
-	svc.flags = &flags
+	svc.flags = flags
 	return svc, nil
 }
 
@@ -157,9 +157,6 @@ func validateChdir(cfg config.Config) error {
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("chdir %q is not a directory (resolved to %s)", cfg.Chdir, dir)
-	}
-	if !config.HasTerraformFiles(dir) {
-		return fmt.Errorf("chdir %q has no .tf files (resolved to %s)", cfg.Chdir, dir)
 	}
 	return nil
 }

@@ -94,9 +94,10 @@ func TestCompat_VarFileInCommand(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	for _, verb := range []string{"plan", "apply"} {
-		if want := recorded(t, "", verb) + " -var-file=prod.tfvars"; !strings.Contains(stdout, want) {
-			t.Errorf("expected %q in stdout, got: %q", want, stdout)
+	commands := strings.Split(strings.TrimSpace(stdout), "\n")
+	for i, verb := range []string{"plan", "apply"} {
+		if want := recorded(t, "", verb); len(commands) != 2 || !strings.HasPrefix(commands[i], want) || strings.Count(commands[i], " -var-file=prod.tfvars") != 1 {
+			t.Errorf("expected command %d to be %q with -var-file=prod.tfvars, got: %q", i, want, commands)
 		}
 	}
 }
@@ -201,11 +202,11 @@ func TestCompat_LockFlagsReachTerraform(t *testing.T) {
 			want:    map[string]string{"-lock": "false", "-lock-timeout": "30s", "-parallelism": "3"},
 		},
 		{
-			name:    "apply flag overrides configured lock",
+			name:    "apply flag follows configured lock, so it wins",
 			hcl:     "defaults {\n  lock = false\n}\n",
 			args:    []string{"apply", "--auto-approve", "--lock=true"},
 			command: "apply",
-			want:    map[string]string{"-lock": "true"},
+			want:    map[string]string{"-lock": "false -lock=true"},
 		},
 	}
 
@@ -259,24 +260,22 @@ esac
 						got = append(got, arg)
 					}
 				}
-				if len(got) != 1 || got[0] != flag+"="+value {
-					t.Errorf("expected exactly one %s=%s on the terraform %s call, got %q in %q", flag, value, tt.command, got, argv)
+				if strings.Join(got, " ") != flag+"="+value {
+					t.Errorf("expected exactly %s=%s on the terraform %s call, got %q in %q", flag, value, tt.command, got, argv)
 				}
 			}
 		})
 	}
 }
 
-// TestCompat_ExtraArgsPassthrough verifies that the TUI functions normally when
-// ExtraArgs would be configured. The tape asserts the plan view loads correctly.
-// Once ExtraArgs CLI support (-- separator) is implemented, this test should
-// also verify stdout contains the extra flags.
+// TestCompat_ExtraArgsPassthrough verifies that the plans of the TUI get the
+// arguments after --, and that the plan view loads as without them.
 func TestCompat_ExtraArgsPassthrough(t *testing.T) {
 	projectRoot := findProjectRoot()
 	planFixture := filepath.Join(projectRoot, "tests", "fixtures", "plan.json")
 	tapeFile := filepath.Join(projectRoot, "tests", "fixtures", "tapes", "compat", "extra_args_passthrough.tape")
 
-	stdout, stderr, err := runTfui("-plan", planFixture, "-macro", tapeFile)
+	stdout, stderr, err := runTfui("-plan", planFixture, "-macro", tapeFile, "--", "-compact-warnings")
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			t.Fatalf("macro failed with exit %d\nstderr: %s\nstdout: %s", ee.ExitCode(), stderr, stdout)
@@ -285,14 +284,9 @@ func TestCompat_ExtraArgsPassthrough(t *testing.T) {
 	}
 
 	// Plan command recorded
-	if !strings.Contains(stdout, recorded(t, "", "plan")) {
-		t.Errorf("expected %q in stdout, got: %q", recorded(t, "", "plan"), stdout)
+	if !strings.Contains(stdout, recorded(t, "", "plan")) || !strings.Contains(stdout, " -compact-warnings\n") {
+		t.Errorf("expected %q with -compact-warnings in stdout, got: %q", recorded(t, "", "plan"), stdout)
 	}
-
-	// TODO: Once -- passthrough is implemented, verify:
-	// if !strings.Contains(stdout, "-no-color") {
-	//     t.Errorf("expected '-no-color' in plan command from ExtraArgs, got: %q", stdout)
-	// }
 }
 
 // TestCompat_WorkspaceDisplay verifies that the workspace plugin is navigable

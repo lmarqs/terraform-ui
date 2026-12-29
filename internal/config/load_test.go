@@ -41,7 +41,7 @@ func TestLoad_GivenAMemberFileWithoutARootFile_ShouldReadItAsBesideAnEmptyOne(t 
 		t.Fatal(err)
 	}
 
-	got := settings.Resolve("prod").TerraformSettings(CommandFlags{})
+	got := settings.Resolve("prod").TerraformSettings(nil)
 	if len(got.VarFiles) != 1 || got.VarFiles[0] != "m.tfvars" || got.Vars["size"] != "large" {
 		t.Errorf("settings = %+v, want those of the member file", got)
 	}

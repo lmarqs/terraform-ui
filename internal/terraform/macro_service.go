@@ -76,12 +76,9 @@ func (r *MacroService) SeededPlan() *sdk.PlanSummary {
 	return plan
 }
 
-// planCommand has the arguments after --, which only a recording holds.
 func (r *MacroService) planCommand(opts sdk.PlanOptions) sdk.Command {
 	opts.PlanFile = recordedPlanFile(opts.PlanFile)
-	command := PlanCommand(r.settings, opts)
-	command.Flags = append(command.Flags, opts.ExtraArgs...)
-	return command
+	return PlanCommand(r.settings, opts)
 }
 
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
@@ -104,9 +101,7 @@ func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.P
 
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 	opts.PlanFile = recordedPlanFile(opts.PlanFile)
-	command := ApplyCommand(r.settings, opts)
-	command.Flags = append(command.Flags, opts.ExtraArgs...)
-	r.record(command)
+	r.record(ApplyCommand(r.settings, opts))
 	return nil
 }
 

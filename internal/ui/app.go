@@ -1020,24 +1020,23 @@ func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.C
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
 		ExtraArgs:  a.cfg.ExtraArgs,
-	}, config.CommandFlags{})
+	}, nil)
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", place.Name,
 		"var_files", len(next.VarFiles),
-		"parallelism", next.Parallelism,
 	)
 	return next
 }
 
 // withResolvedConfig returns next with the tfui.hcl settings of its workspace, and
-// flags over them.
-func (a *App) withResolvedConfig(next *sdk.Context, flags config.CommandFlags) *sdk.Context {
+// typed after them.
+func (a *App) withResolvedConfig(next *sdk.Context, typed sdk.TypedFlags) *sdk.Context {
 	resolved := a.holder.settings.Resolve(next.Workspace.String())
-	return next.WithSettings(resolved.TerraformSettings(flags))
+	return next.WithSettings(resolved.TerraformSettings(typed))
 }
 
 // startupContext is the Context the session starts in, in workspace, with that
-// workspace's tfui.hcl settings and the command line's flags over them. Its
+// workspace's tfui.hcl settings and the command line's flags after them. Its
 // service keeps the pre-seeded cache.
 func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 	return a.withResolvedConfig(&sdk.Context{

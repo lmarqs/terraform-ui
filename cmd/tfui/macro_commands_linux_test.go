@@ -51,11 +51,11 @@ var macroCommands = map[string][]struct {
 	},
 	"tfui workspace new": {
 		{"workspace new dev", "terraform -chdir=<dir> workspace new -lock=false -lock-timeout=7s dev\n"},
-		{"workspace new --lock=true --lock-timeout=9s dev", "terraform -chdir=<dir> workspace new -lock=true -lock-timeout=9s dev\n"},
+		{"workspace new --lock=true --lock-timeout=9s dev", "terraform -chdir=<dir> workspace new -lock=false -lock-timeout=7s -lock=true -lock-timeout=9s dev\n"},
 	},
 	"tfui workspace delete": {
 		{"workspace delete dev", "terraform -chdir=<dir> workspace delete -lock=false -lock-timeout=7s dev\n"},
-		{"workspace delete --force --lock-timeout=9s dev", "terraform -chdir=<dir> workspace delete -lock=false -lock-timeout=9s -force dev\n"},
+		{"workspace delete --force --lock-timeout=9s dev", "terraform -chdir=<dir> workspace delete -lock=false -lock-timeout=7s -force -lock-timeout=9s dev\n"},
 	},
 	"tfui force-unlock": {
 		{"force-unlock --force id", "terraform -chdir=<dir> force-unlock -force id\n"},

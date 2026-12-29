@@ -110,7 +110,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 }
 
 func TestMockService_WithSettings_ShouldRecordThemAndReturnTheMockUnlessAFunctionIsSet(t *testing.T) {
-	settings := sdk.TerraformSettings{Parallelism: 4}
+	settings := sdk.TerraformSettings{Parallelism: "4"}
 	m := &MockService{}
 	if svc := m.WithSettings(settings); svc != m || !reflect.DeepEqual(m.Settings, settings) {
 		t.Errorf("WithSettings() = %v with settings %+v, want the mock with %+v", svc, m.Settings, settings)

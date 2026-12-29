@@ -13,19 +13,18 @@ import (
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
-// commandLine is the input of `tfui plan -target=… -lock=false -lock-timeout=9s`, whose
-// lock flags are sessionLock.
-var commandLine = tfuiplan.Input{Targets: []string{web}}
+// commandLine holds the flags of `tfui plan -target=… -lock=false -lock-timeout=9s`.
+var commandLine = append(sdk.TypedFlags{"-target=" + web}, sessionLock...)
 
 // newCommandLinePlanApp returns the App of `tfui plan` with commandLine, and the
 // command of its first plan, which the caller runs.
 func newCommandLinePlanApp(t *testing.T, svc *sdktest.MockService) (*appDriver, tea.Cmd) {
 	t.Helper()
 	d := newRoutedApp(t, svc, "plan")
-	d.app.cfg.CommandFlags = sessionLock
+	d.app.cfg.CommandFlags = commandLine
 	logSettings(svc)
 	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
-		return p.(*tfuiplan.Plugin).Activate(commandLine)
+		return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{})
 	}
 	return d, d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault))
 }
@@ -55,9 +54,8 @@ func assertCommandLinePlan(t *testing.T, d *appDriver, svc *sdktest.MockService,
 		t.Fatalf("%d of %d plans ran on the Service of a Context", len(bound), plans)
 	}
 	settings := bound[plans-1]
-	if !slices.Equal(got.Targets, commandLine.Targets) || settings.Lock != sessionLock.Lock || settings.LockTimeout != sessionLock.LockTimeout {
-		t.Errorf("plan %d ran with targets %v, lock %v, lock timeout %q; want %v, %v, %q",
-			plans, got.Targets, settings.Lock, settings.LockTimeout, commandLine.Targets, sessionLock.Lock, sessionLock.LockTimeout)
+	if !slices.Equal(got.Targets, []string{web}) || !slices.Equal(settings.Typed, commandLine) {
+		t.Errorf("plan %d ran with targets %v and typed %q; want %v and %q", plans, got.Targets, settings.Typed, web, commandLine)
 	}
 	if screen := d.screen(); !strings.Contains(screen, "[targeted]") {
 		t.Errorf("the screen does not say the plan is targeted:\n%s", screen)
@@ -147,26 +145,26 @@ func TestPlanCommandLine_GivenAPlannedResource_WhenTaintedOrUntainted_ShouldLock
 			if len(ran) != 1 || len(svc.TaintCalls)+len(svc.UntaintCalls) != 1 {
 				t.Fatalf("%s ran %d times, want once:\n%s", verb, len(ran), d.screen())
 			}
-			if ran[0].Lock != sessionLock.Lock || ran[0].LockTimeout != sessionLock.LockTimeout {
-				t.Errorf("%s ran with lock %v, lock timeout %q; want %v, %q", verb, ran[0].Lock, ran[0].LockTimeout, sessionLock.Lock, sessionLock.LockTimeout)
+			if !slices.Equal(ran[0].Typed, commandLine) {
+				t.Errorf("%s ran with typed %q, want %q", verb, ran[0].Typed, commandLine)
 			}
 		})
 	}
 }
 
-// No user path gives Reopen an input: a verb's session opens none of these views,
-// and the full TUI has no command line. The test injects one to guard Reopen.
+// No user path leads here with typed flags: a verb's session opens none of these views,
+// and the full TUI has no command line. The test injects them to guard Reopen.
 func TestPlanCommandLine_GivenAnAnalysisViewOverAnInvalidatedPlan_WhenPlanIsAskedFor_ShouldPlanWithIt(t *testing.T) {
 	for key, analysis := range analysisViews {
 		t.Run(analysis, func(t *testing.T) {
 			svc := listService()
 			d := newRoutedApp(t, svc, "")
-			d.app.cfg.CommandFlags = sessionLock
+			d.app.cfg.CommandFlags = commandLine
 			logSettings(svc)
 			d.drain(d.app.bus.Dispatch(d.app.replaceContext(d.app.startupContext(sdk.WorkspaceDefault), sdk.ContextSwitched)()))
 			d.visit("plan")
 			plan, _ := d.app.registry.ByID("plan")
-			d.drain(plan.(*tfuiplan.Plugin).Activate(commandLine))
+			d.drain(plan.(*tfuiplan.Plugin).Activate(tfuiplan.Input{}))
 			d.deliver(sdk.PlanInvalidatedEvent{})
 			d.drain(d.key(key))
 			d.expect(t, analysis)

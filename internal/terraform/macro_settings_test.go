@@ -11,7 +11,7 @@ import (
 var allSettings = sdk.TerraformSettings{
 	VarFiles:    []string{"b.tfvars", "a.tfvars"},
 	Vars:        map[string]string{"c": "3", "a": "1", "b": "2"},
-	Parallelism: 5,
+	Parallelism: "5",
 	Lock:        sdk.LockDisabled,
 	LockTimeout: "9s",
 }
@@ -34,7 +34,7 @@ func TestMacroService_WithSettings_ShouldRecordThemOnThePlansAndTheApplyOfTheCop
 	_, _, _ = bound.PlanJSON(ctx, sdk.PlanOptions{})
 	_ = bound.Apply(ctx, sdk.ApplyOptions{})
 	_, _ = svc.Plan(ctx, sdk.PlanOptions{})
-	_, _ = bound.WithSettings(sdk.TerraformSettings{Parallelism: 2}).Plan(ctx, sdk.PlanOptions{})
+	_, _ = bound.WithSettings(sdk.TerraformSettings{Parallelism: "2"}).Plan(ctx, sdk.PlanOptions{})
 
 	want := []string{
 		"terraform plan" + flags,

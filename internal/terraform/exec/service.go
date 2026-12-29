@@ -188,17 +188,17 @@ func hasChanges(err error) bool {
 	return errors.As(err, &exit) && exit.ExitCode() == 2 && !errors.Is(err, context.Canceled)
 }
 
-// Apply runs terraform apply. All options are passed through to terraform as-is.
+// Apply runs terraform apply.
 func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	err := s.exclusively(ctx, "apply", func(ctx context.Context) error {
 		settings := s.settings
-		if opts.PlanFile != "" && (len(settings.Vars) > 0 || len(settings.VarFiles) > 0) {
+		if opts.PlanFile != "" && terraform.HasVariables(settings) {
 			refused, err := s.knownToRefuseVariablesWithPlan(ctx)
 			if err != nil {
 				return err
 			}
 			if refused {
-				settings.Vars, settings.VarFiles = nil, nil
+				settings = terraform.WithoutVariables(settings)
 			}
 		}
 		_, err := s.runArgs(ctx, opts.Writer, arguments(terraform.ApplyCommand(settings, opts), "-input=false")...)

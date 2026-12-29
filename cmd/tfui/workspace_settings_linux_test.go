@@ -21,16 +21,20 @@ func TestWorkspaceCommand_GivenLockSettings_ShouldLockAsTheSelectedWorkspaceAndT
 	for _, tc := range []struct {
 		name, selected string
 		flags          []string
-		want           string
+		want           string // of tfui.hcl; the flags come after it
 	}{
 		{"tfui.hcl", "default", nil, "-lock=false -lock-timeout=7s"},
 		{"another workspace selected", "prod", nil, "-lock=false -lock-timeout=8s"},
-		{"--lock=true", "default", []string{"--lock=true"}, "-lock=true -lock-timeout=7s"},
-		{"--lock-timeout", "default", []string{"--lock-timeout=30s"}, "-lock=false -lock-timeout=30s"},
+		{"--lock=true", "default", []string{"--lock=true"}, "-lock=false -lock-timeout=7s"},
+		{"--lock-timeout", "default", []string{"--lock-timeout=30s"}, "-lock=false -lock-timeout=7s"},
 	} {
 		for verb, extra := range map[string]string{"new": "", "delete": "", "delete --force": " -force"} {
 			t.Run(verb+": "+tc.name, func(t *testing.T) {
 				s := newLockProject(t, tc.selected)
+				var typed string
+				for _, flag := range tc.flags {
+					typed += " " + strings.TrimPrefix(flag, "-")
+				}
 				args := append(strings.Fields("workspace "+verb), tc.flags...)
 
 				code, message, _, _ := runRoot(t, s, false, append(args, "qa", "--chdir", "m")...)
@@ -43,7 +47,7 @@ func TestWorkspaceCommand_GivenLockSettings_ShouldLockAsTheSelectedWorkspaceAndT
 				if len(ran) != 1 {
 					t.Fatalf("ran %q, want one %s", ran, command)
 				}
-				if want := filepath.Join(s.dir, "m") + " " + command + " -no-color " + tc.want + extra + " qa"; ran[0] != want {
+				if want := filepath.Join(s.dir, "m") + " " + command + " -no-color " + tc.want + extra + typed + " qa"; ran[0] != want {
 					t.Errorf("ran %q, want %q", ran[0], want)
 				}
 			})

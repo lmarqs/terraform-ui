@@ -54,9 +54,10 @@ type tuiRun struct {
 
 func startTUI(t *testing.T, s seededApply, args ...string) *tuiRun {
 	t.Helper()
-	root, session, _ := buildRoot()
+	root, session, extraArgs := buildRoot()
 	addVerbs(root, session)
-	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	args, *extraArgs = commandLine(root, append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	root.SetArgs(args)
 	controller, terminal, screen := useTerminal(t)
 	session.effects = Effects{Stdout: terminal, Stderr: terminal}
 	r := &tuiRun{t: t, controller: controller, screen: screen, done: make(chan error, 1)}

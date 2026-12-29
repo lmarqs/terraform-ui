@@ -5,7 +5,9 @@ package sdk
 type TerraformSettings struct {
 	VarFiles    []string
 	Vars        map[string]string
-	Parallelism int // 0 = terraform's default
+	Parallelism string
 	Lock        LockMode
 	LockTimeout LockTimeout
+	// Typed follow the other settings, so that terraform lets them win.
+	Typed TypedFlags
 }

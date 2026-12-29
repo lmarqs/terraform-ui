@@ -2,6 +2,7 @@ package config
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -82,7 +83,10 @@ func (f *configFile) defaults(body hcl.Body) DefaultsConfig {
 		Plugins:    make(map[string]PluginSettings),
 		RiskPolicy: f.riskPolicy(content.Attributes),
 	}
-	f.decode(content.Attributes, "parallelism", &cfg.Parallelism)
+	var parallelism int
+	if f.decode(content.Attributes, "parallelism", &parallelism) {
+		cfg.Parallelism = strconv.Itoa(parallelism)
+	}
 	var lock bool
 	if f.decode(content.Attributes, "lock", &lock) {
 		cfg.Lock = &lock
