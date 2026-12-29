@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -441,22 +442,37 @@ func TestPlugin_WhenPlanInvalidated_WhileDone_ShouldKeepTheResultsUntilThePlanRu
 	}
 }
 
-func TestPlugin_WhenPlanInvalidated_WhileNotDone_ShouldResetState(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-	p.errMsg = "something"
+func TestHandlePlanInvalidated_GivenARunningPlan_ShouldShowItsResultButNotOfferItToApply(t *testing.T) {
+	summary := &sdk.PlanSummary{ToCreate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate}}}
+	p, svc, _ := newAssessedPlugin(t, summary, allHigh(summary))
+	result := p.Activate(Input{})().(tea.BatchMsg)[0]()
 
-	cmd := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	if run := p.run; p.Activate(Input{}) != nil && p.run != run || !p.Busy() {
+		t.Fatal("the invalidation dropped the running plan")
+	}
+	_, next := p.Update(result)
 
-	if cmd != nil {
-		t.Error("HandlePlanInvalidated() cmd != nil, want nil")
+	if view := p.View(120, 40); p.Status() != sdk.StatusDone || !strings.Contains(view, "aws_instance.web") {
+		t.Fatalf("status = %v, view = %q; want the plan", p.Status(), view)
 	}
-	if p.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want Idle", p.status)
+	var completed []sdk.PlanCompletedEvent
+	if drainAssessmentPlan(t, p, next, &completed); len(completed) != 0 {
+		t.Error("published the plan that a change overtook")
 	}
-	if p.errMsg != "" {
-		t.Errorf("errMsg = %q, want empty", p.errMsg)
+	if p.requestApply(); !p.Busy() || len(svc.ApplyCalls) != 0 {
+		t.Error("an apply request did not plan again")
+	}
+}
+
+func TestHandlePlanInvalidated_GivenAFailedPlan_ShouldKeepItsError(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Update(PlanResultMsg{Err: errors.New("quota exceeded")})
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if view := p.View(80, 24); !strings.Contains(view, "quota exceeded") {
+		t.Errorf("view = %q, want the error", view)
 	}
 }
 
@@ -1627,5 +1643,61 @@ func TestUpdate_GivenAResetRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t *testin
 
 	if _, cmd := p.Update(late); cmd != nil || p.Status() != sdk.StatusIdle {
 		t.Errorf("cmd = %t, status = %v; want the old result dropped", cmd != nil, p.Status())
+	}
+}
+
+func TestHandleContextChanged_GivenARunningPlan_ShouldDropItsResultAndKeepItsFolderUntilItEnds(t *testing.T) {
+	for name, quits := range map[string]bool{"terraform ends": false, "tfui quits first": true} {
+		t.Run(name, func(t *testing.T) {
+			started, release := make(chan string), make(chan struct{})
+			p, h := newTestPluginWithHarness(&sdktest.MockService{PlanFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				started <- opts.PlanFile
+				<-release
+				return &sdk.PlanSummary{}, os.WriteFile(opts.PlanFile, []byte("plan"), 0o600)
+			}})
+			run := p.Activate(Input{})().(tea.BatchMsg)[0]
+			result := make(chan tea.Msg, 1)
+			go func() { result <- run() }()
+			folder := filepath.Dir(<-started)
+			gone := func() bool { _, err := os.Stat(folder); return errors.Is(err, os.ErrNotExist) }
+
+			next := *h.Ctx
+			next.Workspace = sdk.NewWorkspace("next")
+			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: h.Ctx, Next: &next, Reason: sdk.ContextSwitched})
+
+			if gone() {
+				t.Error("the folder is gone while terraform writes to it")
+			}
+			if quits {
+				p.Shutdown()
+				if !gone() {
+					t.Error("the folder outlives tfui")
+				}
+			}
+			close(release)
+			late := (<-result).(PlanResultMsg)
+			if !quits && late.Err != nil {
+				t.Errorf("terraform failed: %v", late.Err)
+			}
+			for deadline := time.Now().Add(2 * time.Second); !gone(); time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the folder is still there after the run")
+				}
+			}
+			if p.Update(late); p.Status() != sdk.StatusIdle {
+				t.Errorf("status = %v, want the result dropped", p.Status())
+			}
+		})
+	}
+}
+
+func TestHandleLockCleared_GivenARunningPlan_ShouldLetItGoOn(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Activate(Input{})
+
+	p.HandleLockCleared(sdk.LockClearedEvent{})
+
+	if !p.Busy() {
+		t.Error("the plan was dropped")
 	}
 }
