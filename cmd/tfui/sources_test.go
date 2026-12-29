@@ -145,6 +145,13 @@ func stdinFrom(t *testing.T, path string) {
 	replaceStdin(t, file)
 }
 
+func replaceStdin(t *testing.T, stdin *os.File) {
+	t.Helper()
+	old := os.Stdin
+	os.Stdin = stdin
+	t.Cleanup(func() { os.Stdin = old })
+}
+
 const minimalPlanJSON = `{
   "format_version": "1.0",
   "terraform_version": "1.5.0",
