@@ -658,29 +658,6 @@ func TestResultFrame_GivenTheQuitQuestion_WhenInitEnds_ShouldStopConfirming(t *t
 	}
 }
 
-func TestInvalidating_GivenAnInit_WhenItEnds_ShouldWaitOnlyAfterSuccess(t *testing.T) {
-	for name, err := range map[string]error{"success": nil, "failure": errors.New("no backend")} {
-		t.Run(name, func(t *testing.T) {
-			p := New(&sdktest.MockService{}).(*Plugin)
-			p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
-			p.Activate(Input{Run: true})
-			if p.Invalidating() {
-				t.Fatal("Invalidating() = true before the run ends")
-			}
-
-			p.Update(InitResultMsg{Err: err})
-
-			if got, want := p.Invalidating(), err == nil; got != want {
-				t.Errorf("Invalidating() = %t, want %t", got, want)
-			}
-			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-			if p.Invalidating() {
-				t.Error("Invalidating() = true after the event")
-			}
-		})
-	}
-}
-
 func TestResultFrame_GivenTheLogEndedBeforeItsResult_WhenEscPressed_ShouldCloseTheLogAsHinted(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)

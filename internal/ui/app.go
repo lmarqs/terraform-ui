@@ -307,7 +307,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	before := a.nav.Active()
-	wasBusy, hadPushes := isBusy(before), framePushes(before)
+	wasBusy, wasIdle, hadPushes := isBusy(before), hasStatus(before, sdk.StatusIdle), framePushes(before)
 	busy := slices.DeleteFunc(slices.Clone(a.registry.All()), func(p sdk.Plugin) bool { return !isBusy(p) })
 	unseen := a.holder.unseen // a switch of the Context replaces it
 	model, cmd := a.update(msg)
@@ -321,6 +321,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if active != nil {
 		delete(a.holder.unseen, active.ID())
 	}
+	if active == before && !wasIdle && hasStatus(active, sdk.StatusIdle) && dropsData(msg) {
+		if _, ok := active.(sdk.PlanInvalidatedHandler); ok && active.ID() != "plan" { // a plan runs only when asked for
+			cmd = tea.Batch(cmd, app.activate(active))
+		}
+	}
 	if left, ok := before.(sdk.Leaver); ok && before != active {
 		left.Leave()
 	}
@@ -331,6 +336,16 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		app.commandError = "" // it would hide the prompt, which takes the next key
 	}
 	return app, app.nav.Tie(cmd)
+}
+
+// dropsData reports whether msg can make the view on the screen drop what it shows. Unlike a
+// change of the pins, it is nothing that the user asked for there, so the view loads again.
+func dropsData(msg tea.Msg) bool {
+	switch msg.(type) {
+	case sdk.PlanInvalidatedEvent, sdk.PlanCompletedEvent, sdk.LockClearedEvent, tfuiapply.ApplyResultMsg:
+		return true
+	}
+	return false
 }
 
 func framePushes(p sdk.Plugin) uint64 {
@@ -406,17 +421,10 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.risk.CancelPlans()
-		waiting := a.viewAwaitingPlan()
 		// The unpin is the plan's own Context change: it lands before the
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
-		completed := a.bus.Dispatch(msg)
-		if waiting == nil {
-			return a, tea.Batch(prune, completed)
-		}
-		// The unpin also reset the open view, so the completion found no request
-		// to replace. Activating a view that did replace its request does nothing.
-		return a, tea.Batch(prune, completed, a.activate(waiting))
+		return a, tea.Batch(prune, a.bus.Dispatch(msg))
 
 	case riskassess.Result:
 		if msg.Stale() {
@@ -431,14 +439,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(msg.Event)
 
 	case sdk.PlanInvalidatedEvent:
-		invalidated := a.invalidatePlan()
-		// The open view may have been opened before this event and reset by it.
-		view := a.nav.Active()
-		_, takesPlan := view.(sdk.PlanCompletedHandler)
-		if status, ok := view.(sdk.Statusable); takesPlan && ok && status.Status() == sdk.StatusIdle {
-			return a, tea.Batch(invalidated, a.activate(view))
-		}
-		return a, invalidated
+		return a, a.invalidatePlan()
 
 	case sdk.LockDetectedEvent:
 		a.lockInfo = msg.Lock
@@ -736,8 +737,7 @@ func (a App) takenText(pasted []rune) []rune {
 func (a App) traceKey() keyTrace {
 	trace := keyTrace{commandLine: a.commandMode}
 	active := a.nav.Active()
-	// Not isBusy: once terraform has ended, a key can leave the log.
-	if b, ok := active.(sdk.Busy); ok && b.Busy() && !a.takesText() {
+	if isBusy(active) && !a.takesText() {
 		trace.running, trace.overLog = active, showsLog(active)
 	}
 	return trace
@@ -1080,19 +1080,6 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	return a.bus.Dispatch(unpin())
 }
 
-// viewAwaitingPlan returns the active plugin while it loads a result that a
-// completed plan replaces, or nil. Plan publishes completions and takes none, so
-// it is never returned.
-func (a *App) viewAwaitingPlan() sdk.Plugin {
-	active := a.nav.Active()
-	_, takesPlan := active.(sdk.PlanCompletedHandler)
-	view, ok := active.(sdk.Statusable)
-	if !takesPlan || !ok || view.Status() != sdk.StatusLoading {
-		return nil
-	}
-	return active
-}
-
 // replaceContext atomically swaps the active Context and returns a Cmd that
 // dispatches a single ContextChangedEvent carrying both snapshots and the
 // reason for the change. Callers must build `next` via rebuildContext (or
@@ -1189,8 +1176,7 @@ var builtinCommands = []builtinCommand{
 }
 
 // requireIdle refuses an action, which reason names, while a plugin's terraform holds the
-// directory, or while the plan invalidation of an ended change is still queued:
-// Plan would open on the old plan.
+// directory.
 func (a *App) requireIdle(reason string) bool { return a.requireIdleBut(nil, reason) }
 
 // requireIdleBut is requireIdle for an action that the work of own does not hinder.
@@ -1353,15 +1339,7 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 	return p.(*tfuitaint.Plugin).Activate(input)
 }
 
-// invalidating is a plugin that waits for the PlanInvalidatedEvent of its own change.
-type invalidating interface {
-	Invalidating() bool
-}
-
 func isBusy(p sdk.Plugin) bool {
-	if i, ok := p.(invalidating); ok && i.Invalidating() {
-		return true
-	}
 	b, ok := p.(sdk.Busy)
 	return ok && b.Busy()
 }

@@ -556,7 +556,6 @@ func (v verbCase) recordingServiceFailingOn(t *testing.T, addr string, failures 
 
 func pressRetryAndFinish(t *testing.T, p *Plugin) {
 	t.Helper()
-	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
 	runHeadless(t, p, cmd)
 }
@@ -625,62 +624,6 @@ func TestPlugin_GivenARun_ShouldNotHintEsc(t *testing.T) {
 
 		if hints := p.Hints(); !p.Busy() || !slices.Equal(hints, []sdk.KeyHint{sdk.HintQuit}) {
 			t.Errorf("Busy() = %t, hints = %v; want only q", p.Busy(), hints)
-		}
-	})
-}
-
-func runWithoutInvalidation(t *testing.T, p *Plugin) {
-	t.Helper()
-	request := p.Activate(Input{Addrs: []string{"a", "b"}})().(sdk.RequestInputMsg)
-	run := request.Request.Callback("y")().(tea.BatchMsg)[0]
-	p.Update(run())
-}
-
-func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldNeitherHintNorTakeEsc(t *testing.T) {
-	forEachVerb(t, func(t *testing.T, v verbCase) {
-		refused := errors.New("refused")
-		for name, tc := range map[string]struct {
-			failOn  string
-			pending bool
-		}{
-			"succeeds":           {"", true},
-			"fails midway":       {"b", true},
-			"fails at the first": {"a", false},
-		} {
-			t.Run(name, func(t *testing.T) {
-				p, _ := v.newTestPlugin(v.serviceFor(t, func(_ context.Context, addr string) error {
-					if addr == tc.failOn {
-						return refused
-					}
-					return nil
-				}))
-
-				runWithoutInvalidation(t, p)
-
-				if p.Busy() || p.Invalidating() != tc.pending {
-					t.Fatalf("Busy() = %t, Invalidating() = %t; want false, %t", p.Busy(), p.Invalidating(), tc.pending)
-				}
-				hintsEsc := func() bool {
-					return slices.ContainsFunc(p.Hints(), func(h sdk.KeyHint) bool { return h.Key == "Esc" })
-				}
-				if hintsEsc() == tc.pending {
-					t.Errorf("hints = %v while pending = %t", p.Hints(), tc.pending)
-				}
-				if tc.pending {
-					for _, key := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyCtrlR}} {
-						if _, cmd := p.Update(key); cmd != nil {
-							t.Errorf("%s acted while the invalidation was pending", key)
-						}
-					}
-				}
-				p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-				if p.Invalidating() || !hintsEsc() {
-					t.Errorf("Invalidating() = %t, hints = %v after the invalidation arrived", p.Invalidating(), p.Hints())
-				}
-				if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd == nil {
-					t.Error("esc does nothing after the invalidation arrived")
-				}
-			})
 		}
 	})
 }

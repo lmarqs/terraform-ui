@@ -2,7 +2,7 @@ package ui
 
 import (
 	"context"
-	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -56,140 +56,46 @@ func endChangeAndHoldEvents(t *testing.T, d *appDriver, end tea.Cmd) (invalidate
 	return invalidated, cleared
 }
 
-func (d *appDriver) expectPlanRefused(t *testing.T) {
-	t.Helper()
-	d.drain(d.open("plan"))
-	if active := d.app.nav.Active(); active != nil && active.ID() == "plan" || !strings.Contains(d.app.commandError, "is running") {
-		t.Fatalf("commandError = %q, screen =\n%s\nwant Plan refused", d.app.commandError, d.screen())
+func TestApp_GivenAnEndedChangeWhoseEventsAreQueued_WhenPlanIsOpened_ShouldNotApplyTheOldPlan(t *testing.T) {
+	changes := maps.Clone(endedChanges)
+	for key, change := range changesFromState {
+		changes["state "+key] = func(d *appDriver) tea.Cmd {
+			d.visit("state")
+			return change(d)
+		}
 	}
-}
-
-func (d *appDriver) expectFreshPlan(t *testing.T, plans *int, before int) {
-	t.Helper()
-	d.expect(t, "plan")
-	if got := d.app.nav.Active().(sdk.Statusable).Status(); got != sdk.StatusDone {
-		t.Errorf("status = %v, screen =\n%s\nwant Plan done", got, d.screen())
-	}
-	if ran := *plans - before; ran != 1 {
-		t.Errorf("%d more plans ran, want 1", ran)
-	}
-}
-
-func TestApp_GivenAnEndedChangeWhoseEventsAreQueued_WhenPlanIsAsked_ShouldRefuseUntilTheyArrive(t *testing.T) {
-	for name, change := range endedChanges {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel() // each first clock tick takes a second
-			svc := listService()
-			plans := planCounter(svc)
-			d := newRoutedApp(t, svc, "")
-			d.visit("plan")
-			invalidated, cleared := endChangeAndHoldEvents(t, d, change(d))
-			before := *plans
-
-			d.expectPlanRefused(t)
-
-			d.deliver(slices.Concat(cleared, invalidated)...)
-			d.visit("plan")
-			d.expectFreshPlan(t, plans, before)
-		})
-	}
-}
-
-func TestApp_GivenAForceUnlockWithOneEventHandled_WhenPlanIsAsked_ShouldRefuseUntilTheOtherArrives(t *testing.T) {
-	for _, invalidationFirst := range []bool{false, true} {
-		name := map[bool]string{false: "cleared first", true: "invalidated first"}[invalidationFirst]
-		t.Run(name, func(t *testing.T) {
-			t.Parallel() // each first clock tick takes a second
-			svc := listService()
-			plans := planCounter(svc)
-			d := newRoutedApp(t, svc, "")
-			d.visit("plan")
-			invalidated, cleared := endChangeAndHoldEvents(t, d, endedChanges["forceunlock"](d))
-			first, second := cleared, invalidated
-			if invalidationFirst {
-				first, second = invalidated, cleared
-			}
-			before := *plans
-
-			d.expectPlanRefused(t)
-			d.deliver(first...)
-			d.expectPlanRefused(t)
-
-			d.deliver(second...)
-			d.visit("plan")
-			d.expectFreshPlan(t, plans, before)
-		})
-	}
-}
-
-func TestApp_GivenAnEndedChangeOverAView_WhenEscPressedBeforeItsEvents_ShouldReturnOnlyAfterThem(t *testing.T) {
-	cases := map[string]struct {
-		change       func(d *appDriver) (end tea.Cmd)
-		on, returnTo string
-	}{
-		"import from State": {endedChanges["import"], "import", "state"},
-		"forceunlock from Plan": {func(d *appDriver) tea.Cmd {
-			d.drain(d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}}))
-			d.drain(d.send(sdk.NavigateMsg{PluginID: "forceunlock"}))
-			return d.key('y')
-		}, "forceunlock", "plan"},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel() // each first clock tick takes a second
-			svc := listService()
-			plans := planCounter(svc)
-			d := newRoutedApp(t, svc, "")
-			d.visit("plan")
-			invalidated, cleared := endChangeAndHoldEvents(t, d, tc.change(d))
-			before := *plans
-
-			if screen := d.screen(); strings.Contains(strings.ToLower(screen), "esc ") {
-				t.Errorf("Esc is hinted before the events:\n%s", screen)
-			}
-			d.drain(d.press(tea.KeyEsc))
-			d.expect(t, tc.on)
-
-			d.deliver(slices.Concat(cleared, invalidated)...)
-			d.drain(d.press(tea.KeyEsc))
-			d.expect(t, tc.returnTo)
-			if tc.returnTo == "plan" {
-				d.expectFreshPlan(t, plans, before)
-			}
-		})
-	}
-}
-
-func TestApp_GivenASucceededInitWhoseInvalidationIsQueued_WhenTheUserLeaves_ShouldStillRefusePlan(t *testing.T) {
-	for name, key := range map[string]tea.KeyMsg{
-		"esc": {Type: tea.KeyEsc},
-		"q":   {Type: tea.KeyRunes, Runes: []rune{'q'}},
-	} {
+	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel() // each first clock tick takes a second
 			d := newRoutedApp(t, listService(), "")
 			d.visit("plan")
-			endChangeAndHoldEvents(t, d, endedChanges["init"](d))
+			invalidated, cleared := endChangeAndHoldEvents(t, d, change(d))
+			opened := d.open("plan")
+			d.deliver(slices.Concat(cleared, invalidated)...)
+			d.drain(opened)
+			d.expect(t, "plan")
 
-			d.drain(d.send(key))
+			d.drain(d.key('a'))
 
-			d.expect(t, "")
-			d.expectPlanRefused(t)
+			d.expect(t, "plan") // and not the confirmation of Apply
 		})
 	}
 }
 
-func TestApp_GivenAFailedInit_WhenPlanIsAsked_ShouldOpenItAtOnce(t *testing.T) {
+func TestApp_GivenAnEndedChangeOverState_WhenEscPressedBeforeItsEvents_ShouldLoadTheListOnceTheyArrive(t *testing.T) {
 	svc := listService()
-	svc.InitFn = func(context.Context, sdk.InitOptions) error { return errors.New("no backend") }
 	d := newRoutedApp(t, svc, "")
-	d.visit("plan")
-	d.drain(endedChanges["init"](d))
+	d.visit("state")
+	invalidated, _ := endChangeAndHoldEvents(t, d, importFromState(d))
+	d.drain(d.press(tea.KeyEsc))
+	d.expect(t, "state")
+	svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+		return resources("aws_instance.imported"), nil
+	}
 
-	d.visit("plan")
+	d.deliver(invalidated...)
 
-	d.expect(t, "plan")
-	if d.app.commandError != "" {
-		t.Errorf("commandError = %q, want none", d.app.commandError)
+	if screen := d.screen(); !strings.Contains(screen, "aws_instance.imported") {
+		t.Errorf("screen =\n%s\nwant the list from after the import", screen)
 	}
 }
