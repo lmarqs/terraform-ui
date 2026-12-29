@@ -35,7 +35,7 @@ holds the rules a contributor follows when writing a command, each with its reas
   sees them.
 - **A terraform flag that takes a separate value goes in `knownValueFlags`; a boolean one in `knownBoolFlags`.** The
   normalizer must know whether the next argument belongs to the flag: `-target X` consumes `X`, `-lock false` must
-  not. The sets are listed in the [CLI reference](cli-reference.md#flag-syntax).
+  not.
 - **A tfui-only flag takes a name terraform has not claimed and is registered with a double dash.** A name terraform
   owns would change meaning for terraform users ([why](../decisions/thin-interface-over-terraform.md)).
 - **A tfui-only flag combines validly with every other flag.** A flag whose meaning depends on another flag's absence
@@ -74,10 +74,12 @@ holds the rules a contributor follows when writing a command, each with its reas
 
 ## 6. Imperative commands
 
-Workspace operations and force-unlock run at once, with no TUI, and print a status message to stderr. They are
-one-shot operations: the operation is the entire interaction, so a TUI would add nothing.
+Workspace operations and force-unlock run with no TUI. They are one-shot operations: the operation is the entire
+interaction, so a TUI would add nothing. Workspace operations and `force-unlock -force` print a status message to stderr.
+For `force-unlock` without `-force`, terraform asks and prints for itself: it gets tfui's stdin, stdout and stderr, and
+tfui exits with its code.
 
 ```bash
 tfui workspace select prod     # switches, prints status to stderr
-tfui force-unlock abc123       # unlocks, prints status to stderr
+tfui force-unlock -force abc123  # unlocks, prints status to stderr
 ```

@@ -278,7 +278,7 @@ Risk: critical
 
 The `Plan:` line has [Terraform's own counts](../reference/cli-io-contract.md#plan-tree-view), so moves, forgets and outputs are only in the list. The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
 
-**`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
+**`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged, **sensitive values included**. Risk and phantom analysis are not in it.
 
 In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a risk assessment, and prints the document when you quit. It applies nothing: `a` and `A` say `Nothing applied: plan -json only prints the plan`, the actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them. With `-plan`, the reason is that of [a loaded plan](#a-plan-loaded-with--plan).
 

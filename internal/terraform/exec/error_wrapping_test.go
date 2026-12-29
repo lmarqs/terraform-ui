@@ -94,7 +94,7 @@ func TestTerraformService_WhenNewTerraformFails_ShouldWrapErrorWithOperationCont
 		},
 		{
 			"ShouldWrapForceUnlockError",
-			func() error { return svc.ForceUnlock(ctx, "lock-id-123") },
+			func() error { return svc.ForceUnlock(ctx, "lock-id-123", sdk.ForceUnlockOptions{Force: true}) },
 			"force-unlocking",
 		},
 	}

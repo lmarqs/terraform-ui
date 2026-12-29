@@ -108,7 +108,7 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 		if err := svc.Init(ctx, sdk.InitOptions{}); err != nil {
 			t.Errorf("Init: %v", err)
 		}
-		if err := svc.ForceUnlock(ctx, "id"); err != nil {
+		if err := svc.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true}); err != nil {
 			t.Errorf("ForceUnlock: %v", err)
 		}
 	})
@@ -206,7 +206,8 @@ func TestMacroService_RecordsOperationsOnly(t *testing.T) {
 		{"Taint", func() { svc.Taint(ctx, "aws_instance.web") }, "terraform taint aws_instance.web"},
 		{"Untaint", func() { svc.Untaint(ctx, "aws_instance.web") }, "terraform untaint aws_instance.web"},
 		{"Init", func() { svc.Init(ctx, sdk.InitOptions{}) }, "terraform init"},
-		{"ForceUnlock", func() { svc.ForceUnlock(ctx, "abc-123") }, "terraform force-unlock -force abc-123"},
+		{"ForceUnlock", func() { svc.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{Force: true}) }, "terraform force-unlock -force abc-123"},
+		{"ForceUnlock without force", func() { svc.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{}) }, "terraform force-unlock abc-123"},
 		{"Console", func() { svc.Console(ctx, "var.secret") }, "terraform console </dev/null"},
 	}
 
@@ -533,7 +534,7 @@ func TestMacroService_MutationsNeverExecute(t *testing.T) {
 	svc.WorkspaceNew(ctx, "staging")
 	svc.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{})
 	svc.Init(ctx, sdk.InitOptions{})
-	svc.ForceUnlock(ctx, "lock-id")
+	svc.ForceUnlock(ctx, "lock-id", sdk.ForceUnlockOptions{Force: true})
 	svc.Console(ctx, "1+1")
 
 	cmds := svc.Commands()

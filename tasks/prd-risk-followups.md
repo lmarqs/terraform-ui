@@ -106,7 +106,7 @@ US-004 only edits an issue and runs no gates.
 **Acceptance Criteria:**
 - [ ] The 16 commits are cherry-picked onto a branch from `origin/main`, with conflicts resolved against the current code.
 - [ ] Tests fail before the change: the root command accepts repeated `-target`, and the startup Context carries those addresses as pins.
-- [ ] Pins stay pins. They are not sent as terraform targets unless the user acts on them, which follows the pins-versus-targets rule in `CONTEXT.md` and ADR-0019.
+- [ ] Pins stay pins. They are not sent as terraform targets unless the user acts on them, which follows the pins-versus-targets rule in `CONTEXT.md` and [the record on applying the reviewed plan](../docs/decisions/apply-runs-the-reviewed-plan.md).
 - [ ] A macro tape starts with `-target` and asserts the pinned marker on that row.
 - [ ] Every acceptance item in #32 is checked off in the PR body with its test.
 - [ ] `docs/reference/cli-reference.md` documents the root flag.

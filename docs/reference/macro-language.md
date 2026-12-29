@@ -35,7 +35,7 @@ printf 'wait ready; key p; assert view aws_instance' | tfui -plan ./plan.json -m
 terraform show -json tfplan.out | tfui -plan - -macro ./tests/verify-plan.tape
 ```
 
-When `-plan`/`-state` are provided, the app renders pre-loaded data. Without them, reads return empty data and the app starts at the chdir picker (for testing project-level flows like chdir selection). In both cases, terraform never runs.
+When `-plan`/`-state` are provided, the app renders pre-loaded data. Without them, reads return empty data and, in a project with several members, the app starts at the chdir picker (for testing project-level flows like chdir selection). In both cases, terraform never runs.
 
 ## Recording (`-record`)
 
@@ -111,7 +111,7 @@ tfui -plan ./plan.json -state ./state.json -macro ./taint.tape
 ```
 
 Every recorded command carries `-chdir=<dir>` right after the binary, where `<dir>` is the directory terraform
-runs in: the `-chdir` member, else the `basedir`, else the `-project` directory.
+runs in: the `-chdir` member, else the [`basedir`](cli-reference.md#global-flags), else the `-project` directory.
 
 ## Safety
 

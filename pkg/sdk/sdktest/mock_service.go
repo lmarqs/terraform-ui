@@ -27,7 +27,7 @@ type MockService struct {
 	ValidateFn        func(ctx context.Context) ([]sdk.Diagnostic, error)
 	OutputFn          func(ctx context.Context) (map[string]sdk.OutputValue, error)
 	InitFn            func(ctx context.Context, opts sdk.InitOptions) error
-	ForceUnlockFn     func(ctx context.Context, lockID string) error
+	ForceUnlockFn     func(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error
 	VersionFn         func(ctx context.Context) (*sdk.VersionInfo, error)
 	PlanJSONFn        func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error)
 	ValidateJSONFn    func(ctx context.Context) ([]byte, error)
@@ -203,10 +203,10 @@ func (m *MockService) Init(ctx context.Context, opts sdk.InitOptions) error {
 	return nil
 }
 
-func (m *MockService) ForceUnlock(ctx context.Context, lockID string) error {
+func (m *MockService) ForceUnlock(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error {
 	m.ForceUnlockCalls = append(m.ForceUnlockCalls, lockID)
 	if m.ForceUnlockFn != nil {
-		return m.ForceUnlockFn(ctx, lockID)
+		return m.ForceUnlockFn(ctx, lockID, opts)
 	}
 	return nil
 }

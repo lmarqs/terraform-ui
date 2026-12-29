@@ -156,11 +156,12 @@ resolution applies to commands only.
 | Command | stdout | stderr | Exit |
 |---------|--------|--------|------|
 | `tfui workspace show` | Workspace name | — | 0/1 |
-| `tfui workspace list` | Workspace names | — | 0/1 |
+| `tfui workspace list` | Workspace names, one per line, after `* ` for the selected one and two spaces for the others | — | 0/1 |
 | `tfui workspace select name` | — | Status message | 0/1 |
 | `tfui workspace new name` | — | Status message | 0/1 |
 | `tfui workspace delete name` | — | Status message | 0/1 |
-| `tfui force-unlock id` | — | Status/prompt | 0/1 |
+| `tfui force-unlock id` | Terraform's question and result | Terraform's errors | Terraform's |
+| `tfui force-unlock -force id` | — | Status message | 0/1 |
 | `tfui scaffold -yes` | HCL content | Status message | 0/1 |
 
 ## Exit Codes
@@ -416,4 +417,4 @@ An AI agent may attach a terminal to the commands it runs, but nobody watches th
 
 ### Why full TUI (`tfui` no args) uses stdout?
 
-The full multi-plugin TUI has no single "result" to emit — it's a dashboard. Rendering on stdout (alt-screen) is standard for full-screen TUI apps. Only standalone mode (single plugin invocation) uses the stderr+stdout split, and `tfui -dry-run`, whose result is the recorded commands for review; they are shell-quoted and carry `-chdir=<dir>`, the directory terraform runs in (the `-chdir` member, else the `basedir`, else the project).
+The full multi-plugin TUI has no single "result" to emit — it's a dashboard. Rendering on stdout (alt-screen) is standard for full-screen TUI apps. Only standalone mode (single plugin invocation) uses the stderr+stdout split, and `tfui -dry-run`, whose result is the recorded commands for review; they are shell-quoted and carry `-chdir=<dir>`, the directory terraform runs in (the `-chdir` member, else the [`basedir`](cli-reference.md#global-flags), else the project).

@@ -116,8 +116,9 @@ type Service interface {
 	// Init runs terraform init in the working directory.
 	Init(ctx context.Context, opts InitOptions) error
 
-	// ForceUnlock removes a state lock by ID.
-	ForceUnlock(ctx context.Context, lockID string) error
+	// ForceUnlock removes a state lock by ID. Without opts.Force terraform asks first, on
+	// the process's own stdin and stdout, so a plugin, whose TUI holds them, sets it.
+	ForceUnlock(ctx context.Context, lockID string, opts ForceUnlockOptions) error
 
 	// Console evaluates one expression with terraform console and returns what
 	// terraform printed, or ErrNotRun.
