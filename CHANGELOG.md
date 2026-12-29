@@ -1,3 +1,12 @@
+## [2.7.2](https://github.com/lmarqs/terraform-ui/compare/v2.7.1...v2.7.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **plan:** keep the temporary plan file private and short-lived ([7ffb8b4](https://github.com/lmarqs/terraform-ui/commit/7ffb8b4dfd8546d083e337fa39d13dae0d05e60f))
+* **plan:** let recorded plan commands run after tfui has ended ([b2635aa](https://github.com/lmarqs/terraform-ui/commit/b2635aabad3c00eebb13689085e2cc6cb7c20c78))
+* **risk:** clean up after its plan when tfui is told twice to stop ([a57fb54](https://github.com/lmarqs/terraform-ui/commit/a57fb54772adb74f69df77b230992acdef7fb8f7))
+
 ## [2.7.1](https://github.com/lmarqs/terraform-ui/compare/v2.7.0...v2.7.1) (2026-12-29)
 
 
