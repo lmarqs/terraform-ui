@@ -486,7 +486,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func diagnosticSummary(err error) string {
 	text := err.Error()
-	// terraform-exec puts the exit status above terraform's own diagnostic.
+	// The error has the exit status above terraform's own diagnostic.
 	if _, diagnostic, ok := strings.Cut(text, "\nError: "); ok {
 		text = "Error: " + diagnostic
 	}

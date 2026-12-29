@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -289,29 +290,65 @@ func TestExecService_WithSettings_ShouldPassTheVarFilesThenTheVariablesByName(t 
 	}
 }
 
-func TestExecServiceInit_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
-	svc, dir := newConsoleService(t, `trap 'echo interrupted >> interrupts' INT
+// reads are the methods whose command only reads, with the arguments it gets.
+var reads = map[string]string{
+	"StateList":     "show -json -no-color",
+	"Show":          "show -json -no-color",
+	"Output":        "output -json -no-color",
+	"OutputJSON":    "output -json -no-color",
+	"Validate":      "validate -json -no-color",
+	"ValidateJSON":  "validate -json -no-color",
+	"Version":       "version -json -no-color",
+	"VersionJSON":   "version -json -no-color",
+	"Workspace":     "workspace show -no-color",
+	"WorkspaceList": "workspace list -no-color",
+}
+
+func TestExecService_WhenItOnlyReads_ShouldStartOneCommandWithNoFlagNobodyChose(t *testing.T) {
+	for method, want := range reads {
+		t.Run(method, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+
+			if err := serviceCalls[method].run(context.Background(), svc.WithSettings(everySetting)); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := calls(); !slices.Equal(got, []string{want}) {
+				t.Errorf("terraform ran %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestExecService_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
+	commands := map[string]string{"Init": "init", "Plan": "show", "PlanJSON": "show"}
+	for method, args := range reads {
+		commands[method], _, _ = strings.Cut(args, " ")
+	}
+	for method, command := range commands {
+		t.Run(method, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `[ "$1" = `+command+` ] || exit 0
+trap 'echo interrupted >> interrupts' INT
 : > started
 while [ ! -e interrupts ]; do sleep 0.02; done
 sleep 0.3
 : > ended
 exit 1`)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	result := make(chan error, 1)
-	go func() { result <- svc.Init(ctx, sdk.InitOptions{}) }()
-	awaitFile(t, filepath.Join(dir, "started"))
 
-	cancel()
+			err := cancelOnceStarted(t, svc, dir, func(ctx context.Context, s *ExecService) error {
+				return serviceCalls[method].run(ctx, s)
+			})
 
-	if err := <-result; !errors.Is(err, context.Canceled) {
-		t.Errorf("Init() error = %v, want a cancellation", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "ended")); err != nil {
-		t.Errorf("Init returned before terraform ended: %v", err)
-	}
-	if got := string(readFile(t, filepath.Join(dir, "interrupts"))); got != "interrupted\n" {
-		t.Errorf("terraform was %q, want interrupted once", got)
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want a cancellation", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ended")); err != nil {
+				t.Fatalf("%s returned before terraform ended: %v", method, err)
+			}
+			if got := string(readFile(t, filepath.Join(dir, "interrupts"))); got != "interrupted\n" {
+				t.Errorf("terraform was %q, want interrupted once", got)
+			}
+		})
 	}
 }
 
@@ -323,17 +360,13 @@ func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTer
 		t.Setenv(name, value)
 	}
 	const want = "TF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
-	for name, run := range map[string]func(*ExecService) error{
-		"init":          func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
-		"workspace new": func(s *ExecService) error { return s.WorkspaceNew(context.Background(), "dev") },
-		"workspace delete": func(s *ExecService) error {
-			return s.WorkspaceDelete(context.Background(), "dev", sdk.WorkspaceDeleteOptions{})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
+	methods := slices.AppendSeq([]string{"Init", "WorkspaceNew", "WorkspaceDelete"}, maps.Keys(reads))
+	for _, method := range methods {
+		t.Run(method, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment
+[ "$1" = output ] && echo '{}' || echo '{"format_version":"1.0"}'`)
 
-			if err := run(svc); err != nil {
+			if err := serviceCalls[method].run(context.Background(), svc); err != nil && method != "Show" {
 				t.Fatal(err)
 			}
 

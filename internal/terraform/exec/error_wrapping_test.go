@@ -28,29 +28,9 @@ func TestTerraformService_WhenNewTerraformFails_ShouldWrapErrorWithOperationCont
 			"applying",
 		},
 		{
-			"ShouldWrapWorkspaceError",
-			func() error { _, err := svc.Workspace(ctx); return err },
-			"getting workspace",
-		},
-		{
-			"ShouldWrapWorkspaceListError",
-			func() error { _, err := svc.WorkspaceList(ctx); return err },
-			"listing workspaces",
-		},
-		{
 			"ShouldWrapWorkspaceSelectError",
 			func() error { return svc.WorkspaceSelect(ctx, "dev") },
 			"selecting workspace",
-		},
-		{
-			"ShouldWrapWorkspaceNewError",
-			func() error { return svc.WorkspaceNew(ctx, "new-ws") },
-			"creating workspace",
-		},
-		{
-			"ShouldWrapWorkspaceDeleteError",
-			func() error { return svc.WorkspaceDelete(ctx, "old-ws", sdk.WorkspaceDeleteOptions{}) },
-			"deleting workspace",
 		},
 		{
 			"ShouldWrapStateRmError",
@@ -76,21 +56,6 @@ func TestTerraformService_WhenNewTerraformFails_ShouldWrapErrorWithOperationCont
 			"ShouldWrapUntaintError",
 			func() error { return svc.Untaint(ctx, "aws_instance.web") },
 			"untainting resource",
-		},
-		{
-			"ShouldWrapValidateError",
-			func() error { _, err := svc.Validate(ctx); return err },
-			"validating",
-		},
-		{
-			"ShouldWrapOutputError",
-			func() error { _, err := svc.Output(ctx); return err },
-			"getting output",
-		},
-		{
-			"ShouldWrapInitError",
-			func() error { return svc.Init(ctx, sdk.InitOptions{}) },
-			"initializing",
 		},
 		{
 			"ShouldWrapForceUnlockError",

@@ -189,10 +189,9 @@ tfui owns SIGINT, SIGTERM and SIGHUP in the TUI and in every plugin verb run, he
 `workspace` commands leave them to their default action: the signal ends tfui, and the shell reports 130, 143 or 129.
 In the runs tfui owns, the first signal stops terraform gracefully: tfui interrupts each running terraform process
 once, ends the run, and waits for terraform to exit, with no timeout, so terraform can release the state lock and
-write its state. There are two exceptions. A Console evaluation is killed if it has not stopped 10 seconds after the
-interrupt; that can leave the state lock behind. The commands that tfui runs for terraform's raw JSON (`validate`,
-`output` and `version` with `-json`, and the `show -json` that follows a plan) are killed at once; they only read, and
-take no state lock. tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP,
+write its state. The exception is a Console evaluation: it is killed if it has not stopped 10 seconds after the
+interrupt, and that can leave the state lock behind.
+tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP,
 whatever the plugin would have returned. It writes nothing to stdout after a signal. A second signal, or any signal
 while tfui waits, ends tfui at once: it kills a running Console evaluation, writes a note to stderr, runs plugin
 cleanup, and exits with the code of that signal. A SIGHUP never forces the exit, because closing one terminal sends
