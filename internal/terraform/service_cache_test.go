@@ -302,7 +302,7 @@ func TestServiceCache_WhenSetState_ShouldStoreExecSourcedState(t *testing.T) {
 		Values:        &tfjson.StateValues{},
 	}
 
-	c.SetState(resources, state)
+	c.SetState(c.StateVersion(), resources, state)
 
 	t.Run("ShouldReturnStoredResources", func(t *testing.T) {
 		got, _, ok, _ := c.State()
@@ -334,9 +334,21 @@ func TestServiceCache_WhenSetState_ShouldStoreExecSourcedState(t *testing.T) {
 	})
 }
 
+func TestServiceCache_GivenAStateReadThatAChangeOvertook_WhenStored_ShouldKeepItOut(t *testing.T) {
+	c := NewServiceCache()
+	asked := c.StateVersion()
+	c.InvalidateState()
+
+	c.SetState(asked, []sdk.Resource{{Address: "a"}}, &tfjson.State{})
+
+	if resources, _, ok, _ := c.State(); ok {
+		t.Errorf("State() = %v, want nothing from before the change", resources)
+	}
+}
+
 func TestServiceCache_WhenInvalidateAll_ShouldClearExecSourcedData(t *testing.T) {
 	c := NewServiceCache()
-	c.SetState([]sdk.Resource{{Address: "a"}}, &tfjson.State{})
+	c.SetState(c.StateVersion(), []sdk.Resource{{Address: "a"}}, &tfjson.State{})
 
 	c.InvalidateAll()
 
@@ -503,7 +515,7 @@ func TestServiceCache_WhenInvalidateState_ShouldOnlyAffectState(t *testing.T) {
 	if err := c.SeedPlan("", planJSONOf("null_resource.a", "null_resource.b", "null_resource.c", "null_resource.d", "null_resource.e")); err != nil {
 		t.Fatal(err)
 	}
-	c.SetState([]sdk.Resource{{Address: "a"}}, &tfjson.State{})
+	c.SetState(c.StateVersion(), []sdk.Resource{{Address: "a"}}, &tfjson.State{})
 
 	c.InvalidateState()
 
@@ -636,7 +648,7 @@ func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			c.SetState([]sdk.Resource{{Address: "x"}}, &tfjson.State{})
+			c.SetState(c.StateVersion(), []sdk.Resource{{Address: "x"}}, &tfjson.State{})
 		}()
 		go func() {
 			defer wg.Done()

@@ -63,7 +63,7 @@ func TestMacroService_WithSettings_ShouldServeTheSeededPlanAndState(t *testing.T
 	if err := cache.SeedPlan("../../tests/fixtures/plan.json", nil); err != nil {
 		t.Fatal(err)
 	}
-	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, nil)
+	cache.SetState(cache.StateVersion(), []sdk.Resource{{Address: "aws_instance.web"}}, nil)
 	bound := NewMacroService("", cache, "").WithSettings(allSettings)
 
 	if plan, err := bound.Plan(context.Background(), sdk.PlanOptions{}); err != nil || len(plan.Changes) == 0 {

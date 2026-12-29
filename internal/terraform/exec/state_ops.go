@@ -39,7 +39,6 @@ func (s *ExecService) StateRm(ctx context.Context, address string) error {
 	if err := s.change(ctx, terraform.StateRmCommand(s.settings, address)); err != nil {
 		return fmt.Errorf("removing %q from state: %w", address, err)
 	}
-	s.cache.InvalidateState()
 	return nil
 }
 
@@ -48,7 +47,6 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 	if err := s.change(ctx, terraform.StateMoveCommand(s.settings, source, dest)); err != nil {
 		return fmt.Errorf("moving %q to %q: %w", source, dest, err)
 	}
-	s.cache.InvalidateState()
 	return nil
 }
 
@@ -58,7 +56,6 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 	if err := s.change(ctx, terraform.ImportCommand(s.settings, address, id), "-input=false"); err != nil {
 		return fmt.Errorf("importing %q with id %q: %w", address, id, err)
 	}
-	s.cache.InvalidateState()
 	return nil
 }
 
@@ -67,7 +64,6 @@ func (s *ExecService) Taint(ctx context.Context, address string) error {
 	if err := s.change(ctx, terraform.TaintCommand(s.settings, address)); err != nil {
 		return fmt.Errorf("tainting %q: %w", address, err)
 	}
-	s.cache.InvalidateState()
 	return nil
 }
 
@@ -76,13 +72,13 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 	if err := s.change(ctx, terraform.UntaintCommand(s.settings, address)); err != nil {
 		return fmt.Errorf("untainting %q: %w", address, err)
 	}
-	s.cache.InvalidateState()
 	return nil
 }
 
 // change runs a command that changes the state or the workspace, with runFlags ahead of
 // its own flags.
 func (s *ExecService) change(ctx context.Context, command sdk.Command, runFlags ...string) error {
+	defer s.cache.InvalidateState() // a command that fails can have changed the state too
 	return s.exclusively(ctx, command.Verb, func(ctx context.Context) error {
 		_, err := s.runArgs(ctx, nil, arguments(command, runFlags...)...)
 		return err

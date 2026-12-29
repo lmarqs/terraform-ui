@@ -122,6 +122,7 @@ func (s *ExecService) fetchState(ctx context.Context) ([]sdk.Resource, *tfjson.S
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
+	asked := s.cache.StateVersion()
 	data, err := s.runJSON(ctx, "show", "-json", "-no-color")
 	if err != nil {
 		return nil, nil, err
@@ -135,7 +136,7 @@ func (s *ExecService) fetchState(ctx context.Context) ([]sdk.Resource, *tfjson.S
 	if state.Values != nil {
 		resources = terraform.ParseStateResources(state.Values.RootModule)
 	}
-	s.cache.SetState(resources, state)
+	s.cache.SetState(asked, resources, state)
 	return resources, state, nil
 }
 
@@ -204,6 +205,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 		_, err := s.runArgs(ctx, opts.Writer, arguments(terraform.ApplyCommand(settings, opts), "-input=false")...)
 		return err
 	})
+	s.cache.InvalidateState() // a failed apply changes it too
 	if err != nil {
 		return fmt.Errorf("running terraform apply: %w", err)
 	}
