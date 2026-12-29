@@ -76,8 +76,16 @@ func (r *MacroService) SeededPlan() *sdk.PlanSummary {
 	return plan
 }
 
+// planCommand has the arguments after --, which only a recording holds.
+func (r *MacroService) planCommand(opts sdk.PlanOptions) sdk.Command {
+	opts.PlanFile = recordedPlanFile(opts.PlanFile)
+	command := PlanCommand(r.settings, opts)
+	command.Flags = append(command.Flags, opts.ExtraArgs...)
+	return command
+}
+
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-	r.record(newCommand("plan", r.settings, buildPlanFlags(opts)))
+	r.record(r.planCommand(opts))
 	if plan, ok, err := r.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
 	}
@@ -88,17 +96,17 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 // MacroService never executes terraform; an empty plan with placeholder JSON bytes
 // is returned.
 func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	flags := append(buildPlanFlags(opts), "-json")
-	r.record(newCommand("plan", r.settings, flags))
+	command := r.planCommand(opts)
+	command.Flags = append(command.Flags, "-json")
+	r.record(command)
 	return &sdk.PlanSummary{}, []byte("{}"), nil
 }
 
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
-	var args []string
-	if opts.PlanFile != "" {
-		args = []string{recordedPlanFile(opts.PlanFile)}
-	}
-	r.record(newCommand("apply", r.settings, buildApplyFlags(opts), args...))
+	opts.PlanFile = recordedPlanFile(opts.PlanFile)
+	command := ApplyCommand(r.settings, opts)
+	command.Flags = append(command.Flags, opts.ExtraArgs...)
+	r.record(command)
 	return nil
 }
 
@@ -197,38 +205,8 @@ func (r *MacroService) Passthrough(_ context.Context, command, args []string, _ 
 }
 
 func (r *MacroService) Init(_ context.Context, opts sdk.InitOptions) error {
-	r.record(newCommand("init", r.settings, BuildInitFlags(opts)))
+	r.record(InitCommand(r.settings, opts))
 	return nil
-}
-
-// BuildInitFlags returns the flags of opts for terraform init.
-func BuildInitFlags(opts sdk.InitOptions) []string {
-	var flags []string
-	if opts.Upgrade {
-		flags = append(flags, "-upgrade")
-	}
-	if opts.Reconfigure {
-		flags = append(flags, "-reconfigure")
-	}
-	if opts.Backend == sdk.BackendDisabled {
-		flags = append(flags, "-backend=false")
-	}
-	for _, bc := range opts.BackendConfig {
-		flags = append(flags, "-backend-config="+bc)
-	}
-	if opts.ForceCopy {
-		flags = append(flags, "-force-copy")
-	}
-	if opts.Get != nil && !*opts.Get {
-		flags = append(flags, "-get=false")
-	}
-	if opts.FromModule != "" {
-		flags = append(flags, "-from-module="+opts.FromModule)
-	}
-	for _, dir := range opts.PluginDir {
-		flags = append(flags, "-plugin-dir="+dir)
-	}
-	return flags
 }
 
 func (r *MacroService) Version(_ context.Context) (*sdk.VersionInfo, error) {
@@ -282,43 +260,4 @@ func recordedPlanFile(path string) string {
 		return folder + ".tfplan"
 	}
 	return path
-}
-
-func buildPlanFlags(opts sdk.PlanOptions) []string {
-	var flags []string
-	if opts.PlanFile != "" {
-		flags = append(flags, "-out="+recordedPlanFile(opts.PlanFile))
-	}
-	for _, t := range opts.Targets {
-		flags = append(flags, "-target="+t)
-	}
-	for _, r := range opts.Replace {
-		flags = append(flags, "-replace="+r)
-	}
-	if opts.Destroy {
-		flags = append(flags, "-destroy")
-	}
-	switch opts.Refresh {
-	case sdk.RefreshOnly:
-		flags = append(flags, "-refresh-only")
-	case sdk.RefreshDisabled:
-		flags = append(flags, "-refresh=false")
-	case sdk.RefreshEnabled:
-		flags = append(flags, "-refresh=true")
-	case sdk.RefreshDefault:
-	}
-	flags = append(flags, opts.ExtraArgs...)
-	return flags
-}
-
-func buildApplyFlags(opts sdk.ApplyOptions) []string {
-	var flags []string
-	for _, t := range opts.Targets {
-		flags = append(flags, "-target="+t)
-	}
-	if opts.AutoApprove {
-		flags = append(flags, "-auto-approve")
-	}
-	flags = append(flags, opts.ExtraArgs...)
-	return flags
 }

@@ -10,6 +10,84 @@ import (
 // The functions below build the commands that need the same arguments for running and for
 // recording. They leave the binary and the directory to the caller.
 
+// PlanCommand and ApplyCommand leave out opts.ExtraArgs, which only a recording holds.
+func PlanCommand(settings sdk.TerraformSettings, opts sdk.PlanOptions) sdk.Command {
+	var flags []string
+	if opts.PlanFile != "" {
+		flags = append(flags, "-out="+opts.PlanFile)
+	}
+	for _, t := range opts.Targets {
+		flags = append(flags, "-target="+t)
+	}
+	for _, r := range opts.Replace {
+		flags = append(flags, "-replace="+r)
+	}
+	if opts.Destroy {
+		flags = append(flags, "-destroy")
+	}
+	switch opts.Refresh {
+	case sdk.RefreshOnly:
+		flags = append(flags, "-refresh-only")
+	case sdk.RefreshDisabled:
+		flags = append(flags, "-refresh=false")
+	case sdk.RefreshEnabled:
+		flags = append(flags, "-refresh=true")
+	case sdk.RefreshDefault:
+	}
+	return newCommand("plan", settings, flags)
+}
+
+func ApplyCommand(settings sdk.TerraformSettings, opts sdk.ApplyOptions) sdk.Command {
+	var flags, args []string
+	for _, t := range opts.Targets {
+		flags = append(flags, "-target="+t)
+	}
+	if opts.AutoApprove {
+		flags = append(flags, "-auto-approve")
+	}
+	if opts.PlanFile != "" {
+		args = []string{opts.PlanFile}
+	}
+	return newCommand("apply", settings, flags, args...)
+}
+
+func InitCommand(settings sdk.TerraformSettings, opts sdk.InitOptions) sdk.Command {
+	flags := slices.Concat(switchFlag("-upgrade", opts.Upgrade), switchFlag("-reconfigure", opts.Reconfigure))
+	switch opts.Backend {
+	case sdk.BackendEnabled:
+		flags = append(flags, "-backend=true")
+	case sdk.BackendDisabled:
+		flags = append(flags, "-backend=false")
+	case sdk.BackendDefault:
+	}
+	for _, bc := range opts.BackendConfig {
+		flags = append(flags, "-backend-config="+bc)
+	}
+	if opts.ForceCopy {
+		flags = append(flags, "-force-copy")
+	}
+	flags = append(flags, switchFlag("-get", opts.Get)...)
+	if opts.FromModule != "" {
+		flags = append(flags, "-from-module="+opts.FromModule)
+	}
+	for _, dir := range opts.PluginDir {
+		flags = append(flags, "-plugin-dir="+dir)
+	}
+	return newCommand("init", settings, flags)
+}
+
+// switchFlag returns nothing for a value that nobody chose.
+func switchFlag(name string, value *bool) []string {
+	switch {
+	case value == nil:
+		return nil
+	case *value:
+		return []string{name}
+	default:
+		return []string{name + "=false"}
+	}
+}
+
 func ImportCommand(settings sdk.TerraformSettings, address, id string) sdk.Command {
 	return newCommand("import", settings, nil, address, id)
 }

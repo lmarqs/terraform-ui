@@ -28,12 +28,16 @@ func workspaceResources(t *testing.T, dir, workspace string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestApply_GivenTFWorkspace_ShouldChangeNoState(t *testing.T) {
+func TestTfui_GivenTFWorkspace_ShouldWorkInThatWorkspaceWithItsSettings(t *testing.T) {
 	t.Setenv("TF_WORKSPACE", "")
 	dir := t.TempDir()
-	config := []byte(`resource "terraform_data" "a" {}` + "\n")
-	if err := os.WriteFile(filepath.Join(dir, "main.tf"), config, 0o644); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{
+		"main.tf":  "variable \"size\" {}\nresource \"terraform_data\" \"a\" {\n  input = var.size\n}\noutput \"size\" {\n  value = var.size\n}\n",
+		"tfui.hcl": "workspace \"prod\" {\n  var \"size\" {\n    value = \"large\"\n  }\n}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	initInDir(t, dir)
 	for _, args := range [][]string{{"workspace", "new", "prod"}, {"workspace", "select", "default"}} {
@@ -43,28 +47,25 @@ func TestApply_GivenTFWorkspace_ShouldChangeNoState(t *testing.T) {
 			t.Fatalf("terraform %v: %v\n%s", args, err, out)
 		}
 	}
-	apply := []string{"apply", "-project", dir, "-auto-approve", "-ci"}
 
-	_, stderr, err := runTfuiEnv([]string{"TF_WORKSPACE=prod"}, apply...)
-
-	if !isExitCode(err, 1) || !strings.Contains(stderr, "TF_WORKSPACE") {
-		t.Errorf("apply with TF_WORKSPACE=prod: err = %v, stderr = %q, want exit 1 naming TF_WORKSPACE", err, stderr)
-	}
-	for _, workspace := range []string{"default", "prod"} {
-		if got := workspaceResources(t, dir, workspace); got != "" {
-			t.Errorf("workspace %s holds %q, want no resource", workspace, got)
+	for _, step := range []struct {
+		args       []string
+		wantStdout string
+	}{
+		{[]string{"workspace", "show"}, "prod"},
+		{[]string{"apply", "-auto-approve", "-ci"}, ""},
+		{[]string{"output", "-json"}, `"large"`},
+		{[]string{"plan", "-ci"}, "0 to add, 0 to change, 0 to destroy"},
+	} {
+		stdout, stderr, err := runTfuiEnv([]string{"TF_WORKSPACE=prod"}, append(step.args, "-project", dir)...)
+		if err != nil || !strings.Contains(stdout, step.wantStdout) {
+			t.Fatalf("tfui %v: %v\nstdout: %q, want %q\nstderr: %q", step.args, err, stdout, step.wantStdout, stderr)
 		}
 	}
 
-	_, stderr, err = runTfuiEnv([]string{"TF_WORKSPACE="}, apply...)
-
-	if err != nil {
-		t.Fatalf("apply with TF_WORKSPACE empty: %v\nstderr: %s", err, stderr)
-	}
-	if got := workspaceResources(t, dir, "default"); got != "terraform_data.a" {
-		t.Errorf("workspace default holds %q, want terraform_data.a", got)
-	}
-	if got := workspaceResources(t, dir, "prod"); got != "" {
-		t.Errorf("workspace prod holds %q, want no resource", got)
+	for workspace, want := range map[string]string{"prod": "terraform_data.a", "default": ""} {
+		if got := workspaceResources(t, dir, workspace); got != want {
+			t.Errorf("workspace %s holds %q, want %q", workspace, got, want)
+		}
 	}
 }

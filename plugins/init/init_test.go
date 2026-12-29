@@ -144,19 +144,25 @@ func TestPlugin_WhenCancelWithFn_ShouldCallAndClear(t *testing.T) {
 	}
 }
 
+func upgrading() Input {
+	yes := true
+	return Input{Upgrade: &yes}
+}
+
 func TestActivate_GivenAnyInput_ShouldRunInitWithItsOptions(t *testing.T) {
 	yes, no := true, false
 	for name, tc := range map[string]struct {
 		input Input
 		want  sdk.InitOptions
 	}{
-		"run":            {Input{Run: true}, sdk.InitOptions{Get: &yes}},
-		"upgrade":        {Input{Upgrade: true}, sdk.InitOptions{Get: &yes, Upgrade: true}},
-		"reconfigure":    {Input{Reconfigure: true}, sdk.InitOptions{Get: &yes, Reconfigure: true}},
-		"backend on":     {Input{Backend: &yes}, sdk.InitOptions{Get: &yes}},
-		"backend off":    {Input{Backend: &no}, sdk.InitOptions{Get: &yes, Backend: sdk.BackendDisabled}},
-		"backend config": {Input{BackendConfig: []string{"config.hcl", "key=value"}}, sdk.InitOptions{Get: &yes, BackendConfig: []string{"config.hcl", "key=value"}}},
-		"several":        {Input{Upgrade: true, Reconfigure: true, Backend: &no}, sdk.InitOptions{Get: &yes, Upgrade: true, Reconfigure: true, Backend: sdk.BackendDisabled}},
+		"run":            {Input{Run: true}, sdk.InitOptions{}},
+		"upgrade":        {Input{Upgrade: &yes}, sdk.InitOptions{Upgrade: &yes}},
+		"reconfigure":    {Input{Reconfigure: &yes}, sdk.InitOptions{Reconfigure: &yes}},
+		"backend on":     {Input{Backend: &yes}, sdk.InitOptions{Backend: sdk.BackendEnabled}},
+		"backend off":    {Input{Backend: &no}, sdk.InitOptions{Backend: sdk.BackendDisabled}},
+		"backend config": {Input{BackendConfig: []string{"config.hcl", "key=value"}}, sdk.InitOptions{BackendConfig: []string{"config.hcl", "key=value"}}},
+		"defaults typed": {Input{Upgrade: &no, Reconfigure: &no, Backend: &yes}, sdk.InitOptions{Upgrade: &no, Reconfigure: &no, Backend: sdk.BackendEnabled}},
+		"several":        {Input{Upgrade: &yes, Reconfigure: &yes, Backend: &no}, sdk.InitOptions{Upgrade: &yes, Reconfigure: &yes, Backend: sdk.BackendDisabled}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := &sdktest.MockService{}
@@ -167,6 +173,20 @@ func TestActivate_GivenAnyInput_ShouldRunInitWithItsOptions(t *testing.T) {
 			requireOptions(t, svc.InitCalls[0], tc.want)
 		})
 	}
+}
+
+func TestActivate_GivenOptionsTurnedOff_ShouldWaitForTheFormAndPassWhatItShows(t *testing.T) {
+	yes, no := true, false
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+
+	if cmd := p.Activate(Input{Upgrade: &no, Reconfigure: &no}); cmd != nil {
+		t.Fatal("init started, want the form")
+	}
+	p.upgrade = true
+
+	requireInitRan(t, p, svc, p.run())
+	requireOptions(t, svc.InitCalls[0], sdk.InitOptions{Upgrade: &yes, Reconfigure: &no})
 }
 
 func TestPlugin_WhenSubmitWithTypedOptions_ShouldForwardAll(t *testing.T) {
@@ -192,9 +212,7 @@ func requireOptions(t *testing.T, got, want sdk.InitOptions) {
 	}
 }
 
-// TestPlugin_ShouldNotOfferLockOptions guards against re-introducing the
-// -lock / -lock-timeout init flags. terraform-exec rejects them for any
-// Terraform >= 0.15, so exposing them made every init fail on modern binaries.
+// The lock settings of init come from tfui.hcl.
 func TestPlugin_ShouldNotOfferLockOptions(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
@@ -207,7 +225,7 @@ func TestPlugin_ShouldNotOfferLockOptions(t *testing.T) {
 func TestOutputPort_GivenInitRuns_ShouldReportTheLastFinishedOne(t *testing.T) {
 	const success, failure = "Initialized successfully.\n", "backend init failed\n"
 	boom := errors.New("backend init failed")
-	start := func(p *Plugin) tea.Cmd { return p.Activate(Input{Upgrade: true}) }
+	start := func(p *Plugin) tea.Cmd { return p.Activate(upgrading()) }
 	press := func(p *Plugin, key tea.KeyType) tea.Cmd { return p.Stack().Update(tea.KeyMsg{Type: key}) }
 	for _, tc := range []struct {
 		name       string
@@ -491,7 +509,7 @@ func TestActivate_GivenInitRunning_ShouldKeepIt(t *testing.T) {
 	p.Activate(Input{})
 	p.run()
 
-	if cmd := p.Activate(Input{Upgrade: true}); cmd != nil || !p.Busy() || p.stack.Peek() != p.result {
+	if cmd := p.Activate(upgrading()); cmd != nil || !p.Busy() || p.stack.Peek() != p.result {
 		t.Errorf("Activate() replaced the running init: cmd = %v, Busy() = %t", cmd != nil, p.Busy())
 	}
 }
@@ -522,7 +540,7 @@ func TestActivate_ShouldResetPreviousState(t *testing.T) {
 	p.pluginDir = []string{"/old"}
 	p.backendConfigs = []string{"old"}
 
-	p.Activate(Input{Upgrade: true})
+	p.Activate(upgrading())
 
 	if !p.upgrade {
 		t.Error("upgrade should be true (from args)")

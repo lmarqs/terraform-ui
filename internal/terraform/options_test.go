@@ -63,16 +63,20 @@ func TestMacroService_Apply_ShouldRecordTheFlagsOfItsOptions(t *testing.T) {
 	}
 }
 
-func TestMacroService_Init_ShouldRecordTheFlagsThatDifferFromTerraformsDefaults(t *testing.T) {
+func TestMacroService_Init_ShouldRecordTheFlagsOfItsOptions(t *testing.T) {
 	yes, no := true, false
 	for name, tc := range map[string]struct {
 		opts sdk.InitOptions
 		want string
 	}{
-		"defaults said out loud": {sdk.InitOptions{Backend: sdk.BackendEnabled, Get: &yes}, "terraform init"},
+		"none": {sdk.InitOptions{}, "terraform init"},
+		"defaults said out loud": {
+			sdk.InitOptions{Upgrade: &no, Reconfigure: &no, Backend: sdk.BackendEnabled, Get: &yes},
+			"terraform init -upgrade=false -reconfigure=false -backend=true -get",
+		},
 		"all": {
 			sdk.InitOptions{
-				Upgrade: true, Reconfigure: true, Backend: sdk.BackendDisabled, BackendConfig: []string{"key=value", "region=us-east-1"},
+				Upgrade: &yes, Reconfigure: &yes, Backend: sdk.BackendDisabled, BackendConfig: []string{"key=value", "region=us-east-1"},
 				ForceCopy: true, Get: &no, FromModule: "./template", PluginDir: []string{"/plugins"},
 			},
 			"terraform init -upgrade -reconfigure -backend=false -backend-config=key=value -backend-config=region=us-east-1 -force-copy -get=false -from-module=./template -plugin-dir=/plugins",

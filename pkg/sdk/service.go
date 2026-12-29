@@ -43,7 +43,7 @@ func (c stateListConfig) ShouldSkipCache() bool {
 }
 
 // Service defines the interface for all terraform operations that tfui depends on.
-// Implementations wrap terraform-exec or similar backends.
+// Implementations run terraform or record its commands.
 type Service interface {
 	// Plan runs terraform plan with the given options and returns
 	// the parsed plan summary including changes, risk levels, and phantom detection.

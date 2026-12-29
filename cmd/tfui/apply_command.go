@@ -59,9 +59,8 @@ func planInputForApply(input apply.Input) tfuiplan.Input {
 // requireApplyConfirmable mirrors terraform's own behavior: `terraform apply`
 // with no plan file and no -auto-approve requires interactive approval, and
 // errors out ("Apply not allowed for non-interactive use") when there is no
-// terminal to approve from. terraform-exec hides this by always injecting
-// -auto-approve, so we reproduce terraform's error at our boundary instead of
-// silently applying (or hanging on a prompt that can never be answered).
+// terminal to approve from. Here the plan comes first, and nobody could answer the
+// question after it.
 func requireApplyConfirmable(s *Session, autoApprove bool) error {
 	if autoApprove || s.macro.Active() || !s.SilentStderr() {
 		return nil

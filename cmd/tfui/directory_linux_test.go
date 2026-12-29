@@ -26,11 +26,11 @@ type directoryProject struct {
 const projectDefaults = "defaults {\n  parallelism = 3\n}\n"
 
 var directoryProjects = map[string]directoryProject{
-	"no tfui.hcl":      {parallelism: "10", lone: "."},
+	"no tfui.hcl":      {lone: "."},
 	"no members":       {root: projectDefaults, parallelism: "3", lone: ".", picks: "."},
 	"one member":       {root: "member \"n\" {}\n" + projectDefaults, parallelism: "3", lone: "n", picks: "n"},
 	"several members":  {root: "member \"m\" {}\nmember \"n\" {}\n" + projectDefaults, parallelism: "3", picks: "n", several: true},
-	"root as a member": {root: whereSettings("root"), rootWhere: "root", parallelism: "10", lone: ".", picks: "."},
+	"root as a member": {root: whereSettings("root"), rootWhere: "root", lone: ".", picks: "."},
 }
 
 func whereSettings(where string) string {

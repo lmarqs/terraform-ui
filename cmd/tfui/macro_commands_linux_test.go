@@ -81,7 +81,7 @@ func TestMacro_GivenAnyCommand_ShouldNeverStartTerraform(t *testing.T) {
 				s := newMacroProject(t)
 				root, session := buildFullRoot()
 				root.SetArgs(append(strings.Fields(tc.args), "--project", s.dir, "--terraform-bin", s.bin, "--macro", writeTempTape(t, "sleep 50ms\n")))
-				processStdout := captureStdout(t)
+				processStdout := captureProcessStdout(t)
 				var stdout, stderr bytes.Buffer
 				session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
 
@@ -174,4 +174,11 @@ func TestMacro_GivenForceUnlockOnATerminal_ShouldNotAskFirst(t *testing.T) {
 	if got := s.calls(t); got != "" {
 		t.Errorf("terraform ran: %q", got)
 	}
+}
+
+// buildFullRoot is the root command that main runs.
+func buildFullRoot() (*cobra.Command, *Session) {
+	root, session, _ := buildRoot()
+	addCommands(root, session)
+	return root, session
 }

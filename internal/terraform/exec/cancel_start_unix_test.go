@@ -64,7 +64,6 @@ func overfillingTerraform(t *testing.T, exitCode int) (dir, binary string) {
 	dir = t.TempDir()
 	binary = filepath.Join(dir, "terraform")
 	script := `#!/bin/sh
-[ "$1" = version ] && { echo '{"terraform_version":"1.14.0"}'; exit 0; }
 head -c 200000 /dev/zero
 exit ` + strconv.Itoa(exitCode) + "\n"
 	if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
@@ -113,21 +112,7 @@ func cancelDuringStart(call func(context.Context) error, nth int) (starts int, e
 	}
 }
 
-var logEnvsThatChangeWhatStarts = map[string]map[string]string{
-	"without a log":                   nil,
-	"with a log, so version is first": {"TF_LOG": "DEBUG", "TF_LOG_PATH": os.DevNull},
-}
-
 func TestExecService_WhenCancelledRightAfterAStart_ShouldReturnACancellationAndReapTerraform(t *testing.T) {
-	for name, vars := range logEnvsThatChangeWhatStarts {
-		t.Run(name, func(t *testing.T) {
-			setOnlyLogVariables(t, vars)
-			testCancelRightAfterEachStart(t)
-		})
-	}
-}
-
-func testCancelRightAfterEachStart(t *testing.T) {
 	dir, binary := overfillingTerraform(t, 1)
 	for name, call := range callsThatWait {
 		t.Run(name, func(t *testing.T) {
@@ -158,15 +143,6 @@ func testCancelRightAfterEachStart(t *testing.T) {
 }
 
 func TestExecService_WhenCancelledAtAnyMoment_ShouldReturnAnErrorThatCanBeFormattedAndLeaveNoProcess(t *testing.T) {
-	for name, vars := range logEnvsThatChangeWhatStarts {
-		t.Run(name, func(t *testing.T) {
-			setOnlyLogVariables(t, vars)
-			testCancelAtAnyMoment(t)
-		})
-	}
-}
-
-func testCancelAtAnyMoment(t *testing.T) {
 	dir, binary := overfillingTerraform(t, 0)
 	for name, call := range callsThatWait {
 		t.Run(name, func(t *testing.T) {
