@@ -214,4 +214,4 @@ off, and the [authoring guide](../guides/risk-policy-authoring.md) for complete 
 
 - [Plan](plan.md) — review the plan tree and shared risk badges
 - [Blast Radius](blastradius.md) — module-level impact, from the same levels
-- [Phantom Changes](phantom.md) — updates that change nothing
+- [Phantom Changes](phantom.md) — updates whose values are equal after normalization

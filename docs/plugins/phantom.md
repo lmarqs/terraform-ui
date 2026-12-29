@@ -5,16 +5,18 @@ title: "Terraform Phantom Changes: Spot No-Op Diffs"
 id: phantom
 key: P
 seo:
-  description: "Find Terraform plan changes that modify no infrastructure, such as JSON field reordering or tag order differences, and see why each one is cosmetic."
-description: "Describes how Phantom Changes detects and explains no-op changes in a plan."
-audience: "Users reviewing a plan full of diffs that change nothing"
+  description: "Find Terraform plan updates whose values differ only in list order or in null against absent fields, and see the reason for each one."
+description: "Describes how Phantom Changes detects and explains updates whose values are equal after normalization."
+audience: "Users reviewing a plan full of diffs that look the same on both sides"
 category: analysis
 default_enabled: true
 ---
 
 # Phantom Changes
 
-Find the updates that appear in the plan but change nothing, with the reason for each, so you can skip them and review the real changes.
+Find the updates whose old and new values are equal once tfui ignores the order of lists and treats null and absent alike, with the reason for each.
+
+Order can matter, as in a command's arguments, so read the diff before you leave one out ([issue #264](https://github.com/lmarqs/terraform-ui/issues/264)).
 
 ![Phantom Changes]({{ site.baseurl }}/assets/demo/phantom.gif)
 

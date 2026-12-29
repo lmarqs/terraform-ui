@@ -30,7 +30,7 @@
     - title: Phantom changes
       path: plugins/phantom.md
       icon: ghost
-      summary: "Updates that change nothing, so you can skip them."
+      summary: "Updates whose values differ only in list order or null fields."
     - title: Blast radius
       path: plugins/blastradius.md
       icon: radar

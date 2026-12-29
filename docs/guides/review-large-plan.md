@@ -4,7 +4,7 @@ title: How to Review a Large Terraform Plan
 parent: Guides — Getting Started with Terraform UI
 nav_order: 4
 seo:
-  description: "Review a Terraform plan with many changes: start with the riskiest resources, set aside no-op diffs, check each module's impact, then apply a subset."
+  description: "Review a Terraform plan with many changes: start with the riskiest resources, read the phantom changes, check each module's impact, then apply a subset."
 description: "Guides a user through reviewing a plan with many changes, from the riskiest change to a partial apply."
 audience: "Users facing a plan too long to read line by line"
 ---
@@ -12,8 +12,8 @@ audience: "Users facing a plan too long to read line by line"
 # Review a large Terraform plan
 
 A plan with a hundred changes hides the one delete that matters. Read it by risk instead of from top to bottom: find
-the dangerous changes, set aside the ones that change nothing, check which modules are hit, then apply only what you
-have reviewed. You need tfui [installed](getting-started.md) and a project where `terraform init` has run.
+the dangerous changes, look through the phantom ones, check which modules are hit, then apply only what you have
+reviewed. You need tfui [installed](getting-started.md) and a project where `terraform init` has run.
 
 ![Plan review with a risk badge on each change]({{ site.baseurl }}/assets/demo/plan-review.gif)
 
@@ -39,10 +39,12 @@ Read every critical and high change in full before anything else. [Risk](../plug
 [How a level is decided](../plugins/risk.md#how-a-level-is-decided) the rules. `Esc` returns to the plan, `q`
 goes to Home; both keep the pins.
 
-## 3. Set aside changes that do nothing
+## 3. Look through the phantom changes
 
-Press `P`, in the plan or in Risk. This lists updates whose values are equal once null fields and ordering are ignored, so
-you can skip them. [Phantom changes](../plugins/phantom.md) explains each one.
+Press `P`, in the plan or in Risk. This lists the updates whose values are equal once tfui ignores the order of
+lists and treats null and absent alike. Order can matter, as in a command's arguments, so read the diff before you leave
+one out ([issue #264](https://github.com/lmarqs/terraform-ui/issues/264)). [Phantom changes](../plugins/phantom.md) gives
+the rules.
 
 ## 4. Check which modules are hit
 

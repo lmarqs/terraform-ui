@@ -110,4 +110,4 @@ tfui plan -project ./infra -json
 
 - [Plan](plan.md) — every change, as a list or a tree
 - [Risk Analysis](risk.md) — changes grouped by risk level
-- [Phantom Changes](phantom.md) — updates that change nothing, marked `(phantom)` here too
+- [Phantom Changes](phantom.md) — updates whose values are equal after normalization, marked `(phantom)` here too
