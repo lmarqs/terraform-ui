@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-func TestForceUnlock_GivenNoTerminal_ShouldUnlockOnlyWithForce(t *testing.T) {
+func TestForceUnlock_GivenEmptyStdin_ShouldUnlockOnlyWithForce(t *testing.T) {
 	var unlocks atomic.Int32
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {

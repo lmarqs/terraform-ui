@@ -35,4 +35,5 @@ tfui force-unlock <lock-id>          # terraform asks; only "yes" removes the lo
 tfui force-unlock -force <lock-id>   # removes the lock without asking
 ```
 
-A script or CI job needs `-force`. Without it, terraform finds nobody to ask, keeps the lock and exits 1.
+Terraform reads the answer from stdin. A script or CI job uses `-force`: with nothing to read, terraform keeps the lock
+and exits 1.
