@@ -110,7 +110,8 @@ A project with one root module can have these settings in its root file, if that
 tfui uses the `workspace` block that matches the workspace terraform has selected. An exact name wins over a pattern such
 as `dev-*`, and the first matching pattern wins over later ones.
 
-Select the workspace in tfui or with `terraform workspace select`. tfui stops with an error when `TF_WORKSPACE` is set.
+Select the workspace in tfui or with `terraform workspace select`, not with
+[`TF_WORKSPACE`](../reference/cli-reference.md#environment-variables).
 
 ## How the levels combine
 

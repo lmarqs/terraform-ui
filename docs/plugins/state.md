@@ -54,7 +54,7 @@ Press `s` on Home. tfui loads the current state.
 | `t` | Taint → opens Taint | List (cursor item) & detail |
 | `T` | Untaint → opens Untaint | List (cursor item) & detail |
 | `n` | Import → opens Import | List (cursor item) & detail |
-| `e` | Edit in $EDITOR | List (cursor item) & detail |
+| `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List (cursor item) & detail |
 | `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a resource with sensitive attributes |
 | `!` | Batch action palette | List (when pins > 0) |
 | `Ctrl+r` | Reload state | List, except while loading |
