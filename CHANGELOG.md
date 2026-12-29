@@ -1,3 +1,10 @@
+# [2.4.0](https://github.com/lmarqs/terraform-ui/compare/v2.3.0...v2.4.0) (2026-12-29)
+
+
+### Features
+
+* **cli:** read variables from a file with -var-file on plan and apply ([#258](https://github.com/lmarqs/terraform-ui/issues/258)) ([aa5d128](https://github.com/lmarqs/terraform-ui/commit/aa5d1288fd212649a931022f9c94a7fd0da3342b)), closes [#27](https://github.com/lmarqs/terraform-ui/issues/27)
+
 # [2.3.0](https://github.com/lmarqs/terraform-ui/compare/v2.2.0...v2.3.0) (2026-12-29)
 
 
