@@ -98,7 +98,7 @@ In the detail view, an attribute that terraform marks sensitive, whole or in par
 
 The details are JSON, so a `"` or `\` in a value shows with a backslash before it, and a line break shows as `\n`.
 
-A revealed value is hidden again when you close the details or another view opens, and when a removal or move starts.
+A revealed value is hidden again when you close the details, and when a removal or move starts.
 
 `-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`.
 
@@ -118,7 +118,7 @@ Remove 3 resources from state? (y/n)
 
 ### Batch actions
 
-Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. When the action succeeds, the pins go. They are [not targets for Plan](../reference/keys.md#pins).
+Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. The pins go when the action succeeds; edit keeps them. They are [not targets for Plan](../reference/keys.md#pins).
 
 A batch delete is one `terraform state rm` with every pinned address.
 
