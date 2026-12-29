@@ -10,7 +10,7 @@ audience: "Contributors, people or agents, adding a setting or a feature that ru
 # The Context is replaced whole, never changed in place
 
 The Context is what tfui knows about where and how to run terraform: the directory, the workspace, the variables, the lock
-settings, and the pins, resources the user marked in a list.
+settings, and the resources the user marked (pins).
 
 ## What we decided
 
@@ -18,7 +18,7 @@ settings, and the pins, resources the user marked in a list.
    State, reads the Context whenever it starts terraform, and keeps no copy.
 2. **A switch builds a new Context.** When the user picks another directory or workspace, tfui reads its settings from
    `tfui.hcl`, the configuration file. The old pins end, and so do flags typed to start tfui, such as `-var-file`.
-3. **So does a changed pin**, with all other values as they were.
+3. **A changed pin builds a new Context too.** Everything else stays, typed flags included.
 
 ## Why
 

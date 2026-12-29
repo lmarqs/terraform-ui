@@ -9,17 +9,19 @@ audience: "Contributors, people or agents, changing how tfui plans or applies. K
 
 # Apply runs the plan the user reviewed
 
-Plan and Apply are two views of tfui. Plan runs `terraform plan`, saves the plan file and shows the changes. Apply asks for
+Plan and Apply are views of tfui. Plan runs `terraform plan`, saves the plan file and shows the changes. Apply asks for
 confirmation and runs `terraform apply` with that file.
 
 ## What we decided
 
-1. **After a review, Apply runs the plan file that the user reviewed.** Apply makes no plan and passes no `-target`.
-2. **Before a review, targets go to Plan.** They come from `-target` on the command line and from pins, resources the user
-   marks in Plan. Pins in State, the list of existing resources, mark what to delete or taint and never become targets.
-3. **Plan does not hand Apply an outdated plan**, such as one made before the state or the pins in Plan changed. Asking to
-   apply shows a new plan, and the user asks again.
-4. **Plan deletes the files it made.** A file the user gives goes to terraform as it is, and tfui never deletes it.
+1. **After a review, Apply runs the reviewed plan file.** Apply makes no plan and passes no `-target`.
+2. **Before a review, targets go to Plan.** They come from typed `-target` flags and pins (resources the user marked).
+   Pins in Plan are targets; an apply clears them, so they do not limit the next plan. Pins in State, the list of existing
+   resources, are for actions such as delete, never targets.
+3. **Plan does not hand Apply an outdated plan**, such as one made before the state or Plan's pins changed. Asking to apply
+   shows a new plan, and the user asks again.
+4. **Plan deletes the files it made** when it plans again, on a switch of directory or workspace, and when tfui ends. A
+   file the user gives goes to terraform unchanged and is never deleted.
 
 | The user | Terraform runs |
 |---|---|
@@ -32,16 +34,16 @@ and State ([#273](https://github.com/lmarqs/terraform-ui/issues/273)).
 
 ## Why
 
-- **What runs is what the user read** (rules 1 and 3). Apply once planned again with targets the screen did not show, and
-  terraform changed the wrong resources.
-- **Terraform ignores `-target` with a plan file** (rule 2) and applies the whole plan without a warning.
-- **A plan file holds variable values as readable text** (rule 4), so Plan deletes its own once useless.
+- **What runs is what the user read** (rules 1 and 3). Apply once planned again with hidden targets, and terraform changed
+  the wrong resources.
+- **Terraform ignores `-target` with a plan file** (rule 2) and applies the whole plan without warning.
+- **A plan file holds variable values as readable text** (rule 4).
 
 ## What it costs
 
-- To apply part of a reviewed plan, the user pins it and reviews a new plan.
+- To apply part of a reviewed plan, the user pins it and reviews again.
 
 ## What we rejected
 
 - **Deleting every file after its apply.** That includes the user's.
-- **Default targets in `tfui.hcl`.** A teammate would take the partial plan as complete.
+- **Default targets in `tfui.hcl`.** Teammates would take partial plans as complete.
