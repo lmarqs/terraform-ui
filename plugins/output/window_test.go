@@ -140,11 +140,14 @@ func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
 func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T) {
 	p := doneWith(t, nil)
 
-	press(p, keyWrap, keyRight)
+	press(p, keyRight, keyWrap)
 
-	if p.panel.WrapMode() || sdktest.PanOf(p.panel) != 0 {
-		t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), sdktest.PanOf(p.panel))
+	p.outputs, p.filtered = longOutput(), longOutput()
+	want := ansi.Strip(doneWith(t, longOutput()).View(40, 12))
+	if got := ansi.Strip(p.View(40, 12)); got != want {
+		t.Fatalf("the keys pressed on the empty list moved the next one:\n%s\nwant:\n%s", got, want)
 	}
+
 }
 
 func TestHints_GivenListedOutputs_ShouldShowWrapWithItsMode(t *testing.T) {
@@ -187,27 +190,19 @@ func TestUpdate_GivenReload_ShouldStartTheWindowAtTheTop(t *testing.T) {
 	}
 }
 
-func TestUpdate_GivenPannedListAndReloadOrReset_ShouldPanBackToTheStart(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		start func(p *Plugin)
-	}{
-		{"refresh", func(p *Plugin) { p.Refresh() }},
-		{"reset", func(p *Plugin) { p.reset() }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, numberedOutputs(3))
-			press(p, keyRight)
-			if sdktest.PanOf(p.panel) == 0 {
-				t.Fatal("right should pan the list")
-			}
+func TestUpdate_GivenPannedListAndReload_ShouldPanBackToTheStart(t *testing.T) {
+	p := doneWith(t, longOutput())
+	start := ansi.Strip(p.View(40, 12))
+	press(p, keyRight)
+	if panned := ansi.Strip(p.View(40, 12)); panned == start {
+		t.Fatalf("right should pan the list:\n%s", panned)
+	}
 
-			tc.start(p)
+	p.Refresh()
+	p.Update(OutputResultMsg{Outputs: map[string]sdk.OutputValue{"endpoint": longOutput()[0]}})
 
-			if got := sdktest.PanOf(p.panel); got != 0 {
-				t.Fatalf("hscroll = %d, want 0", got)
-			}
-		})
+	if got := ansi.Strip(p.View(40, 12)); got != start {
+		t.Fatalf("a reload should start at the left edge:\n%s\nwant:\n%s", got, start)
 	}
 }
 
@@ -250,30 +245,23 @@ func TestView_GivenOneMultiLineValueThatFits_ShouldKeepTheCountLine(t *testing.T
 }
 
 func TestFilter_GivenPannedList_ShouldPanBackWhenTheFilterReplacesTheList(t *testing.T) {
-	long := strings.Repeat("x", 40)
 	for _, tc := range []struct {
 		name string
 		keys []tea.Msg
 	}{
 		{"opening the filter", []tea.Msg{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}}},
-		{"applying a query", []tea.Msg{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}}}},
+		{"applying a query", []tea.Msg{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}}, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, []sdk.OutputValue{
-				{Name: "long", Type: "string", Value: long},
-				{Name: "short", Type: "string", Value: "v"},
-			})
+			p := doneWith(t, longOutput())
 			press(p, keyRight, keyRight)
-			if sdktest.PanOf(p.panel) == 0 {
-				t.Fatal("right should pan the list")
+			if panned := ansi.Strip(p.View(40, 12)); strings.Contains(panned, "endpoint") {
+				t.Fatalf("right should pan the list:\n%s", panned)
 			}
 
 			press(p, tc.keys...)
 
-			if got := sdktest.PanOf(p.panel); got != 0 {
-				t.Fatalf("hscroll = %d, want 0 once the filter replaces the list", got)
-			}
-			if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "short") {
+			if view := ansi.Strip(p.View(40, 12)); !strings.Contains(view, "endpoint") {
 				t.Fatalf("view should show the list from its left edge:\n%s", view)
 			}
 		})

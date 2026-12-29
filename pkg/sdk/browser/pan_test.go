@@ -1,37 +1,39 @@
 package browser
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
+// panSteps are pressed in turn; want starts the text on screen.
 var panSteps = []struct {
 	name string
 	key  tea.KeyType
-	want int
+	want string
 }{
-	{"left at the start", tea.KeyLeft, 0},
-	{"right", tea.KeyRight, 10},
-	{"right again", tea.KeyRight, 20},
-	{"left", tea.KeyLeft, 10},
-	{"wrap", tea.KeyCtrlW, 0},
-	{"right while wrapped", tea.KeyRight, 0},
-	{"left while wrapped", tea.KeyLeft, 0},
-	{"unwrap", tea.KeyCtrlW, 0},
+	{"left at the start", tea.KeyLeft, "01234"},
+	{"right", tea.KeyRight, "abcde"},
+	{"right again", tea.KeyRight, "klmno"},
+	{"left", tea.KeyLeft, "abcde"},
+	{"wrap", tea.KeyCtrlW, "01234"},
+	{"right while wrapped", tea.KeyRight, "01234"},
+	{"left while wrapped", tea.KeyLeft, "01234"},
+	{"unwrap", tea.KeyCtrlW, "01234"},
 }
 
 func assertPans(t *testing.T, panel *ui.ContentPanel, press func(tea.KeyMsg) (tea.Cmd, bool)) {
 	t.Helper()
+	text := ui.RenderParams{Rows: []string{"0123456789abcdefghijklmnopqrstuvwxyz"}, Width: 10, Height: 1, TotalItems: 1}
 	for _, step := range panSteps {
 		if _, handled := press(tea.KeyMsg{Type: step.key}); !handled {
 			t.Errorf("%s: the key is not handled", step.name)
 		}
-		if got := sdktest.PanOf(panel); got != step.want {
-			t.Errorf("%s: panned %d columns, want %d", step.name, got, step.want)
+		if got := panel.Render(text); !strings.HasPrefix(got, step.want) {
+			t.Errorf("%s: the screen shows %q, want it to start with %q", step.name, got, step.want)
 		}
 	}
 }

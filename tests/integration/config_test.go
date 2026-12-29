@@ -91,11 +91,11 @@ func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.
 	varFiles := resolved.TerraformSettings(config.CommandFlags{}).VarFiles
 	expected := []string{"common/tags.tfvars", "base.tfvars", "prod.tfvars"}
 	if len(varFiles) != len(expected) {
-		t.Fatalf("VarFiles() = %v, want %v", varFiles, expected)
+		t.Fatalf("VarFiles = %v, want %v", varFiles, expected)
 	}
 	for i, want := range expected {
 		if varFiles[i] != want {
-			t.Errorf("VarFiles()[%d] = %q, want %q", i, varFiles[i], want)
+			t.Errorf("VarFiles[%d] = %q, want %q", i, varFiles[i], want)
 		}
 	}
 

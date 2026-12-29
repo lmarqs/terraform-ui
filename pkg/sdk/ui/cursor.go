@@ -22,11 +22,6 @@ func (c *Cursor) Pos() int {
 	return c.pos
 }
 
-// Move moves the cursor within the items; page is how many rows a page takes.
-func (c *Cursor) Move(m Move, page int) {
-	c.pos = m.Apply(c.pos, c.count, page)
-}
-
 // MoveTo puts the cursor on the item at pos, or on the nearest one.
 func (c *Cursor) MoveTo(pos int) { c.pos = MoveNone.Apply(pos, c.count, 1) }
 

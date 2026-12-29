@@ -3,6 +3,8 @@ package ui
 import (
 	"reflect"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 func TestScrollLeft_GivenNonPositiveN_ShouldReturnOriginal(t *testing.T) {
@@ -112,5 +114,43 @@ func TestScrollLeft_GivenMultiCodePointGrapheme_ShouldRemoveItWhole(t *testing.T
 				t.Errorf("scrollLeft(%q, %d) = %q, want %q", tt.in, tt.n, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestContentPanel_HandleKey_ShouldPanOnlyWhileItDoesNotWrap(t *testing.T) {
+	left, right, wrap := tea.KeyLeft, tea.KeyRight, tea.KeyCtrlW
+	tests := []struct {
+		name string
+		keys []tea.KeyType
+		want int
+		wrap bool
+	}{
+		{"right", []tea.KeyType{right}, 10, false},
+		{"left goes back", []tea.KeyType{right, right, left}, 10, false},
+		{"left stops at the start", []tea.KeyType{left}, 0, false},
+		{"wrapping resets the pan", []tea.KeyType{right, wrap}, 0, true},
+		{"right does nothing while wrapped", []tea.KeyType{wrap, right}, 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			panel := NewContentPanel()
+			for _, key := range tt.keys {
+				panel.HandleKey(tea.KeyMsg{Type: key})
+			}
+			if panel.hScroll != tt.want || panel.WrapMode() != tt.wrap {
+				t.Errorf("hScroll = %d, WrapMode() = %t; want %d, %t", panel.hScroll, panel.WrapMode(), tt.want, tt.wrap)
+			}
+		})
+	}
+}
+
+func TestContentPanel_ResetScroll_ShouldResetThePan(t *testing.T) {
+	panel := NewContentPanel()
+	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
+
+	panel.ResetScroll()
+
+	if panel.hScroll != 0 {
+		t.Errorf("hScroll = %d, want 0", panel.hScroll)
 	}
 }

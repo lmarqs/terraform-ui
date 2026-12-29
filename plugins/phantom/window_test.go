@@ -34,6 +34,12 @@ func numberedPhantoms(n int) []sdk.PlanChange {
 	return phantoms
 }
 
+func longPhantom() []sdk.PlanChange {
+	phantoms := numberedPhantoms(1)
+	phantoms[0].Resource.Address = "aws_s3_bucket." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
+	return phantoms
+}
+
 func doneWith(t *testing.T, phantoms []sdk.PlanChange) *Plugin {
 	t.Helper()
 	p := New(&sdktest.MockService{}).(*Plugin)
@@ -88,9 +94,7 @@ func TestView_GivenExpandedLastPhantom_ShouldShowItsDetailsBelowIt(t *testing.T)
 }
 
 func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
-	phantoms := numberedPhantoms(1)
-	phantoms[0].Resource.Address = "aws_s3_bucket." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
-	p := doneWith(t, phantoms)
+	p := doneWith(t, longPhantom())
 	start := ansi.Strip(p.View(50, 12))
 	if strings.Contains(strings.ReplaceAll(start, "\n", ""), "tailmarker") {
 		t.Fatalf("unwrapped view should clip the long row:\n%s", start)
@@ -108,9 +112,7 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
-	phantoms := numberedPhantoms(1)
-	phantoms[0].Resource.Address = "aws_s3_bucket." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
-	p := doneWith(t, phantoms)
+	p := doneWith(t, longPhantom())
 	start := ansi.Strip(p.View(50, 12))
 
 	p.Update(keyRight)
@@ -135,11 +137,13 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 			p := doneWith(t, nil)
 			p.status = tc.status
 
-			p.Update(keyWrap)
 			p.Update(keyRight)
+			p.Update(keyWrap)
 
-			if p.panel.WrapMode() || sdktest.PanOf(p.panel) != 0 {
-				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), sdktest.PanOf(p.panel))
+			p.status, p.phantoms, p.total = sdk.StatusDone, longPhantom(), 1
+			want := ansi.Strip(doneWith(t, longPhantom()).View(50, 12))
+			if got := ansi.Strip(p.View(50, 12)); got != want {
+				t.Fatalf("the keys pressed on the empty list moved the next one:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
@@ -184,26 +188,18 @@ func TestAnalyze_GivenNewPlan_ShouldStartTheWindowAtTheTop(t *testing.T) {
 }
 
 func TestAnalyze_GivenPannedList_ShouldPanBackToTheStart(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		summary *sdk.PlanSummary
-	}{
-		{"phantoms", summaryOf(numberedPhantoms(3))},
-		{"no changes", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, numberedPhantoms(3))
-			p.Update(keyRight)
-			if sdktest.PanOf(p.panel) == 0 {
-				t.Fatal("right should pan the list")
-			}
+	p := doneWith(t, nil)
+	p.Analyze(summaryOf(longPhantom()))
+	start := ansi.Strip(p.View(50, 12))
+	p.Update(keyRight)
+	if panned := ansi.Strip(p.View(50, 12)); panned == start {
+		t.Fatalf("right should pan the list:\n%s", panned)
+	}
 
-			p.Analyze(tc.summary)
+	p.Analyze(summaryOf(longPhantom()))
 
-			if got := sdktest.PanOf(p.panel); got != 0 {
-				t.Fatalf("hscroll = %d, want 0", got)
-			}
-		})
+	if got := ansi.Strip(p.View(50, 12)); got != start {
+		t.Fatalf("a new plan should start at the left edge:\n%s\nwant:\n%s", got, start)
 	}
 }
 

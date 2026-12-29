@@ -272,7 +272,7 @@ func TestUpdate_WhenReplResultSuccess_ShouldAddToHistory(t *testing.T) {
 		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
 	}
 	if len(updated.history) != 1 {
-		t.Errorf("len(history) = %d, want 1", len(updated.history))
+		t.Fatalf("len(history) = %d, want 1", len(updated.history))
 	}
 
 	entry := updated.history[0]
@@ -302,7 +302,7 @@ func TestUpdate_WhenReplResultError_ShouldAddErrorToHistory(t *testing.T) {
 		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
 	}
 	if len(updated.history) != 1 {
-		t.Errorf("len(history) = %d, want 1", len(updated.history))
+		t.Fatalf("len(history) = %d, want 1", len(updated.history))
 	}
 
 	entry := updated.history[0]
