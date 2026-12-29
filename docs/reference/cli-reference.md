@@ -132,8 +132,8 @@ untaint you start from them.
   one from [the directory it runs in](../guides/configuration.md#name-the-directory), not from yours.
 - `-parallelism` overrides `parallelism`. `0` counts as not given, so the setting of `tfui.hcl` stays.
 
-Do not put a secret in `-var`: a macro prints the value in its commands, terraform writes its command line to its own log
-when `TF_LOG` is set, and other users of the machine can see it in the process list. Set `TF_VAR_<name>` in the
+Do not put a secret in `-var`: a macro prints the value in its commands, terraform writes its command line to
+[its own log](#terraforms-log), and other users of the machine can see it in the process list. Set `TF_VAR_<name>` in the
 environment instead, and declare the variable `sensitive`. Otherwise terraform's plan shows the value wherever a resource
 or an output uses it, and so do tfui's screen and the frames that `-record` saves, however you pass it.
 
@@ -379,28 +379,11 @@ Every command accepts these flags:
 Every flag works with one dash or two: `-json` and `--json`. A value follows `=` or a space: `-target=X` or
 `-target X`. An on/off flag takes its value only after `=`: `-lock=false`.
 
-`tfui <command> -help` lists the flags of a command. Any other flag is an error, terraform's `-destroy` and `-out`
-included.
+`tfui <command> -help` lists the flags of a command. Any other flag is an error, also one that
+[only terraform has](#what-tfui-does-not-have).
 
 Everything after `--` is passed through to terraform: under `-macro` or `-dry-run` it is appended to the recorded
 `terraform plan` and `terraform apply` commands. A live run does not forward it and says so on stderr.
-
-### Terraform's log
-
-Set `TF_LOG_PATH` to a file, with `TF_LOG`, `TF_LOG_CORE` or `TF_LOG_PROVIDER`, to get
-[terraform's log](https://developer.hashicorp.com/terraform/internals/debugging): every terraform command that tfui
-runs gets the four variables and appends to that file. The exception is the command that reads terraform's version, for
-`tfui version` without `-json` too. A relative path is relative to the directory terraform runs in. The log can hold
-values from your configuration.
-
-With `TF_LOG_PATH` and no level, terraform logs nothing. With a level and no `TF_LOG_PATH`, tfui warns on stderr and
-no log file is written. `console`, the `show -json` that reads a plan, and `validate`, `output` and `version` with
-`-json` then keep the levels, so terraform's log can be part of the error message of one that fails. Every other
-command runs without them.
-
-```bash
-TF_LOG=DEBUG TF_LOG_PATH="$PWD/terraform.log" tfui plan -ci
-```
 
 ### Pre-seeded data (`-plan`, `-state`)
 
@@ -454,6 +437,66 @@ tfui -macro ./deploy.tape -plan ./plan.json | sh       # user opts in to execute
 `-record` is orthogonal to `-macro`. It captures ANSI frames + timing metadata to a directory, and enables debug logging (written as `session.log` in the same directory). Combined with `-macro`, it enables deterministic GIF generation from tapes. Without `-macro`, it records interactive sessions and generates a replayable tape. The frames and the tape hold [what you type](macro-language.md#recording--record).
 
 See [Macro Language](macro-language.md) for the DSL reference and the macro [exit codes](macro-language.md#exit-codes).
+
+## Environment Variables
+
+| Variable | What it does in tfui |
+|----------|----------------------|
+| `TF_VAR_<name>`, `TF_DATA_DIR`, `TF_CLI_CONFIG_FILE`, those of a provider such as `AWS_PROFILE`, and every other one that is not in this table | Works as in terraform: tfui passes it on |
+| `TF_CLI_ARGS_<command>`, such as `TF_CLI_ARGS_plan` | Terraform adds these flags to its command of that name. The flags that tfui always passes win: `-out`, `-lock`, `-lock-timeout`, `-parallelism` and `-refresh` for `plan`; `-lock`, `-parallelism` and `-refresh` for `apply`; `-backend`, `-get` and `-upgrade` for `init` |
+| `TF_CLI_ARGS` | Terraform adds these flags to every command, also to the `terraform workspace show` that most tfui commands start with. A flag that `workspace show` does not have, such as `-lock=false`, stops them with terraform's error |
+| `TF_WORKSPACE` | Stops every command that could run terraform with an error. Use `terraform workspace select` instead |
+| `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `TF_LOG_PATH` | Write [terraform's log](#terraforms-log) to the file in `TF_LOG_PATH`. With a level and no `TF_LOG_PATH`, tfui warns, and there is no log file |
+| `TF_INPUT` | Nothing for `init`, `plan`, `apply` and `import`: tfui passes `-input=false`, so terraform reports a variable without a value as an error |
+| `TF_IN_AUTOMATION` | tfui sets it to `1`, except for `console` and for a `force-unlock` that asks |
+| `TF_APPEND_USER_AGENT` | For `plan` and `apply`, tfui adds `HashiCorp-terraform-exec/<version>` to your value |
+| `CI` | `1` runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution). Any value that is not empty, `1` or not, turns off the colors |
+| `CLAUDECODE`, `AI_AGENT` | Any value that is not empty runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution) |
+| `NO_COLOR` | Any value that is not empty turns off the colors |
+| `CLICOLOR`, `CLICOLOR_FORCE` | `CLICOLOR=0` turns off the colors. `CLICOLOR_FORCE=1` turns them on where `CI`, `CLICOLOR` or the terminal turns them off, but not over `NO_COLOR` |
+| `TERM`, `COLORTERM` | Tell tfui which colors the terminal has |
+| `VISUAL`, `EDITOR` | The editor that `e` opens: `VISUAL`, else `EDITOR`, else `vi` |
+
+### Terraform's log
+
+Set `TF_LOG_PATH` to a file and `TF_LOG`, `TF_LOG_CORE` or `TF_LOG_PROVIDER` to a level to get
+[terraform's log](https://developer.hashicorp.com/terraform/internals/debugging). The terraform commands that tfui runs
+append to that file. A relative path is relative to the directory terraform runs in. The log can hold values from your
+configuration.
+
+```bash
+TF_LOG=DEBUG TF_LOG_PATH="$PWD/terraform.log" tfui plan -ci
+```
+
+Without a level, the file stays empty. Without `TF_LOG_PATH`, two commands still get the level: `force-unlock` without
+`-force` prints terraform's log on the screen, and `console` shows it in the error of an expression that fails.
+
+## What tfui does not have
+
+For everything in this section, run terraform in the same directory. It uses the same state and the same selected
+workspace as tfui.
+
+**Commands:** `destroy`, `fmt`, `get`, `graph`, `login`, `logout`, `metadata`, `modules`, `providers`, `query`,
+`refresh`, `show`, `stacks`, `test`, `state identities`, `state pull`, `state push` and `state replace-provider`. Three
+others have another form in tfui:
+
+| Terraform | tfui |
+|-----------|------|
+| `console` | [Console](../plugins/console.md), a view of `tfui` with no command |
+| `state list` | `tfui state -ci` |
+| `state show` | Inspect in the [state browser](../plugins/state.md) |
+
+**Flags:**
+
+| Command | Flags of terraform that tfui does not have |
+|---------|--------------------------------------------|
+| Every command | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values |
+| `plan` | `-destroy`, `-refresh-only`, `-out`, `-generate-config-out` and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
+| `apply` | `-destroy`, `-refresh`, `-replace`, and a plan file as argument |
+| `init` | `-migrate-state`, `-force-copy`, `-get`, `-lockfile`, and `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
+| `output` | `-raw`, and the name of one output as argument: `tfui output` prints them all |
+| `import` | `-var`, `-var-file`, `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
+| `workspace` | `select -or-create`, and `new -state`, which copies a state into the new workspace. `tfui workspace new` takes `-state` as [tfui's own flag](#global-flags) and copies nothing |
 
 ## Exit Codes
 

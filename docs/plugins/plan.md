@@ -51,7 +51,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `A` | Apply at once, with no confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
-| `e` | Edit in $EDITOR | List & detail |
+| `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List & detail |
 | `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List, also of a failed plan, but not while a plan runs (when pins > 0) |
 | `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a change with sensitive attributes |
 | `l` | Show the terraform log | After a plan ran |
