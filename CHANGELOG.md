@@ -1,3 +1,10 @@
+# [2.12.0](https://github.com/lmarqs/terraform-ui/compare/v2.11.0...v2.12.0) (2026-12-29)
+
+
+### Features
+
+* **init:** take every flag of terraform init and pass it on as you type it ([#334](https://github.com/lmarqs/terraform-ui/issues/334)) ([7f578ce](https://github.com/lmarqs/terraform-ui/commit/7f578ce27bd73c4adc1b47704a3e604069568d4c))
+
 # [2.11.0](https://github.com/lmarqs/terraform-ui/compare/v2.10.0...v2.11.0) (2026-12-29)
 
 
