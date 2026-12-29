@@ -1,3 +1,10 @@
+## [2.7.1](https://github.com/lmarqs/terraform-ui/compare/v2.7.0...v2.7.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **state:** show a sensitive value at once with x ([#302](https://github.com/lmarqs/terraform-ui/issues/302)) ([5f67a38](https://github.com/lmarqs/terraform-ui/commit/5f67a38269a42efe776b881978aed04c5c4be503)), closes [#274](https://github.com/lmarqs/terraform-ui/issues/274)
+
 # [2.7.0](https://github.com/lmarqs/terraform-ui/compare/v2.6.1...v2.7.0) (2026-12-29)
 
 
