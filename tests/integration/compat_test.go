@@ -78,18 +78,15 @@ func TestCompat_DestroyModeApplyConfirmation(t *testing.T) {
 	}
 }
 
-// TestCompat_VarFileInCommand verifies that when PlanOptions/ApplyOptions carry
-// VarFiles, the emitted commands include -var-file= flags.
-// NOTE: This test will only pass once PlanOptions/ApplyOptions are implemented
-// and the CLI -var-file flag threads through to the service layer.
-// For now, it verifies the basic apply flow works and can be extended.
+// TestCompat_VarFileInCommand verifies that the recorded plan and apply both carry the
+// -var-file flag of the command line.
 func TestCompat_VarFileInCommand(t *testing.T) {
 	projectRoot := findProjectRoot()
 	planFixture := filepath.Join(projectRoot, "tests", "fixtures", "plan.json")
 	stateFixture := filepath.Join(projectRoot, "tests", "fixtures", "state.json")
 	tapeFile := filepath.Join(projectRoot, "tests", "fixtures", "tapes", "compat", "var_file_command.tape")
 
-	stdout, stderr, err := runTfui("-plan", planFixture, "-state", stateFixture, "-macro", tapeFile)
+	stdout, stderr, err := runTfui("plan", "-plan", planFixture, "-state", stateFixture, "-macro", tapeFile, "-var-file=prod.tfvars")
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
 			t.Fatalf("macro failed with exit %d\nstderr: %s\nstdout: %s", ee.ExitCode(), stderr, stdout)
@@ -97,15 +94,11 @@ func TestCompat_VarFileInCommand(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Basic apply command should be present
-	if !strings.Contains(stdout, recorded(t, "", "apply")) {
-		t.Errorf("expected %q in stdout, got: %q", recorded(t, "", "apply"), stdout)
+	for _, verb := range []string{"plan", "apply"} {
+		if want := recorded(t, "", verb) + " -var-file=prod.tfvars"; !strings.Contains(stdout, want) {
+			t.Errorf("expected %q in stdout, got: %q", want, stdout)
+		}
 	}
-
-	// TODO: Once -var-file CLI flag is implemented, add this assertion:
-	// if !strings.Contains(stdout, "-var-file=prod.tfvars") {
-	//     t.Errorf("expected '-var-file=prod.tfvars' in apply command, got: %q", stdout)
-	// }
 }
 
 // TestCompat_TargetedPlanEmitsTargetFlag verifies the TUI flow: pinning a

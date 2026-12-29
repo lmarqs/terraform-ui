@@ -3,6 +3,7 @@ package config
 import (
 	"cmp"
 	"maps"
+	"slices"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -113,7 +114,7 @@ func (r *ResolvedConfig) Lock() *bool             { return r.lock }
 func (r *ResolvedConfig) LockTimeout() string     { return r.lockTimeout }
 
 // TerraformSettings returns the settings terraform runs with: flags, where set, over
-// what tfui.hcl resolved.
+// what tfui.hcl resolved. The var-files of both are passed, those of tfui.hcl first.
 func (r *ResolvedConfig) TerraformSettings(flags CommandFlags) sdk.TerraformSettings {
 	vars := maps.Clone(r.vars)
 	if vars == nil {
@@ -122,7 +123,7 @@ func (r *ResolvedConfig) TerraformSettings(flags CommandFlags) sdk.TerraformSett
 		maps.Copy(vars, flags.Vars)
 	}
 	return sdk.TerraformSettings{
-		VarFiles:    r.varFiles,
+		VarFiles:    slices.Concat(r.varFiles, flags.VarFiles),
 		Vars:        vars,
 		Parallelism: cmp.Or(flags.Parallelism, r.parallelism),
 		Lock:        flags.Lock.Or(sdk.LockModeFromPtr(r.lock)),

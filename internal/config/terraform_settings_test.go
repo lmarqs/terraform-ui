@@ -55,21 +55,28 @@ workspace "prod" {
 }
 
 func TestTerraformSettings_GivenFlags_ShouldPutThemOverTheFile(t *testing.T) {
-	resolved := &ResolvedConfig{varFiles: []string{"base.tfvars"}, vars: map[string]string{"a": "1", "b": "2"}, parallelism: 4}
-	flags := CommandFlags{Vars: map[string]string{"b": "3"}, Parallelism: 9}
+	varFiles := append(make([]string, 0, 4), "base.tfvars") // room for an append to write into
+	resolved := &ResolvedConfig{varFiles: varFiles, vars: map[string]string{"a": "1", "b": "2"}, parallelism: 4}
+	flags := CommandFlags{VarFiles: []string{"x.tfvars"}, Vars: map[string]string{"b": "3"}, Parallelism: 9}
 
 	got := resolved.TerraformSettings(flags)
 
 	want := sdk.TerraformSettings{
-		VarFiles:    []string{"base.tfvars"},
+		VarFiles:    []string{"base.tfvars", "x.tfvars"},
 		Vars:        map[string]string{"a": "1", "b": "3"},
 		Parallelism: 9,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("TerraformSettings() = %+v, want %+v", got, want)
 	}
+	if spare := varFiles[:2][1]; spare != "" {
+		t.Errorf("the flag's var-file %q is in the backing array of the file's", spare)
+	}
 
-	got.Vars["a"] = "changed"
+	got.VarFiles[0], got.Vars["a"] = "changed", "changed"
+	if want := []string{"base.tfvars"}; !reflect.DeepEqual(resolved.VarFiles(), want) {
+		t.Errorf("the file's var-files = %q, want %q", resolved.VarFiles(), want)
+	}
 	if want := map[string]string{"a": "1", "b": "2"}; !reflect.DeepEqual(resolved.Vars(), want) {
 		t.Errorf("the file's vars = %v, want %v", resolved.Vars(), want)
 	}
@@ -79,9 +86,9 @@ func TestTerraformSettings_GivenFlags_ShouldPutThemOverTheFile(t *testing.T) {
 }
 
 func TestTerraformSettings_GivenFlagsAndNoFile_ShouldHoldTheFlags(t *testing.T) {
-	got := (&ResolvedConfig{}).TerraformSettings(CommandFlags{Vars: map[string]string{"b": "3"}})
+	got := (&ResolvedConfig{}).TerraformSettings(CommandFlags{VarFiles: []string{"x.tfvars"}, Vars: map[string]string{"b": "3"}})
 
-	want := sdk.TerraformSettings{Vars: map[string]string{"b": "3"}}
+	want := sdk.TerraformSettings{VarFiles: []string{"x.tfvars"}, Vars: map[string]string{"b": "3"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("TerraformSettings() = %+v, want %+v", got, want)
 	}

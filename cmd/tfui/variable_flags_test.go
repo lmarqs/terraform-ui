@@ -60,8 +60,8 @@ func TestVariableFlags_WhenParsed_ShouldReachTheConfig(t *testing.T) {
 		{name: "none"},
 		{
 			name: "all, the last value of a name winning",
-			args: []string{"--var=a=1", "--var", "b=2", "--var=a=3", "--parallelism=9"},
-			want: config.CommandFlags{Vars: map[string]string{"a": "3", "b": "2"}, Parallelism: 9},
+			args: []string{"--var=a=1", "--var", "b=2", "--var=a=3", "--var-file=x,y.tfvars", "--var-file", "../z.tfvars", "--parallelism=9"},
+			want: config.CommandFlags{VarFiles: []string{"x,y.tfvars", "../z.tfvars"}, Vars: map[string]string{"a": "3", "b": "2"}, Parallelism: 9},
 		},
 	} {
 		for verb, build := range map[string]func(*Session) *cobra.Command{"plan": buildPlanCommand, "apply": buildApplyCommand} {
@@ -98,9 +98,9 @@ func TestPlanApplyCommands_GivenAVarWithoutAValue_ShouldFail(t *testing.T) {
 }
 
 func TestNormalizeArgs_GivenVariableFlagsWithOneDash_ShouldKeepTheirValues(t *testing.T) {
-	got := normalizeArgs([]string{"plan", "-var", "x=a=b", "-var=y=-z", "-parallelism=2"})
+	got := normalizeArgs([]string{"plan", "-var", "x=a=b", "-var=y=-z", "-var-file", "p.tfvars", "-parallelism=2"})
 
-	want := []string{"plan", "--var", "x=a=b", "--var=y=-z", "--parallelism=2"}
+	want := []string{"plan", "--var", "x=a=b", "--var=y=-z", "--var-file", "p.tfvars", "--parallelism=2"}
 	if !slices.Equal(got, want) {
 		t.Errorf("normalizeArgs() = %q, want %q", got, want)
 	}

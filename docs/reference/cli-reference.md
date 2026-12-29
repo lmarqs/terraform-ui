@@ -108,6 +108,7 @@ tfui plan -target=a -target=b        # Repeat the flag per address
 tfui plan -lock=false               # Skip state locking for this run
 tfui plan -lock-timeout=30s         # Retry a held lock for 30s
 tfui plan -var 'region=eu-west-1'   # Set a variable; repeat the flag per variable
+tfui plan -var-file=prod.tfvars     # Read variables from a file; repeat the flag per file
 tfui plan -parallelism=5            # At most 5 concurrent operations
 ```
 
@@ -120,10 +121,12 @@ Every plan of the session, replans included, keeps `-target` and adds the pins t
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
 untaint you start from them.
 
-`-var` and `-parallelism` go over the settings of `tfui.hcl` in every plan and apply of the session:
+`-var`, `-var-file` and `-parallelism` go over the settings of `tfui.hcl` in every plan and apply of the session:
 
 - `-var name=value` overrides the `var` of that name. The value is everything after the first `=`, taken verbatim, so
   `-var 'x=a=b'` and `-var 'x=["a"]'` work as typed.
+- `-var-file` adds a file after the `var_file` ones. The path reaches terraform as typed, and terraform reads a relative
+  one from [the directory it runs in](../guides/configuration.md#name-the-directory), not from yours.
 - `-parallelism` overrides `parallelism`. `0` counts as not given, so the setting of `tfui.hcl` stays.
 
 Do not put a secret in `-var`: a macro prints the value in its commands, terraform writes its command line to its own log
@@ -131,8 +134,12 @@ when `TF_LOG` is set, and other users of the machine can see it in the process l
 environment instead, and declare the variable `sensitive`. Otherwise terraform's plan shows the value wherever a resource
 or an output uses it, and so do tfui's screen and the frames that `-record` saves, however you pass it.
 
+Unlike in terraform, the order on the command line does not matter between the two variable flags: `-var` and the `var`
+settings override every var-file. When the member and workspace that the run starts in have `var` settings, `-var-file`
+warns on stderr, before the TUI opens: `warning: var settings in tfui.hcl override -var-file; use -var to override them`.
+
 A Context switch (another member or workspace) ends all these flags. A plan
-[loaded with `-plan`](#pre-seeded-data--plan--state) ignores `-var` and `-parallelism`, as it does `-target`.
+[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags and `-parallelism`, as it does `-target`.
 
 ### `tfui risk`
 
@@ -166,13 +173,14 @@ tfui apply -target=a -target=b      # Repeat the flag per address
 tfui apply -lock=false              # Skip state locking for this run
 tfui apply -lock-timeout=30s        # Retry a held lock for 30s
 tfui apply -var 'region=eu-west-1'  # Set a variable; repeat the flag per variable
+tfui apply -var-file=prod.tfvars    # Read variables from a file; repeat the flag per file
 tfui apply -parallelism=5           # At most 5 concurrent operations
 ```
 
 `-lock` and `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for the
 [commands that take them](../guides/configuration.md#which-commands-get-each-setting), the plans and the apply alike.
-Omitting them keeps what `tfui.hcl` says. `-var` and `-parallelism` work as in [`tfui plan`](#tfui-plan), with or
-without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
+Omitting them keeps what `tfui.hcl` says. `-var`, `-var-file` and `-parallelism` work as in [`tfui plan`](#tfui-plan),
+with or without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved
