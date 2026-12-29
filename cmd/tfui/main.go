@@ -63,6 +63,7 @@ func rejectArgsAfterSeparator(rootCmd *cobra.Command, args []string) error {
 	if err != nil {
 		return nil
 	}
+	cmd.InitDefaultHelpFlag() // which cobra too adds only once it executes
 	flags := cmd.Flags()
 	setNothing := func(*pflag.Flag, string) error { return nil }
 	if err := flags.ParseAll(rest, setNothing); err != nil {

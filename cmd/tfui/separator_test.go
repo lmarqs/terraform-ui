@@ -50,6 +50,8 @@ func TestRoot_GivenArgumentsAfterTheSeparator_ShouldFail(t *testing.T) {
 		{"workspace new -- dev", "dev; see tfui workspace new --help"},
 		{"version -- -foo", "-foo; see tfui version --help"},
 		{"help -- plan", "plan; see tfui help --help"},
+		{"plan -h -- -foo", "-foo; see tfui plan --help"},
+		{"--help -- -foo", "-foo; see tfui --help"},
 		{"completion bash -- x", "x; see tfui completion bash --help"},
 	} {
 		t.Run(tc.line, func(t *testing.T) {
