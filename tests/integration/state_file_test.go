@@ -25,8 +25,8 @@ func TestStateFile_StatePullShowsWhatShowJSONShows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(got) != len(want) || len(want) != 23 {
-		t.Fatalf("state pull lists %d resources and show -json %d, want the 23 of the fixture", len(got), len(want))
+	if len(got) != len(want) || len(want) != 24 {
+		t.Fatalf("state pull lists %d resources and show -json %d, want the 24 of the fixture", len(got), len(want))
 	}
 	for i := range want {
 		if !reflect.DeepEqual(got[i], want[i]) {

@@ -13,7 +13,16 @@ variable "secret" {
   default   = "madeupword"
 }
 
+provider "local" {
+  alias = "other"
+}
+
 data "local_file" "config" {
+  filename = "${path.module}/main.tf"
+}
+
+data "local_file" "aliased" {
+  provider = local.other
   filename = "${path.module}/main.tf"
 }
 

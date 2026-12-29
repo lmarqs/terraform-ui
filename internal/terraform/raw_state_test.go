@@ -31,6 +31,21 @@ func TestLoadState_GivenARawState_ShouldAddressEveryResourceAsTerraformDoes(t *t
 	}
 }
 
+func TestLoadState_GivenARawState_ShouldNameTheProviderWithoutItsConfiguration(t *testing.T) {
+	for provider, want := range map[string]string{
+		`provider[\"registry.terraform.io/hashicorp/local\"]`:                "registry.terraform.io/hashicorp/local",
+		`provider[\"registry.terraform.io/hashicorp/local\"].other`:          "registry.terraform.io/hashicorp/local",
+		`module.m.provider[\"registry.terraform.io/hashicorp/local\"]`:       "registry.terraform.io/hashicorp/local",
+		`module.m.provider[\"registry.terraform.io/hashicorp/local\"].other`: "registry.terraform.io/hashicorp/local",
+		`provider.local`: "provider.local",
+	} {
+		resources, _, err := LoadState([]byte(`{"version":4,"resources":[{"mode":"managed","type":"vm","name":"x","provider":"` + provider + `","instances":[{"attributes":{}}]}]}`))
+		if err != nil || len(resources) != 1 || resources[0].ProviderName != want {
+			t.Errorf("%s: LoadState() = %+v, %v; want provider %q", provider, resources, err, want)
+		}
+	}
+}
+
 func TestLoadState_GivenARawStateWithATaintedResource_ShouldShowItTainted(t *testing.T) {
 	resources, state, err := LoadState([]byte(`{"version":4,"resources":[{"mode":"managed","type":"vm","name":"x","instances":[
 		{"index_key":0,"status":"tainted","attributes":{}},{"index_key":1,"attributes":{}}]}]}`))

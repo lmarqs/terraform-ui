@@ -221,8 +221,8 @@ type rawPathStep struct {
 
 // rawSensitiveMask converts the paths a state file marks sensitive to the mask of
 // `terraform show -json`. A path that does not surely lead to a part of attributes marks
-// the whole attribute, and one without an attribute marks every value, so that a secret
-// is never shown.
+// the whole attribute, and one that starts at no attribute of the resource marks every
+// value, so that a secret is never shown.
 func rawSensitiveMask(paths json.RawMessage, attributes map[string]any) json.RawMessage {
 	if len(paths) == 0 {
 		return nil
@@ -237,11 +237,12 @@ func rawSensitiveMask(paths json.RawMessage, attributes map[string]any) json.Raw
 		if len(path) == 0 {
 			return everything
 		}
-		name, ok := path[0].attribute()
+		name, _ := path[0].attribute()
+		value, ok := attributes[name]
 		if !ok {
 			return everything
 		}
-		mask, ok := markPath(marks[name], attributes[name], path[1:])
+		mask, ok := markPath(marks[name], value, path[1:])
 		if !ok {
 			mask = true
 		}
@@ -363,8 +364,13 @@ func buildAddress(module, mode, resourceType, name string, indexKey interface{})
 	return addr
 }
 
+// cleanProvider returns the source address in the address of a provider configuration,
+// such as module.m.provider["registry.terraform.io/hashicorp/local"].alias.
 func cleanProvider(provider string) string {
-	p := strings.TrimPrefix(provider, `provider["`)
-	p = strings.TrimSuffix(p, `"]`)
-	return p
+	_, source, found := strings.Cut(provider, `provider["`)
+	if !found {
+		return provider
+	}
+	source, _, _ = strings.Cut(source, `"]`)
+	return source
 }

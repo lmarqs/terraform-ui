@@ -403,6 +403,8 @@ func TestLoadState_GivenARawStateWithSensitiveAttributes_ShouldHideThem(t *testi
 		"absent":                 {``, nil, []string{"hunter2", "prod", "db-1"}},
 		"not a list of paths":    {`,"sensitive_attributes":{"x":1}`, []string{"hunter2", "prod", "db-1"}, nil},
 		"path of an index":       {`,"sensitive_attributes":[[{"type":"index","value":0}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"attribute not there":    {`,"sensitive_attributes":[[{"type":"get_attr","value":"token"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"key not there":          {`,"sensitive_attributes":[[{"type":"get_attr","value":"tags"},{"type":"index","value":{"value":"token","type":"string"}}]]`, []string{"prod"}, []string{"hunter2", "db-1"}},
 		"attribute of an index":  {`,"sensitive_attributes":[[{"type":"index","value":0},{"type":"get_attr","value":"password"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
 		"path without steps":     {`,"sensitive_attributes":[[]]`, []string{"hunter2", "prod", "db-1"}, nil},
 		"attribute with no name": {`,"sensitive_attributes":[[{"type":"get_attr"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
