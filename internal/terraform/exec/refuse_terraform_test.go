@@ -51,7 +51,7 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 			return s.WorkspaceNew(ctx, "w")
 		},
 		"workspace delete": func(ctx context.Context, s sdk.Service) error {
-			return s.WorkspaceDelete(ctx, "w", sdk.WorkspaceDeleteOptions{})
+			return s.WorkspaceDelete(ctx, "w")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -77,7 +77,7 @@ func TestMacroService_GivenTypedFlags_ShouldRecordEachOnTheCommandThatHasIt(t *t
 		"terraform plan -parallelism=5 -out=p -var=a=1 -target=a.b -lock",
 		"terraform apply -parallelism=5 -var=a=1 -lock -backup=b p",
 		"terraform apply -parallelism=5 -auto-approve -var=a=1 -target=a.b -lock -backup=b",
-		"terraform taint -lock a.b",
+		"terraform taint -lock -backup=b a.b",
 	}
 	if got := recorded(svc); !slices.Equal(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)

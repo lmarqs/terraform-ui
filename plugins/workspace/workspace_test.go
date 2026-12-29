@@ -372,7 +372,7 @@ func TestFrame_CtrlR_ShouldLoadTheListAgain(t *testing.T) {
 
 func TestFrame_GivenConfirmFrame_WhenEnterThenY_ShouldDeleteOnceOnY(t *testing.T) {
 	var deleted []string
-	svc := &sdktest.MockService{WorkspaceDeleteFn: func(_ context.Context, name string, _ sdk.WorkspaceDeleteOptions) error {
+	svc := &sdktest.MockService{WorkspaceDeleteFn: func(_ context.Context, name string) error {
 		deleted = append(deleted, name)
 		return nil
 	}}
@@ -655,7 +655,7 @@ func TestUpdate_GivenANewerChange_WhenAnEarlierOneEnds_ShouldIgnoreItsResult(t *
 			svc := &sdktest.MockService{
 				WorkspaceListFn:   func(context.Context) ([]string, error) { return []string{"default"}, fails },
 				WorkspaceSelectFn: func(context.Context, string) error { return fails },
-				WorkspaceDeleteFn: func(context.Context, string, sdk.WorkspaceDeleteOptions) error { return fails },
+				WorkspaceDeleteFn: func(context.Context, string) error { return fails },
 				WorkspaceNewFn:    func(context.Context, string) error { return fails },
 			}
 			p := New(svc).(*Plugin)

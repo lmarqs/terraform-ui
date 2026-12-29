@@ -155,22 +155,40 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 	}
 }
 
-// helpFlag matches the line of a flag in terraform's help.
-var helpFlag = regexp.MustCompile(`(?m)^  -([a-z-]+)`)
+// helpFlag matches the line of a flag in terraform's help, and legacyFlags that of three.
+var (
+	helpFlag    = regexp.MustCompile(`(?m)^ {2,4}-([a-z-]+)`)
+	legacyFlags = "-state, state-out, and -backup are legacy options"
+)
 
 func TestTerraformFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 	notInTfui := map[string][]string{
-		"plan":  {"destroy", "detailed-exitcode", "input", "no-color", "refresh-only", "state"},
-		"apply": {"destroy", "input", "no-color", "refresh-only", "state"},
+		"plan":             {"destroy", "detailed-exitcode", "input", "no-color", "refresh-only", "state"},
+		"apply":            {"destroy", "input", "no-color", "refresh-only", "state"},
+		"import":           {"config", "input", "no-color", "state"},
+		"taint":            {"state"},
+		"untaint":          {"state"},
+		"validate":         {"json", "no-color"},
+		"output":           {"json", "no-color", "state"},
+		"workspace show":   nil,
+		"workspace list":   nil,
+		"workspace select": nil,
+		"workspace new":    {"state"},
+		"workspace delete": nil,
+		"force-unlock":     nil,
 	}
 	inHelp := map[string][]string{}
 	for command := range notInTfui {
-		help, err := exec.Command("terraform", command, "-help").CombinedOutput()
-		if err != nil {
-			t.Fatalf("terraform %s -help: %v\n%s", command, err, help)
+		// terraform workspace list -help and show -help exit 1.
+		help, _ := exec.Command("terraform", append(strings.Fields(command), "-help")...).CombinedOutput()
+		if !strings.Contains(string(help), "Usage: terraform [global options] "+command) {
+			t.Fatalf("terraform %s -help printed no usage of that command\n%s", command, help)
 		}
 		for _, match := range helpFlag.FindAllStringSubmatch(string(help), -1) {
 			inHelp[command] = append(inHelp[command], match[1])
+		}
+		if strings.Contains(string(help), legacyFlags) {
+			inHelp[command] = append(inHelp[command], "state-out", "backup")
 		}
 	}
 	for command, without := range notInTfui {
@@ -181,13 +199,27 @@ func TestTerraformFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 					t.Errorf("-%s must be either a flag of tfui %s or one that tfui does not have", flag, command)
 				}
 			}
-			// The help of apply refers to that of plan for the flags of its plan.
 			for _, flag := range known {
-				if !slices.Contains(inHelp[command], flag) && !slices.Contains(inHelp["plan"], flag) {
+				// The help of apply refers to that of plan for the flags of its plan.
+				inPlan := command == "apply" && slices.Contains(inHelp["plan"], flag)
+				if !slices.Contains(inHelp[command], flag) && !inPlan {
 					t.Errorf("terraform %s -help has no -%s", command, flag)
 				}
 			}
 		})
+	}
+}
+
+func TestOutput_GivenANameAfterTheDashes_ShouldPrintItsValue(t *testing.T) {
+	dir := newOutputProject(t)
+	if _, code := terraformIn(t, dir, "apply", "-input=false", "-auto-approve", "-var=a=plum"); code != 0 {
+		t.Fatalf("terraform apply ended with %d", code)
+	}
+
+	stdout, stderr, err := runTfui("output", "-project", dir, "-json", "--", "a")
+
+	if err != nil || stdout != "\"plum\"\n" {
+		t.Errorf("ended with %v, stdout %q and stderr %q; want the value of a", err, stdout, stderr)
 	}
 }
 

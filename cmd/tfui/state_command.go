@@ -4,7 +4,6 @@ import (
 	"context"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	"github.com/spf13/cobra"
@@ -23,6 +22,7 @@ func buildStateCommand(s *Session) *cobra.Command {
 				}
 				input.Subcommand = args[0]
 				input.Targets = args[1:]
+				s.cfg.CommandFlags = s.terraformArgs(nil)
 			}
 			return s.RunPlugin(cmd.Context(), "state", func(p sdk.Plugin) tea.Cmd {
 				return p.(*tfuistate.Plugin).Activate(input)
@@ -35,18 +35,15 @@ func buildStateCommand(s *Session) *cobra.Command {
 // runStateVerb leaves the terminal to `terraform state verb args...`.
 func runStateVerb(s *Session, verb string, args []string) error {
 	name := "state " + verb
-	svc, err := imperativeService(s, "state")
+	svc, err := imperativeService(s, "state", name, nil)
 	if err != nil {
 		return err
-	}
-	if terraform.TakesSettings(name) {
-		svc.flags = &sdk.TypedFlags{}
 	}
 	if verb == "identities" && s.JSONStdout() { // terraform requires the flag, which tfui took
 		args = append([]string{"-json"}, args...)
 	}
 	svc.terraformHasTerminal = true
-	return svc.run(name, func(ctx context.Context) error {
+	return svc.run(func(ctx context.Context) error {
 		_, err := svc.Passthrough(ctx, []string{"state", verb}, args, true)
 		return err
 	}, func() error { return s.emitRecorded(svc.recorder) })

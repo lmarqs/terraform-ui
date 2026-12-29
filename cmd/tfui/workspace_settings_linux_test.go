@@ -28,7 +28,7 @@ func TestWorkspaceCommand_GivenLockSettings_ShouldLockAsTheSelectedWorkspaceAndT
 		{"--lock=true", "default", []string{"--lock=true"}, "-lock=false -lock-timeout=7s"},
 		{"--lock-timeout", "default", []string{"--lock-timeout=30s"}, "-lock=false -lock-timeout=7s"},
 	} {
-		for verb, extra := range map[string]string{"new": "", "delete": "", "delete --force": " -force"} {
+		for verb, extra := range map[string]string{"new": "", "delete": "", "delete --force": " -force=true"} {
 			t.Run(verb+": "+tc.name, func(t *testing.T) {
 				s := newLockProject(t, tc.selected)
 				var typed string
@@ -81,7 +81,7 @@ func TestDirectCommands_GivenNoFlagForASetting_ShouldNotAskForTheWorkspace(t *te
 		{"workspace show", []string{"workspace show -no-color"}},
 		{"workspace list", []string{"workspace list -no-color", "workspace show -no-color"}}, // to mark the selected one
 		{"workspace select prod", []string{"workspace select -no-color prod"}},
-		{"force-unlock --force id", []string{"force-unlock -no-color -force id"}},
+		{"force-unlock --force id", []string{"force-unlock -no-color -force=true id"}},
 	} {
 		t.Run(tc.args, func(t *testing.T) {
 			s := newLockProject(t, "default")

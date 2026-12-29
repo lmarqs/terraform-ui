@@ -142,8 +142,8 @@ func (r *MacroService) WorkspaceNew(_ context.Context, name string) error {
 	return nil
 }
 
-func (r *MacroService) WorkspaceDelete(_ context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
-	r.record(WorkspaceDeleteCommand(r.settings, name, opts))
+func (r *MacroService) WorkspaceDelete(_ context.Context, name string) error {
+	r.record(WorkspaceDeleteCommand(r.settings, name))
 	return nil
 }
 
@@ -179,7 +179,7 @@ func (r *MacroService) Validate(_ context.Context) ([]sdk.Diagnostic, error) {
 // ValidateJSON records `terraform validate -json`. Placeholder bytes are
 // returned; pre-seeded raw JSON is not supported by ServiceCache today.
 func (r *MacroService) ValidateJSON(_ context.Context) ([]byte, error) {
-	r.record(newCommand("validate", r.settings, []string{"-json"}))
+	r.record(JSONCommand(r.settings, "validate"))
 	return []byte("{}"), nil
 }
 
@@ -189,7 +189,7 @@ func (r *MacroService) Output(_ context.Context) (map[string]sdk.OutputValue, er
 
 // OutputJSON records `terraform output -json` and returns placeholder bytes.
 func (r *MacroService) OutputJSON(_ context.Context) ([]byte, error) {
-	r.record(newCommand("output", r.settings, []string{"-json"}))
+	r.record(JSONCommand(r.settings, "output"))
 	return []byte("{}"), nil
 }
 
@@ -210,7 +210,7 @@ func (r *MacroService) Version(_ context.Context) (*sdk.VersionInfo, error) {
 
 // VersionJSON records `terraform version -json` and returns placeholder bytes.
 func (r *MacroService) VersionJSON(_ context.Context) ([]byte, error) {
-	r.record(newCommand("version", r.settings, []string{"-json"}))
+	r.record(JSONCommand(r.settings, "version"))
 	return []byte("{}"), nil
 }
 

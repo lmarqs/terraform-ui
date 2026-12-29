@@ -369,7 +369,7 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	data, err := s.runJSON(ctx, "validate", "-json", "-no-color")
+	data, err := s.runJSON(ctx, arguments(terraform.JSONCommand(s.settings, "validate"))...)
 	var exit *exec.ExitError
 	invalidConfiguration := errors.As(err, &exit) && exit.ExitCode() == 1 && !errors.Is(err, context.Canceled) && json.Valid(data)
 	if err != nil && !invalidConfiguration {
@@ -382,7 +382,7 @@ func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 func (s *ExecService) OutputJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	return s.runJSON(ctx, "output", "-json", "-no-color")
+	return s.runJSON(ctx, arguments(terraform.JSONCommand(s.settings, "output"))...)
 }
 
 // Passthrough runs command with args, on the terminal or for its stdout.
@@ -403,5 +403,5 @@ func (s *ExecService) Passthrough(ctx context.Context, command, args []string, o
 func (s *ExecService) VersionJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	return s.runJSON(ctx, "version", "-json", "-no-color")
+	return s.runJSON(ctx, arguments(terraform.JSONCommand(s.settings, "version"))...)
 }

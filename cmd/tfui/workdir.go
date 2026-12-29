@@ -22,17 +22,17 @@ type directService struct {
 	session  *Session
 	recorder *terraform.MacroService // nil when terraform runs
 	settings *config.Settings
-	flags    *sdk.TypedFlags // nil when the command has no flag for a setting
+	command  string // of terraform, such as "workspace new"
+	flags    sdk.TypedFlags
 	// terraformHasTerminal is set when terraform asks its question there itself.
 	terraformHasTerminal bool
 }
 
 // run calls operation, after reading the settings of a command that has flags for them,
-// and waits for the terraform they start. name is the command in the error of operation.
-// Then it calls output, unless a signal arrived or operation failed. The guard watches
-// until output returns, because a reader that stopped can block it. After a signal, run
-// returns the signal's exit code.
-func (d *directService) run(name string, operation func(context.Context) error, output func() error) error {
+// and waits for the terraform they start. Then it calls output, unless a signal arrived or
+// operation failed. The guard watches until output returns, because a reader that stopped
+// can block it. After a signal, run returns the signal's exit code.
+func (d *directService) run(operation func(context.Context) error, output func() error) error {
 	guard, stop := startInterruptGuard(d.Service, d.session.effects.Stderr, func() {})
 	d.session.guard = guard
 	defer stop()
@@ -53,7 +53,7 @@ func (d *directService) run(name string, operation func(context.Context) error, 
 			return
 		}
 		if err := operation(ctx); err != nil {
-			failure = fmt.Errorf("%s failed: %w", name, err)
+			failure = fmt.Errorf("%s failed: %w", d.command, err)
 			var exit *exec.ExitError
 			if d.terraformHasTerminal && errors.As(err, &exit) {
 				failure = &exitError{exit.ExitCode()} // terraform has said why
@@ -80,10 +80,11 @@ func (d *directService) run(name string, operation func(context.Context) error, 
 	return output()
 }
 
-// readSettings gives the service the command's flags after the settings that tfui.hcl has
-// for the workspace that is selected now.
+// readSettings gives the service the command's flags. A command that has flags for the
+// settings of tfui.hcl gets those of the workspace that is selected now before them.
 func (d *directService) readSettings(ctx context.Context) error {
-	if d.flags == nil {
+	if !terraform.TakesSettings(d.command) {
+		d.Service = d.WithSettings(sdk.TerraformSettings{Typed: d.flags})
 		return nil
 	}
 	workspace, err := d.Workspace(ctx)
@@ -91,7 +92,7 @@ func (d *directService) readSettings(ctx context.Context) error {
 		place, _ := d.session.cfg.Start()
 		return ui.UnknownWorkspaceError(place.Dir, err)
 	}
-	d.Service = d.WithSettings(d.settings.Resolve(workspace).TerraformSettings(*d.flags))
+	d.Service = d.WithSettings(d.settings.Resolve(workspace).TerraformSettings(d.flags))
 	return nil
 }
 
@@ -109,7 +110,7 @@ func (d *directService) report(format string, args ...any) error {
 // through here is what keeps them from drifting from the other commands: the backend,
 // the member directory and the plugin's enabled setting are chosen and checked exactly
 // as Session does before dispatching a plugin.
-func imperativeService(session *Session, pluginID string) (*directService, error) {
+func imperativeService(session *Session, pluginID, command string, typed sdk.TypedFlags) (*directService, error) {
 	if err := session.validatePlugin(pluginID); err != nil {
 		return nil, err
 	}
@@ -126,17 +127,25 @@ func imperativeService(session *Session, pluginID string) (*directService, error
 		session.effects.WriteStderr([]byte("Note: the tape is not played, because this command has no screen\n"))
 	}
 	svc, recorder := session.backend(nil)
-	return &directService{Service: svc, session: session, recorder: recorder, settings: settings}, nil
+	return &directService{
+		Service: svc, session: session, recorder: recorder, settings: settings, command: command, flags: session.terraformArgs(typed),
+	}, nil
 }
 
-// configuredService is imperativeService for a command that has a flag for a setting.
-func configuredService(session *Session, pluginID string, flags *sdk.TypedFlags) (*directService, error) {
-	svc, err := imperativeService(session, pluginID)
+// printAnswer prints what terraform answers to command with args and the arguments after --.
+func printAnswer(session *Session, pluginID, command string, args []string) error {
+	svc, err := imperativeService(session, pluginID, command, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	svc.flags = flags
-	return svc, nil
+	var printed []byte
+	return svc.run(func(ctx context.Context) (err error) {
+		printed, err = svc.Passthrough(ctx, strings.Fields(command), append(args, session.cfg.ExtraArgs...), false)
+		return err
+	}, func() error {
+		session.effects.WriteStdout(printed)
+		return session.emitRecorded(svc.recorder)
+	})
 }
 
 // validateDir checks the directory the run starts in, before terraform.

@@ -6,7 +6,7 @@ import (
 )
 
 // TypedFlags are the terraform flags of tfui's command line, such as "-target=a.b" or
-// "-lock=true", in the order typed.
+// "-lock=true", in the order typed. Behind a "--" stand the arguments that followed it there.
 type TypedFlags []string
 
 // Values returns the values of the flag name. It also reads the arguments after --, which
@@ -24,6 +24,14 @@ func (f TypedFlags) Values(name string) []string {
 		}
 	}
 	return values
+}
+
+// Split returns the flags, and apart the arguments that follow a "--".
+func (f TypedFlags) Split() (flags, after TypedFlags) {
+	if i := slices.Index(f, "--"); i >= 0 {
+		return f[:i], f[i+1:]
+	}
+	return f, nil
 }
 
 // Keep returns the flags whose name keep accepts.

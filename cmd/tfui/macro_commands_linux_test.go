@@ -35,7 +35,7 @@ var macroCommands = map[string][]struct {
 	"tfui output": {
 		{args: "output"}, {args: "output --json"},
 		{"output url", "terraform -chdir=<dir> output url\n"},
-		{"output --raw url", "terraform -chdir=<dir> output -raw url\n"},
+		{"output --raw url", "terraform -chdir=<dir> output -raw=true url\n"},
 		{"output --json url", "[\n  \"terraform -chdir=<dir> output -json url\"\n]\n\n"},
 	},
 	"tfui version": {{args: "version"}, {args: "version --json"}},
@@ -55,10 +55,10 @@ var macroCommands = map[string][]struct {
 	},
 	"tfui workspace delete": {
 		{"workspace delete dev", "terraform -chdir=<dir> workspace delete -lock=false -lock-timeout=7s dev\n"},
-		{"workspace delete --force --lock-timeout=9s dev", "terraform -chdir=<dir> workspace delete -lock=false -lock-timeout=7s -force -lock-timeout=9s dev\n"},
+		{"workspace delete --force --lock-timeout=9s dev", "terraform -chdir=<dir> workspace delete -lock=false -lock-timeout=7s -force=true -lock-timeout=9s dev\n"},
 	},
 	"tfui force-unlock": {
-		{"force-unlock --force id", "terraform -chdir=<dir> force-unlock -force id\n"},
+		{"force-unlock --force id", "terraform -chdir=<dir> force-unlock -force=true id\n"},
 		{"force-unlock id", "terraform -chdir=<dir> force-unlock id\n"},
 	},
 	"tfui scaffold":              {{args: "scaffold --yes --force"}},

@@ -16,11 +16,13 @@ var (
 	lockFlags     = flagSet{"lock": false, "lock-timeout": true}
 	// planningFlags change nothing in the apply of a saved plan, and terraform does not say so.
 	planningFlags = flagSet{"refresh": false, "replace": true, "target": true}
+	// stateFlags are those of the commands that change one resource in the state.
+	stateFlags = union(lockFlags, flagSet{"backup": true, "ignore-remote-version": false, "state-out": true})
 )
 
 // flagsOf holds, for each terraform command, the flags that tfui passes on to it. The user
-// can type those of plan and apply; of the other commands it has only the flags of the
-// settings.
+// can type them, except those of console, init and the state verbs, where only the flags of
+// the settings are listed.
 var flagsOf = map[string]flagSet{
 	"plan": union(planningFlags, variableFlags, lockFlags, flagSet{
 		"compact-warnings": false, "generate-config-out": true, "out": true, "parallelism": true,
@@ -28,17 +30,21 @@ var flagsOf = map[string]flagSet{
 	"apply": union(planningFlags, variableFlags, lockFlags, flagSet{
 		"auto-approve": false, "backup": true, "compact-warnings": false, "parallelism": true, "state-out": true,
 	}),
-	"import":                 union(variableFlags, lockFlags),
+	"import":                 union(variableFlags, stateFlags),
 	"console":                variableFlags,
 	"init":                   lockFlags,
-	"taint":                  lockFlags,
-	"untaint":                lockFlags,
+	"taint":                  union(stateFlags, flagSet{"allow-missing": false}),
+	"untaint":                union(stateFlags, flagSet{"allow-missing": false}),
+	"validate":               {"no-tests": false, "query": false, "test-directory": true},
+	"output":                 {"raw": false},
 	"state rm":               lockFlags,
 	"state mv":               lockFlags,
 	"state push":             lockFlags,
 	"state replace-provider": lockFlags,
+	"workspace select":       {"or-create": false},
 	"workspace new":          lockFlags,
-	"workspace delete":       lockFlags,
+	"workspace delete":       union(lockFlags, flagSet{"force": false}),
+	"force-unlock":           {"force": false},
 }
 
 func union(sets ...flagSet) flagSet {
@@ -69,7 +75,9 @@ func TakesValue(name string) bool {
 }
 
 // TakesSettings reports whether command, such as "state rm", has a flag for a setting.
-func TakesSettings(command string) bool { return flagsOf[command] != nil }
+func TakesSettings(command string) bool {
+	return flagsOf[command].has("lock") || flagsOf[command].has("var")
+}
 
 // SettingFlags returns the flags that give command, such as "state rm", the settings of
 // tfui.hcl it has a flag for.

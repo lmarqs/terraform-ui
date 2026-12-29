@@ -27,8 +27,8 @@ func TestAutoApproved_ShouldLeaveAValueThatIsNoBooleanToTerraform(t *testing.T) 
 		{sdk.TypedFlags{"-auto-approve=true", "-auto-approve=false"}, false},
 		{sdk.TypedFlags{"-auto-approve=maybe"}, true},
 	} {
-		if got := autoApproved(tc.typed); got != tc.want {
-			t.Errorf("autoApproved(%q) = %t, want %t", tc.typed, got, tc.want)
+		if got := turnedOn(tc.typed, "auto-approve"); got != tc.want {
+			t.Errorf("turnedOn(%q) = %t, want %t", tc.typed, got, tc.want)
 		}
 	}
 }

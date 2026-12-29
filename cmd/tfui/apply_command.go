@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -23,7 +22,7 @@ func buildApplyCommand(s *Session) *cobra.Command {
 	typed := bindTerraformFlags(c, "apply")
 	c.RunE = func(cmd *cobra.Command, _ []string) error {
 		s.cfg.CommandFlags = *typed
-		approved := autoApproved(*typed)
+		approved := turnedOn(*typed, "auto-approve")
 		if err := requireApplyConfirmable(s, approved); err != nil {
 			return err
 		}
@@ -37,17 +36,6 @@ func buildApplyCommand(s *Session) *cobra.Command {
 		})
 	}
 	return c
-}
-
-// autoApproved reports whether terraform apply gets typed at once. It does with a value
-// that is no boolean too, for terraform to reject.
-func autoApproved(typed sdk.TypedFlags) bool {
-	values := typed.Values("auto-approve")
-	if len(values) == 0 {
-		return false
-	}
-	approved, err := strconv.ParseBool(values[len(values)-1])
-	return approved || err != nil
 }
 
 // requireApplyConfirmable mirrors terraform's own behavior: `terraform apply`

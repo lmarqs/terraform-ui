@@ -12,7 +12,7 @@ import (
 )
 
 func TestOutput_GivenANameOnATerminal_ShouldPrintTheValueWithoutATUI(t *testing.T) {
-	for _, args := range [][]string{{"note"}, {"--raw", "note"}, {"--json", "note"}} {
+	for _, args := range [][]string{{"note"}, {"--raw=true", "note"}, {"--json", "note"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			s := newSeededApply(t, sessionPlanJSON)
 			script := "#!/bin/sh\necho \"$*\" >> '" + s.ran + "'\nprintf 'made-up words'\n"

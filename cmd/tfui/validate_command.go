@@ -12,15 +12,18 @@ import (
 // into Input.JSON at RunE time.
 func buildValidateCommand(s *Session) *cobra.Command {
 	var input validate.Input
+	var typed *sdk.TypedFlags
 	c := &cobra.Command{
 		Use:   "validate",
 		Short: "Run terraform validate",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			input.JSON = s.JSONStdout()
+			s.cfg.CommandFlags = s.terraformArgs(*typed)
 			return s.RunPlugin(cmd.Context(), "validate", func(p sdk.Plugin) tea.Cmd {
 				return p.(*validate.Plugin).Activate(input)
 			})
 		},
 	}
+	typed = bindTerraformFlags(c, "validate")
 	return c
 }
