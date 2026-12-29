@@ -45,12 +45,10 @@ Stack: Go 1.25 with BubbleTea, Lipgloss and Cobra (`go.mod`); golangci-lint 2.12
 **Stop and ask** before an unapproved change spanning 3+ files or adding a new abstraction (share a brief plan first), and when
 a check fails again after a fix, a command is refused, or a decision is left open.
 
-Enforced by none.
-
 ## Where things go
 
 - New code: `cmd/tfui/` CLI wiring, `pkg/sdk/` the public SDK, `internal/` app internals, `plugins/<id>/` each
-  feature; the `tfui-conventions` skill has the import rules, and `docs/development/architecture.md` the design.
+  feature. `docs/development/architecture.md` has the design and the import rules, which `.golangci.yaml` enforces.
 - Tests: `_test.go` beside the code, table-driven; a plugin test builds its deps with `sdktest.NewDeps(svc)` and
   calls `Init()`, as `plugins/version/version_test.go` does; integration tests in `tests/integration/`.
 - Settings: `tfui.hcl` per project ([configuration](docs/guides/configuration.md)).
@@ -84,8 +82,8 @@ Enforced by none.
 
 ## Deep dive (read on demand)
 
-The `tfui-*` skills hold the conventions, the SDK architecture, the TUI and CLI UX rules and the CI pipeline, each
-with its spec in `docs/`. Beyond them:
+The `tfui-conventions` and `tfui-ci` skills hold the conventions and the CI pipeline; `tfui-architecture`,
+`tfui-tui-ux` and `tfui-cli-ux` say which page to open for which change. Beyond them:
 
 - Choosing what to test, and at which level: `docs/development/testing.md`
 - Filing, labelling or moving an issue: `docs/development/backlog.md`

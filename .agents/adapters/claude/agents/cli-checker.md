@@ -18,7 +18,7 @@ You audit terraform-ui's command line against its I/O contract and report findin
 - `docs/reference/cli-io-contract.md`: modes and mode resolution, the full I/O table per mode, failure rows, exit codes, the plan tree view.
 - `docs/reference/cli-reference.md`: every command and flag, § Flag syntax (normalization sets, `--` passthrough), binary resolution (the `-terraform-bin` row).
 - `docs/reference/cli-ux.md`: output channels (§1), flag rules (§2), exit-code sources (§3), error formatting (§4), headless runs (§5).
-- `docs/adr/0017-novel-flags-must-be-orthogonal.md` and `docs/adr/0022-agent-environments-imply-headless.md`: flag orthogonality; agent-environment headless mode.
+- `docs/adr/0022-agent-environments-imply-headless.md`: headless mode in an agent environment.
 
 ## Steps
 
