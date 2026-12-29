@@ -114,9 +114,6 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return p.ReactToContext(ev, nil, func() {
 		p.Cancel()
-		if p.status == StatusEvaluating {
-			p.status = sdk.StatusDone
-		}
 		p.reset()
 	})
 }
@@ -169,6 +166,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc":
+		p.Cancel()
 		return func() tea.Msg { return sdk.DeactivateMsg{} }
 
 	case "q":
@@ -255,7 +253,7 @@ func (p *Plugin) scrollTo(line int) {
 	p.scrollY = max(0, min(line, p.maxScroll))
 }
 
-// Cancel aborts any in-flight terraform operation and disowns its result,
+// Cancel aborts a running evaluation and disowns its result,
 // which can still arrive after the user left and reopened Console.
 func (p *Plugin) Cancel() {
 	if p.cancelFn != nil {
@@ -263,17 +261,20 @@ func (p *Plugin) Cancel() {
 		p.cancelFn = nil
 		p.evaluation++
 	}
+	if p.status == StatusEvaluating {
+		p.status = sdk.StatusDone
+	}
 }
 
 func (p *Plugin) Shutdown() { p.Cancel() }
 
 // evaluate runs the expression through terraform console.
 func (p *Plugin) evaluate(expr string) tea.Cmd {
-	p.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn = cancel
 	svc, evaluation := p.Svc, p.evaluation
 	return func() tea.Msg {
+		defer cancel()
 		out, err := svc.Console(ctx, expr)
 		return ReplResultMsg{Expr: expr, Output: out, Err: err, evaluation: evaluation}
 	}

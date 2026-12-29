@@ -1,6 +1,7 @@
 package blastradius
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -28,10 +29,10 @@ func failedBlast(t *testing.T, kind string) (*Plugin, *sdktest.PluginDepsHarness
 	p, h, _ := newBlastHarness(t, summary, assessment)
 	runBlastCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary}))
 	switch kind {
-	case "cancelled":
-		activation := p.Activate()
-		p.Cancel()
-		runBlastCmd(p, activation) // the runtime runs it all: the tick of a stopped timer ends at once, freeing the next Start
+	case "no plan":
+		p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+		summary, h.AssessmentEvent = nil, sdk.RiskAssessedEvent{Err: errors.New("terraform planning failed")}
+		runBlastCmd(p, p.Activate())
 	case "unusable assessment":
 		runBlastCmd(p, p.Activate())
 	}
@@ -43,7 +44,7 @@ func failedBlast(t *testing.T, kind string) (*Plugin, *sdktest.PluginDepsHarness
 }
 
 func TestUpdate_GivenCtrlRInErrorState_ShouldIssueOneRequestForTheSameSummaryAndLoad(t *testing.T) {
-	for _, kind := range []string{"cancelled", "unusable assessment"} {
+	for _, kind := range []string{"no plan", "unusable assessment"} {
 		t.Run(kind, func(t *testing.T) {
 			p, h, summary := failedBlast(t, kind)
 
@@ -61,7 +62,7 @@ func TestUpdate_GivenCtrlRInErrorState_ShouldIssueOneRequestForTheSameSummaryAnd
 }
 
 func TestUpdate_GivenCtrlRInErrorState_ShouldRestartTheElapsedTimer(t *testing.T) {
-	p, _, _ := failedBlast(t, "cancelled")
+	p, _, _ := failedBlast(t, "no plan")
 
 	_, retry := p.Update(ctrlR)
 	sdktest.LandTick(t, retry)
@@ -134,7 +135,7 @@ func TestHints_GivenErrorState_ShouldOfferRetryAndBackAndInspectWhenModulesShow(
 		kind string
 		want []sdk.KeyHint
 	}{
-		{"cancelled", (sdk.HintSetRetry | sdk.HintSetBack).Hints()},
+		{"no plan", (sdk.HintSetRetry | sdk.HintSetBack).Hints()},
 		{"unusable assessment", (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetRetry | sdk.HintSetBack).Hints()},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
@@ -148,7 +149,7 @@ func TestHints_GivenErrorState_ShouldOfferRetryAndBackAndInspectWhenModulesShow(
 }
 
 func TestUpdate_GivenEscInErrorState_ShouldRequestDeactivation(t *testing.T) {
-	for _, kind := range []string{"cancelled", "unusable assessment"} {
+	for _, kind := range []string{"no plan", "unusable assessment"} {
 		t.Run(kind, func(t *testing.T) {
 			p, _, _ := failedBlast(t, kind)
 

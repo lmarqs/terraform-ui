@@ -886,9 +886,8 @@ func TestPlugin_WhenStopped_ShouldCancelTheEvaluationInFlight(t *testing.T) {
 		name string
 		stop func(p *Plugin)
 	}{
-		{"Cancel", func(p *Plugin) { p.Cancel() }},
+		{"Esc", func(p *Plugin) { p.Update(tea.KeyMsg{Type: tea.KeyEsc}) }},
 		{"Shutdown", func(p *Plugin) { p.Shutdown() }},
-		{"the next evaluation", func(p *Plugin) { p.evaluate("2+2") }},
 	}
 
 	for _, tt := range tests {

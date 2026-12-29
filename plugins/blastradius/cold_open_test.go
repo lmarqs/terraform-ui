@@ -25,8 +25,8 @@ func TestActivate_GivenNoReviewedPlan_ShouldRequestHostPlanAndShowItsAssessment(
 
 	cmd := p.Activate()
 
-	if cmd == nil || p.Status() != sdk.StatusLoading || p.Ready() || !p.Busy() {
-		t.Fatalf("cold Activate: cmd=%v status=%v ready=%v busy=%v; want a pending host plan that holds the directory", cmd != nil, p.Status(), p.Ready(), p.Busy())
+	if cmd == nil || p.Status() != sdk.StatusLoading || p.Ready() {
+		t.Fatalf("cold Activate: cmd=%v status=%v ready=%v; want a pending host plan", cmd != nil, p.Status(), p.Ready())
 	}
 	runBlastCmd(p, cmd)
 	if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
@@ -36,8 +36,8 @@ func TestActivate_GivenNoReviewedPlan_ShouldRequestHostPlanAndShowItsAssessment(
 		t.Fatalf("Blast Radius ran terraform plan %d times; planning belongs to the host", len(svc.PlanCalls))
 	}
 	p.ToggleExpand()
-	if view := p.View(120, 40); !p.Ready() || p.Busy() || !strings.Contains(view, "Minimal blast radius") || !strings.Contains(view, "Host planned classification.") {
-		t.Fatalf("Ready=%v Busy=%v view=%q; want the host-planned summary classified by the event", p.Ready(), p.Busy(), view)
+	if view := p.View(120, 40); !p.Ready() || !strings.Contains(view, "Minimal blast radius") || !strings.Contains(view, "Host planned classification.") {
+		t.Fatalf("Ready=%v view=%q; want the host-planned summary classified by the event", p.Ready(), view)
 	}
 }
 
@@ -48,9 +48,6 @@ func TestHandleRiskAssessed_GivenHostPlannedSummary_ShouldRetainItForTheNextRequ
 
 	again := p.Activate()
 
-	if p.Busy() {
-		t.Fatal("Busy() with a retained summary; a policy-only request runs no terraform")
-	}
 	runBlastCmd(p, again)
 	if len(h.AssessmentRequests) != 2 || h.AssessmentRequests[1] != planned {
 		t.Fatalf("assessment requests = %v; want the second request to carry the summary the host planned (%p)", h.AssessmentRequests, planned)
@@ -77,8 +74,8 @@ func TestHandleRiskAssessed_GivenHostFailureWithoutPlan_ShouldShowItWithRetryAnd
 			for _, line := range strings.Split(ansi.Strip(p.View(120, 40)), "\n") {
 				lines = append(lines, strings.TrimSpace(line))
 			}
-			if shown := slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }); !p.Ready() || p.Busy() || !slices.Equal(shown, tc.want) {
-				t.Fatalf("Ready=%v Busy=%v lines=%q; want %q", p.Ready(), p.Busy(), shown, tc.want)
+			if shown := slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }); !p.Ready() || !slices.Equal(shown, tc.want) {
+				t.Fatalf("Ready=%v lines=%q; want %q", p.Ready(), shown, tc.want)
 			}
 			wantHints := (sdk.HintSetRetry | sdk.HintSetBack).Hints()
 			if got := p.Hints(); !slices.Equal(got, wantHints) {
@@ -94,44 +91,6 @@ func TestHandleRiskAssessed_GivenHostFailureWithoutPlan_ShouldShowItWithRetryAnd
 	}
 }
 
-// Esc only queues DeactivateMsg, so the host's result can land before the App
-// handles it.
-func TestUpdate_GivenEscWhileHostPlans_ShouldIgnoreTheLateResultAndPlanAgainOnReopen(t *testing.T) {
-	for _, tc := range []struct {
-		name               string
-		beforeDeactivation bool
-	}{
-		{"result before the deactivation", true},
-		{"result after the deactivation", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, h, _ := coldBlast(t, classifiedEvent(eventSummary(), sdk.RiskLow, "Late classification."))
-			late := p.Activate()
-
-			_, leave := p.Update(escKey)
-			if tc.beforeDeactivation {
-				runBlastCmd(p, late)
-			}
-			if _, ok := leave().(sdk.DeactivateMsg); !ok {
-				t.Fatal("Esc while the host plans did not request deactivation")
-			}
-			p.Cancel() // as the App does when it handles DeactivateMsg
-			if !tc.beforeDeactivation {
-				runBlastCmd(p, late)
-			}
-
-			if view := ansi.Strip(p.View(120, 40)); p.Status() != sdk.StatusError || view != "risk unavailable: cancelled" {
-				t.Fatalf("status=%v view=%q; want the cancellation kept after a late host result", p.Status(), view)
-			}
-			h.AssessmentRequests = nil
-			runBlastCmd(p, p.Activate())
-			if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
-				t.Fatalf("reopen requests = %v; want one nil-summary request, since the cancelled plan is not retained", h.AssessmentRequests)
-			}
-		})
-	}
-}
-
 func TestHandleContextChanged_GivenEventWithoutContext_ShouldKeepTheRequestInFlight(t *testing.T) {
 	p, _, _ := coldBlast(t, classifiedEvent(eventSummary(), sdk.RiskLow, "Host classification."))
 	if cmd := p.HandleContextChanged(sdk.ContextChangedEvent{}); cmd != nil || p.Status() != sdk.StatusIdle {
@@ -141,8 +100,8 @@ func TestHandleContextChanged_GivenEventWithoutContext_ShouldKeepTheRequestInFli
 
 	p.HandleContextChanged(sdk.ContextChangedEvent{})
 
-	if p.Status() != sdk.StatusLoading || !p.Busy() {
-		t.Fatalf("empty context event while the host plans: status=%v busy=%v; want the request kept", p.Status(), p.Busy())
+	if p.Status() != sdk.StatusLoading {
+		t.Fatalf("empty context event while the host plans: status=%v; want the request kept", p.Status())
 	}
 }
 
@@ -155,8 +114,8 @@ func TestHandlePlanCompleted_GivenColdRequestInFlight_ShouldAssessTheCompletedPl
 
 	completed := p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: planned})
 
-	if p.Status() != sdk.StatusLoading || p.Busy() {
-		t.Fatalf("status=%v busy=%v; want a pending policy-only request for the completed plan, not the idle prompt", p.Status(), p.Busy())
+	if p.Status() != sdk.StatusLoading {
+		t.Fatalf("status=%v; want a pending policy-only request for the completed plan, not the idle prompt", p.Status())
 	}
 	runBlastCmd(p, cold)
 	if p.Ready() {
@@ -169,5 +128,26 @@ func TestHandlePlanCompleted_GivenColdRequestInFlight_ShouldAssessTheCompletedPl
 	p.ToggleExpand()
 	if view := p.View(120, 40); !p.Ready() || !strings.Contains(view, "Completed plan classification.") {
 		t.Fatalf("Ready=%v view=%q; want the completed plan's assessment", p.Ready(), view)
+	}
+}
+
+// The user may open the view again before or after the host's plan ends.
+func TestUpdate_GivenEscWhileHostPlans_ShouldShowItsResultOnReopen(t *testing.T) {
+	p, _, _ := coldBlast(t, classifiedEvent(eventSummary(), sdk.RiskLow, "Classified while away."))
+	plan := p.Activate()
+
+	_, leave := p.Update(escKey)
+	if _, ok := leave().(sdk.DeactivateMsg); !ok {
+		t.Fatal("Esc while the host plans did not request deactivation")
+	}
+	if p.Status() != sdk.StatusLoading || p.Activate() != nil {
+		t.Fatalf("status = %v; want the reopen to wait for the plan that runs", p.Status())
+	}
+
+	runBlastCmd(p, plan)
+	p.ToggleExpand()
+
+	if !p.Ready() || !strings.Contains(p.View(120, 40), "Classified while away.") {
+		t.Fatalf("status = %v, view = %q; want the result", p.Status(), p.View(120, 40))
 	}
 }

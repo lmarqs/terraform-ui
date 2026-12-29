@@ -8,6 +8,7 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	tfuiblastradius "github.com/lmarqs/terraform-ui/plugins/blastradius"
 	tfuiphantom "github.com/lmarqs/terraform-ui/plugins/phantom"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -52,12 +53,16 @@ func planResults(t *testing.T, app *App) (risk, blastRadius, phantom bool) {
 		}
 		return p
 	}
-	r := plugin("risk").(*tfuirisk.Plugin)
-	r.Activate(tfuirisk.Input{})
-	b := plugin("blastradius").(*tfuiblastradius.Plugin)
-	b.Activate()
-	p := plugin("phantom").(*tfuiphantom.Plugin)
-	return !r.Busy(), !b.Busy(), p.Status() == sdk.StatusDone
+	// Its request runs terraform only without a plan.
+	holdsPlan := func(request tea.Cmd) bool {
+		svc := app.svc.(*sdktest.MockService)
+		before := len(svc.PlanCalls)
+		riskResult(t, request)
+		return len(svc.PlanCalls) == before
+	}
+	return holdsPlan(plugin("risk").(*tfuirisk.Plugin).Activate(tfuirisk.Input{})),
+		holdsPlan(plugin("blastradius").(*tfuiblastradius.Plugin).Activate()),
+		plugin("phantom").(*tfuiphantom.Plugin).Status() == sdk.StatusDone
 }
 
 // issueRun returns the number of a new plan run.

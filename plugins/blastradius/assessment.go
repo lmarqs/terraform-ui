@@ -5,22 +5,8 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// Busy reports that the host runs terraform plan for the pending request, which
-// it does only when Blast Radius retains no reviewed plan.
-func (e *Plugin) Busy() bool { return e.status == sdk.StatusLoading && e.summary == nil }
-
-// Cancel abandons the pending request; its late result is then ignored.
-func (e *Plugin) Cancel() {
-	if e.status == sdk.StatusLoading {
-		e.timer.Stop()
-		e.status, e.failure = sdk.StatusError, "risk unavailable: cancelled"
-	}
-}
-
-func (e *Plugin) Shutdown() { e.Cancel() }
-
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	e.Cancel()
+	e.timer.Stop()
 	e.summary, e.modules = nil, nil
 	e.setAssessment(nil)
 	e.status, e.total, e.selected = sdk.StatusIdle, 0, 0
@@ -61,8 +47,8 @@ func (e *Plugin) Activate() tea.Cmd {
 	return tea.Batch(cmd, e.timer.Start())
 }
 
-// failed reports a run a new request can recover from: one cancelled, or one
-// whose assessment is not usable.
+// failed reports a run a new request can recover from: one without a plan, or
+// one whose assessment is not usable.
 func (e *Plugin) failed() bool {
 	return e.status == sdk.StatusError || (e.status == sdk.StatusDone && e.assessment != nil && !e.assessment.Usable())
 }

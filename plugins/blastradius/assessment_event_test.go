@@ -110,24 +110,23 @@ func TestHandleRiskAssessed_GivenFailedOrUnavailableEvent_ShouldShowUnavailableI
 	}
 }
 
-func TestActivate_GivenCancelledRequest_ShouldRequestAgainAndRenderTheNewResult(t *testing.T) {
+func TestActivate_GivenAFailedRequest_ShouldRequestAgainAndRenderTheNewResult(t *testing.T) {
 	summary := eventSummary()
 	p, h, _ := newBlastHarness(t, summary, classifiedEvent(summary, sdk.RiskLow, "Fresh classification.").Assessment)
 	p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary})
-	late := p.Activate()
-	p.Cancel()
-	runBlastCmd(p, late)
+	p.Activate()
+	deliverBlast(p, sdk.RiskAssessedEvent{Request: 1, Summary: summary, Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentCancelled, ErrorCode: sdk.ErrorCancelled}})
 	if view := p.View(120, 40); !strings.Contains(view, "cancelled") {
-		t.Fatalf("late result after Cancel = %q; want the cancellation kept", view)
+		t.Fatalf("view after the failure = %q; want its reason", view)
 	}
 
 	runBlastCmd(p, p.Activate())
 
-	if len(h.AssessmentRequests) != 2 || h.AssessmentRequests[0] != summary || h.AssessmentRequests[1] != summary {
-		t.Fatalf("assessment requests = %v; want two requests for %p", h.AssessmentRequests, summary)
+	if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != summary {
+		t.Fatalf("assessment requests = %v; want one more request for %p", h.AssessmentRequests, summary)
 	}
 	p.ToggleExpand()
 	if view := p.View(120, 40); !p.Ready() || !strings.Contains(view, "Minimal blast radius") || !strings.Contains(view, "Fresh classification.") {
-		t.Fatalf("re-activation after Cancel = %q; want the new host result", view)
+		t.Fatalf("re-activation after the failure = %q; want the new host result", view)
 	}
 }
