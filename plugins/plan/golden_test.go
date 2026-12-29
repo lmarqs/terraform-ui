@@ -67,7 +67,7 @@ func TestView_Given_Changes_ShouldRender_ChangeList(t *testing.T) {
 	classifyAsChangeRisk(p, p.summary.Changes...)
 	p.list.SetItems(p.summary.Changes, 0)
 
-	sdktest.AssertGolden(t, p.View(80, 18))
+	sdktest.AssertGolden(t, p.stack.View(80, 18))
 }
 
 func TestView_Given_Changes_WithSelection_ShouldRender_HighlightedRow(t *testing.T) {

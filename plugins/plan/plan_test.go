@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,92 +17,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
-
-func TestNew(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-
-	if p.ID() != "plan" {
-		t.Errorf("ID() = %q, want %q", p.ID(), "plan")
-	}
-	if p.Name() != "Plan" {
-		t.Errorf("Name() = %q, want %q", p.Name(), "Plan")
-	}
-	if p.Description() != "Review terraform plan changes" {
-		t.Errorf("Description() = %q, want %q", p.Description(), "Review terraform plan changes")
-	}
-	if p.Ready() {
-		t.Error("Ready() = true before data loads, want false")
-	}
-}
-
-func TestCountable(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-
-	var c sdk.Countable = p
-	filtered, total := c.Count()
-	if filtered != 0 || total != 0 {
-		t.Errorf("Count() = (%d, %d), want (0, 0) when no summary", filtered, total)
-	}
-
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}, {Resource: sdk.Resource{Address: "b"}}},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	filtered, total = c.Count()
-	if filtered != 2 || total != 2 {
-		t.Errorf("Count() = (%d, %d), want (2, 2)", filtered, total)
-	}
-}
-
-func TestConfigure(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	if err := p.Configure(map[string]interface{}{"key": "value"}); err != nil {
-		t.Errorf("Configure() = %v, want nil", err)
-	}
-}
-
-func TestInit(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{Changes: []sdk.PlanChange{}, ToCreate: 0}, nil
-		},
-	}
-	p := New(svc)
-	h := sdktest.NewDeps(svc)
-
-	cmd := p.Init(h.Deps)
-	if cmd != nil {
-		t.Error("Init() should return nil cmd (no auto-plan)")
-	}
-
-	pp := p.(*Plugin)
-	if pp.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want sdk.StatusIdle", pp.status)
-	}
-}
-
-func TestActivate(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{Changes: []sdk.PlanChange{}}, nil
-		},
-	}
-	p := New(svc)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-
-	pp := p.(*Plugin)
-	cmd := pp.Activate(Input{})
-	if cmd == nil {
-		t.Error("Activate() returned nil cmd, want non-nil")
-	}
-	if pp.status != sdk.StatusLoading {
-		t.Errorf("status = %v, want sdk.StatusLoading", pp.status)
-	}
-}
 
 func TestActivateWhileLoadingRestartsTick(t *testing.T) {
 	svc := &sdktest.MockService{
@@ -127,96 +40,13 @@ func TestActivateWhileLoadingRestartsTick(t *testing.T) {
 	}
 }
 
-func TestActivate_GivenPlanSucceeds_ShouldReturnSummaryInCmd(t *testing.T) {
-	summary := &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource: sdk.Resource{Address: "aws_instance.web", Type: "aws_instance"},
-				Action:   sdk.ActionCreate,
-				Risk:     sdk.RiskLow,
-			},
-		},
-		ToCreate: 1,
-	}
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return summary, nil
-		},
-	}
-	p := New(svc)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-
-	cmd := p.(*Plugin).Activate(Input{})
-	msg := cmd()
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("Activate cmd returned %T, want tea.BatchMsg", msg)
-	}
-	var result PlanResultMsg
-	found := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		if r, ok := subCmd().(PlanResultMsg); ok {
-			result = r
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("batch did not contain PlanResultMsg")
-	}
-	if result.Err != nil {
-		t.Errorf("PlanResultMsg.Err = %v, want nil", result.Err)
-	}
-	if result.Summary == nil {
-		t.Fatal("PlanResultMsg.Summary = nil, want non-nil")
-	}
-	if len(result.Summary.Changes) != 1 {
-		t.Errorf("len(Summary.Changes) = %d, want 1", len(result.Summary.Changes))
-	}
-}
-
-func TestActivate_GivenPlanFails_ShouldReturnErrorInCmd(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return nil, errors.New("plan failed")
-		},
-	}
-	p := New(svc)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-
-	cmd := p.(*Plugin).Activate(Input{})
-	msg := cmd()
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("Activate cmd returned %T, want tea.BatchMsg", msg)
-	}
-	var result PlanResultMsg
-	found := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		if r, ok := subCmd().(PlanResultMsg); ok {
-			result = r
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("batch did not contain PlanResultMsg")
-	}
-	if result.Err == nil {
-		t.Error("PlanResultMsg.Err = nil, want error")
-	}
-}
-
 func TestUpdatePlanResultSuccess(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	p.status = sdk.StatusLoading
+	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+	h.Ctx.Pins = []string{"aws_s3_bucket.unchanged"}
+	planned := h.Ctx
 
 	summary := &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -255,6 +85,9 @@ func TestUpdatePlanResultSuccess(t *testing.T) {
 			if evt.Summary != summary {
 				t.Error("event.Summary does not match")
 			}
+			if evt.PlanFile != "/tmp/tfui-test.tfplan" || evt.Context != planned {
+				t.Errorf("event = %+v, want the plan file and the planned Context", evt)
+			}
 		case sdk.StateRefreshedEvent:
 			foundStateRefreshed = true
 		}
@@ -273,6 +106,9 @@ func TestUpdatePlanResultSuccess(t *testing.T) {
 	if updated.summary == nil {
 		t.Error("summary = nil, want non-nil")
 	}
+	if len(h.PinRequests) != 0 {
+		t.Errorf("pin requests = %v, want the pruning left to the App", h.PinRequests)
+	}
 	if len(assessed) != 1 {
 		t.Fatalf("batched cmd requested %d assessments, want 1", len(assessed))
 	}
@@ -282,101 +118,6 @@ func TestUpdatePlanResultSuccess(t *testing.T) {
 	}
 	if got := updated.Assessment(); got == nil || got.Status != sdk.AssessmentComplete {
 		t.Errorf("Assessment() = %+v, want the delivered host assessment", got)
-	}
-}
-
-func TestUpdatePlanResultError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-
-	result, cmd := p.Update(PlanResultMsg{Summary: nil, Err: errors.New("terraform error")})
-	if cmd != nil {
-		t.Errorf("Update(PlanResultMsg) cmd = %v, want nil", cmd)
-	}
-
-	updated := result.(*Plugin)
-	if updated.status != sdk.StatusError {
-		t.Errorf("status = %v, want sdk.StatusError", updated.status)
-	}
-	if updated.errMsg != "terraform error" {
-		t.Errorf("errMsg = %q, want %q", updated.errMsg, "terraform error")
-	}
-}
-
-func TestUpdateKeyMsgNavigation(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-			{Resource: sdk.Resource{Address: "c"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	// Move down
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if cursorOf(p) != 1 {
-		t.Errorf("after j: cursor = %d, want 1", cursorOf(p))
-	}
-
-	// Move down again
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if cursorOf(p) != 2 {
-		t.Errorf("after j,j: cursor = %d, want 2", cursorOf(p))
-	}
-
-	// Move down at boundary (should not go past last)
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if cursorOf(p) != 2 {
-		t.Errorf("after j,j,j: cursor = %d, want 2 (boundary)", cursorOf(p))
-	}
-
-	// Move up
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if cursorOf(p) != 1 {
-		t.Errorf("after k: cursor = %d, want 1", cursorOf(p))
-	}
-
-	// Move up to start
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if cursorOf(p) != 0 {
-		t.Errorf("after k,k: cursor = %d, want 0", cursorOf(p))
-	}
-
-	// Move up at boundary
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-	if cursorOf(p) != 0 {
-		t.Errorf("after k,k,k: cursor = %d, want 0 (boundary)", cursorOf(p))
-	}
-}
-
-func TestUpdateKeyMsgMoveToEndAndStart(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-			{Resource: sdk.Resource{Address: "c"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	// G moves to end
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}})
-	if cursorOf(p) != 2 {
-		t.Errorf("after G: cursor = %d, want 2", cursorOf(p))
-	}
-
-	// g moves to start
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
-	if cursorOf(p) != 0 {
-		t.Errorf("after g: cursor = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -499,47 +240,6 @@ func TestListActions_GivenCursorOnATreeRow_ShouldOfferResourceActionsOnlyOnAReso
 	}
 }
 
-func TestSlash_GivenAFailedReplan_ShouldNotOpenTheFilterOnTheHiddenRows(t *testing.T) {
-	p, _ := newPlanPluginWithChanges(twoChanges())
-	p.status = sdk.StatusError
-
-	pressKeys(p, "/")
-
-	if p.Filtering() {
-		t.Error("/ opened a filter over the error")
-	}
-}
-
-func TestCtrlR_GivenStatusDone_ShouldTriggerRefresh(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd == nil {
-		t.Error("ctrl+r when Done should trigger refresh")
-	}
-}
-
-func TestCtrlR_GivenStatusError_ShouldTriggerRefresh(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusError
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd == nil {
-		t.Error("ctrl+r when Error should trigger refresh")
-	}
-}
-
-func TestCtrlR_GivenStatusLoading_ShouldBeIgnored(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusLoading
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd != nil {
-		t.Error("ctrl+r during Loading should be ignored")
-	}
-}
-
 func TestUpdateUnknownMsg(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
@@ -551,310 +251,6 @@ func TestUpdateUnknownMsg(t *testing.T) {
 	}
 	if result.(*Plugin) != p {
 		t.Error("Update(unknownMsg) returned different plugin reference")
-	}
-}
-
-func TestMoveUpDown(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	pressList(p, tea.KeyDown)
-	if cursorOf(p) != 1 {
-		t.Errorf("MoveDown: cursor = %d, want 1", cursorOf(p))
-	}
-	pressList(p, tea.KeyDown)
-	if cursorOf(p) != 1 {
-		t.Errorf("MoveDown (boundary): cursor = %d, want 1", cursorOf(p))
-	}
-	pressList(p, tea.KeyUp)
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveUp: cursor = %d, want 0", cursorOf(p))
-	}
-	pressList(p, tea.KeyUp)
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveUp (boundary): cursor = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestMoveDownNilSummary(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.summary = nil
-	pressList(p, tea.KeyDown)
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveDown nil summary: cursor = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestMoveToStartEnd(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-			{Resource: sdk.Resource{Address: "c"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	pressList(p, tea.KeyEnd)
-	if cursorOf(p) != 2 {
-		t.Errorf("MoveToEnd: cursor = %d, want 2", cursorOf(p))
-	}
-	pressList(p, tea.KeyHome)
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveToStart: cursor = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestMoveToEndNilSummary(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.summary = nil
-	pressList(p, tea.KeyEnd)
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveToEnd nil summary: cursor = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestMoveToEndEmptyChanges(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-	pressList(p, tea.KeyEnd)
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveToEnd empty: cursor = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestSelectedChange(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-
-	// empty tree
-	if p.SelectedChange() != nil {
-		t.Error("SelectedChange empty tree: want nil")
-	}
-
-	// valid selection
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	pressList(p, tea.KeyDown)
-	sc := p.SelectedChange()
-	if sc == nil {
-		t.Fatal("SelectedChange: got nil")
-	}
-	if sc.Resource.Address != "b" {
-		t.Errorf("SelectedChange.Resource.Address = %q, want %q", sc.Resource.Address, "b")
-	}
-}
-
-func TestRefresh(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-
-	cmd := p.Refresh()
-	if cmd == nil {
-		t.Error("Refresh() returned nil cmd")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("after Refresh: status = %v, want sdk.StatusLoading", p.status)
-	}
-	if cursorOf(p) != 0 {
-		t.Errorf("after Refresh: cursor = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestViewIdle(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusIdle
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusIdle) returned empty string")
-	}
-}
-
-func TestViewLoading(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusLoading) returned empty string")
-	}
-}
-
-func TestViewError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusError
-	p.errMsg = "some error"
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusError) returned empty string")
-	}
-}
-
-func TestViewDoneNoChanges(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusDone, no changes) returned empty string")
-	}
-}
-
-func TestViewDoneNilSummary(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = nil
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusDone, nil summary) returned empty string")
-	}
-}
-
-func TestViewDoneWithChanges(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource:       sdk.Resource{Address: "aws_instance.web", Type: "aws_instance"},
-				Action:         sdk.ActionCreate,
-				Risk:           sdk.RiskLow,
-				AttributeDiffs: []sdk.AttributeDiff{{Key: "ami", OldValue: "", NewValue: "ami-123"}},
-			},
-			{
-				Resource:  sdk.Resource{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
-				Action:    sdk.ActionDelete,
-				Risk:      sdk.RiskCritical,
-				IsPhantom: true,
-			},
-			{
-				Resource: sdk.Resource{Address: "aws_vpc.main", Type: "aws_vpc"},
-				Action:   sdk.ActionUpdate,
-				Risk:     sdk.RiskMedium,
-			},
-			{
-				Resource: sdk.Resource{Address: "aws_subnet.a", Type: "aws_subnet"},
-				Action:   sdk.ActionDeleteThenCreate,
-				Risk:     sdk.RiskHigh,
-			},
-			{
-				Resource: sdk.Resource{Address: "aws_subnet.b", Type: "aws_subnet"},
-				Action:   sdk.ActionCreateThenDelete,
-				Risk:     sdk.RiskHigh,
-			},
-			{
-				Resource: sdk.Resource{Address: "data.aws_ami.latest", Type: "aws_ami"},
-				Action:   sdk.ActionRead,
-				Risk:     sdk.RiskNone,
-			},
-		},
-		ToCreate: 3,
-		ToUpdate: 1,
-		ToDelete: 3,
-	}
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusDone, with changes) returned empty string")
-	}
-}
-
-func TestViewDoneWithInspectDetail(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{
-				Resource: sdk.Resource{Address: "aws_instance.web"},
-				Action:   sdk.ActionUpdate,
-				Risk:     sdk.RiskMedium,
-				AttributeDiffs: []sdk.AttributeDiff{
-					{Key: "ami", OldValue: "ami-old", NewValue: "ami-new"},
-					{Key: "password", OldValue: "secret", NewValue: "newsecret", Sensitive: true},
-				},
-			},
-		},
-		ToUpdate: 1,
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	p.inspectSelected()
-
-	view := p.renderDetail(80, 24)
-	if view == "" {
-		t.Error("Inspect detail view returned empty string")
-	}
-	if !strings.Contains(view, "aws_instance.web") {
-		t.Error("Inspect detail should contain resource address")
-	}
-}
-
-func TestViewDoneScrolling(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-
-	// Create many changes to trigger scrolling
-	changes := make([]sdk.PlanChange, 50)
-	for i := range changes {
-		changes[i] = sdk.PlanChange{
-			Resource: sdk.Resource{Address: fmt.Sprintf("aws_instance.web_%d", i)},
-			Action:   sdk.ActionCreate,
-			Risk:     sdk.RiskLow,
-		}
-	}
-	p.summary = &sdk.PlanSummary{Changes: changes, ToCreate: 50}
-	p.list.SetItems(p.summary.Changes, 0)
-	for i := 0; i < 45; i++ {
-		pressList(p, tea.KeyDown)
-	}
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View with scrolling returned empty string")
-	}
-}
-
-func TestViewDefaultStatus(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.Status(99) // invalid status
-
-	view := p.View(80, 24)
-	if view != "" {
-		t.Errorf("View(invalid status) = %q, want empty", view)
 	}
 }
 
@@ -900,143 +296,6 @@ func TestRenderOverallRisk(t *testing.T) {
 		if !tt.wantNon && result != "" {
 			t.Errorf("renderOverallRisk(risk=%v): got %q, want empty", tt.risk, result)
 		}
-	}
-}
-
-func TestTruncateValue(t *testing.T) {
-	tests := []struct {
-		input  string
-		maxLen int
-		want   string
-	}{
-		{"short", 20, "short"},
-		{"a long string that should be truncated", 15, "a long strin..."},
-		{"test", 5, "te..."},
-		{"hello", 10, "hello"},
-		{"tiny", 3, "t..."}, // maxLen < 10 gets raised to 10
-	}
-
-	for _, tt := range tests {
-		got := sdk.Truncate(tt.input, tt.maxLen)
-		if tt.maxLen < 10 {
-			// maxLen gets raised to 10
-			if len(tt.input) <= 10 {
-				if got != tt.input {
-					t.Errorf("sdk.Truncate(%q, %d) = %q, want %q", tt.input, tt.maxLen, got, tt.input)
-				}
-			}
-		} else if len(tt.input) > tt.maxLen {
-			if len(got) != tt.maxLen {
-				t.Errorf("sdk.Truncate(%q, %d): len = %d, want %d", tt.input, tt.maxLen, len(got), tt.maxLen)
-			}
-		} else {
-			if got != tt.input {
-				t.Errorf("sdk.Truncate(%q, %d) = %q, want %q", tt.input, tt.maxLen, got, tt.input)
-			}
-		}
-	}
-}
-
-func TestActionSymbol(t *testing.T) {
-	actions := []sdk.Action{
-		sdk.ActionCreate,
-		sdk.ActionUpdate,
-		sdk.ActionDelete,
-		sdk.ActionDeleteThenCreate,
-		sdk.ActionCreateThenDelete,
-		sdk.ActionRead,
-		sdk.ActionNoOp,
-	}
-
-	for _, action := range actions {
-		result := sdk.ActionSymbol(action)
-		if result == "" {
-			// Only NoOp should return a space
-			if action != sdk.ActionNoOp {
-				t.Errorf("sdk.ActionSymbol(%q) returned empty, want non-empty", action)
-			}
-		}
-	}
-}
-
-func TestRiskBadge(t *testing.T) {
-	tests := []struct {
-		risk    sdk.RiskLevel
-		wantNon bool
-	}{
-		{sdk.RiskLow, true},
-		{sdk.RiskMedium, true},
-		{sdk.RiskHigh, true},
-		{sdk.RiskCritical, true},
-		{sdk.RiskNone, false},
-	}
-
-	for _, tt := range tests {
-		result := sdk.RiskBadge(tt.risk)
-		if tt.wantNon && result == "" {
-			t.Errorf("sdk.RiskBadge(%v): got empty, want non-empty", tt.risk)
-		}
-		if !tt.wantNon && result != "" {
-			t.Errorf("sdk.RiskBadge(%v): got %q, want empty", tt.risk, result)
-		}
-	}
-}
-
-func TestStatus(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-
-	if p.Status() != sdk.StatusIdle {
-		t.Errorf("Status() = %v, want sdk.StatusIdle", p.Status())
-	}
-}
-
-func TestTreeCursor(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	pressList(p, tea.KeyDown)
-
-	if cursorOf(p) != 1 {
-		t.Errorf("tree.Cursor() = %d, want 1", cursorOf(p))
-	}
-}
-
-func TestSummary(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	if p.Summary() != nil {
-		t.Error("Summary() = non-nil before plan, want nil")
-	}
-
-	p.summary = &sdk.PlanSummary{ToCreate: 3}
-	if p.Summary().ToCreate != 3 {
-		t.Errorf("Summary().ToCreate = %d, want 3", p.Summary().ToCreate)
-	}
-}
-
-func TestViewSmallHeight(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	// Very small height
-	view := p.View(80, 5)
-	if view == "" {
-		t.Error("View with small height returned empty string")
 	}
 }
 
@@ -1088,26 +347,6 @@ func TestPlugin_GivenAShortPane_ShouldKeepTheReviewNotice(t *testing.T) {
 	}
 }
 
-func TestRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-	}})
-
-	cmd := p.requestApply()
-	if cmd == nil {
-		t.Fatal("requestApply() returned nil cmd")
-	}
-	msg := cmd()
-	if _, ok := msg.(ApplyRequestMsg); !ok {
-		t.Fatalf("cmd() = %T, want ApplyRequestMsg", msg)
-	}
-}
-
 func newTestPluginWithHarness(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
@@ -1150,39 +389,6 @@ func hasScores(p *Plugin) bool {
 func newTestPlugin(svc sdk.Service) *Plugin {
 	p, _ := newTestPluginWithHarness(svc)
 	return p
-}
-
-func TestPlugin_WhenCreated_ShouldExposeStack(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	if p.Stack() == nil {
-		t.Error("Stack() = nil, want non-nil")
-	}
-	if p.Stack().Depth() != 1 {
-		t.Errorf("Stack().Depth() = %d, want 1", p.Stack().Depth())
-	}
-}
-
-func TestPlugin_WhenCreated_ShouldReportNotBusy(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	if p.Busy() {
-		t.Error("Busy() = true, want false when status is Idle")
-	}
-}
-
-func TestPlugin_WhenLoading_ShouldReportBusy(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusLoading
-	if !p.Busy() {
-		t.Error("Busy() = false, want true when status is Loading")
-	}
-}
-
-func TestPlugin_WhenDone_ShouldReportNotBusy(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	if p.Busy() {
-		t.Error("Busy() = true, want false when status is Done")
-	}
 }
 
 func TestPlugin_WhenChdirChanged_ShouldResetState(t *testing.T) {
@@ -1262,179 +468,6 @@ func TestPlugin_WhenActivatedWhileLoading_ShouldReturnNil(t *testing.T) {
 	cmd := p.Activate(Input{})
 	if cmd != nil {
 		t.Error("Activate() while loading returned non-nil cmd, want nil")
-	}
-}
-
-func TestPlugin_WhenActivatedWhileDone_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-
-	cmd := p.Activate(Input{})
-	if cmd != nil {
-		t.Error("Activate() while done returned non-nil cmd, want nil")
-	}
-}
-
-func TestPlugin_WhenActivatedWhileStale_ShouldReplan(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p, h := newTestPluginWithHarness(svc)
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
-	h.InvalidatePlan()
-
-	cmd := p.Activate(Input{})
-	if cmd == nil {
-		t.Error("Activate() while stale returned nil cmd, want re-plan")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("status = %v, want Loading", p.status)
-	}
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
-	if p.Activate(Input{}); p.Busy() {
-		t.Error("Activate() on the replanned plan planned again, want that plan current")
-	}
-}
-
-func TestPlugin_WhenActivatedWhileError_ShouldRetriggerPlan(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusError
-
-	cmd := p.Activate(Input{})
-	if cmd == nil {
-		t.Error("Activate() while error returned nil cmd, want non-nil")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("status = %v, want Loading", p.status)
-	}
-}
-
-func TestActivate_GivenPlanRuns_ShouldPassPlanFileToService(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	cmd := p.Activate(Input{})
-	// Drain the batch so the underlying Plan call executes.
-	if cmd == nil {
-		t.Fatal("Activate() returned nil cmd")
-	}
-	msg := cmd()
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		for _, sub := range batch {
-			if sub != nil {
-				_ = sub()
-			}
-		}
-	}
-
-	if len(svc.PlanCalls) == 0 {
-		t.Fatal("expected at least one Plan call")
-	}
-	got := svc.PlanCalls[0]
-	if got.PlanFile == "" {
-		t.Error("PlanOptions.PlanFile = empty, want non-empty plan-file path")
-	}
-	if !strings.Contains(got.PlanFile, "tfui") || !strings.HasSuffix(got.PlanFile, ".tfplan") {
-		t.Errorf("PlanOptions.PlanFile = %q, want path containing 'tfui' and ending in '.tfplan'", got.PlanFile)
-	}
-}
-
-// TestActivate_WhenInputJSON_ShouldCallPlanJSONNotPlan verifies that JSON
-// passthrough mode skips the typed Plan call and instead issues the raw-bytes
-// PlanJSON variant. The captured bytes land on plugin state for Stdout to
-// emit verbatim.
-func TestActivate_WhenInputJSON_ShouldCallPlanJSONNotPlan(t *testing.T) {
-	want := []byte(`{"format_version":"1.2","resource_changes":[{"address":"aws_instance.web"}]}`)
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return &sdk.PlanSummary{}, want, nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	cmd := p.Activate(Input{JSON: true})
-	if cmd == nil {
-		t.Fatal("Activate(Input{JSON:true}) returned nil cmd")
-	}
-	// Drain the batch so the goroutine fires.
-	msg := cmd()
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		for _, sub := range batch {
-			if sub == nil {
-				continue
-			}
-			if jm, ok := sub().(planJSONMsg); ok {
-				p.Update(jm)
-			}
-		}
-	}
-
-	if len(svc.PlanCalls) != 0 {
-		t.Errorf("PlanCalls = %d, want 0 (JSON path must not call typed Plan)", len(svc.PlanCalls))
-	}
-	if len(svc.PlanJSONCalls) != 1 {
-		t.Errorf("PlanJSONCalls = %d, want 1", len(svc.PlanJSONCalls))
-	}
-	if string(p.jsonBytes) != string(want) {
-		t.Errorf("jsonBytes = %q, want %q", p.jsonBytes, want)
-	}
-	if p.status != sdk.StatusDone {
-		t.Errorf("status = %v, want StatusDone", p.status)
-	}
-
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Stdout() error = %v", err)
-	}
-	if string(data) != string(want) {
-		t.Errorf("Stdout() = %q, want %q (verbatim passthrough)", data, want)
-	}
-	if code := p.ExitCode(); code != 0 {
-		t.Errorf("ExitCode() in JSON mode = %d, want 0", code)
-	}
-}
-
-// TestActivate_WhenInputJSONAndServiceFails_ShouldSetError verifies the
-// passthrough path's error handling: a failed PlanJSON puts the plugin in
-// StatusError just like the typed path.
-func TestActivate_WhenInputJSONAndServiceFails_ShouldSetError(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return nil, nil, errors.New("plan-json failed")
-		},
-	}
-	p := newTestPlugin(svc)
-
-	cmd := p.Activate(Input{JSON: true})
-	msg := cmd()
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		for _, sub := range batch {
-			if sub == nil {
-				continue
-			}
-			if jm, ok := sub().(planJSONMsg); ok {
-				p.Update(jm)
-			}
-		}
-	}
-
-	if p.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", p.status)
-	}
-	if p.errMsg == "" {
-		t.Error("errMsg should be set on error")
 	}
 }
 
@@ -1529,110 +562,6 @@ func TestUpdate_GivenReplacedJSONRun_WhenBothResultsArrive_ShouldApplyOnlyTheCur
 
 // --- CLI --target scoping ---
 
-func TestRunPlan_WhenInputCarriesTargets_ShouldScopeThePlan(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	drainActivate(t, p, Input{Targets: []string{"aws_instance.web", "module.db"}})
-
-	if len(svc.PlanCalls) == 0 {
-		t.Fatal("expected at least one Plan call")
-	}
-	assertTargets(t, svc.PlanCalls[0].Targets, []string{"aws_instance.web", "module.db"})
-}
-
-// TestRunPlan_WhenInputTargetsAndContextPins_ShouldPlanTheUnion pins the
-// resolution order: Context pins (TUI selection) first, CLI --target appended.
-// Both are terraform -target values, so the plan covers both sets.
-func TestRunPlan_WhenInputTargetsAndContextPins_ShouldPlanTheUnion(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p, h := newTestPluginWithHarness(svc)
-	h.Ctx.Pins = sdk.Pins{"aws_s3_bucket.logs"}
-
-	drainActivate(t, p, Input{Targets: []string{"aws_instance.web"}})
-
-	if len(svc.PlanCalls) == 0 {
-		t.Fatal("expected at least one Plan call")
-	}
-	assertTargets(t, svc.PlanCalls[0].Targets, []string{"aws_s3_bucket.logs", "aws_instance.web"})
-}
-
-func TestRunPlan_WhenInputTargetRepeatsAPin_ShouldNotDuplicateIt(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p, h := newTestPluginWithHarness(svc)
-	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
-
-	drainActivate(t, p, Input{Targets: []string{"aws_instance.web", "aws_instance.web"}})
-
-	if len(svc.PlanCalls) == 0 {
-		t.Fatal("expected at least one Plan call")
-	}
-	assertTargets(t, svc.PlanCalls[0].Targets, []string{"aws_instance.web"})
-}
-
-func TestRunPlan_GivenPinsAndNoInputTargets_ShouldPlanThePins(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p, h := newTestPluginWithHarness(svc)
-	h.Ctx.Pins = sdk.Pins{"aws_s3_bucket.logs"}
-
-	drainActivate(t, p, Input{})
-
-	if len(svc.PlanCalls) == 0 {
-		t.Fatal("expected at least one Plan call")
-	}
-	assertTargets(t, svc.PlanCalls[0].Targets, []string{"aws_s3_bucket.logs"})
-}
-
-func TestRunPlan_WhenNoTargetsAnywhere_ShouldLeaveTargetsUnset(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	drainActivate(t, p, Input{})
-
-	if len(svc.PlanCalls) == 0 {
-		t.Fatal("expected at least one Plan call")
-	}
-	if got := svc.PlanCalls[0].Targets; len(got) != 0 {
-		t.Errorf("PlanOptions.Targets = %v, want empty (unscoped plan)", got)
-	}
-}
-
-func TestRunPlan_WhenJSONAndInputCarriesTargets_ShouldScopeThePlanJSON(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return &sdk.PlanSummary{}, []byte(`{"resource_changes":[]}`), nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	drainActivate(t, p, Input{JSON: true, Targets: []string{"aws_instance.web"}})
-
-	if len(svc.PlanJSONCalls) == 0 {
-		t.Fatal("expected at least one PlanJSON call")
-	}
-	assertTargets(t, svc.PlanJSONCalls[0].Targets, []string{"aws_instance.web"})
-}
-
 func assertTargets(t *testing.T, got, want []string) {
 	t.Helper()
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -1641,40 +570,6 @@ func assertTargets(t *testing.T, got, want []string) {
 }
 
 // --- JSON-mode exit codes ---
-
-func TestExitCode_WhenJSONPlanHasChanges_ShouldReturnTwo(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate}}},
-				[]byte(`{"resource_changes":[{"address":"aws_instance.web","change":{"actions":["create"]}}]}`), nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	p = drainActivate(t, p, Input{JSON: true})
-
-	if p.status != sdk.StatusDone {
-		t.Fatalf("status = %v, want sdk.StatusDone", p.status)
-	}
-	if got := p.ExitCode(); got != 2 {
-		t.Errorf("ExitCode() with changes in JSON mode = %d, want 2 (same as the text path)", got)
-	}
-}
-
-func TestExitCode_WhenJSONPlanIsClean_ShouldReturnZero(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return &sdk.PlanSummary{}, []byte(`{"resource_changes":[{"address":"aws_instance.web","change":{"actions":["no-op"]}}]}`), nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	p = drainActivate(t, p, Input{JSON: true})
-
-	if got := p.ExitCode(); got != 0 {
-		t.Errorf("ExitCode() with no changes in JSON mode = %d, want 0", got)
-	}
-}
 
 // TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean covers a plan
 // document the Service cannot parse: exiting 0 would tell the caller "no changes",
@@ -1745,49 +640,6 @@ func TestReset_GivenStalePlanFile_ShouldRemoveItFromDisk(t *testing.T) {
 	}
 }
 
-func TestUpdatePlanResultSuccess_ShouldPopulatePlanFileInEvent(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-	// Simulate that runPlan recorded a path before dispatching the result.
-	planPath := "/tmp/tfui-test.tfplan"
-	p.planFile = sdk.NewTempPlanFile(planPath)
-
-	summary := &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_s3_bucket.test"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-
-	_, cmd := p.Update(PlanResultMsg{Summary: summary, Err: nil})
-	if cmd == nil {
-		t.Fatal("Update(PlanResultMsg) cmd = nil, want batched cmd")
-	}
-	batch, ok := cmd().(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("cmd() = %T, want tea.BatchMsg", cmd())
-	}
-
-	var planFile string
-	found := false
-	for _, sub := range batch {
-		if sub == nil {
-			continue
-		}
-		if evt, ok := sub().(sdk.PlanCompletedEvent); ok {
-			found = true
-			planFile = evt.PlanFile
-		}
-	}
-	if !found {
-		t.Fatal("PlanCompletedEvent not found in batch")
-	}
-	if planFile != planPath {
-		t.Errorf("PlanCompletedEvent.PlanFile = %q, want %q", planFile, planPath)
-	}
-}
-
 func TestPlugin_WhenPlanResultNilSummary_ShouldNotEmitPlanCompletedEvent(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
@@ -1825,137 +677,6 @@ func TestPlugin_WhenViewErrorWithLockInfo_ShouldShowLockDetails(t *testing.T) {
 	}
 	if !strings.Contains(view, "State Lock Detected") {
 		t.Errorf("View with lockInfo should contain 'State Lock Detected', got: %q", view)
-	}
-}
-
-func TestPlugin_WhenTogglePin_ShouldRequestPinToggle(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTestPluginWithHarness(svc)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	cmd := pressList(p, tea.KeySpace)
-	if cmd == nil {
-		t.Fatal("space should return a cmd")
-	}
-	cmd()
-	if len(h.PinRequests) != 1 || h.PinRequests[0] != "aws_instance.web" {
-		t.Errorf("space should request pin for 'aws_instance.web', got %v", h.PinRequests)
-	}
-}
-
-func TestPlugin_WhenRequestApply_ShouldEmitApplyRequestMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}})
-
-	cmd := p.requestApply()
-	if cmd == nil {
-		t.Fatal("requestApply() returned nil cmd")
-	}
-	msg := cmd()
-	if _, ok := msg.(ApplyRequestMsg); !ok {
-		t.Fatalf("requestApply() cmd produced %T, want ApplyRequestMsg", msg)
-	}
-}
-
-func TestPlugin_WhenRequestApply_WhileStale_ShouldReplanAndShowWithoutApplying(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{
-				Changes: []sdk.PlanChange{
-					{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-				},
-				ToCreate: 1,
-			}, nil
-		},
-	}
-	p, h := newTestPluginWithHarness(svc)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-		},
-	}})
-	h.InvalidatePlan()
-
-	cmd := p.requestApply()
-	if cmd == nil {
-		t.Fatal("requestApply() while stale returned nil cmd, want replan batch")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("status = %v after requestApply while stale, want Loading", p.status)
-	}
-	drainAndAssertNoApply(t, cmd)
-
-	_, doneCmd := p.Update(PlanResultMsg{
-		Summary: &sdk.PlanSummary{
-			Changes: []sdk.PlanChange{
-				{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-			},
-		},
-	})
-	if req := findApplyRequest(doneCmd); req != nil {
-		t.Fatalf("ApplyRequestMsg %+v emitted after the replan, want the new plan shown without applying", *req)
-	}
-
-	planPath := p.planFile.Path()
-	req := findApplyRequest(p.requestApply())
-	if req == nil {
-		t.Fatal("fresh requestApply() on the replanned plan emitted no ApplyRequestMsg")
-	}
-	if req.AutoApprove || req.PlanFile != planPath {
-		t.Errorf("ApplyRequestMsg = {AutoApprove: %v, PlanFile: %q}, want {false, %q}", req.AutoApprove, req.PlanFile, planPath)
-	}
-}
-
-// TestPlugin_WhenRequestAutoApply_WhileStale_ShouldReplanAndShowWithoutApplying
-// guards #176: the replan after a pin change shows a plan the user has not
-// reviewed, so it must not apply until a fresh A on that plan.
-func TestPlugin_WhenRequestAutoApply_WhileStale_ShouldReplanAndShowWithoutApplying(t *testing.T) {
-	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}
-	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
-	h.InvalidatePlan()
-
-	cmd := p.requestAutoApply()
-	if cmd == nil {
-		t.Fatal("requestAutoApply() while stale returned nil cmd, want replan batch")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("status = %v after requestAutoApply while stale, want Loading", p.status)
-	}
-	drainAndAssertNoApply(t, cmd)
-
-	_, doneCmd := p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
-	if req := findApplyRequest(doneCmd); req != nil {
-		t.Fatalf("ApplyRequestMsg %+v emitted after the replan, want the new plan shown without applying", *req)
-	}
-	if p.status != sdk.StatusDone {
-		t.Errorf("status = %v after replan, want Done", p.status)
-	}
-	if view := p.View(80, 24); !strings.Contains(view, "Nothing applied yet: review this plan, then press a or A again.") {
-		t.Errorf("want the review notice:\n%s", view)
-	}
-
-	planPath := p.planFile.Path()
-	req := findApplyRequest(p.requestAutoApply())
-	if req == nil {
-		t.Fatal("fresh requestAutoApply() on the replanned plan emitted no ApplyRequestMsg")
-	}
-	if !req.AutoApprove || req.PlanFile != planPath {
-		t.Errorf("ApplyRequestMsg = {AutoApprove: %v, PlanFile: %q}, want {true, %q}", req.AutoApprove, req.PlanFile, planPath)
 	}
 }
 
@@ -2073,562 +794,6 @@ func findApplyRequest(cmd tea.Cmd) *ApplyRequestMsg {
 
 // --- Frame tests ---
 
-func TestListFrame_WhenCreated_ShouldHaveCorrectID(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	frame := p.stack.Peek()
-
-	lf, ok := frame.(*listFrame)
-	if !ok {
-		t.Fatalf("top frame is %T, want *listFrame", frame)
-	}
-	if lf.ID() != "list" {
-		t.Errorf("ID() = %q, want %q", lf.ID(), "list")
-	}
-}
-
-func TestListFrame_WhenViewCalled_ShouldDelegateToPlugin(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusIdle
-
-	view := p.stack.View(80, 24)
-	if view == "" {
-		t.Error("frame View() returned empty, want non-empty")
-	}
-}
-
-func TestListFrame_WhenEscPressed_ShouldEmitDeactivateMsg(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if cmd == nil {
-		t.Fatal("esc: cmd = nil, want DeactivateMsg cmd")
-	}
-
-	msg := cmd()
-	if _, ok := msg.(sdk.DeactivateMsg); !ok {
-		t.Fatalf("esc cmd produced %T, want sdk.DeactivateMsg", msg)
-	}
-}
-
-func TestListFrame_WhenSpacePressed_ShouldTogglePin(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTestPluginWithHarness(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd != nil {
-		cmd()
-	}
-
-	if len(h.PinRequests) != 1 || h.PinRequests[0] != "aws_instance.web" {
-		t.Errorf("after space: should request pin for 'aws_instance.web', got %v", h.PinRequests)
-	}
-
-	cmd = p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd != nil {
-		cmd()
-	}
-
-	if len(h.PinRequests) != 2 || h.PinRequests[1] != "aws_instance.web" {
-		t.Errorf("after second space: should request toggle for 'aws_instance.web', got %v", h.PinRequests)
-	}
-}
-
-func TestListFrame_WhenSpacePressedOnBranchRow_ShouldPinEveryDescendantLeaf(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTestPluginWithHarness(svc)
-	p.status = sdk.StatusDone
-	pressList(p, tea.KeyCtrlT)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "module.repositories.github_branch.main"}, Action: sdk.ActionCreate},
-			{Resource: sdk.Resource{Address: "module.repositories.github_repository.this"}, Action: sdk.ActionCreate},
-			{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	if node := p.list.CursorNode(); node == nil || node.Kind != tree.KindBranch {
-		t.Fatalf("cursor row = %+v, want a branch row", node)
-	}
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd == nil {
-		t.Fatal("space on branch row: cmd = nil, want a pin request")
-	}
-	cmd()
-
-	want := []string{
-		"module.repositories.github_branch.main",
-		"module.repositories.github_repository.this",
-	}
-	if !reflect.DeepEqual(h.PinRequests, want) {
-		t.Errorf("pin requests = %v, want %v", h.PinRequests, want)
-	}
-}
-
-func TestListFrame_WhenBranchLeavesArePinned_ShouldRenderBranchAsFullyPinned(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTestPluginWithHarness(svc)
-	p.status = sdk.StatusDone
-	pressList(p, tea.KeyCtrlT)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "module.repositories.github_branch.main"}, Action: sdk.ActionCreate},
-			{Resource: sdk.Resource{Address: "module.repositories.github_repository.this"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-	cmd()
-
-	// The App replays the request onto the Context; the plugin sees it on the
-	// next ContextChangedEvent.
-	h.Ctx.Pins = sdk.Pins(h.PinRequests)
-	p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx, Reason: sdk.ContextPinsChanged})
-
-	view := sdktest.StripANSI(p.View(120, 24))
-	if !strings.Contains(view, "[*] ▶ module.repositories") {
-		t.Errorf("branch row not rendered as fully pinned; view:\n%s", view)
-	}
-}
-
-func TestListFrame_WhenSpacePressedWithNoSelection_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = nil
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd != nil {
-		t.Error("space with no selection: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenAPressedWithResults_ShouldRequestApply(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}})
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	if cmd == nil {
-		t.Fatal("a key with results: cmd = nil, want ApplyRequestMsg cmd")
-	}
-
-	msg := cmd()
-	if _, ok := msg.(ApplyRequestMsg); !ok {
-		t.Fatalf("a key cmd produced %T, want ApplyRequestMsg", msg)
-	}
-}
-
-func TestListFrame_WhenAPressedWhileStaleWithResults_ShouldStartReplan(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{}, nil
-		},
-	}
-	p, h := newTestPluginWithHarness(svc)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}})
-	h.InvalidatePlan()
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	if cmd == nil {
-		t.Fatal("a key while stale with results: cmd = nil, want replan batch")
-	}
-	if !p.Busy() {
-		t.Error("Busy() = false after pressing a while stale, want a replan running")
-	}
-	drainAndAssertNoApply(t, cmd)
-}
-
-func TestListFrame_WhenAPressedWithNoResults_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	if cmd != nil {
-		t.Error("a key with no changes: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenAPressedWhileNotDone_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusLoading
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	if cmd != nil {
-		t.Error("a key while loading: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenUPressedWithLockInfo_ShouldNavigateToForceUnlock(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusError
-	p.lockInfo = &sdk.StateLock{ID: "lock-123"}
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
-	if cmd == nil {
-		t.Fatal("u key with lockInfo: cmd = nil, want NavigateMsg cmd")
-	}
-
-	msg := cmd()
-	navMsg, ok := msg.(sdk.NavigateMsg)
-	if !ok {
-		t.Fatalf("u key cmd produced %T, want sdk.NavigateMsg", msg)
-	}
-	if navMsg.PluginID != "forceunlock" {
-		t.Errorf("NavigateMsg.PluginID = %q, want %q", navMsg.PluginID, "forceunlock")
-	}
-}
-
-func TestListFrame_WhenUPressedWithoutLockInfo_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusError
-	p.lockInfo = nil
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
-	if cmd != nil {
-		t.Error("u key without lockInfo: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenUPressedWhileNotError_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.lockInfo = &sdk.StateLock{ID: "lock-123"}
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
-	if cmd != nil {
-		t.Error("u key while not error: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenCtrlRPressedWhileIdle_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusIdle
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd != nil {
-		t.Error("ctrl+r while idle: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenDownKeyPressed_ShouldMoveDown(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if cursorOf(p) != 1 {
-		t.Errorf("after down: selected = %d, want 1", cursorOf(p))
-	}
-}
-
-func TestListFrame_WhenUpKeyPressed_ShouldMoveUp(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	pressList(p, tea.KeyDown)
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if cursorOf(p) != 0 {
-		t.Errorf("after up: selected = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestListFrame_WhenIKeyPressed_ShouldOpenInspect(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, AttributeDiffs: []sdk.AttributeDiff{{Key: "name"}}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
-	if p.stack.Peek().ID() != "inspect" {
-		t.Errorf("after i: top frame ID = %q, want %q", p.stack.Peek().ID(), "inspect")
-	}
-}
-
-func TestListFrame_WhenNonKeyMsgReceived_ShouldReturnSelf(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	type customMsg struct{}
-	cmd := p.stack.Update(customMsg{})
-	if cmd != nil {
-		t.Error("non-KeyMsg: cmd != nil, want nil")
-	}
-}
-
-func TestListFrame_WhenHintsCalledIdle_ShouldReturnConfirmAndBack(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusIdle
-
-	hints := p.stack.Hints()
-	if len(hints) == 0 {
-		t.Fatal("Hints() returned empty for Idle state")
-	}
-
-	hasBack := false
-	hasConfirm := false
-	for _, h := range hints {
-		if h.Key == "q" {
-			hasBack = true
-		}
-		if h.Key == "Enter" {
-			hasConfirm = true
-		}
-	}
-	if !hasBack {
-		t.Error("Hints(Idle): missing 'q' back hint")
-	}
-	if !hasConfirm {
-		t.Error("Hints(Idle): missing 'Enter' confirm hint")
-	}
-}
-
-func TestListFrame_WhenHintsCalledLoading_ShouldReturnBackOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusLoading
-
-	hints := p.stack.Hints()
-	if len(hints) == 0 {
-		t.Fatal("Hints() returned empty for Loading state")
-	}
-
-	hasBack := false
-	for _, h := range hints {
-		if h.Key == "q" {
-			hasBack = true
-		}
-	}
-	if !hasBack {
-		t.Error("Hints(Loading): missing 'q' back hint")
-	}
-}
-
-func TestListFrame_WhenHintsCalledErrorWithLock_ShouldShowRetryAndBack(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusError
-	p.lockInfo = &sdk.StateLock{ID: "lock-abc"}
-
-	hints := p.stack.Hints()
-	hasRetry := false
-	hasBack := false
-	for _, h := range hints {
-		if h.Key == "^r" {
-			hasRetry = true
-		}
-		if h.Key == "q" {
-			hasBack = true
-		}
-	}
-	if !hasRetry {
-		t.Error("Hints(Error): missing '^r' retry hint")
-	}
-	if !hasBack {
-		t.Error("Hints(Error): missing 'q' back hint")
-	}
-}
-
-func TestListFrame_WhenHintsCalledErrorWithoutLock_ShouldNotIncludeUnlock(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusError
-	p.lockInfo = nil
-
-	hints := p.stack.Hints()
-	for _, h := range hints {
-		if h.Key == "u" {
-			t.Error("Hints(Error without lock): should not include 'u' force-unlock hint")
-		}
-	}
-}
-
-func TestListFrame_WhenHintsCalledDoneWithChanges_ShouldIncludeUIHintsOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	hints := p.stack.Hints()
-	hasPin := false
-	hasInspect := false
-	for _, h := range hints {
-		switch h.Key {
-		case "a":
-			t.Error("Hints should not contain 'a' (apply) — actions belong in actions bar")
-		case "Space":
-			hasPin = true
-		case "Enter":
-			hasInspect = true
-		}
-	}
-	if !hasPin {
-		t.Error("Hints(Done with changes): missing 'Space' pin hint")
-	}
-	if !hasInspect {
-		t.Error("Hints(Done with changes): missing 'Enter' inspect hint")
-	}
-}
-
-func TestListFrame_WhenHintsCalledDoneNoChanges_ShouldIncludeRefreshAndBack(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-
-	hints := p.stack.Hints()
-	hasRefresh := false
-	hasBack := false
-	for _, h := range hints {
-		switch h.Key {
-		case "^r":
-			hasRefresh = true
-		case "q":
-			hasBack = true
-		}
-	}
-	if !hasRefresh {
-		t.Error("Hints(Done no changes): missing '^r' refresh hint")
-	}
-	if !hasBack {
-		t.Error("Hints(Done no changes): missing 'q' back hint")
-	}
-}
-
-func TestListFrame_WhenHintsCalledDoneNilSummary_ShouldIncludeRefreshAndBack(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = nil
-
-	hints := p.stack.Hints()
-	hasRefresh := false
-	hasBack := false
-	for _, h := range hints {
-		switch h.Key {
-		case "^r":
-			hasRefresh = true
-		case "q":
-			hasBack = true
-		}
-	}
-	if !hasRefresh {
-		t.Error("Hints(Done nil summary): missing '^r' refresh hint")
-	}
-	if !hasBack {
-		t.Error("Hints(Done nil summary): missing 'q' back hint")
-	}
-}
-
-func TestListFrame_WhenHintsCalledUnknownStatus_ShouldReturnBackOnly(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.Status(99)
-
-	hints := p.stack.Hints()
-	if len(hints) == 0 {
-		t.Fatal("Hints() returned empty for unknown status")
-	}
-	hasBack := false
-	for _, h := range hints {
-		if h.Key == "q" {
-			hasBack = true
-		}
-	}
-	if !hasBack {
-		t.Error("Hints(unknown status): missing 'q' back hint")
-	}
-}
-
-func TestPlugin_WhenViewLoadingState_ShouldShowRunningMessage(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusLoading
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(Loading) returned empty string")
-	}
-}
-
-func TestPlugin_WhenPinnedResourceRendered_ShouldShowPinMark(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTestPluginWithHarness(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	h.Ctx.Pins = []string{"aws_instance.web"}
-
-	view := p.View(80, 24)
-	if !strings.Contains(view, "[*] ") {
-		t.Errorf("view = %q, want the pin mark", view)
-	}
-}
-
-func TestCursorPosition_WhenDoneWithChanges_ShouldReturnOneBasedPositionAndTotal(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}},
-			{Resource: sdk.Resource{Address: "b"}},
-			{Resource: sdk.Resource{Address: "c"}},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	pos, total := p.CursorPosition()
-	if pos != 1 || total != 3 {
-		t.Errorf("CursorPosition() = (%d, %d), want (1, 3)", pos, total)
-	}
-
-	pressList(p, tea.KeyDown)
-	pressList(p, tea.KeyDown)
-	pos, total = p.CursorPosition()
-	if pos != 3 || total != 3 {
-		t.Errorf("CursorPosition() after move = (%d, %d), want (3, 3)", pos, total)
-	}
-}
-
 func TestCursorPosition_WhenNotDoneOrEmpty_ShouldReturnZeros(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 
@@ -2651,63 +816,6 @@ func TestCursorPosition_WhenNotDoneOrEmpty_ShouldReturnZeros(t *testing.T) {
 	}
 }
 
-func TestListFrame_WhenBangPressedWithPins_ShouldPushActionFrame(t *testing.T) {
-	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionCreate},
-			{Resource: sdk.Resource{Address: "aws_instance.b"}, Action: sdk.ActionUpdate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
-
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-
-	if p.stack.Peek().ID() != "actions" {
-		t.Errorf("after !: top frame ID = %q, want %q", p.stack.Peek().ID(), "actions")
-	}
-}
-
-func TestListFrame_WhenBangPressedWithNoPins_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.a"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-
-	if p.stack.Peek().ID() != "list" {
-		t.Errorf("after ! with no pins: top frame ID = %q, want %q", p.stack.Peek().ID(), "list")
-	}
-	if cmd != nil {
-		t.Error("after ! with no pins: cmd != nil, want nil")
-	}
-}
-
-func TestView_WhenFilterActive_ShouldShowListContent(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	p.stack.Push(&frames.FilterFrame{})
-
-	view := p.View(80, 20)
-	if !strings.Contains(view, "aws_instance.web") {
-		t.Errorf("filter view should contain resource address, got %q", view)
-	}
-}
-
 func TestLKey_GivenStreamPresent_ShouldPushStreamFrameOnStack(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.status = sdk.StatusDone
@@ -2723,20 +831,6 @@ func TestLKey_GivenStreamPresent_ShouldPushStreamFrameOnStack(t *testing.T) {
 	}
 	if p.stack.Peek().ID() != "stream" {
 		t.Errorf("after l: top frame ID = %q, want %q", p.stack.Peek().ID(), "stream")
-	}
-}
-
-func TestUpdate_GivenPlanError_ShouldRestoreListFrameAsTopFrame(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	lw, ch := frames.NewLineWriter()
-	lw.Close()
-	p.stack.Push(frames.NewStreamFrame("terraform plan", ch, nil))
-
-	p.Update(PlanResultMsg{Err: errors.New("plan failed")})
-
-	if p.stack.Peek().ID() != "list" {
-		t.Errorf("after PlanResultMsg error: top frame ID = %q, want %q", p.stack.Peek().ID(), "list")
 	}
 }
 
@@ -2804,72 +898,6 @@ func TestUpdate_WhenStreamMsgArrivesAfterAReset_ShouldStopReading(t *testing.T) 
 	lw.Close()
 }
 
-func TestListFrame_WhenHintsDoneNoChangesWithLastStream_ShouldIncludeLHint(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{}}
-	lw, ch := frames.NewLineWriter()
-	lw.Close()
-	p.lastStream = frames.NewStreamFrame("terraform plan", ch, nil)
-
-	hints := p.stack.Hints()
-	hasL := false
-	for _, h := range hints {
-		if h.Key == "l" {
-			hasL = true
-		}
-	}
-	if !hasL {
-		t.Error("Hints(Done, no changes, lastStream set): missing 'l' log hint")
-	}
-}
-
-func TestListFrame_WhenHintsDoneWithChangesAndLastStream_ShouldIncludeLHint(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-		},
-	}
-	p.list.SetItems(p.summary.Changes, 0)
-	lw, ch := frames.NewLineWriter()
-	lw.Close()
-	p.lastStream = frames.NewStreamFrame("terraform plan", ch, nil)
-
-	hints := p.stack.Hints()
-	hasL := false
-	for _, h := range hints {
-		if h.Key == "l" {
-			hasL = true
-		}
-	}
-	if !hasL {
-		t.Error("Hints(Done, with changes, lastStream set): missing 'l' log hint")
-	}
-}
-
-func TestHandleContextChanged_WhenChdirChanges_ShouldFullReset(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	p.summary = &sdk.PlanSummary{}
-
-	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{
-		Prev: &sdk.Context{WorkingDir: "/old"},
-		Next: &sdk.Context{Service: svc},
-	})
-	if cmd != nil {
-		t.Error("HandleContextChanged returned non-nil cmd")
-	}
-	if p.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want StatusIdle (full reset)", p.status)
-	}
-	if p.summary != nil {
-		t.Error("summary should be nil after chdir change")
-	}
-}
-
 func TestHandleContextChanged_WhenOnlyPinsChange_ShouldPreserveUIUntilThePlanRunsAgain(t *testing.T) {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
 	summary := &sdk.PlanSummary{}
@@ -2884,40 +912,11 @@ func TestHandleContextChanged_WhenOnlyPinsChange_ShouldPreserveUIUntilThePlanRun
 	if cmd != nil {
 		t.Error("HandleContextChanged returned non-nil cmd")
 	}
-	if p.summary != summary {
+	if p.Summary() != summary {
 		t.Error("summary should be preserved on pin-only change (UI state intact)")
 	}
 	if p.Activate(Input{}); !p.Busy() {
 		t.Error("Activate() after the pin change did not plan again")
-	}
-}
-
-func TestHandleContextChanged_WhenOnlyPinsChangeInTreeMode_ShouldRenderPinMarker(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTestPluginWithHarness(svc)
-	p.status = sdk.StatusDone
-	pressList(p, tea.KeyCtrlT)
-	p.summary = &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{
-			{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionCreate},
-		},
-		ToCreate: 1,
-	}
-	// Fresh plan builds the tree with no pins.
-	p.list.SetItems(p.summary.Changes, 0)
-
-	// User pins the resource: Context gains the pin and the app fires a
-	// pins-only ContextChangedEvent.
-	h.Ctx.Pins = []string{"aws_s3_bucket.logs"}
-	p.HandleContextChanged(sdk.ContextChangedEvent{
-		Prev:   &sdk.Context{Pins: nil},
-		Next:   &sdk.Context{Pins: []string{"aws_s3_bucket.logs"}},
-		Reason: sdk.ContextPinsChanged,
-	})
-
-	view := p.View(80, 24)
-	if !strings.Contains(view, "[*]") {
-		t.Errorf("tree-mode view after pin toggle should show [*] pin marker, got:\n%s", view)
 	}
 }
 
@@ -3109,19 +1108,6 @@ func TestView_GivenALoadedPlan_ShouldSayItIsTargetedOnlyWhenIncomplete(t *testin
 	}
 }
 
-func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusDone
-	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil})
-	if cmd != nil {
-		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
-	}
-	if p.status != sdk.StatusDone {
-		t.Error("status mutated on nil Next")
-	}
-}
-
 var _ sdk.StderrEmitter = (*Plugin)(nil)
 
 // drainActivate executes the Activate cmd batch and feeds every plan result
@@ -3152,78 +1138,6 @@ func drainActivate(t *testing.T, p *Plugin, input Input) *Plugin {
 		}
 	}
 	return updated
-}
-
-func TestStderr_WhenPlanFailed_ShouldEmitErrMsg(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return nil, errors.New("plan failed")
-		},
-	}
-	p := newTestPlugin(svc)
-
-	p = drainActivate(t, p, Input{})
-
-	if p.status != sdk.StatusError {
-		t.Fatalf("status = %v, want sdk.StatusError", p.status)
-	}
-	if got := string(p.Stderr()); got != "plan failed\n" {
-		t.Errorf("Stderr() = %q, want %q", got, "plan failed\n")
-	}
-}
-
-func TestStderr_WhenPlanSucceeded_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return &sdk.PlanSummary{Changes: []sdk.PlanChange{}}, nil
-		},
-	}
-	p := newTestPlugin(svc)
-
-	p = drainActivate(t, p, Input{})
-
-	if p.status != sdk.StatusDone {
-		t.Fatalf("status = %v, want sdk.StatusDone", p.status)
-	}
-	if got := p.Stderr(); got != nil {
-		t.Errorf("Stderr() on success = %q, want nil", got)
-	}
-}
-
-func TestExitCode_WhenPlanFailed_ShouldReturnOne(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
-			return nil, errors.New("plan failed")
-		},
-	}
-	p := newTestPlugin(svc)
-
-	p = drainActivate(t, p, Input{JSON: false})
-
-	if p.status != sdk.StatusError {
-		t.Fatalf("status = %v, want sdk.StatusError", p.status)
-	}
-	if got := p.ExitCode(); got != 1 {
-		t.Errorf("ExitCode() on failure = %d, want 1", got)
-	}
-}
-
-func TestExitCode_WhenPlanFailedInJSONMode_ShouldReturnOne(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return nil, nil, errors.New("plan-json failed")
-		},
-	}
-	p := newTestPlugin(svc)
-
-	p = drainActivate(t, p, Input{JSON: true})
-
-	if p.status != sdk.StatusError {
-		t.Fatalf("status = %v, want sdk.StatusError", p.status)
-	}
-	if got := p.ExitCode(); got != 1 {
-		t.Errorf("ExitCode() on JSON-mode failure = %d, want 1", got)
-	}
 }
 
 // A saved plan holds variable values in plaintext, so the temp plan file a run
@@ -3417,22 +1331,6 @@ func TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying(t 
 	}
 }
 
-func TestHints_GivenATree_ShouldOfferCollapseOnlyWithModules(t *testing.T) {
-	for address, want := range map[string]bool{"aws_instance.web": false, "module.vpc.aws_vpc.main": true} {
-		t.Run(address, func(t *testing.T) {
-			p := newTestPlugin(&sdktest.MockService{})
-			p.status = sdk.StatusDone
-			pressList(p, tea.KeyCtrlT)
-			p.summary = &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionCreate}}}
-			p.list.SetItems(p.summary.Changes, 0)
-
-			if got := hasHint(p.stack.Hints(), "["); got != want {
-				t.Errorf("hints = %v, want [ offered: %t", p.stack.Hints(), want)
-			}
-		})
-	}
-}
-
 func TestListFrame_WhenEnterPressedWhileIdle_ShouldPlan(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 
@@ -3597,5 +1495,245 @@ func TestView_GivenAFailedPlanInAShortPane_ShouldKeepThatItFailed(t *testing.T) 
 				}
 			}
 		})
+	}
+}
+
+func TestRunPlan_ShouldPlanThePinsAndThenTheTargetsOfTheCommandLine(t *testing.T) {
+	const pin, target = "aws_s3_bucket.logs", "aws_instance.web"
+	for _, tc := range []struct {
+		name    string
+		pins    sdk.Pins
+		targets []string
+		want    []string
+	}{
+		{"neither", nil, nil, nil},
+		{"pins", sdk.Pins{pin}, nil, []string{pin}},
+		{"targets", nil, []string{target, "module.db"}, []string{target, "module.db"}},
+		{"both", sdk.Pins{pin}, []string{target}, []string{pin, target}},
+		{"a target that repeats a pin and itself", sdk.Pins{target}, []string{target, target}, []string{target}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p, h := newTestPluginWithHarness(svc)
+			h.Ctx.Pins = tc.pins
+
+			drainActivate(t, p, Input{Targets: tc.targets})
+
+			if len(svc.PlanCalls) != 1 {
+				t.Fatalf("plans = %d, want 1", len(svc.PlanCalls))
+			}
+			assertTargets(t, svc.PlanCalls[0].Targets, tc.want)
+		})
+	}
+}
+
+func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		summary *sdk.PlanSummary
+		err     error
+		code    int
+		stderr  string
+	}{
+		{"changes", jsonSummary(), nil, 2, ""},
+		{"no changes", &sdk.PlanSummary{}, nil, 0, ""},
+		{"failed", nil, errors.New("plan failed"), 1, "plan failed\n"},
+	} {
+		for _, json := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s json=%t", tc.name, json), func(t *testing.T) {
+				p := newTestPlugin(&sdktest.MockService{
+					PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return tc.summary, tc.err },
+					PlanJSONFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+						return tc.summary, nil, tc.err
+					},
+				})
+				if code := p.ExitCode(); code != 0 {
+					t.Errorf("ExitCode() before the run = %d, want 0", code)
+				}
+				assertStdout(t, p, "")
+
+				drainActivate(t, p, Input{JSON: json})
+
+				if code := p.ExitCode(); code != tc.code {
+					t.Errorf("ExitCode() = %d, want %d", code, tc.code)
+				}
+				if got := string(p.Stderr()); got != tc.stderr {
+					t.Errorf("Stderr() = %q, want %q", got, tc.stderr)
+				}
+			})
+		}
+	}
+}
+
+// The replan after a pin change shows a plan the user has not reviewed, so it must
+// not apply until a fresh request on that plan.
+func TestApplyRequest_GivenAStalePlan_ShouldReplanAndApplyOnlyOnAnotherRequest(t *testing.T) {
+	for key, autoApprove := range map[string]bool{"a": false, "A": true} {
+		t.Run(key, func(t *testing.T) {
+			p := newStalePlugin()
+
+			cmd := pressKeys(p, key)
+
+			if cmd == nil || !p.Busy() {
+				t.Fatalf("command = %t, Busy() = %t; want a replan", cmd != nil, p.Busy())
+			}
+			drainAndAssertNoApply(t, cmd)
+			if calls := p.Svc.(*sdktest.MockService).PlanCalls; len(calls) != 1 {
+				t.Errorf("plan calls = %d, want the replan", len(calls))
+			}
+			_, cmd = p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: twoChanges()}})
+			if req := findApplyRequest(cmd); req != nil {
+				t.Fatalf("request = %+v after the replan, want the new plan shown without applying", *req)
+			}
+			if view := p.View(80, 24); !strings.Contains(view, reviewNoticeText) {
+				t.Errorf("want the review notice:\n%s", view)
+			}
+
+			assertAppliesSavedPlan(t, p, pressKeys(p, key), autoApprove)
+		})
+	}
+}
+
+func TestConfigure(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := newTestPlugin(svc)
+	if err := p.Configure(map[string]interface{}{"key": "value"}); err != nil {
+		t.Errorf("Configure() = %v, want nil", err)
+	}
+}
+
+func TestView_GivenAResultWithoutASummary_ShouldSayNothingChanges(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Update(PlanResultMsg{})
+
+	if view := p.View(80, 24); !strings.Contains(view, "No changes. Infrastructure is up-to-date.") {
+		t.Errorf("View() = %q, want no changes", view)
+	}
+}
+
+func TestViewDefaultStatus(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := newTestPlugin(svc)
+	p.status = sdk.Status(99) // invalid status
+
+	view := p.View(80, 24)
+	if view != "" {
+		t.Errorf("View(invalid status) = %q, want empty", view)
+	}
+}
+
+func TestView_GivenAnOpenFilter_ShouldOfferNoActions(t *testing.T) {
+	p, _ := newPlanPluginWithChanges(twoChanges())
+	pressKeys(p, "/")
+
+	view := ansi.Strip(p.View(80, 20))
+
+	if !strings.Contains(view, "aws_instance.a") || strings.Contains(view, "taint") || strings.Contains(view, "apply") {
+		t.Errorf("want the list without the actions whose keys are text:\n%s", view)
+	}
+}
+
+func TestNew(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := newTestPlugin(svc)
+
+	if p.ID() != "plan" {
+		t.Errorf("ID() = %q, want %q", p.ID(), "plan")
+	}
+	if p.Name() != "Plan" {
+		t.Errorf("Name() = %q, want %q", p.Name(), "Plan")
+	}
+	if p.Description() != "Review terraform plan changes" {
+		t.Errorf("Description() = %q, want %q", p.Description(), "Review terraform plan changes")
+	}
+	if p.Ready() {
+		t.Error("Ready() = true before data loads, want false")
+	}
+}
+
+func TestCountable(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := newTestPlugin(svc)
+
+	var c sdk.Countable = p
+	filtered, total := c.Count()
+	if filtered != 0 || total != 0 {
+		t.Errorf("Count() = (%d, %d), want (0, 0) when no summary", filtered, total)
+	}
+
+	p.summary = &sdk.PlanSummary{
+		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}}, {Resource: sdk.Resource{Address: "b"}}},
+	}
+	p.list.SetItems(p.summary.Changes, 0)
+	filtered, total = c.Count()
+	if filtered != 2 || total != 2 {
+		t.Errorf("Count() = (%d, %d), want (2, 2)", filtered, total)
+	}
+}
+
+func TestPlugin_WhenCancelWithCancelFn_ShouldCallCancel(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	called := false
+	p.cancelFn = func() { called = true }
+
+	p.Cancel()
+	if !called {
+		t.Error("Cancel() should call cancelFn")
+	}
+	if p.cancelFn != nil {
+		t.Error("Cancel() should nil out cancelFn")
+	}
+}
+
+func TestUpdatePlanResultError(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := newTestPlugin(svc)
+	p.status = sdk.StatusLoading
+
+	result, cmd := p.Update(PlanResultMsg{Summary: nil, Err: errors.New("terraform error")})
+	if cmd != nil {
+		t.Errorf("Update(PlanResultMsg) cmd = %v, want nil", cmd)
+	}
+
+	updated := result.(*Plugin)
+	if updated.status != sdk.StatusError {
+		t.Errorf("status = %v, want sdk.StatusError", updated.status)
+	}
+	if updated.errMsg != "terraform error" {
+		t.Errorf("errMsg = %q, want %q", updated.errMsg, "terraform error")
+	}
+}
+
+func TestActivate_GivenPlanRuns_ShouldPassPlanFileToService(t *testing.T) {
+	svc := &sdktest.MockService{
+		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
+			return &sdk.PlanSummary{}, nil
+		},
+	}
+	p := newTestPlugin(svc)
+
+	cmd := p.Activate(Input{})
+	// Drain the batch so the underlying Plan call executes.
+	if cmd == nil {
+		t.Fatal("Activate() returned nil cmd")
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, sub := range batch {
+			if sub != nil {
+				_ = sub()
+			}
+		}
+	}
+
+	if len(svc.PlanCalls) == 0 {
+		t.Fatal("expected at least one Plan call")
+	}
+	got := svc.PlanCalls[0]
+	if got.PlanFile == "" {
+		t.Error("PlanOptions.PlanFile = empty, want non-empty plan-file path")
+	}
+	if !strings.Contains(got.PlanFile, "tfui") || !strings.HasSuffix(got.PlanFile, ".tfplan") {
+		t.Errorf("PlanOptions.PlanFile = %q, want path containing 'tfui' and ending in '.tfplan'", got.PlanFile)
 	}
 }
