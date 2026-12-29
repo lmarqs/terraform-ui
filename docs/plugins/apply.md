@@ -89,7 +89,6 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 
 - `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
 - `tfui apply -auto-approve -target X` plans and applies in one run.
-- `tfui apply` has no `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`.
 - Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
 
 ## Moving between screens

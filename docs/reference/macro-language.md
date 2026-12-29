@@ -105,7 +105,7 @@ Every recorded command carries `-chdir=<dir>`, [the directory terraform runs in]
 
 Macro mode never runs the terraform binary.
 
-A recorded apply is of the plan that the recorded `terraform plan` makes, not of the one loaded with `-plan`. With a loaded plan, `tfui plan` therefore [refuses to record `-refresh` and `-replace`](cli-reference.md#tfui-plan).
+A recorded apply is of the plan that the recorded `terraform plan` makes, not of the one loaded with `-plan`.
 
 What a view reads (the plan, the list of resources, their details) comes from the `-plan`/`-state` data; without it the view is empty, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
 

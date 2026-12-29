@@ -25,10 +25,10 @@ Press `i` on Home, choose the options and press `Enter`. tfui runs `terraform in
 | upgrade | off | `-upgrade` |
 | reconfigure | off | `-reconfigure` |
 | backend | on | `-backend` |
-| get | on | — |
-| force-copy | off | — |
-| from-module | empty | — |
-| plugin-dir | empty | — |
+| get | on | `-get` |
+| force-copy | off | `-force-copy` |
+| from-module | empty | `-from-module` |
+| plugin-dir | empty | `-plugin-dir` |
 | backend-config | empty | `-backend-config` |
 
 Put a space between several values of plugin-dir or backend-config.
@@ -44,5 +44,5 @@ tfui init -upgrade                             # starts at once
 tfui init -backend-config=prod.tfbackend -ci   # starts at once, without the TUI
 ```
 
-In a terminal, `tfui init` opens the form unless you give one of the flags above. A
+In a terminal, `tfui init` opens the form unless you give a flag of `terraform init`. A
 [headless run](../reference/cli-io-contract.md#mode-resolution) always starts at once.

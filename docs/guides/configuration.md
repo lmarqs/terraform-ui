@@ -118,7 +118,7 @@ root defaults → member top level → matching workspace block → command-line
 
 - **Var-files** all go to terraform, in this order.
 - **Every other setting** takes the value of the last level that sets it. Variables merge by name.
-- A `var` setting wins over every var-file, those of the `-var-file` flag included.
+- A `var` setting wins over every `var_file` setting. The flags `-var` and `-var-file` win over both.
 
 ### Which commands get each setting
 

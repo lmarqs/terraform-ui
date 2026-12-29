@@ -101,6 +101,7 @@ tfui plan -lock-timeout=30s         # Retry a held lock for 30s
 tfui plan -var 'region=eu-west-1'   # Set a variable; repeat the flag per variable
 tfui plan -var-file=prod.tfvars     # Read variables from a file; repeat the flag per file
 tfui plan -parallelism=5            # At most 5 concurrent operations
+tfui plan -out=prod.tfplan          # Save the plan in this file
 ```
 
 `-target` is repeatable and each value reaches terraform verbatim, so quoted
@@ -115,30 +116,20 @@ after you apply a plan made with `-replace`, the next plan replaces the resource
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
 untaint you start from them.
 
-`-var`, `-var-file` and `-parallelism` go over the settings of `tfui.hcl` in every plan and apply of the session:
+`-var`, `-var-file` and `-parallelism` win over the settings of `tfui.hcl` in every plan and apply of the session. As in
+terraform, the last `-var` or `-var-file` that sets a variable wins. Terraform reads a relative path from
+[the directory it runs in](../guides/configuration.md#name-the-directory), not from yours.
 
-- `-var name=value` overrides the `var` of that name. The value is everything after the first `=`, taken verbatim, so
-  `-var 'x=a=b'` and `-var 'x=["a"]'` work as typed.
-- `-var-file` adds a file after the `var_file` ones. The path reaches terraform as typed, and terraform reads a relative
-  one from [the directory it runs in](../guides/configuration.md#name-the-directory), not from yours.
-- `-parallelism` overrides `parallelism`. `0` counts as not given, so the setting of `tfui.hcl` stays.
+`-out=FILE` saves the plan in FILE, and tfui does not delete it.
 
 Do not put a secret in `-var`: a macro prints the value in its commands, terraform writes its command line to
 [its own log](#terraforms-log), and other users of the machine can see it in the process list. Set `TF_VAR_<name>` in the
 environment instead, and declare the variable `sensitive`. Otherwise terraform's plan shows the value wherever a resource
 or an output uses it, and so do tfui's screen and the frames that `-record` saves, however you pass it.
 
-Unlike in terraform, the order on the command line does not matter between the two variable flags: `-var` and the `var`
-settings override every var-file. When the member and workspace that the run starts in have `var` settings, `-var-file`
-warns on stderr, before the TUI opens: `warning: var settings in tfui.hcl override -var-file; use -var to override them`.
-
 A Context switch (another member or workspace) ends all these flags. A plan
 [loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-refresh` and
 `-replace`, as it does `-target`.
-
-With `-macro`, `tfui plan` refuses a loaded plan together with `-refresh` or `-replace`. It prints no command and exits 1
-with, for example, `cannot record -replace with -plan: tfui cannot tell whether the loaded plan was made with it`.
-`-target`, the variable flags and `-parallelism` are recorded.
 
 ### `tfui risk`
 
@@ -175,7 +166,6 @@ tfui apply -parallelism=5           # At most 5 concurrent operations
 `-lock` and `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for the
 [commands that take them](../guides/configuration.md#which-commands-get-each-setting). `-var`, `-var-file` and `-parallelism` work as in [`tfui plan`](#tfui-plan),
 with or without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
-`tfui apply` has no `-refresh` or `-replace`: run `tfui plan` with them and press `a`.
 
 Standalone `tfui apply` runs a plan and opens the plan view with the full diff. `a` applies that saved
 plan after a confirmation; the session ends when the user leaves apply, after
@@ -271,7 +261,7 @@ With a name, **a sensitive value is printed**.
 
 ### `tfui init`
 
-Run terraform init. Standalone, `tfui init` opens a form with the init options and waits for `Enter`. Turning on `-upgrade` or `-reconfigure`, setting `-backend` or `-backend-config`, or a [headless run](cli-io-contract.md#mode-resolution) without `-macro` starts init at once.
+Run terraform init. Standalone, `tfui init` opens a form with the init options and waits for `Enter`. A flag of `terraform init`, or a [headless run](cli-io-contract.md#mode-resolution) without `-macro`, starts init at once.
 
 ```bash
 tfui init                           # Open the form; Enter starts init
@@ -363,7 +353,7 @@ Every command accepts these flags:
 |------|---------|-------------|
 | `-project` | `.` | Project root directory (where tfui.hcl lives) |
 | `-terraform-bin` | `terraform` | Path to the terraform or tofu binary; `-config terraform.bin=X` takes precedence, and `tfui.hcl` `terraform { bin }` applies when neither is set |
-| `-chdir` | | [The directory terraform runs in](../guides/configuration.md#name-the-directory); it must exist and hold `.tf` or `.tofu` files |
+| `-chdir` | | [The directory terraform runs in](../guides/configuration.md#name-the-directory); it must exist |
 | `-config` | | Override a setting (repeatable, `key=value`): `terraform.bin`, or `basedir`, the directory terraform runs in when `-chdir` is not given |
 | `-ci` | `false` | Run [headless](cli-io-contract.md#mode-resolution): no TUI, output as soon as the plugin is done |
 | `-json` | `false` | JSON on stdout, for `plan`, `state`, `validate`, `output`, `version` and `risk` |
@@ -377,12 +367,12 @@ Every command accepts these flags:
 Every flag works with one dash or two: `-json` and `--json`. A value follows `=` or a space: `-target=X` or
 `-target X`. An on/off flag takes its value only after `=`: `-lock=false`.
 
-`tfui <command> -help` lists the flags of a command. Any other flag is an error, also one that
-[only terraform has](#what-tfui-does-not-have), except behind the verb of [`tfui state VERB`](#tfui-state).
+A command that runs a terraform command takes its flags, except [a few](#what-tfui-does-not-have), and passes them on in the
+order you type them. `tfui <command> -help` lists them. Any other flag is an error, except behind the verb of
+[`tfui state VERB`](#tfui-state).
 
-[`tfui state VERB`](#tfui-state) gives terraform everything after `--`. For the other commands, `-macro` and `-dry-run`
-append it to the recorded `terraform plan` and `terraform apply` commands, and a live run does not forward it and says
-so on stderr.
+Everything after `--` goes to terraform as typed, so you can also use a flag of a newer terraform that tfui does not know.
+`tfui apply` gives it to its `terraform plan`, or with `-auto-approve` to `terraform apply`.
 
 ### Pre-seeded data (`-plan`, `-state`)
 
@@ -475,9 +465,6 @@ workspace as tfui.
 
 | Command | Flags of terraform that tfui does not have |
 |---------|--------------------------------------------|
-| Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values |
-| `plan` | `-destroy`, `-refresh-only`, `-out`, `-generate-config-out` and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
-| `apply` | `-destroy`, `-refresh`, `-replace`, and a plan file as argument |
-| `init` | `-migrate-state`, `-force-copy`, `-get`, `-lockfile`, and `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
-| `import` | `-var`, `-var-file`, `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
-| `workspace` | `select -or-create`, and `new -state`, which copies a state into the new workspace. `tfui workspace new` takes `-state` as [tfui's own flag](#global-flags) and copies nothing |
+| Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-state` and `-config` are [tfui's own flags](#global-flags) |
+| `plan` | `-destroy`, `-refresh-only`, and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
+| `apply` | `-destroy`, `-refresh-only`, and a plan file as argument |
