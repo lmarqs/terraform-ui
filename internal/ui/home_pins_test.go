@@ -76,7 +76,7 @@ func TestHome_GivenARootTarget_WhenConsoleIsLeftWithEsc_ShouldPlanWithIt(t *test
 	expectPlanFromHomeTargetsWeb(t, d, svc)
 }
 
-func TestHome_GivenAPlanTheUserLeft_WhenItEnds_ShouldPruneOnlyThePinsItDoesNotChange(t *testing.T) {
+func TestHome_GivenAPlanTheUserLeft_WhenItEnds_ShouldKeepThePins(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("plan")
 	pins := sdk.Pins{web, "aws_instance.gone"}
@@ -92,8 +92,8 @@ func TestHome_GivenAPlanTheUserLeft_WhenItEnds_ShouldPruneOnlyThePinsItDoesNotCh
 	}
 	d.drain(running)
 
-	if got := d.app.holder.current.Pins; !slices.Equal(got, sdk.Pins{web}) || d.app.commandError != "" {
-		t.Errorf("pins = %v, commandError = %q once the plan ended; want %s and no error", got, d.app.commandError, web)
+	if got := d.app.holder.current.Pins; !slices.Equal(got, pins) || d.app.commandError != "" {
+		t.Errorf("pins = %v, commandError = %q once the plan ended; want %v and no error", got, d.app.commandError, pins)
 	}
 }
 

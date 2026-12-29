@@ -52,16 +52,12 @@ type EditRequestMsg struct {
 // registered and how to push it onto the nav stack.
 type TaintRequestMsg struct {
 	Addresses []string
-	// Batch marks an action on the pins: its confirmation closes when they change.
-	Batch bool
 }
 
 // UntaintRequestMsg asks the App to activate the untaint plugin against a set
 // of addresses.
 type UntaintRequestMsg struct {
 	Addresses []string
-	// Batch marks an action on the pins: its confirmation closes when they change.
-	Batch bool
 }
 
 // ActionRefusedMsg asks the App to say why an action did not start. The message
@@ -73,8 +69,7 @@ type ActionRefusedMsg struct {
 // ImportRequestMsg asks the App to activate the import plugin with the address
 // pre-filled.
 type ImportRequestMsg struct {
-	Address  string
-	FromPins bool
+	Address string
 }
 
 // ContextChangeReason records why the app replaced the Context, so plugins
@@ -90,9 +85,6 @@ const (
 	// ContextPinsChanged marks a pin toggle/clear: working dir and workspace are
 	// unchanged, so plugins preserve UI and only re-sync the pin set.
 	ContextPinsChanged
-	// ContextPinsPruned marks the App unpinning addresses a completed plan no
-	// longer changes, so that plan stays current.
-	ContextPinsPruned
 )
 
 // ContextChangedEvent is dispatched by the app whenever the immutable Context
@@ -112,7 +104,7 @@ func (ContextChangedEvent) event() {}
 // Prev/Next diff — so a same-chdir re-selection (which also nulls pins) is
 // correctly treated as a switch and drives a full reset, not a pin-only update.
 func (e ContextChangedEvent) OnlyPinsChanged() bool {
-	return e.Reason == ContextPinsChanged || e.Reason == ContextPinsPruned
+	return e.Reason == ContextPinsChanged
 }
 
 // ContextChangedHandler is implemented by plugins that need to react to the
@@ -122,17 +114,14 @@ type ContextChangedHandler interface {
 }
 
 // PlanCompletedEvent publishes the plan Plan reviewed. Context is the Context
-// the plan ran against. Before dispatching the event, the App unpins the
-// addresses the plan no longer changes.
+// the plan ran against.
 //
 // Request identifies the plan run: it is the ID of the RequestAssessment call
 // Plan made when the plan finished. That request's RiskAssessedEvent may never
 // be dispatched, so the ID serves only to identify the run. Host request IDs grow
 // with every request, so it orders the plan against other plans and against
 // invalidations: the App also drops the event when a newer plan's completion, a
-// plan invalidation or a Context change came after that request. The one
-// Context change that does not count is the unpin of addresses that this plan or
-// an earlier one no longer changes, which the App makes itself.
+// plan invalidation or a Context change came after that request.
 type PlanCompletedEvent struct {
 	Context       *Context
 	Request       AssessmentID
@@ -156,7 +145,7 @@ type AssessmentID uint64
 // RiskAssessedEvent carries the result of PluginDeps.RequestAssessment. Every
 // plugin receives it, so a requester accepts only the event whose Request is the
 // ID its call returned. The App dispatches it only while no plan invalidation or
-// Context change other than a ContextPinsPruned one happened since the request;
+// Context change happened since the request;
 // it may dispatch the result of a request its requester cancelled. Err reports a
 // failed plan fetch, which leaves Assessment empty.
 type RiskAssessedEvent struct {
@@ -176,8 +165,8 @@ type PlanRequestID uint64
 // PlanFetchedEvent carries the result of PluginDeps.RequestPlan: the plan the
 // host ran, or terraform's error in Err. Every plugin receives it, so a
 // requester accepts only the event whose Request is the ID its call returned.
-// The App dispatches it only while no plan invalidation or Context change other
-// than a ContextPinsPruned one happened since the request.
+// The App dispatches it only while no plan invalidation or Context change happened
+// since the request.
 type PlanFetchedEvent struct {
 	Request PlanRequestID
 	Summary *PlanSummary

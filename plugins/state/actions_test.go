@@ -42,20 +42,15 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 		passed []string
 	}{
 		{
-			"pin without its instance key", sdk.Pins{"aws_instance.web"},
+			"two instances", sdk.Pins{"aws_instance.web[1]", "aws_instance.web[0]"},
 			"Remove 2 resources from state?",
-			[]string{"aws_instance.web[0]", "aws_instance.web[1]"},
+			[]string{"aws_instance.web[1]", "aws_instance.web[0]"},
 		},
 		{"one resource", sdk.Pins{"aws_instance.db"}, "Remove aws_instance.db from state?", []string{"aws_instance.db"}},
 		{
-			"unlisted instance", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
+			"pin whose row is gone", sdk.Pins{"aws_instance.gone[0]", "aws_instance.db"},
 			"Remove 2 resources from state?",
-			[]string{"aws_instance.db", "aws_instance.gone[0]"},
-		},
-		{
-			"unlisted whole resource", sdk.Pins{"aws_instance.gone", "aws_instance.db"},
-			"Not removed, matches no listed resource: aws_instance.gone\nRemove aws_instance.db from state?",
-			[]string{"aws_instance.db"},
+			[]string{"aws_instance.gone[0]", "aws_instance.db"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,15 +78,6 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 	}
 }
 
-func TestStatePalette_GivenAnUnlistedInstanceOfAPinnedResource_ShouldLeaveItOut(t *testing.T) {
-	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_x.web"}, {Address: "aws_x.web[0]"}})
-	h.Ctx.Pins = sdk.Pins{"aws_x.web", "aws_x.web[7]"}
-
-	req := pressBatch(p, 'd').(sdk.RequestInputMsg)
-
-	assertQuestion(t, req.Request, "Remove 2 resources from state?", "aws_x.web", "aws_x.web[0]")
-}
-
 func TestDetailFrame_GivenManyInstances_ShouldListEveryOne(t *testing.T) {
 	addresses := []string{"aws_x.web"}
 	resources := []sdk.Resource{{Address: "aws_x.web"}}
@@ -108,54 +94,6 @@ func TestDetailFrame_GivenManyInstances_ShouldListEveryOne(t *testing.T) {
 	assertQuestion(t, req.Request, "Remove 31 resources from state?", addresses...)
 }
 
-func TestStatePalette_GivenOnlyAnUnlistedWholeResource_ShouldRemoveNothingAndSaySo(t *testing.T) {
-	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.db"}})
-	h.Ctx.Pins = sdk.Pins{"aws_instance.gone"}
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-
-	msg := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})()
-
-	want := sdk.ActionRefusedMsg{Reason: "Nothing removed: aws_instance.gone matches no listed resource"}
-	if msg != want {
-		t.Errorf("delete answered %#v, want %#v", msg, want)
-	}
-}
-
-func TestRemovesOneAtMost(t *testing.T) {
-	for address, want := range map[string]bool{
-		"aws_instance.web[0]":                 true,
-		`aws_instance.web["a b#/]"]`:          true,
-		`aws_instance.web["say \"hi\""]`:      true,
-		"data.aws_ami.x[1]":                   true,
-		`module.a["k"].module.b.aws_x.web[2]`: true,
-		"aws_instance.web":                    false,
-		"aws_instance . web[0]":               false,
-		"aws_instance.web #[0]":               false,
-		"aws_instance.web//[0]":               false,
-		"aws_instance.web/**/[0]":             false,
-		"module.app[0]":                       false,
-		"module.a.module.b[0]":                false,
-		`module.app["k"].aws_instance.web`:    false,
-	} {
-		if got := removesOneAtMost(address); got != want {
-			t.Errorf("removesOneAtMost(%q) = %v, want %v", address, got, want)
-		}
-	}
-}
-
-func TestRequestMove_GivenPinnedTargets_WhenThePinsChange_ShouldCloseTheConfirmation(t *testing.T) {
-	p, h := newTrackingPlugin(&sdktest.MockService{}, nil)
-	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
-	prompt := p.requestMove("aws_instance.web", true)().(sdk.RequestInputMsg)
-	confirm := prompt.Request.Callback("aws_instance.new")().(sdk.RequestInputMsg).Request
-
-	h.Ctx = h.Ctx.WithPins(nil)
-
-	if closed := confirm.Closed(); closed != "the pinned resources are different now" {
-		t.Errorf("closed = %q, want the changed pins", closed)
-	}
-}
-
 func TestRequestDelete_GivenAnAddressWithInstances_ShouldListItAheadOfEach(t *testing.T) {
 	const web = "aws_x.web"
 	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: web + "[0]"}, {Address: web}, {Address: web + "2[0]"}})
@@ -163,60 +101,6 @@ func TestRequestDelete_GivenAnAddressWithInstances_ShouldListItAheadOfEach(t *te
 	req := p.requestDelete(web)().(sdk.RequestInputMsg).Request
 
 	assertQuestion(t, req, "Remove 2 resources from state?", web, web+"[0]")
-}
-
-func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldPassTheAddressOnly(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_x.web"}, {Address: "aws_x.web[0]"}, {Address: "aws_x.db"}})
-	h.Ctx.Pins = sdk.Pins{"aws_x.web", "aws_x.db"}
-
-	result := firstResult(pressBatch(p, 'd').(sdk.RequestInputMsg).Request.Callback("y"))
-
-	if done, ok := result.(stateChangedMsg); !ok || done.err != nil || done.change != "Removing 3 resources from state" {
-		t.Errorf("result = %+v, want 3 resources deleted", result)
-	}
-	if want := []string{"aws_x.web", "aws_x.db"}; !slices.Equal(svc.StateRmCalls, want) {
-		t.Errorf("passed to terraform = %q, want %q", svc.StateRmCalls, want)
-	}
-}
-
-func TestStatePaletteMove_GivenASinglePin_ShouldAskOnlyWhenItSelectsAListedResource(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		listed  string
-		pin     string
-		refusal string
-		source  string
-	}{
-		{
-			"unlisted resource", "aws_instance.db", "aws_instance.gone",
-			"Nothing moved: aws_instance.gone matches no listed resource", "",
-		},
-		{
-			"unlisted instance", "aws_instance.db", "aws_instance.gone[0]",
-			"Nothing moved: aws_instance.gone[0] matches no listed resource", "",
-		},
-		{"pin without its instance key", "aws_instance.web[0]", "aws_instance.web", "", "aws_instance.web[0]"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: tc.listed}})
-			h.Ctx.Pins = sdk.Pins{tc.pin}
-
-			var refusal, source string
-			switch msg := pressBatch(p, 'm').(type) {
-			case sdk.ActionRefusedMsg:
-				refusal = msg.Reason
-			case sdk.RequestInputMsg:
-				if msg.Request.Prompt == "Move to:" {
-					source = msg.Request.Default
-				}
-			}
-
-			if refusal != tc.refusal || source != tc.source {
-				t.Errorf("refusal = %q, source = %q; want %q and %q", refusal, source, tc.refusal, tc.source)
-			}
-		})
-	}
 }
 
 func newTestPlugin(resources []sdk.Resource) *Plugin {
@@ -227,7 +111,7 @@ func newTestPlugin(resources []sdk.Resource) *Plugin {
 func TestRequestMove_ShouldAskForTheDestinationAndMoveOnlyAfterAYes(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, _ := newTrackingPlugin(svc, nil)
-	request := p.requestMove("aws_instance.web", false)
+	request := p.requestMove("aws_instance.web")
 
 	if input := request().(sdk.RequestInputMsg).Request; input.Mode != sdk.InputRequestText || input.Prompt != "Move to:" || input.Default != "aws_instance.web" {
 		t.Errorf("request = %+v, want the destination asked with the address as its default", input)
@@ -247,15 +131,6 @@ func TestRequestMove_ShouldAskForTheDestinationAndMoveOnlyAfterAYes(t *testing.T
 	}
 	if want := [][2]string{{"aws_instance.web", "aws_instance.new"}}; !slices.Equal(svc.StateMoveCalls, want) {
 		t.Errorf("StateMoveCalls = %q, want %q", svc.StateMoveCalls, want)
-	}
-}
-
-func TestActionTargets_GivenNoPins_ShouldBeTheCursorsResource(t *testing.T) {
-	if targets, _ := newTestPlugin([]sdk.Resource{{Address: "a"}, {Address: "b"}}).actionTargets(); !slices.Equal(targets, []string{"a"}) {
-		t.Errorf("targets = %q, want the first row", targets)
-	}
-	if targets, _ := newTestPlugin(nil).actionTargets(); targets != nil {
-		t.Errorf("targets of an empty list = %q, want none", targets)
 	}
 }
 
@@ -324,53 +199,34 @@ func TestListKeys_GivenRowsWithoutPinsOrLock_ShouldDoNothing(t *testing.T) {
 	}
 }
 
-func TestImport_GivenAPinnedRow_ShouldSayWhetherTheAddressCameFromThePins(t *testing.T) {
-	for keys, fromPins := range map[string]bool{"n": false, "!n": true} {
-		p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
-		h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
-
-		var cmd tea.Cmd
-		for _, key := range keys {
-			_, cmd = p.Update(keyMsg(string(key)))
-		}
-
-		if want := (sdk.ImportRequestMsg{Address: "aws_instance.web", FromPins: fromPins}); firstResult(cmd) != tea.Msg(want) {
-			t.Errorf("%s sends %+v, want %+v", keys, firstResult(cmd), want)
-		}
-	}
-}
-
 func TestPalette_ShouldActOnItsTargets(t *testing.T) {
 	one, two := []string{"a.one"}, []string{"a.one", "a.two"}
 	for _, tc := range []struct {
-		name  string
-		pins  sdk.Pins
-		batch bool
-		want  map[string]any
+		name string
+		pins sdk.Pins
+		want map[string]any
 	}{
-		{"cursor", nil, false, map[string]any{"d": "Remove a.one from state? (y/n)"}},
-		{"one pin", one, true, map[string]any{
+		{"one pin", one, map[string]any{
 			"d": "Remove a.one from state? (y/n)",
 			"m": "Move to:",
-			"t": sdk.TaintRequestMsg{Addresses: one, Batch: true},
-			"T": sdk.UntaintRequestMsg{Addresses: one, Batch: true},
-			"n": sdk.ImportRequestMsg{Address: "a.one", FromPins: true},
+			"t": sdk.TaintRequestMsg{Addresses: one},
+			"T": sdk.UntaintRequestMsg{Addresses: one},
+			"n": sdk.ImportRequestMsg{Address: "a.one"},
 			"e": sdk.EditRequestMsg{Addresses: one},
 		}},
-		{"two pins", two, true, map[string]any{
+		{"two pins", two, map[string]any{
 			"d": "Remove 2 resources from state? (y/n)",
 			"m": nil,
-			"t": sdk.TaintRequestMsg{Addresses: two, Batch: true},
-			"T": sdk.UntaintRequestMsg{Addresses: two, Batch: true},
+			"t": sdk.TaintRequestMsg{Addresses: two},
+			"T": sdk.UntaintRequestMsg{Addresses: two},
 			"n": nil,
 			"e": sdk.EditRequestMsg{Addresses: two},
 		}},
 	} {
 		for key, want := range tc.want {
 			t.Run(tc.name+"/"+key, func(t *testing.T) {
-				p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a.one"}, {Address: "a.two"}})
-				h.Ctx.Pins = tc.pins
-				frame := p.buildActionFrame("a.one", tc.batch)
+				p := newTestPlugin([]sdk.Resource{{Address: "a.one"}, {Address: "a.two"}})
+				frame := p.buildActionFrame(tc.pins)
 
 				var got any
 				if _, cmd := frame.Update(keyMsg(key)); cmd != nil {

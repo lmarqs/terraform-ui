@@ -30,10 +30,10 @@ func twentyInAModule() (resources []sdk.Resource, addresses []string) {
 func TestStatePalette_GivenTargetsTheListDoesNotShow_ShouldAskAtOnce(t *testing.T) {
 	resources, listed := twentyInAModule()
 	unlisted := []string{"aws_x.gone[0]", "aws_x.gone[1]"}
-	want := slices.Concat(listed, unlisted)
+	want := slices.Concat(unlisted, listed)
 	for _, key := range "dtT" {
 		p, h := newTrackingPlugin(&sdktest.MockService{}, resources)
-		h.Ctx.Pins = slices.Concat(unlisted, listed)
+		h.Ctx.Pins = want
 		p.Update(keyMsg("ctrl+t"))
 		p.list.SetFilter("a[7]")
 
@@ -41,12 +41,12 @@ func TestStatePalette_GivenTargetsTheListDoesNotShow_ShouldAskAtOnce(t *testing.
 		case sdk.RequestInputMsg:
 			assertQuestion(t, msg.Request, "Remove 22 resources from state?", want...)
 		case sdk.TaintRequestMsg:
-			if !msg.Batch || !slices.Equal(msg.Addresses, want) {
-				t.Errorf("request = %+v, want a batch of %q", msg, want)
+			if !slices.Equal(msg.Addresses, want) {
+				t.Errorf("request = %+v, want %q", msg, want)
 			}
 		case sdk.UntaintRequestMsg:
-			if !msg.Batch || !slices.Equal(msg.Addresses, want) {
-				t.Errorf("request = %+v, want a batch of %q", msg, want)
+			if !slices.Equal(msg.Addresses, want) {
+				t.Errorf("request = %+v, want %q", msg, want)
 			}
 		default:
 			t.Errorf("%c answered %#v", key, msg)

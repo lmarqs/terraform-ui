@@ -100,9 +100,6 @@ func (p *Plugin) confirm() tea.Cmd {
 		}
 		return p.Start()
 	})
-	if p.input.Batch {
-		request = p.FollowPins(request, p.addresses)
-	}
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
@@ -153,8 +150,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }
 
 // HandleContextChanged resets the runner and clears targets on a chdir or
-// workspace switch. The App closes a batch question that the pins no longer match
-// (see FollowPins).
+// workspace switch.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return p.ReactToContext(ev, nil, func() {
 		p.question++

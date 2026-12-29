@@ -6,32 +6,27 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-func pinned() *sdk.Context { return &sdk.Context{Pins: sdk.Pins{"aws_instance.web"}} }
-
 func issue(r *Review) sdk.AssessmentID {
 	run, _ := r.Issue()
 	return run
 }
 
-func mustComplete(t *testing.T, r *Review, run sdk.AssessmentID, ranIn *sdk.Context) {
+func mustComplete(t *testing.T, r *Review, run sdk.AssessmentID) {
 	t.Helper()
-	if !r.Complete(run, ranIn) {
+	if !r.Complete(run) {
 		t.Fatalf("setup: Complete(%d) = false, want true", run)
 	}
 }
 
-// events are what can happen after a plan ran with pins, and whether they end it.
+// events are what can happen after a plan ran, and whether they end it.
 var events = []struct {
 	name   string
 	happen func(r *Review)
 	ends   bool
 }{
 	{"nothing", func(*Review) {}, false},
-	{"the plan's own unpin", func(r *Review) { r.ContextReplaced(sdk.ContextPinsPruned) }, false},
 	{"a later run issued", func(r *Review) { r.Issue() }, false},
 	{"an invalidation", (*Review).Invalidate, true},
-	{"a pin change", func(r *Review) { r.ContextReplaced(sdk.ContextPinsChanged) }, true},
-	{"a chdir or workspace switch", func(r *Review) { r.ContextReplaced(sdk.ContextSwitched) }, true},
 }
 
 func TestCurrent_GivenAnIssuedRun_WhenSomethingHappens_ShouldEndOnlyWithWhatOutdatesThePlan(t *testing.T) {
@@ -45,7 +40,7 @@ func TestCurrent_GivenAnIssuedRun_WhenSomethingHappens_ShouldEndOnlyWithWhatOutd
 				r := New()
 				run := issue(r)
 				if completed {
-					mustComplete(t, r, run, pinned())
+					mustComplete(t, r, run)
 				}
 
 				tc.happen(r)
@@ -53,7 +48,7 @@ func TestCurrent_GivenAnIssuedRun_WhenSomethingHappens_ShouldEndOnlyWithWhatOutd
 				if got := r.Current(run); got == tc.ends {
 					t.Errorf("Current = %v, want %v", got, !tc.ends)
 				}
-				if got := r.Complete(run, pinned()); got == tc.ends {
+				if got := r.Complete(run); got == tc.ends {
 					t.Errorf("Complete = %v, want %v", got, !tc.ends)
 				}
 			})
@@ -66,7 +61,7 @@ func TestIssue_GivenWhatCanHappenToAPlan_ShouldEndTheContextOnlyWithThePlan(t *t
 		t.Run(tc.name, func(t *testing.T) {
 			r := New()
 			run, ctx := r.Issue()
-			mustComplete(t, r, run, pinned())
+			mustComplete(t, r, run)
 
 			tc.happen(r)
 
@@ -107,84 +102,15 @@ func TestIssue_GivenInvalidationsBetweenRuns_ShouldNumberEveryRunAboveTheLast(t 
 func TestComplete_GivenANewerRunCompleted_ShouldRefuseTheOlderRun(t *testing.T) {
 	r := New()
 	older, newer := issue(r), issue(r)
-	mustComplete(t, r, newer, &sdk.Context{})
+	mustComplete(t, r, newer)
 
 	if r.Current(older) {
 		t.Error("the older run is current, want it superseded")
 	}
-	if r.Complete(older, pinned()) {
+	if r.Complete(older) {
 		t.Error("the older run completed, want it refused")
 	}
 	if !r.Current(newer) {
 		t.Error("the newer run is not current after the refusal")
-	}
-}
-
-func TestComplete_GivenAnOlderRunCompletedLateAndUnpinned_ShouldAcceptTheNewerRun(t *testing.T) {
-	r := New()
-	ranIn := pinned()
-	older, newer := issue(r), issue(r)
-	mustComplete(t, r, older, ranIn)
-	r.ContextReplaced(sdk.ContextPinsPruned)
-
-	if !r.Complete(newer, ranIn) {
-		t.Error("the newer run was refused after the older run's unpin")
-	}
-}
-
-func TestTargeted_GivenAPlanThatRanWithPins_WhenSomethingHappens_ShouldHoldUntilThePlanEnds(t *testing.T) {
-	for _, tc := range events {
-		t.Run(tc.name, func(t *testing.T) {
-			r := New()
-			mustComplete(t, r, issue(r), pinned())
-
-			tc.happen(r)
-
-			if got := r.Targeted(); got == tc.ends {
-				t.Errorf("Targeted = %v, want %v", got, !tc.ends)
-			}
-		})
-	}
-}
-
-func TestTargeted_GivenNoCompletedPlan_ShouldBeFalse(t *testing.T) {
-	r := New()
-	issue(r)
-
-	if r.Targeted() {
-		t.Error("Targeted = true before any plan completed")
-	}
-}
-
-func TestTargeted_GivenANewerPlanWithoutPins_ShouldBeFalse(t *testing.T) {
-	r := New()
-	mustComplete(t, r, issue(r), pinned())
-	mustComplete(t, r, issue(r), &sdk.Context{})
-
-	if r.Targeted() {
-		t.Error("Targeted = true after a plan without pins")
-	}
-}
-
-func TestTargeted_GivenARefusedCompletion_ShouldKeepTheReviewedPlansAnswer(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		reviewed, older *sdk.Context
-		want            bool
-	}{
-		{"reviewed plan with pins", pinned(), &sdk.Context{}, true},
-		{"reviewed plan without pins", &sdk.Context{}, pinned(), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := New()
-			older, newer := issue(r), issue(r)
-			mustComplete(t, r, newer, tc.reviewed)
-
-			r.Complete(older, tc.older)
-
-			if got := r.Targeted(); got != tc.want {
-				t.Errorf("Targeted = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }

@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -29,8 +28,8 @@ var sdiListed = []string{
 }
 
 // sdiOpen opens State over a state that removes as terraform does: an address
-// takes its instances with it, and one that matches nothing is an error.
-func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...string) *stateActionsApp {
+// takes its instances with it.
+func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string) *stateActionsApp {
 	t.Helper()
 	s := &stateActionsApp{}
 	state := slices.Clone(listed)
@@ -44,14 +43,7 @@ func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...stri
 		},
 		StateRmFn: func(_ context.Context, address string) error {
 			s.passed = append(s.passed, address)
-			if address == s.refuse {
-				return errors.New("refused by terraform")
-			}
-			removed, _ := sdk.Pins{address}.Resolve(state)
-			if len(removed) == 0 {
-				return errors.New("no matching objects found: " + address)
-			}
-			state = slices.DeleteFunc(state, func(a string) bool { return slices.Contains(removed, a) })
+			state = slices.DeleteFunc(state, func(a string) bool { return a == address || strings.HasPrefix(a, address+"[") })
 			return nil
 		},
 	}
@@ -60,7 +52,6 @@ func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...stri
 	registry.Build(svc, nil)
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())
-	s.pin(pins...)
 	s.send(size)
 	s.send(sdk.NavigateMsg{PluginID: "state"})
 	return s
@@ -107,7 +98,6 @@ func TestStateDelete_GivenAnAddressWithInstances_ShouldNameEveryResourceItRemove
 	for _, tc := range []struct{ name, keys string }{
 		{"d in the list", "d"},
 		{"d in the detail view", "id"},
-		{"d in the palette", "!d"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := sdiOpen(t, smallScreen, sdiListed)
@@ -167,72 +157,4 @@ func TestStateDelete_GivenAScreenTooSmallToListTheInstances_ShouldRefuse(t *test
 	resized.press("d")
 	resized.send(small)
 	assertRefusedAsTooSmall(t, resized)
-}
-
-// terraform fails a state rm of an instance that an earlier one already removed.
-func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldNotPassIt(t *testing.T) {
-	const db, other = "terraform_data.db", "terraform_data.other"
-	listed := []string{sdiWeb, sdiWeb + "[0]", db, other}
-	for _, tc := range []struct {
-		name     string
-		pins     []string
-		refuse   string
-		question string
-		asks     []string
-		passed   []string
-		left     []string
-		result   string
-	}{
-		{
-			name:     "listed instance",
-			pins:     []string{sdiWeb, db},
-			question: "Remove 3 resources from state?",
-			asks:     []string{sdiWeb, sdiWeb + "[0]", db},
-			passed:   []string{sdiWeb, db},
-			left:     []string{other},
-		},
-		{
-			name:     "unlisted instance",
-			pins:     []string{sdiWeb, sdiWeb + "[7]"},
-			question: "Remove 2 resources from state?",
-			asks:     []string{sdiWeb, sdiWeb + "[0]"},
-			passed:   []string{sdiWeb},
-			left:     []string{db, other},
-		},
-		{
-			name:     "failure beside an unlisted instance",
-			pins:     []string{sdiWeb, sdiWeb + "[7]", db},
-			refuse:   db,
-			question: "Remove 3 resources from state?",
-			asks:     []string{sdiWeb, sdiWeb + "[0]", db},
-			passed:   []string{sdiWeb, db},
-			result:   "2 of 3 removed",
-		},
-		{
-			name:     "failure after a covered instance",
-			pins:     []string{sdiWeb, db, other},
-			refuse:   other,
-			question: "Remove 4 resources from state?",
-			asks:     []string{sdiWeb, sdiWeb + "[0]", db, other},
-			passed:   []string{sdiWeb, db, other},
-			result:   "3 of 4 removed",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := sdiOpen(t, smallScreen, listed, tc.pins...)
-			s.refuse = tc.refuse
-
-			s.press("!d")
-
-			sdiAssertAsks(t, s, tc.question, tc.asks...)
-			sdiAssertPasses(t, s, tc.passed...)
-			if tc.result == "" {
-				sdiAssertLists(t, s, tc.left...)
-				return
-			}
-			if view := ansi.Strip(s.app.ActivePlugin().View(78, 18)); !strings.Contains(view, tc.result) {
-				t.Errorf("result does not say %q:\n%s", tc.result, view)
-			}
-		})
-	}
 }

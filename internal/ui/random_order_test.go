@@ -520,7 +520,7 @@ func (s *session) service(dir string) *sdktest.MockService {
 			}
 			planned := resourcesOf()
 			if s.rng.IntN(3) == 0 {
-				planned = planned[:1] // the plan prunes a pin on the other resource
+				planned = planned[:1] // the other resource, maybe pinned, does not change
 			}
 			return changes(planned...), nil
 		},

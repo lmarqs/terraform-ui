@@ -409,15 +409,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.switchContext(msg, place)
 
 	case sdk.PlanCompletedEvent:
-		if !a.review.Complete(msg.Request, msg.Context) {
+		if !a.review.Complete(msg.Request) {
 			return a, nil
 		}
 		unlocked := a.clearLock()
 		a.risk.CancelPlans()
-		// The unpin is the plan's own Context change: it lands before the
-		// completion, so plugins that reset on it keep the plan.
-		prune := a.pruneStalePins(msg.Summary)
-		return a, tea.Batch(unlocked, prune, a.bus.Dispatch(msg))
+		return a, tea.Batch(unlocked, a.bus.Dispatch(msg))
 
 	case riskassess.Result:
 		if msg.Stale() {
@@ -490,11 +487,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.TaintRequestMsg:
-		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, Batch: msg.Batch, OfferPlan: a.standalone == nil})
+		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: a.standalone == nil})
 		return a, cmd
 
 	case sdk.UntaintRequestMsg:
-		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, Batch: msg.Batch, OfferPlan: a.standalone == nil})
+		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: a.standalone == nil})
 		return a, cmd
 
 	case sdk.ActionRefusedMsg:
@@ -504,7 +501,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
 			cmd := a.step(p, func() tea.Cmd {
-				return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: a.standalone == nil})
+				return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, OfferPlan: a.standalone == nil})
 			})
 			return a, cmd
 		}
@@ -992,14 +989,13 @@ func (a *App) inMemberPicker() bool {
 	return active != nil && active.ID() == "chdir"
 }
 
-// clearPins removes every pin and ends the scope of a plan whose pins the App
-// pruned.
+// clearPins removes every pin.
 func (a *App) clearPins() tea.Cmd {
 	current := a.holder.current
 	if current == nil {
 		return nil
 	}
-	if !current.Pins.HasAny() && !a.review.Targeted() {
+	if !current.Pins.HasAny() {
 		// Nothing to clear. Skip the Context replacement so we don't fire a redundant
 		// ContextChangedEvent — that would needlessly reset plugins, and if a handler
 		// re-emits clear it could loop.
@@ -1056,27 +1052,6 @@ func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 	}, a.cfg.CommandFlags)
 }
 
-// pruneStalePins unpins the addresses summary no longer changes, so the pins
-// stay within the plan the user reviews.
-// A failed plan prunes none: it may only have left an address out.
-func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
-	current := a.holder.current
-	if !current.Pins.HasAny() || summary.Errored {
-		return nil
-	}
-	changed := make([]string, len(summary.Changes))
-	for i, c := range summary.Changes {
-		changed[i] = c.Resource.Address
-	}
-	_, stale := current.Pins.Resolve(changed)
-	if len(stale) == 0 {
-		return nil
-	}
-	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
-	unpin := a.replaceContext(current.WithPins(current.Pins.Without(stale)), sdk.ContextPinsPruned)
-	return a.bus.Dispatch(unpin())
-}
-
 // replaceContext atomically swaps the active Context and returns a Cmd that
 // dispatches a single ContextChangedEvent carrying both snapshots and the
 // reason for the change. Callers must build `next` via rebuildContext (or
@@ -1090,8 +1065,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	prev := a.holder.current
 	a.holder.current = next
 	a.startupPick = false
-	a.fitInput()
-	a.review.ContextReplaced(reason)
+	a.review.Invalidate()
 	if reason == sdk.ContextSwitched {
 		// What was asked before names resources of the old directory or workspace.
 		a.input.close()
@@ -1293,17 +1267,13 @@ func (a App) commandMatches() []string {
 	return matches
 }
 
-// fitInput closes an open question unanswered when it cannot stand.
+// fitInput closes an open question unanswered when the terminal is too small for it.
 func (a *App) fitInput() {
-	closed := a.input.closed()
-	if closed == "" && !a.questionFits() {
-		closed = "the terminal is too small for it"
-	}
-	if closed == "" {
+	if a.questionFits() {
 		return
 	}
 	a.input.close()
-	a.commandError = "Question closed, nothing changed: " + closed
+	a.commandError = "Question closed, nothing changed: the terminal is too small for it"
 }
 
 // fallbackWidth and fallbackHeight stand in for a terminal that reports no

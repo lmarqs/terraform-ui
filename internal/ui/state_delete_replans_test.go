@@ -26,7 +26,7 @@ func TestStateDelete_GivenAReviewedPlan_ShouldRefreshTheListAndReplan(t *testing
 		{"d on a row", nil, "dy", []string{"aws_instance.web[0]"}},
 		{"d in the detail view", nil, "idy", []string{"aws_instance.web[0]"}},
 		{"palette with one resource", []string{"aws_instance.web[1]"}, "!dy", []string{"aws_instance.web[1]"}},
-		{"palette with several", []string{"aws_instance.web"}, "!dy", []string{"aws_instance.web[0]", "aws_instance.web[1]"}},
+		{"palette with several", []string{"aws_instance.web[0]", "aws_instance.web[1]"}, "!dy", []string{"aws_instance.web[0]", "aws_instance.web[1]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := []string{"aws_instance.web[0]", "aws_instance.web[1]", "aws_instance.db"}

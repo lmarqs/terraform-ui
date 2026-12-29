@@ -47,7 +47,7 @@ func TestPlugin_GivenTheHostEndedThePlan_WhenPlanGetsNoEvent_ShouldPlanAgain(t *
 		p, _, h := deletionPlan(t)
 		h.InvalidatePlan()
 
-		if view := p.buildActionFrame(false).View(100, 20); !strings.Contains(view, "apply plans again first") {
+		if view := p.buildActionFrame([]string{"aws_instance.web"}).View(100, 20); !strings.Contains(view, "apply plans again first") {
 			t.Errorf("palette does not say that apply plans again:\n%s", view)
 		}
 	})

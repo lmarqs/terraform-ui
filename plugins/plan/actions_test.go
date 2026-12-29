@@ -275,8 +275,8 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	current, _ := newPartlyHiddenPlan(t, true)
 	stale, staleHarness := newPartlyHiddenPlan(t, false)
 	staleHarness.InvalidatePlan()
-	single, h := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
-	h.Ctx.Pins = []string{"aws_instance.a"}
+	single, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a"}}})
+	one, two := []string{"aws_instance.a"}, []string{"aws_instance.a", "aws_instance.b"}
 	oneOutput := newOutputsPlugin(twoChanges(), "one")
 	outputsOnly := newOutputsPlugin(nil, "one", "two")
 	oneOfEach := newSectionsPlugin(twoChanges()[:1], []string{"one"}, sdk.ActionInvocation{Address: "action.a.b"})
@@ -287,18 +287,19 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		plugin *Plugin
+		pins   []string
 		want   []string
 	}{
-		{"one output", oneOutput, []string{"apply runs the whole plan: 2 changes, 1 output change "}},
-		{"outputs only", outputsOnly, []string{"apply runs the whole plan: 0 changes, 2 output changes"}},
-		{"one of each", oneOfEach, []string{"apply runs the whole plan: 1 change, 1 output change, 1 action to invoke"}},
-		{"invocations only", invocationsOnly, []string{"apply runs the whole plan: 0 changes, 2 actions to invoke"}},
-		{"current plan", current, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
-		{"single change", single, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
-		{"stale plan", stale, []string{"2 pinned resources", "apply plans again first"}},
+		{"one output", oneOutput, one, []string{"apply runs the whole plan: 2 changes, 1 output change "}},
+		{"outputs only", outputsOnly, one, []string{"apply runs the whole plan: 0 changes, 2 output changes"}},
+		{"one of each", oneOfEach, one, []string{"apply runs the whole plan: 1 change, 1 output change, 1 action to invoke"}},
+		{"invocations only", invocationsOnly, one, []string{"apply runs the whole plan: 0 changes, 2 actions to invoke"}},
+		{"current plan", current, two, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
+		{"single change", single, one, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
+		{"stale plan", stale, two, []string{"2 pinned resources", "apply plans again first"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			view := tc.plugin.buildActionFrame(true).View(100, 20)
+			view := tc.plugin.buildActionFrame(tc.pins).View(100, 20)
 			for _, want := range tc.want {
 				if !strings.Contains(view, want) {
 					t.Errorf("palette is missing %q:\n%s", want, view)
@@ -361,25 +362,6 @@ func TestUpdate_GivenPinnedOnly_WhenReplanned_ShouldListOnlyPins(t *testing.T) {
 	}
 }
 
-func TestHandleContextChanged_GivenFilterOpenInPinnedOnly_WhenPinsPruned_ShouldFilterEveryChange(t *testing.T) {
-	for _, treeMode := range []bool{false, true} {
-		t.Run(fmt.Sprintf("tree=%t", treeMode), func(t *testing.T) {
-			p := newPinnedPlan(t)
-			if treeMode {
-				pressList(p, tea.KeyCtrlT)
-			}
-			pressKey(t, p, tea.KeyMsg{Type: tea.KeyCtrlP})
-			pressKeys(p, "/aws")
-
-			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: p.GetCtx(), Next: p.GetCtx(), Reason: sdk.ContextPinsPruned})
-
-			if !p.CapturesKeys() || p.Filter() != "aws" || p.list.PinnedOnly() || len(p.list.Shown()) != 2 {
-				t.Errorf("CapturesKeys() = %t, Filter() = %q, pinnedOnly = %t, rows = %v; want the filter kept over every change", p.CapturesKeys(), p.Filter(), p.list.PinnedOnly(), p.list.Shown())
-			}
-		})
-	}
-}
-
 func TestPalette_GivenPins_WhenBangPressed_ShouldOpenUnlessThePlanRuns(t *testing.T) {
 	for name, tc := range map[string]struct {
 		prepare func(p *Plugin)
@@ -410,23 +392,6 @@ func TestPalette_GivenPins_WhenBangPressed_ShouldOpenUnlessThePlanRuns(t *testin
 
 			if got := p.Stack().Depth(); got != tc.depth {
 				t.Errorf("stack depth = %d, want %d", got, tc.depth)
-			}
-		})
-	}
-}
-
-func TestActionTargets_GivenNoPins_ShouldBeTheCursorsChange(t *testing.T) {
-	for name, tc := range map[string]struct {
-		changes []sdk.PlanChange
-		want    []string
-	}{
-		"a change":   {twoChanges(), []string{"aws_instance.a"}},
-		"no changes": {nil, nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, _ := newPlanPluginWithChanges(tc.changes)
-			if got := p.actionTargets(); !slices.Equal(got, tc.want) {
-				t.Errorf("targets = %q, want %q", got, tc.want)
 			}
 		})
 	}

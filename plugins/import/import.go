@@ -90,10 +90,6 @@ func (p *Plugin) confirmImport() tea.Cmd {
 		fmt.Sprintf("Import %s as %s?", sdk.EscapeOperand(id), sdk.EscapeOperand(address)),
 		func() tea.Cmd { return p.Start() },
 	)
-	if p.input.FromPins {
-		pinnedAddress := p.input.Addr
-		request = p.FollowPins(request, []string{pinnedAddress})
-	}
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 

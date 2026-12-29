@@ -105,25 +105,24 @@ func TestBatchConfirmation_GivenOperandsTheListHides_ShouldListThemAtOnce(t *tes
 	for _, hidden := range []struct {
 		name   string
 		listed []string
-		pin    string
 		hide   func(s *stateActionsApp)
 	}{
-		{"a filter", web, "terraform_data.web", func(s *stateActionsApp) { filterList(s, "16") }},
-		{"a filter in the pinned-only view", web, "terraform_data.web", func(s *stateActionsApp) {
+		{"a filter", web, func(s *stateActionsApp) { filterList(s, "16") }},
+		{"a filter in the pinned-only view", web, func(s *stateActionsApp) {
 			s.send(tea.KeyMsg{Type: tea.KeyCtrlP})
 			filterList(s, "16")
 		}},
-		{"a filter in the tree", module, "module.app.terraform_data.web", func(s *stateActionsApp) {
+		{"a filter in the tree", module, func(s *stateActionsApp) {
 			s.send(tea.KeyMsg{Type: tea.KeyCtrlT})
 			filterList(s, "16")
 		}},
-		{"a collapsed module", module, "module.app.terraform_data.web", func(s *stateActionsApp) {
+		{"a collapsed module", module, func(s *stateActionsApp) {
 			s.send(tea.KeyMsg{Type: tea.KeyCtrlT})
 		}},
 	} {
 		for _, tc := range batchCases() {
 			t.Run(hidden.name+"/"+tc.name, func(t *testing.T) {
-				s := tc.open(t, append(slices.Clone(hidden.listed), "terraform_data.other"), hidden.pin)
+				s := tc.open(t, append(slices.Clone(hidden.listed), "terraform_data.other"), hidden.listed...)
 				hidden.hide(s)
 
 				list := s.screen()
@@ -136,19 +135,6 @@ func TestBatchConfirmation_GivenOperandsTheListHides_ShouldListThemAtOnce(t *tes
 				}
 			})
 		}
-	}
-}
-
-func TestBatchConfirmation_GivenAnUnlistedPin_ShouldListItAfterTheListedOnes(t *testing.T) {
-	listed := instances("terraform_data.web", 30)
-	want := append(slices.Clone(listed), "terraform_data.gone[0]")
-	for _, tc := range batchCases()[:3] {
-		t.Run(tc.name, func(t *testing.T) {
-			s := tc.open(t, listed, "terraform_data.gone[0]", "terraform_data.web")
-			s.press("!" + tc.key)
-			assertAsks(t, s, tc.key, want)
-			assertPasses(t, s, want)
-		})
 	}
 }
 
@@ -226,11 +212,9 @@ func TestBatchConfirmation_GivenOneLongUnlistedPin_ShouldNameItWholeOrRefuse(t *
 	}
 }
 
-// The guards for a list off the screen and for a running rm also hold for the
-// batches of a pin that selects several rows.
 func TestStatePalette_GivenABatchFailedMidway_ShouldWaitForTheListAgain(t *testing.T) {
 	listed := instances("terraform_data.web", 7)
-	s := openStateListing(t, smallScreen, listed, "terraform_data.web")
+	s := openStateListing(t, smallScreen, listed, listed...)
 	s.refuse = listed[1]
 	s.press("!d" + "y")
 	if screen := s.screen(); !strings.Contains(screen, "1 of 7 removed") {
@@ -252,29 +236,5 @@ func TestStatePalette_GivenABatchFailedMidway_ShouldWaitForTheListAgain(t *testi
 	s.press("!t" + "y")
 	if !slices.Equal(s.passed, listed) {
 		t.Errorf("passed after a reload = %q, want %q", s.passed, listed)
-	}
-}
-
-func TestPinnedOnly_GivenAPinOnAWholeResource_ShouldEndWithThatPin(t *testing.T) {
-	listed := instances("terraform_data.web", 3)
-	for name, open := range map[string]func(*testing.T, []string, ...string) *stateActionsApp{
-		"state": func(t *testing.T, listed []string, pins ...string) *stateActionsApp {
-			return openStateListing(t, smallScreen, listed, pins...)
-		},
-		"plan": openPlanListing,
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := open(t, append(slices.Clone(listed), "terraform_data.other"), "terraform_data.web")
-			s.send(tea.KeyMsg{Type: tea.KeyCtrlP})
-			if screen := s.screen(); strings.Contains(screen, "other") || !strings.Contains(screen, listed[2]) {
-				t.Fatalf("pinned-only does not show the pin's instances alone:\n%s", screen)
-			}
-
-			s.press("g ")
-
-			if screen := s.screen(); !strings.Contains(screen, "other") || strings.Contains(screen, "[pinned]") {
-				t.Errorf("pinned-only outlives its last pin:\n%s", screen)
-			}
-		})
 	}
 }

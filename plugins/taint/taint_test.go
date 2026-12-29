@@ -262,9 +262,6 @@ func TestPlugin_Confirm(t *testing.T) {
 			if req.Prompt != v.manyPrompt || !slices.Equal(req.Lines, []string{"  a", "  b", "  c"}) {
 				t.Errorf("question = %q with the lines %q, want %q", req.Prompt, req.Lines, v.manyPrompt)
 			}
-			if req.Closed != nil {
-				t.Error("a question about typed addresses must not follow the pins")
-			}
 		})
 
 		t.Run("declining returns nil", func(t *testing.T) {
@@ -488,7 +485,6 @@ func TestPlugin_Confirm_GivenAContextChange_ShouldRunNothing(t *testing.T) {
 func TestPlugin_Confirm_GivenAPinsOnlyChange_ShouldStillRunTheQuestion(t *testing.T) {
 	reasons := map[string]sdk.ContextChangeReason{
 		"pins changed": sdk.ContextPinsChanged,
-		"pins pruned":  sdk.ContextPinsPruned,
 	}
 	forEachVerb(t, func(t *testing.T, v verbCase) {
 		for name, reason := range reasons {
@@ -518,20 +514,6 @@ func TestPlugin_Confirm_GivenAPinsOnlyChange_ShouldStillRunTheQuestion(t *testin
 					t.Errorf("Stderr() = %q, want %q", got, want)
 				}
 			})
-		}
-	})
-}
-
-func TestPlugin_GivenABatchQuestion_WhenThePinsChange_ShouldCloseIt(t *testing.T) {
-	forEachVerb(t, func(t *testing.T, v verbCase) {
-		p, h := v.newTestPlugin(&sdktest.MockService{})
-		h.Ctx.Pins = sdk.Pins{"a", "b"}
-		req := p.Activate(Input{Addrs: []string{"a", "b"}, Batch: true})().(sdk.RequestInputMsg).Request
-
-		h.Ctx = h.Ctx.WithPins(sdk.Pins{"a"})
-
-		if closed := req.Closed(); closed != "the pinned resources are different now" {
-			t.Errorf("closed = %q, want the changed pins", closed)
 		}
 	})
 }

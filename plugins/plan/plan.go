@@ -154,16 +154,6 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // or workspace changes the plugin fully resets.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return e.ReactToContext(ev, func() {
-		frames.CloseActions(e.stack)
-		if ev.Reason == sdk.ContextPinsPruned {
-			// The plan stays current, so A applies all of it. Its changes can lie
-			// outside the pins, such as a target's dependency, and the pinned-only
-			// view would hide them.
-			if e.list.PinnedOnly() {
-				e.showEveryChange()
-			}
-			return
-		}
 		e.repinned = e.repinned || e.Busy()
 		e.list.PinsChanged()
 		// The host drops results requested before a pin toggle.
@@ -802,8 +792,8 @@ func (e *Plugin) renderOverallRisk() string {
 // most recent plan run. PlanFile is the path to the saved plan; AutoApprove
 // short-circuits the confirmation prompt when true.
 // Request identifies the plan run as its PlanCompletedEvent did: the App starts
-// no Apply once that plan is no longer current, which a pin change other than the
-// plan's own unpin, a plan invalidation or a newer plan completion causes.
+// no Apply once that plan is no longer current, which a pin change,
+// a plan invalidation or a newer plan completion causes.
 // Plan, Risk and Targeted are what the confirmation shows of the reviewed plan:
 // its summary, its risk as one rendered line and whether it covers only its targets.
 type ApplyRequestMsg struct {
