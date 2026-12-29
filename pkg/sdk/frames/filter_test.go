@@ -122,14 +122,16 @@ func TestFilterFrame_EnterCallsOnSelect(t *testing.T) {
 
 func TestFilterFrame_EveryDeleteKey_ShouldRemoveTheLastCharacter(t *testing.T) {
 	for _, key := range []tea.KeyType{tea.KeyBackspace, tea.KeyCtrlH, tea.KeyDelete} {
-		var filtered string
-		f := NewFilterFrame(FilterOpts{OnFilter: func(q string) { filtered = q }})
-		f.Query = "abc"
+		for query, want := range map[string]string{"abc": "ab", "a": ""} {
+			filtered := "never called"
+			f := NewFilterFrame(FilterOpts{OnFilter: func(q string) { filtered = q }})
+			f.Query = query
 
-		result, _ := f.Update(tea.KeyMsg{Type: key})
+			result, _ := f.Update(tea.KeyMsg{Type: key})
 
-		if result != sdk.Frame(f) || f.Query != "ab" || filtered != "ab" {
-			t.Errorf("%s: frame = %v, query = %q, filtered by %q; want the frame and ab", key, result, f.Query, filtered)
+			if result != sdk.Frame(f) || f.Query != want || filtered != want {
+				t.Errorf("%s on %q: frame = %v, query = %q, filtered by %q; want the frame and %q", key, query, result, f.Query, filtered, want)
+			}
 		}
 	}
 }

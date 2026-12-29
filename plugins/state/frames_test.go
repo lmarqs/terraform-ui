@@ -938,6 +938,9 @@ func TestDetailFrame_Update_WhenCtrlW_ShouldToggleWrap(t *testing.T) {
 	if !slices.ContainsFunc(f.Hints(), func(h sdk.KeyHint) bool { return h.Description == "wrap(on)" }) {
 		t.Errorf("hints after ctrl+w = %v, want wrap(on)", f.Hints())
 	}
+	if !slices.Contains(f.Hints(), sdk.HintBack) {
+		t.Errorf("hints = %v, want Esc back", f.Hints())
+	}
 	view := f.View(40, 20)
 	if !strings.Contains(view, "[1/") {
 		t.Errorf("expected the top of the text after wrap toggle, got:\n%s", view)

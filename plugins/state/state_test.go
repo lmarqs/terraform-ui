@@ -820,7 +820,11 @@ func TestActivate_GivenASubcommandThatCannotRun_ShouldSayWhy(t *testing.T) {
 			p := New(svc).(*Plugin)
 			p.Init(sdktest.NewDeps(svc).Deps)
 
-			deliver(p, p.Activate(tc.input))
+			refusal := p.Activate(tc.input)
+			if p.Status() != sdk.StatusError {
+				t.Errorf("status before the result = %v, want an error", p.Status())
+			}
+			deliver(p, refusal)
 
 			if got := string(p.Stderr()); got != tc.want || p.ExitCode() != 1 || p.Status() != sdk.StatusError {
 				t.Errorf("Stderr() = %q, ExitCode() = %d, status = %v; want %q, 1 and an error", got, p.ExitCode(), p.Status(), tc.want)
