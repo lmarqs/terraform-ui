@@ -60,7 +60,7 @@ func TestPlanCommand_GivenModeFlags_ShouldRecordThemInAMacro(t *testing.T) {
 	}
 }
 
-func TestPlanCommand_GivenRefreshOnlyWithoutRefresh_ShouldRefuseAsTerraformDoes(t *testing.T) {
+func TestPlanCommand_GivenRefreshOnlyWithoutRefresh_ShouldRefuseBeforeTerraformRuns(t *testing.T) {
 	stdout, err := planInMacro(t, "plan", "-refresh-only", "-refresh=false")
 
 	const want = "incompatible refresh options\n\nIt doesn't make sense to use -refresh-only at the same time as -refresh=false, because Terraform would have nothing to do"

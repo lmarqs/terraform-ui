@@ -56,7 +56,8 @@ func bindRefreshFlags(c *cobra.Command, refresh, refreshOnly *bool) {
 }
 
 // refreshModeFrom maps the two parsed refresh flags onto sdk.RefreshMode, which holds
-// one of them. The pair it cannot hold gets the error terraform has for it.
+// one of them. The pair it cannot hold is refused here, worded after
+// terraform's own error.
 func refreshModeFrom(c *cobra.Command, refresh, refreshOnly bool) (sdk.RefreshMode, error) {
 	given := c.Flags().Changed("refresh")
 	switch {

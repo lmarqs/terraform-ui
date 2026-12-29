@@ -281,7 +281,8 @@ Changed outside Terraform:
 Refresh only: 1 object changed outside Terraform.
 ```
 
-Each object counts for exit code 2. The symbols are those above, and `~.` for an object that only moved to this address.
+Each listed object counts for exit code 2. When moves are the only difference, terraform has nothing to apply, so none is
+listed and the exit code is 0. The symbols are those above, and `~.` for an object that only moved to this address.
 Without such an object, stdout is only the last line, `Refresh only: 0 objects changed outside Terraform.`, and the exit
 code is 0, or 2 when an output changes.
 
