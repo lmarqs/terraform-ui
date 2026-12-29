@@ -1,3 +1,10 @@
+## [2.6.1](https://github.com/lmarqs/terraform-ui/compare/v2.6.0...v2.6.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **state:** show a state file as terraform does, and never the live state in its place ([#300](https://github.com/lmarqs/terraform-ui/issues/300)) ([19d7de4](https://github.com/lmarqs/terraform-ui/commit/19d7de476708eb3958549abc3e0823d225df2160)), closes [#274](https://github.com/lmarqs/terraform-ui/issues/274)
+
 # [2.6.0](https://github.com/lmarqs/terraform-ui/compare/v2.5.6...v2.6.0) (2026-12-29)
 
 
