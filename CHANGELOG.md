@@ -1,3 +1,10 @@
+# [2.2.0](https://github.com/lmarqs/terraform-ui/compare/v2.1.0...v2.2.0) (2026-12-29)
+
+
+### Features
+
+* show line diffs, reveal one sensitive value, and find a resource by value ([#255](https://github.com/lmarqs/terraform-ui/issues/255)) ([80a50a9](https://github.com/lmarqs/terraform-ui/commit/80a50a93c9c3aa6d6de10ec5e9b891834f23f6ca))
+
 # [2.1.0](https://github.com/lmarqs/terraform-ui/compare/v2.0.17...v2.1.0) (2026-12-28)
 
 
