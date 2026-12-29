@@ -70,8 +70,8 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui init` | "Initialized successfully.", only after an init that succeeded | TUI (alt-screen) | 0/1 |
 | `tfui version` | Version text | TUI (alt-screen) | 0 |
 | `tfui version -json` | Version JSON | TUI (alt-screen) | 0 |
-| `tfui risk` | Risk text report | TUI (alt-screen); after it, the threshold-met line (threshold from `-risk-threshold` or `tfui.hcl`) or the failure diagnostic | 0/1/3 |
-| `tfui risk -json` | Risk JSON report | TUI (alt-screen); after it, the threshold-met line (threshold from `-risk-threshold` or `tfui.hcl`) or the failure diagnostic | 0/1/3 |
+| `tfui risk` | [Risk report](#risk-report) as text | TUI (alt-screen); after it, the threshold-met line or the error, as in headless mode | 0/1/3 |
+| `tfui risk -json` | Risk report as JSON | The same | 0/1/3 |
 
 ### Headless mode
 
@@ -88,8 +88,8 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui output -ci -json` | Outputs JSON | — | 0 |
 | `tfui init -ci` | "Initialized successfully." | — | 0/1 |
 | `tfui version -ci` | Version text | — | 0 |
-| `tfui risk -ci` (threshold off or not met) | Risk text report | — | 0 |
-| `tfui risk -ci -json` (threshold off or not met) | Risk JSON report | — | 0 |
+| `tfui risk -ci` (threshold off or not met) | [Risk report](#risk-report) as text | — | 0 |
+| `tfui risk -ci -json` (threshold off or not met) | Risk report as JSON | — | 0 |
 | `tfui risk -ci` (threshold met, from `-risk-threshold` or `tfui.hcl`) | Same complete report | `risk threshold met: high >= high` (actual levels substituted) | 3 |
 | `tfui risk -ci -json` (threshold met, from `-risk-threshold` or `tfui.hcl`) | Same complete JSON report | `risk threshold met: high >= high` (actual levels substituted) | 3 |
 | `tfui taint addr -ci` | — | "✓ Tainted addr" | 0 |
@@ -104,8 +104,7 @@ status channel.
 
 Every plugin command reports operational failure with empty stdout and exit 1. The exception is a
 [loaded plan that failed](#pre-seeded-data-on-subcommands): Plan still writes it to stdout. Terraform failures pass through
-the Terraform error on stderr; Risk policy failures use fixed diagnostics as specified in
-[Risk command v1](#risk-command-v1).
+the Terraform error on stderr. An error of a risk policy has [a code](#errors-of-a-risk-policy).
 
 | Command | stdout | stderr | Exit |
 |---------|--------|--------|------|
@@ -116,8 +115,8 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
 | <code>tfui state rm&#124;taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
-| `tfui risk -ci` (policy failure) | — | fixed diagnostic | 1 |
-| `tfui risk -ci -plan file`, with or without `-json`, [the plan had failed](#risk-command-v1) | — | `Plan failed: terraform hit an error, so changes may be missing.` | 1 |
+| `tfui risk -ci`, with or without `-json` (a broken policy, a change without a level) | — | [`risk unavailable: <code>`](#errors-of-a-risk-policy) | 1 |
+| `tfui risk -ci -plan file`, with or without `-json`, the plan had failed | — | `Plan failed: terraform hit an error, so changes may be missing.`, then the policy's error if there is one | 1 |
 
 ### Full TUI mode (`tfui` no command)
 
@@ -171,7 +170,7 @@ resolution applies to commands only.
 | `0` | Success / no changes | All commands |
 | `1` | Error / validation failure | All commands |
 | `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports, output changes and action invocations count | `plan` command only |
-| `3` | Complete assessment meets the selected threshold | `risk` command only; see [Risk command v1](#risk-command-v1) |
+| `3` | The highest level reaches the [threshold](../plugins/risk.md#fail-a-pipeline-on-a-level); the [report](#risk-report) is on stdout | `risk` command only |
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |
 | `129` | Hung up by SIGHUP, as when the terminal closes | All commands |
@@ -182,29 +181,6 @@ resolution applies to commands only.
 A flag or argument error that stops the command before its plugin runs exits 1. So does
 [an error in `tfui.hcl`](../guides/configuration.md#what-stops-tfui), with nothing on stdout. A macro run's codes are in the
 [macro language](macro-language.md#exit-codes).
-
-### Risk command v1
-
-The [first-version risk contract](risk-policy-contract.md#command-threshold-and-report-v1) defines the report
-and comparison used by `tfui risk`. Risk uses the same Standalone/Headless mode resolution:
-TUI on stderr in Standalone, no TUI in Headless; `-json` changes only stdout format. The reference owns report
-schemas and threshold semantics; this table owns its channels and exits.
-
-| Risk terminal outcome | stdout (on quit in Standalone; on terminal completion in Headless) | stderr after TUI | Exit |
-| --- | --- | --- | --- |
-| Complete, threshold off or below; or empty eligible set | Complete text/JSON report | Empty | 0 |
-| Complete, inclusive threshold met | Same complete text/JSON report | `risk threshold met: high >= high` (actual levels substituted), followed by LF | 3 |
-| Configuration/source/input/compilation/evaluation/validation failure, including partial | Empty, including JSON mode | Fixed diagnostic from the risk contract, followed by LF | 1 |
-| Plan loaded with `-plan` that failed (`"errored": true`), whatever its assessment or threshold | Empty, including JSON mode | `Plan failed: terraform hit an error, so changes may be missing.`, then the fixed diagnostic when the assessment failed too, each followed by LF | 1 |
-| Terraform acquisition fails | Empty | Existing Terraform error pass-through | 1 |
-| SIGINT / SIGTERM / SIGHUP or interrupted acquisition | Empty | Existing interrupt behavior | 130 / 143 / 129 |
-
-Exit **3** is Risk-only: assessment completed and met the explicitly selected threshold, from `-risk-threshold` or
-the Risk `threshold` setting in `tfui.hcl`. It is not an operational failure and does not replace plan-only exit 2. Partial classifications remain inspectable in the
-TUI but never produce a successful command report or threshold comparison. Configuration errors detected before
-plugin activation also keep stdout empty and exit 1. Quitting an unfinished assessment follows the interrupt
-contract; quitting a completed one keeps its report and result. `tfui plan -json` stays Terraform JSON, with no
-risk augmentation. None of these interfaces alters Apply or turns show JSON into an executable plan.
 
 ### Interrupts
 
@@ -267,6 +243,94 @@ and the exit code.
 
 The tree view and its counts list only create, update, delete and replace. Forgets, output changes, action invocations, and
 moves and imports with no other change are left out of it and still count for exit code 2.
+
+## Risk report
+
+`tfui risk` writes a report when every change that must get a level has one, or when no change needs one. Otherwise it
+writes only an error to stderr, also with `-json`. [Risk](../plugins/risk.md) explains the levels and the threshold.
+
+### As JSON
+
+```json
+{
+  "schema_version": "tfui.risk.report/v1",
+  "input_schema_version": "tfui.risk.input/v1",
+  "policy": {"kind": "custom", "id": "custom/sha256:32ae00…", "digest": "sha256:32ae00…"},
+  "context": {"project": ".", "chdir": ".", "workspace": "default"},
+  "plan_id": "sha256:dd08be…",
+  "status": "complete",
+  "overall_level": "critical",
+  "counts": {"eligible": 1, "classified": 1, "not_assessed": 1},
+  "levels": {"none": 0, "low": 0, "medium": 0, "high": 0, "critical": 1},
+  "threshold": {"level": "high", "result": "met"},
+  "resources": [
+    {
+      "address": "aws_db_instance.main", "deposed": null, "actions": ["delete"], "status": "classified",
+      "level": "critical",
+      "reasons": [{"code": "database-delete", "message": "Deletes or replaces a database.", "paths": []}]
+    },
+    {
+      "address": "aws_s3_bucket.logs", "deposed": null, "actions": ["no-op"], "status": "not_assessed",
+      "exclusion": "no_op"
+    }
+  ]
+}
+```
+
+Every field is always present, except `level`, `reasons` and `exclusion`, which depend on `status`.
+
+| Field | Value |
+|---|---|
+| `policy.kind`, `policy.id` | `builtin` and `builtin/v1`, or `custom` and `custom/` with the digest |
+| `policy.digest` | `sha256:` and a hash of the names and contents of the policy's files |
+| `context.project` | The project root, relative to the directory tfui was started in; `null` without a `tfui.hcl` |
+| `context.chdir` | Where terraform runs, relative to the project root, or without one to the directory tfui was started in |
+| `context.workspace` | The workspace |
+| `plan_id` | `sha256:` and the SHA-256 of the plan's JSON, byte for byte |
+| `status` | `complete`, or `empty` when no change needs a level |
+| `overall_level` | The highest level; `null` when `status` is `empty` |
+| `counts` | How many changes must get a level (`eligible`), have one (`classified`), and need none (`not_assessed`) |
+| `levels` | How many changes have each level |
+| `threshold.level` | The threshold, or `null` when it is `off` |
+| `threshold.result` | `met`, `below`, `disabled` when the threshold is `off`, or `not_applicable` when `status` is `empty` |
+| `resources` | Every change, sorted by `address` and then `deposed`, with `null` first |
+
+| Field of a resource | Value |
+|---|---|
+| `address` | The resource's address, or `output.<name>` for an output |
+| `deposed` | `null`, or the key of a [deposed object](risk-policy-contract.md#input) with the same address |
+| `actions` | Terraform's actions, in terraform's order |
+| `status` | `classified`, or `not_assessed` when the change needs no level |
+| `level`, `reasons` | With `classified`: what [the policy returned](risk-policy-contract.md#result) |
+| `exclusion` | With `not_assessed`, why: `pure_move`, `pure_import`, `read`, `no_op`, `forget` or `output_only`. A change that both moves and imports is a `pure_move` |
+
+The names, values and meanings of `tfui.risk.report/v1` do not change, but new fields can appear: ignore those you do
+not know. A change that would break a script gets a new `schema_version`.
+
+### As text
+
+```
+Risk: critical
+Policy: custom/sha256:32ae00…
+Mutations: 1 eligible, 1 classified; 1 changes not assessed
+Threshold: high (met)
+delete aws_db_instance.main: critical
+  database-delete: Deletes or replaces a database.
+no-op aws_s3_bucket.logs: not assessed (no_op)
+```
+
+- When no change needs a level, the first line is `No eligible mutations (1 changes not assessed).`, and the threshold's
+  line ends in `(not_applicable)`.
+- Without a threshold, its line is `Threshold: off (disabled)`.
+- `/` joins the actions of a replacement: `delete/create`. ` (deposed 00000001)` follows the address of a deposed object.
+- ` [paths: [["after","memory_size"]]]` follows a reason that has paths.
+- Changes that need no level come last.
+
+### Errors of a risk policy
+
+An error is a line `risk unavailable: <code>`, with ` for <address>` when it concerns one change; if several failed, it
+names the first by address. The [policy contract](risk-policy-contract.md#error-codes) lists the codes. When terraform
+fails, its own error is printed instead.
 
 ## Pipe Scenarios
 

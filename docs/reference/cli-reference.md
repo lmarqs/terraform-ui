@@ -152,8 +152,7 @@ the screen. `-target`, the variable flags and `-parallelism` are recorded.
 
 ### `tfui risk`
 
-Assess planned resource mutations with the selected complete policy. Opens Risk standalone or runs headless;
-prints a text report on completion, or a versioned report with `-json`.
+Give each planned change a [risk level](../plugins/risk.md), and print a [report](cli-io-contract.md#risk-report).
 
 ```bash
 tfui risk -ci -plan ./plan.json
@@ -163,10 +162,8 @@ tfui risk -ci -plan ./plan.json -json -risk-threshold high
 `-risk-threshold` (`off`, `none`, `low`, `medium`, `high`, `critical`; default `off`) overrides the Risk `threshold` setting for
 this run; only `tfui risk` accepts it.
 
-Without `-plan`, tfui acquires a plan for Risk using the active Context and cleans up its temporary artifact.
-The [risk policy contract](risk-policy-contract.md#command-threshold-and-report-v1) defines report v1,
-threshold settings and comparison; the [Risk I/O contract](cli-io-contract.md#risk-command-v1) defines channels
-and exits. A threshold match emits the complete report and exits 3; unavailable assessments emit no report.
+Without `-plan`, tfui runs `terraform plan`. When the highest level reaches the threshold, the command
+[exits 3](cli-io-contract.md#exit-codes).
 
 ### `tfui apply`
 
@@ -415,7 +412,7 @@ loaded data belongs to the directory the session starts in, `-chdir` included,
 until you pick a directory in the Chdir screen or switch the workspace, after
 which terraform runs.
 tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes; `tfui risk -json` returns
-the [risk report](risk-policy-contract.md#command-threshold-and-report-v1).
+the [risk report](cli-io-contract.md#risk-report).
 
 ```bash
 tfui state -state ./state.json                 # standalone state TUI, browses pre-loaded state

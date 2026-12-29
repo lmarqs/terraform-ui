@@ -63,7 +63,7 @@ US-004 only edits an issue and runs no gates.
 
 **Description:** As the owner, I want #107's "Decisions so far" to list every decision already made, so that the wayfinder map shows what is decided.
 
-**Evidence:** #118, the seven policy tickets (#109, #110, #112, #113, #114, #115, #117) and #106 are closed. The design is on `main` as `docs/development/risk-policy-design.md`, and ADR-0026 was folded into ADR-0024 and ADR-0025 (`d85a92c1`). #107's "Decisions so far" still lists only #111 and #108, and #107 has no comments. #116 is still open.
+**Evidence:** #118, the seven policy tickets (#109, #110, #112, #113, #114, #115, #117) and #106 are closed. The design is on `main` in `docs/development/architecture.md`, Risk assessment, and ADR-0026 was folded into ADR-0024 and ADR-0025 (`d85a92c1`). #107's "Decisions so far" still lists only #111 and #108, and #107 has no comments. #116 is still open.
 
 **Acceptance Criteria:**
 - [ ] #107's "Decisions so far" gets one linked entry per closed ticket above, in the form the body prescribes, each with a one-line gist.

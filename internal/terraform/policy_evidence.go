@@ -230,6 +230,9 @@ func validPolicyMask(mask any) bool {
 	}
 }
 
+// projectPolicyValue tags value with its kind. A sensitive value hides all of its
+// children, unknown ones included; an unknown value with anything sensitive at or
+// below it becomes sensitive_unknown.
 func projectPolicyValue(value any, exists bool, unknown, sensitive any) (sdk.PolicyValue, bool) {
 	if unknown == true {
 		if !validOpaquePolicyMask(value, sensitive) {

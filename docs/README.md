@@ -19,7 +19,7 @@ The map of tfui's documentation: which page a fact goes on, and how to preview a
 | What a script, an agent, a tape or a risk policy depends on, and the keys that work the same in every view | `reference/` |
 | A rule for every new view or command | `reference/tui-ux.md`, `reference/cli-ux.md`, `development/view-contract.md` |
 | A rule for tests | `development/testing.md` |
-| How the parts of the code fit together | `development/architecture.md`; for risk policies, `development/risk-policy-design.md` |
+| How the parts of the code fit together | `development/architecture.md` |
 | A step on the way to a working setup, and the `tfui.hcl` settings that no plugin owns | `guides/` |
 | How to contribute, and how to repair a release | `development/index.md`, `development/releasing.md` |
 | What a word means | [`CONTEXT.md`](../CONTEXT.md) |

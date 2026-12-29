@@ -16,8 +16,7 @@ tfui is a [Bubble Tea](https://github.com/charmbracelet/bubbletea) app in which 
 only on a public SDK, and one command builder: whatever the user does ends in a terraform command. This page says how
 the parts fit and which decision is behind each. The code comments hold the detail of each part.
 
-How a view behaves in code is in the [view contract](view-contract.md), how to test in [Testing](testing.md), and why
-risk policies work as they do in [Risk policy architecture](risk-policy-design.md).
+How a view behaves in code is in the [view contract](view-contract.md), and how to test in [Testing](testing.md).
 
 ## Dependency Direction
 
@@ -68,10 +67,32 @@ Plugins talk through the typed events of `pkg/sdk/events.go`, each with its hand
 
 ### Risk assessment
 
-A plugin gets risk only from `PluginDeps.RequestAssessment`; [Risk policy architecture](risk-policy-design.md) follows a
-request through its parts. A plugin that needs a plan and no risk, as Phantom does, calls `RequestPlan`, which reads no
-policy, so a broken policy cannot stop it. Both return an ID at once: keep the event that carries the ID of your pending
-request and ignore the others.
+A plugin gets risk only from `PluginDeps.RequestAssessment`. `internal/riskassess` then:
+
+1. finds the policy of the directory and workspace (`internal/config/risk_policy.go`) and compiles it
+   (`internal/riskpolicy`). A broken policy ends here, before terraform runs;
+2. runs `terraform plan`, unless the plugin gave a plan;
+3. evaluates the policy once for each change, on the input that `internal/terraform/policy_evidence.go` made from the
+   plan's JSON, and checks each result;
+4. reads the policy again, and reports `source_changed` if it differs.
+
+The app then sends a `RiskAssessedEvent`, unless the plan was invalidated or the Context changed meanwhile.
+
+A plugin that needs a plan and no risk, as Phantom does, calls `RequestPlan`, which reads no policy, so a broken policy
+cannot stop it. Both return an ID at once: keep the event that carries the ID of your pending request and ignore the
+others.
+
+What must hold when you change any of this:
+
+- **A failure never shows as a level,** not even as `none`: the user would take the change for safe.
+- **A row is found by address and deposed key.** While terraform replaces a resource, the old copy can have the address of
+  the new one.
+- **Only the plugin that made a request cancels it,** so leaving one view does not stop another's request.
+- **Policies and scripts depend on the [input and result](../reference/risk-policy-contract.md) and the
+  [report](../reference/cli-io-contract.md#risk-report).** A change that breaks them needs a new version.
+
+The records say why policies are [in Rego](../decisions/risk-policies-in-rego.md) and see
+[one change at a time](../decisions/each-mutation-classified-alone.md).
 
 ## Plugin Loading
 

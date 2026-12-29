@@ -81,6 +81,9 @@ func (r sourceReader) load(selection config.RiskPolicySelection, builtin []Modul
 	return Snapshot{kind: kind, digest: sourceDigest(modules), modules: modules}, nil
 }
 
+// sourceDigest is the policy.digest of reports: any change to what is hashed gives
+// every policy a new one. The length before each part keeps sets of files that join
+// to the same bytes apart.
 func sourceDigest(modules []Module) string {
 	hash := sha256.New()
 	hash.Write([]byte("tfui-risk-source-v1\x00"))

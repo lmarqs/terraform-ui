@@ -18,4 +18,6 @@ Read `docs/decisions/thin-interface-over-terraform.md` first, then the row your 
 | `-plan`, `-state` | `docs/reference/cli-reference.md`: Pre-seeded data |
 | `-macro`, `-record` | `docs/reference/macro-language.md` |
 | A `tfui.hcl` setting | `docs/guides/configuration.md` |
-| Risk threshold, policy or report | `docs/reference/risk-policy-contract.md` |
+| Risk report or its errors | `docs/reference/cli-io-contract.md`: Risk report |
+| Risk threshold | `docs/plugins/risk.md` |
+| What a risk policy gets, returns or can use; `risk_policy` | `docs/reference/risk-policy-contract.md` |

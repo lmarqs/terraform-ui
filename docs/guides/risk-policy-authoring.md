@@ -1,106 +1,73 @@
 ---
 layout: default
 title: Write a Custom Terraform Risk Policy in Rego
-description: "Shows how to copy, test and select a complete local risk policy with isolated resource fixtures."
-audience: "Policy authors who know Rego and want to customize tfui classifications"
+seo:
+  description: "Write your own terraform risk rules in Rego: copy a working policy, change a level, test it and select it in tfui.hcl."
+description: "Shows how to copy, change, test and select a risk policy of your own."
+audience: "Users who want other risk levels than the built-in ones. Know terraform; have never used Rego"
 ---
 
 # Author a risk policy
 
-Copy the [Lambda policy example](https://github.com/lmarqs/terraform-ui/tree/main/examples/risk-policy/lambda)
-into your project, run its author tests, then select its directory with `risk_policy`.
-The example is complete project-owned source with an explicit default. It demonstrates
-attribute evidence while retaining the reviewed Lambda levels. The
-[policy contract](../reference/risk-policy-contract.md) owns input, result, source and trust semantics.
+A risk policy gives each planned change a level and a reason. It is written in Rego, the language of
+[Open Policy Agent](https://www.openpolicyagent.org/docs/policy-language) (OPA). Start from the
+[example](https://github.com/lmarqs/terraform-ui/tree/main/examples/risk-policy/lambda), which rates AWS Lambda
+functions and layers, and gives every other change the level `low`.
 
-## Copy the complete source
+You need tfui, and [OPA](https://www.openpolicyagent.org/docs#1-download-opa) for the tests.
 
-From a tfui checkout, copy the example into your project's `policies/lambda` directory:
-
-```sh
-mkdir -p /path/to/project/policies
-cp -R examples/risk-policy/lambda /path/to/project/policies/lambda
-```
-
-`main.rego` contains the complete classifier. `main_test.rego` contains ordinary Rego
-author tests; `fixtures.json` contains named, isolated `tfui.risk.input/v1` envelopes.
-Each fixture describes exactly one resource mutation. These tagged inputs are policy
-test data, not Terraform show JSON accepted by `tfui --plan`.
-
-The example specializes Lambda functions and layer versions. All other resources use
-its explicit **low** project default, including the database deletion fixture. That
-default demonstrates project ownership; review it for your project before adoption.
-Selecting this source replaces the entire built-in classifier. No database rules,
-installed helpers or parent rule fragments are added implicitly.
-
-## Run isolated author tests
-
-Use OPA **v1.19.1**, the embedded runtime version for this contract:
+## 1. Copy the example
 
 ```sh
-opa version
-opa test /path/to/project/policies/lambda --fail-on-empty -v
+git clone --depth 1 https://github.com/lmarqs/terraform-ui.git /tmp/terraform-ui
+mkdir -p policies
+cp -R /tmp/terraform-ui/examples/risk-policy/lambda policies/team
+opa test policies/team
 ```
 
-The tests substitute one full fixture with `with input as ...` and check the returned
-level and reason. The fixture names describe the evidence being varied:
+`main.rego` holds the rules, `main_test.rego` the tests, and `fixtures.json` the changes that the tests use.
 
-- `filename-*-hash` changes the filename while the hash is unchanged, null, absent or
-  unknown. Filename evidence still yields high; the reason does not infer deployed bytes.
-- `hash-unknown`, `sensitive-source` and `memory-unknown-source` yield high with an
-  uncertainty reason. Memory changes alongside unknown source evidence do not establish
-  a memory-only change.
-- `memory-known-sources` changes only memory with all listed code-source fields known
-  equal. It remains high and explains configuration evidence without claiming a code upload.
-- Function create, delete and both replacement orders preserve the reviewed action levels.
-  Layer fixtures preserve the unlisted-type action defaults.
-- `database-delete` checks the explicit project default and guards against hidden fallback.
+## 2. Change a level
 
-When changing a rule, add an isolated fixture and a Rego assertion for the intended
-classification and explanation. Keep absent entries, null, unknown and sensitive nodes
-distinct. Never put real secrets in test fixtures or reason messages. The
-[Lambda decision table](../reference/risk-policy-contract.md#lambda-first-version-choices)
-owns the reviewed levels and reason priority.
+Your policy replaces the built-in one, so deleting a database is now `low` too. Add a rule at the end of `main.rego`:
 
-## Check embedded capabilities and result validation
-
-In a tfui checkout, run the same committed fixtures and author tests through the pinned
-OPA dependency, plus the production source loader and evaluator:
-
-```sh
-mise run test:unit ./internal/riskpolicy/...
-```
-
-The template acceptance tests validate classifications, reason paths and source ownership
-through `Assess`, using tfui's restricted capabilities and result validation. They also
-execute the Rego author tests and fail if no tests are discovered. An unrestricted
-`opa test` success alone does not prove compatibility with tfui's capability boundary or
-result contract. After modifying your project copy, verify it with a real plan through
-`tfui risk` as described below; the checkout tests exercise the committed example.
-
-## Select and review your policy
-
-In your project's `tfui.hcl`, select the copied directory in the root defaults:
-
-```hcl
-defaults {
-  risk_policy = "policies/lambda"
+```rego
+classification := {
+    "level": "critical",
+    "reasons": [{
+        "code": "database-delete",
+        "message": "Deletes or replaces a database.",
+        "paths": [],
+    }],
+} if {
+    input.resource.type == "aws_db_instance"
+    destructive
 }
 ```
 
-Only the directory's immediate production `.rego` modules are loaded. Test modules,
-fixture JSON and subdirectories are excluded. Imports must resolve within that selected
-source. Relative paths originate at the configuration declaration; see
-[source selection](../reference/risk-policy-contract.md#source-selection).
+The lines after `if` must all be true for the rule to apply. `destructive` is a rule in the same file: the change
+deletes or replaces the resource.
 
-Review a Terraform show JSON plan using the selected policy:
+`opa test policies/team` now fails at `test_database_delete`. In `main_test.rego`, change what that test expects to
+`"critical"` and `"database-delete"`, and run it again.
 
-```sh
-tfui risk -ci -project /path/to/project -plan /path/to/plan.json -json
+## 3. Select the policy
+
+```hcl
+# tfui.hcl
+defaults {
+  risk_policy = "policies/team"
+}
 ```
 
-Check the report's custom policy identity, resource classifications and reasons. Its
-[report and failure contract](../reference/risk-policy-contract.md#command-threshold-and-report-v1)
-defines channels and exits. A malformed source or result makes risk unavailable; it never
-falls back to the built-in classifier. Copied source stays yours across tfui upgrades:
-retain your tests and rerun them against the new runtime before upgrading.
+## 4. Run it on a real plan
+
+```sh
+terraform plan -out tfplan.out
+terraform show -json tfplan.out | tfui risk -ci -plan -
+```
+
+The report shows each change with its level and your reason. `risk unavailable: compilation_failed` although the tests
+pass means that the policy uses a function that OPA has and tfui [does not allow](../reference/risk-policy-contract.md#what-rego-can-use).
+
+The [policy contract](../reference/risk-policy-contract.md) lists everything a rule can read and return.

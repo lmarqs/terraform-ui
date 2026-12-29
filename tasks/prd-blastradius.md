@@ -19,7 +19,7 @@ invalidation behavior. These are behavioral dependencies, not promises of a new 
 test filename or a shared tfui-native JSON ADR. Command conventions belong to the
 [CLI I/O contract](../docs/reference/cli-io-contract.md).
 
-**Risk-consumer compatibility:** the contract's [Blast Radius compatibility decision](../docs/reference/risk-policy-contract.md#blast-radius-compatibility-decision)
+**Risk-consumer compatibility:** [Blast Radius, impact score](../docs/plugins/blastradius.md#impact-score)
 settles how custom classifications and unavailable/partial assessments affect Blast Radius.
 Before implementing dependent stories, update the scoring, report and exit requirements below to match that
 accepted decision. Their current shapes describe completed assessments; they do not define failure behavior.

@@ -10,7 +10,7 @@ const evaluatorVersion = "v1.19.1"
 const capabilityDigest = "sha256:fac4b2c6a2137bfbc140325885931e3a9a328a940ca33fff52b37b002699fed5"
 
 // Declarations come from the pinned runtime; tests compare the complete profile
-// with the frozen contract artifact so dependency upgrades cannot expand it.
+// with testdata/capabilities.json so dependency upgrades cannot expand it.
 func capabilities() *ast.Capabilities {
 	c := &ast.Capabilities{
 		FutureKeywords: []string{"not"},
