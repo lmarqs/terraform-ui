@@ -95,20 +95,20 @@ Confirmation and execution of a prepared plan. Receives the plan file the user r
 _Avoid_: deploy, execute (as standalone term)
 
 **Replan**:
-Re-running `terraform plan` within the Plan plugin to incorporate changed inputs (new pins, refresh). Equivalent to `ctrl+r` but may include `-target` flags from pins. Always owned by Plan — never by Apply.
-_Avoid_: re-plan inside apply, targeted apply
+Running `terraform plan` again from Plan, with the pins as `-target`, or without targets when nothing is pinned.
+_Avoid_: next plan, targeted apply
 
 **Current plan**:
-The reviewed plan while an apply request may still run it. It ends when the state or configuration changes, when the **Context** or a **Pin** changes, when a newer **Plan** completes, or when terraform applied it, whatever the result. Leaving Apply's confirmation does not end it, and neither does the unpin of addresses that a completed plan no longer changes. A plan that is no longer current is stale: Plan can still show it, and `a` on it is a **Replan**.
+The reviewed plan while an apply request may still run it. It ends when the state or configuration changes, when the **Context** or a **Pin** changes, when a newer **Plan** completes, or when terraform applied it, whatever the result. Leaving Apply's confirmation does not end it. A plan that is no longer current is stale: Plan can still show it, and `a` on it is a **Replan**.
 _Avoid_: valid plan, latest plan, fresh plan
 
 **Pin**:
-A user-selected resource marked for targeted operations. Pins scope `plan` to specific resources. Root `-target` starts a session with pins. A pin without its instance key selects every instance of its resource. Always a resource address — never a module path, so pinning a module row pins every resource beneath it, and a row reports itself pinned only when all of them are. Plugin-derived state — scoped to the current Context, shared across plugins within it (pin in state, consume in plan). Transient by design: a pin ends when the user removes it, when a completed plan that did not fail does not change it, when an apply finishes, or with the Context on a chdir or workspace switch. Going Home keeps it. No cross-session persistence.
-_Avoid_: selection, mark, target (as noun for the set)
+A resource the user marks in a list. In Plan, the pins are the targets of the **Replan**, and an apply clears them. In State, the pins are what the `!` actions act on, and never become targets. The two lists share no pins. The code still keeps one list for both ([#273](https://github.com/lmarqs/terraform-ui/issues/273)).
+_Avoid_: selection, mark
 
 **Target**:
-A resource address passed to terraform's `-target`. A plan's targets are the union of its **Pins** and its `-target` flags. The flags belong to the **Context** the command started in, and end with it.
-_Avoid_: pins (for the set of **Pins**), selection
+An address passed to terraform's `-target`, from a pin in Plan or typed on the command line.
+_Avoid_: pin (for an address typed on the command line)
 
 **Macro**:
 A recorded sequence of TUI interactions for deterministic replay. Used for automated testing.
@@ -135,7 +135,8 @@ _Avoid_: store, buffer, data layer
 - A **Workspace** exists within a **Chdir**
 - A **Context** is one **Project** + one **Chdir** + one **Workspace** + their resolved execution parameters; replaced atomically on switch
 - A **Plugin** contains one or more **Frames** (via a stack)
-- A **Pin** becomes a **Target** when Plan runs; a **Pin** targets a resource address; pins are shared across **Plugins** within the current **Context** and die on context switch
+- A **Pin** in Plan becomes a **Target** on a **Replan**; a **Pin** in State never does
+- A **Pin** is a resource address; it belongs to the current **Context** and ends with it
 - A module row is not a **Pin** target; it resolves to the resource addresses beneath it, and one gesture toggles them as a group
 - Both **ExecService** and **MacroService** read from the same **ServiceCache**
 - The **Actions Bar** lives inside the bordered frame; the **Hint Bar** lives outside it
@@ -150,8 +151,8 @@ Context ──→ Plan ──→ Apply
 ```
 
 - **Context** is owned by the app. Plugins are downstream consumers — they read from it, never write to it.
-- **Plugins derive state** from Context (pins, plan file, filtered views). When Context changes, all derived state is invalidated — full reset. The unpin a completed plan causes is the exception for Plan: that plan and its risk assessment stay current.
-- **Plan produces a plan file** as its output artifact. If pins exist, Plan runs a targeted plan (`terraform plan -target=X`). The plan file is only handed to Apply when it matches the user's current intent.
+- **Plugins derive state** from Context (pins, plan file, filtered views). When Context changes, all derived state is invalidated — full reset.
+- **Plan produces a plan file** as its output artifact. If resources are pinned in Plan, it runs a targeted plan (`terraform plan -target=X`). The plan file is only handed to Apply when it matches the user's current intent.
 - **Apply consumes the plan file**. It confirms and executes — never re-plans, never reads targets, never accesses shared options. Apply's sole input is the artifact Plan produced.
 - **Invalidation flows upstream**: a state-mutating operation (state rm, taint) signals "plan is stale" — it never modifies the parent's state directly.
 
@@ -162,13 +163,13 @@ Architectural enforcement: see ADR-0019 (unidirectional data flow).
 > **Dev:** "When the user switches **Chdir**, does the **Workspace** reset?"
 > **Domain expert:** "Yes — each **Member** has its own workspace state. Switching **Chdir** reloads workspaces for that member. The **Context** changes entirely."
 
-> **Dev:** "If I **Pin** resources in the state view, then navigate to plan, are pins still there?"
-> **Domain expert:** "Yes — **Pins** are shared across **Plugins** within the current **Context**. That's how the targeted plan flow works: pin in state or plan, then plan uses those as targets."
+> **Dev:** "If I **Pin** resources in the state view, then navigate to plan, are they pinned there?"
+> **Domain expert:** "No. The pins in State are for the actions of State, such as delete and taint. To choose targets, pin in Plan and **Replan**."
 
 > **Dev:** "What happens to pins when I switch **Chdir**?"
 > **Domain expert:** "Gone. Pins are scoped to the **Context**. New context = fresh start. A pin on `aws_instance.web` in module A means nothing in module B."
 
-> **Dev:** "User pins 3 resources and presses `a` to apply. Who runs the targeted plan?"
+> **Dev:** "User pins 3 resources in Plan and presses `a` to apply. Who runs the targeted plan?"
 > **Domain expert:** "**Plan** does. Plan asks the host whether the plan it shows is current. If not, it **Replans** with targets, shows the new plan and applies nothing. Once the user has reviewed the full plan, the next `a` hands that plan file to **Apply**. Apply just confirms and runs."
 
 > **Dev:** "Can Apply ever run `terraform plan` internally?"

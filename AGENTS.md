@@ -54,7 +54,7 @@ Enforced by none.
 - Tests: `_test.go` beside the code, table-driven; a plugin test builds its deps with `sdktest.NewDeps(svc)` and
   calls `Init()`, as `plugins/version/version_test.go` does; integration tests in `tests/integration/`.
 - Settings: `tfui.hcl` per project ([configuration](docs/guides/configuration.md)).
-- Decisions and domain rules: `docs/adr/` and the glossary in `CONTEXT.md`.
+- Decisions: `docs/decisions/`, and `docs/adr/` for those not moved yet; the glossary is `CONTEXT.md`.
 - Other documentation: [docs/README.md](docs/README.md).
 - A procedure an agent repeats: a skill in `.agents/skills/`.
 - A trap in one area: `.agents/memory/`, listed under Deep dive.
@@ -66,9 +66,9 @@ Enforced by none.
 - Change only what the task needs, matching the surrounding code.
 - Plugins import only `pkg/sdk`; `internal/` belongs to the app.
 - Production code treats no symlinks: use the path as given, let the error surface.
-- tfui is a pass-through layer: every line serves a current use case, terraform validates its own inputs, tfui warns
-  on stderr when helpful, and terraform's error reaches the user as is. The `tfui-conventions` skill lists what
-  speculative code looks like.
+- Before you change or review code, read
+  [tfui is a thin interface over terraform](docs/decisions/thin-interface-over-terraform.md). When the code and its
+  rules disagree, suspect the code. The `tfui-conventions` skill lists what speculative code looks like.
 - Commits: conventional commits (`feat:`, `fix:`, `test:`, `ci:`, `refactor:`, `docs:`, `chore:`); break large
   changes into reviewable chunks; planned work and reported bugs are GitHub issues
   (`docs/development/backlog.md`).

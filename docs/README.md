@@ -7,9 +7,9 @@ page.
 **Write only what a reader cannot find elsewhere.** When a code comment, a test, `mise tasks` or another page says it, link
 that or leave it out. A bug fix adds a test; it changes a page only when what the page says is no longer true.
 
-**A page is not a journal.** It says what is true now. Keep the reason for a rule and a real example that shows it; leave
-out when something changed, who decided it, which pull request shipped it and what the page said before. Git and the
-issues hold those.
+**A page is not a journal.** It says what is true now; a page for users describes what the program does today. Keep the
+reason for a rule and a real example that shows it; leave out when something changed, who decided it, which pull request
+shipped it and what the page said before. Git and the issues hold those.
 
 Planned features, refactors and reported bugs are tracked in GitHub issues and on the project board
 ([backlog](development/backlog.md)); the
@@ -17,19 +17,23 @@ Planned features, refactors and reported bugs are tracked in GitHub issues and o
 is [`CONTEXT.md`](../CONTEXT.md) at the repository root.
 
 Every page except this map is published to [the site](https://lmarqs.github.io/terraform-ui) by
-`.github/workflows/pages.yaml`. A page's directory is part of its URL, so a page stays where it is. The sidebar is
+`.github/workflows/pages.yaml`. A page's directory is part of its URL, so a page that moves or goes leaves a
+redirect: a file in `redirects/` with the old address as `permalink` and the new one as `redirect_to`. The sidebar is
 `_data/nav.yml`; how the site is built is in [Development](development/index.md).
 
 ## Kinds of page
 
-### Decisions: `adr/`
+### Decisions: `decisions/`
 
 A record of one choice that shaped tfui and is costly to reverse: what forced it, the options weighed and what it
-costs. A fact belongs here when someone would otherwise argue the choice again. A good record lets a reader who
-wants to change the choice see what broke before it and what the change would bring back. Records keep their
-numbers. A record states the choice as it stands: a later change edits that record, with what forced the change,
-and never leaves the current truth on another page for the reader to chase. A rule the choice implies, such as a
-component's contract, belongs to a standard that links the record. [The list](adr/index.md).
+costs. A fact belongs here when someone would otherwise argue the choice again. A record says, in this order, what we
+decided, why, what it costs, and what we rejected and why. A good one can be read alone by someone who has not seen the
+code.
+
+A record has a name that says what was decided, and no number. When the decision changes, edit the record. It states the
+decision also where the code does not follow yet, and says so in one sentence that links the issue; the glossary and the
+standards do the same. How the code works belongs to the page that owns it. [The list](decisions/index.md); the records
+still in [`adr/`](adr/index.md) move here one group at a time.
 
 ### Features: `plugins/` and `features/`
 

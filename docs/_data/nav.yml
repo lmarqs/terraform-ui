@@ -141,6 +141,9 @@
     - title: Backlog
       path: development/backlog.md
     - title: Decisions
+      path: decisions/index.md
+      match: decisions/
+    - title: Numbered decisions
       path: adr/index.md
       match: adr/
     - title: Roadmap

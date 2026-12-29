@@ -14,6 +14,8 @@ audience: "Contributors changing ExecService or running terraform concurrently"
 
 ExecService serializes all terraform CLI calls per working directory. The lock is a non-reentrant one-slot channel per directory path, shared across all `WithDir` children of the same root service. Non-reentrant means: a locked method must never call another locked method. The call graph must be flat — public methods acquire the lock and call only unlocked helpers (like `newTerraform`). Violating this deadlocks deterministically, not flakily.
 
+Terraform's own lock will decide instead: tfui will run a second operation and show terraform's answer ([#272](https://github.com/lmarqs/terraform-ui/issues/272)).
+
 Terraform's `.terraform/` directory is not safe for concurrent access. Multiple terraform processes operating on the same working directory corrupt provider binaries, lock files, and plan outputs. This is a hard constraint of the terraform CLI — not a tfui design choice.
 
 BubbleTea dispatches `tea.Cmd` functions as concurrent goroutines. Any two commands that call terraform methods (e.g., `loadWorkspace` + plugin activation, `ctrl+r` refresh + plan) race at the filesystem level.

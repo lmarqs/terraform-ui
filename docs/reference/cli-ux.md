@@ -31,7 +31,7 @@ holds the rules a contributor follows when writing a command, each with its reas
 ## 2. Flags
 
 - **`-json` changes the format and `-ci` the mode; neither depends on the other.** `tfui plan -ci -json` is headless
-  with JSON output, and every pairing stays valid ([ADR-0017](../adr/0017-novel-flags-must-be-orthogonal.md)).
+  with JSON output, and every pairing stays valid ([why](../decisions/thin-interface-over-terraform.md)).
 - **A terraform flag keeps terraform's name and works with one dash or two.** Terraform users type `-target`; cobra
   parses `--target`, so `normalizeArgs()` (`cmd/tfui/normalize.go`) double-dashes multi-letter flags before cobra
   sees them.
@@ -39,9 +39,9 @@ holds the rules a contributor follows when writing a command, each with its reas
   normalizer must know whether the next argument belongs to the flag: `-target X` consumes `X`, `-lock false` must
   not. The sets are listed in the [CLI reference](cli-reference.md#flag-syntax).
 - **A tfui-only flag takes a name terraform has not claimed and is registered with a double dash.** A name terraform
-  owns would change meaning for terraform users ([ADR-0009](../adr/0009-terraform-namespace-reserved.md)).
+  owns would change meaning for terraform users ([why](../decisions/thin-interface-over-terraform.md)).
 - **A tfui-only flag combines validly with every other flag.** A flag whose meaning depends on another flag's absence
-  hides a dependency between axes ([ADR-0017](../adr/0017-novel-flags-must-be-orthogonal.md)).
+  hides a dependency between axes ([why](../decisions/thin-interface-over-terraform.md)).
 
 ## 3. Exit codes
 
