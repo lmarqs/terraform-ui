@@ -1,3 +1,10 @@
+## [2.5.3](https://github.com/lmarqs/terraform-ui/compare/v2.5.2...v2.5.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **exec:** let TF_CLI_ARGS reach the commands that change the state ([#293](https://github.com/lmarqs/terraform-ui/issues/293)) ([681b990](https://github.com/lmarqs/terraform-ui/commit/681b99066ab093e630731c820e91859eaf3c4641)), closes [#269](https://github.com/lmarqs/terraform-ui/issues/269)
+
 ## [2.5.2](https://github.com/lmarqs/terraform-ui/compare/v2.5.1...v2.5.2) (2026-12-29)
 
 
