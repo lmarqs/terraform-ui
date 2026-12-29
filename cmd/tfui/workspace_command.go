@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
@@ -19,21 +18,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Show current workspace name",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			if len(session.cfg.ExtraArgs) > 0 {
-				return printAnswer(session, "workspace", "workspace show", nil)
-			}
-			svc, err := imperativeService(session, "workspace", "workspace show", nil)
-			if err != nil {
-				return err
-			}
-			var name string
-			return svc.run(func(ctx context.Context) (err error) {
-				name, err = svc.Workspace(ctx)
-				return err
-			}, func() error {
-				fmt.Println(name)
-				return nil
-			})
+			return printAnswer(session, "workspace", "workspace show", nil)
 		},
 	}
 
@@ -42,31 +27,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "List workspaces",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			if len(session.cfg.ExtraArgs) > 0 {
-				return printAnswer(session, "workspace", "workspace list", nil)
-			}
-			svc, err := imperativeService(session, "workspace", "workspace list", nil)
-			if err != nil {
-				return err
-			}
-			var workspaces []string
-			var current string
-			return svc.run(func(ctx context.Context) (err error) {
-				if workspaces, err = svc.WorkspaceList(ctx); err != nil {
-					return err
-				}
-				current, err = svc.Workspace(ctx)
-				return err
-			}, func() error {
-				for _, ws := range workspaces {
-					if ws == current {
-						fmt.Printf("* %s\n", ws)
-					} else {
-						fmt.Printf("  %s\n", ws)
-					}
-				}
-				return nil
-			})
+			return printAnswer(session, "workspace", "workspace list", nil)
 		},
 	}
 
