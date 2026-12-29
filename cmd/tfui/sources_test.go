@@ -52,7 +52,7 @@ var fileFlags = map[string]func(value string) (string, error){
 	"-state": func(value string) (string, error) {
 		cache := terraform.NewServiceCache()
 		err := PreseedSources{State: value}.Seed(cache)
-		if resources, ok := cache.GetResources(); ok && len(resources) == 1 {
+		if resources, _, ok, _ := cache.State(); ok && len(resources) == 1 {
 			return resources[0].Address, err
 		}
 		return "", err

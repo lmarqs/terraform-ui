@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/hashicorp/hcl/v2/hclwrite"
 	tfjson "github.com/hashicorp/terraform-json"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/zclconf/go-cty/cty"
 )
 
 // LoadPlan parses terraform plan JSON (output of `terraform show -json <planfile>`)
@@ -90,6 +93,7 @@ func isShowJSON(data []byte) bool {
 
 func parseShowState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 	var state tfjson.State
+	state.UseJSONNumber(true)
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, nil, fmt.Errorf("parsing state JSON: %w", err)
 	}
@@ -117,10 +121,11 @@ type rawResource struct {
 }
 
 type rawInstance struct {
-	Deposed        string                 `json:"deposed"`
-	IndexKey       interface{}            `json:"index_key"`
-	Attributes     map[string]interface{} `json:"attributes"`
-	SensitiveAttrs json.RawMessage        `json:"sensitive_attributes"`
+	Deposed        string                     `json:"deposed"`
+	Status         string                     `json:"status"`
+	IndexKey       interface{}                `json:"index_key"`
+	Attributes     map[string]json.RawMessage `json:"attributes"`
+	SensitiveAttrs json.RawMessage            `json:"sensitive_attributes"`
 }
 
 func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
@@ -136,13 +141,13 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 	stateResources := make([]*tfjson.StateResource, 0)
 
 	for _, r := range raw.Resources {
-		if r.Mode == "data" {
-			continue
-		}
-
 		for _, inst := range r.Instances {
-			address := buildAddress(r.Module, r.Type, r.Name, inst.IndexKey)
+			address := buildAddress(r.Module, r.Mode, r.Type, r.Name, inst.IndexKey)
 			providerName := cleanProvider(r.Provider)
+			attributes := make(map[string]any, len(inst.Attributes))
+			for name, value := range inst.Attributes {
+				attributes[name] = rawValue(value)
+			}
 
 			stateResources = append(stateResources, &tfjson.StateResource{
 				Address:         address,
@@ -150,8 +155,9 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 				Type:            r.Type,
 				Name:            r.Name,
 				ProviderName:    providerName,
-				AttributeValues: inst.Attributes,
-				SensitiveValues: rawSensitiveMask(inst.SensitiveAttrs, inst.Attributes),
+				Tainted:         inst.Status == "tainted",
+				AttributeValues: attributes,
+				SensitiveValues: rawSensitiveMask(inst.SensitiveAttrs, attributes),
 			})
 		}
 	}
@@ -168,6 +174,44 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 	return ParseStateResources(state.Values.RootModule), state, nil
 }
 
+// rawValue decodes a value of a state file, which is valid JSON, with its numbers as they
+// are written. A value of a dynamic type stands there as {"value": ..., "type": ...}, and
+// comes back without its type. Terraform sorts the keys of every other object, so an
+// object of the user with these two has its type first.
+func rawValue(raw json.RawMessage) any {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	return nextRawValue(decoder)
+}
+
+func nextRawValue(decoder *json.Decoder) any {
+	token, _ := decoder.Token()
+	switch token {
+	case json.Delim('['):
+		list := []any{}
+		for decoder.More() {
+			list = append(list, nextRawValue(decoder))
+		}
+		_, _ = decoder.Token() // the closing bracket
+		return list
+	case json.Delim('{'):
+		object := map[string]any{}
+		var keys []string
+		for decoder.More() {
+			token, _ := decoder.Token()
+			key, _ := token.(string)
+			keys = append(keys, key)
+			object[key] = nextRawValue(decoder)
+		}
+		_, _ = decoder.Token() // the closing brace
+		if slices.Equal(keys, []string{"value", "type"}) {
+			return object["value"]
+		}
+		return object
+	}
+	return token
+}
+
 // rawPathStep is a step of a path in a state file. Value is the name of an attribute, or
 // for an index a key with its type.
 type rawPathStep struct {
@@ -177,8 +221,8 @@ type rawPathStep struct {
 
 // rawSensitiveMask converts the paths a state file marks sensitive to the mask of
 // `terraform show -json`. A path that does not surely lead to a part of attributes marks
-// the whole attribute, and one without an attribute marks every value, so that a secret
-// is never shown.
+// the whole attribute, and one that starts at no attribute of the resource marks every
+// value, so that a secret is never shown.
 func rawSensitiveMask(paths json.RawMessage, attributes map[string]any) json.RawMessage {
 	if len(paths) == 0 {
 		return nil
@@ -193,11 +237,12 @@ func rawSensitiveMask(paths json.RawMessage, attributes map[string]any) json.Raw
 		if len(path) == 0 {
 			return everything
 		}
-		name, ok := path[0].attribute()
+		name, _ := path[0].attribute()
+		value, ok := attributes[name]
 		if !ok {
 			return everything
 		}
-		mask, ok := markPath(marks[name], attributes[name], path[1:])
+		mask, ok := markPath(marks[name], value, path[1:])
 		if !ok {
 			mask = true
 		}
@@ -241,8 +286,9 @@ func markPath(mask, value any, path []rawPathStep) (any, bool) {
 	return nil, false
 }
 
-// maybeDynamic reports whether object can be how a state file holds a value of a dynamic
-// type: next to its type, one level deeper than the paths say.
+// maybeDynamic reports whether object can still be a value of a dynamic type next to its
+// type, one level deeper than the paths say: a tool that sorts the keys of a state file
+// hides it from rawValue.
 func maybeDynamic(object map[string]any) bool {
 	_, hasValue := object["value"]
 	_, hasType := object["type"]
@@ -297,12 +343,13 @@ func rawString(raw json.RawMessage) (string, bool) {
 	return *text, true
 }
 
-func buildAddress(module, resourceType, name string, indexKey interface{}) string {
-	var addr string
+func buildAddress(module, mode, resourceType, name string, indexKey interface{}) string {
+	addr := resourceType + "." + name
+	if mode == "data" {
+		addr = "data." + addr
+	}
 	if module != "" {
-		addr = module + "." + resourceType + "." + name
-	} else {
-		addr = resourceType + "." + name
+		addr = module + "." + addr
 	}
 
 	if indexKey != nil {
@@ -310,15 +357,20 @@ func buildAddress(module, resourceType, name string, indexKey interface{}) strin
 		case float64:
 			addr = fmt.Sprintf("%s[%d]", addr, int(k))
 		case string:
-			addr = fmt.Sprintf(`%s["%s"]`, addr, k)
+			addr = fmt.Sprintf("%s[%s]", addr, hclwrite.TokensForValue(cty.StringVal(k)).Bytes())
 		}
 	}
 
 	return addr
 }
 
+// cleanProvider returns the source address in the address of a provider configuration,
+// such as module.m.provider["registry.terraform.io/hashicorp/local"].alias.
 func cleanProvider(provider string) string {
-	p := strings.TrimPrefix(provider, `provider["`)
-	p = strings.TrimSuffix(p, `"]`)
-	return p
+	_, source, found := strings.Cut(provider, `provider["`)
+	if !found {
+		return provider
+	}
+	source, _, _ = strings.Cut(source, `"]`)
+	return source
 }

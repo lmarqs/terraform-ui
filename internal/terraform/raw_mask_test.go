@@ -114,11 +114,12 @@ func TestLoadState_GivenARawPathThatDoesNotSurelyResolve_ShouldHideTheWholeAttri
 		"element of a set of strings": {list, index(`{"value":"hunter2","type":"string"}`)},
 		"element of a set of objects": {`[{"k":"hunter2","l":"x"}]`, index(`{"value":{"k":"hunter2","l":"x"},"type":["object",{"k":"string","l":"string"}]}`) + attr(`"k"`)},
 		"misfit below a good step":    {`{"a":["x","hunter2"],"b":"y"}`, attr(`"a"`) + attr(`"k"`)},
-		"dynamic value":               {`{"value":{"k":"hunter2","l":"x"},"type":["object",{"k":"string","l":"string"}]}`, attr(`"k"`)},
-		"dynamic value, key type":     {`{"value":{"type":"hunter2","l":"x"},"type":["object",{"type":"string","l":"string"}]}`, attr(`"type"`)},
-		"dynamic value, key value":    {`{"value":{"value":{"k":"hunter2"},"k":"x"},"type":["object",{}]}`, attr(`"value"`) + attr(`"k"`)},
-		"dynamic value, index":        {`{"value":["x","hunter2"],"type":["tuple",["string","string"]]}`, index(`{"value":1,"type":"number"}`)},
-		"dynamic value below a step":  {`{"a":{"value":{"type":"hunter2"},"type":["object",{}]},"b":"x"}`, attr(`"a"`) + attr(`"type"`)},
+		"misfit in a dynamic value":   {`{"value":{"k":"hunter2","l":"x"},"type":["object",{"k":"string","l":"string"}]}`, attr(`"value"`) + attr(`"k"`)},
+		"sorted dynamic value":        {`{"type":["object",{"k":"string","l":"string"}],"value":{"k":"hunter2","l":"x"}}`, attr(`"k"`)},
+		"sorted dynamic, key type":    {`{"type":["object",{"type":"string","l":"string"}],"value":{"type":"hunter2","l":"x"}}`, attr(`"type"`)},
+		"sorted dynamic, key value":   {`{"type":["object",{}],"value":{"value":{"k":"hunter2"},"k":"x"}}`, attr(`"value"`) + attr(`"k"`)},
+		"sorted dynamic, index":       {`{"type":["tuple",["string","string"]],"value":["x","hunter2"]}`, index(`{"value":1,"type":"number"}`)},
+		"sorted dynamic below a step": {`{"a":{"type":["object",{}],"value":{"type":"hunter2"}},"b":"x"}`, attr(`"a"`) + attr(`"type"`)},
 	} {
 		for order, paths := range map[string][2]string{
 			"alone":             {"", ""},

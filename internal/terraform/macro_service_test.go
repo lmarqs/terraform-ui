@@ -34,8 +34,35 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 	if got, err := svc.StateList(ctx); err != nil || len(got) != 1 || got[0].Address != "r1" {
 		t.Errorf("StateList() = %v, %v, want r1", got, err)
 	}
-	if got, err := svc.Show(ctx, sdk.InstanceKey{Address: "r1"}, ""); err != nil || got.Text != "{}" {
-		t.Errorf("Show() without the values = %q, %v, want {}", got.Text, err)
+}
+
+func TestMacroService_GivenAStateFileThatBreaks_ShouldReportItsErrorUntilARefreshReadsItFixed(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "state.json")
+	write := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(minimalStateJSON)
+	cache := NewServiceCache()
+	if err := cache.SeedState(path, nil); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewMacroService("terraform", cache, "")
+
+	write("not json")
+	if got, err := svc.StateList(ctx, sdk.SkipCache()); err == nil || len(got) != 0 {
+		t.Errorf("StateList() of a broken file = %v, %v; want its error", got, err)
+	}
+	if _, err := svc.Show(ctx, sdk.InstanceKey{Address: "null_resource.test"}, ""); err == nil || !strings.Contains(err.Error(), "parsing state") {
+		t.Errorf("Show() error = %v, want the parse error", err)
+	}
+
+	write(minimalStateJSON)
+	if got, err := svc.StateList(ctx, sdk.SkipCache()); err != nil || len(got) != 1 {
+		t.Errorf("StateList() of the fixed file = %v, %v; want its resource", got, err)
 	}
 }
 

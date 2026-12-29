@@ -70,23 +70,23 @@ func TestNewServiceCache_WhenCreated_ShouldReturnEmptyCache(t *testing.T) {
 		}
 	})
 
-	t.Run("ShouldReturnNilForGetResources", func(t *testing.T) {
-		resources, ok := c.GetResources()
+	t.Run("ShouldReturnNoResources", func(t *testing.T) {
+		resources, _, ok, _ := c.State()
 		if ok {
-			t.Error("GetResources() ok = true, want false")
+			t.Error("State() ok = true, want false")
 		}
 		if resources != nil {
-			t.Errorf("GetResources() = %v, want nil", resources)
+			t.Errorf("State() = %v, want nil", resources)
 		}
 	})
 
-	t.Run("ShouldReturnNilForGetState", func(t *testing.T) {
-		state, ok := c.GetState()
+	t.Run("ShouldReturnNoState", func(t *testing.T) {
+		_, state, ok, _ := c.State()
 		if ok {
-			t.Error("GetState() ok = true, want false")
+			t.Error("State() ok = true, want false")
 		}
 		if state != nil {
-			t.Errorf("GetState() = %v, want nil", state)
+			t.Errorf("State() = %v, want nil", state)
 		}
 	})
 }
@@ -195,9 +195,9 @@ func TestServiceCache_WhenSeedStateFromFile_ShouldCacheState(t *testing.T) {
 	}
 
 	t.Run("ShouldReturnCachedResources", func(t *testing.T) {
-		resources, ok := c.GetResources()
+		resources, _, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetResources() ok = false, want true")
+			t.Fatal("State() ok = false, want true")
 		}
 		if len(resources) != 1 {
 			t.Fatalf("len(resources) = %d, want 1", len(resources))
@@ -208,12 +208,12 @@ func TestServiceCache_WhenSeedStateFromFile_ShouldCacheState(t *testing.T) {
 	})
 
 	t.Run("ShouldReturnCachedState", func(t *testing.T) {
-		state, ok := c.GetState()
+		_, state, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetState() ok = false, want true")
+			t.Fatal("State() ok = false, want true")
 		}
 		if state == nil {
-			t.Fatal("GetState() returned nil")
+			t.Fatal("State() returned nil")
 		}
 		if state.Values == nil {
 			t.Fatal("state.Values = nil, want non-nil")
@@ -238,9 +238,9 @@ func TestServiceCache_WhenSeedStateFromBytes_ShouldCacheState(t *testing.T) {
 	}
 
 	t.Run("ShouldReturnCachedResources", func(t *testing.T) {
-		resources, ok := c.GetResources()
+		resources, _, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetResources() ok = false, want true")
+			t.Fatal("State() ok = false, want true")
 		}
 		if len(resources) != 1 {
 			t.Fatalf("len(resources) = %d, want 1", len(resources))
@@ -248,12 +248,12 @@ func TestServiceCache_WhenSeedStateFromBytes_ShouldCacheState(t *testing.T) {
 	})
 
 	t.Run("ShouldReturnCachedState", func(t *testing.T) {
-		state, ok := c.GetState()
+		_, state, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetState() ok = false, want true")
+			t.Fatal("State() ok = false, want true")
 		}
 		if state == nil {
-			t.Fatal("GetState() returned nil")
+			t.Fatal("State() returned nil")
 		}
 	})
 
@@ -274,12 +274,12 @@ func TestServiceCache_WhenSeedStateWithInvalidJSON_ShouldReturnError(t *testing.
 		t.Error("SeedState() with invalid JSON: want error")
 	}
 
-	resources, ok := c.GetResources()
+	resources, _, ok, _ := c.State()
 	if ok {
-		t.Error("GetResources() after failed seed: ok = true, want false")
+		t.Error("State() after failed seed: ok = true, want false")
 	}
 	if resources != nil {
-		t.Errorf("GetResources() after failed seed = %v, want nil", resources)
+		t.Errorf("State() after failed seed = %v, want nil", resources)
 	}
 }
 
@@ -305,9 +305,9 @@ func TestServiceCache_WhenSetState_ShouldStoreExecSourcedState(t *testing.T) {
 	c.SetState(resources, state)
 
 	t.Run("ShouldReturnStoredResources", func(t *testing.T) {
-		got, ok := c.GetResources()
+		got, _, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetResources() ok = false, want true")
+			t.Fatal("State() ok = false, want true")
 		}
 		if len(got) != 2 {
 			t.Fatalf("len(resources) = %d, want 2", len(got))
@@ -318,12 +318,12 @@ func TestServiceCache_WhenSetState_ShouldStoreExecSourcedState(t *testing.T) {
 	})
 
 	t.Run("ShouldReturnStoredState", func(t *testing.T) {
-		got, ok := c.GetState()
+		_, got, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetState() ok = false, want true")
+			t.Fatal("State() ok = false, want true")
 		}
 		if got == nil {
-			t.Fatal("GetState() returned nil")
+			t.Fatal("State() returned nil")
 		}
 	})
 
@@ -341,12 +341,12 @@ func TestServiceCache_WhenInvalidateAll_ShouldClearExecSourcedData(t *testing.T)
 	c.InvalidateAll()
 
 	t.Run("ShouldClearExecState", func(t *testing.T) {
-		resources, ok := c.GetResources()
+		resources, _, ok, _ := c.State()
 		if ok {
-			t.Error("GetResources() ok = true after invalidation of exec-sourced state")
+			t.Error("State() ok = true after invalidation of exec-sourced state")
 		}
 		if resources != nil {
-			t.Errorf("GetResources() = %v, want nil", resources)
+			t.Errorf("State() = %v, want nil", resources)
 		}
 	})
 }
@@ -376,9 +376,9 @@ func TestServiceCache_WhenInvalidateAll_ShouldPreserveStdinSourcedData(t *testin
 	})
 
 	t.Run("ShouldPreserveStdinState", func(t *testing.T) {
-		resources, ok := c.GetResources()
+		resources, _, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetResources() ok = false, want true (stdin data preserved)")
+			t.Fatal("State() ok = false, want true (stdin data preserved)")
 		}
 		if len(resources) != 1 {
 			t.Errorf("len(resources) = %d, want 1", len(resources))
@@ -488,9 +488,9 @@ func TestServiceCache_WhenInvalidateAll_ShouldReReadFileSourcedData(t *testing.T
 	})
 
 	t.Run("ShouldReReadStateFromFile", func(t *testing.T) {
-		resources, ok := c.GetResources()
+		resources, _, ok, _ := c.State()
 		if !ok {
-			t.Fatal("GetResources() ok = false after re-read")
+			t.Fatal("State() ok = false after re-read")
 		}
 		if len(resources) != 2 {
 			t.Errorf("len(resources) = %d, want 2 (re-read from updated file)", len(resources))
@@ -508,12 +508,12 @@ func TestServiceCache_WhenInvalidateState_ShouldOnlyAffectState(t *testing.T) {
 	c.InvalidateState()
 
 	t.Run("ShouldClearExecState", func(t *testing.T) {
-		resources, ok := c.GetResources()
+		resources, _, ok, _ := c.State()
 		if ok {
-			t.Error("GetResources() ok = true after InvalidateState")
+			t.Error("State() ok = true after InvalidateState")
 		}
 		if resources != nil {
-			t.Errorf("GetResources() = %v, want nil", resources)
+			t.Errorf("State() = %v, want nil", resources)
 		}
 	})
 
@@ -536,9 +536,9 @@ func TestServiceCache_WhenInvalidateState_ShouldPreserveStdinState(t *testing.T)
 
 	c.InvalidateState()
 
-	resources, ok := c.GetResources()
+	resources, _, ok, _ := c.State()
 	if !ok {
-		t.Fatal("GetResources() ok = false, want true (stdin-sourced state preserved)")
+		t.Fatal("State() ok = false, want true (stdin-sourced state preserved)")
 	}
 	if len(resources) != 1 {
 		t.Errorf("len(resources) = %d, want 1", len(resources))
@@ -596,9 +596,9 @@ func TestServiceCache_WhenInvalidateState_ShouldReReadFileState(t *testing.T) {
 
 	c.InvalidateState()
 
-	resources, ok := c.GetResources()
+	resources, _, ok, _ := c.State()
 	if !ok {
-		t.Fatal("GetResources() ok = false after re-read")
+		t.Fatal("State() ok = false after re-read")
 	}
 	if len(resources) != 3 {
 		t.Errorf("len(resources) = %d, want 3 (re-read from updated file)", len(resources))
@@ -617,7 +617,7 @@ func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 	var wg sync.WaitGroup
 	const goroutines = 50
 
-	wg.Add(goroutines * 6)
+	wg.Add(goroutines * 5)
 
 	for i := 0; i < goroutines; i++ {
 		go func() {
@@ -626,11 +626,7 @@ func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			c.GetResources()
-		}()
-		go func() {
-			defer wg.Done()
-			c.GetState()
+			c.State()
 		}()
 		go func() {
 			defer wg.Done()
@@ -690,7 +686,7 @@ func TestServiceCache_WhenConcurrentInvalidateAndGet_ShouldNotPanic(t *testing.T
 		}()
 		go func() {
 			defer wg.Done()
-			c.GetResources()
+			c.State()
 		}()
 	}
 
@@ -819,83 +815,16 @@ func TestServiceCache_WhenInvalidatePlanWithSourceStdin_ShouldPreserveData(t *te
 	}
 }
 
-func TestServiceCache_WhenInvalidateStateWithCorruptedFile_ShouldClearData(t *testing.T) {
-	dir := t.TempDir()
-	stateFile := filepath.Join(dir, "state.json")
-	if err := os.WriteFile(stateFile, []byte(minimalStateJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	c := NewServiceCache()
-	if err := c.SeedState(stateFile, nil); err != nil {
-		t.Fatal(err)
-	}
-
-	resources, ok := c.GetResources()
-	if !ok || resources == nil {
-		t.Fatal("state should be cached before corruption")
-	}
-
-	if err := os.WriteFile(stateFile, []byte(`{corrupt data`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	c.InvalidateState()
-
-	resources, ok = c.GetResources()
-	if ok {
-		t.Error("GetResources() ok = true after invalidation with corrupted file, want false")
-	}
-	if resources != nil {
-		t.Errorf("GetResources() = %v, want nil", resources)
-	}
-}
-
 func TestServiceCache_WhenInvalidateStateWithSourceNone_ShouldDoNothing(t *testing.T) {
 	c := NewServiceCache()
 	c.InvalidateState()
 
-	resources, ok := c.GetResources()
+	resources, _, ok, _ := c.State()
 	if ok {
-		t.Error("GetResources() ok = true, want false")
+		t.Error("State() ok = true, want false")
 	}
 	if resources != nil {
-		t.Errorf("GetResources() = %v, want nil", resources)
-	}
-}
-
-func TestServiceCache_WhenInvalidateStateWithDeletedFile_ShouldClearData(t *testing.T) {
-	dir := t.TempDir()
-	stateFile := filepath.Join(dir, "state.json")
-	if err := os.WriteFile(stateFile, []byte(minimalStateJSON), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	c := NewServiceCache()
-	if err := c.SeedState(stateFile, nil); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.Remove(stateFile); err != nil {
-		t.Fatal(err)
-	}
-
-	c.InvalidateState()
-
-	resources, ok := c.GetResources()
-	if ok {
-		t.Error("GetResources() ok = true after invalidation with deleted file, want false")
-	}
-	if resources != nil {
-		t.Errorf("GetResources() = %v, want nil", resources)
-	}
-
-	state, sok := c.GetState()
-	if sok {
-		t.Error("GetState() ok = true after invalidation with deleted file, want false")
-	}
-	if state != nil {
-		t.Errorf("GetState() = %v, want nil", state)
+		t.Errorf("State() = %v, want nil", resources)
 	}
 }
 

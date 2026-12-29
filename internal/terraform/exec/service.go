@@ -113,8 +113,8 @@ func (s *ExecService) ApplyRefusal() string {
 func (s *ExecService) Runs() *Runs { return s.runs }
 
 func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
-	if state, ok := s.cache.GetState(); ok {
-		return state, nil
+	if _, state, ok, err := s.cache.State(); ok {
+		return state, err
 	}
 	_, state, err := s.fetchState(ctx)
 	return state, err

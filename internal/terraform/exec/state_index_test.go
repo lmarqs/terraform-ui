@@ -25,7 +25,7 @@ func TestStateList_WhenTerraformAnswers_ShouldReturnTheListItCached(t *testing.T
 		if err != nil || len(got) != 1 {
 			t.Fatalf("StateList() = %v, %v; want one resource", got, err)
 		}
-		if cached, _ := svc.cache.GetResources(); &got[0] != &cached[0] {
+		if cached, _, _, _ := svc.cache.State(); &got[0] != &cached[0] {
 			t.Errorf("call %d: the list was built apart from the cached one", i+1)
 		}
 	}

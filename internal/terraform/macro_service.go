@@ -99,15 +99,20 @@ func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 	return nil
 }
 
-func (r *MacroService) StateList(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-	if resources, ok := r.cache.GetResources(); ok {
-		return resources, nil
+func (r *MacroService) StateList(_ context.Context, opts ...sdk.StateListOption) ([]sdk.Resource, error) {
+	if cfg := sdk.ApplyStateListOptions(opts); cfg.ShouldSkipCache() {
+		r.cache.InvalidateState()
+	}
+	if resources, _, ok, err := r.cache.State(); ok {
+		return resources, err
 	}
 	return []sdk.Resource{}, nil
 }
 
 func (r *MacroService) Show(_ context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
-	if state, ok := r.cache.GetState(); ok {
+	if _, state, ok, err := r.cache.State(); err != nil {
+		return sdk.ResourceDetail{}, err
+	} else if ok {
 		return ShowResourceJSON(state, key, reveal)
 	}
 	return sdk.ResourceDetail{Text: "{}"}, nil

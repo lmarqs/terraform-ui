@@ -285,7 +285,7 @@ func TestParseRawState(t *testing.T) {
 			wantAddresses: []string{"module.vpc.aws_vpc.main"},
 		},
 		{
-			name: "data sources excluded",
+			name: "data sources",
 			input: `{
 				"version": 4,
 				"resources": [
@@ -305,8 +305,8 @@ func TestParseRawState(t *testing.T) {
 					}
 				]
 			}`,
-			wantResources: 1,
-			wantAddresses: []string{"aws_instance.web"},
+			wantResources: 2,
+			wantAddresses: []string{"data.aws_ami.latest", "aws_instance.web"},
 		},
 		{
 			name:          "empty state with no resources",
@@ -403,6 +403,8 @@ func TestLoadState_GivenARawStateWithSensitiveAttributes_ShouldHideThem(t *testi
 		"absent":                 {``, nil, []string{"hunter2", "prod", "db-1"}},
 		"not a list of paths":    {`,"sensitive_attributes":{"x":1}`, []string{"hunter2", "prod", "db-1"}, nil},
 		"path of an index":       {`,"sensitive_attributes":[[{"type":"index","value":0}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"attribute not there":    {`,"sensitive_attributes":[[{"type":"get_attr","value":"token"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
+		"key not there":          {`,"sensitive_attributes":[[{"type":"get_attr","value":"tags"},{"type":"index","value":{"value":"token","type":"string"}}]]`, []string{"prod"}, []string{"hunter2", "db-1"}},
 		"attribute of an index":  {`,"sensitive_attributes":[[{"type":"index","value":0},{"type":"get_attr","value":"password"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
 		"path without steps":     {`,"sensitive_attributes":[[]]`, []string{"hunter2", "prod", "db-1"}, nil},
 		"attribute with no name": {`,"sensitive_attributes":[[{"type":"get_attr"}]]`, []string{"hunter2", "prod", "db-1"}, nil},
@@ -449,7 +451,7 @@ func TestBuildAddress(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := buildAddress(tt.module, tt.resType, tt.resName, tt.indexKey)
+			got := buildAddress(tt.module, "managed", tt.resType, tt.resName, tt.indexKey)
 			if got != tt.want {
 				t.Errorf("buildAddress() = %q, want %q", got, tt.want)
 			}
