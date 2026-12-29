@@ -1,3 +1,10 @@
+# [2.10.0](https://github.com/lmarqs/terraform-ui/compare/v2.9.0...v2.10.0) (2026-12-29)
+
+
+### Features
+
+* **views:** work in other views while terraform runs ([#330](https://github.com/lmarqs/terraform-ui/issues/330)) ([ce450e3](https://github.com/lmarqs/terraform-ui/commit/ce450e35bdd214b38e8c376e09e395b1e7b4c191))
+
 # [2.9.0](https://github.com/lmarqs/terraform-ui/compare/v2.8.0...v2.9.0) (2026-12-29)
 
 
