@@ -186,12 +186,12 @@ func TestForm_ShouldGiveTerraformTheTypedFlagsAndWhatTheUserChanged(t *testing.T
 			enter(p, fromModule, "")
 			enter(p, pluginDir, "x")
 			enter(p, pluginDir, "  ")
-		}},
+		}, want: "-upgrade=false -get=true"},
 		"typed flags":                     {typed: typed, want: strings.Join(typed, " ")},
 		"a typed default":                 {typed: []string{"-upgrade=false"}, want: "-upgrade=false"},
 		"a value for terraform to reject": {typed: []string{"-upgrade=maybe"}, want: "-upgrade=maybe"},
 		"a typed option turned off": {typed: typed, change: func(p *Plugin) { pressOn(p, upgrade) },
-			want: "-migrate-state=true -backend-config=a=b c -backend-config=d -lock=false -- -backend-config x"},
+			want: "-migrate-state=true -backend-config=a=b c -backend-config=d -lock=false -upgrade=false -- -backend-config x"},
 		"a typed list left as it was": {typed: typed, change: func(p *Plugin) { enter(p, backendConfig, "a=b c d") }, want: strings.Join(typed, " ")},
 		"a typed list changed": {typed: typed, change: func(p *Plugin) { enter(p, backendConfig, "e") },
 			want: "-upgrade=true -migrate-state=true -lock=false -backend-config=e -- -backend-config x"},
