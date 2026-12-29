@@ -133,6 +133,79 @@ import {
 	}
 }
 
+func TestPlanEffects_PlanLineIsTerraforms(t *testing.T) {
+	const applied = `resource "terraform_data" "gone" {}
+resource "terraform_data" "old" {}
+resource "terraform_data" "replaced" {
+  triggers_replace = "a"
+}
+resource "terraform_data" "deleted" {}
+resource "terraform_data" "updated" {
+  input = "a"
+}
+output "url" {
+  value = "a"
+}
+`
+	const written = `removed {
+  from = terraform_data.gone
+  lifecycle {
+    destroy = false
+  }
+}
+resource "terraform_data" "renamed" {}
+moved {
+  from = terraform_data.old
+  to   = terraform_data.renamed
+}
+resource "terraform_data" "replaced" {
+  triggers_replace = "b"
+}
+resource "terraform_data" "created" {}
+resource "terraform_data" "updated" {
+  input = "b"
+}
+resource "terraform_data" "imported" {}
+import {
+  to = terraform_data.imported
+  id = "abc-123"
+}
+resource "terraform_data" "changed" {
+  input = "a"
+}
+import {
+  to = terraform_data.changed
+  id = "def-456"
+}
+output "url" {
+  value = "b"
+}
+`
+	const list = `~ terraform_data.changed
++ terraform_data.created
+- terraform_data.deleted
+. terraform_data.gone
++. terraform_data.imported
+~. terraform_data.renamed
+-/+ terraform_data.replaced
+~ terraform_data.updated
+~ output.url
+
+`
+	dir := changedDir(t, applied, written)
+	out, _ := terraformIn(t, dir, "plan", "-input=false", "-no-color")
+	_, counts, found := strings.Cut(out, "\nPlan: ")
+	if !found {
+		t.Fatalf("setup: terraform printed no Plan line:\n%s", out)
+	}
+	counts, _, _ = strings.Cut(counts, "\n")
+
+	stdout, stderr, _ := runTfui("plan", "-project", dir, "-ci")
+	if want := list + "Plan: " + counts + "\n"; !strings.HasPrefix(stdout, want) {
+		t.Errorf("tfui plan -ci = %q, want it to start with %q\nstderr: %s", stdout, want, stderr)
+	}
+}
+
 func TestPlanEffects_PlanScreenShowsEveryEffect(t *testing.T) {
 	const applied = `resource "terraform_data" "gone" {}
 resource "terraform_data" "old" {}
@@ -202,7 +275,7 @@ output "token" {
 		"assert view ~ terraform_data.upd [low] (imported from def-456)",
 		"assert view ~ token",
 		"assert view ~ url",
-		"assert view Plan: 1 to import, 1 to change, 1 to move, 1 to forget, 2 outputs to change",
+		"assert view Plan: 2 to import, 1 to change, 1 to move, 1 to forget, 2 outputs to change",
 		"screenshot " + screen,
 	}, "\n") + "\n"
 	for path, content := range map[string]string{planFile: document, tapeFile: tape} {

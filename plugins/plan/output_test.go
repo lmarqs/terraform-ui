@@ -1832,7 +1832,8 @@ func TestPlugin_WhenOutputTextWithCreateThenDelete_ShouldUseCorrectSymbol(t *tes
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreateThenDelete},
 		},
-		ToReplace: 1,
+		ToCreate: 1,
+		ToDelete: 1,
 	}
 
 	data, err := p.Stdout()
@@ -2307,50 +2308,47 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 	}
 }
 
-func TestPlugin_GivenForgetMoveAndImport_ShouldPrintAsWithoutThem(t *testing.T) {
-	effects := []sdk.PlanChange{
-		{Resource: sdk.Resource{Address: "gone"}, Action: sdk.ActionForget},
-		{Resource: sdk.Resource{Address: "moved"}, Action: sdk.ActionMove},
-		{Resource: sdk.Resource{Address: "imported"}, Action: sdk.ActionImport},
+func TestStdout_GivenEachKindOfChange_ShouldListItAndCountAsTerraform(t *testing.T) {
+	change := func(address string, action sdk.Action) sdk.PlanChange {
+		return sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: action}
 	}
 	tests := []struct {
 		name    string
-		changes []sdk.PlanChange
+		summary sdk.PlanSummary
 		stdout  string
-		code    int
 	}{
 		{
-			name:   "only effects",
-			stdout: "\nPlan: 0 to add, 0 to change, 0 to destroy.\n",
-			code:   2,
+			name: "every kind",
+			summary: sdk.PlanSummary{
+				Changes: []sdk.PlanChange{
+					change("gone", sdk.ActionForget),
+					change("imported", sdk.ActionImport),
+					change("moved", sdk.ActionMove),
+					change("replaced", sdk.ActionDeleteThenCreate),
+				},
+				Outputs:     []sdk.OutputChange{{Name: "added", Action: sdk.ActionCreate}, {Name: "url", Action: sdk.ActionUpdate}},
+				Invocations: []sdk.ActionInvocation{{Address: "action.a.b"}},
+				ToCreate:    1, ToDelete: 1, ToForget: 1, ToMove: 1, ToImport: 1,
+			},
+			stdout: ". gone\n+. imported\n~. moved\n-/+ replaced\n+ output.added\n~ output.url\n\n" +
+				"Plan: 1 to import, 1 to add, 0 to change, 1 to destroy. Actions: 1 to invoke.\n",
 		},
 		{
-			name:    "beside a create",
-			changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "new"}, Action: sdk.ActionCreate}},
-			stdout:  "+ new\n\nPlan: 1 to add, 0 to change, 0 to destroy.\n",
-			code:    2,
+			name:    "only a move",
+			summary: sdk.PlanSummary{Changes: []sdk.PlanChange{change("moved", sdk.ActionMove)}, ToMove: 1},
+			stdout:  "~. moved\n\nPlan: 0 to add, 0 to change, 0 to destroy.\n",
+		},
+		{
+			name:    "only an output",
+			summary: sdk.PlanSummary{Outputs: []sdk.OutputChange{{Name: "url", Action: sdk.ActionDelete}}},
+			stdout:  "- output.url\n\nPlan: 0 to add, 0 to change, 0 to destroy.\n",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := New(&sdktest.MockService{}).(*Plugin)
-			p.summary = &sdk.PlanSummary{
-				Changes:  append(effects, tt.changes...),
-				Outputs:  []sdk.OutputChange{{Name: "url", Action: sdk.ActionUpdate}},
-				ToCreate: len(tt.changes),
-				ToForget: 1, ToMove: 1, ToImport: 1,
-			}
-
-			out, err := p.Stdout()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(out) != tt.stdout {
-				t.Errorf("Stdout() = %q, want %q", out, tt.stdout)
-			}
-			if code := p.ExitCode(); code != tt.code {
-				t.Errorf("ExitCode() = %d, want %d", code, tt.code)
-			}
+			p.summary = &tt.summary
+			assertStdout(t, p, tt.stdout)
 		})
 	}
 }

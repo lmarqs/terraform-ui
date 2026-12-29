@@ -70,12 +70,14 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 		case ActionDelete:
 			summary.ToDelete++
 		case ActionDeleteThenCreate, ActionCreateThenDelete:
-			summary.ToReplace++
+			summary.ToCreate++
+			summary.ToDelete++
 		case ActionForget:
 			summary.ToForget++
 		case ActionMove:
 			summary.ToMove++
-		case ActionImport:
+		}
+		if rc.Change.Importing != nil {
 			summary.ToImport++
 		}
 	}
