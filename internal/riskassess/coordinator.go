@@ -6,6 +6,7 @@ package riskassess
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -58,6 +59,7 @@ type Coordinator struct {
 	cache    cache
 	review   *planreview.Review
 	requests map[string]pending
+	shared   sharedPlan
 	// planFiles holds the sdk.PlanFile of every host-run plan that has not returned.
 	planFiles sync.Map
 
@@ -70,6 +72,47 @@ type Coordinator struct {
 type pending struct {
 	cancel   context.CancelFunc
 	planOnly bool
+}
+
+// sharedPlan is the host-run plan that requests of the same Context wait for together.
+type sharedPlan struct {
+	mu  sync.Mutex
+	run *planRun
+}
+
+type planRun struct {
+	current *sdk.Context
+	ctx     context.Context // of the review: an invalidation ends it, too
+	stop    context.CancelFunc
+	waiting []context.Context // the requests that asked for it
+	done    chan struct{}
+	summary *sdk.PlanSummary
+	err     error
+}
+
+func (r *planRun) wanted() bool {
+	return r.ctx.Err() == nil && slices.ContainsFunc(r.waiting, func(ctx context.Context) bool { return ctx.Err() == nil })
+}
+
+// join returns the plan that runs for current, or a new one that its caller has to run.
+// It stops when no request waits for it any more.
+func (s *sharedPlan) join(ctx, issued context.Context, current *sdk.Context) (run *planRun, starts bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if starts = s.run == nil || s.run.current != current || !s.run.wanted(); starts {
+		runCtx, stop := context.WithCancel(issued)
+		s.run = &planRun{current: current, ctx: runCtx, stop: stop, done: make(chan struct{})}
+	}
+	run = s.run
+	run.waiting = append(run.waiting, ctx)
+	context.AfterFunc(ctx, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !run.wanted() {
+			run.stop()
+		}
+	})
+	return run, starts
 }
 
 // New returns a Coordinator that reads the policy selection from
@@ -163,7 +206,7 @@ func (c *Coordinator) RequestPlan(requester string, current *sdk.Context) (sdk.P
 	id := sdk.PlanRequestID(number)
 	return id, func() tea.Msg {
 		defer cancel()
-		summary, err := c.hostPlan(ctx, current)
+		summary, err := c.hostPlan(ctx, issued.ctx, current)
 		return PlanResult{issue: issued, Event: sdk.PlanFetchedEvent{Request: id, Summary: summary, Err: err}}
 	}
 }
@@ -174,7 +217,7 @@ func (c *Coordinator) Request(requester string, current *sdk.Context, summary *s
 	id, issued, ctx, cancel := c.start(requester, false)
 	return id, func() tea.Msg {
 		defer cancel()
-		event := c.run(ctx, current, summary)
+		event := c.run(ctx, issued.ctx, current, summary)
 		event.Request = id
 		return Result{issue: issued, Event: event}
 	}
@@ -182,7 +225,7 @@ func (c *Coordinator) Request(requester string, current *sdk.Context, summary *s
 
 // run loads the policy at every call and compiles it before any plan, so a broken policy never runs Terraform.
 // A cached assessment for a given summary needs only the loaded source's digest, so it skips the compile.
-func (c *Coordinator) run(ctx context.Context, current *sdk.Context, summary *sdk.PlanSummary) sdk.RiskAssessedEvent {
+func (c *Coordinator) run(ctx, issued context.Context, current *sdk.Context, summary *sdk.PlanSummary) sdk.RiskAssessedEvent {
 	event := sdk.RiskAssessedEvent{Summary: summary}
 	selection, snapshot, failure := c.loadPolicy(current)
 	if failure != "" {
@@ -203,7 +246,7 @@ func (c *Coordinator) run(ctx context.Context, current *sdk.Context, summary *sd
 			event.Assessment = c.assess(ctx, policy, sdk.PolicyEvidence{})
 			return event
 		}
-		event.Summary, event.Err = c.hostPlan(ctx, current)
+		event.Summary, event.Err = c.hostPlan(ctx, issued, current)
 		if event.Err != nil {
 			return event
 		}
@@ -227,10 +270,24 @@ func suppliedOrSeeded(summary *sdk.PlanSummary, current *sdk.Context) *sdk.PlanS
 	return summary
 }
 
-func (c *Coordinator) hostPlan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, error) {
+// hostPlan returns the plan of current for the request of ctx.
+func (c *Coordinator) hostPlan(ctx, issued context.Context, current *sdk.Context) (*sdk.PlanSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	run, starts := c.shared.join(ctx, issued, current)
+	if starts {
+		run.summary, run.err = c.plan(run.ctx, current)
+		close(run.done)
+	}
+	<-run.done
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return run.summary, run.err
+}
+
+func (c *Coordinator) plan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, error) {
 	file, err := sdk.NewTempPlanFile()
 	if err != nil {
 		return nil, err
@@ -242,11 +299,7 @@ func (c *Coordinator) hostPlan(ctx context.Context, current *sdk.Context) (*sdk.
 	}()
 	opts := current.PlanOptions()
 	opts.PlanFile = file.Path()
-	summary, err := current.Service.Plan(ctx, opts)
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	return summary, err
+	return current.Service.Plan(ctx, opts)
 }
 
 func unavailable(code sdk.ErrorCode) sdk.PolicyAssessment {
