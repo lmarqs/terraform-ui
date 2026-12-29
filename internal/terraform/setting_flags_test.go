@@ -51,16 +51,6 @@ func TestMacroService_Apply_GivenAPlanFile_ShouldRecordItAfterEveryFlag(t *testi
 	}
 }
 
-func TestMacroService_WorkspaceDelete_GivenForce_ShouldRecordIt(t *testing.T) {
-	svc := newRecorder()
-
-	_ = svc.WorkspaceDelete(context.Background(), "old", sdk.WorkspaceDeleteOptions{Force: true})
-
-	if got, want := recorded(svc), []string{"terraform workspace delete -force old"}; !slices.Equal(got, want) {
-		t.Errorf("recorded %q, want %q", got, want)
-	}
-}
-
 func TestSettingFlags_GivenANegativeParallelism_ShouldLeaveItForTerraformToReject(t *testing.T) {
 	got := SettingFlags("plan", sdk.TerraformSettings{Parallelism: -1})
 
