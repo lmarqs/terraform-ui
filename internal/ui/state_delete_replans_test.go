@@ -41,9 +41,9 @@ func TestStateDelete_GivenAReviewedPlan_ShouldRefreshTheListAndReplan(t *testing
 					}
 					return resources, nil
 				},
-				StateRmFn: func(_ context.Context, address string) error {
-					removed = append(removed, address)
-					state = slices.DeleteFunc(state, func(a string) bool { return a == address })
+				StateRmFn: func(_ context.Context, addresses ...string) error {
+					removed = append(removed, addresses...)
+					state = slices.DeleteFunc(state, func(a string) bool { return slices.Contains(addresses, a) })
 					return nil
 				},
 				PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {

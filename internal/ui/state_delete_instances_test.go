@@ -41,7 +41,8 @@ func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string) *stateAction
 			}
 			return resources, nil
 		},
-		StateRmFn: func(_ context.Context, address string) error {
+		StateRmFn: func(_ context.Context, addresses ...string) error {
+			address := addresses[0]
 			s.passed = append(s.passed, address)
 			state = slices.DeleteFunc(state, func(a string) bool { return a == address || strings.HasPrefix(a, address+"[") })
 			return nil

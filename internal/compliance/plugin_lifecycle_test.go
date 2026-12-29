@@ -250,7 +250,7 @@ func (s *nopService) WorkspaceNew(_ context.Context, _ string) error {
 func (s *nopService) WorkspaceDelete(_ context.Context, _ string) error {
 	return nil
 }
-func (s *nopService) StateRm(_ context.Context, _ string) error      { return nil }
+func (s *nopService) StateRm(_ context.Context, _ ...string) error   { return nil }
 func (s *nopService) StateMove(_ context.Context, _, _ string) error { return nil }
 func (s *nopService) Import(_ context.Context, _, _ string) error    { return nil }
 func (s *nopService) Taint(_ context.Context, _ string) error        { return nil }

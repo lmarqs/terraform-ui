@@ -30,7 +30,6 @@ func TestStateBatch_GivenOneSuccessThenARefusal_ShouldReportItAndReplan(t *testi
 	for _, action := range []struct{ key, progress string }{
 		{"T", "1 of 3 untainted"},
 		{"t", "1 of 3 tainted"},
-		{"d", "1 of 3 removed"},
 	} {
 		for _, tc := range []struct {
 			name     string
@@ -66,7 +65,7 @@ func TestStateBatch_GivenOneSuccessThenARefusal_ShouldReportItAndReplan(t *testi
 						}
 						return summary, nil
 					},
-					StateRmFn: mutate, TaintFn: mutate, UntaintFn: mutate,
+					TaintFn: mutate, UntaintFn: mutate,
 				}
 				registry := plugin.NewRegistry()
 				registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})

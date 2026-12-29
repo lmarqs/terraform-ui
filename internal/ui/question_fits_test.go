@@ -36,7 +36,7 @@ func newAskingApp(t *testing.T, standalone *StandaloneConfig) *stateActionsApp {
 		PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
 			return &sdk.PlanSummary{ToUpdate: 1, Changes: []sdk.PlanChange{{Resource: resource, Action: sdk.ActionUpdate}}}, nil
 		},
-		StateRmFn: s.record, TaintFn: s.record, UntaintFn: s.record,
+		StateRmFn: s.recordRemoval, TaintFn: s.record, UntaintFn: s.record,
 		ForceUnlockFn: func(ctx context.Context, lockID string, _ sdk.ForceUnlockOptions) error { return s.record(ctx, lockID) },
 		StateMoveFn:   recordFirst, ImportFn: recordFirst,
 	}

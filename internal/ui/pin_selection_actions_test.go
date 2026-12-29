@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,6 +31,14 @@ func (s *stateActionsApp) record(_ context.Context, address string) error {
 	return nil
 }
 
+func (s *stateActionsApp) recordRemoval(_ context.Context, addresses ...string) error {
+	s.passed = append(s.passed, addresses...)
+	if slices.Contains(addresses, s.refuse) {
+		return errors.New("refused by terraform")
+	}
+	return nil
+}
+
 func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...string) *stateActionsApp {
 	t.Helper()
 	s := &stateActionsApp{}
@@ -41,7 +50,7 @@ func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pin
 			}
 			return resources, nil
 		},
-		StateRmFn: s.record,
+		StateRmFn: s.recordRemoval,
 		TaintFn:   s.record,
 		UntaintFn: s.record,
 	}

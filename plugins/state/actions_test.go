@@ -1,7 +1,6 @@
 package state
 
 import (
-	"context"
 	"fmt"
 	"reflect"
 	"slices"
@@ -33,7 +32,7 @@ func assertQuestion(t *testing.T, req sdk.InputRequest, question string, listed 
 	}
 }
 
-func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.T) {
+func TestStatePalette_GivenPins_ShouldRemoveInOneCommandWhatItConfirms(t *testing.T) {
 	resources := []sdk.Resource{{Address: "aws_instance.web[0]"}, {Address: "aws_instance.web[1]"}, {Address: "aws_instance.db"}}
 	for _, tc := range []struct {
 		name   string
@@ -54,11 +53,7 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var passed []string
-			svc := &sdktest.MockService{StateRmFn: func(_ context.Context, address string) error {
-				passed = append(passed, address)
-				return nil
-			}}
+			svc := &sdktest.MockService{}
 			p, h := newTrackingPlugin(svc, resources)
 			h.Ctx.Pins = tc.pins
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
@@ -71,8 +66,8 @@ func TestStatePalette_GivenPins_ShouldConfirmExactlyWhatDeletePasses(t *testing.
 			assertQuestion(t, req.Request, tc.prompt, lines...)
 			firstResult(req.Request.Callback("y"))
 
-			if !slices.Equal(passed, tc.passed) {
-				t.Errorf("passed to state rm = %q, want %q", passed, tc.passed)
+			if want := [][]string{tc.passed}; !reflect.DeepEqual(svc.StateRmCalls, want) {
+				t.Errorf("state rm calls = %q, want %q", svc.StateRmCalls, want)
 			}
 		})
 	}

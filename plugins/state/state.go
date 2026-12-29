@@ -33,13 +33,12 @@ type ResourceDetailMsg struct {
 
 // stateChangedMsg is sent when a removal or a move ends.
 type stateChangedMsg struct {
-	change  string // as in Plugin.changes
-	err     error
-	partial string // the sdk.PartialResult of a removal that failed midway
+	change string // as in Plugin.changes
+	err    error
 }
 
 // Changed implements sdk.ChangeResult.
-func (m stateChangedMsg) Changed() bool { return m.err == nil || m.partial != "" }
+func (m stateChangedMsg) Changed() bool { return m.err == nil }
 
 // cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
@@ -119,7 +118,7 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. A failure stays on the
-// screen: a removal that fails midway changed the state, too, and says how far it got.
+// screen: a change that ran beside the failed one can have succeeded.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	if e.status == sdk.StatusError {
 		return nil
@@ -275,7 +274,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if msg.Err != nil {
 			e.listed = false
 			e.Log.Debug("state.load.error", "error", msg.Err.Error())
-			return e, e.fail(msg.Err, "")
+			return e, e.fail(msg.Err)
 		}
 		e.timer.Stop()
 		e.status = sdk.StatusDone
@@ -296,7 +295,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			return e, nil
 		}
 		e.changeFailed = true
-		return e, e.fail(msg.err, msg.partial)
+		return e, e.fail(msg.err)
 
 	case cliTaintDoneMsg:
 		e.tainting = false
@@ -336,13 +335,12 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 // fail shows the error of a load or a change in place of the list. A sub-frame or a load
 // on its way may not cover it.
-func (e *Plugin) fail(err error, partial string) tea.Cmd {
+func (e *Plugin) fail(err error) tea.Cmd {
 	e.timer.Stop()
 	e.reads++
 	e.stack.Clear()
 	e.status = sdk.StatusError
 	e.errMsg = err.Error()
-	e.partial = partial
 	e.lockInfo = sdk.ParseLockError(e.errMsg)
 	if e.lockInfo == nil {
 		return nil

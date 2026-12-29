@@ -108,6 +108,30 @@ func TestStateMove_GivenAReviewedPlan_ShouldRefreshTheListAndReplan(t *testing.T
 	}
 }
 
+// A command that fails removed nothing, so the plan is still current.
+func TestStateDelete_WhenTerraformRefusesABatch_ShouldShowItsErrorAndKeepThePlan(t *testing.T) {
+	pins := []string{"aws_instance.web[0]", "aws_instance.web[1]"}
+	svc := &sdktest.MockService{
+		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) { return resources(pins...), nil },
+		StateRmFn:   func(context.Context, ...string) error { return errors.New("refused by terraform") },
+		PlanFn:      func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return changes(pins...), nil },
+	}
+	s := openStateAfterPlan(t, svc, pins...)
+
+	s.press("!dy")
+
+	if len(svc.StateRmCalls) != 1 || !slices.Equal(svc.StateRmCalls[0], pins) {
+		t.Errorf("state rm calls = %q, want one with %q", svc.StateRmCalls, pins)
+	}
+	if screen := s.screen(); !strings.Contains(screen, "refused by terraform") {
+		t.Errorf("the refusal is not on screen:\n%s", screen)
+	}
+	s.send(sdk.NavigateMsg{PluginID: "plan"})
+	if len(svc.PlanCalls) != 1 {
+		t.Errorf("plans after reopening Plan = %d, want 1", len(svc.PlanCalls))
+	}
+}
+
 func TestStateMove_WhenTerraformRefuses_ShouldKeepThePlan(t *testing.T) {
 	plans := 0
 	s := openStateAfterPlan(t, &sdktest.MockService{

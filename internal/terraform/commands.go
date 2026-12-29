@@ -58,8 +58,8 @@ func UntaintCommand(settings sdk.TerraformSettings, address string) sdk.Command 
 	return newCommand("untaint", settings, nil, address)
 }
 
-func StateRmCommand(settings sdk.TerraformSettings, address string) sdk.Command {
-	return newCommand("state rm", settings, nil, address)
+func StateRmCommand(settings sdk.TerraformSettings, addresses ...string) sdk.Command {
+	return newCommand("state rm", settings, nil, addresses...)
 }
 
 func StateMoveCommand(settings sdk.TerraformSettings, source, dest string) sdk.Command {

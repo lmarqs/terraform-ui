@@ -5695,7 +5695,7 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowTheErrorOverANewerList(t 
 				tc := filterPluginCases[1]
 				app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
 				var removal context.Context
-				p.(*tfuistate.Plugin).Svc = &sdktest.MockService{StateRmFn: func(ctx context.Context, _ string) error {
+				p.(*tfuistate.Plugin).Svc = &sdktest.MockService{StateRmFn: func(ctx context.Context, _ ...string) error {
 					removal = ctx
 					return errors.New("state rm failed")
 				}}
@@ -5773,7 +5773,7 @@ func newRemovingApp(t *testing.T, standalone bool, err error) (d *appDriver, sta
 	app.width, app.height = 80, 24
 	d, state, removal = &appDriver{app}, p.(*tfuistate.Plugin), new(context.Context)
 	state.Svc = &sdktest.MockService{
-		StateRmFn: func(ctx context.Context, _ string) error { *removal = ctx; return err },
+		StateRmFn: func(ctx context.Context, _ ...string) error { *removal = ctx; return err },
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return []sdk.Resource{{Address: "aws_sqs_queue.jobs"}, {Address: "aws_vpc.main"}}, nil
 		},

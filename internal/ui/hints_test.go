@@ -220,7 +220,7 @@ func (k pressedKey) deletes() bool {
 		return false
 	}
 	firstResult(k.d.key('y'))
-	return k.actsOn(k.d.app.svc.(*sdktest.MockService).StateRmCalls...)
+	return k.actsOn(slices.Concat(k.d.app.svc.(*sdktest.MockService).StateRmCalls...)...)
 }
 
 func (k pressedKey) togglesPins() bool {

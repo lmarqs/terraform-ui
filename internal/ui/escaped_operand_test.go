@@ -41,7 +41,8 @@ func TestSingleQuestion_GivenATab_ShouldShowItEscapedAndPassItUnchanged(t *testi
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return []sdk.Resource{{Address: address}}, nil
 		},
-		StateRmFn: record, TaintFn: record, UntaintFn: record, StateMoveFn: recordBoth, ImportFn: recordBoth,
+		StateRmFn: func(ctx context.Context, addresses ...string) error { return record(ctx, addresses[0]) },
+		TaintFn:   record, UntaintFn: record, StateMoveFn: recordBoth, ImportFn: recordBoth,
 		ForceUnlockFn: func(ctx context.Context, lockID string, _ sdk.ForceUnlockOptions) error { return record(ctx, lockID) },
 	}
 	for _, tc := range []struct {

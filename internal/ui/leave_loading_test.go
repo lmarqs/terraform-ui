@@ -140,8 +140,8 @@ func TestState_GivenTwoRemovalsThatEndTogether_WhenTheirEventsArrive_ShouldLoadT
 	svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 		return resources(addresses...), nil
 	}
-	svc.StateRmFn = func(_ context.Context, address string) error {
-		addresses = slices.DeleteFunc(addresses, func(a string) bool { return a == address })
+	svc.StateRmFn = func(_ context.Context, removed ...string) error {
+		addresses = slices.DeleteFunc(addresses, func(a string) bool { return slices.Contains(removed, a) })
 		return nil
 	}
 	d := newRoutedApp(t, svc, "")

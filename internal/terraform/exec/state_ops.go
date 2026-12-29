@@ -34,10 +34,10 @@ func (s *ExecService) Show(ctx context.Context, key sdk.InstanceKey) (sdk.Resour
 	return terraform.ShowResourceJSON(state, key)
 }
 
-// StateRm removes a resource from state.
-func (s *ExecService) StateRm(ctx context.Context, address string) error {
-	if err := s.change(ctx, terraform.StateRmCommand(s.settings, address)); err != nil {
-		return fmt.Errorf("removing %q from state: %w", address, err)
+// StateRm removes the addresses from state in one command.
+func (s *ExecService) StateRm(ctx context.Context, addresses ...string) error {
+	if err := s.change(ctx, terraform.StateRmCommand(s.settings, addresses...)); err != nil {
+		return fmt.Errorf("removing %s from state: %w", sdk.NameOrCount(addresses), err)
 	}
 	return nil
 }

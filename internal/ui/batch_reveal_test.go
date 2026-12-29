@@ -212,19 +212,19 @@ func TestBatchConfirmation_GivenOneLongUnlistedPin_ShouldNameItWholeOrRefuse(t *
 	}
 }
 
-func TestStatePalette_GivenABatchFailedMidway_ShouldWaitForTheListAgain(t *testing.T) {
+func TestStatePalette_GivenAFailedDelete_ShouldWaitForTheListAgain(t *testing.T) {
 	listed := instances("terraform_data.web", 7)
 	s := openStateListing(t, smallScreen, listed, listed...)
 	s.refuse = listed[1]
 	s.press("!d" + "y")
-	if screen := s.screen(); !strings.Contains(screen, "1 of 7 removed") {
-		t.Fatalf("setup: the delete did not fail midway:\n%s", screen)
+	if screen := s.screen(); !strings.Contains(screen, "refused by terraform") {
+		t.Fatalf("setup: the delete did not fail:\n%s", screen)
 	}
 	s.passed, s.refuse = nil, ""
 
 	for _, key := range []string{"d", "t", "T"} {
 		s.press("!" + key + "y")
-		if screen := s.screen(); !strings.Contains(screen, "1 of 7 removed") {
+		if screen := s.screen(); !strings.Contains(screen, "refused by terraform") {
 			t.Errorf("%s left the error screen:\n%s", key, screen)
 		}
 	}

@@ -451,7 +451,7 @@ func TestUpdate_GivenListLoading_WhenContextSwitched_ShouldDropTheOldList(t *tes
 var mutations = map[string]func(p *Plugin) tea.Cmd{
 	"remove": func(p *Plugin) tea.Cmd { return answer(p.requestDelete("aws_instance.web"), "y") },
 	"batch remove": func(p *Plugin) tea.Cmd {
-		return answer(p.requestBatchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}), "y")
+		return answer(p.requestDelete("aws_instance.web", "aws_s3_bucket.data"), "y")
 	},
 	"move": func(p *Plugin) tea.Cmd {
 		return answer(answer(p.requestMove("aws_instance.web"), "aws_instance.new"), "y")
@@ -469,7 +469,7 @@ func newMutatingPlugin(t *testing.T, name string, err error) (p *Plugin, run tea
 	p = newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
 	ctx = new(context.Context)
 	p.Svc = &sdktest.MockService{
-		StateRmFn:   func(c context.Context, _ string) error { *ctx = c; return err },
+		StateRmFn:   func(c context.Context, _ ...string) error { *ctx = c; return err },
 		StateMoveFn: func(c context.Context, _, _ string) error { *ctx = c; return err },
 	}
 	mutation := mutations[name](p)

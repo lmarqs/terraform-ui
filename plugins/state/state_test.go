@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -250,7 +251,7 @@ func TestView_GivenAPinnedOnlyViewWithoutRows_WhenInspectFails_ShouldSayWhy(t *t
 }
 
 func TestOutput_GivenAnEmptyList_WhenARemovalFails_ShouldWriteAnEmptyArray(t *testing.T) {
-	svc := &sdktest.MockService{StateRmFn: func(context.Context, string) error { return errors.New("locked") }}
+	svc := &sdktest.MockService{StateRmFn: func(context.Context, ...string) error { return errors.New("locked") }}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
@@ -276,7 +277,7 @@ func TestOutput_WhenARemovalFailed_ShouldWriteTheLoadedList(t *testing.T) {
 		"text": {Input{}, "aws_instance.web\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc := &sdktest.MockService{StateRmFn: func(context.Context, string) error { return errors.New("locked") }}
+			svc := &sdktest.MockService{StateRmFn: func(context.Context, ...string) error { return errors.New("locked") }}
 			p := New(svc).(*Plugin)
 			p.Init(sdktest.NewDeps(svc).Deps)
 			p.Activate(tc.input)
@@ -432,24 +433,18 @@ func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *tes
 	}
 }
 
-func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalidation(t *testing.T) {
+func TestDelete_WhenItFails_ShouldKeepTheErrorThroughThePlanInvalidationOfAnother(t *testing.T) {
 	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
 
-	end := stateChangedMsg{err: errors.New("refused"), partial: "1 of 2 removed\n"}
+	end := stateChangedMsg{err: errors.New("refused")}
 	p.Update(end)
-	if !end.Changed() {
-		t.Fatal("a delete that failed midway should invalidate the plan")
+	if end.Changed() {
+		t.Error("a delete that failed changed nothing")
 	}
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 
-	if view := p.View(80, 20); !strings.HasPrefix(view, "1 of 2 removed\n") || !strings.Contains(view, "Error: refused") {
-		t.Errorf("view after the invalidation = %q, want the count and the error", view)
-	}
-
-	p.Update(StateListMsg{Err: errors.New("cannot read the state")})
-
-	if view := p.View(80, 20); strings.Contains(view, "removed") {
-		t.Errorf("a later error still shows the old count: %q", view)
+	if view := p.View(80, 20); !strings.Contains(view, "Error: refused") {
+		t.Errorf("view after the invalidation = %q, want the error", view)
 	}
 }
 
@@ -625,7 +620,7 @@ func TestRequestDelete_ShouldRemoveOnlyAfterAYes(t *testing.T) {
 	if done, ok := firstResult(remove).(stateChangedMsg); !ok || done.err != nil || done.change != "Removing aws_instance.web from state" {
 		t.Errorf("result = %+v, want aws_instance.web removed", done)
 	}
-	if !slices.Equal(svc.StateRmCalls, []string{"aws_instance.web"}) {
+	if !reflect.DeepEqual(svc.StateRmCalls, [][]string{{"aws_instance.web"}}) {
 		t.Errorf("StateRmCalls = %q, want one removal", svc.StateRmCalls)
 	}
 }
