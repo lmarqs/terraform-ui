@@ -1,4 +1,4 @@
-# Phantom changes: detect and filter cosmetic-only diffs
+# Phantom changes: updates that differ only in null against an absent field
 # starts at: Phantom Changes
 # plan: plan-phantom.json
 resize 80 20

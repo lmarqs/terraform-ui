@@ -69,7 +69,7 @@ func TestAnalyze_WhenEmptyChanges_ShouldSetDoneWithNilPhantoms(t *testing.T) {
 	}
 }
 
-func TestAnalyze_WhenPhantomChangesPresent_ShouldFilterAndExplain(t *testing.T) {
+func TestAnalyze_WhenPhantomChangesPresent_ShouldFilter(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 
@@ -316,23 +316,24 @@ func TestView_WhenDoneWithPhantoms_ShouldRenderPhantomList(t *testing.T) {
 	p.real = 1
 	p.phantoms = []PhantomChange{
 		{
-			Change:      sdk.PlanChange{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
-			Explanation: "JSON field reordering",
+			Change: sdk.PlanChange{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
 			Attributes: []sdk.AttributeDiff{
 				{Key: "policy", OldValue: "{}", NewValue: "{}"},
 				{Key: "secret", OldValue: "x", NewValue: "y", Sensitive: true},
 			},
 		},
 		{
-			Change:      sdk.PlanChange{Resource: sdk.Resource{Address: "aws_iam_role.admin"}},
-			Explanation: "tag ordering",
-			Attributes:  []sdk.AttributeDiff{},
+			Change:     sdk.PlanChange{Resource: sdk.Resource{Address: "aws_iam_role.admin"}},
+			Attributes: []sdk.AttributeDiff{},
 		},
 	}
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "aws_s3_bucket.data") {
 		t.Errorf("view should contain phantom resource 'aws_s3_bucket.data', got %q", view)
+	}
+	if want := "Their values differ only in null against an absent field."; !strings.Contains(view, want) {
+		t.Errorf("view should contain %q, got %q", want, view)
 	}
 	if !strings.Contains(view, "aws_iam_role.admin") {
 		t.Errorf("view should contain phantom resource 'aws_iam_role.admin', got %q", view)
@@ -350,8 +351,7 @@ func TestView_WhenPhantomExpanded_ShouldShowAttributeDiffs(t *testing.T) {
 	p.real = 1
 	p.phantoms = []PhantomChange{
 		{
-			Change:      sdk.PlanChange{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
-			Explanation: "JSON field reordering",
+			Change: sdk.PlanChange{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
 			Attributes: []sdk.AttributeDiff{
 				{Key: "policy", OldValue: "{\"a\":1}", NewValue: "{\"a\":1}"},
 				{Key: "secret", OldValue: "x", NewValue: "y", Sensitive: true},
@@ -364,8 +364,8 @@ func TestView_WhenPhantomExpanded_ShouldShowAttributeDiffs(t *testing.T) {
 	if !strings.Contains(view, "aws_s3_bucket.data") {
 		t.Errorf("expanded view should show resource address, got %q", view)
 	}
-	if !strings.Contains(view, "Reason") {
-		t.Errorf("expanded view should show explanation with 'Reason:', got %q", view)
+	if want := "Reason: null on one side, absent on the other"; !strings.Contains(view, want) {
+		t.Errorf("expanded view should show %q, got %q", want, view)
 	}
 	if !strings.Contains(view, "policy") {
 		t.Errorf("expanded view should show attribute key 'policy', got %q", view)
@@ -392,7 +392,7 @@ func TestView_WhenSmallHeight_ShouldStillRender(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.total = 1
 	p.phantoms = []PhantomChange{
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}, Explanation: "test"},
+		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}},
 	}
 
 	// verifies rendering completes without panic
@@ -411,8 +411,7 @@ func TestView_WhenManyPhantoms_ShouldHandleScrolling(t *testing.T) {
 	phantoms := make([]PhantomChange, 20)
 	for i := range phantoms {
 		phantoms[i] = PhantomChange{
-			Change:      sdk.PlanChange{Resource: sdk.Resource{Address: "res_" + string(rune('a'+i%26))}},
-			Explanation: "test",
+			Change: sdk.PlanChange{Resource: sdk.Resource{Address: "res_" + string(rune('a'+i%26))}},
 		}
 	}
 	p.phantoms = phantoms
@@ -422,64 +421,6 @@ func TestView_WhenManyPhantoms_ShouldHandleScrolling(t *testing.T) {
 	view := p.View(80, 10)
 	if view == "" {
 		t.Error("View with scrolling returned empty string")
-	}
-}
-
-func TestExplainPhantom_GivenChange_ShouldReturnAppropriateExplanation(t *testing.T) {
-	tests := []struct {
-		name   string
-		change sdk.PlanChange
-		want   string
-	}{
-		{
-			name:   "empty diffs",
-			change: sdk.PlanChange{AttributeDiffs: []sdk.AttributeDiff{}},
-			want:   "empty diff detected",
-		},
-		{
-			name: "json field",
-			change: sdk.PlanChange{AttributeDiffs: []sdk.AttributeDiff{
-				{Key: "policy_json", OldValue: "{}", NewValue: "{}"},
-			}},
-			want: "JSON/policy field reordering or whitespace difference",
-		},
-		{
-			name: "policy field",
-			change: sdk.PlanChange{AttributeDiffs: []sdk.AttributeDiff{
-				{Key: "assume_role_policy", OldValue: "{}", NewValue: "{}"},
-			}},
-			want: "JSON/policy field reordering or whitespace difference",
-		},
-		{
-			name: "tags ordering",
-			change: sdk.PlanChange{AttributeDiffs: []sdk.AttributeDiff{
-				{Key: "tags.Name", OldValue: "a", NewValue: "a"},
-			}},
-			want: "tag/label ordering difference (cosmetic)",
-		},
-		{
-			name: "labels ordering",
-			change: sdk.PlanChange{AttributeDiffs: []sdk.AttributeDiff{
-				{Key: "labels.env", OldValue: "prod", NewValue: "prod"},
-			}},
-			want: "tag/label ordering difference (cosmetic)",
-		},
-		{
-			name: "generic diff",
-			change: sdk.PlanChange{AttributeDiffs: []sdk.AttributeDiff{
-				{Key: "name", OldValue: "a", NewValue: "b"},
-			}},
-			want: "semantically equivalent values with different serialization",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := explainPhantom(tt.change)
-			if result != tt.want {
-				t.Errorf("explainPhantom() = %q, want %q", result, tt.want)
-			}
-		})
 	}
 }
 

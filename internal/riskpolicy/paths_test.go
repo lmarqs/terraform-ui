@@ -95,7 +95,7 @@ func TestAssess_GivenAbsentSide_ShouldAllowItsRootButRejectChildren(t *testing.T
 func TestAssess_GivenPreciseRedactedPhantomEvidence_ShouldEvaluateOriginalTaggedInput(t *testing.T) {
 	summary := acquiredEvidence(t, `{"actions":["update"],"before":{"big":9007199254740993,"ordered":[null,2,1],"nullable":null,"secret":"private"},"after":{"big":9007199254740993,"ordered":[2,null,1],"secret":"private"},"before_sensitive":{"secret":true},"after_unknown":{"future":true,"both":true},"after_sensitive":{"secret":true,"both":true}}`)
 	// Separate fixture establishes the phantom annotation without uncertainty changing its display diff.
-	phantom := acquiredEvidence(t, `{"actions":["update"],"before":{"ordered":[1,2]},"after":{"ordered":[2,1]}}`)
+	phantom := acquiredEvidence(t, `{"actions":["update"],"before":{"tags":{"team":null}},"after":{"tags":{}}}`)
 	terraform.DetectPhantomChanges(phantom.Changes)
 	if len(phantom.Changes) != 1 || !phantom.Changes[0].IsPhantom {
 		t.Fatal("fixture must be an eligible phantom mutation")
@@ -116,7 +116,7 @@ func TestAssess_GivenPreciseRedactedPhantomEvidence_ShouldEvaluateOriginalTagged
 	if result.Status != "complete" || result.Resources[0].Level == nil || *result.Resources[0].Level != sdk.RiskHigh {
 		t.Fatalf("precise input did not reach selected policy: %+v", result)
 	}
-	phantomPolicy := evaluationSnapshot(t, `classification := {"level":"high","reasons":[{"code":"ordered-change","message":"List order changed.","paths":[["before","ordered",0],["after","ordered",0]]}]} if {input.change.before.entries.ordered.items[0].value == "1"; input.change.after.entries.ordered.items[0].value == "2"}`)
+	phantomPolicy := evaluationSnapshot(t, `classification := {"level":"high","reasons":[{"code":"tag-dropped","message":"A null tag was dropped.","paths":[["before","tags","team"]]}]} if {input.change.before.entries.tags.entries.team.kind == "null"; not input.change.after.entries.tags.entries.team}`)
 	result = Compile(context.Background(), phantomPolicy).Assess(context.Background(), *phantom.PolicyEvidence)
 	if result.Status != "complete" || result.Resources[0].Level == nil || *result.Resources[0].Level != sdk.RiskHigh {
 		t.Fatalf("eligible phantom was exempted or normalized: %+v", result)

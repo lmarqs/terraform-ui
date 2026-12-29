@@ -33,7 +33,7 @@ its source. "Not documented" means that these do not mention it.
 | Search | Fuzzy, in plans, state and outputs; in state [also by attribute value](../plugins/state.md#find-a-resource-by-value) | Resource names and definitions, and plan text | Addresses and identifying values | Fuzzy, in resources |
 | Plan review | [List or module tree, with attribute diffs](../plugins/plan.md) | Colored, searchable plan | Collapsible resources, filter by action, sort and search | Diff viewer |
 | Risk level per change | [Yes, with custom policies](../plugins/risk.md) | Not documented | Not documented | Not documented |
-| Marks updates that differ only in [list order or null fields](../plugins/phantom.md) | Yes | Not documented | Not documented | Not documented |
+| Marks updates that differ only in [null against absent fields](../plugins/phantom.md) | Yes | Not documented | Not documented | Not documented |
 | Apply | [Full, or only pinned resources](../plugins/apply.md#targeting) | Full, or targeted plans from selected resources | Full, or `-target` on the command line | Full, or only selected resources |
 | Destroy plan | No | Yes | Yes | Destroys selected resources, without a saved plan |
 | Workspaces | [List, switch, create, delete](../plugins/workspace.md) | Switch | Passed through to terraform | Planned |

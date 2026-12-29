@@ -272,7 +272,7 @@ Plan: 1 to add, 3 to change, 1 to destroy.
 Risk: critical
 ```
 
-`(phantom)` after an address marks an update whose values are [equal after normalization](phantom.md#what-counts-as-phantom). Normalization ignores the order of a list, which can matter, as in the arguments of a command. A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
+`(phantom)` after an address marks an update whose values differ only in [null against an absent field](phantom.md#what-counts-as-phantom). A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
 
 Replacements count under "change". The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
 

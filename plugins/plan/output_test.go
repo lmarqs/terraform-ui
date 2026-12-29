@@ -794,8 +794,8 @@ func TestPlugin_WhenBuildInspectContentWithPhantom_ShouldIncludePhantomLine(t *t
 	}
 
 	content := p.buildInspectContent(change, "")
-	if !strings.Contains(content, "Phantom:") {
-		t.Error("buildInspectContent should include Phantom line for phantom changes")
+	if want := "Phantom:  yes (only null against an absent field)"; !strings.Contains(content, want) {
+		t.Errorf("buildInspectContent should contain %q, got %q", want, content)
 	}
 }
 

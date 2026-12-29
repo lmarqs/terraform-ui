@@ -9,7 +9,7 @@
 - Search: `/` filters plans, state and outputs with fzf-style fuzzy matching. In state it also finds
   a resource by an attribute value, such as an ID or an ARN; sensitive values are not searched.
 - Plans: attribute diffs, risk levels with custom Rego policies, a mark on phantom changes (updates that differ only in
-  list order, or in null against absent fields) and blast radius by module.
+  null against absent fields) and blast radius by module.
 - Apply: the full plan, or only the resources pinned with `Space`.
 - Workspaces: list, switch, create and delete.
 - OpenTofu and Terragrunt run in place of `terraform` with `-terraform-bin` or `tfui.hcl`.

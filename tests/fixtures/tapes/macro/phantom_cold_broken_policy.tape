@@ -1,8 +1,8 @@
 wait ready
 key P
 wait ready
-assert view Detected 2 phantom change(s) out of 3 total
-assert view aws_security_group.web
+assert view Detected 1 phantom change(s) out of 3 total
+assert view aws_iam_role_policy.deploy
 key q
 wait ready
 key R

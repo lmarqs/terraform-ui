@@ -262,16 +262,29 @@
         ],
         "before": {
           "bucket": "logs",
-          "allowed_origins": [
-            "https://a.example.com",
-            "https://b.example.com"
+          "cors_rule": [
+            {
+              "allowed_methods": [
+                "GET"
+              ],
+              "allowed_origins": [
+                "https://a.example.com"
+              ],
+              "max_age_seconds": null
+            }
           ]
         },
         "after": {
           "bucket": "logs",
-          "allowed_origins": [
-            "https://b.example.com",
-            "https://a.example.com"
+          "cors_rule": [
+            {
+              "allowed_methods": [
+                "GET"
+              ],
+              "allowed_origins": [
+                "https://a.example.com"
+              ]
+            }
           ]
         },
         "after_unknown": {},
@@ -385,29 +398,14 @@
           "tag": [
             {
               "Key": "Name",
-              "Value": "app"
-            },
-            {
-              "Key": "Env",
-              "Value": "production"
-            },
-            {
-              "Key": "Team",
-              "Value": "platform"
+              "Value": "app",
+              "PropagateAtLaunch": null
             }
           ]
         },
         "after": {
           "name": "app",
           "tag": [
-            {
-              "Key": "Team",
-              "Value": "platform"
-            },
-            {
-              "Key": "Env",
-              "Value": "production"
-            },
             {
               "Key": "Name",
               "Value": "app"

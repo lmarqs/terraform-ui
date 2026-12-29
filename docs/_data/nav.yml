@@ -28,7 +28,7 @@
     - title: Phantom changes
       path: plugins/phantom.md
       icon: ghost
-      summary: "Updates whose values differ only in list order or null fields."
+      summary: "Updates whose values differ only in null against absent fields."
     - title: Blast radius
       path: plugins/blastradius.md
       icon: radar

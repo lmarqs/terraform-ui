@@ -94,7 +94,7 @@ var (
 				Foreground(ColorCritical).
 				Bold(true)
 
-	// StylePhantom renders faint italic text for phantom (cosmetic-only) changes.
+	// StylePhantom renders faint italic text for phantom changes.
 	StylePhantom = lipgloss.NewStyle().
 			Foreground(ColorFaint).
 			Italic(true)

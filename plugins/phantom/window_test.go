@@ -26,9 +26,8 @@ func numberedPhantoms(n int) []PhantomChange {
 	phantoms := make([]PhantomChange, n)
 	for i := range phantoms {
 		phantoms[i] = PhantomChange{
-			Change:      sdk.PlanChange{Resource: sdk.Resource{Address: fmt.Sprintf("aws_s3_bucket.number%02d", i)}, IsPhantom: true},
-			Explanation: "tag ordering",
-			Attributes:  []sdk.AttributeDiff{{Key: "tags", OldValue: "a", NewValue: "b"}},
+			Change:     sdk.PlanChange{Resource: sdk.Resource{Address: fmt.Sprintf("aws_s3_bucket.number%02d", i)}, IsPhantom: true},
+			Attributes: []sdk.AttributeDiff{{Key: "tags", OldValue: "a", NewValue: "b"}},
 		}
 	}
 	return phantoms
@@ -84,7 +83,7 @@ func TestView_GivenExpandedLastPhantom_ShouldShowItsDetailsBelowIt(t *testing.T)
 	p.Update(keyEnter)
 	view := ansi.Strip(p.View(80, 16))
 
-	for _, want := range []string{"aws_s3_bucket.number29", "Reason: tag ordering"} {
+	for _, want := range []string{"aws_s3_bucket.number29", "Reason: null on one side, absent on the other"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("expanded last phantom should show %q:\n%s", want, view)
 		}

@@ -237,8 +237,8 @@ Risk: high
 Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
 only when a change carries risk.
 
-`(phantom)` after the address marks an update whose values are equal after normalization, by the rules of
-[Phantom Changes](../plugins/phantom.md#what-counts-as-phantom). It still counts as a change in the summary, the risk
+`(phantom)` after the address marks an update whose values differ only in null against an absent field:
+[Phantom Changes](../plugins/phantom.md#what-counts-as-phantom) has the rules. It still counts as a change in the summary, the risk
 and the exit code.
 
 The tree view and its counts list only create, update, delete and replace. Forgets, output changes, action invocations, and

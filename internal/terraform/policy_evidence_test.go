@@ -87,7 +87,7 @@ func TestLoadPlan_GivenPreciseResourceEvidence_ShouldRetainIndependentRedactedIn
 func TestLoadPlan_GivenResourceActions_ShouldDistinguishMutationsAndExclusions(t *testing.T) {
 	tests := []struct{ name, metadata, change, exclusion string }{
 		{"create", "", `{"actions":["create"],"before":null,"after":{}}`, ""},
-		{"update phantom", "", `{"actions":["update"],"before":{"x":[1,2]},"after":{"x":[2,1]}}`, ""},
+		{"update phantom", "", `{"actions":["update"],"before":{"x":{"y":null}},"after":{"x":{}}}`, ""},
 		{"delete", "", `{"actions":["delete"],"before":{},"after":null}`, ""},
 		{"delete create", "", `{"actions":["delete","create"],"before":{},"after":{}}`, ""},
 		{"create delete", "", `{"actions":["create","delete"],"before":{},"after":{}}`, ""},

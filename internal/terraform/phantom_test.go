@@ -40,18 +40,60 @@ func TestIsPhantomChange(t *testing.T) {
 			expected: false,
 		},
 		{
-			name: "array ordering difference treated as phantom",
+			name: "reordered list is real",
 			change: PlanChange{
 				Action: ActionUpdate,
 				AttributeDiffs: []AttributeDiff{
 					{
-						Key:      "tags",
-						OldValue: `[{"key":"Name","value":"web"},{"key":"Env","value":"prod"}]`,
-						NewValue: `[{"key":"Env","value":"prod"},{"key":"Name","value":"web"}]`,
+						Key:      "command",
+						OldValue: `["rm","x"]`,
+						NewValue: `["x","rm"]`,
+					},
+				},
+			},
+			expected: false,
+		},
+		{
+			name: "reordered list inside an object is real",
+			change: PlanChange{
+				Action: ActionUpdate,
+				AttributeDiffs: []AttributeDiff{
+					{
+						Key:      "container",
+						OldValue: `{"args":["rm","x"],"note":null}`,
+						NewValue: `{"args":["x","rm"]}`,
+					},
+				},
+			},
+			expected: false,
+		},
+		{
+			name: "null against absent inside a list element is phantom",
+			change: PlanChange{
+				Action: ActionUpdate,
+				AttributeDiffs: []AttributeDiff{
+					{
+						Key:      "ingress",
+						OldValue: `[{"port":80,"description":null},{"port":443}]`,
+						NewValue: `[{"port":80},{"port":443}]`,
 					},
 				},
 			},
 			expected: true,
+		},
+		{
+			name: "null list element is real",
+			change: PlanChange{
+				Action: ActionUpdate,
+				AttributeDiffs: []AttributeDiff{
+					{
+						Key:      "command",
+						OldValue: `["rm",null]`,
+						NewValue: `["rm"]`,
+					},
+				},
+			},
+			expected: false,
 		},
 		{
 			name: "null fields ignored in comparison",
