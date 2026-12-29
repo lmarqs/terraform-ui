@@ -159,8 +159,8 @@ func (p *Plugin) values(name string) []string {
 	return flags.Values(name)
 }
 
-// toggleField is a checkbox for a switch of terraform init. Space flips it, and back at
-// terraform's default there is no flag.
+// toggleField is a checkbox for a switch of terraform init. Once Space flipped it,
+// terraform gets its value, also the default, which TF_CLI_ARGS_init can change.
 func (p *Plugin) toggleField(name string, byDefault bool) sdkframes.FormField {
 	isOn := func() bool {
 		if values := p.values(name); len(values) > 0 {
@@ -176,11 +176,7 @@ func (p *Plugin) toggleField(name string, byDefault bool) sdkframes.FormField {
 		Selectable: true,
 		SpaceHint:  "toggle",
 		OnSpace: func() tea.Cmd {
-			if on := !isOn(); on == byDefault {
-				p.flags = p.flags.With(name)
-			} else {
-				p.flags = p.flags.With(name, strconv.FormatBool(on))
-			}
+			p.flags = p.flags.With(name, strconv.FormatBool(!isOn()))
 			return nil
 		},
 	}
