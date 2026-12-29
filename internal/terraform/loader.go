@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	tfjson "github.com/hashicorp/terraform-json"
@@ -150,7 +151,7 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 				Name:            r.Name,
 				ProviderName:    providerName,
 				AttributeValues: inst.Attributes,
-				SensitiveValues: rawSensitiveMask(inst.SensitiveAttrs),
+				SensitiveValues: rawSensitiveMask(inst.SensitiveAttrs, inst.Attributes),
 			})
 		}
 	}
@@ -167,34 +168,133 @@ func parseRawState(data []byte) ([]sdk.Resource, *tfjson.State, error) {
 	return ParseStateResources(state.Values.RootModule), state, nil
 }
 
+// rawPathStep is a step of a path in a state file. Value is the name of an attribute, or
+// for an index a key with its type.
+type rawPathStep struct {
+	Type  string          `json:"type"`
+	Value json.RawMessage `json:"value"`
+}
+
 // rawSensitiveMask converts the paths a state file marks sensitive to the mask of
-// `terraform show -json`. Paths it cannot read mark every value, so that a secret is
-// never shown.
-func rawSensitiveMask(paths json.RawMessage) json.RawMessage {
+// `terraform show -json`. A path that does not surely lead to a part of attributes marks
+// the whole attribute, and one without an attribute marks every value, so that a secret
+// is never shown.
+func rawSensitiveMask(paths json.RawMessage, attributes map[string]any) json.RawMessage {
 	if len(paths) == 0 {
 		return nil
 	}
 	everything := json.RawMessage("true")
-	var parsed [][]struct {
-		Type  string `json:"type"`
-		Value any    `json:"value"`
-	}
+	var parsed [][]rawPathStep
 	if err := json.Unmarshal(paths, &parsed); err != nil {
 		return everything
 	}
-	marks := make(map[string]bool, len(parsed))
+	marks := make(map[string]any, len(parsed))
 	for _, path := range parsed {
-		if len(path) == 0 || path[0].Type != "get_attr" {
+		if len(path) == 0 {
 			return everything
 		}
-		name, ok := path[0].Value.(string)
+		name, ok := path[0].attribute()
 		if !ok {
 			return everything
 		}
-		marks[name] = true
+		mask, ok := markPath(marks[name], attributes[name], path[1:])
+		if !ok {
+			mask = true
+		}
+		marks[name] = mask
 	}
-	mask, _ := json.Marshal(marks) // A map of booleans always marshals.
+	mask, _ := json.Marshal(marks) // A map of booleans, maps and lists of them always marshals.
 	return mask
+}
+
+// markPath adds the mark at the end of path to mask, the mask of value so far. It reports
+// false when path does not surely fit value.
+func markPath(mask, value any, path []rawPathStep) (any, bool) {
+	if len(path) == 0 || mask == true {
+		return true, true
+	}
+	switch value := value.(type) {
+	case map[string]any:
+		key, ok := path[0].key()
+		child, found := value[key]
+		if !ok || !found || maybeDynamic(value) {
+			return nil, false
+		}
+		marks, _ := mask.(map[string]any)
+		if marks == nil {
+			marks = map[string]any{}
+		}
+		marks[key], ok = markPath(marks[key], child, path[1:])
+		return marks, ok
+	case []any:
+		i, ok := path[0].position()
+		if !ok || i < 0 || i >= len(value) {
+			return nil, false
+		}
+		marks, _ := mask.([]any)
+		if marks == nil {
+			marks = make([]any, len(value))
+		}
+		marks[i], ok = markPath(marks[i], value[i], path[1:])
+		return marks, ok
+	}
+	return nil, false
+}
+
+// maybeDynamic reports whether object can be how a state file holds a value of a dynamic
+// type: next to its type, one level deeper than the paths say.
+func maybeDynamic(object map[string]any) bool {
+	_, hasValue := object["value"]
+	_, hasType := object["type"]
+	return len(object) == 2 && hasValue && hasType
+}
+
+// attribute returns the name in a step to an attribute.
+func (s rawPathStep) attribute() (string, bool) {
+	if s.Type != "get_attr" {
+		return "", false
+	}
+	return rawString(s.Value)
+}
+
+// key returns the name of an attribute or the key of a map.
+func (s rawPathStep) key() (string, bool) {
+	if index, ok := s.index("string"); ok {
+		return rawString(index)
+	}
+	return s.attribute()
+}
+
+// position returns the place in a list. A set has no such steps: the step to its element
+// holds the element.
+func (s rawPathStep) position() (int, bool) {
+	index, ok := s.index("number")
+	if !ok {
+		return 0, false
+	}
+	i, err := strconv.Atoi(string(index)) // refuses a fraction, which float64 can round away
+	return i, err == nil
+}
+
+// index returns the key in an index step, if it has the wanted type.
+func (s rawPathStep) index(want string) (json.RawMessage, bool) {
+	var key struct {
+		Value json.RawMessage `json:"value"`
+		Type  json.RawMessage `json:"type"`
+	}
+	if s.Type != "index" || json.Unmarshal(s.Value, &key) != nil {
+		return nil, false
+	}
+	kind, ok := rawString(key.Type)
+	return key.Value, ok && kind == want
+}
+
+func rawString(raw json.RawMessage) (string, bool) {
+	var text *string
+	if json.Unmarshal(raw, &text) != nil || text == nil {
+		return "", false
+	}
+	return *text, true
 }
 
 func buildAddress(module, resourceType, name string, indexKey interface{}) string {

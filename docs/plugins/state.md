@@ -112,7 +112,7 @@ A revealed value is hidden again when you close the details or another view open
 
 While tfui records, with `-record` or `-macro`, values stay hidden, because the frames go to disk. `x` then only says `Values stay hidden while tfui records`.
 
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`.
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in the `input` of a `terraform_data`.
 
 ### Delete a resource with its instances
 
