@@ -36,4 +36,6 @@ $ tfui validate -ci
   A local value with the name "nonexistent" has not been declared.
 ```
 
-The command exits 1 when the configuration has an error, and 0 when it has only warnings or nothing to report.
+`tfui validate -ci -json` prints what `terraform validate -json` prints, also when the configuration has an error.
+
+Both commands exit 1 when the configuration has an error, and 0 when it has only warnings or nothing to report.

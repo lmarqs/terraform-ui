@@ -505,7 +505,7 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 // runRawJSON invokes the terraform binary directly to capture raw `-json` byte
 // output. tfexec's typed wrappers parse responses; we want the bytes verbatim.
 // A cancel kills terraform at once instead of interrupting it: these commands
-// only read, and take no state lock.
+// only read, and take no state lock. When terraform fails, its stdout comes with the error.
 // Callers must pass a context from Runs.Track.
 func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, error) {
 	binary, err := s.binary()
@@ -518,7 +518,7 @@ func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, e
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("terraform %s: %w\n%s", args[0], err, stderr.String())
+		return stdout.Bytes(), fmt.Errorf("terraform %s: %w\n%s", args[0], err, stderr.String())
 	}
 	if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
 		return nil, fmt.Errorf("terraform %s printed no JSON", args[0])
@@ -595,13 +595,18 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 	return summary, data, nil
 }
 
-// ValidateJSON runs `terraform validate -json` and returns the raw bytes.
+// ValidateJSON runs `terraform validate -json` and returns the raw bytes. Terraform exits 1
+// for an invalid configuration too: when it printed JSON, that is its answer and no error.
 func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	return s.runRawJSON(ctx, "validate", "-json")
+	data, err := s.runRawJSON(ctx, "validate", "-json")
+	if err != nil && !json.Valid(data) {
+		return nil, err
+	}
+	return data, nil
 }
 
 // OutputJSON runs `terraform output -json` and returns the raw bytes.

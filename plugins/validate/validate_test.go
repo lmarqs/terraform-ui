@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,88 +110,71 @@ func TestActivate_WhenServiceSucceeds_ShouldReturnValidateResultMsg(t *testing.T
 	}
 }
 
-// TestActivate_WhenInputJSON_ShouldCallValidateJSONNotValidate verifies that
-// JSON passthrough mode skips the typed Validate call and instead issues the
-// raw-bytes ValidateJSON variant.
-func TestActivate_WhenInputJSON_ShouldCallValidateJSONNotValidate(t *testing.T) {
-	want := []byte(`{"format_version":"1.0","valid":true,"diagnostics":[]}`)
+// validatedJSON returns a plugin that finished a -json run in which terraform printed data
+// or failed with err.
+func validatedJSON(t *testing.T, data string, err error) *Plugin {
+	t.Helper()
 	svc := &sdktest.MockService{
-		ValidateJSONFn: func(_ context.Context) ([]byte, error) {
-			return want, nil
-		},
+		ValidateJSONFn: func(context.Context) ([]byte, error) { return []byte(data), err },
 	}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
+	p.Update(p.Activate(Input{JSON: true})().(tea.BatchMsg)[0]())
+	return p
+}
 
-	cmd := p.Activate(Input{JSON: true})
-	if cmd == nil {
-		t.Fatal("Activate(Input{JSON:true}) returned nil cmd")
-	}
-	msg := cmd()
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("Activate cmd returned %T, want tea.BatchMsg", msg)
-	}
-	for _, sub := range batchMsg {
-		if sub == nil {
-			continue
-		}
-		if jm, ok := sub().(validateJSONMsg); ok {
-			p.Update(jm)
-		}
-	}
+func TestJSON_ShouldPrintTerraformsBytesAndListItsDiagnostics(t *testing.T) {
+	const (
+		failure = `{"severity":"error","summary":"Undeclared variable","detail":"No variable \"region\".","range":{"filename":"main.tf","start":{"line":2,"column":11,"byte":28},"end":{"line":2,"column":21,"byte":38}}}`
+		warning = `{"severity":"warning","summary":"Deprecated argument","detail":""}`
+	)
+	undeclared := sdk.Diagnostic{Severity: "error", Summary: "Undeclared variable", Detail: `No variable "region".`, File: "main.tf", Line: 2}
+	deprecated := sdk.Diagnostic{Severity: "warning", Summary: "Deprecated argument"}
+	for name, tc := range map[string]struct {
+		diagnostics string
+		want        []sdk.Diagnostic
+		view        string
+		exitCode    int
+	}{
+		"valid":        {"", nil, "Configuration is valid", 0},
+		"only warning": {warning, []sdk.Diagnostic{deprecated}, "Deprecated argument", 0},
+		"invalid":      {warning + "," + failure, []sdk.Diagnostic{undeclared, deprecated}, "main.tf:2", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			printed := "{\n  \"format_version\": \"1.0\",\n  \"diagnostics\": [" + tc.diagnostics + "]\n}\n"
 
-	if svc.ValidateCalls != 0 {
-		t.Errorf("ValidateCalls = %d, want 0 (JSON path must not call typed Validate)", svc.ValidateCalls)
-	}
-	if svc.ValidateJSONCalls != 1 {
-		t.Errorf("ValidateJSONCalls = %d, want 1", svc.ValidateJSONCalls)
-	}
-	if string(p.jsonBytes) != string(want) {
-		t.Errorf("jsonBytes = %q, want %q", p.jsonBytes, want)
-	}
+			p := validatedJSON(t, printed, nil)
 
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Stdout() error = %v", err)
-	}
-	if string(data) != string(want) {
-		t.Errorf("Stdout() = %q, want %q (verbatim passthrough)", data, want)
-	}
-	if code := p.ExitCode(); code != 0 {
-		t.Errorf("ExitCode() in JSON success = %d, want 0", code)
+			if data, err := p.Stdout(); err != nil || string(data) != printed {
+				t.Errorf("Stdout() = %q, %v, want %q", data, err, printed)
+			}
+			if got := p.Stderr(); got != nil {
+				t.Errorf("Stderr() = %q, want nothing", got)
+			}
+			if got := p.ExitCode(); got != tc.exitCode {
+				t.Errorf("ExitCode() = %d, want %d", got, tc.exitCode)
+			}
+			if got := p.Diagnostics(); !slices.Equal(got, tc.want) {
+				t.Errorf("Diagnostics() = %+v, want %+v", got, tc.want)
+			}
+			if got := p.View(80, 20); !strings.Contains(got, tc.view) {
+				t.Errorf("View() = %q, want it to hold %q", got, tc.view)
+			}
+		})
 	}
 }
 
-// TestActivate_WhenInputJSONAndServiceFails_ShouldSetError verifies the
-// passthrough path's error handling.
-func TestActivate_WhenInputJSONAndServiceFails_ShouldSetError(t *testing.T) {
-	svc := &sdktest.MockService{
-		ValidateJSONFn: func(_ context.Context) ([]byte, error) {
-			return nil, errors.New("validate-json failed")
-		},
-	}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
+func TestJSON_WhenTerraformFails_ShouldPrintItsErrorOnStderr(t *testing.T) {
+	p := validatedJSON(t, "", errors.New("terraform validate: exit status 1"))
 
-	cmd := p.Activate(Input{JSON: true})
-	msg := cmd()
-	if batch, ok := msg.(tea.BatchMsg); ok {
-		for _, sub := range batch {
-			if sub == nil {
-				continue
-			}
-			if jm, ok := sub().(validateJSONMsg); ok {
-				p.Update(jm)
-			}
-		}
+	if data, err := p.Stdout(); err != nil || len(data) != 0 {
+		t.Errorf("Stdout() = %q, %v, want nothing", data, err)
 	}
-
-	if p.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", p.status)
+	if got := string(p.Stderr()); got != "terraform validate: exit status 1\n" {
+		t.Errorf("Stderr() = %q, want terraform's error", got)
 	}
-	if code := p.ExitCode(); code != 1 {
-		t.Errorf("ExitCode() in JSON error = %d, want 1", code)
+	if got := p.ExitCode(); got != 1 {
+		t.Errorf("ExitCode() = %d, want 1", got)
 	}
 }
 
