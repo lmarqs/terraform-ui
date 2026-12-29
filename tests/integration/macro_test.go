@@ -244,8 +244,8 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "plan -out=",
 		},
 		{
-			name:     "console records its command without running terraform",
-			tapeFile: tape("console_records.tape"),
+			name:     "console says that it evaluated nothing and runs no terraform",
+			tapeFile: tape("console_not_evaluated.tape"),
 			args:     []string{"-plan", planFixture},
 			setup: func(t *testing.T) []string {
 				t.Helper()
@@ -266,7 +266,6 @@ func TestMacro(t *testing.T) {
 				return nil
 			},
 			wantExit: 0,
-			wantCmd:  "console </dev/null",
 		},
 		{
 			name:     "state list is a data fetch not recorded",

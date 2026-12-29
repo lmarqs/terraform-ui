@@ -137,9 +137,8 @@ func TestRunApp_GivenDryRun_ShouldRunTheProgramOnStderrAndPrintRecordedCommandsO
 			}
 
 			commands := tc.commands(t, stdout.String())
-			if len(commands) != 2 || !strings.HasPrefix(commands[0], "terraform -chdir="+dir+" plan -out=") ||
-				commands[1] != "terraform -chdir="+dir+" console </dev/null" {
-				t.Errorf("recorded commands = %q, want the plan and the console evaluation", commands)
+			if len(commands) != 1 || !strings.HasPrefix(commands[0], "terraform -chdir="+dir+" plan -out=") {
+				t.Errorf("recorded commands = %q, want only the plan", commands)
 			}
 			if tc.record {
 				if _, err := os.Stat(filepath.Join(session.macro.RecordDir, "manifest.json")); err != nil {

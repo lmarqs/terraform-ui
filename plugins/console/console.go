@@ -81,12 +81,8 @@ func (p *Plugin) CapturesKeys() bool {
 func (p *Plugin) Hints() []sdk.KeyHint {
 	switch p.status {
 	case sdk.StatusDone, StatusEvaluating:
-		enter := "evaluate"
-		if p.recordsOnly() {
-			enter = "record"
-		}
 		return []sdk.KeyHint{
-			{Key: "Enter", Description: enter},
+			{Key: "Enter", Description: "evaluate"},
 			{Key: "↑↓", Description: "history"},
 			{Key: "PgUp/PgDn", Description: "scroll"},
 			{Key: "^U", Description: "clear"},

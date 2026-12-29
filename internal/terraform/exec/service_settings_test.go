@@ -155,11 +155,15 @@ func TestService_WithSettings_ShouldGiveEachCommandTheSettingsItHasAFlagFor(t *t
 		t.Run(method+"/recorder", func(t *testing.T) {
 			svc := terraform.NewMacroService("", nil, "")
 
-			if err := call.run(context.Background(), svc.WithSettings(everySetting)); err != nil && !errors.Is(err, sdk.ErrNotRun) {
+			err := call.run(context.Background(), svc.WithSettings(everySetting))
+			commands := svc.Commands()
+			if errors.Is(err, sdk.ErrNotRun) && len(commands) == 0 {
+				return
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
 
-			commands := svc.Commands()
 			if len(commands) == 0 && call.want != nil {
 				t.Fatalf("recorded nothing, want %s", call.command)
 			}

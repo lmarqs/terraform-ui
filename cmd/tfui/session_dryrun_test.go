@@ -115,8 +115,8 @@ func TestRecordedConsole_GivenDryRun_ShouldStartNoTerraform(t *testing.T) {
 	if !errors.Is(err, sdk.ErrNotRun) {
 		t.Errorf("Console() error = %v, want ErrNotRun", err)
 	}
-	if commands := recorder.Commands(); len(commands) != 1 || commands[0].Verb != "console" {
-		t.Errorf("recorded = %v, want the one console command", commands)
+	if commands := recorder.Commands(); len(commands) != 0 {
+		t.Errorf("recorded = %v, want nothing", commands)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the dry run started terraform")
@@ -187,8 +187,8 @@ func TestRecordedConsole_GivenRoomForThePromptOnly_ShouldSayThatNothingIsEvaluat
 				driver.SendKey("enter")
 				requirePrompt("after a submission", tt.empty)
 
-				if commands := recorder.Commands(); len(commands) != 1 || commands[0].Verb != "console" {
-					t.Errorf("recorded = %v, want the one console command", commands)
+				if commands := recorder.Commands(); len(commands) != 0 {
+					t.Errorf("recorded = %v, want nothing", commands)
 				}
 			})
 		}

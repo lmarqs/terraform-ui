@@ -168,7 +168,7 @@ echo "$text" >> '` + received + `'
 					driver.SendKey(key)
 				}
 
-				if !input.noAction {
+				if !input.noAction && !driver.ViewContains("Not evaluated") {
 					requireSubmitted(t, typed, received, recorder)
 				}
 				log, err := os.ReadFile(filepath.Join(logDir, "session.log"))
@@ -186,7 +186,7 @@ echo "$text" >> '` + received + `'
 }
 
 // requireSubmitted checks that the text got as far as terraform, or as its recorded
-// command. A recorded console command leaves the expression out.
+// command.
 func requireSubmitted(t *testing.T, typed, received string, recorder *terraform.MacroService) {
 	t.Helper()
 	if recorder == nil {
@@ -197,7 +197,7 @@ func requireSubmitted(t *testing.T, typed, received string, recorder *terraform.
 		return
 	}
 	for _, command := range recorder.Commands() {
-		if command.Verb == "console" || strings.Contains(fmt.Sprintf("%+v", command), typed) {
+		if strings.Contains(fmt.Sprintf("%+v", command), typed) {
 			return
 		}
 	}
