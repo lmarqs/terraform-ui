@@ -16,10 +16,10 @@ lock the state, and another command that needs the lock fails.
 
 1. **tfui runs the second command at once and shows terraform's answer.** It neither refuses nor queues.
 2. **Waiting is the user's choice**, with terraform's `-lock-timeout`, typed or set in tfui's configuration file.
-3. **Leaving a view does not stop its command.** Only `Ctrl+C` or quitting tfui
-   [stops terraform](interrupts-reach-terraform-once.md).
-4. **A switch of directory or workspace finishes first.** The next command waits only for this, or it would run in the
-   old place.
+3. **Leaving a view does not stop its command.** [What stops terraform](interrupts-reach-terraform-once.md) is
+   another decision.
+4. **tfui completes a switch of directory or workspace before it starts the next command**, which would otherwise run
+   in the old place.
 
 | Started during an apply | Terraform's answer |
 |---|---|
