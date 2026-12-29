@@ -5135,20 +5135,6 @@ func TestApp_Update_WhenPinClearRequest_ShouldClearAllPins(t *testing.T) {
 	}
 }
 
-func TestApp_Update_WhenPinToggleWithBusyPlugin_ShouldReject(t *testing.T) {
-	app := setupBusyGuardApp(true)
-	begin(app)
-	app.holder.current = &sdk.Context{
-		WorkingDir: "/test",
-		Service:    newMockService("default", nil),
-	}
-
-	app.Update(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
-	if len(app.holder.current.Pins) != 0 {
-		t.Errorf("Pins should remain unchanged when busy, got %v", app.holder.current.Pins)
-	}
-}
-
 func TestApp_Update_WhenPinToggleWithNilContext_ShouldNoOp(t *testing.T) {
 	app := setupBusyGuardApp(false)
 	begin(app)
@@ -5168,21 +5154,6 @@ func TestApp_Update_WhenPinClearWithNilContext_ShouldNoOp(t *testing.T) {
 	_, cmd := app.Update(sdk.PinClearRequestMsg{})
 	if cmd != nil {
 		t.Error("PinClearRequestMsg with nil context should return nil cmd")
-	}
-}
-
-func TestApp_Update_WhenPinClearWithBusyPlugin_ShouldReject(t *testing.T) {
-	app := setupBusyGuardApp(true)
-	begin(app)
-	app.holder.current = &sdk.Context{
-		WorkingDir: "/test",
-		Service:    newMockService("default", nil),
-		Pins:       []string{"aws_instance.web"},
-	}
-
-	app.Update(sdk.PinClearRequestMsg{})
-	if len(app.holder.current.Pins) != 1 {
-		t.Errorf("Pins should remain unchanged when busy, got %v", app.holder.current.Pins)
 	}
 }
 

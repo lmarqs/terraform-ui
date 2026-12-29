@@ -69,6 +69,7 @@ type Plugin struct {
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
+	repinned      bool                // the pins changed while the latest plan ran, so it does not cover them
 	dropped       []sdk.PlanFile      // what runs still write whose result a reset dropped
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
@@ -164,6 +165,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 			}
 			return
 		}
+		e.repinned = e.repinned || e.Busy()
 		e.list.PinsChanged()
 		// The host drops results requested before a pin toggle.
 		e.assessing = false
@@ -287,7 +289,7 @@ func (e *Plugin) ShowRun() {
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.reviewed = 0
 	e.jsonBytes = nil
-	e.outdated, e.replanned = false, false
+	e.outdated, e.repinned, e.replanned = false, false, false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.run = ctx
 
@@ -416,11 +418,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			cmds := []tea.Cmd{}
 			planFilePath := e.planFile.Path()
 			assess := e.requestAssessment()
-			if msg.Summary != nil && !e.outdated {
-				// Plan is busy for the whole run, so no Context change lands
-				// before its result: the active Context is the one it planned.
-				planned := e.GetCtx()
+			if msg.Summary != nil {
 				e.reviewed = e.pending
+			}
+			if msg.Summary != nil && !e.outdated && !e.repinned {
+				planned := e.GetCtx()
 				run := e.reviewed
 				cmds = append(cmds,
 					func() tea.Msg {
@@ -952,7 +954,7 @@ func (e *Plugin) answersApply() bool {
 // canApplySavedPlan reports whether an apply request runs the saved plan file
 // instead of planning again.
 func (e *Plugin) canApplySavedPlan() bool {
-	return e.reviewed != 0 && e.planCurrent(e.reviewed)
+	return e.reviewed != 0 && e.planCurrent(e.reviewed) && !e.outdated && !e.repinned
 }
 
 // holdsStalePlan reports whether the user reviews a plan that entering Plan
@@ -962,7 +964,7 @@ func (e *Plugin) holdsStalePlan() bool {
 	if e.status != sdk.StatusDone {
 		return false
 	}
-	return e.outdated || !e.input.JSON && e.reviewed != 0 && !e.planCurrent(e.reviewed)
+	return e.outdated || !e.input.JSON && e.reviewed != 0 && !e.canApplySavedPlan()
 }
 
 // applyRefusal says why the plan on the screen cannot be applied, and is empty when

@@ -603,9 +603,7 @@ func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyN
 	}
 }
 
-// A mutation leaves State's filter, details and pins on screen, but the App
-// refuses every pin change until it ends.
-func TestApp_GivenRemovalRunning_ShouldHintNoPinChangeButThePinnedOnlyView(t *testing.T) {
+func TestApp_GivenRemovalRunning_ShouldHintThePinKeys(t *testing.T) {
 	for name, open := range map[string]func(d *appDriver){
 		"list":    func(*appDriver) {},
 		"filter":  func(d *appDriver) { d.key('/') },
@@ -621,13 +619,11 @@ func TestApp_GivenRemovalRunning_ShouldHintNoPinChangeButThePinnedOnlyView(t *te
 			d.key('y')
 			open(d)
 
-			for _, hint := range hintedKeys(d.app) {
-				if hint.Key == "Space" || hint.Key == "^u" {
-					t.Errorf("hints %s %s, which the App refuses", hint.Key, hint.Description)
+			want := map[string][]string{"list": {"^u", "^p"}, "filter": {"^p"}, "details": {"Space"}}[name]
+			for _, key := range want {
+				if !slices.ContainsFunc(hintedKeys(d.app), func(h sdk.KeyHint) bool { return h.Key == key }) {
+					t.Errorf("hints = %v, want %s", hintedKeys(d.app), key)
 				}
-			}
-			if pinned := (sdk.KeyHint{Key: "^p", Description: "pinned"}); name != "details" && !slices.Contains(hintedKeys(d.app), pinned) {
-				t.Errorf("hints = %v, want ^p pinned, which works meanwhile", hintedKeys(d.app))
 			}
 		})
 	}

@@ -119,14 +119,14 @@ func (d *Detail) Render(marks string, width, height int) (title, body string) {
 	return sdk.StyleKey.Render(ui.FitLine("", d.address, "", width-ansi.StringWidth(marks))) + marks, body
 }
 
-// Hints returns the hints of an open detail view, without the withheld ones.
-func (d *Detail) Hints(withheld sdk.HintSet) []sdk.KeyHint {
+// Hints returns the hints of an open detail view.
+func (d *Detail) Hints() []sdk.KeyHint {
 	set := sdk.HintSetWrap | sdk.HintSetPin | sdk.HintSetBack
 	last := len(d.sensitive) - 1
 	if last >= 0 {
 		set |= sdk.HintSetReveal
 	}
-	return (set &^ withheld).Hints(sdk.HintSetOpts{
+	return set.Hints(sdk.HintSetOpts{
 		WrapMode:     d.panel.WrapMode(),
 		RevealedLast: last >= 0 && d.revealed == d.sensitive[last],
 		Pinned:       d.plugin.IsPinned(d.address),

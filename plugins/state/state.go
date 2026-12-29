@@ -82,13 +82,12 @@ func New(svc sdk.Service) sdk.Plugin {
 	}
 	p.Svc = svc
 	p.list = browser.New(browser.Options[sdk.Resource]{
-		Plugin:   &p.PluginBase,
-		Stack:    p.stack,
-		Address:  func(r sdk.Resource) string { return r.Address },
-		Row:      p.renderRow,
-		Inspect:  p.InspectSelected,
-		Values:   func(r sdk.Resource) []sdk.ResourceValue { return r.Values },
-		Withheld: p.withheldHints,
+		Plugin:  &p.PluginBase,
+		Stack:   p.stack,
+		Address: func(r sdk.Resource) string { return r.Address },
+		Row:     p.renderRow,
+		Inspect: p.InspectSelected,
+		Values:  func(r sdk.Resource) []sdk.ResourceValue { return r.Values },
 	})
 	p.detail = browser.NewDetail(&p.PluginBase)
 	p.stack.Push(&listFrame{plugin: p})
