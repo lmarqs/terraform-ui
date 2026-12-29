@@ -385,6 +385,10 @@ pre-seeded plan answers Plan and Risk acquisition, instead of terraform. The
 loaded data belongs to the directory the session starts in, `-chdir` included,
 until you pick a directory in the Chdir screen or switch the workspace, after
 which terraform runs.
+
+With `taint`, `untaint`, `import`, `workspace new` and [`state VERB`](#tfui-state), `-state=FILE` is terraform's own flag: the
+command works on that state file.
+
 tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes.
 
 ```bash
@@ -465,6 +469,6 @@ workspace as tfui.
 
 | Command | Flags of terraform that tfui does not have |
 |---------|--------------------------------------------|
-| Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-state` and `-config` are [tfui's own flags](#global-flags) |
+| Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-config` and, in commands that [load data](#pre-seeded-data--plan--state), `-state` are [tfui's own flags](#global-flags) |
 | `plan` | `-destroy`, `-refresh-only`, and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
 | `apply` | `-destroy`, `-refresh-only`, and a plan file as argument |
