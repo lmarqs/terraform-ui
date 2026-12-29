@@ -2,7 +2,6 @@ package terraform
 
 import (
 	"context"
-	"slices"
 	"sync"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -60,18 +59,9 @@ func (r *MacroService) Commands() []sdk.Command {
 	return r.store.all()
 }
 
-// record adds a command with the settings it has a flag for, ahead of flags.
-func (r *MacroService) record(verb string, args, flags []string) {
-	r.store.append(sdk.Command{
-		Binary: r.binary,
-		Dir:    r.dir,
-		Verb:   verb,
-		Args:   args,
-		Flags:  slices.Concat(SettingFlags(verb, r.settings), flags),
-		// Console reads stdin to its end, so in a script piped to a shell it would take
-		// the commands after it as expressions.
-		NoStdin: verb == "console",
-	})
+func (r *MacroService) record(command sdk.Command) {
+	command.Binary, command.Dir = r.binary, r.dir
+	r.store.append(command)
 }
 
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
@@ -84,7 +74,7 @@ func (r *MacroService) SeededPlan() *sdk.PlanSummary {
 }
 
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-	r.record("plan", nil, buildPlanFlags(opts))
+	r.record(newCommand("plan", r.settings, buildPlanFlags(opts)))
 	if plan, ok, err := r.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
 	}
@@ -96,7 +86,7 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 // is returned.
 func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
 	flags := append(buildPlanFlags(opts), "-json")
-	r.record("plan", nil, flags)
+	r.record(newCommand("plan", r.settings, flags))
 	return &sdk.PlanSummary{}, []byte("{}"), nil
 }
 
@@ -105,7 +95,7 @@ func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 	if opts.PlanFile != "" {
 		args = []string{opts.PlanFile}
 	}
-	r.record("apply", args, buildApplyFlags(opts))
+	r.record(newCommand("apply", r.settings, buildApplyFlags(opts), args...))
 	return nil
 }
 
@@ -132,46 +122,42 @@ func (r *MacroService) WorkspaceList(_ context.Context) ([]string, error) {
 }
 
 func (r *MacroService) WorkspaceSelect(_ context.Context, name string) error {
-	r.record("workspace select", []string{name}, nil)
+	r.record(WorkspaceSelectCommand(r.settings, name))
 	return nil
 }
 
 func (r *MacroService) WorkspaceNew(_ context.Context, name string) error {
-	r.record("workspace new", []string{name}, nil)
+	r.record(WorkspaceNewCommand(r.settings, name))
 	return nil
 }
 
 func (r *MacroService) WorkspaceDelete(_ context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
-	var flags []string
-	if opts.Force {
-		flags = []string{"-force"}
-	}
-	r.record("workspace delete", []string{name}, flags)
+	r.record(WorkspaceDeleteCommand(r.settings, name, opts))
 	return nil
 }
 
 func (r *MacroService) StateRm(_ context.Context, address string) error {
-	r.record("state rm", []string{address}, nil)
+	r.record(StateRmCommand(r.settings, address))
 	return nil
 }
 
 func (r *MacroService) StateMove(_ context.Context, src, dst string) error {
-	r.record("state mv", []string{src, dst}, nil)
+	r.record(StateMoveCommand(r.settings, src, dst))
 	return nil
 }
 
 func (r *MacroService) Import(_ context.Context, address, id string) error {
-	r.record("import", []string{address, id}, nil)
+	r.record(ImportCommand(r.settings, address, id))
 	return nil
 }
 
 func (r *MacroService) Taint(_ context.Context, address string) error {
-	r.record("taint", []string{address}, nil)
+	r.record(TaintCommand(r.settings, address))
 	return nil
 }
 
 func (r *MacroService) Untaint(_ context.Context, address string) error {
-	r.record("untaint", []string{address}, nil)
+	r.record(UntaintCommand(r.settings, address))
 	return nil
 }
 
@@ -182,7 +168,7 @@ func (r *MacroService) Validate(_ context.Context) ([]sdk.Diagnostic, error) {
 // ValidateJSON records `terraform validate -json`. Placeholder bytes are
 // returned; pre-seeded raw JSON is not supported by ServiceCache today.
 func (r *MacroService) ValidateJSON(_ context.Context) ([]byte, error) {
-	r.record("validate", nil, []string{"-json"})
+	r.record(newCommand("validate", r.settings, []string{"-json"}))
 	return []byte("{}"), nil
 }
 
@@ -192,12 +178,12 @@ func (r *MacroService) Output(_ context.Context) (map[string]sdk.OutputValue, er
 
 // OutputJSON records `terraform output -json` and returns placeholder bytes.
 func (r *MacroService) OutputJSON(_ context.Context) ([]byte, error) {
-	r.record("output", nil, []string{"-json"})
+	r.record(newCommand("output", r.settings, []string{"-json"}))
 	return []byte("{}"), nil
 }
 
 func (r *MacroService) Init(_ context.Context, opts sdk.InitOptions) error {
-	r.record("init", nil, BuildInitFlags(opts))
+	r.record(newCommand("init", r.settings, BuildInitFlags(opts)))
 	return nil
 }
 
@@ -237,23 +223,23 @@ func (r *MacroService) Version(_ context.Context) (*sdk.VersionInfo, error) {
 
 // VersionJSON records `terraform version -json` and returns placeholder bytes.
 func (r *MacroService) VersionJSON(_ context.Context) ([]byte, error) {
-	r.record("version", nil, []string{"-json"})
+	r.record(newCommand("version", r.settings, []string{"-json"}))
 	return []byte("{}"), nil
 }
 
 func (r *MacroService) ForceUnlock(_ context.Context, lockID string, opts sdk.ForceUnlockOptions) error {
-	var flags []string
-	if opts.Force {
-		flags = append(flags, "-force")
-	}
-	r.record("force-unlock", nil, append(flags, lockID))
+	r.record(ForceUnlockCommand(r.settings, lockID, opts))
 	return nil
 }
 
 // Console records `terraform console` without the expression, which can hold a
 // secret. There is no result to return, and an empty one would read as terraform's.
 func (r *MacroService) Console(_ context.Context, _ string) (string, error) {
-	r.record("console", nil, nil)
+	command := newCommand("console", r.settings, nil)
+	// Console reads stdin to its end, so in a script piped to a shell it would take
+	// the commands after it as expressions.
+	command.NoStdin = true
+	r.record(command)
 	return "", sdk.ErrNotRun
 }
 

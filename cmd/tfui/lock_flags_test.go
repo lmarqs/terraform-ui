@@ -55,7 +55,7 @@ func TestWorkspaceCommand_GivenLockFlags_ShouldPassThemToTerraform(t *testing.T)
 		want string
 	}{
 		{[]string{"new", "--lock=false", "--lock-timeout=9s", "dev"}, "workspace new -no-color -lock=false -lock-timeout=9s dev"},
-		{[]string{"delete", "--force", "--lock=false", "--lock-timeout=9s", "dev"}, "workspace delete -no-color -force -lock=false -lock-timeout=9s dev"},
+		{[]string{"delete", "--force", "--lock=false", "--lock-timeout=9s", "dev"}, "workspace delete -no-color -lock=false -lock-timeout=9s -force dev"},
 	} {
 		t.Run(tc.args[0], func(t *testing.T) {
 			dir := t.TempDir()

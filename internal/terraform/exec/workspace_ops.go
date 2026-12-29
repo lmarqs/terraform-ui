@@ -5,10 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
-	"github.com/hashicorp/terraform-exec/tfexec"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -55,19 +53,7 @@ func (s *ExecService) WorkspaceList(ctx context.Context) ([]string, error) {
 
 // WorkspaceSelect switches to the specified workspace.
 func (s *ExecService) WorkspaceSelect(ctx context.Context, name string) error {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
-	tf, err := s.newTerraform()
-	if err != nil {
-		return fmt.Errorf("selecting workspace: %w", err)
-	}
-
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		return tf.WorkspaceSelect(ctx, name)
-	})
-	if err != nil {
+	if err := s.change(ctx, terraform.WorkspaceSelectCommand(s.settings, name)); err != nil {
 		return fmt.Errorf("selecting workspace %q: %w", name, err)
 	}
 	s.cache.InvalidateAll()
@@ -76,11 +62,7 @@ func (s *ExecService) WorkspaceSelect(ctx context.Context, name string) error {
 
 // WorkspaceNew creates a new workspace and switches to it.
 func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
-	if _, err := s.runArgs(ctx, nil, s.workspaceArgs("new", name)...); err != nil {
+	if err := s.change(ctx, terraform.WorkspaceNewCommand(s.settings, name)); err != nil {
 		return fmt.Errorf("creating workspace %q: %w", name, err)
 	}
 	return nil
@@ -88,24 +70,8 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 
 // WorkspaceDelete deletes the specified workspace.
 func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
-	var flags []string
-	if opts.Force {
-		flags = append(flags, "-force")
-	}
-
-	if _, err := s.runArgs(ctx, nil, s.workspaceArgs("delete", name, flags...)...); err != nil {
+	if err := s.change(ctx, terraform.WorkspaceDeleteCommand(s.settings, name, opts)); err != nil {
 		return fmt.Errorf("deleting workspace %q: %w", name, err)
 	}
 	return nil
-}
-
-// terraform-exec would leave out -lock=true and -lock-timeout=0s, and
-// TF_CLI_ARGS_workspace_new or _delete would then win.
-func (s *ExecService) workspaceArgs(verb, name string, flags ...string) []string {
-	settingFlags := terraform.SettingFlags("workspace "+verb, s.settings)
-	return slices.Concat([]string{"workspace", verb, "-no-color"}, flags, settingFlags, []string{name})
 }
