@@ -60,7 +60,7 @@ var serviceCalls = map[string]serviceCall{
 		return s.WorkspaceNew(ctx, "dev")
 	}, lockFlags},
 	"WorkspaceDelete": {"workspace delete", func(ctx context.Context, s sdk.Service) error {
-		return s.WorkspaceDelete(ctx, "dev", sdk.WorkspaceDeleteOptions{Force: true})
+		return s.WorkspaceDelete(ctx, "dev")
 	}, lockFlags},
 	"Workspace":       {"workspace show", func(ctx context.Context, s sdk.Service) error { _, err := s.Workspace(ctx); return err }, nil},
 	"WorkspaceList":   {"workspace list", func(ctx context.Context, s sdk.Service) error { _, err := s.WorkspaceList(ctx); return err }, nil},
@@ -333,13 +333,13 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 var reads = map[string]string{
 	"StateList":     "show -json -no-color",
 	"Show":          "show -json -no-color",
-	"Output":        "output -json -no-color",
-	"OutputJSON":    "output -json -no-color",
+	"Output":        "output -no-color -json",
+	"OutputJSON":    "output -no-color -json",
 	"Passthrough":   "output -no-color -raw url",
-	"Validate":      "validate -json -no-color",
-	"ValidateJSON":  "validate -json -no-color",
-	"Version":       "version -json -no-color",
-	"VersionJSON":   "version -json -no-color",
+	"Validate":      "validate -no-color -json",
+	"ValidateJSON":  "validate -no-color -json",
+	"Version":       "version -no-color -json",
+	"VersionJSON":   "version -no-color -json",
 	"Workspace":     "workspace show -no-color",
 	"WorkspaceList": "workspace list -no-color",
 }
@@ -370,7 +370,7 @@ var changes = map[string]string{
 	"StateMove":       "state mv -no-color SETTINGS a.b a.c",
 	"WorkspaceSelect": "workspace select -no-color dev",
 	"WorkspaceNew":    "workspace new -no-color SETTINGS dev",
-	"WorkspaceDelete": "workspace delete -no-color SETTINGS -force dev",
+	"WorkspaceDelete": "workspace delete -no-color SETTINGS dev",
 	"ForceUnlock":     "force-unlock -no-color -force id",
 }
 

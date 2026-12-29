@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
-	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // Workspace returns the current workspace name. A blank answer is an error: the settings
@@ -65,8 +64,8 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 }
 
 // WorkspaceDelete deletes the specified workspace.
-func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
-	if err := s.change(ctx, terraform.WorkspaceDeleteCommand(s.settings, name, opts)); err != nil {
+func (s *ExecService) WorkspaceDelete(ctx context.Context, name string) error {
+	if err := s.change(ctx, terraform.WorkspaceDeleteCommand(s.settings, name)); err != nil {
 		return fmt.Errorf("deleting workspace %q: %w", name, err)
 	}
 	return nil

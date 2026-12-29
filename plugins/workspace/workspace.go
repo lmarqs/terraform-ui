@@ -360,7 +360,7 @@ func (e *Plugin) deleteWorkspace(name string) tea.Cmd {
 	e.loadingMsg = fmt.Sprintf("Deleting %s...", name)
 	svc := e.Svc
 	return tea.Batch(func() tea.Msg {
-		err := svc.WorkspaceDelete(context.Background(), name, sdk.WorkspaceDeleteOptions{})
+		err := svc.WorkspaceDelete(context.Background(), name)
 		return WorkspaceDeleteMsg{Err: err, run: run}
 	}, e.timer.Start())
 }

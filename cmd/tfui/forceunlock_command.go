@@ -10,32 +10,31 @@ import (
 )
 
 func buildForceUnlockCommand(session *Session) *cobra.Command {
-	var force bool
 	cmd := &cobra.Command{
 		Use:   "force-unlock <lock-id>",
 		Short: "Remove a terraform state lock",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			lockID := args[0]
-			svc, err := imperativeService(session, "forceunlock")
-			if err != nil {
-				return err
-			}
-
-			if force && svc.recorder == nil {
-				fmt.Fprintf(os.Stderr, "Removing lock %s...\n", lockID)
-			}
-			svc.terraformHasTerminal = !force
-			return svc.run("force-unlock", func(ctx context.Context) error {
-				return svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: force})
-			}, func() error {
-				if !force && svc.recorder == nil {
-					return nil // terraform has said so
-				}
-				return svc.report("Lock %s removed successfully.\n", lockID)
-			})
-		},
 	}
-	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")
+	typed := bindTerraformFlags(cmd, "force-unlock")
+	cmd.RunE = func(_ *cobra.Command, args []string) error {
+		lockID, force := args[0], turnedOn(*typed, "force")
+		svc, err := imperativeService(session, "forceunlock", "force-unlock", *typed)
+		if err != nil {
+			return err
+		}
+
+		if force && svc.recorder == nil {
+			fmt.Fprintf(os.Stderr, "Removing lock %s...\n", lockID)
+		}
+		svc.terraformHasTerminal = !force
+		return svc.run(func(ctx context.Context) error {
+			return svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: force})
+		}, func() error {
+			if !force && svc.recorder == nil {
+				return nil // terraform has said so
+			}
+			return svc.report("Lock %s removed successfully.\n", lockID)
+		})
+	}
 	return cmd
 }

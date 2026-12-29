@@ -13,6 +13,7 @@ import (
 // --json value flows through Session.JSONStdout into Input.JSON.
 func buildImportCommand(s *Session) *cobra.Command {
 	var input tfuiimport.Input
+	var typed *sdk.TypedFlags
 	c := &cobra.Command{
 		Use:   "import <address> <id>",
 		Short: "Import existing infrastructure into terraform state",
@@ -21,11 +22,13 @@ func buildImportCommand(s *Session) *cobra.Command {
 			input.Addr = args[0]
 			input.ID = args[1]
 			input.JSON = s.JSONStdout()
+			s.cfg.CommandFlags = s.terraformArgs(*typed)
 			input.AutoConfirm = s.SilentStderr() || s.macro.Active()
 			return s.RunPlugin(cmd.Context(), "import", func(p sdk.Plugin) tea.Cmd {
 				return p.(*tfuiimport.Plugin).Activate(input)
 			})
 		},
 	}
+	typed = bindTerraformFlags(c, "import")
 	return c
 }

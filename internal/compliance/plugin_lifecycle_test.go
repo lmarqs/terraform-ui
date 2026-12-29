@@ -247,7 +247,7 @@ func (s *nopService) WorkspaceSelect(_ context.Context, _ string) error { return
 func (s *nopService) WorkspaceNew(_ context.Context, _ string) error {
 	return nil
 }
-func (s *nopService) WorkspaceDelete(_ context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error {
+func (s *nopService) WorkspaceDelete(_ context.Context, _ string) error {
 	return nil
 }
 func (s *nopService) StateRm(_ context.Context, _ string) error      { return nil }

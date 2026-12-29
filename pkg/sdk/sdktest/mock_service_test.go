@@ -52,7 +52,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("WorkspaceNew() = %v, want nil", err)
 	}
 
-	if err := m.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{}); err != nil {
+	if err := m.WorkspaceDelete(ctx, "old"); err != nil {
 		t.Errorf("WorkspaceDelete() = %v, want nil", err)
 	}
 
@@ -174,7 +174,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		WorkspaceListFn:   func(_ context.Context) ([]string, error) { return []string{"a"}, e },
 		WorkspaceSelectFn: func(_ context.Context, _ string) error { return e },
 		WorkspaceNewFn:    func(_ context.Context, _ string) error { return e },
-		WorkspaceDeleteFn: func(_ context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return e },
+		WorkspaceDeleteFn: func(_ context.Context, _ string) error { return e },
 		StateRmFn:         func(_ context.Context, _ string) error { return e },
 		StateMoveFn:       func(_ context.Context, _, _ string) error { return e },
 		ImportFn:          func(_ context.Context, _, _ string) error { return e },
@@ -209,7 +209,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if err := m.WorkspaceNew(ctx, "x"); err != e {
 		t.Errorf("WorkspaceNew() = %v, want %v", err, e)
 	}
-	if err := m.WorkspaceDelete(ctx, "x", sdk.WorkspaceDeleteOptions{}); err != e {
+	if err := m.WorkspaceDelete(ctx, "x"); err != e {
 		t.Errorf("WorkspaceDelete() = %v, want %v", err, e)
 	}
 	if err := m.StateRm(ctx, "a"); err != e {

@@ -119,7 +119,7 @@ var terraformRuns = []terraformRun{
 		svc.StateRmFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
 	}, fromState('d'), "Removing " + web},
 	{"workspace", ":workspace", func(svc *sdktest.MockService, h *heldCall) {
-		svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return h.run(ctx) }
+		svc.WorkspaceDeleteFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
 	}, func(d *appDriver) tea.Cmd {
 		d.visit("workspace")
 		d.key('j')
