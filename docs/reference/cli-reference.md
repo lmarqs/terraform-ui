@@ -505,7 +505,6 @@ others have another form in tfui:
 | `plan` | `-destroy`, `-refresh-only`, `-out`, `-generate-config-out` and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
 | `apply` | `-destroy`, `-refresh`, `-replace`, and a plan file as argument |
 | `init` | `-migrate-state`, `-force-copy`, `-get`, `-lockfile`, and `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
-| `output` | `-raw`, and the name of one output as argument: `tfui output` prints them all |
 | `import` | `-var`, `-var-file`, `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
 | `workspace` | `select -or-create`, and `new -state`, which copies a state into the new workspace. `tfui workspace new` takes `-state` as [tfui's own flag](#global-flags) and copies nothing |
 

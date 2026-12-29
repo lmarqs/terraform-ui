@@ -37,7 +37,10 @@ tfui output -ci              # one "name = value" for each output
 tfui output -ci -json        # every output, as JSON
 ```
 
-With a name, tfui opens no screen and prints what `terraform output` prints for it. `-raw` takes a string, a number or a
-boolean; use `-json` for a list, a map or an object. A name that does not exist is terraform's error, with exit code 1.
+With a name, tfui opens no screen, and the answer and the exit code are those of `terraform output`. `-raw` takes a
+string, a number or a boolean; use `-json` for a list, a map or an object.
+
+A name that does not exist is an error. In a state without any output, terraform only warns, on stdout and with exit
+code 0; with `-json` it is an error there too.
 
 A name and `-json` print **sensitive values too**, as terraform does.
