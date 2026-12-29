@@ -1,3 +1,10 @@
+# [2.11.0](https://github.com/lmarqs/terraform-ui/compare/v2.10.0...v2.11.0) (2026-12-29)
+
+
+### Features
+
+* **cli:** pass the flags of import, taint, validate, output, workspace and force-unlock on to terraform ([#333](https://github.com/lmarqs/terraform-ui/issues/333)) ([143db53](https://github.com/lmarqs/terraform-ui/commit/143db53bf2572153cd6e02d3f15d6b588374abe7))
+
 # [2.10.0](https://github.com/lmarqs/terraform-ui/compare/v2.9.0...v2.10.0) (2026-12-29)
 
 
