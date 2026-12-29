@@ -30,7 +30,6 @@ type ExecService struct {
 	binaryPath string
 	settings   sdk.TerraformSettings
 	cache      *terraform.ServiceCache
-	dirLock    *DirLock
 	runs       *Runs
 	refusal    *error // why this service and its WithSettings copies start no terraform; points to nil if they may
 }
@@ -45,7 +44,6 @@ func NewExecService(workingDir, binaryPath string, cache *terraform.ServiceCache
 		workingDir: workingDir,
 		binaryPath: binaryPath,
 		cache:      cache,
-		dirLock:    NewDirLock(),
 		runs:       NewRuns(),
 		refusal:    new(error),
 	}
@@ -64,7 +62,6 @@ func (s *ExecService) WithDir(dir string) sdk.Service {
 		workingDir: dir,
 		binaryPath: s.binaryPath,
 		cache:      terraform.NewServiceCache(),
-		dirLock:    s.dirLock,
 		runs:       s.runs,
 		refusal:    new(error),
 	}
@@ -120,8 +117,6 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 func (s *ExecService) fetchState(ctx context.Context) ([]sdk.Resource, *tfjson.State, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	asked := s.cache.StateVersion()
 	data, err := s.runJSON(ctx, "show", "-json", "-no-color")
 	if err != nil {
@@ -165,7 +160,7 @@ func (s *ExecService) plan(ctx context.Context, opts sdk.PlanOptions) (summary *
 	if opts.PlanFile == "" {
 		opts.PlanFile = filepath.Join(s.workingDir, planFileName)
 	}
-	err = s.exclusively(ctx, "plan", func(ctx context.Context) (err error) {
+	err = s.logged(ctx, "plan", func(ctx context.Context) (err error) {
 		_, err = s.runArgs(ctx, opts.Writer, arguments(terraform.PlanCommand(s.settings, opts), "-input=false")...)
 		if err != nil && !hasChanges(err) {
 			return fmt.Errorf("running terraform plan: %w", err)
@@ -191,7 +186,7 @@ func hasChanges(err error) bool {
 
 // Apply runs terraform apply.
 func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
-	err := s.exclusively(ctx, "apply", func(ctx context.Context) error {
+	err := s.logged(ctx, "apply", func(ctx context.Context) error {
 		settings := s.settings
 		if opts.PlanFile != "" && terraform.HasVariables(settings) {
 			refused, err := s.knownToRefuseVariablesWithPlan(ctx)
@@ -283,7 +278,7 @@ func (s *ExecService) Output(ctx context.Context) (map[string]sdk.OutputValue, e
 
 // Init runs terraform init.
 func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
-	err := s.exclusively(ctx, "init", func(ctx context.Context) error {
+	err := s.logged(ctx, "init", func(ctx context.Context) error {
 		_, err := s.runArgs(ctx, opts.Writer, arguments(terraform.InitCommand(s.settings, opts), "-input=false")...)
 		return err
 	})
@@ -314,7 +309,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string, opts sdk.F
 	if opts.Force {
 		err = s.change(ctx, command)
 	} else {
-		err = s.exclusively(ctx, command.Verb, func(ctx context.Context) error {
+		err = s.logged(ctx, command.Verb, func(ctx context.Context) error {
 			return s.runOnTerminal(ctx, command)
 		})
 	}
@@ -333,10 +328,6 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	}
 	ctx, startKillable, done := s.runs.TrackKillable(ctx)
 	defer done()
-	if err := s.dirLock.AcquireContext(ctx, s.workingDir); err != nil {
-		return "", fmt.Errorf("terraform console: %w", err)
-	}
-	defer s.dirLock.Release(s.workingDir)
 	// Neither the expression nor terraform's stderr, which quotes it, is logged:
 	// an expression can hold a secret.
 	logging.Logger().Debug("terraform.exec", "cmd", "console", "dir", s.workingDir)
@@ -378,8 +369,6 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	data, err := s.runJSON(ctx, "validate", "-json", "-no-color")
 	var exit *exec.ExitError
 	invalidConfiguration := errors.As(err, &exit) && exit.ExitCode() == 1 && !errors.Is(err, context.Canceled) && json.Valid(data)
@@ -393,14 +382,12 @@ func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 func (s *ExecService) OutputJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	return s.runJSON(ctx, "output", "-json", "-no-color")
 }
 
 // Passthrough runs command with args, on the terminal or for its stdout.
 func (s *ExecService) Passthrough(ctx context.Context, command, args []string, onTerminal bool) (printed []byte, err error) {
-	err = s.exclusively(ctx, strings.Join(command, " "), func(ctx context.Context) (err error) {
+	err = s.logged(ctx, strings.Join(command, " "), func(ctx context.Context) (err error) {
 		if onTerminal {
 			return s.runOnTerminal(ctx, terraform.PassthroughCommand(s.settings, command, args))
 		}
@@ -416,7 +403,5 @@ func (s *ExecService) Passthrough(ctx context.Context, command, args []string, o
 func (s *ExecService) VersionJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	return s.runJSON(ctx, "version", "-json", "-no-color")
 }

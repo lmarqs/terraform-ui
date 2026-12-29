@@ -218,32 +218,6 @@ exec sleep 30`)
 	}
 }
 
-func TestExecServiceConsole_WhenCancelledWhileQueued_ShouldReturnWithoutStartingTerraform(t *testing.T) {
-	svc, dir := newConsoleService(t, `: > started`)
-	svc.dirLock.Acquire(dir)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	result := startConsole(ctx, svc, "1")
-	select {
-	case <-result:
-		t.Fatal("Console returned while the directory was locked")
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	cancel()
-
-	if r := awaitConsole(t, result); !errors.Is(r.err, context.Canceled) {
-		t.Errorf("Console() error = %v, want context.Canceled", r.err)
-	}
-	svc.dirLock.Release(dir)
-	if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
-		t.Error("the cancelled evaluation started terraform")
-	}
-	if r := awaitConsole(t, startConsole(context.Background(), svc, "1")); r.err != nil {
-		t.Errorf("next Console() error = %v, want the directory usable", r.err)
-	}
-}
-
 func TestExecServiceConsole_WhenOnLinux_ShouldRunTerraformInItsOwnProcessGroup(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("tfui sets Setpgid only on linux")
@@ -260,29 +234,6 @@ echo "$$ $pgrp"`)
 	if ids := strings.Fields(out); len(ids) != 2 || ids[0] != ids[1] {
 		t.Errorf("pid and process group = %q, want them equal", out)
 	}
-}
-
-func TestExecServiceConsole_WhenDirectoryLocked_ShouldWaitBeforeStartingTerraform(t *testing.T) {
-	svc, dir := newConsoleService(t, `: > started`)
-	started := filepath.Join(dir, "started")
-	svc.dirLock.Acquire(dir)
-
-	result := startConsole(context.Background(), svc, "1")
-
-	select {
-	case <-result:
-		t.Error("Console returned while the directory was locked")
-	case <-time.After(200 * time.Millisecond):
-	}
-	if _, err := os.Stat(started); err == nil {
-		t.Error("terraform started while the directory was locked")
-	}
-
-	svc.dirLock.Release(dir)
-	if r := awaitConsole(t, result); r.err != nil {
-		t.Fatalf("Console() error = %v", r.err)
-	}
-	awaitFile(t, started)
 }
 
 func TestExecServiceConsole_WhenDebugLogging_ShouldNeverLogTheExpression(t *testing.T) {

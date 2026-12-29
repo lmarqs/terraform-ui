@@ -131,7 +131,7 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
-	if e.status != sdk.StatusError {
+	if e.status != sdk.StatusError || e.changeFailed {
 		return nil
 	}
 	return e.invalidate()
@@ -529,11 +529,12 @@ func deposedMark(key string) string {
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
-	chips := []ui.ActionChip{{Key: "d", Label: "delete"}, {Key: "e", Label: "edit"}}
-	if e.Busy() {
-		return chips // the App refuses the others
+	return []ui.ActionChip{
+		{Key: "d", Label: "delete"},
+		{Key: "e", Label: "edit"},
+		{Key: "t", Label: "taint"},
+		{Key: "T", Label: "untaint"},
 	}
-	return append(chips, ui.ActionChip{Key: "t", Label: "taint"}, ui.ActionChip{Key: "T", Label: "untaint"})
 }
 
 func (e *Plugin) renderDetail(width, height int) string {

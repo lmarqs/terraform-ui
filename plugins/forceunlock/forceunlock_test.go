@@ -186,12 +186,6 @@ func TestSpecAndRun(t *testing.T) {
 		if spec.Name != "forceunlock" {
 			t.Errorf("Name = %q", spec.Name)
 		}
-		if len(spec.OnSuccess) != 1 {
-			t.Fatalf("OnSuccess len = %d, want 1", len(spec.OnSuccess))
-		}
-		if _, ok := spec.OnSuccess[0].(sdk.LockClearedEvent); !ok {
-			t.Errorf("OnSuccess[0] = %T, want LockClearedEvent", spec.OnSuccess[0])
-		}
 	})
 
 	t.Run("Run unlocks the given lock id", func(t *testing.T) {
@@ -226,14 +220,8 @@ func TestDriveToDone_ClearsLockAndEmitsEvents(t *testing.T) {
 	if !p.Ready() {
 		t.Fatalf("status = %v, want Done", p.Status())
 	}
-	if p.lockInfo != nil {
-		t.Error("lockInfo should be cleared on success")
-	}
-	if eventCmd == nil {
-		t.Fatal("success should emit an event")
-	}
-	if msg := eventCmd(); msg != (sdk.LockClearedEvent{}) {
-		t.Errorf("event = %#v, want LockClearedEvent", msg)
+	if eventCmd != nil {
+		t.Error("the App sends the events")
 	}
 	if len(svc.ForceUnlockCalls) != 1 || svc.ForceUnlockCalls[0] != "lock-123" {
 		t.Errorf("ForceUnlockCalls = %v", svc.ForceUnlockCalls)

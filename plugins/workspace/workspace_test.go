@@ -797,3 +797,17 @@ func TestChange_GivenATerraformError_ShouldFollowOnlyWhenTheWorkspaceChanged(t *
 		})
 	}
 }
+
+func TestSwitching_GivenAChange_ShouldLeaveOutADelete(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+
+	p.deleteWorkspace("staging")
+	if p.Switching() {
+		t.Error("a delete counts as a switch")
+	}
+	p.selectWorkspace("staging", false)
+	if !p.Switching() {
+		t.Error("a select does not count as a switch")
+	}
+}

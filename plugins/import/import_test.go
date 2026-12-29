@@ -255,9 +255,6 @@ func TestPlugin_Spec(t *testing.T) {
 		if spec.Name != "import" || spec.ErrorLabel != "Import failed" || spec.OfferPlan {
 			t.Errorf("spec metadata = %+v, want no plan shortcut unless Input.OfferPlan is set", spec)
 		}
-		if len(spec.OnSuccess) != 0 {
-			t.Errorf("OnSuccess = %v, want none: the App invalidates the plan", spec.OnSuccess)
-		}
 		if spec.Running() != "Importing aws_instance.web" {
 			t.Errorf("Running() = %q", spec.Running())
 		}

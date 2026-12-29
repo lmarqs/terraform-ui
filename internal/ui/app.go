@@ -389,11 +389,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// replacement) and dispatches ContextChangedEvent on the
 		// bus for plugins to react to.
 		//
-		// Busy-guard: switching chdir/workspace while a plugin holds DirLock
-		// would either deadlock (ExecService rejects) or strand the running command pointing at the
-		// old context. Reject upfront with a uniform message. A workspace that
-		// terraform already selected is the exception: refusing it would leave the
-		// App on the old one.
+		// A switch while terraform runs would lose what the command ends with. A
+		// workspace that terraform already selected is the exception: refusing it
+		// would leave the App on the old one.
 		a.holder.reading = nil // an earlier pick ends here, even if this one is refused
 		if !msg.Selected && !a.requireIdle("context-switch") {
 			return a, nil
@@ -418,11 +416,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !a.review.Complete(msg.Request, msg.Context) {
 			return a, nil
 		}
+		unlocked := a.clearLock()
 		a.risk.CancelPlans()
 		// The unpin is the plan's own Context change: it lands before the
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
-		return a, tea.Batch(prune, a.bus.Dispatch(msg))
+		return a, tea.Batch(unlocked, prune, a.bus.Dispatch(msg))
 
 	case riskassess.Result:
 		if msg.Stale() {
@@ -445,9 +444,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(msg)
 
 	case sdk.LockClearedEvent:
-		a.lockInfo = nil
-		a.header = a.header.WithLockInfo(nil)
-		return a, a.bus.Dispatch(msg)
+		return a, a.clearLock()
 
 	case sdk.StateRefreshedEvent:
 		a.staleState = false
@@ -509,9 +506,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.ImportRequestMsg:
-		if p, ok := a.registry.ByID("import"); ok && a.requireIdle("import") {
-			a.nav.Step(p)
-			return a, p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: a.standalone == nil})
+		if p, ok := a.registry.ByID("import"); ok {
+			cmd := a.step(p, func() tea.Cmd {
+				return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, FromPins: msg.FromPins, OfferPlan: a.standalone == nil})
+			})
+			return a, cmd
 		}
 		return a, nil
 
@@ -522,19 +521,18 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			logging.Logger().Debug("apply.stale_plan", "plan", msg.PlanFile)
 			return a, nil
 		}
-		if !a.requireIdle("apply") {
-			return a, nil
-		}
 		if p, ok := a.registry.ByID("apply"); ok {
 			logging.Logger().Debug("apply.open", "plan", msg.PlanFile, "auto_approve", msg.AutoApprove)
-			a.nav.Step(p)
-			a.holder.applying = a.holder.current
-			return a, p.(*tfuiapply.Plugin).ApplyPlan(msg.PlanFile, tfuiapply.Input{
-				AutoApprove: msg.AutoApprove,
-				Plan:        msg.Plan,
-				Risk:        msg.Risk,
-				Targeted:    msg.Targeted,
+			cmd := a.step(p, func() tea.Cmd {
+				a.holder.applying = a.holder.current
+				return p.(*tfuiapply.Plugin).ApplyPlan(msg.PlanFile, tfuiapply.Input{
+					AutoApprove: msg.AutoApprove,
+					Plan:        msg.Plan,
+					Risk:        msg.Risk,
+					Targeted:    msg.Targeted,
+				})
 			})
+			return a, cmd
 		}
 		return a, nil
 
@@ -543,7 +541,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !a.AcceptsKey(msg) {
 			return a, nil
 		}
-		if a.holder.reading != nil {
+		if a.waiting() != "" {
 			cmd := a.quit()
 			return a, cmd
 		}
@@ -576,18 +574,26 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if change, ok := msg.(sdk.ChangeResult); ok && change.Changed() {
-		cmds = append(cmds, a.invalidatePlan())
+		cmds = append(cmds, a.clearLock(), a.invalidatePlan())
 	}
 	// Even a failed apply uses up the plan and its pins, unless the user has changed them
 	// since. Both end here: a key that is already queued would come before a message, and
 	// apply the plan again or plan with the same pins.
 	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
+		cmds = append(cmds, a.clearLock())
 		if a.holder.applying == a.holder.current {
 			cmds = append(cmds, a.clearPins())
 		}
 		cmds = append(cmds, a.invalidatePlan())
 	}
 	return a, tea.Batch(cmds...)
+}
+
+// clearLock forgets the lock that a command met, here and in the views.
+func (a *App) clearLock() tea.Cmd {
+	a.lockInfo = nil
+	a.header = a.header.WithLockInfo(nil)
+	return a.bus.Dispatch(sdk.LockClearedEvent{})
 }
 
 // UnknownWorkspaceError says that the settings to use in dir are unknown, because cause
@@ -689,15 +695,29 @@ func (a *App) invalidatePlan() tea.Cmd {
 }
 
 // AcceptsKey reports whether Update acts on msg. It drops every key after a quit, all but
-// ctrl+c until terraform names the workspace, and a yes to a question that the terminal
-// does not show. A recording leaves out what it drops.
+// ctrl+c until terraform names or selects the workspace, and a yes to a question that the
+// terminal does not show. A recording leaves out what it drops.
 func (a App) AcceptsKey(msg tea.KeyMsg) bool {
 	saysYes := msg.String() == "y" || msg.String() == "Y"
 	switch {
 	case a.quitting, saysYes && a.asksUnseen():
 		return false
 	}
-	return a.holder.reading == nil || msg.Type == tea.KeyCtrlC
+	return a.waiting() == "" || msg.Type == tea.KeyCtrlC
+}
+
+// waiting says what has to end before a key can act, so that no command starts halfway
+// through a switch, or is empty.
+func (a App) waiting() string {
+	if a.holder.reading != nil {
+		return "Reading the selected workspace…"
+	}
+	for _, p := range a.registry.All() {
+		if s, ok := p.(interface{ Switching() bool }); ok && s.Switching() {
+			return "Switching the workspace…"
+		}
+	}
+	return ""
 }
 
 // ReplayKey returns the key that does in a replay what pressed, the last key, just did, or
@@ -942,17 +962,7 @@ func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
 }
 
 func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
-	if b, ok := p.(sdk.Busy); ok && b.Busy() {
-		if !a.requireIdleBut(p, "navigate:"+p.ID()) {
-			return nil
-		}
-		return a.follow(a.nav.Open(p))
-	}
-	// Busy-guard: a plugin switch may run terraform on Activate (plan, state,
-	// apply via the menu, etc). While ANY plugin is Busy() the dir lock is
-	// held; a fresh terraform call from a newly-activated plugin would
-	// deadlock at ExecService. Reject the switch instead.
-	if !a.requireIdle("navigate:" + p.ID()) {
+	if p.ID() == "workspace" && !a.requireIdleBut(p, "navigate:"+p.ID()) { // it selects at once
 		return nil
 	}
 	return a.follow(a.nav.Open(p))
@@ -1175,8 +1185,7 @@ var builtinCommands = []builtinCommand{
 	{"q!", (*App).quit}, // the end of the session interrupts terraform and waits for it
 }
 
-// requireIdle refuses an action, which reason names, while a plugin's terraform holds the
-// directory.
+// requireIdle refuses an action, which reason names, while a plugin's terraform runs.
 func (a *App) requireIdle(reason string) bool { return a.requireIdleBut(nil, reason) }
 
 // requireIdleBut is requireIdle for an action that the work of own does not hinder.
@@ -1331,12 +1340,22 @@ func usableDimension(reported, fallback int) int {
 // openTaint pushes the taint or untaint plugin and activates it with input.
 func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 	p, ok := a.registry.ByID(id)
-	if !ok || !a.requireIdle(id) {
+	if !ok {
 		return nil
 	}
 	logging.Logger().Debug("taint.open", "id", id, "targets", len(input.Addrs))
+	return a.step(p, func() tea.Cmd { return p.(*tfuitaint.Plugin).Activate(input) })
+}
+
+// step shows p as the next step of the active view and starts its operation. A view shows
+// one operation at a time: if p has one running, the user sees that one.
+func (a *App) step(p sdk.Plugin, start func() tea.Cmd) tea.Cmd {
 	a.nav.Step(p)
-	return p.(*tfuitaint.Plugin).Activate(input)
+	if !isBusy(p) {
+		return start()
+	}
+	a.commandError = fmt.Sprintf("Nothing started: this %s still runs", p.ID())
+	return a.follow(navigation.Change{View: p, Entry: navigation.Tick})
 }
 
 func isBusy(p sdk.Plugin) bool {

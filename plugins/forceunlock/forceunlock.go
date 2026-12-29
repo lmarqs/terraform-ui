@@ -101,15 +101,11 @@ func (p *Plugin) spec(lockID string) sdk.ActionSpec {
 			}
 			return []string{lockID}, nil
 		},
-		OnSuccess: []tea.Msg{sdk.LockClearedEvent{}},
 	}
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	if handled, cmd := p.ActionRunner.Update(msg); handled {
-		if p.Ready() {
-			p.lockInfo = nil
-		}
 		return p, cmd
 	}
 	if key, ok := msg.(tea.KeyMsg); ok {

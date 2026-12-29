@@ -72,7 +72,6 @@ func taintLikeSpec(run func(ctx context.Context) ([]string, error)) ActionSpec {
 	return ActionSpec{
 		Name:       "taint",
 		Run:        run,
-		OnSuccess:  []tea.Msg{PlanInvalidatedEvent{}},
 		Idle:       "Waiting for confirmation...",
 		Running:    func() string { return "Tainting 1 resource" },
 		Done:       func(done []string) string { return "✓ Tainted " + strings.Join(done, ", ") },
@@ -146,11 +145,8 @@ func TestActionRunner_WhenStarted_ShouldRunAndComplete(t *testing.T) {
 	if !a.Ready() {
 		t.Error("Ready() = false after Done, want true")
 	}
-	if eventCmd == nil {
-		t.Fatal("success should emit OnSuccess events")
-	}
-	if _, ok := eventCmd().(PlanInvalidatedEvent); !ok {
-		t.Errorf("OnSuccess event = %T, want PlanInvalidatedEvent", eventCmd())
+	if eventCmd != nil {
+		t.Error("the App sends the events")
 	}
 }
 
@@ -169,37 +165,7 @@ func TestActionRunner_WhenRunFails_ShouldEnterErrorWithMessage(t *testing.T) {
 		t.Errorf("ErrMessage() = %q, want %q", a.ErrMessage(), "boom")
 	}
 	if eventCmd != nil {
-		t.Error("failure must not emit success events")
-	}
-}
-
-func TestActionRunner_WhenMultipleOnSuccess_ShouldBatchAll(t *testing.T) {
-	spec := taintLikeSpec(func(context.Context) ([]string, error) { return []string{"a"}, nil })
-	spec.OnSuccess = []tea.Msg{StateRefreshedEvent{}, PlanInvalidatedEvent{}}
-	a := newRunner(spec)
-
-	result := runResult(t, a.Start())
-	_, eventCmd := a.Update(result)
-	if eventCmd == nil {
-		t.Fatal("expected batched success events")
-	}
-	batch, ok := eventCmd().(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("multiple OnSuccess should batch, got %T", eventCmd())
-	}
-	if len(batch) != 2 {
-		t.Errorf("batch len = %d, want 2", len(batch))
-	}
-}
-
-func TestActionRunner_WhenNoOnSuccess_ShouldReturnNilOnDone(t *testing.T) {
-	spec := taintLikeSpec(func(context.Context) ([]string, error) { return []string{"a"}, nil })
-	spec.OnSuccess = nil
-	a := newRunner(spec)
-
-	result := runResult(t, a.Start())
-	if _, eventCmd := a.Update(result); eventCmd != nil {
-		t.Error("no OnSuccess should yield nil cmd on Done")
+		t.Error("a failure returned a command")
 	}
 }
 
@@ -671,20 +637,18 @@ func TestActionRunner_GivenARunInProgress_WhenAnotherRunnerEnds_ShouldStayBusy(t
 	}
 }
 
-func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAndEmitSuccessEvents(t *testing.T) {
+func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAsAChange(t *testing.T) {
 	refusal := errors.New("web[1]: refused")
 	spec := taintLikeSpec(func(context.Context) ([]string, error) { return []string{"web[0]"}, refusal })
 	spec.Operands, spec.Changed = 2, "tainted"
 	a := newRunner(spec)
 	a.Start()
 
-	_, cmd := a.Update(actionResultMsg{done: []string{"web[0]"}, err: refusal, name: "taint"})
+	result := actionResultMsg{done: []string{"web[0]"}, err: refusal, name: "taint"}
+	a.Update(result)
 
-	if cmd == nil {
-		t.Fatal("a partial failure emitted no event")
-	}
-	if _, ok := cmd().(PlanInvalidatedEvent); !ok {
-		t.Error("a partial failure should emit the spec's success events")
+	if !result.Changed() {
+		t.Error("a partial failure is no change")
 	}
 	if a.Status() != StatusError || a.ExitCode() != 1 {
 		t.Errorf("status = %v, exit code = %d, want an error", a.Status(), a.ExitCode())
@@ -697,10 +661,11 @@ func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAndEmitSucce
 	}
 
 	a.Start()
-	_, cmd = a.Update(actionResultMsg{err: refusal, name: "taint"})
+	result = actionResultMsg{err: refusal, name: "taint"}
+	a.Update(result)
 
-	if cmd != nil {
-		t.Error("a retry that changed nothing emitted an event")
+	if result.Changed() {
+		t.Error("a retry that changed nothing is a change")
 	}
 	if got, want := string(a.Stderr()), "web[1]: refused\n"; got != want {
 		t.Errorf("Stderr() after the retry = %q, want %q", got, want)
