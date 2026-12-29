@@ -17,7 +17,7 @@ var (
 	// planningFlags change nothing in the apply of a saved plan, and terraform does not say so.
 	planningFlags = flagSet{"refresh": false, "replace": true, "target": true}
 	// stateFlags are those of the commands that change one resource in the state.
-	stateFlags = union(lockFlags, flagSet{"backup": true, "ignore-remote-version": false, "state-out": true})
+	stateFlags = union(lockFlags, flagSet{"backup": true, "ignore-remote-version": false, "state": true, "state-out": true})
 )
 
 // flagsOf holds, for each terraform command, the flags that tfui passes on to it. The user
@@ -45,7 +45,7 @@ var flagsOf = map[string]flagSet{
 	"state push":             lockFlags,
 	"state replace-provider": lockFlags,
 	"workspace select":       {"or-create": false},
-	"workspace new":          lockFlags,
+	"workspace new":          union(lockFlags, flagSet{"state": true}),
 	"workspace delete":       union(lockFlags, flagSet{"force": false}),
 	"force-unlock":           {"force": false},
 }

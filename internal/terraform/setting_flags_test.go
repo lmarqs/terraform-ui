@@ -115,7 +115,7 @@ func TestWithoutVariables_ShouldLeaveOutThoseOfTheSettingsAndTheTypedFlags(t *te
 func TestFlags_ShouldSayWhichTakeAValue(t *testing.T) {
 	flags := Flags("workspace new")
 
-	if want := map[string]bool{"lock": false, "lock-timeout": true}; !maps.Equal(flags, want) {
+	if want := map[string]bool{"lock": false, "lock-timeout": true, "state": true}; !maps.Equal(flags, want) {
 		t.Errorf("Flags() = %v, want %v", flags, want)
 	}
 }
