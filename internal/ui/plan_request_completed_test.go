@@ -26,7 +26,7 @@ func TestPlanCompleted_GivenPhantomsHostPlanRunning_ShouldStopItAndPruneWithoutA
 	opened := app.ActivePlugin().(*phantom.Plugin)
 	go flatten(cmd)
 	planCtx := awaitTerraform(t, started)
-	if !opened.Busy() {
+	if opened.Status() != sdk.StatusLoading {
 		t.Fatal("setup: Phantom is not waiting for its host plan")
 	}
 

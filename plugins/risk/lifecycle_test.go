@@ -128,8 +128,8 @@ func TestActivate_GivenNoRetainedPlan_ShouldRequestHostPlanWithoutRunningTerrafo
 			h.Ctx = &sdk.Context{Service: scoped, WorkingDir: t.TempDir(), Workspace: "production", Pins: sdk.Pins{"aws_instance.active"}}
 			h.AssessmentEvent = tc.ev(lifecycleSummary("aws_instance.active"))
 			cmd := p.Activate(Input{})
-			if !p.Busy() || p.Ready() {
-				t.Fatalf("before the host answers: busy=%v ready=%v; want busy and not ready for headless waiting", p.Busy(), p.Ready())
+			if p.Ready() {
+				t.Fatalf("before the host answers: ready=%v; want not ready for headless waiting", p.Ready())
 			}
 			runLifecycleCmd(p, cmd)
 			if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
@@ -138,8 +138,8 @@ func TestActivate_GivenNoRetainedPlan_ShouldRequestHostPlanWithoutRunningTerrafo
 			if len(scoped.PlanCalls)+len(fallback.PlanCalls) != 0 {
 				t.Fatalf("Risk ran Service.Plan itself: scoped %d, fallback %d; planning belongs to the host", len(scoped.PlanCalls), len(fallback.PlanCalls))
 			}
-			if !p.Ready() || p.Busy() {
-				t.Fatalf("after the host answered: busy=%v ready=%v; the answer must terminate headless waiting, including errors", p.Busy(), p.Ready())
+			if !p.Ready() {
+				t.Fatalf("after the host answered: ready=%v; the answer must terminate headless waiting, including errors", p.Ready())
 			}
 			view := ansi.Strip(p.View(100, 30))
 			if tc.name == "failure" {
@@ -181,7 +181,7 @@ func TestActivate_GivenPolicyFailureWithoutPlan_ShouldShowUnavailableCode(t *tes
 	if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
 		t.Fatalf("assessment requests = %v; want one nil-summary request", h.AssessmentRequests)
 	}
-	if !p.Ready() || p.Busy() {
+	if !p.Ready() {
 		t.Fatal("policy failure must be terminal for headless sessions")
 	}
 	if want := "risk unavailable: source_unreadable\n"; p.ExitCode() != 1 || string(p.Stderr()) != want {
@@ -204,8 +204,8 @@ func TestHandleRiskAssessed_GivenStaleEvent_ShouldIgnoreIt(t *testing.T) {
 		p, _, _ := newAssessedPlugin(t, retained, classifiedAs("aws_instance.retained", sdk.RiskLow, "Retained plan classification."))
 		cmd := p.Activate(Input{})
 		deliver(p, otherEvent)
-		if p.Busy() || p.Status() != sdk.StatusLoading || p.Ready() || strings.Contains(p.View(100, 30), "aws_instance.other") {
-			t.Fatalf("event for another plan settled the request: busy=%v status=%v ready=%v view %q; want a pending policy-only request, not busy", p.Busy(), p.Status(), p.Ready(), p.View(100, 30))
+		if p.Status() != sdk.StatusLoading || p.Ready() || strings.Contains(p.View(100, 30), "aws_instance.other") {
+			t.Fatalf("event for another plan settled the request: status=%v ready=%v view %q; want a pending policy-only request", p.Status(), p.Ready(), p.View(100, 30))
 		}
 		runLifecycleCmd(p, cmd)
 		if view := p.View(100, 30); !p.Ready() || !strings.Contains(view, "Retained plan classification.") {
@@ -233,16 +233,12 @@ func TestHandleRiskAssessed_GivenStaleEvent_ShouldIgnoreIt(t *testing.T) {
 }
 
 func TestAssessment_GivenInvalidationOrContextChange_ShouldRejectLateResult(t *testing.T) {
-	for _, event := range []string{"invalidation", "context", "cancel"} {
+	for _, event := range []string{"invalidation", "context"} {
 		t.Run(event, func(t *testing.T) {
 			p, h := newLifecyclePlugin(t, &sdktest.MockService{})
 			late := sdk.RiskAssessedEvent{Summary: lifecycleSummary("aws_instance.stale"), Assessment: classifiedAs("aws_instance.stale", sdk.RiskHigh, "Stale classification.")}
 			if cmd := p.Activate(Input{}); cmd == nil {
 				t.Fatal("Risk activation must request an assessment")
-			}
-			busy, ok := any(p).(sdk.Busy)
-			if !ok || !busy.Busy() {
-				t.Fatal("Risk must report its pending request")
 			}
 			switch event {
 			case "invalidation":
@@ -259,22 +255,13 @@ func TestAssessment_GivenInvalidationOrContextChange_ShouldRejectLateResult(t *t
 				prev := h.Ctx
 				h.Ctx = &sdk.Context{Service: &sdktest.MockService{}, WorkingDir: t.TempDir(), Workspace: "next"}
 				runLifecycleCmd(p, handler.HandleContextChanged(sdk.ContextChangedEvent{Prev: prev, Next: h.Ctx}))
-			case "cancel":
-				cancel, ok := any(p).(sdk.Cancellable)
-				if !ok {
-					t.Fatal("Risk must support cancellation")
-				}
-				cancel.Cancel()
 			}
 			deliver(p, late)
 			if strings.Contains(p.View(100, 30), "aws_instance.stale") {
 				t.Fatal("late previous-request result became visible")
 			}
-			if busy.Busy() {
-				t.Fatal("reset left the request busy")
-			}
-			if event == "cancel" && !p.Ready() {
-				t.Fatal("cancelled Risk must terminate headless waiting")
+			if p.Status() != sdk.StatusIdle {
+				t.Fatalf("status = %v after the reset, want idle", p.Status())
 			}
 		})
 	}
@@ -299,27 +286,6 @@ func TestPlanInvalidated_GivenCompletedAssessment_ShouldClearRowsAndRequestFresh
 	}
 	if view := p.View(100, 30); !p.Ready() || !strings.Contains(view, "Fresh classification.") {
 		t.Fatalf("activation did not render the fresh host assessment: %q", view)
-	}
-}
-
-func TestCancel_GivenPendingRequest_ShouldTerminateAndRejectItsLateResult(t *testing.T) {
-	p, h := newLifecyclePlugin(t, &sdktest.MockService{})
-	h.AssessmentEvent = sdk.RiskAssessedEvent{Summary: lifecycleSummary("aws_instance.cancelled"), Assessment: classifiedAs("aws_instance.cancelled", sdk.RiskHigh, "Cancelled classification.")}
-	cmd := p.Activate(Input{})
-	if cmd == nil {
-		t.Fatal("Risk activation must request missing evidence")
-	}
-	cancellation, ok := any(p).(sdk.Cancellable)
-	if !ok {
-		t.Fatal("Risk must support cancellation")
-	}
-	cancellation.Cancel()
-	runLifecycleCmd(p, cmd)
-	if view := p.View(100, 30); !p.Ready() || p.Busy() || strings.Contains(view, "aws_instance.cancelled") {
-		t.Fatalf("cancelled late result was published or headless wait did not terminate: %q", view)
-	}
-	if p.ExitCode() != 1 || string(p.Stderr()) != "risk unavailable: cancelled\n" {
-		t.Fatalf("cancelled Risk: exit %d stderr %q; want exit 1 and the cancelled diagnostic", p.ExitCode(), p.Stderr())
 	}
 }
 
@@ -348,7 +314,7 @@ func TestAssessment_GivenPolicyTerminalStatuses_ShouldFinishWithoutSuccessfulFal
 				t.Fatal("new assessment retained old classification while evaluating")
 			}
 			runLifecycleCmd(p, cmd)
-			if !p.Ready() || p.Busy() {
+			if !p.Ready() {
 				t.Fatalf("policy status %s left headless waiting", status)
 			}
 			if p.Assessment() == nil || p.Assessment().Status != sdk.AssessmentStatus(status) {
@@ -413,18 +379,17 @@ func TestAssessment_GivenCustomClassification_ShouldPreserveReviewedPlanSummary(
 	}
 }
 
-func TestLifecycle_GivenShutdownOrNilContext_ShouldEndOrPreserveCurrentOperation(t *testing.T) {
+func TestLifecycle_GivenNilContext_ShouldPreserveCurrentOperation(t *testing.T) {
 	p, h := newLifecyclePlugin(t, &sdktest.MockService{})
 	h.AssessmentEvent = sdk.RiskAssessedEvent{Summary: lifecycleSummary("aws_instance.late"), Assessment: classifiedAs("aws_instance.late", sdk.RiskLow, "Late classification.")}
 	cmd := p.Activate(Input{})
 	p.HandleContextChanged(sdk.ContextChangedEvent{})
-	if !p.Busy() {
+	if p.Status() != sdk.StatusLoading {
 		t.Fatal("nil Context event discarded current operation")
 	}
-	p.Shutdown()
 	runLifecycleCmd(p, cmd)
-	if !p.Ready() || p.Busy() || p.ExitCode() != 1 || strings.Contains(p.View(100, 30), "aws_instance.late") {
-		t.Fatal("shutdown did not leave terminal cancellation")
+	if !p.Ready() || !strings.Contains(p.View(100, 30), "aws_instance.late") {
+		t.Fatal("the result of the current operation is missing")
 	}
 }
 
@@ -478,41 +443,23 @@ func TestActivate_GivenRequestAlreadyPending_ShouldPreserveSingleRequest(t *test
 	}
 }
 
-// Esc only queues DeactivateMsg, so the host's result can land before the App
-// handles it.
-func TestUpdate_GivenEscWhileHostPlans_ShouldIgnoreTheLateResultAndPlanAgainOnReopen(t *testing.T) {
-	for _, tc := range []struct {
-		name               string
-		beforeDeactivation bool
-	}{
-		{"result before the deactivation", true},
-		{"result after the deactivation", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, h := newLifecyclePlugin(t, &sdktest.MockService{})
-			h.AssessmentEvent = sdk.RiskAssessedEvent{Summary: lifecycleSummary("aws_instance.late"), Assessment: classifiedAs("aws_instance.late", sdk.RiskLow, "Late classification.")}
-			late := p.Activate(Input{})
+// The user may open the view again before or after the host's plan ends.
+func TestUpdate_GivenEscWhileHostPlans_ShouldShowItsResultOnReopen(t *testing.T) {
+	p, h := newLifecyclePlugin(t, &sdktest.MockService{})
+	h.AssessmentEvent = sdk.RiskAssessedEvent{Summary: lifecycleSummary("aws_instance.web"), Assessment: classifiedAs("aws_instance.web", sdk.RiskLow, "Classified while away.")}
+	plan := p.Activate(Input{})
 
-			_, leave := p.Update(escKey)
-			if tc.beforeDeactivation {
-				runLifecycleCmd(p, late)
-			}
-			if _, ok := leave().(sdk.DeactivateMsg); !ok {
-				t.Fatal("Esc while the host plans did not request deactivation")
-			}
-			p.Cancel() // as the App does when it handles DeactivateMsg
-			if !tc.beforeDeactivation {
-				runLifecycleCmd(p, late)
-			}
+	_, leave := p.Update(escKey)
+	if _, ok := leave().(sdk.DeactivateMsg); !ok {
+		t.Fatal("Esc while the host plans did not request deactivation")
+	}
+	if p.Status() != sdk.StatusLoading || p.Activate(Input{}) != nil {
+		t.Fatalf("status = %v; want the reopen to wait for the plan that runs", p.Status())
+	}
 
-			if view := ansi.Strip(p.View(120, 40)); p.Status() != sdk.StatusError || view != "risk unavailable: cancelled" {
-				t.Fatalf("status=%v view=%q; want the cancellation kept after a late host result", p.Status(), view)
-			}
-			h.AssessmentRequests = nil
-			runLifecycleCmd(p, p.Activate(Input{}))
-			if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
-				t.Fatalf("reopen requests = %v; want one nil-summary request, since the cancelled plan is not retained", h.AssessmentRequests)
-			}
-		})
+	runLifecycleCmd(p, plan)
+
+	if !p.Ready() || !strings.Contains(p.View(120, 40), "aws_instance.web") {
+		t.Fatalf("status = %v, view = %q; want the result", p.Status(), p.View(120, 40))
 	}
 }

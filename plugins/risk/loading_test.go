@@ -96,7 +96,7 @@ func TestPlanCompleted_GivenColdRequestPending_ShouldStayLoadingUntilAnswered(t 
 
 	cmd := p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: lifecycleSummary("aws_instance.reviewed")})
 
-	if cmd == nil || p.Status() != sdk.StatusLoading || p.Busy() {
-		t.Fatalf("cmd nil=%v status %v busy=%v; want a request in flight, loading, and no host plan to wait for", cmd == nil, p.Status(), p.Busy())
+	if cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Fatalf("cmd nil=%v status %v; want a request in flight, loading", cmd == nil, p.Status())
 	}
 }

@@ -31,8 +31,8 @@ func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	if !app.holder.current.Pins.Contains(prunedPin) {
 		t.Fatal("setup: the reviewed plan unpinned an address it changes")
 	}
-	if busy := app.ActivePlugin().(sdk.Busy).Busy(); statusOf(t, app) != sdk.StatusLoading || busy {
-		t.Fatalf("setup: status=%v busy=%v, want a pending policy-only assessment", statusOf(t, app), busy)
+	if statusOf(t, app) != sdk.StatusLoading {
+		t.Fatalf("setup: status=%v, want a pending policy-only assessment", statusOf(t, app))
 	}
 	return app, request
 }
@@ -63,8 +63,8 @@ func TestPlanCompletedEvent_GivenLoadingViewAndPrunedPin_ShouldAssessTheComplete
 				t.Fatalf("pins = %v, want the address the plan no longer changes unpinned", app.holder.current.Pins)
 			}
 			view := func() string { return ansi.Strip(app.ActivePlugin().View(120, 40)) }
-			if busy := app.ActivePlugin().(sdk.Busy).Busy(); statusOf(t, app) != sdk.StatusLoading || busy {
-				t.Fatalf("status=%v busy=%v view=%q; want a policy-only assessment of the completed plan", statusOf(t, app), busy, view())
+			if statusOf(t, app) != sdk.StatusLoading {
+				t.Fatalf("status=%v view=%q; want a policy-only assessment of the completed plan", statusOf(t, app), view())
 			}
 			deliver(&app, riskResult(t, earlier))
 			if statusOf(t, app) != sdk.StatusLoading {

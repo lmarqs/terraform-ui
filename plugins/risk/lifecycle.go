@@ -28,10 +28,6 @@ type outcome struct {
 // unavailable is the diagnostic line for a run that produced no usable assessment.
 func unavailable(detail string) string { return "risk unavailable: " + detail }
 
-// Busy reports that the host runs terraform plan for the pending request, which
-// it does only when Risk retains no reviewed plan. Ready covers headless waiting.
-func (e *Plugin) Busy() bool { return e.outcome.kind == outcomeLoading && e.summary == nil }
-
 // Assessment returns the current assessment, or nil after invalidation.
 func (e *Plugin) Assessment() *sdk.PolicyAssessment { return e.assessment }
 
@@ -45,16 +41,6 @@ func (e *Plugin) resetDerived() {
 	e.groups, e.items = nil, nil
 	e.selected = 0
 }
-
-// Cancel abandons the pending request; its late result is then ignored.
-func (e *Plugin) Cancel() {
-	if e.outcome.kind == outcomeLoading {
-		e.timer.Stop()
-		e.outcome = outcome{kind: outcomeUnusable, diagnostic: unavailable(string(sdk.ErrorCancelled))}
-	}
-}
-
-func (e *Plugin) Shutdown() { e.Cancel() }
 
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 	e.resetDerived()

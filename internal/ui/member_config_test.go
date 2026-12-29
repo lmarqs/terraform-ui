@@ -366,29 +366,6 @@ func (m *memberApp) openPlanHoldingAssessment(t *testing.T) (assessed tea.Msg) {
 	return assessed
 }
 
-func TestContextSwitch_GivenARefusedLoneMemberWhileRiskIsPending_ShouldSayThatItWasNotAssessed(t *testing.T) {
-	m, breakFile := newLoneMemberApp(t, true)
-	assessed := m.openPlanHoldingAssessment(t)
-	calls := m.terraformCalls()
-	breakFile()
-
-	m.send(sdk.NavigateMsg{PluginID: "chdir"})
-	m.send(assessed)
-
-	if got := activeID(m.app); got != "plan" {
-		t.Fatalf("on %s, want plan", got)
-	}
-	assertFitsShowing(t, m, "Risk not assessed yet")
-	m.press("a")
-	if got := activeID(m.app); got != "apply" {
-		t.Fatalf("on %s, want the apply confirmation", got)
-	}
-	assertFitsShowing(t, m, "Risk not assessed yet")
-	if got := m.terraformCalls() + len(m.svc.ApplyCalls); got != calls {
-		t.Errorf("the refused switch and the confirmation made %d terraform calls", got-calls)
-	}
-}
-
 func TestPlan_GivenItIsLeftWhileRiskIsPending_WhenOpenedAgain_ShouldAssessThePlanItHolds(t *testing.T) {
 	for name, leave := range map[string]func(*memberApp){
 		"home":         func(m *memberApp) { m.press("q") },
@@ -613,5 +590,28 @@ func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatLoads_ShouldGoBackToI
 	drainPolicyAppCommand(&m.app, load)
 	if state, _ := m.app.registry.ByID("state"); !state.Ready() {
 		t.Error("the load did not reach State")
+	}
+}
+
+func TestContextSwitch_GivenARefusedLoneMemberWhileRiskIsPending_ShouldSayThatItWasNotAssessed(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, true)
+	assessed := m.openPlanHoldingAssessment(t)
+	calls := m.terraformCalls()
+	breakFile()
+
+	m.send(sdk.NavigateMsg{PluginID: "chdir"})
+	m.send(assessed)
+
+	if got := activeID(m.app); got != "plan" {
+		t.Fatalf("on %s, want plan", got)
+	}
+	assertFitsShowing(t, m, "Risk not assessed yet")
+	m.press("a")
+	if got := activeID(m.app); got != "apply" {
+		t.Fatalf("on %s, want the apply confirmation", got)
+	}
+	assertFitsShowing(t, m, "Risk not assessed yet")
+	if got := m.terraformCalls() + len(m.svc.ApplyCalls); got != calls {
+		t.Errorf("the refused switch and the confirmation made %d terraform calls", got-calls)
 	}
 }

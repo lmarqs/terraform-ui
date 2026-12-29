@@ -108,14 +108,13 @@ func TestUpdate_GivenRetryAnswered_ShouldLeaveTheErrorState(t *testing.T) {
 	}
 }
 
-func TestCancel_GivenRetryOfPartialAssessment_ShouldNotShowTheOldAnalysis(t *testing.T) {
+func TestUpdate_GivenRetryOfPartialAssessment_ShouldNotShowTheOldAnalysis(t *testing.T) {
 	p, _, _ := failedRisk(t, "unusable with items")
 
 	p.Update(ctrlR)
-	p.Cancel()
 
 	if got := p.View(80, 20); len(p.items) != 0 || got == "" {
-		t.Fatalf("cancelled retry kept %d items from the previous run; view = %q", len(p.items), got)
+		t.Fatalf("the retry kept %d items from the previous run; view = %q", len(p.items), got)
 	}
 }
 

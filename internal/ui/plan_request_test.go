@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"testing"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
@@ -87,22 +86,4 @@ func TestRequestPlan_GivenContextChangeOrPlanInvalidationBeforeDelivery_ShouldDr
 			}
 		})
 	}
-}
-
-func TestCancelPlugin_GivenPendingPlanRequest_ShouldCancelTheHostPlan(t *testing.T) {
-	svc, started := blockingPlanService()
-	app, deps, _ := newPlanRequestApp(t, svc)
-	_, cmd := deps.RequestPlan()
-	done := make(chan tea.Msg, 1)
-	go func() { done <- cmd() }()
-	planCtx := awaitTerraform(t, started)
-
-	deactivateActivePlugin(&app)
-
-	select {
-	case <-planCtx.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("cancelling the plugin did not cancel the Terraform service Context of its host plan")
-	}
-	<-done
 }

@@ -39,8 +39,7 @@ func TestHandleRiskAssessed_GivenRequestIdentity_ShouldAcceptOnlyThePendingReque
 			runLifecycleCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary}))
 			p.Activate(Input{})
 			if tc.reissue {
-				p.Cancel()
-				p.Activate(Input{})
+				p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary})
 			}
 			if want := map[bool]int{false: 1, true: 2}[tc.reissue]; len(issued) != want {
 				t.Fatalf("issued %d requests; want %d", len(issued), want)
@@ -48,8 +47,8 @@ func TestHandleRiskAssessed_GivenRequestIdentity_ShouldAcceptOnlyThePendingReque
 
 			deliver(p, sdk.RiskAssessedEvent{Request: tc.result(issued), Summary: summary, Assessment: classifiedAs("aws_instance.retained", sdk.RiskLow, "Identified classification.")})
 
-			if applied := !p.Busy() && p.Assessment() != nil; applied != tc.wantApplied {
-				t.Fatalf("applied=%v busy=%v assessment=%v; want applied=%v", applied, p.Busy(), p.Assessment(), tc.wantApplied)
+			if applied := p.Assessment() != nil; applied != tc.wantApplied {
+				t.Fatalf("applied=%v assessment=%v; want applied=%v", applied, p.Assessment(), tc.wantApplied)
 			}
 		})
 	}

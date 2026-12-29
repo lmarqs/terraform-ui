@@ -743,10 +743,6 @@ func (a App) escIgnored() bool {
 	if b, ok := active.(sdk.Busy); !ok || !b.Busy() {
 		return false
 	}
-	// Risk, Phantom and Blast Radius only read the plan that they wait for.
-	if _, ok := active.(sdk.PlanCompletedHandler); ok {
-		return false
-	}
 	s, ok := active.(sdk.Stackable)
 	return !a.viewAsks() && (!ok || s.Stack().Depth() <= 1)
 }
@@ -1064,14 +1060,11 @@ func startupPinsFrom(targets []string) sdk.Pins {
 	return sdk.Pins(nil).Toggle(targets...)
 }
 
-// cancelPlugin cancels p's operation and p's pending risk assessment or plan
-// request, whose host-run plan would otherwise keep Terraform and its state
-// lock busy.
+// cancelPlugin cancels p's operation.
 func (a App) cancelPlugin(p sdk.Plugin) {
 	if c, ok := p.(sdk.Cancellable); ok {
 		c.Cancel()
 	}
-	a.risk.Cancel(p.ID())
 }
 
 // pruneStalePins unpins the addresses summary no longer changes, so the pins

@@ -602,14 +602,14 @@ func TestSwitchView_GivenRiskReopenedFromThePicker_WhenQPressed_ShouldLeaveItsHo
 	d.key('R')
 	d.expect(t, "risk")
 	risk := d.app.nav.Active().(*tfuirisk.Plugin)
-	if !risk.Busy() {
+	if risk.Status() != sdk.StatusLoading {
 		t.Fatal("setup: Risk runs no host plan")
 	}
 
 	d.key('q')
 
 	d.expect(t, "")
-	if !risk.Busy() {
+	if risk.Status() != sdk.StatusLoading {
 		t.Error("q cancelled the host plan")
 	}
 }

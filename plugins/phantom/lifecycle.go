@@ -5,20 +5,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// Busy reports that the host runs terraform plan for the pending request, which
-// holds the directory lock until it ends.
-func (e *Plugin) Busy() bool { return e.status == sdk.StatusLoading }
-
-// Cancel abandons the pending request; its late result is then ignored.
-func (e *Plugin) Cancel() {
-	if e.status == sdk.StatusLoading {
-		e.timer.Stop()
-		e.status = sdk.StatusIdle
-	}
-}
-
-func (e *Plugin) Shutdown() { e.Cancel() }
-
 // Activate asks the host to plan when no plan was reviewed in this session. A
 // reviewed plan, or a request already running, needs nothing.
 func (e *Plugin) Activate() tea.Cmd {

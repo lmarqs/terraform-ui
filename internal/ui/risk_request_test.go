@@ -135,35 +135,6 @@ func awaitTerraform(t *testing.T, started <-chan context.Context) context.Contex
 	}
 }
 
-func TestCancel_GivenHostPlanForNilSummary_ShouldCancelTerraformContext(t *testing.T) {
-	for name, cancel := range map[string]func(*App){
-		"deactivate": func(app *App) {
-			model, _ := app.Update(sdk.DeactivateMsg{})
-			*app = model.(App)
-		},
-		"navigate":   func(app *App) { app.navigateTo(app.nav.Active()) },
-		"force quit": func(app *App) { app.cmdForceQuit() },
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, started := blockingPlanService()
-			app, deps, _ := newAssessmentRequestApp(t, t.TempDir(), false, svc)
-			done := make(chan tea.Msg, 1)
-			cmd := cmdOf(deps.RequestAssessment(nil))
-			go func() { done <- cmd() }()
-			planCtx := awaitTerraform(t, started)
-
-			cancel(&app)
-
-			select {
-			case <-planCtx.Done():
-			case <-time.After(5 * time.Second):
-				t.Fatal("Cancel did not cancel the Terraform service Context of the host plan")
-			}
-			<-done
-		})
-	}
-}
-
 func TestRequestAssessment_GivenContextChangeDuringHostPlan_ShouldCancelTerraformContextAndDropResult(t *testing.T) {
 	for name, change := range map[string]tea.Msg{
 		"context switch": sdk.ContextSwitchRequestMsg{Chdir: "", Workspace: sdk.NewWorkspace("other")},
@@ -190,11 +161,6 @@ func TestRequestAssessment_GivenContextChangeDuringHostPlan_ShouldCancelTerrafor
 			}
 		})
 	}
-}
-
-func deactivateActivePlugin(app *App) {
-	model, _ := app.Update(sdk.DeactivateMsg{})
-	*app = model.(App)
 }
 
 // assessmentFor returns the one dispatched event carrying id.
@@ -229,7 +195,7 @@ func TestRequestAssessment_GivenNilSummaryRequestCancelledThenRequestedAgain_Sho
 	}{
 		{"cancelled during host plan", func(app *App) (sdk.AssessmentID, tea.Cmd) {
 			id, cmd := app.risk.Request("riskprobe", app.holder.current, nil)
-			deactivateActivePlugin(app)
+			app.risk.Cancel("riskprobe")
 			return id, cmd
 		}},
 	} {
@@ -268,7 +234,7 @@ func TestRequestAssessment_GivenSuppliedSummaryRequestCancelledThenRequestedAgai
 
 	staleID, staleCmd := deps.RequestAssessment(summary)
 	stale := staleCmd()
-	deactivateActivePlugin(&app)
+	app.risk.Cancel("riskprobe")
 	writePolicyFile(t, root, "policy.rego", classifyAll("high"))
 	currentID, current := deps.RequestAssessment(summary)
 
@@ -283,70 +249,5 @@ func TestRequestAssessment_GivenSuppliedSummaryRequestCancelledThenRequestedAgai
 	}
 }
 
-func TestQuitKey_GivenIdlePluginWithHostPlan_ShouldCancelTerraformContext(t *testing.T) {
-	svc, started := blockingPlanService()
-	var deps *sdk.PluginDeps
-	probe := &mockPluginWithInit{
-		mockPlugin: mockPlugin{id: "riskprobe"},
-		initFn:     func(d *sdk.PluginDeps) tea.Cmd { deps = d; return nil },
-	}
-	registry := plugin.NewRegistry()
-	registry.RegisterFactory("riskprobe", func(_ sdk.Service) sdk.Plugin { return probe }, plugin.PluginMeta{})
-	registry.Build(nil, nil)
-	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	drainPolicyAppCommand(&app, app.Init())
-	model, _ := app.Update(sdk.NavigateMsg{PluginID: "riskprobe"})
-	app = model.(App)
-	done := make(chan tea.Msg, 1)
-	cmd := cmdOf(deps.RequestAssessment(nil))
-	go func() { done <- cmd() }()
-	planCtx := awaitTerraform(t, started)
-
-	model, _ = app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
-	app = model.(App)
-
-	select {
-	case <-planCtx.Done():
-	case <-time.After(time.Second):
-		t.Fatal("leaving an idle plugin with q left the host plan running")
-	}
-	<-done
-}
-
 // cmdOf drops the request ID for callers that only run the request.
 func cmdOf(_ sdk.AssessmentID, cmd tea.Cmd) tea.Cmd { return cmd }
-
-func TestCancelPlugin_GivenHostPlanForNilSummary_ShouldCancelOnlyThatPluginsRequest(t *testing.T) {
-	svc, started := blockingPlanService()
-	deps := map[string]*sdk.PluginDeps{}
-	registry := plugin.NewRegistry()
-	probes := map[string]sdk.Plugin{}
-	for _, id := range []string{"requester", "other"} {
-		probe := &mockPluginWithInit{
-			mockPlugin: mockPlugin{id: id},
-			initFn:     func(d *sdk.PluginDeps) tea.Cmd { deps[id] = d; return nil },
-		}
-		probes[id] = probe
-		registry.RegisterFactory(id, func(_ sdk.Service) sdk.Plugin { return probe }, plugin.PluginMeta{})
-	}
-	registry.Build(nil, nil)
-	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
-	drainPolicyAppCommand(&app, app.Init())
-	done := make(chan tea.Msg, 1)
-	cmd := cmdOf(deps["requester"].RequestAssessment(nil))
-	go func() { done <- cmd() }()
-	planCtx := awaitTerraform(t, started)
-
-	app.cancelPlugin(probes["other"])
-	if planCtx.Err() != nil {
-		t.Fatalf("cancelling another plugin cancelled the requester's host plan: %v", planCtx.Err())
-	}
-	app.cancelPlugin(probes["requester"])
-
-	select {
-	case <-planCtx.Done():
-	case <-time.After(5 * time.Second):
-		t.Fatal("cancelling the requester did not cancel its host plan")
-	}
-	<-done
-}

@@ -138,14 +138,14 @@ func TestQuitKey_GivenHostPlanRunning_ShouldGoHomeWithThePinsAndNoError(t *testi
 		t.Run(tc.name, func(t *testing.T) {
 			app := newPendingAssessmentApp(t, "blastradius", false)
 			app.holder.current = app.holder.current.WithPins(tc.pins)
-			view := app.ActivePlugin().(sdk.Busy)
+			view := app.ActivePlugin().(sdk.Statusable)
 
 			model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 			app = model.(App)
 			drainPolicyAppCommand(&app, cmd)
 
-			if app.ActivePlugin() != nil || !view.Busy() {
-				t.Fatalf("active=%v busy=%v; want Home with the host plan still running", app.ActivePlugin(), view.Busy())
+			if app.ActivePlugin() != nil || view.Status() != sdk.StatusLoading {
+				t.Fatalf("active=%v status=%v; want Home with the host plan still running", app.ActivePlugin(), view.Status())
 			}
 			if app.commandError != "" {
 				t.Errorf("commandError = %q, want none", app.commandError)

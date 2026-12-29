@@ -17,8 +17,6 @@ var (
 	_ sdk.Activatable          = (*Plugin)(nil)
 	_ sdk.PlanCompletedHandler = (*Plugin)(nil)
 	_ sdk.PlanFetchedHandler   = (*Plugin)(nil)
-	_ sdk.Busy                 = (*Plugin)(nil)
-	_ sdk.Cancellable          = (*Plugin)(nil)
 )
 
 func phantomSummary() *sdk.PlanSummary {
@@ -102,15 +100,15 @@ func TestActivate_GivenNoPlan_ShouldAskTheHostToPlanAndFillTheList(t *testing.T)
 	if cmd == nil {
 		t.Fatal("Activate() with no plan returned no cmd, so nothing obtains one")
 	}
-	if p.Status() != sdk.StatusLoading || !p.Busy() {
-		t.Fatalf("Status=%v Busy=%v; want loading while the host plans, which holds the directory lock", p.Status(), p.Busy())
+	if p.Status() != sdk.StatusLoading {
+		t.Fatalf("Status=%v; want loading while the host plans", p.Status())
 	}
 	runCmd(p, cmd)
 	if h.PlanRequests != 1 || len(h.AssessmentRequests) != 0 {
 		t.Fatalf("plan requests = %d, assessment requests = %d; want exactly one plan request and no risk assessment", h.PlanRequests, len(h.AssessmentRequests))
 	}
-	if !p.Ready() || p.Busy() || p.PhantomCount() != 1 || !strings.Contains(ansi.Strip(p.View(100, 30)), "aws_security_group.web") {
-		t.Fatalf("Ready=%v Busy=%v PhantomCount=%d; want the phantom list filled", p.Ready(), p.Busy(), p.PhantomCount())
+	if !p.Ready() || p.PhantomCount() != 1 || !strings.Contains(ansi.Strip(p.View(100, 30)), "aws_security_group.web") {
+		t.Fatalf("Ready=%v PhantomCount=%d; want the phantom list filled", p.Ready(), p.PhantomCount())
 	}
 }
 
@@ -163,8 +161,8 @@ func TestHandlePlanFetched_GivenFailedPlan_ShouldShowTheErrorAndSettle(t *testin
 	runCmd(p, p.Activate())
 
 	view := ansi.Strip(p.View(100, 30))
-	if p.Status() != sdk.StatusError || !p.Ready() || p.Busy() {
-		t.Fatalf("Status=%v Ready=%v Busy=%v; want a settled error so a tape or headless run does not wait forever", p.Status(), p.Ready(), p.Busy())
+	if p.Status() != sdk.StatusError || !p.Ready() {
+		t.Fatalf("Status=%v Ready=%v; want a settled error so a tape or headless run does not wait forever", p.Status(), p.Ready())
 	}
 	if !strings.Contains(view, "plan unavailable: terraform plan: no configuration files") {
 		t.Fatalf("view = %q; want terraform's error as is", view)
@@ -193,37 +191,14 @@ func TestActivate_GivenAnErroredRun_ShouldAskAgain(t *testing.T) {
 	}
 }
 
-func TestCancel_GivenPendingRequest_ShouldReturnToIdleAndIgnoreItsLateResult(t *testing.T) {
-	p, _, _ := pending(t)
-
-	p.Cancel()
-	deliver(p, sdk.PlanFetchedEvent{Request: 1, Summary: phantomSummary()})
-
-	if p.Status() != sdk.StatusIdle || p.Busy() || p.PhantomCount() != 0 {
-		t.Fatalf("Status=%v Busy=%v PhantomCount=%d; want idle with the late result ignored", p.Status(), p.Busy(), p.PhantomCount())
-	}
-}
-
-func TestCancel_GivenSettledRun_ShouldKeepIt(t *testing.T) {
-	p, _ := newHarness(t, sdk.PlanFetchedEvent{})
-	runCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: phantomSummary()}))
-
-	p.Cancel()
-	p.Shutdown()
-
-	if p.Status() != sdk.StatusDone || p.PhantomCount() != 1 {
-		t.Fatalf("Status=%v PhantomCount=%d; Cancel must not discard a finished list", p.Status(), p.PhantomCount())
-	}
-}
-
 func TestHandlePlanCompleted_GivenRequestPending_ShouldTakeThePlanAndIgnoreTheRequest(t *testing.T) {
 	p, _, _ := pending(t)
 
 	p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: phantomSummary()})
 	deliver(p, sdk.PlanFetchedEvent{Request: 1, Err: errors.New("late")})
 
-	if p.Status() != sdk.StatusDone || p.Busy() || p.PhantomCount() != 1 {
-		t.Fatalf("Status=%v Busy=%v PhantomCount=%d; want the completed plan kept over the late request", p.Status(), p.Busy(), p.PhantomCount())
+	if p.Status() != sdk.StatusDone || p.PhantomCount() != 1 {
+		t.Fatalf("Status=%v PhantomCount=%d; want the completed plan kept over the late request", p.Status(), p.PhantomCount())
 	}
 }
 
@@ -377,39 +352,21 @@ func TestHints_ShouldFollowTheStatus(t *testing.T) {
 	}
 }
 
-// Esc only queues DeactivateMsg, so the host's result can land before the App
-// handles it.
-func TestUpdate_GivenEscWhileHostPlans_ShouldIgnoreTheLateResultAndPlanAgainOnReopen(t *testing.T) {
-	for _, tc := range []struct {
-		name               string
-		beforeDeactivation bool
-	}{
-		{"result before the deactivation", true},
-		{"result after the deactivation", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, h, late := pending(t)
+// The user may open the view again before or after the host's plan ends.
+func TestUpdate_GivenEscWhileHostPlans_ShouldShowItsResultOnReopen(t *testing.T) {
+	p, _, plan := pending(t)
 
-			_, leave := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			if tc.beforeDeactivation {
-				runCmd(p, late)
-			}
-			if _, ok := leave().(sdk.DeactivateMsg); !ok {
-				t.Fatal("Esc while the host plans did not request deactivation")
-			}
-			p.Cancel() // as the App does when it handles DeactivateMsg
-			if !tc.beforeDeactivation {
-				runCmd(p, late)
-			}
+	_, leave := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if _, ok := leave().(sdk.DeactivateMsg); !ok {
+		t.Fatal("Esc while the host plans did not request deactivation")
+	}
+	if p.Status() != sdk.StatusLoading || p.Activate() != nil {
+		t.Fatalf("status = %v; want the reopen to wait for the plan that runs", p.Status())
+	}
 
-			if p.Status() != sdk.StatusIdle || p.PhantomCount() != 0 {
-				t.Fatalf("status=%v phantoms=%d; want idle with the late host result ignored", p.Status(), p.PhantomCount())
-			}
-			requests := h.PlanRequests
-			runCmd(p, p.Activate())
-			if h.PlanRequests != requests+1 || p.Status() != sdk.StatusDone {
-				t.Fatalf("plan requests = %d (was %d), status = %v; want the reopen to plan again and finish", h.PlanRequests, requests, p.Status())
-			}
-		})
+	runCmd(p, plan)
+
+	if !p.Ready() || p.PhantomCount() != 1 {
+		t.Fatalf("status = %v, view = %q; want the result", p.Status(), p.View(120, 40))
 	}
 }

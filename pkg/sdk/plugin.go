@@ -78,7 +78,7 @@ type Hintable interface {
 // is not killed or raced (:q! still quits). A result that is pending without
 // Terraform, such as a policy-only risk assessment, keeps Ready false instead.
 // The App also keeps Esc from the root frame of a Busy view, unless the view asks
-// a question or is a PlanCompletedHandler, which only waits for a plan it reads
+// a question. A view that only waits for a plan it reads, such as Risk, is not Busy
 // (docs/development/views.md, Cancellation).
 // The operation decides the answer, not the frame that shows it: it stays true when
 // the user closes that frame, until the operation's own result arrives.

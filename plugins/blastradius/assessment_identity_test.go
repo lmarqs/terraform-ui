@@ -39,8 +39,7 @@ func TestHandleRiskAssessed_GivenRequestIdentity_ShouldAcceptOnlyThePendingReque
 			runBlastCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary}))
 			p.Activate()
 			if tc.reissue {
-				p.Cancel()
-				p.Activate()
+				p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary})
 			}
 			if want := map[bool]int{false: 1, true: 2}[tc.reissue]; len(issued) != want {
 				t.Fatalf("issued %d requests; want %d", len(issued), want)
