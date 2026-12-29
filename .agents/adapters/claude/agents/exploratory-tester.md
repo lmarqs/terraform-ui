@@ -22,7 +22,7 @@ tape and what wires it.
 ## Sources of truth
 
 - `docs/reference/macro-language.md`: tape commands, recorded output, exit codes.
-- `docs/reference/tui-ux.md` and `docs/reference/keys.md`: what each screen shows and each key does.
+- `docs/development/views.md` and `docs/reference/keys.md`: what each screen shows and each key does.
 - `docs/development/testing.md`, Tapes: where a tape goes and how it is wired.
 
 ## Steps

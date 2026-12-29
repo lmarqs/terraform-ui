@@ -6,7 +6,7 @@ description: Add a plugin (a feature with its own view), or a frame (a sub-view)
 
 # Add a plugin
 
-1. Read `docs/decisions/thin-interface-over-terraform.md`, and pick a free key in `docs/reference/tui-ux.md`, Assigned
+1. Read `docs/decisions/thin-interface-over-terraform.md`, and pick a free key in `docs/development/views.md`, Assigned
    and free keys.
 2. Copy `plugins/version` to `plugins/<id>`. It shows the whole shape: `sdk.PluginBase`, `Init(deps *sdk.PluginDeps)`, a
    typed `Input` with `Activate`, and the output ports. Its `Configure` receives the tfui version from

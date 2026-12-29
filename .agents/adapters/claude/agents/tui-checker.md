@@ -15,8 +15,8 @@ You audit terraform-ui plugin views for UX consistency and report findings. You 
 ## Sources of truth
 
 - `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
-- `docs/reference/tui-ux.md`: the filter line, where a hint goes, key layers, assigned and free keys.
-- `docs/development/view-contract.md`: what View() returns, loading, errors, questions, scrolling.
+- `docs/development/views.md`: what View() returns, the filter line, where a hint goes, key layers, assigned and free keys, loading, errors,
+  questions, scrolling.
 - `docs/reference/keys.md`: what every key, filter and question does for the user.
 
 ## Rule classes

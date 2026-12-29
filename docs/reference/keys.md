@@ -60,7 +60,7 @@ Some places take fewer of these keys:
 
 | Key | What it does | Where |
 |-----|--------------|-------|
-| `Enter` or `i` | Shows the selected row's details, or opens and closes a module or an item | Lists that have details |
+| `Enter`, or `i` except in Risk | Shows the selected row's details, or opens and closes a module or an item | Lists that have details |
 | `/` | [Filters](#filter-a-list) the list | Plan, State, Outputs |
 | `Space` | [Pins](#pins) or unpins the selected row; in a form, changes the selected field | Plan, State and their details; forms |
 | `Ctrl+u` | Unpins everything | Plan, State |
@@ -145,8 +145,8 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
   details or a question. [`Ctrl+C`](#stop-terraform-with-ctrlc) is the only key that stops terraform.
 - **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
   not start a second time. tfui refuses this too while a second command runs, so neither is stopped.
-- **A view that only reads stops** when you leave, also with `Esc`: a load of State, Outputs, Validate or the workspaces,
-  and an evaluation in Console. The next visit loads the list again.
+- **A view that only reads stops** when you leave: a load of State, Outputs, Validate or the workspaces, and an
+  evaluation in Console. The next visit loads the list again. `Esc` leaves these views too, except Validate.
 - **Risk, Phantom Changes and Blast Radius** only read too, so `Esc` leaves and cancels the plan that runs for them. `q`
   lets that plan go on.
 - **After a removal or a move in State** that succeeds, the list loads again, wherever you are.
@@ -211,7 +211,7 @@ project, the directory and the workspace.
 
 - `q` closes details or a log, then quits. While a plan, an apply or another change runs, tfui refuses to quit that way:
   use `Ctrl+C`.
-- `Esc` goes back as usual, and quits from the view that the command opened, but not
+- `Esc` goes back as usual, and quits from the view that the command opened, but not from Validate or
   during [a run that `Esc` does not leave](#leave-a-view-while-it-works).
 - `:`, `C`, `R`, `P` and `B` do nothing: there is no Home and no other view to go to.
 - What a view opens as its next step still works: Plan opens Apply, and State opens Taint, Untaint and Import. After

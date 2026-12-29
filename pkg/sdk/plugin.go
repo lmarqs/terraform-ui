@@ -79,7 +79,7 @@ type Hintable interface {
 // Terraform, such as a policy-only risk assessment, keeps Ready false instead.
 // The App also keeps Esc from the root frame of a Busy view, unless the view asks
 // a question or is a PlanCompletedHandler, which only waits for a plan it reads
-// (docs/development/view-contract.md, Cancellation).
+// (docs/development/views.md, Cancellation).
 // The operation decides the answer, not the frame that shows it: it stays true when
 // the user closes that frame, until the operation's own result arrives.
 type Busy interface {

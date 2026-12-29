@@ -17,7 +17,8 @@ The map of tfui's documentation: which page a fact goes on, and how to preview a
 | What a feature does for its user: its keys, rules, flags and settings | `plugins/`, one page per feature |
 | What a user gets that no single plugin owns | `features/` |
 | What a script, an agent, a tape or a risk policy depends on, and the keys that work the same in every view | `reference/` |
-| A rule for every new view or command | `reference/tui-ux.md`, `reference/cli-ux.md`, `development/view-contract.md` |
+| A rule for every view | `development/views.md` |
+| A rule for every command | `reference/cli-ux.md` |
 | A rule for tests | `development/testing.md` |
 | How the parts of the code fit together | `development/architecture.md` |
 | A step on the way to a working setup, and the `tfui.hcl` settings that no plugin owns | `guides/` |
