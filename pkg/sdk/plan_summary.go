@@ -22,14 +22,14 @@ type ActionInvocation struct {
 }
 
 // PlanSummary holds the resource and output changes from a terraform plan
-// along with aggregate counts by action type.
+// along with aggregate counts by action type, which follow terraform's: a replacement
+// is one create and one delete, and an import that also changes something counts in both.
 type PlanSummary struct {
 	PolicyEvidence *PolicyEvidence
 	Changes        []PlanChange
 	ToCreate       int
 	ToUpdate       int
 	ToDelete       int
-	ToReplace      int
 	ToRead         int
 	ToForget       int
 	ToMove         int
@@ -62,9 +62,6 @@ func (s *PlanSummary) SummaryLine() string {
 	}
 	if s.ToDelete > 0 {
 		parts = append(parts, StyleDelete.Render(fmt.Sprintf("%d to destroy", s.ToDelete)))
-	}
-	if s.ToReplace > 0 {
-		parts = append(parts, StyleReplace.Render(fmt.Sprintf("%d to replace", s.ToReplace)))
 	}
 	if s.ToMove > 0 {
 		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d to move", s.ToMove)))

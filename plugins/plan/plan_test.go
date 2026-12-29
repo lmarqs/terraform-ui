@@ -780,10 +780,9 @@ func TestViewDoneWithChanges(t *testing.T) {
 				Risk:     sdk.RiskNone,
 			},
 		},
-		ToCreate:  1,
-		ToUpdate:  1,
-		ToDelete:  1,
-		ToReplace: 2,
+		ToCreate: 3,
+		ToUpdate: 1,
+		ToDelete: 3,
 	}
 
 	view := p.View(80, 24)

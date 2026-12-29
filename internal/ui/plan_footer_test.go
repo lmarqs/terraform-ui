@@ -36,7 +36,7 @@ func paneText(screen string) string {
 }
 
 const (
-	everyEffectSummary = "Plan: 1 to import, 25 to add, 1 to change, 1 to destroy, 1 to replace, 1 to move, 1 to forget, 1 output to change"
+	everyEffectSummary = "Plan: 1 to import, 26 to add, 1 to change, 2 to destroy, 1 to move, 1 to forget, 1 output to change"
 	applyChips         = "a apply A auto-apply"
 )
 
@@ -86,7 +86,7 @@ func TestPlanFooter_GivenAShortPane_ShouldShortenTheListBeforeTheActionBar(t *te
 
 				text := paneText(s.screen())
 
-				for _, want := range []string{view.firstRow, "Plan: 1 to import, 25 to add", view.bar} {
+				for _, want := range []string{view.firstRow, "Plan: 1 to import, 26 to add", view.bar} {
 					if !strings.Contains(text, want) {
 						t.Errorf("80x%d: screen is missing %q:\n%s", height, want, s.screen())
 					}

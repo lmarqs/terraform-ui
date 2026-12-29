@@ -230,20 +230,32 @@ stops its tape before the next command, or inside a `sleep` or `wait`.
 ~ aws_security_group.web (phantom)
 - aws_security_group.old
 -/+ aws_instance.web
+. aws_instance.legacy
+~. aws_sqs_queue.jobs
++. aws_sns_topic.alerts
+~ output.url
 
-Plan: 1 to add, 3 to change, 1 to destroy.
+Plan: 1 to import, 2 to add, 2 to change, 2 to destroy.
 Risk: high
 ```
 
-Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
-only when a change carries risk.
+Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `.` forget, `~.` move, `+.` import. A resource that moves or
+imports and also changes has the symbol of that change. An output that changes is `output.<name>`, after the resources,
+without its value. `Risk:` appears only when a change carries risk.
+
+The `Plan:` line is the one terraform prints for the plan:
+
+- A replace counts as one to add and one to destroy.
+- `N to import` comes first, only when the plan imports something. An import that also changes the resource counts there
+  and under its change.
+- ` Actions: N to invoke.` ends the line when applying invokes provider actions, which have no line in the list.
+- Moves, forgets and outputs are in no count. A plan with nothing else has the line
+  `Plan: 0 to add, 0 to change, 0 to destroy.`, and so does one with no changes; the list and the exit code tell them
+  apart. Terraform itself prints no `Plan:` line when only outputs change or nothing does.
 
 `(phantom)` after the address marks an update whose values differ only in null against an absent field:
 [Phantom Changes](../plugins/phantom.md#what-counts-as-phantom) has the rules. It still counts as a change in the summary, the risk
 and the exit code.
-
-The tree view and its counts list only create, update, delete and replace. Forgets, output changes, action invocations, and
-moves and imports with no other change are left out of it and still count for exit code 2.
 
 ## Risk report
 
