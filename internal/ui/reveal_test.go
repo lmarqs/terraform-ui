@@ -32,67 +32,6 @@ func newRevealedApp(t *testing.T) *appDriver {
 	return d
 }
 
-func TestReveal_WhenAnotherViewOpens_ShouldHideTheValue(t *testing.T) {
-	for key, analysis := range analysisViews {
-		t.Run(analysis, func(t *testing.T) {
-			d := newRevealedApp(t)
-			plan := d.app.nav.Active()
-
-			opened := d.key(key)
-			d.expect(t, analysis)
-			if view := plan.View(120, 30); strings.Contains(view, secretValue) {
-				t.Errorf("the covered view shows the value:\n%s", view)
-			}
-			d.drain(opened)
-			d.drain(d.press(tea.KeyEsc))
-
-			d.expect(t, "plan")
-			if screen := d.screen(); strings.Contains(screen, secretValue) || !strings.Contains(screen, "password: (sensitive)") {
-				t.Errorf("screen =\n%s\nwant the details with the value hidden", screen)
-			}
-		})
-	}
-}
-
-func TestReveal_WhenPlanIsLeft_ShouldHideTheValue(t *testing.T) {
-	command := func(name string) func(d *appDriver) {
-		return func(d *appDriver) {
-			d.typeKeys(":" + name)
-			d.drain(d.press(tea.KeyEnter))
-		}
-	}
-	for name, leave := range map[string]func(d *appDriver){
-		"q closes the details": func(d *appDriver) { d.key('q') },
-		"q goes Home":          func(d *appDriver) { d.key('q'); d.drain(d.key('q')) },
-		"C":                    func(d *appDriver) { d.drain(d.key('C')) },
-		":state":               command("state"),
-		":plan":                command("plan"),
-		":workspace":           command("workspace"),
-		"a taint": func(d *appDriver) {
-			d.drain(func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{web}} })
-			d.expect(t, "taint")
-		},
-		"a chdir switch": func(d *appDriver) { d.send(sdk.ContextSwitchRequestMsg{Chdir: "next", Workspace: "default"}) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := newRevealedApp(t)
-			plan, _ := d.app.registry.ByID("plan")
-
-			leave(d)
-
-			if screen := d.screen() + plan.View(120, 30); strings.Contains(screen, secretValue) {
-				t.Errorf("the value is still shown:\n%s", screen)
-			}
-			if d.app.nav.Active() != plan {
-				d.visit("plan")
-			}
-			if screen := d.screen(); strings.Contains(screen, secretValue) {
-				t.Errorf("the value shows on the way back:\n%s", screen)
-			}
-		})
-	}
-}
-
 // showSecret answers Show with one sensitive attribute, "password".
 func showSecret(ctx context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	text := func(password string) string { return "{\n  \"values\": {\n    \"password\": " + password + "\n  }\n}" }
@@ -116,58 +55,52 @@ func newRevealedStateApp(t *testing.T) *appDriver {
 	return d
 }
 
-func TestRevealInState_WhenAnotherViewOpens_ShouldHideTheValue(t *testing.T) {
+var revealedViews = map[string]func(t *testing.T) *appDriver{"plan": newRevealedApp, "state": newRevealedStateApp}
+
+func TestReveal_WhenAnotherViewOpensOverTheDetails_ShouldKeepTheValue(t *testing.T) {
+	others := map[string]string{":workspace\n": "workspace"}
 	for key, analysis := range analysisViews {
-		t.Run(analysis, func(t *testing.T) {
-			d := newRevealedStateApp(t)
-			state := d.app.nav.Active()
+		others[string(key)] = analysis
+	}
+	for id, open := range revealedViews {
+		for keys, other := range others {
+			t.Run(id+"/"+other, func(t *testing.T) {
+				d := open(t)
 
-			opened := d.key(key)
-			d.expect(t, analysis)
-			if view := state.View(120, 30); strings.Contains(view, secretValue) {
-				t.Errorf("the covered view shows the value:\n%s", view)
-			}
-			d.drain(opened)
-			d.drain(d.press(tea.KeyEsc))
+				d.typed(keys)
+				d.expect(t, other)
+				d.drain(d.press(tea.KeyEsc))
 
-			d.expect(t, "state")
-			if screen := d.screen(); strings.Contains(screen, secretValue) || !strings.Contains(screen, `"password": "(sensitive)"`) {
-				t.Errorf("screen =\n%s\nwant the details with the value hidden", screen)
-			}
-		})
+				d.expect(t, id)
+				if screen := d.screen(); !strings.Contains(screen, secretValue) {
+					t.Errorf("screen =\n%s\nwant the details as the user left them", screen)
+				}
+			})
+		}
 	}
 }
 
-func TestRevealInState_WhenStateIsLeft_ShouldHideTheValue(t *testing.T) {
-	command := func(name string) func(d *appDriver) {
-		return func(d *appDriver) { d.drain(d.open(name)) }
-	}
-	for name, leave := range map[string]func(d *appDriver){
-		"q closes the details": func(d *appDriver) { d.key('q') },
-		"q goes Home":          func(d *appDriver) { d.key('q'); d.drain(d.key('q')) },
-		"C":                    func(d *appDriver) { d.drain(d.key('C')) },
-		":state":               command("state"),
-		":plan":                command("plan"),
-		":workspace":           command("workspace"),
-		"a taint":              func(d *appDriver) { d.drain(d.key('t')); d.expect(t, "taint") },
-		"a chdir switch":       func(d *appDriver) { d.send(sdk.ContextSwitchRequestMsg{Chdir: "next", Workspace: "default"}) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			d := newRevealedStateApp(t)
-			state, _ := d.app.registry.ByID("state")
+func TestReveal_WhenTheDetailsClose_ShouldHideTheValue(t *testing.T) {
+	for id, open := range revealedViews {
+		for name, closeDetails := range map[string]func(d *appDriver){
+			"Esc":            func(d *appDriver) { d.drain(d.press(tea.KeyEsc)) },
+			"q":              func(d *appDriver) { d.drain(d.key('q')) },
+			"q goes Home":    func(d *appDriver) { d.drain(d.key('q')); d.drain(d.key('q')) },
+			"a chdir switch": func(d *appDriver) { d.send(sdk.ContextSwitchRequestMsg{Chdir: "next", Workspace: "default"}) },
+		} {
+			t.Run(id+"/"+name, func(t *testing.T) {
+				d := open(t)
 
-			leave(d)
+				closeDetails(d)
+				d.visit(id)
+				list := d.screen()
+				d.openDetails(t, web)
 
-			if screen := d.screen() + state.View(120, 30); strings.Contains(screen, secretValue) {
-				t.Errorf("the value is still shown:\n%s", screen)
-			}
-			if d.app.nav.Active() != state {
-				d.visit("state")
-			}
-			if screen := d.screen(); strings.Contains(screen, secretValue) {
-				t.Errorf("the value shows on the way back:\n%s", screen)
-			}
-		})
+				if screen := list + d.screen(); strings.Contains(screen, secretValue) || !strings.Contains(screen, "(sensitive)") {
+					t.Errorf("screens =\n%s\nwant the value hidden", screen)
+				}
+			})
+		}
 	}
 }
 

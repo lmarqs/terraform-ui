@@ -1505,6 +1505,23 @@ func TestHandleContextChanged_ShouldResetState(t *testing.T) {
 	}
 }
 
+func TestHandleContextChanged_WhenAPinChanged_ShouldKeepTheList(t *testing.T) {
+	svc := &sdktest.MockService{
+		OutputFn: func(context.Context) (map[string]sdk.OutputValue, error) { return sampleOutputs(), nil },
+	}
+	p := New(svc).(*Plugin)
+	h := sdktest.NewDeps(svc)
+	p.Init(h.Deps)
+	p.Update(p.loadOutputs()())
+	before := p.View(80, 24)
+
+	load := p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx.WithPins(sdk.Pins{"a.b"}), Reason: sdk.ContextPinsChanged})
+
+	if view := p.View(80, 24); load != nil || p.Status() != sdk.StatusDone || view != before {
+		t.Errorf("loads = %t, view =\n%s\nwant the same list and no load:\n%s", load != nil, view, before)
+	}
+}
+
 func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)

@@ -520,12 +520,6 @@ func (e *Plugin) revealNext() {
 	}
 }
 
-// Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
-func (e *Plugin) Leave() {
-	e.detail.Mask()
-	e.renderOpenDetail()
-}
-
 // buildInspectContent renders the details of change. Of its sensitive attributes, only
 // revealed shows its value.
 func (e *Plugin) buildInspectContent(change *sdk.PlanChange, revealed string) string {
