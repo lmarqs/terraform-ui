@@ -203,7 +203,7 @@ func TestSetFilter_GivenText_ShouldKeepWhatMatches(t *testing.T) {
 	}{
 		{name: "no text", shown: "disk.a_x_b module.m.disk.ab disk.other"},
 		{name: "fuzzy text, best match first", filter: "ab", shown: "module.m.disk.ab disk.a_x_b", scored: true},
-		{name: "fuzzy text in the tree, item order", tree: true, filter: "ab", shown: "disk.a_x_b module.m.disk.ab", scored: true},
+		{name: "fuzzy text in the tree, row order", tree: true, filter: "ab", shown: "module.m.disk.ab disk.a_x_b", scored: true},
 		{name: "text the plugin matches, item order", filter: "+2G", shown: "module.m.disk.ab disk.other"},
 		{name: "text without a match", filter: "zzz"},
 	}
@@ -755,7 +755,7 @@ func TestBrowser_GivenAValueMatch_ShouldListItAfterTheAddressMatches(t *testing.
 		want         string
 	}{
 		{name: "flat", filter: "web", want: "aws_instance.web aws_instance.w_e_b aws_db.x aws_db.y"},
-		{name: "tree keeps the source order", filter: "web", tree: true, want: "aws_db.x aws_instance.w_e_b aws_db.y aws_instance.web"},
+		{name: "tree keeps its order", filter: "web", tree: true, want: "aws_db.x aws_db.y aws_instance.w_e_b aws_instance.web"},
 		{name: "upper case", filter: "WEB-1", want: "aws_db.x"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -779,6 +779,42 @@ func TestBrowser_GivenAValueMatch_ShouldListItAfterTheAddressMatches(t *testing.
 			assertEqual(t, "value match has a score", scored, false)
 		})
 	}
+}
+
+// visit moves the cursor over every row and returns the names of the selected items.
+func (h *host) visit() string {
+	var names []string
+	h.press("g")
+	for range h.Rows() {
+		if item, ok := h.Selected(); ok {
+			names = append(names, item.name)
+		}
+		h.press("down")
+	}
+	return strings.Join(names, " ")
+}
+
+func TestBrowser_GivenATree_WhenFiltered_ShouldKeepTheOrderOfItsRows(t *testing.T) {
+	h := newHost(disks("module.b.aws_vpc.web", "aws_instance.web", "aws_instance.w_e_b", "module.a.aws_vpc.x", "aws_db.y", "module.a.aws_db.w_e_b", "aws_db.z"), 0)
+	h.values = map[string][]sdk.ResourceValue{"aws_db.y": values("id", "my-web"), "module.a.aws_vpc.x": values("id", "web-1")}
+	h.press("ctrl+t")
+	assertEqual(t, "shown in the collapsed tree", h.shown(),
+		"module.a.aws_db.w_e_b module.a.aws_vpc.x module.b.aws_vpc.web aws_db.y aws_db.z aws_instance.w_e_b aws_instance.web")
+	h.press("]")
+	rows := h.Rows()
+	assertEqual(t, "selected without a filter", h.visit(), h.shown())
+
+	h.SetFilter("web")
+
+	assertEqual(t, "shown", h.shown(), "module.a.aws_db.w_e_b module.a.aws_vpc.x module.b.aws_vpc.web aws_db.y aws_instance.w_e_b aws_instance.web")
+	assertEqual(t, "selected", h.visit(), h.shown())
+	unmatched := func(row string) bool { return strings.Contains(row, "aws_db.z") }
+	assertEqual(t, "rows", strings.Join(h.Rows(), "\n"), strings.Join(slices.DeleteFunc(rows, unmatched), "\n"))
+
+	h.SetFilter("")
+	h.press("ctrl+t")
+	assertEqual(t, "shown in the flat list again", h.shown(),
+		"module.b.aws_vpc.web aws_instance.web aws_instance.w_e_b module.a.aws_vpc.x aws_db.y module.a.aws_db.w_e_b aws_db.z")
 }
 
 // Terraform can keep an old object next to the current one, so an address is not unique.

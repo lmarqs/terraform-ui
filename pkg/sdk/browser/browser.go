@@ -96,8 +96,8 @@ func (b *Browser[T]) Filtering() bool {
 }
 
 // Shown returns the items that the filter and the pinned-only view leave. A fuzzy match
-// puts the best one first and the items that match only by a value last, except in tree
-// mode.
+// puts the best one first and the items that match only by a value last. In tree mode the
+// order is always that of the rows, with the items of a collapsed module in its place.
 func (b *Browser[T]) Shown() []T { return b.shown }
 
 // Score returns how well the address matches a fuzzy filter.
@@ -193,6 +193,10 @@ func (b *Browser[T]) rebuild() {
 	}
 	if b.treeMode {
 		b.tree = tree.New(items)
+		b.shown = make([]T, len(items)) // match may have returned the caller's own slice
+		for i, item := range b.tree.Items() {
+			b.shown[i] = item.(entry[T]).item
+		}
 	} else {
 		whole := func(address string) []string { return []string{address} }
 		b.tree = tree.New(items, tree.WithSplitFunc(whole), tree.WithPreserveOrder())
