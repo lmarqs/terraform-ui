@@ -143,8 +143,7 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
-	e.lockInfo = nil
-	if !e.Busy() {
+	if e.lockInfo != nil {
 		e.reset()
 	}
 	return nil

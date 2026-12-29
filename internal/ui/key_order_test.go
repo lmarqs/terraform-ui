@@ -709,7 +709,7 @@ func TestKeyOrder_GivenTwoPromptsAsked_WhenTheFirstOpens_ShouldKeepIt(t *testing
 	}
 }
 
-func TestKeyOrder_GivenADetectedLock_WhenATaintSucceeds_ShouldKeepTheLockForForceUnlock(t *testing.T) {
+func TestKeyOrder_GivenADetectedLock_WhenATaintSucceeds_ShouldNotOfferToRemoveTheLock(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("state")
 	d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
@@ -718,8 +718,8 @@ func TestKeyOrder_GivenADetectedLock_WhenATaintSucceeds_ShouldKeepTheLockForForc
 
 	d.visit("forceunlock")
 
-	if !strings.Contains(d.app.input.prompt, "lock-1") {
-		t.Errorf("prompt = %q, want the detected lock", d.app.input.prompt)
+	if !strings.Contains(d.app.input.prompt, "No active lock detected") {
+		t.Errorf("prompt = %q, want no lock: the taint held it since", d.app.input.prompt)
 	}
 }
 

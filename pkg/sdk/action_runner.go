@@ -25,10 +25,6 @@ type ActionSpec struct {
 	// Run that loops continues after the addresses it completed and returns
 	// those too.
 	Run func(ctx context.Context) ([]string, error)
-	// OnSuccess lists the events emitted when Run succeeds, also when it fails
-	// after some addresses completed (e.g. LockClearedEvent).
-	// The App invalidates the plans itself (see ChangeResult).
-	OnSuccess []tea.Msg
 	// Operands is how many addresses a Run that loops works through, and Changed
 	// what it does to each, e.g. "tainted". They word a partial failure; a Run
 	// that never returns completed addresses with an error may omit them.
@@ -146,9 +142,6 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 		} else {
 			a.status = StatusDone
 		}
-		if m.Changed() {
-			return true, a.successCmd()
-		}
 		return true, nil
 	}
 	return false, nil
@@ -162,21 +155,6 @@ func PartialResult(done, operands int, changed string) string {
 		return ""
 	}
 	return fmt.Sprintf("%d of %d %s\n", done, operands, changed)
-}
-
-func (a *ActionRunner) successCmd() tea.Cmd {
-	if len(a.spec.OnSuccess) == 0 {
-		return nil
-	}
-	cmds := make([]tea.Cmd, len(a.spec.OnSuccess))
-	for i := range a.spec.OnSuccess {
-		ev := a.spec.OnSuccess[i]
-		cmds[i] = func() tea.Msg { return ev }
-	}
-	if len(cmds) == 1 {
-		return cmds[0]
-	}
-	return tea.Batch(cmds...)
 }
 
 // StandardKeys handles the key bindings shared by the standard-shaped verbs

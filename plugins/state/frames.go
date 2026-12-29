@@ -34,6 +34,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 	case "u":
 		if f.plugin.status == sdk.StatusError && f.plugin.lockInfo != nil {
+			f.plugin.changeFailed = false // the user has read it
 			return f, func() tea.Msg { return sdk.NavigateMsg{PluginID: "forceunlock"} }
 		}
 	case "d":

@@ -416,12 +416,12 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !a.review.Complete(msg.Request, msg.Context) {
 			return a, nil
 		}
-		a.clearLock()
+		unlocked := a.clearLock()
 		a.risk.CancelPlans()
 		// The unpin is the plan's own Context change: it lands before the
 		// completion, so plugins that reset on it keep the plan.
 		prune := a.pruneStalePins(msg.Summary)
-		return a, tea.Batch(prune, a.bus.Dispatch(msg))
+		return a, tea.Batch(unlocked, prune, a.bus.Dispatch(msg))
 
 	case riskassess.Result:
 		if msg.Stale() {
@@ -444,8 +444,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(msg)
 
 	case sdk.LockClearedEvent:
-		a.clearLock()
-		return a, a.bus.Dispatch(msg)
+		return a, a.clearLock()
 
 	case sdk.StateRefreshedEvent:
 		a.staleState = false
@@ -575,14 +574,13 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if change, ok := msg.(sdk.ChangeResult); ok && change.Changed() {
-		a.clearLock()
-		cmds = append(cmds, a.invalidatePlan())
+		cmds = append(cmds, a.clearLock(), a.invalidatePlan())
 	}
 	// Even a failed apply uses up the plan and its pins, unless the user has changed them
 	// since. Both end here: a key that is already queued would come before a message, and
 	// apply the plan again or plan with the same pins.
 	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
-		a.clearLock()
+		cmds = append(cmds, a.clearLock())
 		if a.holder.applying == a.holder.current {
 			cmds = append(cmds, a.clearPins())
 		}
@@ -591,10 +589,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, tea.Batch(cmds...)
 }
 
-// clearLock takes the note about a lock that a plan met off the header.
-func (a *App) clearLock() {
+// clearLock forgets the lock that a command met, here and in the views.
+func (a *App) clearLock() tea.Cmd {
 	a.lockInfo = nil
 	a.header = a.header.WithLockInfo(nil)
+	return a.bus.Dispatch(sdk.LockClearedEvent{})
 }
 
 // UnknownWorkspaceError says that the settings to use in dir are unknown, because cause
@@ -1186,8 +1185,7 @@ var builtinCommands = []builtinCommand{
 	{"q!", (*App).quit}, // the end of the session interrupts terraform and waits for it
 }
 
-// requireIdle refuses an action, which reason names, while a plugin's terraform holds the
-// directory.
+// requireIdle refuses an action, which reason names, while a plugin's terraform runs.
 func (a *App) requireIdle(reason string) bool { return a.requireIdleBut(nil, reason) }
 
 // requireIdleBut is requireIdle for an action that the work of own does not hinder.

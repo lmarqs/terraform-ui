@@ -4909,7 +4909,7 @@ func TestApp_ReplaceContext_ShouldDispatchContextChangedEventOnce(t *testing.T) 
 	}
 }
 
-// --- Phase 6: Universal busy-guard tests ---
+// --- Tests with a busy plugin ---
 
 // setupBusyGuardApp builds an app with one busy plugin and two non-busy
 // transient plugins (chdir/state) so we can drive ContextSwitchRequest /

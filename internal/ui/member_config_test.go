@@ -391,7 +391,7 @@ func TestPlan_GivenItIsLeftWhileRiskIsPending_WhenOpenedAgain_ShouldAssessThePla
 	}
 }
 
-// A plan holds the directory, so the picker does not open over it.
+// The App does not switch while terraform runs, so the picker does not open.
 func TestContextSwitch_GivenAPlanThatStillRuns_ShouldNotSwitch(t *testing.T) {
 	m, breakFile := newLoneMemberApp(t, true)
 	plan := m.start(sdk.NavigateMsg{PluginID: "plan"})

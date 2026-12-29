@@ -131,7 +131,7 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
-	if e.status != sdk.StatusError {
+	if e.status != sdk.StatusError || e.changeFailed {
 		return nil
 	}
 	return e.invalidate()

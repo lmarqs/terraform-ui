@@ -100,6 +100,14 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
+	return p.invalidate()
+}
+
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler: a change of the state can
+// change the outputs.
+func (p *Plugin) HandlePlanInvalidated(sdk.PlanInvalidatedEvent) tea.Cmd { return p.invalidate() }
+
+func (p *Plugin) invalidate() tea.Cmd {
 	if p.Filtering() {
 		// The user is in the list already, so no entry will load the new one.
 		return p.Refresh()

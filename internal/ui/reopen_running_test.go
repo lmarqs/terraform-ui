@@ -346,7 +346,10 @@ func TestReopen_GivenARunningLog_WhenOpenedAgain_ShouldShowItOnceAndRunTerraform
 
 func TestReopen_GivenARunOnHome_WhenAnotherViewIsAsked_ShouldOpenIt(t *testing.T) {
 	for _, run := range loggedRuns {
-		for _, other := range []string{"C", "s", "o", "v", "R", "P", "B", ":context", ":state", ":output", ":validate", ":version", ":chdir"} {
+		for other, id := range map[string]string{
+			"C": "context", "s": "state", "o": "output", "v": "validate", "R": "risk", "P": "phantom", "B": "blastradius",
+			":context": "context", ":state": "state", ":output": "output", ":validate": "validate", ":version": "version", ":chdir": "chdir",
+		} {
 			t.Run(run.id+"/"+other, func(t *testing.T) {
 				d, ended := newLoggedRun(t)
 				running := run.start(d)
@@ -354,9 +357,7 @@ func TestReopen_GivenARunOnHome_WhenAnotherViewIsAsked_ShouldOpenIt(t *testing.T
 
 				d.reopenKey(other)
 
-				if active := d.app.nav.Active(); active == nil || active.ID() == run.id || d.app.commandError != "" {
-					t.Errorf("active = %v, commandError = %q; want the view asked for", active, d.app.commandError)
-				}
+				d.expect(t, id)
 				d.drain(running)
 				if len(*ended) == 0 || slices.ContainsFunc(*ended, func(err error) bool { return err != nil }) {
 					t.Errorf("runs ended with %v, want none cancelled", *ended)
@@ -632,6 +633,105 @@ func TestHeader_GivenALockThatWasMet_WhenAnotherRunEnds_ShouldClearIt(t *testing
 
 			if strings.Contains(d.screen(), "locked") {
 				t.Errorf("screen =\n%s\nwant no lock in the header", d.screen())
+			}
+		})
+	}
+}
+
+func TestLock_GivenARemovalThatMetIt_WhenTheOtherRunEnds_ShouldKeepTheErrorButOfferNoUnlock(t *testing.T) {
+	for name, end := range map[string]func(d *appDriver) tea.Cmd{
+		"a plan":   func(d *appDriver) tea.Cmd { return d.open("plan") },
+		"an apply": func(d *appDriver) tea.Cmd { d.visit("plan"); d.drain(d.key('a')); return d.key('y') },
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			svc.StateRmFn = func(context.Context, string) error { return errors.New(lockError) }
+			d := newRoutedApp(t, svc, "")
+			run := end(d)
+			d.drain(fromState('d')(d))
+			if !strings.Contains(d.screen(), "u force-unlock") {
+				t.Fatalf("setup: screen =\n%s\nwant the lock", d.screen())
+			}
+			d.leaveForHome()
+
+			d.drain(run)
+
+			d.leaveForHome()
+			d.visit("state")
+			if screen := d.screen(); strings.Contains(screen, "force-unlock") || !strings.Contains(screen, "Error acquiring the state lock") {
+				t.Errorf("screen =\n%s\nwant the error of the removal without an unlock", screen)
+			}
+			d.visit("forceunlock")
+			if strings.Contains(d.screen(), "3f1c") {
+				t.Errorf("screen =\n%s\nwant no question about a lock that is gone", d.screen())
+			}
+		})
+	}
+}
+
+func TestLock_GivenAPlanThatMetIt_WhenTheChangeEnds_ShouldPlanAgain(t *testing.T) {
+	svc := listService()
+	d := newRoutedApp(t, svc, "")
+	run := fromState('t')(d)
+	plan := svc.PlanFn
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return nil, errors.New(lockError)
+	}
+	d.visit("plan")
+	svc.PlanFn = plan
+
+	d.drain(run)
+
+	if strings.Contains(d.screen(), "force-unlock") {
+		t.Errorf("screen =\n%s\nwant no unlock", d.screen())
+	}
+	d.leaveForHome()
+	d.visit("plan")
+	if !strings.Contains(d.screen(), web) {
+		t.Errorf("screen =\n%s\nwant the plan", d.screen())
+	}
+}
+
+func TestLock_GivenARemovalThatMetIt_WhenTheUserUnlocks_ShouldListTheStateAgain(t *testing.T) {
+	svc := listService()
+	svc.StateRmFn = func(context.Context, string) error { return errors.New(lockError) }
+	d := newRoutedApp(t, svc, "")
+	d.drain(fromState('d')(d))
+
+	d.drain(d.key('u'))
+	d.drain(d.key('y'))
+	d.drain(d.press(tea.KeyEsc))
+
+	d.expect(t, "state")
+	if screen := d.screen(); strings.Contains(screen, "Error") || !strings.Contains(screen, web) {
+		t.Errorf("screen =\n%s\nwant the list", screen)
+	}
+}
+
+func TestOutputs_GivenValuesFromBeforeAnApply_WhenOpenedAgain_ShouldReadThemAgain(t *testing.T) {
+	for name, onScreen := range map[string]bool{"on the screen": true, "opened again": false} {
+		t.Run(name, func(t *testing.T) {
+			svc, fruit := listService(), "apple"
+			svc.OutputFn = func(context.Context) (map[string]sdk.OutputValue, error) {
+				return map[string]sdk.OutputValue{"fruit": {Type: "string", Value: fruit}}, nil
+			}
+			svc.ApplyFn = func(context.Context, sdk.ApplyOptions) error { fruit = "banana"; return nil }
+			d := newRoutedApp(t, svc, "")
+			d.visit("output")
+			d.visit("plan")
+			d.drain(d.key('a'))
+			apply := d.key('y')
+			if onScreen {
+				d.visit("output")
+			}
+
+			d.drain(apply)
+
+			if !onScreen {
+				d.visit("output")
+			}
+			if screen := d.screen(); !strings.Contains(screen, "banana") {
+				t.Errorf("screen =\n%s\nwant the output after the apply", screen)
 			}
 		})
 	}

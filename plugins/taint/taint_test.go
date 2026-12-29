@@ -292,9 +292,6 @@ func TestPlugin_Spec(t *testing.T) {
 			if spec.ErrorLabel != v.errorLabel {
 				t.Errorf("ErrorLabel = %q", spec.ErrorLabel)
 			}
-			if len(spec.OnSuccess) != 0 {
-				t.Errorf("OnSuccess = %v, want none: the App invalidates the plan", spec.OnSuccess)
-			}
 		})
 
 		t.Run("Input.OfferPlan offers the plan shortcut on success", func(t *testing.T) {
