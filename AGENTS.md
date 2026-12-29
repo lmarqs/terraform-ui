@@ -52,7 +52,7 @@ a check fails again after a fix, a command is refused, or a decision is left ope
 - Tests: `_test.go` beside the code, table-driven; a plugin test builds its deps with `sdktest.NewDeps(svc)` and
   calls `Init()`, as `plugins/version/version_test.go` does; integration tests in `tests/integration/`.
 - Settings: `tfui.hcl` per project ([configuration](docs/guides/configuration.md)).
-- Decisions: `docs/decisions/`, and `docs/adr/` for those not moved yet; the glossary is `CONTEXT.md`.
+- Decisions: `docs/decisions/`; the glossary is `CONTEXT.md`.
 - Other documentation: [docs/README.md](docs/README.md).
 - A procedure an agent repeats: a skill in `.agents/skills/`.
 - A trap in one area: `.agents/memory/`, listed under Deep dive.

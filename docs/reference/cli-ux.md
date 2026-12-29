@@ -66,8 +66,7 @@ holds the rules a contributor follows when writing a command, each with its reas
 
 - **A confirmation is skipped headless only when the command's arguments declare the intent.** The action verbs
   (`taint`, `untaint`, `import`) set `Input.AutoConfirm` from `SilentStderr() || macro.Active()`, as terraform's own
-  commands never prompt; nothing could answer the prompt, and the run would block until the driver timed out
-  ([ADR-0022](../adr/0022-agent-environments-imply-headless.md)).
+  commands never prompt; nothing could answer the prompt, and the run would block until the driver timed out.
 - **A command that would change infrastructure without a review fails headless unless the user opted out of the
   review**, as `terraform apply` does without `-auto-approve` ([`tfui apply`](cli-reference.md#tfui-apply)). Applying
   unconfirmed is the one failure a user cannot take back.

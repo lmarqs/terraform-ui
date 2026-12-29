@@ -15,9 +15,9 @@ confirmation and runs `terraform apply` with that file.
 ## What we decided
 
 1. **After a review, Apply runs the reviewed plan file.** Apply makes no plan and passes no `-target`.
-2. **Before a review, targets go to Plan.** They come from typed `-target` flags and pins (resources the user marked).
-   Pins in Plan are targets; an apply clears them, so they do not limit the next plan. Pins in State, the list of existing
-   resources, are for actions such as delete, never targets.
+2. **Before a review, targets go to Plan.** They come from `-target` flags and Plan's pins (resources the user marked).
+   An apply clears these pins, so they do not limit the next plan. Pins in State, the list of existing resources, are for
+   actions such as delete, never targets.
 3. **Plan does not hand Apply an outdated plan**, such as one made before the state or Plan's pins changed. Asking to apply
    shows a new plan, and the user asks again.
 4. **Plan deletes the files it made** when it plans again, on a switch of directory or workspace, and when tfui ends. A
@@ -34,9 +34,9 @@ and State ([#273](https://github.com/lmarqs/terraform-ui/issues/273)).
 
 ## Why
 
-- **What runs is what the user read** (rules 1 and 3). Apply once planned again with hidden targets, and terraform changed
-  the wrong resources.
-- **Terraform ignores `-target` with a plan file** (rule 2) and applies the whole plan without warning.
+- **What runs is what the user read** (rules 1 and 3). Apply once planned again with
+  [targets kept from another directory](context-replaced-whole.md), and terraform changed the wrong resources.
+- **Terraform ignores `-target` with a plan file** (rule 2) and silently applies the whole plan.
 - **A plan file holds variable values as readable text** (rule 4).
 
 ## What it costs
@@ -46,4 +46,4 @@ and State ([#273](https://github.com/lmarqs/terraform-ui/issues/273)).
 ## What we rejected
 
 - **Deleting every file after its apply.** That includes the user's.
-- **Default targets in `tfui.hcl`.** Teammates would take partial plans as complete.
+- **Default targets in tfui's configuration file.** Teammates would take partial plans as complete.

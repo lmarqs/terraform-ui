@@ -15,10 +15,9 @@ You audit terraform-ui's command line against its I/O contract and report findin
 ## Sources of truth
 
 - `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
-- `docs/reference/cli-io-contract.md`: modes and mode resolution, the full I/O table per mode, failure rows, exit codes, the plan tree view.
+- `docs/reference/cli-io-contract.md`: modes and mode resolution, the full I/O table per mode, failure rows, exit codes, the plan tree view, and § Why agent environments force headless.
 - `docs/reference/cli-reference.md`: every command and flag, § Flag syntax (normalization sets, `--` passthrough), binary resolution (the `-terraform-bin` row).
 - `docs/reference/cli-ux.md`: output channels (§1), flag rules (§2), exit-code sources (§3), error formatting (§4), headless runs (§5).
-- `docs/adr/0022-agent-environments-imply-headless.md`: headless mode in an agent environment.
 
 ## Steps
 

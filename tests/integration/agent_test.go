@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Agent environments resolve to headless mode via env vars (ADR-0022). The
+// Agent environments resolve to headless mode via env vars. The
 // TTY-override branch itself is unit-tested on resolveSilentStderrFrom
 // (stderr is never a TTY under go test); these tests pin the end-to-end
 // output contract of an agent-shaped invocation: no -ci flag, env var only.

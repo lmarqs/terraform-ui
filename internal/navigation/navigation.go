@@ -1,5 +1,5 @@
 // Package navigation owns which view is on the screen, the views to return to and how
-// long a deferred request may still act (ADR-0004). It runs nothing itself: each change
+// long a deferred request may still act. It runs nothing itself: each change
 // of view tells the App how the view on the screen continues.
 package navigation
 

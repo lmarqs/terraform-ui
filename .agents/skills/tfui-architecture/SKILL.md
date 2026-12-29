@@ -20,4 +20,4 @@ page are in `docs/development/architecture.md`.
 | The session or a command's start | Entry Point; `add-command` skill |
 | Macros, recordings | Macro Engine; `docs/reference/macro-language.md` |
 | A plugin test | `docs/development/testing.md`, Plugin Test Harness |
-| The reason for a rule | `docs/decisions/index.md`; `docs/adr/index.md` for the records not moved yet |
+| The reason for a rule | `docs/decisions/index.md` |

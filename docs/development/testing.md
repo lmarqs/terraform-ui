@@ -28,7 +28,7 @@ Every test asserts what the user sees; coverage follows. Pick the level from wha
 - **Assert an outcome.** A test that only runs a path, checks that `cmd != nil` or counts mock calls passes while the
   behavior is wrong. Execute a returned `tea.Cmd` and check what it does.
 - **Never write a test for coverage.** `mise run test:coverage` requires 100% outside `cmd/` and `internal/terraform/exec`.
-  A line that no behavior reaches should go ([ADR-0008](../adr/0008-coverage-as-behavioral-gate.md)).
+  A line that no behavior reaches should go: [code exists for something a user does today](../decisions/thin-interface-over-terraform.md).
 - **Name a test after the behavior**, as `Test{Subject}_{Given/When}_{Expected}`:
   `TestFrame_GivenLoading_EnterKey_ShouldBeIgnored`. A test file is named after its subject, never after a method such as
   `coverage_test.go`.

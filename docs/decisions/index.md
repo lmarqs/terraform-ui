@@ -16,5 +16,3 @@ the code does not follow yet, and then it links the issue.
 {%- for record in records %}{% unless record.path == page.path %}
 - [{{ record.title }}]({{ record.url | relative_url }})
 {%- endunless %}{% endfor %}
-
-The other decisions are still in [the numbered records](../adr/index.md).

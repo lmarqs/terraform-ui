@@ -93,8 +93,8 @@ What the user wants from a plugin decides its flow and its main screen.
 | Where does a finished action leave the user? | On the updated list | On a result, one key away from where they came from |
 | Examples | State, Plan, Outputs, Validate, Risk, Phantom, Blast Radius | Init, Import, Taint, Apply |
 
-**A data plugin** opens, loads and shows its list. An action key asks, runs and refreshes the list. It acts on the
-cursor row, or on the pins through `!` ([ADR-0011](../adr/0011-batch-through-palette-only.md)).
+**A data plugin** opens, loads and shows its list. An action key asks, runs and refreshes the list.
+[Key layers](#key-layers) says what it acts on.
 
 **An action plugin** shows its form or question, runs and shows the outcome:
 
@@ -195,7 +195,7 @@ The palette is Dracula, in `pkg/sdk/styles.go`.
 ## Where a hint goes
 
 **A key that acts on terraform goes in the actions bar. A key that works the interface or moves around goes in the hint
-bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0014-actions-bar-split.md)).
+bar.** A user sees at once which keys change infrastructure.
 
 - Terraform actions are letters, and `!`, which opens them for the pins.
 - Interface keys are `Ctrl` and a letter, other punctuation, `Space`, `Enter` and `Esc`, and six letters: `q`, `l log`,
@@ -272,7 +272,7 @@ What a key does decides its form, and its form decides where it shows.
 
 | Layer | Keys | Acts on | Shown in |
 |-------|------|---------|----------|
-| Terraform actions | Letter; uppercase for the inverse or automatic variant | Cursor row | Actions bar |
+| Terraform actions | Letter; uppercase for the inverse or automatic variant | Cursor row; for `a` and `A`, the whole plan | Actions bar |
 | Batch | `!` | Pins | Actions bar |
 | Views, from Home | Lowercase letter | Home only | Home's list |
 | Views, from anywhere | Uppercase letter | `C` everywhere; `R`, `P`, `B` on Home and the views it lists | Home's list |
@@ -282,7 +282,8 @@ What a key does decides its form, and its form decides where it shows.
 
 - In a list, `Space` pins and `Enter` opens what the cursor is on. In a form, `Space` changes the field and `Enter`
   submits or opens a picker. Give neither key another meaning.
-- A letter acts on the cursor row and never on the pins.
+- `d`, `t`, `T` and `m` act on the row under the cursor, also when there are pins. Only `!` acts on the pins. The extra key
+  tells the user that the action reaches several resources, and each letter always means the same.
 - A view never starts with its filter open.
 - Every y/n question takes the [same keys](keys.md#answer-a-question).
 

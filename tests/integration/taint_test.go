@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Headless action verbs skip the interactive confirmation (ADR-0022): CLI
+// Headless action verbs skip the interactive confirmation: CLI
 // arguments are declared intent, mirroring terraform's own prompt-free
 // taint/untaint/import.
 

@@ -20,7 +20,7 @@ Planned features and refactors, and bugs that users report, are tracked as
 |---------|------|
 | Backlog & prioritization | [Project #2](https://github.com/users/lmarqs/projects/2) |
 | Planned work and reported bugs | [Issues](https://github.com/lmarqs/terraform-ui/issues) |
-| Design decisions (why) | [ADRs](../adr/) |
+| Design decisions (why) | [Decisions](../decisions/index.md) |
 | Domain vocabulary | [`CONTEXT.md`](https://github.com/lmarqs/terraform-ui/blob/main/CONTEXT.md) |
 
 ## Status workflow

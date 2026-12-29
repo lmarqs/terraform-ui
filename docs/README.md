@@ -32,8 +32,7 @@ code.
 
 A record has a name that says what was decided, and no number. When the decision changes, edit the record. It states the
 decision also where the code does not follow yet, and says so in one sentence that links the issue; the glossary and the
-standards do the same. How the code works belongs to the page that owns it. [The list](decisions/index.md); the records
-still in [`adr/`](adr/index.md) move here one group at a time.
+standards do the same. How the code works belongs to the page that owns it. [The list](decisions/index.md).
 
 ### Features: `plugins/` and `features/`
 

@@ -80,10 +80,11 @@ it, and how it enters the screen.
 
 ## Navigation (`internal/navigation`)
 
-A view enters in one of three ways ([ADR-0004](../adr/0004-navigation-model.md)): `NavReplace` drops the return path,
-`NavPush` puts the view it leaves on it, and `NavSwitch` covers a Home view without cancelling it. A step of a workflow,
-such as Plan to Apply, keeps the view it came from whatever its registration says. `internal/navigation` decides and runs
-nothing; `App.follow` carries the change out.
+A view enters in one of three ways: `NavReplace` drops the return path, `NavPush` puts the view it leaves on it, and
+`NavSwitch` covers a Home view without cancelling it. There is no history as in a browser, because a user who goes from
+State to Plan and then to State is not going back. A step of a workflow, such as Plan to Apply, keeps the view it came
+from whatever its registration says. `internal/navigation` decides and runs nothing; `App.follow` carries the change
+out.
 
 **Busy-guard.** Every action that may start terraform or change its inputs goes through `App.requireIdle`, which refuses it
 while a plugin is `Busy()`: terraform then holds the directory.

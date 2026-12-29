@@ -143,8 +143,5 @@
     - title: Decisions
       path: decisions/index.md
       match: decisions/
-    - title: Numbered decisions
-      path: adr/index.md
-      match: adr/
     - title: Roadmap
       path: roadmap.md

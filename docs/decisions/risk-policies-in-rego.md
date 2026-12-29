@@ -19,11 +19,9 @@ risk policy. tfui has a built-in policy, and a project can write its own.
 2. **`tfui.hcl`, the configuration file, only names the policy's file or directory.** It holds no rules.
 3. **One policy applies, whole.** A project's policy replaces the built-in one. A directory or workspace can have its
    own, which then replaces the project's.
-4. **A policy only informs.** Neither a level nor a broken policy changes or blocks a terraform command, with one exception
-   in rule 5. Only `tfui risk`, which reports the levels, can fail: on a broken policy, or at a level the caller chose.
-5. **We trust policy authors** like terraform authors. A policy gets no network, files or sensitive values, but tfui does not
-   stop one that runs forever. On screen, the level keeps loading and an apply still works. Without screens (`-ci`),
-   `tfui plan` and `tfui risk` hang.
+4. **A policy only informs.** Neither a level nor a broken policy changes or blocks a terraform command. Only
+   `tfui risk`, which reports the levels, can fail: on a broken policy, a missing level, or a level the caller chose.
+5. **We trust policy authors** like authors of terraform code. A policy gets no network, no files and no sensitive values.
 
 ## Why
 

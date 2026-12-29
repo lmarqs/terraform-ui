@@ -29,7 +29,7 @@ and pipe composability at once.
 
 ```
 if -ci OR CI=1:                    → headless
-if CLAUDECODE or AI_AGENT set:     → headless (AI agent environment, see ADR-0022)
+if CLAUDECODE or AI_AGENT set:     → headless (AI agent environment)
 if stderr not TTY:                 → headless (nowhere to render)
 otherwise:                         → standalone TUI
 ```
@@ -41,7 +41,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 - The macro driver runs the plugin in place of a terminal: no alt-screen, no keyboard input.
 - Output is written when the plugin is ready or reaches a terminal state.
 - The action verbs (`taint`, `untaint`, `import`) skip their confirmation: CLI arguments are declared intent, as in
-  terraform's own prompt-free commands ([ADR-0022](../adr/0022-agent-environments-imply-headless.md)).
+  terraform's own prompt-free commands.
 - `tfui apply` requires `-auto-approve`, as `terraform apply` does (see the table below).
 - Exit codes are the same as in standalone mode.
 
@@ -303,7 +303,7 @@ tfui validate -ci -json | jq '.valid'
 tfui plan -json > plan-output.json
 
 # Inside an AI coding agent (CLAUDECODE / AI_AGENT set): bare invocations
-# are already headless — no flags needed (ADR-0022):
+# are already headless — no flags needed:
 tfui plan
 tfui validate
 ```
@@ -336,7 +336,9 @@ When stdout is piped (`tfui plan | jq`), we still show the TUI on stderr. The us
 
 ### Why agent environments force headless
 
-Recorded in [ADR-0022](../adr/0022-agent-environments-imply-headless.md). [Terraform for AI Coding Agents](../features/ai-agents.md) is the agent-facing overview.
+An AI agent may attach a terminal to the commands it runs, but nobody watches that terminal or presses a key. tfui would open the TUI there and never end. Checking for a terminal therefore does not help, so tfui checks the agent's environment variables first. There is no `-agent` flag, because `-ci` already does the same.
+
+[Terraform for AI Coding Agents](../features/ai-agents.md) is the agent-facing overview.
 
 ### Why full TUI (`tfui` no args) uses stdout?
 

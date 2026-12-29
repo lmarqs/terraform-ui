@@ -17,7 +17,7 @@ You design implementation plans for terraform-ui features and return a design do
 
 - `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
 - `docs/development/architecture.md`: Context, event bus, plugin interface and optional interfaces, ports, routing, action mode. `docs/development/testing.md`: test harness.
-- `docs/decisions/index.md`, and `docs/adr/index.md` for the records not moved yet: decisions the design must honor. Read every decision record whose title touches the feature.
+- `docs/decisions/index.md`: decisions the design must honor. Read every decision record whose title touches the feature.
 - `CONTEXT.md`: domain terms the design must use.
 - `docs/reference/tui-ux.md`: data and action plugins, key layers, assigned and free keys. `docs/development/view-contract.md`: loading, errors, questions, pickers, scrolling.
 - `docs/reference/cli-io-contract.md`: when the feature has a CLI surface.

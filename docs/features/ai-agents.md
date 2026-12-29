@@ -61,7 +61,7 @@ Headless mode resolves before anything renders. Claude Code sets `CLAUDECODE` an
 spawns, so both bare `tfui <command>` invocations and PTY-attached ones run headless. Other agents are covered by
 whichever signal they provide: `AI_AGENT`, `CI=1`, or a non-TTY stderr. The full order is the contract's
 [mode resolution](../reference/cli-io-contract.md#mode-resolution), and why agents are detected from the environment
-rather than a flag is in [ADR-0022](../adr/0022-agent-environments-imply-headless.md).
+rather than a flag is in [the same contract](../reference/cli-io-contract.md#why-agent-environments-force-headless).
 
 ## The failure contract
 

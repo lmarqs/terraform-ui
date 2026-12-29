@@ -38,7 +38,7 @@ Terraform does, also when tfui could have known the answer.
 | A flag that terraform's command does not have | Reports the error itself. This is the only check on a flag |
 | The value of a flag, or a combination of flags | Passes it to terraform ([#270](https://github.com/lmarqs/terraform-ui/issues/270)) |
 | A plan that terraform cannot apply, such as one in JSON | Passes it to terraform and shows the error ([#271](https://github.com/lmarqs/terraform-ui/issues/271)) |
-| A second operation while one runs | Runs it. Terraform's own lock decides, and tfui shows the answer ([#272](https://github.com/lmarqs/terraform-ui/issues/272)) |
+| A second command while one runs | Runs it. [Terraform's lock decides](terraform-lock-decides.md), and tfui shows the answer |
 | A file of tfui's own that it cannot read, such as its configuration `tfui.hcl` | Reports the error itself: there is no command to run yet |
 | A confirmation | Asks, and after a yes runs the command |
 
@@ -79,6 +79,4 @@ Ask who needs it, to do what, and what terraform does without it. If the answers
 
 - **An abstraction over terraform**, with concepts that match no terraform command. It would hide which command runs.
 - **Checking a command before running it**, to give an earlier error. tfui would hold a copy of terraform's rules.
-- **Refusing or queuing a second operation.** During an apply, terraform still answers `state list`, `show` and `output`,
-  and rejects a `plan` with a clear error about the state lock. A refusal takes away what works; a queue hides the answer.
 - **The `-interactive` flag.** A command opened from a menu shows its form; one started with flags runs with them.

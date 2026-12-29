@@ -29,10 +29,6 @@ defaults:
       image: /assets/og.jpg
   # Contributor pages stay crawlable through links; the sitemap lists only the pages written for users.
   - scope:
-      path: adr
-    values:
-      sitemap: false
-  - scope:
       path: decisions
     values:
       sitemap: false
