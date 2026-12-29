@@ -1,70 +1,37 @@
 ---
 layout: default
-parent: Features
 title: "Terraform Import from a Terminal UI"
-id: import
 key: "—"
 category: action
 default_enabled: true
 seo:
-  description: "Import existing infrastructure into Terraform state from tfui. The Import screen mirrors terraform import and returns to where you started when done."
-description: "Describes how Import brings existing infrastructure into state."
-audience: "Users adopting a resource created outside terraform into state"
+  description: "Import existing infrastructure into Terraform state from tfui, starting from the state browser or from the command line."
+description: "Describes how to import existing infrastructure into the state."
+audience: "Users who want terraform to manage a resource that was created outside it"
 ---
 
 # Import
 
-Bring infrastructure that already exists under terraform's control, like `terraform import`, with the address filled in from State.
+Bring a resource that already exists into the state, as with `terraform import`. Write its `resource` block first:
+terraform needs one for the address.
 
 ![Import]({{ site.baseurl }}/assets/demo/import.gif)
 
-## What you can do
-
-| To | In tfui | On the command line |
-|---|---|---|
-| Import a resource | From state: `n` → `Enter` → type ID → `Enter` → `y` | `tfui import <address> <id>` |
-
 ## In tfui
 
-Import has no key on Home. Press `n` in State to import with the address under the cursor filled in.
+1. In State, move to any resource and press `n`. tfui asks for an address and fills in the one of that resource.
+2. Change it to the address of your `resource` block and press `Enter`.
+3. Type the ID of the existing resource, such as `i-0123456789abcdef0`, and press `Enter`.
+4. Press `y` to import.
 
-When it finishes or you cancel, `Esc` returns you to the screen you came from.
-
-### Keys
-
-| Key | Action | When |
-|-----|--------|------|
-| `Enter` | Submit the address, then the ID; an empty answer cancels | Prompt |
-| `y` / `Y` | Confirm import | Confirming |
-| `n` / `N` / `Esc` | Cancel | Confirming |
-| `p` | Navigate to plan (not offered by standalone `tfui import`, which has no Plan) | Done |
-| `Ctrl+r` | Retry | Error |
-| `Esc` | Back to the screen you came from; does nothing [while terraform runs](../reference/keys.md#leave-a-view-while-it-works) | Idle, Done, Error |
-
-## How it runs
-
-```
-Prompts → Confirming → Loading → Done/Error
-```
-
-1. tfui asks "Resource address:" (filled in when you came from State), then "Resource ID:".
-2. It asks "Import \<id\> as \<address\>?" A question that does not fit the terminal [closes and changes nothing](../reference/keys.md#a-terminal-too-small-for-the-question).
-3. On `y`, it runs `terraform import <address> <id>` with the var-files, variables and lock settings of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting).
-4. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
-
-When the address came from the pins (State's `!` palette) and the pins change, the question closes and imports nothing. The prompts stay open, but if the resource is no longer pinned when you submit the ID, the question does not open.
+Then `p` opens Plan, which plans again and shows how the resource differs from your configuration. `Esc` goes back to
+State. After an error, `Ctrl+r` tries again.
 
 ## On the command line
 
 ```bash
-tfui import <address> <id>
+tfui import aws_instance.web i-0123456789abcdef0
 ```
 
-With a terminal attached, tfui asks for confirmation; a [headless run](../reference/cli-io-contract.md#mode-resolution) imports without asking.
-
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
-
-## Related
-
-- [State Browser](state.md) — browse resources and import from context
-- [Plan](plan.md) — see the effect of importing (resource now tracked)
+Use this for the first resource of an empty state, where State has no row to start from. In a terminal, the command asks
+first. A [headless run](../reference/cli-io-contract.md#mode-resolution), such as one with `-ci`, does not.

@@ -195,14 +195,14 @@ Overall risk: <b class="crit">CRITICAL</b></pre>
     <div class="feature" id="phantom">
       <div class="feature-copy">
         <p class="kicker">{% include icons/ghost.svg %}Phantom changes and blast radius</p>
-        <h3>Tell noise from impact</h3>
-        <p>Terraform says "1 to change" and nothing changes: null versus absent, a reordered list, provider
-          normalization. tfui marks those as phantom. Blast radius groups the real changes by module and scores how far
-          each one reaches.</p>
+        <h3>See what differs, and where it lands</h3>
+        <p>Some updates differ only in the order of a list, or in null against absent. tfui marks those as phantom,
+          so you know what to look for in the diff. Blast radius groups a plan's changes by module and scores each
+          module.</p>
       </div>
       <div class="shots">
         <a class="card link-card" href="{{ '/plugins/phantom.html' | relative_url }}">{% include icons/ghost.svg %}<h3>Phantom changes</h3>
-          <p>Null versus absent, list order, provider normalization: the causes tfui recognizes, and how it marks each one.</p></a>
+          <p>Null against absent, and list order: the two causes tfui recognizes, and where it shows the mark.</p></a>
         <a class="card link-card" href="{{ '/plugins/blastradius.html' | relative_url }}">{% include icons/radar.svg %}<h3>Blast radius</h3>
           <p>Changes grouped by module, scored by how many resources each touches and how risky they are.</p></a>
       </div>
@@ -259,7 +259,7 @@ Overall risk: <b class="crit">CRITICAL</b></pre>
       <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span>Scanning by eye for destructive changes</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/shield-alert.svg %}<span><span class="sr">With tfui: </span>Inline risk badges, from <span class="badge critical">[CRITICAL]</span> to <span class="badge low">[low]</span></span></p></div>
       <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span><code>terraform apply -target=…</code>, typed by hand</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/pin.svg %}<span><span class="sr">With tfui: </span>Pin with <kbd>space</kbd>, apply with <kbd>a</kbd></span></p></div>
       <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span><code>terraform state rm</code> with no confirmation</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/database.svg %}<span><span class="sr">With tfui: </span>A state browser with a prompt before every change</span></p></div>
-      <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span>Twenty minutes chasing a phantom diff</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/ghost.svg %}<span><span class="sr">With tfui: </span>Phantom changes detected and marked</span></p></div>
+      <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span>Two sides of a diff that look the same</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/ghost.svg %}<span><span class="sr">With tfui: </span>Phantom changes marked, with the reason</span></p></div>
       <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span>Five terminal windows</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/terminal.svg %}<span><span class="sr">With tfui: </span>One TUI for every operation</span></p></div>
       <div class="pair"><p class="was">{% include icons/x.svg %}<span><span class="sr">Without tfui: </span>Plan output flooding an agent's context</span></p><span class="to" aria-hidden="true">{% include icons/arrow-right.svg %}</span><p class="now">{% include icons/bot.svg %}<span><span class="sr">With tfui: </span>One line per change plus a risk verdict</span></p></div>
     </div>

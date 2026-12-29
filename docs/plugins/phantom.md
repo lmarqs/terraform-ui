@@ -1,7 +1,7 @@
 ---
 layout: default
 parent: Features
-title: "Terraform Phantom Changes: Spot No-Op Diffs"
+title: "Terraform Phantom Changes: Diffs That Look the Same"
 id: phantom
 key: P
 seo:
@@ -16,7 +16,7 @@ default_enabled: true
 
 Find the updates whose old and new values are equal once tfui ignores the order of lists and treats null and absent alike, with the reason for each.
 
-Order can matter, as in a command's arguments, so read the diff before you leave one out ([issue #264](https://github.com/lmarqs/terraform-ui/issues/264)).
+Order can matter, as in a command's arguments, so read the diff before you leave one out.
 
 ![Phantom Changes]({{ site.baseurl }}/assets/demo/phantom.gif)
 

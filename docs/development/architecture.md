@@ -107,12 +107,10 @@ State to Plan and then to State is not going back. A step of a workflow, such as
 from whatever its registration says. `internal/navigation` decides and runs nothing; `App.follow` carries the change
 out.
 
-**Busy-guard.** Every action that may start terraform or change its inputs goes through `App.requireIdle`, which refuses it
-while a plugin is `Busy()`: terraform then holds the directory.
-[Terraform's own lock will decide instead](../decisions/terraform-lock-decides.md)
-([#272](https://github.com/lmarqs/terraform-ui/issues/272)). The guard also refuses while a finished change has not yet
-invalidated the plan, or Plan would open on the old one. Two things pass it: going back to the view that is itself busy,
-and the Context switch that follows a workspace terraform already selected. `:q!` skips it.
+**Busy-guard.** Every action that may start terraform or change its inputs goes through `App.requireIdle`, which refuses
+it while a plugin is `Busy()`: terraform then holds the directory. The guard also refuses between the end of a change
+and the moment it invalidates the plan, or Plan would open on the old one. Two things pass it: going back to the view
+that is itself busy, and the Context switch that follows a workspace terraform already selected. `:q!` skips it.
 
 **Late requests.** The user can press more keys before a request arrives. The three rules that keep each key on what the
 user saw are at the top of `internal/navigation/request.go`; `TestRandomOrder` checks them with keys and results in random

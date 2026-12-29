@@ -103,8 +103,7 @@ entry loads it. A pin change never drops State's list.
 
 What `Esc` does while a view works depends on what the work is. A cancelled operation can stop halfway or leave a lock,
 while cancelling a read only discards its result. Console is the exception: a killed evaluation
-[can leave a lock](../plugins/console.md). Leaving a view [will stop no command](../decisions/terraform-lock-decides.md) once
-[#272](https://github.com/lmarqs/terraform-ui/issues/272) is done.
+[can leave a lock](../plugins/console.md).
 
 | The view | `Esc` on the view itself |
 |----------|--------------------------|

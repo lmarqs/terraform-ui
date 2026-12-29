@@ -191,7 +191,7 @@ Outputs and provider actions follow the resource rows:
 
 The cursor reaches these rows, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out: when no resource matches, they follow `No matching changes.`, and the summary still counts them. While the cursor is on one of them or on a module row of the tree view, the actions bar leaves out `edit`, `taint` and `untaint`.
 
-A pin becomes a `-target` of the next plan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
+A pin becomes a `-target` when you replan, and `t` and `T` run `terraform taint` and `untaint`. Terraform treats these rows as follows:
 
 | Row | `-target` | `taint` and `untaint` |
 |-----|-----------|-----------------------|
@@ -231,7 +231,7 @@ On a [loaded plan that failed](#a-loaded-plan-that-failed), the `Plan failed` li
 Home ──p──→ Plan (loading) ──→ Plan (results)
                                   │
                                   ├── Enter → expand diffs
-                                  ├── Space → pin for the next plan
+                                  ├── Space → pin for the replan
                                   ├── a → Apply (the reviewed plan file)
                                   ├── a, plan stale → Plan (new results) ──a──→ Apply
                                   └── q → Home

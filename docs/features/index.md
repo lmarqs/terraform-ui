@@ -5,15 +5,13 @@ nav_order: 3
 has_children: true
 seo:
   description: "Features of tfui, a terminal UI for Terraform, OpenTofu and Terragrunt: review a plan by risk, apply it, browse state and outputs, and switch workspaces."
-description: "Lists every feature with the key that opens it, and how to turn one off."
-audience: "Users looking for the screen that does a task, or turning one off"
+description: "Lists every feature with the key that opens it."
+audience: "Users looking for the screen that does a task"
 ---
 
 # Terraform UI features
 
-terraform-ui (`tfui`) is a terminal UI for Terraform, OpenTofu and Terragrunt. Use it to review a plan by risk, apply it,
-browse and edit state, read outputs and switch workspaces. Most screens open with one key from Home, and each card says
-how to open its screen.
+Find the screen for your task. The key on a card opens that screen from Home, unless the card says otherwise.
 {%- assign features = site.data.nav | where: "section", "Features" | first %}
 {%- assign open = false %}
 {% for f in features.pages %}{% if f.group %}{% if open %}</div>
@@ -26,11 +24,9 @@ how to open its screen.
 
 ## More
 
-- [AI coding agents](ai-agents.md): the headless output agents and CI get, with no flag to set
+- [Keys](../reference/keys.md): the keys that work the same on every screen
+- [AI coding agents](ai-agents.md): what an agent gets when it runs tfui
+- [Exit codes](../reference/cli-io-contract.md#exit-codes): what a script can branch on
 - [Version](../reference/cli-reference.md#tfui-version): the tfui and terraform in use, with `:version`
-- [Compare Terraform TUIs](comparison.md): tfui beside TFTUI, Terraprism and SayYoungMan/tfui, and when to choose each
-
-## Turn a feature off
-
-Every feature is on by default. [Configuration](../guides/configuration.md#turn-a-feature-off) says how to turn one off
-and lists the IDs.
+- [Compare Terraform TUIs](comparison.md): tfui beside TFTUI, Terraprism and SayYoungMan/tfui
+- [Turn a feature off](../guides/configuration.md#turn-a-feature-off): in `tfui.hcl`
