@@ -64,10 +64,7 @@ func (s *Session) runApp() error {
 	if err != nil {
 		return err
 	}
-	registry, err := buildRegistry(svc, s.cfg, s.rootCfg)
-	if err != nil {
-		return err
-	}
+	registry := buildRegistry(svc, s.cfg, s.rootCfg)
 	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
 	s.guard = guard
 	defer shutdown()
@@ -302,10 +299,7 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 		return err
 	}
 
-	registry, err := buildRegistry(svc, s.cfg, s.rootCfg)
-	if err != nil {
-		return err
-	}
+	registry := buildRegistry(svc, s.cfg, s.rootCfg)
 	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
 	s.guard = guard
 	defer shutdown()

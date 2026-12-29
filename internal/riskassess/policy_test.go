@@ -79,17 +79,13 @@ workspace "dev" { risk_policy = "" }`)
 func TestRequestAssessment_GivenNoSelectorOrExplicitReset_ShouldUseBuiltin(t *testing.T) {
 	for _, tc := range []struct {
 		name, root, member string
-		loaded             bool
 	}{
-		{"zero config ignores member selector", "", `risk_policy = "missing.rego"`, false},
-		{"absent selector", `member "member" {}`, "", true},
-		{"explicit reset", `defaults { risk_policy = "missing.rego" }`, `risk_policy = ""`, true},
+		{"absent selector", `member "member" {}`, ""},
+		{"explicit reset", `defaults { risk_policy = "missing.rego" }`, `risk_policy = ""`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			if tc.loaded {
-				writePolicyFile(t, root, "tfui.hcl", tc.root)
-			}
+			writePolicyFile(t, root, "tfui.hcl", tc.root)
 			writePolicyFile(t, root, "member/tfui.hcl", tc.member)
 			h := newHarness(t, root, &sdktest.MockService{})
 			h.switchContext("member", "default")

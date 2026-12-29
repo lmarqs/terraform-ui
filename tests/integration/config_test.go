@@ -120,7 +120,7 @@ func TestConfig_Monorepo_ResolveDevGlob_ShouldMatchWorkspace(t *testing.T) {
 func TestConfig_LockedFieldViolation_ShouldRejectChildConfig(t *testing.T) {
 	dir := configFixtureDir("locked-violation")
 	_, err := config.Load(dir, filepath.Join(dir, "modules", "bad"), nil)
-	if err == nil || !strings.Contains(err.Error(), "is not allowed in a member's tfui.hcl") {
+	if err == nil || !strings.Contains(err.Error(), "tfui.hcl:1: Unsupported block type: ") {
 		t.Fatalf("Load error = %v, want one for the root block of the member", err)
 	}
 }

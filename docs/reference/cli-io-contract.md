@@ -297,7 +297,7 @@ Every field is always present, except `level`, `reasons` and `exclusion`, which 
 |---|---|
 | `policy.kind`, `policy.id` | `builtin` and `builtin/v1`, or `custom` and `custom/` with the digest |
 | `policy.digest` | `sha256:` and a hash of the names and contents of the policy's files |
-| `context.project` | The project root, relative to the directory tfui was started in; `null` without a `tfui.hcl` |
+| `context.project` | The project root, relative to the directory tfui was started in; `null` when it has no `tfui.hcl` |
 | `context.chdir` | Where terraform runs, relative to the project root, or without one to the directory tfui was started in |
 | `context.workspace` | The workspace |
 | `plan_id` | `sha256:` and the SHA-256 of the plan's JSON, byte for byte |

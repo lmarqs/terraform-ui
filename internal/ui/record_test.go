@@ -208,9 +208,7 @@ func TestRecord_GivenALogOnScreen_ShouldLeaveOutItsKeysOnlyWhileTerraformRuns(t 
 			registry := plugin.NewRegistry()
 			registry.RegisterFactory("init", func(sdk.Service) sdk.Plugin { return p }, plugin.PluginMeta{Keybinding: "i", MenuVisible: true})
 			registry.RegisterFactory("state", func(sdk.Service) sdk.Plugin { return &mockPlugin{id: "state", name: "State"} }, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
-			if err := registry.Build(nil, nil); err != nil {
-				t.Fatal(err)
-			}
+			registry.Build(nil, nil)
 			app := NewApp(config.Config{Dir: t.TempDir()}, newMockService("default", nil), registry, nil)
 			begin(app)
 			app.nav.Start(p)

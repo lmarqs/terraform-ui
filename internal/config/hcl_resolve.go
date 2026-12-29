@@ -4,9 +4,8 @@ import "path/filepath"
 
 func Resolve(root *RootConfig, child *ChildConfig, workspace string) *ResolvedConfig {
 	r := &ResolvedConfig{}
-
 	if root == nil {
-		return r
+		root = &RootConfig{}
 	}
 
 	r.parallelism = root.Defaults.Parallelism

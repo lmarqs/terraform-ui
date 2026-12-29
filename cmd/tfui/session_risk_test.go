@@ -85,7 +85,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry := mustBuildRegistry(t, svc, session.cfg, session.rootCfg)
+	registry := buildRegistry(svc, session.cfg, session.rootCfg)
 	defer registry.Shutdown()
 	planPlugin, _ := registry.ByID("plan")
 	plan := planPlugin.(*tfuiplan.Plugin)

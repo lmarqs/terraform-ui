@@ -129,7 +129,7 @@ func TestDryRunConsole_GivenASmallScreen_ShouldShowThatNothingRanFirst(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			driver := macro.NewDriver(ui.NewApp(session.cfg, svc, mustBuildRegistry(t, svc, session.cfg, nil), nil), size.width, size.height)
+			driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), size.width, size.height)
 			driver.Init()
 
 			for _, key := range []string{"~", "1", "enter", "2", "enter"} {
@@ -167,7 +167,7 @@ func TestRecordedConsole_GivenRoomForThePromptOnly_ShouldSayThatNothingIsEvaluat
 				if err != nil {
 					t.Fatal(err)
 				}
-				driver := macro.NewDriver(ui.NewApp(session.cfg, svc, mustBuildRegistry(t, svc, session.cfg, nil), nil), tt.width, tt.height)
+				driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), tt.width, tt.height)
 				driver.Init()
 				requirePrompt := func(moment, want string) {
 					t.Helper()

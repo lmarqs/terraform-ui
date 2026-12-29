@@ -64,7 +64,7 @@ func TestDebugLog_WhenTheUserTypesInAnyTextInput_ShouldHoldOnlyTheShortcuts(t *t
 			if err != nil {
 				t.Fatal(err)
 			}
-			driver := macro.NewDriver(ui.NewApp(session.cfg, svc, mustBuildRegistry(t, svc, session.cfg, nil), nil), 80, 24)
+			driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), 80, 24)
 			driver.Init()
 			for _, key := range tc.open {
 				driver.SendKey(key)
@@ -155,7 +155,7 @@ echo "$text" >> '` + received + `'
 				if err != nil {
 					t.Fatal(err)
 				}
-				driver := macro.NewDriver(ui.NewApp(session.cfg, svc, mustBuildRegistry(t, svc, session.cfg, nil), nil), 80, 24)
+				driver := macro.NewDriver(ui.NewApp(session.cfg, svc, buildRegistry(svc, session.cfg, nil), nil), 80, 24)
 				driver.Init()
 
 				for _, key := range slices.Concat(input.open, strings.Split(typed, "")) {

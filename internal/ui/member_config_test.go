@@ -104,9 +104,7 @@ func newMemberApp(t *testing.T, run memberRun) *memberApp {
 		registry.RegisterFactory("apply", tfuiapply.New, plugin.PluginMeta{Keybinding: "a"})
 	}
 	registry.RegisterFactory("state", state, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
-	if err := registry.Build(m.svc, nil); err != nil {
-		t.Fatal(err)
-	}
+	registry.Build(m.svc, nil)
 	if p, ok := registry.ByID("context"); ok {
 		p.(*tfuicontext.Plugin).SetMembers(members)
 		p.(*tfuicontext.Plugin).SetProjectDir(m.dir)
@@ -586,7 +584,7 @@ func TestConfigError_GivenABrokenMember_ShouldReportTheOneTheSessionStartsIn(t *
 }
 
 func TestView_GivenAnErrorOfManyRows_ShouldKeepTheScreenWithinTheTerminal(t *testing.T) {
-	message := "/" + strings.Repeat("a-long-directory/", 20) + "tfui.hcl:1: Unclosed block\n\nhint: check HCL syntax in tfui.hcl"
+	message := "/" + strings.Repeat("a-long-directory/", 20) + "tfui.hcl:1: Unclosed block\n\nhint: see https://example.test/configuration.html"
 	open := map[string]func(*memberApp){
 		"home":      func(*memberApp) {},
 		"context":   func(m *memberApp) { m.press("C") },

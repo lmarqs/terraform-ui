@@ -24,8 +24,8 @@ type PluginSource struct {
 	OptionLines map[string]int
 }
 
-// PluginSettings is one declared plugin block. An option whose value no plugin
-// can read is nil in Options.
+// PluginSettings is one declared plugin block. An option that is no text is nil in
+// Options.
 type PluginSettings struct {
 	Enabled bool
 	Options map[string]interface{}

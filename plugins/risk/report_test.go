@@ -194,11 +194,12 @@ func TestReport_GivenPartialAssessment_ShouldEmitNoStdoutAndFirstFailureByAddres
 	}
 }
 
-func TestConfigure_GivenInvalidRiskSettings_ShouldRejectConfiguration(t *testing.T) {
-	for _, settings := range []map[string]interface{}{{"threshold": "urgent"}, {"threshold": true}, {"level": "high"}} {
+func TestConfigure_GivenAnInvalidThreshold_ShouldNameTheValidOnes(t *testing.T) {
+	const want = "threshold must be off, none, low, medium, high or critical"
+	for _, value := range []interface{}{"urgent", "", "HIGH", " high ", nil} { // nil is what is no text in tfui.hcl
 		p := newReportPlugin(t, reportAssessment(sdk.RiskLow))
-		if err := p.Configure(settings); err == nil {
-			t.Errorf("Configure(%v) accepted unsupported risk settings", settings)
+		if err := p.Configure(map[string]interface{}{"threshold": value}); err == nil || err.Error() != want {
+			t.Errorf("Configure(%v) = %v, want %q", value, err, want)
 		}
 	}
 }

@@ -262,22 +262,15 @@ var_file "vars.tfvars" {}`)
 	}
 }
 
-func TestResolveRiskPolicy_GivenZeroConfigProjectWithChdir_ShouldNotDiscoverChdirConfiguration(t *testing.T) {
-	for _, memberConfig := range []string{`risk_policy = "policies/unloaded.rego"`, `risk_policy = "unterminated`} {
-		t.Run(memberConfig, func(t *testing.T) {
-			project := t.TempDir()
-			chdir := filepath.Join(project, "standalone")
-			if err := os.Mkdir(chdir, 0755); err != nil {
-				t.Fatal(err)
-			}
-			writeHCL(t, chdir, memberConfig)
-			selected, err := ResolveRiskPolicy(project, chdir, "prod")
-			if err != nil {
-				t.Fatalf("unloaded Chdir configuration must not cause a policy error in zero-config startup: %v", err)
-			}
-			if selected.Path != "" || selected.Origin != "" {
-				t.Fatalf("zero-config startup must use builtin instead of discovering Chdir configuration: %+v", selected)
-			}
-		})
+func TestResolveRiskPolicy_GivenAMemberFileWithoutARootFile_ShouldSelectItsPolicy(t *testing.T) {
+	project := t.TempDir()
+	member := filepath.Join(project, "member")
+	if err := os.Mkdir(member, 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeHCL(t, member, `risk_policy = "member.rego"`)
+	selection, err := ResolveRiskPolicy(project, member, "prod")
+	if err != nil || selection.Path != filepath.Join(member, "member.rego") {
+		t.Fatalf("selection=%+v error=%v", selection, err)
 	}
 }

@@ -49,7 +49,7 @@ func TestStandaloneTaintAndUntaint_ShouldNameEveryAddressInFullBeforeY(t *testin
 				}
 				svc := &sdktest.MockService{TaintFn: record, UntaintFn: record}
 				cfg := config.Config{}
-				registry := mustBuildRegistry(t, svc, cfg, nil)
+				registry := buildRegistry(svc, cfg, nil)
 				d := macro.NewDriver(ui.NewApp(cfg, svc, registry, nil, &ui.StandaloneConfig{
 					PluginID: verb,
 					Activate: func(p sdk.Plugin) tea.Cmd { return activate(p, addrs) },
