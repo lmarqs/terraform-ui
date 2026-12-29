@@ -1,3 +1,10 @@
+# [2.6.0](https://github.com/lmarqs/terraform-ui/compare/v2.5.6...v2.6.0) (2026-12-29)
+
+
+### Features
+
+* **output:** print one output with a name and -raw, as terraform does ([#299](https://github.com/lmarqs/terraform-ui/issues/299)) ([c0fb5a3](https://github.com/lmarqs/terraform-ui/commit/c0fb5a305dedb1c3f24c51901bcb3be1bd75de94)), closes [#274](https://github.com/lmarqs/terraform-ui/issues/274)
+
 ## [2.5.6](https://github.com/lmarqs/terraform-ui/compare/v2.5.5...v2.5.6) (2026-12-29)
 
 
