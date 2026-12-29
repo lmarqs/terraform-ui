@@ -551,16 +551,12 @@ func TestMutation_GivenAnotherRunning_WhenOneEnds_ShouldKeepTheOther(t *testing.
 	}
 }
 
-func TestHints_GivenMutationRunning_ShouldLeaveOutWhatTheAppRefuses(t *testing.T) {
+func TestActions_GivenMutationRunning_ShouldLeaveOutWhatTheAppRefuses(t *testing.T) {
 	p, _, _ := newMutatingPlugin(t, "remove", nil)
 	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 
 	if got := len(p.listActions()); got != 3 {
 		t.Errorf("the list offers %d actions, want delete, edit and batch", got)
-	}
-	hints := p.Stack().Hints()
-	if !slices.Contains(hints, sdk.HintSetRefresh.Hints()[0]) || slices.Contains(hints, sdk.HintSetPin.Hints()[0]) {
-		t.Errorf("hints = %v, want refresh but no pin, which the App refuses", hints)
 	}
 }
 

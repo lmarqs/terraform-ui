@@ -542,25 +542,78 @@ func TestPlan_GivenAReplanDuringAnApply_WhenTheApplyEnds_ShouldFinishItsPlanButN
 	}
 }
 
-func TestPins_GivenAChangeDuringARun_WhenItEnds_ShouldKeepThePinsOfTheUser(t *testing.T) {
-	for id, start := range map[string]func(d *appDriver) tea.Cmd{
-		"plan":  func(d *appDriver) tea.Cmd { return d.press(tea.KeyCtrlR) },
-		"apply": func(d *appDriver) tea.Cmd { d.drain(d.key('a')); return d.key('y') },
+// otherAddress is in the state, and in no plan of listService.
+const otherAddress = "aws_iam_role.other"
+
+func (d *appDriver) pinnedDuring(t *testing.T, end tea.Cmd) {
+	t.Helper()
+	d.drain(d.send(sdk.PinToggleRequestMsg{Addresses: []string{otherAddress}}))
+	d.drain(end)
+	if pins := d.app.holder.current.Pins; d.app.commandError != "" || !slices.Equal(pins, sdk.Pins{otherAddress}) {
+		t.Errorf("pins = %v, commandError = %q; want the pin made during the run", pins, d.app.commandError)
+	}
+}
+
+func TestPins_GivenAPinMadeDuringAnApply_WhenItEnds_ShouldKeepIt(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("plan")
+	d.drain(d.key('a'))
+
+	d.pinnedDuring(t, d.key('y'))
+}
+
+func TestPins_GivenAPinMadeDuringOrAfterAPlan_WhenPlanIsUsed_ShouldKeepItAndApplyOnlyAPlanWithThePin(t *testing.T) {
+	for when, plan := range map[string]func(d *appDriver){
+		"during": func(d *appDriver) { d.pinnedDuring(t, d.press(tea.KeyCtrlR)) },
+		"after":  func(d *appDriver) { d.pinnedDuring(t, nil) },
 	} {
-		t.Run(id, func(t *testing.T) {
-			d := newRoutedApp(t, listService(), "")
+		for _, key := range "aA" {
+			t.Run(when+"/"+string(key), func(t *testing.T) {
+				svc := listService()
+				d := newRoutedApp(t, svc, "")
+				d.visit("plan")
+				plan(d)
+				d.visit("risk")
+				before := len(svc.PlanCalls)
+
+				d.visit("plan") // goes back to it
+				if got := len(svc.PlanCalls); got != before || !strings.Contains(d.screen(), web) {
+					t.Errorf("%d plans ran on the way back, screen =\n%s\nwant the plan kept", got-before, d.screen())
+				}
+				d.drain(d.key(key))
+
+				d.expect(t, "plan")
+				if len(svc.ApplyCalls) != 0 {
+					t.Error("applied the plan from before the pin")
+				}
+				if planned := svc.PlanCalls[before:]; len(planned) != 1 || !slices.Equal(planned[0].Targets, []string{otherAddress}) {
+					t.Errorf("planned %+v, want one plan with the pin", planned)
+				}
+			})
+		}
+	}
+}
+
+func TestApplyConfirmation_WhenThePlanGoesStale_ShouldReturnToItAndApplyNothing(t *testing.T) {
+	for name, event := range map[string]tea.Msg{
+		"a pin":                 sdk.PinToggleRequestMsg{Addresses: []string{otherAddress}},
+		"a change of the state": sdk.PlanInvalidatedEvent{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
 			d.visit("plan")
-			end := start(d)
-			d.pin(web)
+			d.drain(d.key('a'))
+			d.expect(t, "apply")
 
-			d.drain(end)
+			left := d.send(event)
+			d.drain(d.key('y'))
+			d.drain(left)
 
-			if pins := d.app.holder.current.Pins; d.app.commandError != "" || !slices.Equal(pins, sdk.Pins{web}) {
-				t.Errorf("pins = %v, commandError = %q; want the pin made during the run", pins, d.app.commandError)
+			d.expect(t, "plan")
+			if len(svc.ApplyCalls) != 0 || len(svc.PlanCalls) != 1 || !strings.Contains(d.screen(), web) {
+				t.Errorf("%d applies, %d plans, screen =\n%s\nwant only the stale plan", len(svc.ApplyCalls), len(svc.PlanCalls), d.screen())
 			}
-			d.visit("plan")
-			d.key('a')
-			d.expect(t, "plan") // a plan without the pin is not applied
 		})
 	}
 }

@@ -168,5 +168,5 @@ func (f *detailFrame) View(width, height int) string {
 }
 
 func (f *detailFrame) Hints() []sdk.KeyHint {
-	return f.plugin.detail.Hints(0)
+	return f.plugin.detail.Hints()
 }

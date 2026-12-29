@@ -164,11 +164,11 @@ func TestDetailClose_ShouldForgetTheResource(t *testing.T) {
 func TestDetailHints_GivenView_ShouldNameTheKeysThatAct(t *testing.T) {
 	d, deps, _ := newDetail()
 	d.Open("disk.web", "text")
-	assertEqual(t, "hints", hintKeys(d.Hints(0)), "Space pin, ^w wrap(off), Esc back")
+	assertEqual(t, "hints", hintKeys(d.Hints()), "Space pin, ^w wrap(off), Esc back")
 
 	deps.Ctx.Pins = sdk.Pins{"disk.web"}
 	d.HandleKey(key("ctrl+w"))
-	assertEqual(t, "hints when pinned and wrapped", hintKeys(d.Hints(sdk.HintSetPin)), "^w wrap(on), Esc back,  [pinned]")
+	assertEqual(t, "hints when pinned and wrapped", hintKeys(d.Hints()), "Space pin, ^w wrap(on), Esc back,  [pinned]")
 }
 
 func bodyOf(d *browser.Detail) string {
@@ -192,11 +192,11 @@ func TestDetailSetSensitive_GivenAnEmptyName_ShouldLeaveItOutOfTheCycle(t *testi
 	d.Open("disk.web", "text")
 	d.SetSensitive([]string{"", "password"})
 	assertEqual(t, "first", d.RevealNext(), "password")
-	assertEqual(t, "hints", hintKeys(d.Hints(0)), "Space pin, ^w wrap(off), x hide, Esc back")
+	assertEqual(t, "hints", hintKeys(d.Hints()), "Space pin, ^w wrap(off), x hide, Esc back")
 	assertEqual(t, "second", d.RevealNext(), "")
 
 	d.SetSensitive([]string{""})
-	assertEqual(t, "hints without another name", hintKeys(d.Hints(0)), "Space pin, ^w wrap(off), Esc back")
+	assertEqual(t, "hints without another name", hintKeys(d.Hints()), "Space pin, ^w wrap(off), Esc back")
 }
 
 // The text with the value can come later, so the one before must not outlive its name.
@@ -236,7 +236,7 @@ func TestDetailOpenAndClose_GivenARevealedName_ShouldForgetIt(t *testing.T) {
 			change(d)
 
 			assertEqual(t, "revealed", d.Revealed(), "")
-			assertEqual(t, "hints", hintKeys(d.Hints(0)), "Space pin, ^w wrap(off), Esc back")
+			assertEqual(t, "hints", hintKeys(d.Hints()), "Space pin, ^w wrap(off), Esc back")
 		})
 	}
 }
@@ -258,7 +258,7 @@ func TestDetailHints_WhenRevealNextIsCalled_ShouldSayWhatTheNextPressDoes(t *tes
 
 			d.RevealNext()
 
-			assertEqual(t, "hints", hintKeys(d.Hints(0)), tt.hints)
+			assertEqual(t, "hints", hintKeys(d.Hints()), tt.hints)
 		})
 	}
 }

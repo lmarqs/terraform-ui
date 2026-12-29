@@ -750,6 +750,31 @@ func TestHandleContextChanged_WhenChdirChanges_ShouldClearPlanFileAndReset(t *te
 	}
 }
 
+func TestHandlePlanInvalidated_GivenAnApplyRunning_ShouldLetItGoOn(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.status = sdk.StatusLoading
+
+	if cmd := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); cmd != nil || !p.Busy() {
+		t.Errorf("command = %t, Busy() = %t; want the apply untouched", cmd != nil, p.Busy())
+	}
+}
+
+func TestHandleContextChanged_GivenAConfirmation_WhenThePinsChange_ShouldDropIt(t *testing.T) {
+	for reason, dropped := range map[sdk.ContextChangeReason]bool{sdk.ContextPinsChanged: true, sdk.ContextPinsPruned: false} {
+		p := New(&sdktest.MockService{}).(*Plugin)
+		p.ApplyPlan("reviewed.tfplan", Input{})
+
+		cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Prev: &sdk.Context{}, Next: &sdk.Context{}, Reason: reason})
+
+		if (cmd != nil) != dropped || p.IsConfirming() == dropped {
+			t.Fatalf("reason %v: command = %t, confirming = %t; want dropped = %t", reason, cmd != nil, p.IsConfirming(), dropped)
+		}
+		if dropped && cmd() != (sdk.DeactivateMsg{}) {
+			t.Errorf("message = %#v, want the return to Plan", cmd())
+		}
+	}
+}
+
 func TestHandleContextChanged_WhenOnlyPinsChange_ShouldBeNoOp(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.confirmed = true
