@@ -22,6 +22,7 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 |---|---|---|
 | Apply all changes | `p` → `a` → `y` | `tfui apply` → `a` → `y` |
 | Apply specific resources | `p` → pin X → `a` → review → `a` → `y` | `tfui apply -target X` → `a` → `y` |
+| Apply a saved plan | — | `tfui apply prod.tfplan` |
 | Apply without review or confirmation | `p` → `A` | `tfui apply -auto-approve` |
 | Check apply result | Success/error screen | Exit code + stderr outcome |
 
@@ -89,7 +90,7 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 
 - `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
 - `tfui apply -auto-approve -target X` plans and applies in one run.
-- Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
+- To apply what an earlier plan showed, save it: `tfui plan -target X -out=x.tfplan`, then `tfui apply x.tfplan`. `tfui apply` alone plans every pending change.
 
 ## Moving between screens
 
@@ -114,7 +115,7 @@ tfui apply -project ./infra
 tfui apply -project ./infra -auto-approve
 
 # Headless: no animation. As with terraform without a TTY, leaving out
-# -auto-approve fails with "apply not allowed for non-interactive use" (exit 1).
+# both -auto-approve and a plan file fails with "apply not allowed for non-interactive use" (exit 1).
 tfui apply -project ./infra -ci -auto-approve
 
 # Apply only specific resources
@@ -123,8 +124,6 @@ tfui apply -project ./infra -target aws_instance.web
 # With chdir
 tfui apply -project ./infra -chdir modules/networking
 ```
-
-`tfui apply` [refuses a plan loaded with `-plan`](../reference/cli-reference.md#tfui-apply).
 
 ### Output Examples
 

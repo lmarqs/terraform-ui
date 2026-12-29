@@ -27,7 +27,7 @@ terraform show -json tfplan > plan.json
 tfui -plan ./plan.json
 ```
 
-The JSON is for review only: tfui [does not apply it](../plugins/plan.md#a-plan-loaded-with--plan).
+The JSON is for review only. After the review, `tfui apply tfplan` applies exactly this plan.
 
 ## 2. Read the riskiest changes first
 

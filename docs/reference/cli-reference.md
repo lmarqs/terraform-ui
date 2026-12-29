@@ -134,6 +134,7 @@ Run terraform apply.
 
 ```bash
 tfui apply                          # TUI: plan view, then confirmation, then progress
+tfui apply prod.tfplan              # TUI: applies this saved plan at once, shows progress
 tfui apply -auto-approve           # TUI: skips plan review + confirmation, shows progress
 tfui apply -ci -auto-approve       # No TUI: apply immediately
 tfui apply -target=aws_instance.web # Plan view scoped to this address, then apply that plan
@@ -154,11 +155,10 @@ plan after a confirmation; the session ends when the user leaves apply, after
 it finishes or by declining the confirmation. `-auto-approve` skips the review and the prompt, and
 terraform plans and applies in one run.
 
-A live run refuses a plan [loaded with `-plan`](../plugins/plan.md#a-plan-loaded-with--plan) before terraform runs, with
-or without `-auto-approve`: it exits 1 with `Nothing applied: a JSON plan cannot be applied`. Review that plan with
-`tfui plan -plan`.
+`tfui apply FILE` runs `terraform apply FILE`, which applies exactly the saved plan and does not ask. tfui never deletes the
+file. Terraform reads a relative path from [the directory it runs in](../guides/configuration.md#name-the-directory).
 
-A [headless](cli-io-contract.md#mode-resolution) apply requires `-auto-approve`.
+A [headless](cli-io-contract.md#mode-resolution) apply requires `-auto-approve` or a plan file.
 Without it, tfui exits 1 with "apply not allowed for
 non-interactive use". Under
 `-macro` the guard does not apply, because nothing runs.
@@ -359,7 +359,7 @@ which terraform runs.
 With `taint`, `untaint`, `import`, `workspace new` and [`state VERB`](#tfui-state), `-state=FILE` is terraform's own flag: the
 command works on that state file.
 
-tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes.
+Terraform [cannot apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes.
 
 ```bash
 tfui state -state ./state.json                 # standalone state TUI, browses pre-loaded state
@@ -441,4 +441,4 @@ workspace as tfui.
 |---------|--------------------------------------------|
 | Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-config` and, in commands that [load data](#pre-seeded-data--plan--state), `-state` are [tfui's own flags](#global-flags) |
 | `plan` | `-destroy`, `-refresh-only`, and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
-| `apply` | `-destroy`, `-refresh-only`, and a plan file as argument |
+| `apply` | `-destroy` and `-refresh-only` |

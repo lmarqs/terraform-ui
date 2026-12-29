@@ -52,7 +52,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List & detail |
-| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List (when pins > 0) |
+| `!` | Batch action palette (taint, untaint, apply, auto-apply) | List (when pins > 0) |
 | `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a change with sensitive attributes |
 | `l` | Show the terraform log | After a plan ran |
 | `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again; with `-plan -` there is no `^r` | Plan finished or failed |
@@ -91,7 +91,6 @@ Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confi
 
 - **Changes are hidden** by a filter, the pinned-only view or a collapsed group. The first press shows every change and applies nothing; press again to go on.
 - **The plan is stale.** The first press [plans again](#applying-a-stale-plan) and applies nothing; press again on the new plan.
-- **The plan came from `-plan`.** It [cannot be applied](#a-plan-loaded-with--plan).
 
 If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan.
 
@@ -113,9 +112,9 @@ Nothing applied yet: review this plan, then press a or A again.
 
 ### A plan loaded with `-plan`
 
-A plan loaded with `-plan` is JSON, so there is no plan file for terraform to apply. `a` and `A` change nothing and say `Nothing applied: a JSON plan cannot be applied`. The actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them.
+A plan loaded with `-plan` is JSON, for review only. `a` and `A` give the file to terraform, which answers `Failed to load "plan.json" as a plan file` and changes nothing.
 
-To apply, run `tfui` without `-plan`. In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied. A macro or a dry run runs no terraform, so it records the apply of a loaded plan, unless that [plan failed](#a-loaded-plan-that-failed).
+To apply, run `tfui` without `-plan`, or give terraform's own plan file to [`tfui apply`](../reference/cli-reference.md#tfui-apply). In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied.
 
 ### A loaded plan that failed
 
@@ -126,8 +125,6 @@ Plan failed: terraform hit an error, so changes may be missing.
 ```
 
 Each change keeps its risk badge, but the plan gets no overall risk, because a missing change could be riskier.
-
-`a` and `A` say `Nothing applied: terraform cannot apply a plan that failed`.
 
 On the command line, `tfui plan` writes the tree view without its `Risk:` line, or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
 

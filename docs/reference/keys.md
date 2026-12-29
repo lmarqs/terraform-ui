@@ -143,7 +143,7 @@ that is still running is asked to stop, and tfui waits for it as in step 3.
 ## Answer a question
 
 A view asks before it applies a plan, changes the state, deletes a workspace or removes a lock. Only
-[`A` in Plan](../plugins/plan.md#what-a-and-a-do) skips the question. On the command line, `tfui apply -auto-approve`, the
+[`A` in Plan](../plugins/plan.md#what-a-and-a-do) skips the question. On the command line, `tfui apply -auto-approve`, `tfui apply FILE`, the
 [`tfui state` commands](../plugins/state.md#state-mutations) and `tfui workspace delete` do not ask.
 
 `y` or `Y` confirms. `n`, `N` or `Esc` cancels. `Enter` does nothing, and `Ctrl+C` quits without confirming.
