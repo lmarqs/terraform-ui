@@ -112,12 +112,11 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 
 - **What terraform runs for a view goes on** when you leave it, with `Esc`, with `q` or for another view. The exception is
   Console, where `Esc` stops the evaluation.
-- **You can work in other views meanwhile,** and change the pins, the directory or the workspace. Terraform decides what
+- **You can work in other views meanwhile,** and change the pins. Terraform decides what
   can run at the same time: during an apply, State loads, and a plan ends with `Error acquiring the state lock`.
 - **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
   not start a second time.
-- **After a switch of directory or workspace,** what already runs goes on in the old one. The bottom line says when it
-  ends, and whether it failed.
+- **The directory and the workspace stay** during a plan, an apply or another change: tfui refuses to switch until it ends.
 - **`q` and `:q` do not quit tfui** during a plan, an apply or another change; the bottom line says what runs. `:q!` and
   `Ctrl+C` quit, and [stop terraform](#stop-terraform-with-ctrlc).
 - **A plan that runs only for Risk, Phantom Changes or Blast Radius** is the exception: `q` quits during it, and a change of
