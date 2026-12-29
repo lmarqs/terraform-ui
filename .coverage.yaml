@@ -40,7 +40,7 @@ layers:
 
   internal/terraform:
     threshold: 0
-    note: "terraform-exec I/O boundary. Tested by integration tests."
+    note: "Runs terraform. Tested by integration tests."
 
   internal/logging:
     threshold: 0
