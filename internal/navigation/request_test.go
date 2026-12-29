@@ -8,7 +8,6 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/logging"
-	"github.com/lmarqs/terraform-ui/internal/navigation"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -195,21 +194,6 @@ func TestTie_GivenABatch_ShouldTieEachRequestToTheScreenOfTheKey(t *testing.T) {
 func TestTie_GivenNoCommand_ShouldReturnNone(t *testing.T) {
 	if newFixture("").Tie(nil) != nil {
 		t.Error("Tie(nil) returned a command")
-	}
-}
-
-func TestUserRequest_GivenATiedOrBareMessage_ShouldReturnWhatItCarries(t *testing.T) {
-	f := newFixture("")
-	carrier := f.Tie(returns(leave))()
-	if _, bare := carrier.(sdk.DeactivateMsg); bare {
-		t.Fatal("setup: the request is not tied")
-	}
-	if got := navigation.UserRequest(carrier); got != leave {
-		t.Errorf("UserRequest = %T, want sdk.DeactivateMsg", got)
-	}
-	size := tea.WindowSizeMsg{Width: 80}
-	if got := navigation.UserRequest(size); got != size {
-		t.Errorf("UserRequest = %T, want it unchanged", got)
 	}
 }
 

@@ -26,7 +26,7 @@ func newFailedAssessmentApp(t *testing.T, pluginID string) (App, string) {
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: root}, svc, registry, settingsOf(root))
 	begin(app)
-	model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: reviewedRiskSummary()})
+	model, cmd := app.Update(sdk.PlanCompletedEvent{Summary: reviewedRiskSummary()})
 	app = model.(App)
 	drainPolicyAppCommand(&app, cmd)
 	model, cmd = app.Update(sdk.NavigateMsg{PluginID: pluginID})

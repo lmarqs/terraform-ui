@@ -328,7 +328,7 @@ func TestApplyConfirmation_GivenAShortTerminal_ShouldListOrNumberWhatItDestroys(
 		t.Run(tc.name, func(t *testing.T) {
 			d, assessed := newConfirmApp(t, false)
 			deliver(&d.app, assessed)
-			request := requested(firstResult(d.key('a'))).(tfuiplan.ApplyRequestMsg)
+			request := requested(d.app, firstResult(d.key('a'))).(tfuiplan.ApplyRequestMsg)
 			request.Plan = &sdk.PlanSummary{ToDelete: len(tc.destroyed)}
 			for _, address := range tc.destroyed {
 				request.Plan.Changes = append(request.Plan.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete})
@@ -422,7 +422,7 @@ func TestApplyRequestMsg_GivenWorkThatStillRuns_ShouldOpenNoConfirmation(t *test
 		})
 		t.Run("an apply runs", func(t *testing.T) {
 			d, _ := newConfirmApp(t, standalone)
-			request := requested(firstResult(d.key('a')))
+			request := requested(d.app, firstResult(d.key('a')))
 			d.send(request)
 			d.key('y')
 
@@ -472,7 +472,7 @@ func TestApplyConfirmation_WhenTheUserLeavesIt_ShouldForgetTheReviewedPlan(t *te
 
 			d.goHome()
 			d.key('p')
-			request := requested(firstResult(d.key('a'))).(tfuiplan.ApplyRequestMsg)
+			request := requested(d.app, firstResult(d.key('a'))).(tfuiplan.ApplyRequestMsg)
 			d.send(request)
 			assertDrawn(t, d.app, "aws_instance.replanned", "[y]es / [n]o")
 			firstResult(d.key('y'))

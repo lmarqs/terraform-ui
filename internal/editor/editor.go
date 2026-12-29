@@ -114,11 +114,6 @@ func OpenMultiple(locs []SourceLocation) tea.Cmd {
 	return Open(locs[0])
 }
 
-// OpenFile opens a file without jumping to a specific line.
-func OpenFile(file string) tea.Cmd {
-	return Open(SourceLocation{File: file, Line: 0})
-}
-
 // detectEditor returns the user's preferred editor.
 func detectEditor() string {
 	if e := os.Getenv("VISUAL"); e != "" {
@@ -128,11 +123,6 @@ func detectEditor() string {
 		return e
 	}
 	return "vi"
-}
-
-// DetectEditor returns the editor that would be used (for display purposes).
-func DetectEditor() string {
-	return detectEditor()
 }
 
 // buildArgs constructs editor-specific command line arguments for line jumping.

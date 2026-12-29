@@ -46,9 +46,9 @@ func TestDetectEditor(t *testing.T) {
 			t.Setenv("VISUAL", tt.visual)
 			t.Setenv("EDITOR", tt.editor)
 
-			result := DetectEditor()
+			result := detectEditor()
 			if result != tt.expected {
-				t.Errorf("DetectEditor() = %q, want %q", result, tt.expected)
+				t.Errorf("detectEditor() = %q, want %q", result, tt.expected)
 			}
 		})
 	}
@@ -386,32 +386,6 @@ func TestOpen_WhenFileDoesNotExist_ShouldReturnNonNilCmd(t *testing.T) {
 	cmd := Open(SourceLocation{File: "/nonexistent/file.tf", Line: 5})
 	if cmd == nil {
 		t.Error("Open() should return non-nil cmd even for nonexistent file")
-	}
-}
-
-func TestOpenFile_ShouldReturnNonNilCmd(t *testing.T) {
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "vim")
-
-	dir := t.TempDir()
-	file := filepath.Join(dir, "main.tf")
-	if err := os.WriteFile(file, []byte("resource {}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	cmd := OpenFile(file)
-	if cmd == nil {
-		t.Error("OpenFile() should return non-nil cmd")
-	}
-}
-
-func TestOpenFile_WhenFileDoesNotExist_ShouldReturnNonNilCmd(t *testing.T) {
-	t.Setenv("VISUAL", "")
-	t.Setenv("EDITOR", "vim")
-
-	cmd := OpenFile("/nonexistent/path/file.tf")
-	if cmd == nil {
-		t.Error("OpenFile() should return non-nil cmd even for nonexistent file")
 	}
 }
 

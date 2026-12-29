@@ -47,7 +47,6 @@ func TestUpdatePlanResultSuccess(t *testing.T) {
 	p.status = sdk.StatusLoading
 	p.planFile = sdk.NewUserPlanFile("/tmp/tfui-test.tfplan")
 	h.Ctx.Pins = []string{"aws_s3_bucket.unchanged"}
-	planned := h.Ctx
 
 	summary := &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
@@ -86,8 +85,8 @@ func TestUpdatePlanResultSuccess(t *testing.T) {
 			if evt.Summary != summary {
 				t.Error("event.Summary does not match")
 			}
-			if evt.PlanFile != "/tmp/tfui-test.tfplan" || evt.Context != planned {
-				t.Errorf("event = %+v, want the plan file and the planned Context", evt)
+			if evt.PlanFile != "/tmp/tfui-test.tfplan" {
+				t.Errorf("event = %+v, want the plan file", evt)
 			}
 		case sdk.StateRefreshedEvent:
 			foundStateRefreshed = true

@@ -119,9 +119,6 @@ func (b *Browser[T]) MatchedPath(item T) string {
 // TreeMode reports whether the rows are grouped by module.
 func (b *Browser[T]) TreeMode() bool { return b.treeMode }
 
-// PinnedOnly reports whether the list leaves out the items without a pin.
-func (b *Browser[T]) PinnedOnly() bool { return b.pinnedOnly }
-
 // LeavePinnedOnly ends the pinned-only view. It does not filter again: SetItems, Clear or
 // Reveal follows.
 func (b *Browser[T]) LeavePinnedOnly() { b.pinnedOnly = false }

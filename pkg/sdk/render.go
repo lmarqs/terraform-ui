@@ -41,31 +41,3 @@ func RiskBadge(risk RiskLevel) string {
 		return ""
 	}
 }
-
-// Truncate shortens a string to maxLen characters, adding "..." if truncated.
-func Truncate(s string, maxLen int) string {
-	if maxLen < 10 {
-		maxLen = 10
-	}
-	if len(s) > maxLen {
-		return s[:maxLen-3] + "..."
-	}
-	return s
-}
-
-// ScrollWindow calculates the visible range for a scrollable list.
-// Returns the start and end indices for the visible portion.
-func ScrollWindow(selected, total, availableHeight, minVisible int) (start, end int) {
-	maxVisible := availableHeight
-	if maxVisible < minVisible {
-		maxVisible = minVisible
-	}
-	if selected >= maxVisible {
-		start = selected - maxVisible + 1
-	}
-	end = start + maxVisible
-	if end > total {
-		end = total
-	}
-	return start, end
-}

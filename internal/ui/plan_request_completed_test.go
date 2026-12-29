@@ -29,7 +29,7 @@ func TestPlanCompleted_GivenPhantomsHostPlanRunning_ShouldStopItWithoutAnError(t
 	}
 
 	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}}}}
-	model, _ = app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: summary})
+	model, _ = app.Update(sdk.PlanCompletedEvent{Summary: summary})
 	app = model.(App)
 
 	select {

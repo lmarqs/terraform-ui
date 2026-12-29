@@ -54,7 +54,7 @@ func TestPolicySourceFailure_ShouldAllowNavigationToOtherOperations(t *testing.T
 			if cmd == nil {
 				t.Fatal("manual unlock prompt unavailable")
 			}
-			request, ok := requested(cmd()).(sdk.RequestInputMsg)
+			request, ok := requested(app, cmd()).(sdk.RequestInputMsg)
 			if !ok || request.Request.Mode != sdk.InputRequestBool {
 				t.Fatal("manual unlock must keep confirmation")
 			}

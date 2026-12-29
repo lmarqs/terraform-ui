@@ -47,6 +47,8 @@ type host struct {
 	values    map[string][]sdk.ResourceValue // by name of the disk
 }
 
+func (h *host) pinnedOnly() bool { return strings.Contains(h.FilterLine(80), "[pinned]") }
+
 func newHost(items []disk, extra int) *host {
 	h := &host{deps: sdktest.NewDeps(&sdktest.MockService{}), stack: sdk.NewStack(), log: &bytes.Buffer{}}
 	h.deps.Deps.Logger = debugLogger(h.log)
@@ -293,11 +295,11 @@ func TestPinsChanged_GivenPinnedOnlyView_ShouldDropUnpinnedRowsAndEndWithTheLast
 
 	h.pin("disk.n01")
 	assertEqual(t, "shown without the removed pin", h.shown(), "disk.n01")
-	assertEqual(t, "pinned only", h.PinnedOnly(), true)
+	assertEqual(t, "pinned only", h.pinnedOnly(), true)
 	assertEqual(t, "position", h.at(), "0/1")
 
 	h.pin()
-	assertEqual(t, "pinned only without a pin", h.PinnedOnly(), false)
+	assertEqual(t, "pinned only without a pin", h.pinnedOnly(), false)
 	assertEqual(t, "shown without a pin", len(h.Shown()), 4)
 }
 
@@ -314,7 +316,7 @@ func TestPinsChanged_GivenFullView_ShouldKeepTheCursor(t *testing.T) {
 func TestCtrlP_GivenPins_ShouldToggleThePinnedOnlyViewUnderTheFilter(t *testing.T) {
 	h := newHost(numbered(4), 0)
 	h.press("ctrl+p")
-	assertEqual(t, "pinned only without a pin", h.PinnedOnly(), false)
+	assertEqual(t, "pinned only without a pin", h.pinnedOnly(), false)
 
 	h.pin("disk.n01", "disk.n02")
 	h.SetFilter("n02")
@@ -333,13 +335,13 @@ func TestCtrlU_GivenPinnedOnlyView_ShouldRequestNoPinsAndStayUntilTheyGo(t *test
 	h.press("ctrl+p", "ctrl+u")
 
 	assertEqual(t, "requests", h.deps.ClearPinsCount, 2)
-	assertEqual(t, "pinned only before the pins go", h.PinnedOnly(), true)
+	assertEqual(t, "pinned only before the pins go", h.pinnedOnly(), true)
 	assertEqual(t, "shown before the pins go", h.shown(), "disk.n01")
 	assertEqual(t, "log", strings.Count(h.log.String(), "msg=disks.pin.clear-all.request\n"), 2)
 
 	h.pin()
 
-	assertEqual(t, "pinned only", h.PinnedOnly(), false)
+	assertEqual(t, "pinned only", h.pinnedOnly(), false)
 	assertEqual(t, "shown", len(h.Shown()), 3)
 }
 
@@ -463,7 +465,7 @@ func TestLeavePinnedOnly_GivenReveal_ShouldShowEveryItem(t *testing.T) {
 	h.Reveal()
 
 	assertEqual(t, "shown", len(h.Shown()), 3)
-	assertEqual(t, "pinned only", h.PinnedOnly(), false)
+	assertEqual(t, "pinned only", h.pinnedOnly(), false)
 }
 
 func TestHandleKey_GivenAKeyOfThePlugin_ShouldLeaveIt(t *testing.T) {
