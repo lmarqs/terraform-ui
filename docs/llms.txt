@@ -14,7 +14,7 @@
 - Workspaces: list, switch, create and delete.
 - OpenTofu and Terragrunt run in place of `terraform` with `-terraform-bin` or `tfui.hcl`.
 - It is one Go binary for Linux and macOS, on amd64 and arm64, under the MIT license. There is no Windows build.
-- It hides sensitive values. In the details of a plan change or a state resource, `x` reveals one at a time.
+- It hides sensitive values, except in the output of `plan -json` and `output -json`. In the details of a plan change or a state resource, `x` reveals one at a time.
 - It has no destroy-plan action and keeps no plan history.
 - `SayYoungMan/tfui` is a separate project that also installs a command named `tfui`. These docs describe
   `lmarqs/terraform-ui`.
@@ -30,7 +30,8 @@
 - [Workspaces](https://lmarqs.github.io/terraform-ui/plugins/workspace.html): list, switch, create and delete workspaces
 - [AI coding agents](https://lmarqs.github.io/terraform-ui/features/ai-agents.html): headless output for agents and CI
 - [Configuration](https://lmarqs.github.io/terraform-ui/guides/configuration.html): `tfui.hcl`, OpenTofu, Terragrunt and monorepos
-- [CLI reference](https://lmarqs.github.io/terraform-ui/reference/cli-reference.html): every command, flag and exit code
+- [CLI reference](https://lmarqs.github.io/terraform-ui/reference/cli-reference.html): every command and flag
+- [CLI I/O contract](https://lmarqs.github.io/terraform-ui/reference/cli-io-contract.html): output and exit codes of every command
 - [Keys](https://lmarqs.github.io/terraform-ui/reference/keys.html): the keys that work the same in every view
 
 ## Optional

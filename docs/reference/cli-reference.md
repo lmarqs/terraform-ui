@@ -2,8 +2,8 @@
 layout: default
 title: CLI Reference — tfui Commands and Flags
 seo:
-  description: Complete command-line reference for tfui. All commands, flags, environment variables, and exit codes.
-description: "Lists every tfui command and flag, with the environment variables and exit codes that change its behavior."
+  description: Complete command-line reference for tfui. All commands, flags and environment variables.
+description: "Lists every tfui command and flag, with the environment variables that change its behavior."
 audience: "Users scripting tfui, and contributors changing the CLI"
 ---
 
@@ -55,7 +55,7 @@ Each printed command runs as written in a POSIX shell: arguments that need it ar
 (`terraform state rm 'aws_instance.web["a"]'`). Every printed command, here and under
 [Macros](#macros--macro--record), carries `-chdir=<dir>` right after the binary
 (`terraform -chdir=/work/modules/vpc plan`), where `<dir>` is the directory terraform runs in: the `-chdir`
-member, else the `basedir`, else the `-project` directory. Review them before piping them to a shell.
+member, else the one that [`-config basedir=<dir>`](#global-flags) names, else the `-project` directory. Review them before piping them to a shell.
 
 ```bash
 tfui -dry-run -plan ./plan.json -state ./state.json   # review the commands on exit
@@ -212,13 +212,14 @@ State browser and operations. Opens the state plugin TUI.
 tfui state                          # TUI: browse resources interactively
 tfui state -ci                     # No TUI: addresses to stdout
 tfui state -json                    # TUI: JSON output on exit
-tfui state rm <address>...          # No TUI: terraform state rm, per address
-tfui state mv <source> <dest>       # No TUI: terraform state mv
-tfui state taint <address>...       # No TUI: terraform taint, per address
-tfui state untaint <address>...     # No TUI: terraform untaint, per address
+tfui state rm <address>...          # terraform state rm, per address
+tfui state mv <source> <dest>       # terraform state mv
+tfui state taint <address>...       # terraform taint, per address
+tfui state untaint <address>...     # terraform untaint, per address
 ```
 
-The `rm`, `mv`, `taint` and `untaint` subcommands run at once, with no TUI.
+The `rm`, `mv`, `taint` and `untaint` subcommands run at once, without asking, and in a terminal leave a view open until you
+press `q`.
 
 ### `tfui taint`, `tfui untaint`
 
@@ -362,7 +363,7 @@ Every command accepts these flags:
 | `-project` | `.` | Project root directory (where tfui.hcl lives) |
 | `-terraform-bin` | `terraform` | Path to the terraform or tofu binary; `-config terraform.bin=X` takes precedence, and `tfui.hcl` `terraform { bin }` applies when neither is set |
 | `-chdir` | | [The directory terraform runs in](../guides/configuration.md#name-the-directory); it must exist and hold `.tf` or `.tofu` files |
-| `-config` | | Override config values (repeatable, `key=value`) |
+| `-config` | | Override a setting (repeatable, `key=value`): `terraform.bin`, or `basedir`, the directory terraform runs in when `-chdir` is not given |
 | `-ci` | `false` | Run [headless](cli-io-contract.md#mode-resolution): no TUI, output as soon as the plugin is done |
 | `-json` | `false` | JSON on stdout, for `plan`, `state`, `validate`, `output`, `version` and `risk` |
 | `-plan` | | Pre-seed plan data from a file or stdin |

@@ -84,6 +84,7 @@ A pin marks a resource for a [targeted plan and apply](../plugins/plan.md) and f
 - `Space` on a module pins every resource in it, collapsed or not. With a filter, it pins those that match.
 - A module shows `[*]` when all its resources are pinned and `[-]` when some are. `Space` on `[-]` pins the rest.
 - Pins stay when you go Home or open another view.
+- Plan and State share the pins, so a resource pinned in State is a target when you plan.
 - A finished plan unpins the resources it does not change, unless [the plan failed](../plugins/plan.md#a-loaded-plan-that-failed). An apply that ends, also with an error, removes every pin, and
   so does changing the directory or the workspace.
 

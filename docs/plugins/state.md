@@ -126,7 +126,7 @@ The addresses take the place of the list or the detail view, whole, and the move
 
 ### Batch actions
 
-Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several.
+Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. Plan [shares these pins](../reference/keys.md#pins).
 
 **What the pins select.** A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance. Those rows show as pinned, and `Space` on any of them drops that pin.
 

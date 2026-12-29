@@ -159,7 +159,7 @@ only then starts the command or the member picker.
 overrides of the workspace. The `terraform`, `member` and `plugin` blocks take effect only at startup.
 
 `internal/config/place.go` alone turns a path from a flag or `tfui.hcl` into a directory; nothing else joins paths to it. A
-switch of directory or workspace drops the pins and the command line's lock flags
+switch of directory or workspace drops the pins and the flags of the command line, such as `-var-file`
 ([why](../decisions/context-replaced-whole.md)).
 
 ## Macro Engine (`internal/macro/`)

@@ -35,7 +35,7 @@ holds the rules a contributor follows when writing a command, each with its reas
   sees them.
 - **A terraform flag that takes a separate value goes in `knownValueFlags`; a boolean one in `knownBoolFlags`.** The
   normalizer must know whether the next argument belongs to the flag: `-target X` consumes `X`, `-lock false` must
-  not. The sets are listed in the [CLI reference](cli-reference.md#flag-syntax).
+  not.
 - **A tfui-only flag takes a name terraform has not claimed and is registered with a double dash.** A name terraform
   owns would change meaning for terraform users ([why](../decisions/thin-interface-over-terraform.md)).
 - **A tfui-only flag combines validly with every other flag.** A flag whose meaning depends on another flag's absence
