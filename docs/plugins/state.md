@@ -20,8 +20,8 @@ Browse the state as a filterable tree, read any resource's attributes, and remov
 
 | To | In tfui | On the command line |
 |---|---|---|
-| List resources | Press `s` | `tfui state -ci` |
-| Inspect resource | `s` → navigate → `Enter` | `terraform state show ADDR` |
+| List resources | Press `s` | `tfui state list` |
+| Inspect resource | `s` → navigate → `Enter` | `tfui state show ADDR` |
 | Remove from state | `s` → navigate → `d` → `y` | `tfui state rm ADDR` |
 | Rename in state | `s` → navigate → `m` → type the new address → `Enter` → `y` | `tfui state mv ADDR NEW_ADDR` |
 | Taint resource | `s` → navigate → `t` → `y` | `tfui state taint ADDR` |
@@ -168,9 +168,22 @@ Home ──s──→ State (list)
 
 ## On the command line
 
+Type `tfui state` where you would type `terraform state`: the verb, its arguments and flags, the output and the exit code
+are terraform's, and no screen opens. **`show` and `pull` print sensitive values**, which the view hides.
+
+```bash
+tfui state show aws_instance.web                  # the attributes of one resource
+tfui state pull > backup.tfstate                  # the whole state
+tfui state push -force backup.tfstate             # overwrites the state
+tfui state replace-provider hashicorp/aws acme/aws  # terraform asks first
+```
+
+The [CLI reference](../reference/cli-reference.md#tfui-state) says which flags tfui keeps for itself. `tfui state`
+without a verb opens the view, and `tfui state -ci -json` prints the address and type of each resource as JSON.
+
 ### State Mutations
 
-**These commands run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
+**The commands below run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
 
 ```bash
 # Remove resource from state (does NOT destroy infrastructure)

@@ -70,8 +70,8 @@ var serviceCalls = map[string]serviceCall{
 	}, nil},
 	"Output":     {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
 	"OutputJSON": {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
-	"OutputNamed": {"output", func(ctx context.Context, s sdk.Service) error {
-		_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+	"Passthrough": {"output", func(ctx context.Context, s sdk.Service) error {
+		_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
 		return err
 	}, nil},
 	"Validate":     {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},
@@ -300,7 +300,7 @@ var reads = map[string]string{
 	"Show":          "show -json -no-color",
 	"Output":        "output -json -no-color",
 	"OutputJSON":    "output -json -no-color",
-	"OutputNamed":   "output -no-color -raw url",
+	"Passthrough":   "output -no-color -raw url",
 	"Validate":      "validate -json -no-color",
 	"ValidateJSON":  "validate -json -no-color",
 	"Version":       "version -json -no-color",

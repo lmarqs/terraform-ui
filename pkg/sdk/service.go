@@ -112,9 +112,11 @@ type Service interface {
 	// terraform produced. The schema is terraform's, not tfui's.
 	OutputJSON(ctx context.Context) ([]byte, error)
 
-	// OutputNamed runs terraform output with names, of which terraform takes one, and
-	// returns what terraform printed. The value of a sensitive output is in it.
-	OutputNamed(ctx context.Context, names []string, opts OutputOptions) ([]byte, error)
+	// Passthrough runs a terraform command, such as "state", "rm", with args as the user
+	// typed them. With onTerminal terraform gets the process's own stdin, stdout and
+	// stderr, so a plugin, whose TUI holds them, leaves it out; without, what terraform
+	// printed comes back. Either can hold a sensitive value.
+	Passthrough(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error)
 
 	// Init runs terraform init in the working directory.
 	Init(ctx context.Context, opts InitOptions) error

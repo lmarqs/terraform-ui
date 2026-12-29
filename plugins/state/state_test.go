@@ -398,7 +398,7 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 }
 
 func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *testing.T) {
-	for subcommand, changed := range map[string]string{"rm": "removed", "taint": "tainted", "untaint": "untainted"} {
+	for subcommand, changed := range map[string]string{"taint": "tainted", "untaint": "untainted"} {
 		t.Run(subcommand, func(t *testing.T) {
 			refuse := func(_ context.Context, address string) error {
 				if address == "b" {
@@ -406,7 +406,7 @@ func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *tes
 				}
 				return nil
 			}
-			svc := &sdktest.MockService{StateRmFn: refuse, TaintFn: refuse, UntaintFn: refuse}
+			svc := &sdktest.MockService{TaintFn: refuse, UntaintFn: refuse}
 			p := New(svc).(*Plugin)
 			p.Init(sdktest.NewDeps(svc).Deps)
 
@@ -776,18 +776,8 @@ func TestUpdate_WhenAListFailsOnALock_ShouldAnnounceItAndLeadToForceUnlock(t *te
 
 func TestActivate_WhenASubcommandSucceeds_ShouldRunItForEveryTarget(t *testing.T) {
 	for subcommand, calls := range map[string]func(*sdktest.MockService) []string{
-		"rm":      func(svc *sdktest.MockService) []string { return svc.StateRmCalls },
 		"taint":   func(svc *sdktest.MockService) []string { return svc.TaintCalls },
 		"untaint": func(svc *sdktest.MockService) []string { return svc.UntaintCalls },
-		"mv": func(svc *sdktest.MockService) []string {
-			return slices.Collect(func(yield func(string) bool) {
-				for _, call := range svc.StateMoveCalls {
-					if !yield(call[0]) || !yield(call[1]) {
-						return
-					}
-				}
-			})
-		},
 	} {
 		t.Run(subcommand, func(t *testing.T) {
 			svc := &sdktest.MockService{}
@@ -806,33 +796,13 @@ func TestActivate_WhenASubcommandSucceeds_ShouldRunItForEveryTarget(t *testing.T
 	}
 }
 
-func TestActivate_GivenASubcommandThatCannotRun_ShouldSayWhy(t *testing.T) {
-	for name, tc := range map[string]struct {
-		input Input
-		want  string
-	}{
-		"unknown":      {Input{Subcommand: "bogus", Targets: []string{"a"}}, "unknown state subcommand: bogus\n"},
-		"rm nothing":   {Input{Subcommand: "rm"}, "state rm requires at least one address\n"},
-		"mv one place": {Input{Subcommand: "mv", Targets: []string{"a"}}, "state mv requires source and destination addresses\n"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := &sdktest.MockService{}
-			p := New(svc).(*Plugin)
-			p.Init(sdktest.NewDeps(svc).Deps)
+func TestActivate_GivenNoAddress_ShouldSayWhy(t *testing.T) {
+	p := newTestPlugin(nil)
 
-			refusal := p.Activate(tc.input)
-			if p.Status() != sdk.StatusError {
-				t.Errorf("status before the result = %v, want an error", p.Status())
-			}
-			deliver(p, refusal)
+	deliver(p, p.Activate(Input{Subcommand: "taint"}))
 
-			if got := string(p.Stderr()); got != tc.want || p.ExitCode() != 1 || p.Status() != sdk.StatusError {
-				t.Errorf("Stderr() = %q, ExitCode() = %d, status = %v; want %q, 1 and an error", got, p.ExitCode(), p.Status(), tc.want)
-			}
-			if len(svc.StateRmCalls) != 0 || len(svc.StateMoveCalls) != 0 {
-				t.Errorf("terraform ran: rm %q, mv %q", svc.StateRmCalls, svc.StateMoveCalls)
-			}
-		})
+	if got, want := string(p.Stderr()), "state taint requires at least one address\n"; got != want || p.ExitCode() != 1 {
+		t.Errorf("Stderr() = %q, ExitCode() = %d; want %q and 1", got, p.ExitCode(), want)
 	}
 }
 
@@ -1005,14 +975,14 @@ func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T)
 	}
 }
 
-func TestUpdate_WhenCliRmDoneMsg_Error_ShouldRecordError(t *testing.T) {
+func TestUpdate_WhenCliTaintDoneMsg_Error_ShouldRecordError(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusLoading
 	p.mutating = true
 
-	updated, _ := p.Update(cliRmDoneMsg{Err: errors.New("boom")})
+	updated, _ := p.Update(cliTaintDoneMsg{Err: errors.New("boom")})
 	got := updated.(*Plugin)
 	if got.status != sdk.StatusError {
 		t.Errorf("status = %v, want StatusError", got.status)
@@ -1022,20 +992,20 @@ func TestUpdate_WhenCliRmDoneMsg_Error_ShouldRecordError(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenCliRmDoneMsg_Success_ShouldMarkDone(t *testing.T) {
+func TestUpdate_WhenCliTaintDoneMsg_Success_ShouldMarkDone(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusLoading
 	p.mutating = true
 
-	updated, _ := p.Update(cliRmDoneMsg{})
+	updated, _ := p.Update(cliTaintDoneMsg{})
 	got := updated.(*Plugin)
 	if got.status != sdk.StatusDone {
 		t.Errorf("status = %v, want StatusDone", got.status)
 	}
 	if got.mutating {
-		t.Error("mutating should be cleared on rm done")
+		t.Error("mutating should be cleared on taint done")
 	}
 }
 

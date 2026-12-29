@@ -22,6 +22,9 @@ func TestSettingFlags_ShouldHoldTheSettingsTheCommandHasAFlagFor(t *testing.T) {
 			if got := SettingFlags(command, allSettings); !slices.Equal(got, want) {
 				t.Errorf("SettingFlags() = %q, want %q", got, want)
 			}
+			if got := TakesSettings(command); got != (want != nil) {
+				t.Errorf("TakesSettings() = %t, want %t", got, want != nil)
+			}
 			if got := SettingFlags(command, sdk.TerraformSettings{}); got != nil {
 				t.Errorf("SettingFlags() of no settings = %q, want nil", got)
 			}

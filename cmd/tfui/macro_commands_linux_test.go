@@ -16,11 +16,17 @@ var macroCommands = map[string][]struct {
 	args   string
 	stdout string
 }{
-	"tfui":          {{args: ""}},
-	"tfui plan":     {{args: "plan"}, {args: "plan --json"}},
-	"tfui risk":     {{args: "risk"}},
-	"tfui apply":    {{args: "apply"}, {args: "apply --auto-approve"}},
-	"tfui state":    {{args: "state"}, {args: "state rm terraform_data.a"}, {args: "state mv terraform_data.a terraform_data.b"}, {args: "state taint terraform_data.a"}, {args: "state untaint terraform_data.a"}},
+	"tfui":       {{args: ""}},
+	"tfui plan":  {{args: "plan"}, {args: "plan --json"}},
+	"tfui risk":  {{args: "risk"}},
+	"tfui apply": {{args: "apply"}, {args: "apply --auto-approve"}},
+	"tfui state": {
+		{args: "state"}, {args: "state taint terraform_data.a"}, {args: "state untaint terraform_data.a"},
+		{"state rm terraform_data.a terraform_data.b", "terraform -chdir=<dir> state rm -lock=false -lock-timeout=7s terraform_data.a terraform_data.b\n"},
+		{"state rm terraform_data.a --json", "[\n  \"terraform -chdir=<dir> state rm -lock=false -lock-timeout=7s terraform_data.a\"\n]\n\n"},
+		{"state show terraform_data.a", "terraform -chdir=<dir> state show terraform_data.a\n"},
+		{"state identities --json", "[\n  \"terraform -chdir=<dir> state identities -json\"\n]\n\n"},
+	},
 	"tfui taint":    {{args: "taint terraform_data.a"}},
 	"tfui untaint":  {{args: "untaint terraform_data.a"}},
 	"tfui import":   {{args: "import terraform_data.a id"}},

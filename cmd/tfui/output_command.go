@@ -21,7 +21,7 @@ func buildOutputCommand(s *Session) *cobra.Command {
 		Short: "Show terraform outputs, or print the value of one",
 		RunE: func(cmd *cobra.Command, names []string) error {
 			if raw || len(names) > 0 {
-				return printOutput(s, names, sdk.OutputOptions{JSON: s.JSONStdout(), Raw: raw})
+				return printOutput(s, names, raw)
 			}
 			input.JSON = s.JSONStdout()
 			return s.RunPlugin(cmd.Context(), "output", func(p sdk.Plugin) tea.Cmd {
@@ -33,14 +33,22 @@ func buildOutputCommand(s *Session) *cobra.Command {
 	return c
 }
 
-func printOutput(s *Session, names []string, opts sdk.OutputOptions) error {
+func printOutput(s *Session, names []string, raw bool) error {
+	var args []string
+	if s.JSONStdout() {
+		args = append(args, "-json")
+	}
+	if raw {
+		args = append(args, "-raw")
+	}
+	args = append(args, names...)
 	svc, err := imperativeService(s, "output")
 	if err != nil {
 		return err
 	}
 	var printed []byte
 	return svc.run("output", func(ctx context.Context) (err error) {
-		printed, err = svc.OutputNamed(ctx, names, opts)
+		printed, err = svc.Passthrough(ctx, []string{"output"}, args, false)
 		return err
 	}, func() error {
 		s.effects.WriteStdout(printed)

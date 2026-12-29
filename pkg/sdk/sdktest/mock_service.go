@@ -32,7 +32,7 @@ type MockService struct {
 	PlanJSONFn        func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error)
 	ValidateJSONFn    func(ctx context.Context) ([]byte, error)
 	OutputJSONFn      func(ctx context.Context) ([]byte, error)
-	OutputNamedFn     func(ctx context.Context, names []string, opts sdk.OutputOptions) ([]byte, error)
+	PassthroughFn     func(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error)
 	VersionJSONFn     func(ctx context.Context) ([]byte, error)
 	WithDirFn         func(dir string) sdk.Service
 	WithSettingsFn    func(settings sdk.TerraformSettings) sdk.Service
@@ -252,9 +252,9 @@ func (m *MockService) OutputJSON(ctx context.Context) ([]byte, error) {
 	return nil, nil
 }
 
-func (m *MockService) OutputNamed(ctx context.Context, names []string, opts sdk.OutputOptions) ([]byte, error) {
-	if m.OutputNamedFn != nil {
-		return m.OutputNamedFn(ctx, names, opts)
+func (m *MockService) Passthrough(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error) {
+	if m.PassthroughFn != nil {
+		return m.PassthroughFn(ctx, command, args, onTerminal)
 	}
 	return nil, nil
 }

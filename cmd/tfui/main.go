@@ -36,8 +36,9 @@ func main() {
 
 	addCommands(rootCmd, session)
 
-	os.Args, *extraArgsDst = splitPassthrough(os.Args)
-	os.Args = normalizeArgs(os.Args)
+	args, extraArgs := commandLine(rootCmd, os.Args[1:])
+	*extraArgsDst = extraArgs
+	rootCmd.SetArgs(args)
 
 	code, stderr := exitStatus(rootCmd.Execute())
 	fmt.Fprint(os.Stderr, stderr)

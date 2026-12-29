@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -14,7 +16,7 @@ import (
 )
 
 // directService is the service of a command that runs terraform itself instead of
-// activating a plugin through Session (force-unlock, workspace, output NAME).
+// activating a plugin through Session (force-unlock, workspace, output NAME, state VERB).
 type directService struct {
 	sdk.Service
 	session  *Session
@@ -52,6 +54,10 @@ func (d *directService) run(name string, operation func(context.Context) error, 
 		}
 		if err := operation(ctx); err != nil {
 			failure = fmt.Errorf("%s failed: %w", name, err)
+			var exit *exec.ExitError
+			if d.terraformHasTerminal && errors.As(err, &exit) {
+				failure = &exitError{exit.ExitCode()} // terraform has said why
+			}
 		}
 	}()
 	select {

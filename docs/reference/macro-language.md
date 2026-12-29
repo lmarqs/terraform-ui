@@ -122,7 +122,7 @@ Macro mode never runs the terraform binary. Plan, apply, state rm, taint, import
 
 A recorded apply is of the plan that the recorded `terraform plan` makes, not of the one loaded with `-plan`. With a loaded plan, `tfui plan` therefore [refuses to record `-refresh` and `-replace`](cli-reference.md#tfui-plan).
 
-Reads (plan data, state list, show) come from the `-plan`/`-state` data; without it they return empty results, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
+What a view reads (the plan, the list of resources, their details) comes from the `-plan`/`-state` data; without it the view is empty, and the workspace reads as `default`. A command without a view, such as [`tfui state list`](cli-reference.md#tfui-state), reads nothing: its terraform command is printed. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
 
 They also carry the values of `-var` and of the `var` blocks in `tfui.hcl`, so the printed commands, and a file you save them to, hold them in plain text. Terraform also writes its command line to its own log when `TF_LOG` is set. Set a secret in the environment as `TF_VAR_<name>` instead. Terraform before 1.10 and OpenTofu before 1.11 refuse variables with a saved plan: there, remove `-var` and `-var-file` from the recorded `apply` of a plan file.
 

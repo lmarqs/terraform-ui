@@ -133,11 +133,15 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 		"terraform validate -json":                func(s *MacroService) error { return placeholder(s.ValidateJSON(ctx)) },
 		"terraform output -json":                  func(s *MacroService) error { return placeholder(s.OutputJSON(ctx)) },
 		"terraform output -raw url": func(s *MacroService) error {
-			_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+			_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
 			return err
 		},
 		"terraform output -json url": func(s *MacroService) error {
-			_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{JSON: true})
+			_, err := s.Passthrough(ctx, []string{"output"}, []string{"-json", "url"}, false)
+			return err
+		},
+		"terraform state 'a; b' -id=x 'c d'": func(s *MacroService) error {
+			_, err := s.Passthrough(ctx, []string{"state", "a; b"}, []string{"-id=x", "c d"}, true)
 			return err
 		},
 		"terraform version -json": func(s *MacroService) error { return placeholder(s.VersionJSON(ctx)) },

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
-	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // answering returns a service whose terraform answers every command with stdout.
@@ -47,12 +46,12 @@ func TestWorkspaceList_ShouldHoldOnlyWhatTerraformLists(t *testing.T) {
 	}
 }
 
-func TestOutputNamed_ShouldReturnWhatTerraformPrints(t *testing.T) {
+func TestPassthrough_ShouldReturnWhatTerraformPrints(t *testing.T) {
 	for _, stdout := range []string{"", "made-up", `made-up\n`} {
 		want := strings.ReplaceAll(stdout, `\n`, "\n")
-		got, err := answering(t, stdout).OutputNamed(context.Background(), []string{"url"}, sdk.OutputOptions{Raw: true})
+		got, err := answering(t, stdout).Passthrough(context.Background(), []string{"output"}, []string{"-raw", "url"}, false)
 		if err != nil || string(got) != want {
-			t.Errorf("OutputNamed() = %q, %v, want %q", got, err, want)
+			t.Errorf("Passthrough() = %q, %v, want %q", got, err, want)
 		}
 	}
 }

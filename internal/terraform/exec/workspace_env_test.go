@@ -92,8 +92,8 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 			_, err := s.OutputJSON(ctx)
 			return err
 		},
-		"OutputNamed": func(ctx context.Context, s sdk.Service) error {
-			_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+		"Passthrough": func(ctx context.Context, s sdk.Service) error {
+			_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
 			return err
 		},
 		"Init": func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
