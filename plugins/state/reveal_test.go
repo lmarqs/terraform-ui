@@ -476,3 +476,30 @@ func TestReveal_WhenXIsPressed_ShouldLogNoValue(t *testing.T) {
 	expectValues(t, "setup", detailView(p), true, false)
 	assertLogged(t, log.String(), []string{"state.reveal"}, "hunter2")
 }
+
+func TestReveal_GivenAnAttributeNameWithSpecialCharacters_ShouldScrollToIt(t *testing.T) {
+	for name, tc := range map[string]struct{ row, shown string }{
+		"a&b<c>":   {`"a&b<c>"`, `"a&b<c>"`},
+		"a\x7fb":   {"\"a\x7fb\"", `"a␡b"`},
+		"a\"b\n\\": {`"a\"b\n\\"`, `"a\"b\n\\"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := openDetailOf(t, func(_ context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
+				value := "(sensitive)"
+				if reveal == name {
+					value = "hunter2"
+				}
+				text := "{\n  \"values\": {\n" + strings.Repeat("    \"0\": \"x\",\n", 20) +
+					"    " + tc.row + ": \"" + value + "\"" + strings.Repeat(",\n    \"z\": \"x\"", 20) + "\n  }\n}"
+				return sdk.ResourceDetail{Text: text, Sensitive: []string{name}}, nil
+			})
+			p.View(60, 6)
+
+			deliver(p, p.stack.Update(revealKey))
+
+			if top := strings.Split(ansi.Strip(p.View(60, 6)), "\n")[2]; !strings.HasPrefix(top, "    "+tc.shown+`: "hunter2"`) {
+				t.Errorf("the first line is %q, want the revealed attribute", top)
+			}
+		})
+	}
+}

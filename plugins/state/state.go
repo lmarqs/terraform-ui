@@ -2,7 +2,6 @@ package state
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -572,11 +571,10 @@ func (e *Plugin) finishReveal(msg ResourceDetailMsg) {
 	e.detail.ScrollToPrefix(topLevelKey(msg.Reveal))
 }
 
-// topLevelKey is how the row of a top-level attribute starts in the text of Show. A key
-// inside an attribute has a deeper indent.
+// topLevelKey is how the row of a top-level attribute starts in the drawn text of Show. A
+// key inside an attribute has a deeper indent.
 func topLevelKey(name string) string {
-	key, _ := json.Marshal(name) // a string always encodes
-	return "    " + string(key) + ": "
+	return ui.VisibleText("    " + sdk.DisplayJSON(name) + ": ")
 }
 
 // Leave implements sdk.Leaver: a revealed value does not outlast the look at it.

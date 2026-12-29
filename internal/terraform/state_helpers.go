@@ -121,14 +121,9 @@ func ShowResourceJSON(state *tfjson.State, key sdk.InstanceKey, reveal string) (
 		Values:       redacted,
 	}
 
-	var text strings.Builder
-	encoder := json.NewEncoder(&text)
-	encoder.SetEscapeHTML(false) // users copy revealed values
-	encoder.SetIndent("", "  ")
-	// Encode cannot fail here: the struct holds only strings and a
-	// map[string]interface{} produced by json.Unmarshal (JSON-safe types).
-	_ = encoder.Encode(display)
-	return sdk.ResourceDetail{Text: strings.TrimSuffix(text.String(), "\n"), Sensitive: sensitive}, nil
+	// The struct holds only strings and a map[string]interface{} produced by
+	// json.Unmarshal (JSON-safe types).
+	return sdk.ResourceDetail{Text: sdk.DisplayJSON(display), Sensitive: sensitive}, nil
 }
 
 // FindResourceInState searches for the object of key in the state module tree.
