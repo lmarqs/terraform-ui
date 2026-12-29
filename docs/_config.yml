@@ -41,10 +41,6 @@ defaults:
       path: development
     values:
       sitemap: false
-  - scope:
-      path: roadmap.md
-    values:
-      sitemap: false
 
 exclude:
   - Gemfile

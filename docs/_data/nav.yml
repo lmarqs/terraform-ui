@@ -126,8 +126,6 @@
   pages:
     - title: Contributing
       path: development/index.md
-    - title: Agentic development
-      path: development/agentic.md
     - title: Architecture
       path: development/architecture.md
     - title: View contract
@@ -138,10 +136,6 @@
       path: development/testing.md
     - title: Releasing
       path: development/releasing.md
-    - title: Backlog
-      path: development/backlog.md
     - title: Decisions
       path: decisions/index.md
       match: decisions/
-    - title: Roadmap
-      path: roadmap.md

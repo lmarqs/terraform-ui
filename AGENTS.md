@@ -20,7 +20,7 @@ Stack: Go 1.25 with BubbleTea, Lipgloss and Cobra (`go.mod`); golangci-lint 2.12
 <!-- cook:end io.github.lmarqs.cookbook:git#worktrees/worktrees -->
 - Quick check, seconds on what changed: `mise run check:build && mise run test:unit ./<package>/...`
 - Done check, which must pass before a change is done: `mise run check:lint && mise run test:unit && mise run check:build && mise run test:demo`,
-  about 50 seconds; for UI changes also `mise run test:macro`.
+  about 50 seconds; for UI changes also `mise run build && mise run test:macro`.
 - Other tasks: `mise tasks`.
 
 ## Boundaries
@@ -34,7 +34,8 @@ Stack: Go 1.25 with BubbleTea, Lipgloss and Cobra (`go.mod`); golangci-lint 2.12
   `AGENTS.md` files together stay under 16 KiB.
 - Write the failing test first, via the `test-writer` agent, before implementation code.
 - Coordinating agents own delivery review and routine follow-up fixes. Before delegating or accepting a
-  worker's result, follow [Agentic development](docs/development/agentic.md). Proceed within existing authorization.
+  worker's result, follow [Coordinating agents](docs/development/index.md#coordinating-agents). Proceed within
+  existing authorization.
 
 **Never**
 
@@ -69,7 +70,7 @@ a check fails again after a fix, a command is refused, or a decision is left ope
   rules disagree, suspect the code. The `tfui-conventions` skill lists what speculative code looks like.
 - Commits: conventional commits (`feat:`, `fix:`, `test:`, `ci:`, `refactor:`, `docs:`, `chore:`); break large
   changes into reviewable chunks; planned work and reported bugs are GitHub issues
-  (`docs/development/backlog.md`).
+  (`docs/development/index.md`).
 - Deploy: a push to `main` runs semantic-release, which tags, writes `CHANGELOG.md` and runs goreleaser.
 
 ## Gotchas
@@ -87,6 +88,6 @@ The `tfui-conventions` and `tfui-ci` skills hold the conventions and the CI pipe
 `tfui-tui-ux` and `tfui-cli-ux` say which page to open for which change. Beyond them:
 
 - Choosing what to test, and at which level: `docs/development/testing.md`
-- Filing, labelling or moving an issue: `docs/development/backlog.md`
+- Filing or labelling an issue: `docs/development/index.md`, Issues and labels
 - A feature's behavior: its page in `docs/plugins/`, one per plugin
 - Demo fixtures, tapes or GIFs: `demo/README.md`

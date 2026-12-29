@@ -19,7 +19,7 @@ sets:
     # is denied below.
     - [git]
 
-    # GitHub reads, and issue, PR, label and board writes a person can edit, close or reopen (docs/development/backlog.md).
+    # GitHub reads, and issue, PR, label and board writes a person can edit, close or reopen (docs/development/index.md).
     # `gh api`, releases and repo, secret and variable changes stay unlisted: one prefix cannot tell their reads from
     # their writes, and a release is published to users.
     - [gh, auth, status]

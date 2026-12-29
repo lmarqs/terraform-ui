@@ -182,17 +182,8 @@ See [docs/guides/configuration.md](docs/guides/configuration.md) for all options
 
 ## Development
 
-```bash
-mise install              # Install tools (go, golangci-lint, terraform, node, ruby, python)
-mise run setup            # Bootstrap all dependencies (one command)
-mise run dev              # Run TUI in development mode
-mise run check:lint       # Lint (golangci-lint)
-mise run test:unit        # Unit tests
-mise run test:coverage    # Coverage report
-mise run build            # Cross-platform binaries (goreleaser snapshot)
-```
-
-See [docs/development/testing.md](docs/development/testing.md) for test strategy.
+[Contributing](docs/development/index.md) takes you from a clone to a pull request: setup, running tfui, the checks, and
+how issues are labelled.
 
 ## Documentation
 
@@ -206,7 +197,7 @@ See [docs/development/testing.md](docs/development/testing.md) for test strategy
 - [View Contract](docs/development/view-contract.md) — How a view loads, fails, asks and scrolls
 - [CLI I/O Contract](docs/reference/cli-io-contract.md) — stdout/stderr specification
 - [Macro Language](docs/reference/macro-language.md) — Tape DSL for automated testing
-- [Roadmap](docs/roadmap.md) — Planned features
+- [Roadmap](docs/development/index.md#roadmap) — Planned features
 
 ## License
 
