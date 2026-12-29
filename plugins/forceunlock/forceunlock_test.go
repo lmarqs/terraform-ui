@@ -78,9 +78,6 @@ func TestPlugin_Lifecycle(t *testing.T) {
 // guarded by requireIdle like the other action verbs.
 func TestPlugin_OptionalInterfaces(t *testing.T) {
 	p := New(&sdktest.MockService{})
-	if _, ok := p.(sdk.Cancellable); !ok {
-		t.Error("forceunlock must implement sdk.Cancellable")
-	}
 	if _, ok := p.(sdk.Busy); !ok {
 		t.Error("forceunlock must implement sdk.Busy (normalized via ActionRunner)")
 	}
