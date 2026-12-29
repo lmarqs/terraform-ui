@@ -84,6 +84,23 @@ func TestExecService_GivenTerraformSucceeds_WhenCancelled_ShouldReportOnlyTheCan
 	}
 }
 
+func TestExecService_GivenAChangeThatSucceeds_WhenCancelled_ShouldReportTheCancellation(t *testing.T) {
+	for method, args := range changes {
+		t.Run(method, func(t *testing.T) {
+			command, _, _ := strings.Cut(args, " ")
+			svc, dir := newConsoleService(t, interruptibleTerraform(command, "exit 0"))
+
+			err := cancelOnceStarted(t, svc, dir, func(ctx context.Context, s *ExecService) error {
+				return serviceCalls[method].run(ctx, s)
+			})
+
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want a cancellation", err)
+			}
+		})
+	}
+}
+
 func TestExecServiceApply_GivenDebugLogging_WhenCancelledDuringTheVersionProbe_ShouldLogNoTerraformOutput(t *testing.T) {
 	const typed = "s3cr3t"
 	logDir := startDebugLog(t)

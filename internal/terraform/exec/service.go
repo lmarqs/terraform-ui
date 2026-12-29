@@ -26,8 +26,7 @@ const planFileName = "tfplan.out"
 // killed. Tests shorten it.
 var ConsoleGrace = 10 * time.Second
 
-// ExecService implements the Service interface using hashicorp/terraform-exec
-// to shell out to the terraform (or tofu) binary.
+// ExecService implements the Service interface by running the terraform (or tofu) binary.
 type ExecService struct {
 	workingDir string
 	binaryPath string
@@ -374,35 +373,25 @@ func (s *ExecService) Version(ctx context.Context) (*sdk.VersionInfo, error) {
 
 // ForceUnlock removes a state lock by ID.
 func (s *ExecService) ForceUnlock(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
-	logging.Logger().Debug("terraform.exec", "cmd", "force-unlock", "dir", s.workingDir)
-	start := time.Now()
-
-	tf, err := s.newTerraform()
-	if err != nil {
-		return fmt.Errorf("force-unlocking: %w", err)
-	}
-
+	command := terraform.ForceUnlockCommand(s.settings, lockID, opts)
+	var err error
 	if opts.Force {
-		err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-			return tf.ForceUnlock(ctx, lockID)
-		})
+		err = s.change(ctx, command)
 	} else {
-		// terraform-exec always passes -force.
-		cmd := exec.CommandContext(ctx, tf.tf.ExecPath(), "force-unlock", lockID)
-		cmd.Dir = s.workingDir
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		err = cmd.Run()
+		err = s.exclusively(ctx, command.Verb, func(ctx context.Context) error {
+			binary, err := s.binary()
+			if err != nil {
+				return err
+			}
+			cmd := exec.CommandContext(ctx, binary, append([]string{command.Verb}, command.Args...)...)
+			cmd.Dir = s.workingDir
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			return cmd.Run()
+		})
 	}
 	if err != nil {
-		logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("force-unlocking state (ID %s): %w", lockID, err)
 	}
-
-	logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "duration", time.Since(start).String())
 	return nil
 }
 
