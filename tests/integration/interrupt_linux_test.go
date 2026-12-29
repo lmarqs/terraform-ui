@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,6 +22,7 @@ echo "$*" >> calls
 case "$*" in
 "$SLOW"*) ;;
 "workspace show"*) echo default; exit ;;
+"workspace list"*) echo '* default'; exit ;;
 *) exit ;;
 esac
 : > signals
@@ -39,8 +41,15 @@ type slowRun struct {
 	exited chan struct{}
 }
 
-// startSlow starts tfui and returns once its terraform runs the command slow.
+// startSlow is startTfui, and returns once its terraform runs the command slow.
 func startSlow(t *testing.T, slow string, streams func(*exec.Cmd), args ...string) *slowRun {
+	t.Helper()
+	r := startTfui(t, slow, streams, args...)
+	r.await("terraform to start", func() bool { return r.read("started") != "missing" })
+	return r
+}
+
+func startTfui(t *testing.T, slow string, streams func(*exec.Cmd), args ...string) *slowRun {
 	t.Helper()
 	dir := t.TempDir()
 	terraform := filepath.Join(dir, "terraform")
@@ -48,7 +57,7 @@ func startSlow(t *testing.T, slow string, streams func(*exec.Cmd), args ...strin
 		t.Fatal(err)
 	}
 	cmd := exec.Command(binaryPath, append(args, "-project", dir, "-terraform-bin", terraform)...)
-	cmd.Env = append(os.Environ(), "SLOW="+slow)
+	cmd.Env = append(os.Environ(), "SLOW="+slow, "TERM=screen") // for which tfui does not ask the terminal its colors
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	streams(cmd)
 	if err := cmd.Start(); err != nil {
@@ -64,7 +73,6 @@ func startSlow(t *testing.T, slow string, streams func(*exec.Cmd), args ...strin
 		_ = cmd.Process.Kill()
 		<-r.exited
 	})
-	r.await("terraform to start", func() bool { return r.read("started") != "missing" })
 	return r
 }
 
@@ -179,6 +187,76 @@ func TestDirectCommands_GivenASecondSignal_ShouldExitAtOnce(t *testing.T) {
 	if want := "terraform was stopped without finishing\n"; !strings.HasSuffix(stderr.String(), want) {
 		t.Errorf("stderr = %q, want it to end in %q", stderr.String(), want)
 	}
+}
+
+func TestDirectCommands_GivenASignalWhileNobodyReadsTheOutput_ShouldExitWithItsCode(t *testing.T) {
+	tape := filepath.Join(t.TempDir(), "tape")
+	if err := os.WriteFile(tape, []byte("key q\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		stderr bool
+		sig    syscall.Signal
+		code   int
+		args   []string
+	}{
+		{"show", false, syscall.SIGHUP, 129, []string{"workspace", "show"}},
+		{"list", false, syscall.SIGINT, 130, []string{"workspace", "list"}},
+		{"what was done", true, syscall.SIGTERM, 143, []string{"workspace", "select", "blue"}},
+		{"recorded commands", false, syscall.SIGINT, 130, []string{"workspace", "select", "blue", "-macro", tape}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			full := fullPipe(t)
+			r := startTfui(t, "nothing", func(cmd *exec.Cmd) {
+				if tc.stderr {
+					cmd.Stderr = full
+				} else {
+					cmd.Stdout = full
+				}
+			}, tc.args...)
+			r.await("tfui to block in its write", r.blocksInAPipe)
+
+			r.signal(tc.sig)
+
+			if got := r.exitCode(); got != tc.code {
+				t.Errorf("exit code %d, want %d", got, tc.code)
+			}
+		})
+	}
+}
+
+// fullPipe returns the end to write to of a pipe that is full and that nobody reads.
+func fullPipe(t *testing.T) *os.File {
+	t.Helper()
+	var ends [2]int
+	if err := syscall.Pipe2(ends[:], syscall.O_CLOEXEC|syscall.O_NONBLOCK); err != nil {
+		t.Fatal(err)
+	}
+	for size := 4096; size > 0; {
+		if _, err := syscall.Write(ends[1], make([]byte, size)); err != nil {
+			size /= 2
+		}
+	}
+	if err := syscall.SetNonblock(ends[1], false); err != nil {
+		t.Fatal(err)
+	}
+	reader, writer := os.NewFile(uintptr(ends[0]), "reader"), os.NewFile(uintptr(ends[1]), "writer")
+	t.Cleanup(func() {
+		_ = reader.Close()
+		_ = writer.Close()
+	})
+	return writer
+}
+
+func (r *slowRun) blocksInAPipe() bool {
+	threads, _ := filepath.Glob(filepath.Join("/proc", strconv.Itoa(r.cmd.Process.Pid), "task", "*", "wchan"))
+	for _, path := range threads {
+		if function, _ := os.ReadFile(path); strings.Contains(string(function), "pipe_write") {
+			return true
+		}
+	}
+	return false
 }
 
 func TestForceUnlock_GivenASignalWhileTerraformHasTheTerminal_ShouldReachTerraformOnce(t *testing.T) {

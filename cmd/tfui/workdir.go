@@ -27,9 +27,10 @@ type directService struct {
 
 // run calls operation, after reading the settings of a command that has flags for them,
 // and waits for the terraform they start. name is the command in the error of operation.
-// After a signal it returns the signal's exit code, so that a caller only says what was
-// done when no signal arrived.
-func (d *directService) run(name string, operation func(context.Context) error) error {
+// Then it calls output, unless a signal arrived or operation failed. The guard watches
+// until output returns, because a reader that stopped can block it. After a signal, run
+// returns the signal's exit code.
+func (d *directService) run(name string, operation func(context.Context) error, output func() error) error {
 	guard, stop := startInterruptGuard(d.Service, d.session.effects.Stderr, func() {})
 	d.session.guard = guard
 	defer stop()
@@ -67,7 +68,10 @@ func (d *directService) run(name string, operation func(context.Context) error) 
 	if unready != nil {
 		return unready
 	}
-	return failure
+	if failure != nil {
+		return failure
+	}
+	return output()
 }
 
 // readSettings gives the service the command's flags over the settings that tfui.hcl has
