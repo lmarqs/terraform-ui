@@ -4995,31 +4995,14 @@ func TestApp_Update_WhenContextSwitchRequestWithNoBusyPlugin_ShouldApply(t *test
 	}
 }
 
-func TestApp_NavigateTo_WhenAnyPluginBusy_ShouldReject(t *testing.T) {
+func TestApp_NavigateTo_WhenAnotherPluginIsBusy_ShouldOpenTheView(t *testing.T) {
 	app := setupBusyGuardApp(true)
-
 	statePlugin, _ := app.registry.ByID("state")
-	cmd := app.navigateTo(statePlugin)
 
-	if cmd != nil {
-		t.Error("navigateTo should return nil cmd when a plugin is busy")
-	}
-	if app.nav.Active() != nil && app.nav.Active().ID() == "state" {
-		t.Error("navigateTo must not switch to target plugin while another is busy")
-	}
-	if app.commandError == "" {
-		t.Fatal("navigateTo must set commandError when blocked")
-	}
-}
+	app.navigateTo(statePlugin)
 
-func TestApp_ExecuteCommand_WhenPluginCmdWithBusyPlugin_ShouldReject(t *testing.T) {
-	app := setupBusyGuardApp(true)
-	cmd := app.executeCommand("state")
-	if cmd != nil {
-		t.Error(":state should be blocked when a plugin is busy")
-	}
-	if app.commandError == "" {
-		t.Fatal(":state must set commandError when blocked")
+	if app.nav.Active() == nil || app.nav.Active().ID() != "state" || app.commandError != "" {
+		t.Errorf("active = %v, commandError = %q; want State open", app.nav.Active(), app.commandError)
 	}
 }
 

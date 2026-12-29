@@ -20,6 +20,9 @@ type InitResultMsg struct {
 // Changed implements sdk.ChangeResult.
 func (m InitResultMsg) Changed() bool { return m.Err == nil }
 
+// Ended implements sdk.RunResult.
+func (m InitResultMsg) Ended() (string, error) { return "init", m.Err }
+
 // Plugin implements the terraform init feature.
 type Plugin struct {
 	sdk.PluginBase

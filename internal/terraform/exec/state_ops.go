@@ -79,7 +79,7 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 // its own flags.
 func (s *ExecService) change(ctx context.Context, command sdk.Command, runFlags ...string) error {
 	defer s.cache.InvalidateState() // a command that fails can have changed the state too
-	return s.exclusively(ctx, command.Verb, func(ctx context.Context) error {
+	return s.logged(ctx, command.Verb, func(ctx context.Context) error {
 		_, err := s.runArgs(ctx, nil, arguments(command, runFlags...)...)
 		return err
 	})
@@ -90,13 +90,11 @@ func arguments(command sdk.Command, runFlags ...string) []string {
 	return slices.Concat(strings.Fields(command.Verb), []string{"-no-color"}, runFlags, command.Flags, command.Args)
 }
 
-// exclusively calls run while no other command runs in the directory. Its log leaves out
-// the arguments of the command, which the user can have typed.
-func (s *ExecService) exclusively(ctx context.Context, verb string, run func(context.Context) error) error {
+// logged calls run and logs how it went, without the arguments of the command, which the
+// user can have typed.
+func (s *ExecService) logged(ctx context.Context, verb string, run func(context.Context) error) error {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	logging.Logger().Debug("terraform.exec", "cmd", verb, "dir", s.workingDir)
 	start := time.Now()
 

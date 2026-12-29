@@ -16,8 +16,6 @@ import (
 func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	stdout, err := s.runArgs(ctx, nil, "workspace", "show", "-no-color")
 	if err != nil {
 		return "", fmt.Errorf("getting current workspace: %w", err)
@@ -34,8 +32,6 @@ func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 func (s *ExecService) WorkspaceList(ctx context.Context) ([]string, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	stdout, err := s.runArgs(ctx, nil, "workspace", "list", "-no-color")
 	if err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)

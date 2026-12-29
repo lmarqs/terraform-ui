@@ -36,6 +36,9 @@ type ApplyResultMsg struct {
 	Applied sdk.ApplyCounts
 }
 
+// Ended implements sdk.RunResult.
+func (m ApplyResultMsg) Ended() (string, error) { return "apply", m.Err }
+
 // Plugin implements the terraform apply feature.
 type Plugin struct {
 	sdk.PluginBase

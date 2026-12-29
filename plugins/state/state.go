@@ -42,6 +42,9 @@ type stateChangedMsg struct {
 // Changed implements sdk.ChangeResult.
 func (m stateChangedMsg) Changed() bool { return m.err == nil || m.partial != "" }
 
+// Ended implements sdk.RunResult.
+func (m stateChangedMsg) Ended() (string, error) { return "state", m.err }
+
 // cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
 type cliTaintDoneMsg struct {
@@ -529,11 +532,12 @@ func deposedMark(key string) string {
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
-	chips := []ui.ActionChip{{Key: "d", Label: "delete"}, {Key: "e", Label: "edit"}}
-	if e.Busy() {
-		return chips // the App refuses the others
+	return []ui.ActionChip{
+		{Key: "d", Label: "delete"},
+		{Key: "e", Label: "edit"},
+		{Key: "t", Label: "taint"},
+		{Key: "T", Label: "untaint"},
 	}
-	return append(chips, ui.ActionChip{Key: "t", Label: "taint"}, ui.ActionChip{Key: "T", Label: "untaint"})
 }
 
 func (e *Plugin) renderDetail(width, height int) string {

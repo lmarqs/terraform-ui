@@ -797,3 +797,25 @@ func TestChange_GivenATerraformError_ShouldFollowOnlyWhenTheWorkspaceChanged(t *
 		})
 	}
 }
+
+func TestWorkspaceDeleteMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
+	failure := errors.New("failed")
+
+	if id, err := (WorkspaceDeleteMsg{Err: failure}).Ended(); id != "workspace" || !errors.Is(err, failure) {
+		t.Errorf("Ended() = %q, %v; want workspace and the error", id, err)
+	}
+}
+
+func TestSwitching_GivenAChange_ShouldLeaveOutADelete(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+
+	p.deleteWorkspace("staging")
+	if p.Switching() {
+		t.Error("a delete counts as a switch")
+	}
+	p.selectWorkspace("staging", false)
+	if !p.Switching() {
+		t.Error("a select does not count as a switch")
+	}
+}

@@ -244,15 +244,18 @@ func TestSwitchView_GivenApplyConfirming_WhenAnAnalysisKeyIsPressed_ShouldKeepTh
 	}
 }
 
-func TestSwitchView_GivenPlanRunning_WhenRPressed_ShouldRefuse(t *testing.T) {
+func TestSwitchView_GivenPlanRunning_WhenRPressedAndEsc_ShouldShowTheLogAgain(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.open("plan")
+	d.key('q') // closes the log
 
 	d.key('R')
+	d.expect(t, "risk")
+	d.follow(d.press(tea.KeyEsc))
 
 	d.expect(t, "plan")
-	if !strings.Contains(d.app.commandError, "plan is running") {
-		t.Errorf("commandError = %q, want the refusal", d.app.commandError)
+	if screen := d.screen(); !strings.Contains(screen, "│terraform plan...") {
+		t.Errorf("screen =\n%s\nwant the log", screen)
 	}
 }
 
@@ -317,7 +320,7 @@ var leaveCovered = map[string]func(d *appDriver){
 	":validate": func(d *appDriver) { d.open("validate") },
 }
 
-func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldRefuseAndSwitchTheContext(t *testing.T) {
+func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldSwitchTheContextFirst(t *testing.T) {
 	for name, openRisk := range map[string]func(d *appDriver) tea.Cmd{
 		"R":     func(d *appDriver) tea.Cmd { return d.key('R') },
 		":risk": func(d *appDriver) tea.Cmd { return d.open("risk") },
@@ -330,12 +333,12 @@ func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldRefuseAn
 				selecting := d.send(selects)
 
 				if cmd := openRisk(d); cmd != nil {
-					t.Errorf("the refused switch started %T", firstResult(cmd))
+					t.Errorf("a key started %T during the switch", firstResult(cmd))
 				}
 
 				d.expect(t, "workspace")
-				if got := d.app.commandError; !strings.Contains(got, "workspace is running") || !strings.Contains(got, "navigate:risk") {
-					t.Errorf("commandError = %q, want what loads and what was blocked", got)
+				if screen := d.screen(); !strings.Contains(screen, "Switching the workspace…") {
+					t.Errorf("screen =\n%s\nwant what the keys wait for", screen)
 				}
 				d.drain(selecting)
 				if got := d.app.holder.current.Workspace.String(); got != "staging" {
@@ -346,7 +349,7 @@ func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldRefuseAn
 	}
 }
 
-func TestSwitchView_GivenTheContextSwitchIsStillToCome_WhenRPressed_ShouldRefuse(t *testing.T) {
+func TestSwitchView_GivenTheContextSwitchIsStillToCome_WhenRPressed_ShouldSwitchFirst(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("workspace")
 	d.key('j')
@@ -355,8 +358,8 @@ func TestSwitchView_GivenTheContextSwitchIsStillToCome_WhenRPressed_ShouldRefuse
 	d.key('R')
 
 	d.expect(t, "workspace")
-	if d.app.commandError == "" {
-		t.Error("R is refused without a message")
+	if screen := d.screen(); !strings.Contains(screen, "Switching the workspace…") {
+		t.Errorf("screen =\n%s\nwant what the key waits for", screen)
 	}
 	d.drain(request)
 	if got := d.app.holder.current.Workspace.String(); got != "staging" {
@@ -429,7 +432,7 @@ func TestSwitchView_GivenTheWorkspaceListLoads_WhenAnAnalysisViewCoversIt_Should
 
 // The list is up after s, or loads again after a creation, but the Context has yet
 // to follow.
-func TestSwitchView_GivenTheListLoadsAfterAChange_WhenAnAnalysisViewIsOpened_ShouldRefuse(t *testing.T) {
+func TestSwitchView_GivenTheListLoadsAfterAChange_WhenAnAnalysisViewIsOpened_ShouldSwitchFirst(t *testing.T) {
 	for _, change := range []string{"s", "n"} {
 		for key, analysis := range analysisViews {
 			t.Run(change+"/"+analysis, func(t *testing.T) {
@@ -441,8 +444,8 @@ func TestSwitchView_GivenTheListLoadsAfterAChange_WhenAnAnalysisViewIsOpened_Sho
 				d.drain(d.key(key))
 
 				d.expect(t, "workspace")
-				if got := d.app.commandError; !strings.Contains(got, "workspace is running") {
-					t.Errorf("commandError = %q, want what runs", got)
+				if screen := d.screen(); !strings.Contains(screen, "Switching the workspace…") {
+					t.Errorf("screen =\n%s\nwant what the key waits for", screen)
 				}
 				d.drain(following)
 				if got := d.app.holder.current.Workspace.String(); got != "staging" {
@@ -1262,33 +1265,6 @@ func TestSwitchView_GivenAWorkspaceSwitchThatFails_ShouldStayInTheListWithTheErr
 			}
 			if got := d.app.holder.current.Workspace.String(); got != "default" {
 				t.Errorf("Context workspace = %q, want it unchanged", got)
-			}
-		})
-	}
-}
-
-func TestSwitchView_GivenAWorkspaceSwitchRunning_WhenTheUserLeftTheList_ShouldFollowItOnHome(t *testing.T) {
-	for _, change := range []string{"enter", "s"} {
-		t.Run(change, func(t *testing.T) {
-			svc := listService()
-			current := "default"
-			svc.WorkspaceFn = func(context.Context) (string, error) { return current, nil }
-			svc.WorkspaceSelectFn = func(_ context.Context, name string) error { current = name; return nil }
-			d := newRoutedApp(t, svc, "")
-			d.visit("workspace")
-			d.key('j')
-			switching := pickerChanges[change](d)
-
-			d.drain(d.key('q'))
-			d.drain(switching)
-
-			d.expect(t, "")
-			if got := d.app.holder.current.Workspace.String(); got != "staging" {
-				t.Errorf("Context workspace = %q, want the one terraform selected", got)
-			}
-			d.visit("workspace")
-			if screen := d.screen(); !strings.Contains(screen, "Current: staging") {
-				t.Errorf("screen =\n%s\nwant the list on staging", screen)
 			}
 		})
 	}

@@ -706,3 +706,11 @@ func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAndEmitSucce
 		t.Errorf("Stderr() after the retry = %q, want %q", got, want)
 	}
 }
+
+func TestActionResultMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
+	failure := errors.New("failed")
+
+	if id, err := (actionResultMsg{name: "taint", err: failure}).Ended(); id != "taint" || !errors.Is(err, failure) {
+		t.Errorf("Ended() = %q, %v; want taint and the error", id, err)
+	}
+}

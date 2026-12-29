@@ -52,7 +52,7 @@ func (a App) pluginHints() []sdk.KeyHint {
 	case a.standalone == nil:
 		return labelQAsHome(a.hintBackToCovered(hints))
 	case a.busyPlugin() != nil:
-		// Standalone, q quits, which the busy guard refuses.
+		// Standalone, q quits, which cmdQuit refuses.
 		return slices.DeleteFunc(slices.Clone(hints), func(h sdk.KeyHint) bool { return h == sdk.HintQuit })
 	}
 	return hints
@@ -89,8 +89,8 @@ func (a App) renderStatusBar(idleHints []sdk.KeyHint) string {
 		return prompt
 	case a.commandError != "":
 		return a.renderCommandError()
-	case a.holder.reading != nil:
-		return sdk.StyleFaint.Padding(0, 1).MaxWidth(a.width).Render("Reading the selected workspace…")
+	case a.waiting() != "":
+		return sdk.StyleFaint.Padding(0, 1).MaxWidth(a.width).Render(a.waiting())
 	case a.nav.Active() != nil:
 		if hints := a.pluginHints(); hints != nil {
 			return a.statusBar.RenderHints(hints, a.width)

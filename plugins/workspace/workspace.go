@@ -24,6 +24,9 @@ type WorkspaceDeleteMsg struct {
 	run uint64 // the operation that ended
 }
 
+// Ended implements sdk.RunResult.
+func (m WorkspaceDeleteMsg) Ended() (string, error) { return "workspace", m.Err }
+
 // WorkspaceSwitchMsg is sent when workspace switch completes.
 type WorkspaceSwitchMsg struct {
 	Name    string
@@ -55,6 +58,7 @@ type Plugin struct {
 	// changing is set from the start of a select, create or delete until it fails or,
 	// for the first two, until the App's Context names the new workspace.
 	changing bool
+	deleting bool // the change is a delete
 	// keepsList is set while the App has yet to follow a switch that stays in the
 	// list, so that its Context does not reset what is on the screen.
 	keepsList bool
@@ -81,6 +85,10 @@ func (e *Plugin) Workspaces() []string {
 	return e.workspaces
 }
 func (e *Plugin) Stack() *sdk.Stack { return e.stack }
+
+// Switching reports that terraform selects another workspace, and the App has yet to
+// follow: a command that started now could run there with the settings of the old one.
+func (e *Plugin) Switching() bool { return e.changing && !e.deleting }
 
 // idle reports whether the list is shown and nothing changes it, so an action may
 // start. A new list can arrive while the App has yet to follow a switch.
@@ -325,13 +333,13 @@ func unlessSelected(svc sdk.Service, before, name string, err error) error {
 }
 
 // startChange returns the number of a new terraform change.
-func (e *Plugin) startChange() uint64 {
-	e.changing = true
+func (e *Plugin) startChange(deleting bool) uint64 {
+	e.changing, e.deleting = true, deleting
 	return e.start()
 }
 
 func (e *Plugin) selectWorkspace(name string, popBack bool) tea.Cmd {
-	run := e.startChange()
+	run := e.startChange(false)
 	svc, before := e.Svc, e.current
 	return func() tea.Msg {
 		err := unlessSelected(svc, before, name, svc.WorkspaceSelect(context.Background(), name))
@@ -340,7 +348,7 @@ func (e *Plugin) selectWorkspace(name string, popBack bool) tea.Cmd {
 }
 
 func (e *Plugin) createWorkspace(name string) tea.Cmd {
-	run := e.startChange()
+	run := e.startChange(false)
 	svc, before := e.Svc, e.current
 	return func() tea.Msg {
 		err := unlessSelected(svc, before, name, svc.WorkspaceNew(context.Background(), name))
@@ -350,7 +358,7 @@ func (e *Plugin) createWorkspace(name string) tea.Cmd {
 
 // deleteWorkspace starts deletion of the named workspace with loading feedback.
 func (e *Plugin) deleteWorkspace(name string) tea.Cmd {
-	run := e.startChange()
+	run := e.startChange(true)
 	e.status = sdk.StatusLoading
 	e.loadingMsg = fmt.Sprintf("Deleting %s...", name)
 	svc := e.Svc

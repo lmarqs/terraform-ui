@@ -548,10 +548,9 @@ func newRoutedListApp(t *testing.T, v viewCase, standalone bool) (*appDriver, fi
 	return d, p.(filterPlugin)
 }
 
-// An analysis key has one right outcome in each state: a filter takes it as text, a
-// busy view refuses it, standalone ignores it, and else its view opens and Esc
-// returns to the same screen. An idle view shows nothing to return to, so it loads.
-func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyNot(t *testing.T) {
+// An analysis key has one right outcome in each state: a filter takes it as text,
+// standalone ignores it, and else its view opens and Esc returns to the same screen. An idle view shows nothing to return to, so it loads.
+func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsView(t *testing.T) {
 	for _, tc := range []struct {
 		view   viewCase
 		states []hintState
@@ -565,7 +564,7 @@ func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyN
 						d.app.commandError = ""
 						before, filter, idle := d.screen(), p.Filter(), p.(sdk.Statusable).Status() == sdk.StatusIdle
 
-						filtering, busy := p.Filtering(), d.app.busyPlugin() != nil
+						filtering := p.Filtering()
 						cmd := d.key(key)
 
 						switch {
@@ -579,11 +578,6 @@ func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyN
 							if cmd != nil || d.screen() != before {
 								t.Errorf("standalone, %c did something: screen\n%s", key, d.screen())
 							}
-						case busy:
-							d.expect(t, tc.view.id)
-							if !strings.Contains(d.app.commandError, "is running") {
-								t.Errorf("commandError = %q, want the refusal", d.app.commandError)
-							}
 						default:
 							d.expect(t, analysis)
 							d.follow(d.press(tea.KeyEsc))
@@ -591,6 +585,10 @@ func TestApp_GivenAnyState_WhenAnAnalysisKeyIsPressed_ShouldOpenItsViewOrSayWhyN
 							if idle {
 								if got := p.(sdk.Statusable).Status(); got != sdk.StatusLoading {
 									t.Errorf("status = %v, want the view to load", got)
+								}
+							} else if state.name == "loading behind the log" {
+								if !strings.Contains(d.screen(), "│terraform plan...") {
+									t.Errorf("screen =\n%s\nwant the log again", d.screen())
 								}
 							} else if d.screen() != before {
 								t.Errorf("screen =\n%s\nwant\n%s", d.screen(), before)

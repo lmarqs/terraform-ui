@@ -12,7 +12,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
 
 // heldCall is a service call that waits until the test releases it.
@@ -119,13 +118,6 @@ var terraformRuns = []terraformRun{
 	{"state", "s", func(svc *sdktest.MockService, h *heldCall) {
 		svc.StateRmFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
 	}, fromState('d'), "Removing " + web},
-	{"workspace", "w", func(svc *sdktest.MockService, h *heldCall) {
-		svc.WorkspaceNewFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
-	}, func(d *appDriver) tea.Cmd {
-		d.visit("workspace")
-		d.follow(d.key('n'))
-		return d.answer("feature")
-	}, "Creating feature"},
 	{"workspace", ":workspace", func(svc *sdktest.MockService, h *heldCall) {
 		svc.WorkspaceDeleteFn = func(ctx context.Context, _ string, _ sdk.WorkspaceDeleteOptions) error { return h.run(ctx) }
 	}, func(d *appDriver) tea.Cmd {
@@ -352,35 +344,39 @@ func TestReopen_GivenARunningLog_WhenOpenedAgain_ShouldShowItOnceAndRunTerraform
 	}
 }
 
-func TestReopen_GivenARunOnHome_WhenAnotherViewIsAsked_ShouldRefuse(t *testing.T) {
+func TestReopen_GivenARunOnHome_WhenAnotherViewIsAsked_ShouldOpenIt(t *testing.T) {
 	for _, run := range loggedRuns {
-		d, _ := newLoggedRun(t)
-		run.start(d)
-		d.leaveForHome()
-
-		others := []string{}
-		for _, key := range "CspawoviRPB" {
-			if key != []rune(run.id)[0] {
-				others = append(others, string(key))
-			}
-		}
-		for _, p := range d.app.registry.All() {
-			if p.ID() != run.id {
-				others = append(others, ":"+p.ID())
-			}
-		}
-		for _, other := range others {
+		for _, other := range []string{"C", "s", "o", "v", "R", "P", "B", ":context", ":state", ":output", ":validate", ":version", ":chdir"} {
 			t.Run(run.id+"/"+other, func(t *testing.T) {
-				d.app.commandError = ""
+				d, ended := newLoggedRun(t)
+				running := run.start(d)
+				d.leaveForHome()
 
-				cmd := d.reopenKey(other)
+				d.reopenKey(other)
 
-				d.expect(t, "")
-				if cmd != nil || !strings.Contains(d.app.commandError, run.id+" is running") {
-					t.Errorf("command = %t, commandError = %q; want the refusal", cmd != nil, d.app.commandError)
+				if active := d.app.nav.Active(); active == nil || active.ID() == run.id || d.app.commandError != "" {
+					t.Errorf("active = %v, commandError = %q; want the view asked for", active, d.app.commandError)
+				}
+				d.drain(running)
+				if len(*ended) == 0 || slices.ContainsFunc(*ended, func(err error) bool { return err != nil }) {
+					t.Errorf("runs ended with %v, want none cancelled", *ended)
 				}
 			})
 		}
+	}
+}
+
+// The picker selects at once, and the App does not switch while terraform runs.
+func TestReopen_GivenARunOnHome_WhenTheWorkspacePickerIsAsked_ShouldRefuse(t *testing.T) {
+	d, _ := newLoggedRun(t)
+	d.key('p')
+	d.leaveForHome()
+
+	d.key('w')
+
+	d.expect(t, "")
+	if !strings.Contains(d.app.commandError, "plan is running") {
+		t.Errorf("commandError = %q, want what runs", d.app.commandError)
 	}
 }
 
@@ -405,25 +401,20 @@ func newReplan(t *testing.T, svc *sdktest.MockService) (d *liveDriver, plan cont
 	return d, <-call.started
 }
 
-func TestReopen_GivenTwoRuns_WhenOneIsAskedFor_ShouldRefuseAndCancelNeither(t *testing.T) {
+func TestReopen_GivenTwoRuns_WhenOneIsAskedFor_ShouldShowItAndCancelNeither(t *testing.T) {
 	for _, id := range []string{"plan", "taint"} {
 		t.Run(id, func(t *testing.T) {
 			svc, taints := listService(), newHeldCall(t)
 			svc.TaintFn = func(ctx context.Context, _ string) error { return taints.run(ctx) }
 			d, plan := newReplan(t, svc)
-			// The guard keeps a taint from starting beside a plan, so step past it.
-			p, _ := d.app.registry.ByID("taint")
-			d.app.nav.Step(p)
-			d.launch(p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{web}, AutoConfirm: true}))
+			d.drain(d.send(sdk.TaintRequestMsg{Addresses: []string{web}}))
+			d.launch(d.key('y'))
 			taint := <-taints.started
+			d.leaveForHome()
 
 			d.open(id)
 
-			d.expect(t, "taint")
-			other := map[string]string{"plan": "taint", "taint": "plan"}[id]
-			if !strings.Contains(d.app.commandError, other+" is running") {
-				t.Errorf("commandError = %q, want the refusal to name %s", d.app.commandError, other)
-			}
+			d.expect(t, id)
 			if plan.Err() != nil || taint.Err() != nil {
 				t.Errorf("plan = %v, taint = %v; want both to go on", plan.Err(), taint.Err())
 			}
@@ -431,40 +422,61 @@ func TestReopen_GivenTwoRuns_WhenOneIsAskedFor_ShouldRefuseAndCancelNeither(t *t
 	}
 }
 
-func TestActionRequest_GivenAPlanRunning_WhenATaintOrUntaintIsAsked_ShouldRefuseItAndKeepThePlan(t *testing.T) {
-	for name, request := range map[string]tea.Msg{
-		"taint":   sdk.TaintRequestMsg{Addresses: []string{web}},
-		"untaint": sdk.UntaintRequestMsg{Addresses: []string{web}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := listService()
-			d, plan := newReplan(t, svc)
+func TestQuit_GivenAPlanRunning_WhenQIsPressedOnAnotherViewsWayOut_ShouldNameThePlan(t *testing.T) {
+	d, plan := newReplan(t, listService())
+	d.drain(d.open("state"))
+	d.leaveForHome()
 
-			d.drain(d.send(request))
+	d.key('q')
 
-			d.expect(t, "plan")
-			if !strings.Contains(d.app.commandError, "plan is running") {
-				t.Errorf("commandError = %q, want the refusal", d.app.commandError)
-			}
-			d.key('y')
-			d.leaveForHome()
-			d.open("plan")
-			d.expect(t, "plan")
-			if plan.Err() != nil || len(svc.TaintCalls)+len(svc.UntaintCalls) != 0 {
-				t.Errorf("plan = %v, taints = %v, untaints = %v; want only the plan", plan.Err(), svc.TaintCalls, svc.UntaintCalls)
-			}
-		})
+	if d.app.quitting || plan.Err() != nil || !strings.Contains(d.app.commandError, "plan is running") {
+		t.Errorf("quitting = %t, plan = %v, commandError = %q; want the plan to keep tfui open", d.app.quitting, plan.Err(), d.app.commandError)
 	}
 }
 
-func TestActionRequest_GivenATerraformRunning_WhenAnImportIsAsked_ShouldRefuse(t *testing.T) {
-	d, _ := newReplan(t, listService())
+// heldRequests ask for a change, and hold its terraform command.
+var heldRequests = map[string]struct {
+	request tea.Msg
+	hold    func(svc *sdktest.MockService, h *heldCall)
+	confirm func(d *appDriver) tea.Cmd
+}{
+	"taint": {sdk.TaintRequestMsg{Addresses: []string{web}}, func(svc *sdktest.MockService, h *heldCall) {
+		svc.TaintFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd { return d.key('y') }},
+	"untaint": {sdk.UntaintRequestMsg{Addresses: []string{web}}, func(svc *sdktest.MockService, h *heldCall) {
+		svc.UntaintFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd { return d.key('y') }},
+	"import": {sdk.ImportRequestMsg{Address: web}, func(svc *sdktest.MockService, h *heldCall) {
+		svc.ImportFn = func(ctx context.Context, _, _ string) error { return h.run(ctx) }
+	}, func(d *appDriver) tea.Cmd {
+		d.follow(d.press(tea.KeyEnter))
+		d.drain(d.answer("i-1"))
+		return d.key('y')
+	}},
+}
 
-	d.send(sdk.ImportRequestMsg{Address: web})
+func TestActionRequest_GivenAPlanRunning_WhenAChangeIsAsked_ShouldRunBothAndTheChangeOnce(t *testing.T) {
+	for id, tc := range heldRequests {
+		t.Run(id, func(t *testing.T) {
+			svc, call := listService(), newHeldCall(t)
+			tc.hold(svc, call)
+			d, plan := newReplan(t, svc)
 
-	d.expect(t, "plan")
-	if !strings.Contains(d.app.commandError, "plan is running") {
-		t.Errorf("commandError = %q, want the refusal", d.app.commandError)
+			d.drain(d.send(tc.request))
+			d.expect(t, id)
+			d.launch(tc.confirm(d.appDriver))
+			change := <-call.started
+			d.drain(d.open("state"))
+			d.send(tc.request)
+
+			d.expect(t, id)
+			if want := "Nothing started: this " + id + " still runs"; !strings.Contains(d.screen(), want) || d.app.input.isOpen() {
+				t.Errorf("prompt open = %t, screen =\n%s\nwant %q", d.app.input.isOpen(), d.screen(), want)
+			}
+			if plan.Err() != nil || change.Err() != nil || len(call.started) != 0 {
+				t.Errorf("plan = %v, change = %v, %d more changes; want both to go on", plan.Err(), change.Err(), len(call.started))
+			}
+		})
 	}
 }
 
@@ -588,6 +600,33 @@ func TestPins_GivenAPinMadeDuringOrAfterAPlan_WhenPlanIsUsed_ShouldKeepItAndAppl
 				}
 				if planned := svc.PlanCalls[before:]; len(planned) != 1 || !slices.Equal(planned[0].Targets, []string{otherAddress}) {
 					t.Errorf("planned %+v, want one plan with the pin", planned)
+				}
+			})
+		}
+	}
+}
+
+func TestHeader_GivenALockThatARunHeld_WhenTheRunEnds_ShouldClearIt(t *testing.T) {
+	for _, tc := range terraformRuns {
+		for name, err := range map[string]error{"succeeds": nil, "fails": errors.New("quota exceeded"), "is locked out": errors.New(lockRefusal)} {
+			t.Run(tc.id+"/"+tc.key+"/"+name, func(t *testing.T) {
+				svc := listService()
+				call := &heldCall{started: make(chan context.Context, 8), release: make(chan struct{}), err: err}
+				tc.hold(svc, call)
+				d := &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
+				view, _ := d.app.registry.ByID(tc.id)
+				d.launch(tc.start(d.appDriver))
+				<-call.started
+				d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}}) // from a plan beside it
+				close(call.release)
+
+				for isBusy(view) {
+					d.waitFor(t, "end of the run", func(tea.Msg) bool { return true })
+				}
+
+				kept := tc.id == "init" || name == "is locked out"
+				if got := d.app.lockInfo != nil; got != kept {
+					t.Errorf("lock in the header = %t, want %t", got, kept)
 				}
 			})
 		}

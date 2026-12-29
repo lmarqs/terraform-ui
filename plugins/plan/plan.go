@@ -35,6 +35,9 @@ type PlanResultMsg struct {
 	run context.Context
 }
 
+// Ended implements sdk.RunResult.
+func (m PlanResultMsg) Ended() (string, error) { return "plan", m.Err }
+
 // planJSONMsg carries the raw bytes captured from terraform show -json and the
 // summary parsed from them. Bytes that cannot be parsed come with an Err.
 type planJSONMsg struct {
@@ -44,6 +47,9 @@ type planJSONMsg struct {
 	// run identifies the plan run, as PlanResultMsg.run does.
 	run context.Context
 }
+
+// Ended implements sdk.RunResult.
+func (m planJSONMsg) Ended() (string, error) { return "plan", m.Err }
 
 // Plugin implements the plan review feature.
 type Plugin struct {

@@ -73,9 +73,9 @@ type Hintable interface {
 }
 
 // Busy is an optional interface plugins implement to report that a plan, an apply or
-// another change of theirs runs. The App then rejects quitting, other views that can run
-// terraform, and Context changes (:q! still quits). A plugin that only reads, such as a
-// list that loads, is not Busy (docs/development/views.md, Cancellation).
+// another change of theirs runs. The App then rejects quitting and Context switches (:q!
+// still quits). A plugin that only reads, such as a list that loads, is not Busy
+// (docs/development/views.md, Cancellation).
 // The operation decides the answer, not the frame that shows it: it stays true when
 // the user closes that frame or leaves the view, until the operation's own result arrives.
 type Busy interface {
@@ -87,6 +87,12 @@ type Busy interface {
 // is already queued would come before an event, and apply the plan from before the change.
 type ChangeResult interface {
 	Changed() bool
+}
+
+// RunResult is the message that ends the operation of a Busy plugin.
+type RunResult interface {
+	// Ended returns the ID of the plugin, and why the operation failed.
+	Ended() (pluginID string, err error)
 }
 
 // RunShower is an optional interface for a plugin whose running log the user can close

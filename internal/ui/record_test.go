@@ -107,13 +107,12 @@ func TestRecord_GivenKeysWhileTerraformRuns_ShouldReplayToTheSameView(t *testing
 		view   string
 		quits  bool
 	}{
-		"a view key refused on Home":      {start: "p", during: "q q s", after: "s", tape: "p q s", view: "state"},
-		"a view key refused in the log":   {start: "p", during: "C", tape: "p", view: "plan"},
-		"a view key refused in the view":  {start: "p", during: "q C", tape: "p", view: "plan"},
-		"the menu's enter refused":        {start: "p", during: "q q enter", tape: "p q"},
-		"a command refused":               {start: "p", during: "q q : s t a t e enter", tape: "p q : s t a t e esc"},
-		"a command refused, then a key":   {start: "p", during: "q q : s t a t e enter", after: "s", tape: "p q : s t a t e esc s", view: "state"},
-		"a command refused over the log":  {start: "p", during: ": s t a t e enter", tape: "p : s t a t e esc", view: "plan"},
+		"a view key on Home":              {start: "p", during: "q q s", tape: "p q s", view: "state"},
+		"a view key over the log":         {start: "p", during: "C", tape: "p C", view: "context"},
+		"a view key in the view":          {start: "p", during: "q C", tape: "p C", view: "context"},
+		"the menu's enter":                {start: "p", during: "q q enter", tape: "p q enter", view: "context"},
+		"a command":                       {start: "p", during: "q q : s t a t e enter", tape: "p q : s t a t e enter", view: "state"},
+		"a command over the log":          {start: "p", during: ": s t a t e enter", tape: "p : s t a t e enter", view: "state"},
 		"a command left over the log":     {start: "p", during: ": s esc", tape: "p : s esc", view: "plan"},
 		"a quit refused":                  {start: "p", during: "q q q", tape: "p q"},
 		"a quit command refused":          {start: "p", during: "q q : q enter", tape: "p q : q esc"},

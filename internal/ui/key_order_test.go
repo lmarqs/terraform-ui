@@ -129,8 +129,8 @@ func TestKeyOrder_GivenAWorkspaceSwitch_WhenItsMessagesArriveInAnyOrder_ShouldNo
 							if *plans != 0 {
 								t.Fatalf("a plan ran before message %d, %T", i, msg)
 							}
-							if !strings.Contains(d.app.commandError, "workspace is running") {
-								t.Errorf("commandError = %q, want what runs", d.app.commandError)
+							if !strings.Contains(d.screen(), "Switching the workspace…") {
+								t.Errorf("screen =\n%s\nwant what the keys wait for", d.screen())
 							}
 						}
 						d.deliver(msg)
@@ -149,7 +149,7 @@ func TestKeyOrder_GivenAWorkspaceSwitch_WhenItsMessagesArriveInAnyOrder_ShouldNo
 	}
 }
 
-func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilItEnds(t *testing.T) {
+func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldMakeOnlyASwitchFinishFirst(t *testing.T) {
 	for change, start := range pickerChanges {
 		for name, openPlan := range opensPlan {
 			for _, err := range []error{nil, errors.New("refused by the backend")} {
@@ -168,17 +168,16 @@ func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilIt
 					d.key('j')
 					running := start(d)
 
-					d.drain(d.press(tea.KeyEsc))
-					d.expect(t, "")
+					want := map[bool]int{true: 1}[change == "d"]
 					d.drain(openPlan(d))
-
-					if *plans != 0 || !strings.Contains(d.app.commandError, "workspace is running") {
-						t.Fatalf("%d plans ran, commandError = %q; want none and what runs", *plans, d.app.commandError)
+					if *plans != want {
+						t.Fatalf("%d plans ran beside the change, want %d", *plans, want)
 					}
+
 					d.drain(running)
 					d.drain(openPlan(d))
-					if *plans != 1 {
-						t.Errorf("%d plans ran once the change ended, want 1", *plans)
+					if *plans < 1 {
+						t.Error("no plan ran once the change ended")
 					}
 				})
 			}
@@ -186,7 +185,7 @@ func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilIt
 	}
 }
 
-func TestKeyOrder_GivenPinsAndAChangeTheUserLeft_WhenItFails_ShouldKeepThePins(t *testing.T) {
+func TestKeyOrder_GivenPinsAndASwitch_WhenItFails_ShouldKeepThePins(t *testing.T) {
 	svc := listService()
 	svc.WorkspaceSelectFn = func(context.Context, string) error { return errors.New("refused by the backend") }
 	d := newRoutedApp(t, svc, "")
@@ -196,12 +195,10 @@ func TestKeyOrder_GivenPinsAndAChangeTheUserLeft_WhenItFails_ShouldKeepThePins(t
 	d.key('j')
 	running := d.key('s')
 
-	d.drain(d.key('q'))
 	d.drain(running)
 
-	d.expect(t, "")
 	if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
-		t.Errorf("pins = %v on Home, want the pin kept", pins)
+		t.Errorf("pins = %v, want the pin kept", pins)
 	}
 }
 
@@ -357,7 +354,7 @@ func TestKeyOrder_GivenAPlanUnderReview_WhenRiskOpensBeforeApply_ShouldNotOpenAp
 	d.expect(t, "risk")
 }
 
-func TestKeyOrder_GivenInitAccepted_WhenAnotherKeyComesFirst_ShouldRunInitAlone(t *testing.T) {
+func TestKeyOrder_GivenInitAccepted_WhenAnotherKeyComesFirst_ShouldRunInitOnce(t *testing.T) {
 	keys := map[string]func(d *appDriver) tea.Cmd{
 		"enter": func(d *appDriver) tea.Cmd { return d.press(tea.KeyEnter) },
 		"esc":   func(d *appDriver) tea.Cmd { return d.press(tea.KeyEsc) },
@@ -369,7 +366,7 @@ func TestKeyOrder_GivenInitAccepted_WhenAnotherKeyComesFirst_ShouldRunInitAlone(
 		for _, initFirst := range []bool{false, true} {
 			t.Run(name+map[bool]string{true: "/init first"}[initFirst], func(t *testing.T) {
 				svc := listService()
-				plans, inits := planCounter(svc), 0
+				inits := 0
 				svc.InitFn = func(context.Context, sdk.InitOptions) error { inits++; return errors.New("no backend") }
 				d := newRoutedApp(t, svc, "")
 				d.visit("init")
@@ -389,15 +386,15 @@ func TestKeyOrder_GivenInitAccepted_WhenAnotherKeyComesFirst_ShouldRunInitAlone(
 				d.drain(press(d))
 				d.drain(submitted)
 
-				if inits != 1 || *plans != 0 {
-					t.Errorf("%d inits and %d plans ran, want init alone, once", inits, *plans)
+				if inits != 1 {
+					t.Errorf("%d inits ran, want 1", inits)
 				}
 			})
 		}
 	}
 }
 
-func TestKeyOrder_GivenForceUnlockConfirmed_WhenAPlanIsAskedFirst_ShouldRefuseIt(t *testing.T) {
+func TestKeyOrder_GivenForceUnlockConfirmed_WhenAPlanIsAskedFirst_ShouldRunBoth(t *testing.T) {
 	for name, openPlan := range opensPlan {
 		if name == "R" {
 			continue // not a key of this view
@@ -415,8 +412,8 @@ func TestKeyOrder_GivenForceUnlockConfirmed_WhenAPlanIsAskedFirst_ShouldRefuseIt
 
 			confirmed := d.key('y')
 			d.drain(openPlan(d))
-			if *plans != 0 {
-				t.Errorf("%d plans ran beside the unlock", *plans)
+			if *plans != 1 {
+				t.Errorf("%d plans ran beside the unlock, want 1", *plans)
 			}
 			d.drain(confirmed)
 
@@ -480,9 +477,11 @@ func TestKeyOrder_GivenAPromptOrEscQueuedInThePicker_WhenAChangeStartsFirst_Shou
 					if d.app.input.isOpen() {
 						t.Fatalf("the prompt %q opened during the change", d.app.input.prompt)
 					}
-					d.drain(d.key('R'))
-					if len(planned) != 0 {
-						t.Fatalf("a plan ran in %v before the change ended", planned)
+					if change != "d" { // a plan may run beside a delete
+						d.drain(d.key('R'))
+						if len(planned) != 0 {
+							t.Fatalf("a plan ran in %v before the switch ended", planned)
+						}
 					}
 					d.drain(running)
 					if strings.Contains(d.screen(), "Error") {
@@ -529,7 +528,7 @@ func TestKeyOrder_GivenAPromptQueuedBeforeARefresh_WhenItCreatesAWorkspace_Shoul
 	}
 }
 
-func TestKeyOrder_GivenInitRunning_WhenQClosesItsLog_ShouldStillRunAlone(t *testing.T) {
+func TestKeyOrder_GivenInitRunning_WhenAPlanIsAsked_ShouldRunBoth(t *testing.T) {
 	for name, openPlan := range opensPlan {
 		for _, err := range []error{nil, errors.New("no backend")} {
 			t.Run(name+map[bool]string{true: "/fails"}[err != nil], func(t *testing.T) {
@@ -543,13 +542,12 @@ func TestKeyOrder_GivenInitRunning_WhenQClosesItsLog_ShouldStillRunAlone(t *test
 				d.drain(d.key('q'))
 				d.drain(openPlan(d))
 
-				if *plans != 0 || !strings.Contains(d.app.commandError, "init is running") {
-					t.Errorf("%d plans ran, commandError = %q; want none and what runs", *plans, d.app.commandError)
+				if *plans != 1 {
+					t.Errorf("%d plans ran beside init, want 1", *plans)
 				}
 				d.drain(running)
-				d.drain(d.open("plan"))
-				if inits != 1 || *plans != 1 {
-					t.Errorf("%d inits and %d plans ran, want one of each", inits, *plans)
+				if inits != 1 {
+					t.Errorf("%d inits ran, want 1", inits)
 				}
 			})
 		}

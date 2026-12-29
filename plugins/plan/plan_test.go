@@ -1716,3 +1716,11 @@ func TestHandleContextChanged_GivenARunningPlan_WhenThePinsChange_ShouldShowItBu
 		t.Errorf("status = %v, %d completions; want the plan shown and not reviewed", p.Status(), len(completed))
 	}
 }
+
+func TestPlanResultMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
+	failure := errors.New("failed")
+
+	if id, err := (PlanResultMsg{Err: failure}).Ended(); id != "plan" || !errors.Is(err, failure) {
+		t.Errorf("Ended() = %q, %v; want plan and the error", id, err)
+	}
+}
