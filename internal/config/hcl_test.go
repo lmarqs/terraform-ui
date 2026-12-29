@@ -60,8 +60,8 @@ defaults {
 		t.Errorf("Members[1].Path = %q, want %q", cfg.Members[1].Path, "modules/ecs")
 	}
 
-	if cfg.Defaults.Parallelism != 10 {
-		t.Errorf("Defaults.Parallelism = %d, want 10", cfg.Defaults.Parallelism)
+	if cfg.Defaults.Parallelism != "10" {
+		t.Errorf("Defaults.Parallelism = %q, want 10", cfg.Defaults.Parallelism)
 	}
 	if cfg.Defaults.Lock == nil || !*cfg.Defaults.Lock {
 		t.Error("Defaults.Lock should be true")
@@ -128,8 +128,8 @@ defaults {
 	if cfg.Terraform.Bin != "" {
 		t.Errorf("Terraform.Bin = %q, want empty (not required)", cfg.Terraform.Bin)
 	}
-	if cfg.Defaults.Parallelism != 5 {
-		t.Errorf("Defaults.Parallelism = %d, want 5", cfg.Defaults.Parallelism)
+	if cfg.Defaults.Parallelism != "5" {
+		t.Errorf("Defaults.Parallelism = %q, want 5", cfg.Defaults.Parallelism)
 	}
 }
 
@@ -287,8 +287,8 @@ defaults {
 		t.Fatalf("LoadRoot() error: %v", err)
 	}
 
-	if cfg.Defaults.Parallelism != 20 {
-		t.Errorf("Defaults.Parallelism = %d, want 20", cfg.Defaults.Parallelism)
+	if cfg.Defaults.Parallelism != "20" {
+		t.Errorf("Defaults.Parallelism = %q, want 20", cfg.Defaults.Parallelism)
 	}
 }
 
@@ -490,15 +490,15 @@ func TestResolve_WhenRootOnly_ShouldUseDefaults(t *testing.T) {
 	root := &RootConfig{
 		Terraform: RootTerraformConfig{Bin: "terraform"},
 		Defaults: DefaultsConfig{
-			Parallelism: 10,
+			Parallelism: "10",
 			VarFiles:    []string{"common/tags.tfvars"},
 		},
 	}
 
 	resolved := Resolve(root, nil, "default")
 
-	if resolved.parallelism != 10 {
-		t.Errorf("parallelism = %d, want 10", resolved.parallelism)
+	if resolved.parallelism != "10" {
+		t.Errorf("parallelism = %q, want 10", resolved.parallelism)
 	}
 
 	varFiles := resolved.varFiles
@@ -517,7 +517,7 @@ func TestResolve_WhenRootAndChild_ShouldMerge(t *testing.T) {
 	root := &RootConfig{
 		Terraform: RootTerraformConfig{Bin: "terraform"},
 		Defaults: DefaultsConfig{
-			Parallelism: 10,
+			Parallelism: "10",
 			Lock:        &lockTrue,
 			VarFiles:    []string{"common/tags.tfvars"},
 		},
@@ -540,8 +540,8 @@ func TestResolve_WhenRootAndChild_ShouldMerge(t *testing.T) {
 		t.Errorf("varFiles[1] = %q, want %q (child)", varFiles[1], "child/base.tfvars")
 	}
 
-	if resolved.parallelism != 10 {
-		t.Errorf("parallelism = %d, want 10 (inherited from root)", resolved.parallelism)
+	if resolved.parallelism != "10" {
+		t.Errorf("parallelism = %q, want 10 (inherited from root)", resolved.parallelism)
 	}
 	if resolved.lock == nil || !*resolved.lock {
 		t.Error("lock should be true (inherited from root)")
@@ -582,7 +582,7 @@ func TestResolve_WhenWorkspaceMatches_ShouldApplyWorkspaceOverrides(t *testing.T
 		}
 	}
 
-	vars := resolved.Vars()
+	vars := resolved.vars
 	if vars["lock_timeout"] != "30s" {
 		t.Errorf("Vars()[lock_timeout] = %q, want %q", vars["lock_timeout"], "30s")
 	}
@@ -682,7 +682,7 @@ func TestResolve_WhenVarsDuplicated_ShouldLaterLevelWin(t *testing.T) {
 
 	resolved := Resolve(root, child, "production")
 
-	vars := resolved.Vars()
+	vars := resolved.vars
 	if vars["env"] != "prod" {
 		t.Errorf("Vars()[env] = %q, want %q (workspace wins)", vars["env"], "prod")
 	}
@@ -851,8 +851,8 @@ defaults {}
 		t.Fatalf("LoadRoot() error: %v", err)
 	}
 
-	if cfg.Defaults.Parallelism != 0 {
-		t.Errorf("Defaults.Parallelism = %d, want 0", cfg.Defaults.Parallelism)
+	if cfg.Defaults.Parallelism != "" {
+		t.Errorf("Defaults.Parallelism = %q, want none", cfg.Defaults.Parallelism)
 	}
 }
 
@@ -913,15 +913,15 @@ func TestResolve_WhenNilChild_ShouldNotPanic(t *testing.T) {
 	root := &RootConfig{
 		Terraform: RootTerraformConfig{Bin: "terraform"},
 		Defaults: DefaultsConfig{
-			Parallelism: 5,
+			Parallelism: "5",
 			VarFiles:    []string{"root.tfvars"},
 		},
 	}
 
 	resolved := Resolve(root, nil, "default")
 
-	if resolved.parallelism != 5 {
-		t.Errorf("parallelism = %d, want 5", resolved.parallelism)
+	if resolved.parallelism != "5" {
+		t.Errorf("parallelism = %q, want 5", resolved.parallelism)
 	}
 	if len(resolved.varFiles) != 1 {
 		t.Errorf("varFiles length = %d, want 1", len(resolved.varFiles))
@@ -957,14 +957,14 @@ func TestResolve_WhenEmptyWorkspaceName_ShouldSkipWorkspaceMatching(t *testing.T
 func TestResolve_WhenNilRoot_ShouldReturnEmptyResolved(t *testing.T) {
 	resolved := Resolve(nil, nil, "default")
 
-	if resolved.parallelism != 0 {
-		t.Errorf("parallelism = %d, want 0", resolved.parallelism)
+	if resolved.parallelism != "" {
+		t.Errorf("parallelism = %q, want none", resolved.parallelism)
 	}
 	if len(resolved.varFiles) != 0 {
 		t.Errorf("varFiles should be empty, got %v", resolved.varFiles)
 	}
-	if resolved.Vars() != nil {
-		t.Errorf("Vars() should be nil, got %v", resolved.Vars())
+	if resolved.vars != nil {
+		t.Errorf("Vars() should be nil, got %v", resolved.vars)
 	}
 	if resolved.lock != nil {
 		t.Errorf("lock should be nil")

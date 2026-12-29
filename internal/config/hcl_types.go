@@ -1,12 +1,6 @@
 package config
 
-import (
-	"cmp"
-	"maps"
-	"slices"
-
-	"github.com/lmarqs/terraform-ui/pkg/sdk"
-)
+import "github.com/lmarqs/terraform-ui/pkg/sdk"
 
 type RootTerraformConfig struct {
 	Bin string
@@ -43,7 +37,7 @@ type PolicySelector struct {
 }
 
 type DefaultsConfig struct {
-	Parallelism int
+	Parallelism string
 	Lock        *bool
 	LockTimeout string
 	VarFiles    []string
@@ -75,30 +69,23 @@ type ChildConfig struct {
 type ResolvedConfig struct {
 	varFiles    []string
 	vars        map[string]string
-	parallelism int
+	parallelism string
 	lock        *bool
 	lockTimeout string
 	plugins     map[string]PluginSettings
 	riskPolicy  *PolicySelector
 }
 
-func (r *ResolvedConfig) Vars() map[string]string { return r.vars }
-
-// TerraformSettings returns the settings terraform runs with: flags, where set, over
-// what tfui.hcl resolved. The var-files of both are passed, those of tfui.hcl first.
-func (r *ResolvedConfig) TerraformSettings(flags CommandFlags) sdk.TerraformSettings {
-	vars := maps.Clone(r.vars)
-	if vars == nil {
-		vars = maps.Clone(flags.Vars)
-	} else {
-		maps.Copy(vars, flags.Vars)
-	}
+// TerraformSettings returns the settings that tfui.hcl resolved, with the flags typed on
+// the command line.
+func (r *ResolvedConfig) TerraformSettings(typed sdk.TypedFlags) sdk.TerraformSettings {
 	return sdk.TerraformSettings{
-		VarFiles:    slices.Concat(r.varFiles, flags.VarFiles),
-		Vars:        vars,
-		Parallelism: cmp.Or(flags.Parallelism, r.parallelism),
-		Lock:        flags.Lock.Or(sdk.LockModeFromPtr(r.lock)),
-		LockTimeout: flags.LockTimeout.Or(sdk.LockTimeout(r.lockTimeout)),
+		VarFiles:    r.varFiles,
+		Vars:        r.vars,
+		Parallelism: r.parallelism,
+		Lock:        sdk.LockModeFromPtr(r.lock),
+		LockTimeout: sdk.LockTimeout(r.lockTimeout),
+		Typed:       typed,
 	}
 }
 

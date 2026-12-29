@@ -3564,7 +3564,7 @@ workspace "default" {
 			want := sdk.TerraformSettings{
 				VarFiles:    []string{"common.tfvars", "app.tfvars"},
 				Vars:        map[string]string{"region": "us-east-1"},
-				Parallelism: 7,
+				Parallelism: "7",
 				Lock:        sdk.LockDisabled,
 				LockTimeout: sdk.LockTimeout("5m"),
 			}
@@ -4912,7 +4912,7 @@ func TestApp_RebuildContext_GivenRootCfgWithExecFields_ShouldPropagateAllSix(t *
 	rootCfg := &config.RootConfig{
 		Defaults: config.DefaultsConfig{
 			VarFiles:    []string{"common.tfvars"},
-			Parallelism: 5,
+			Parallelism: "5",
 			Lock:        &lockTrue,
 		},
 	}
@@ -4948,8 +4948,8 @@ func TestApp_RebuildContext_GivenRootCfgWithExecFields_ShouldPropagateAllSix(t *
 	if ctx.Vars["env"] != "prod" {
 		t.Errorf("Vars[env] = %q, want prod", ctx.Vars["env"])
 	}
-	if ctx.Parallelism != 5 {
-		t.Errorf("Parallelism = %d, want 5", ctx.Parallelism)
+	if ctx.Parallelism != "5" {
+		t.Errorf("Parallelism = %q, want 5", ctx.Parallelism)
 	}
 	if ctx.Lock != sdk.LockEnabled {
 		t.Errorf("Lock = %v, want LockEnabled", ctx.Lock)
@@ -5699,8 +5699,8 @@ workspace "default" {
 	if len(got.Vars) != 0 {
 		t.Errorf("Vars = %v, want none", got.Vars)
 	}
-	if got.Parallelism != 5 {
-		t.Errorf("Parallelism = %d, want 5", got.Parallelism)
+	if got.Parallelism != "5" {
+		t.Errorf("Parallelism = %q, want 5", got.Parallelism)
 	}
 	if got.Lock != sdk.LockEnabled {
 		t.Errorf("Lock = %v, want LockEnabled", got.Lock)

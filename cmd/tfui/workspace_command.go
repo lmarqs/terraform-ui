@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
@@ -82,15 +81,13 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		},
 	}
 
-	var newLock bool
-	var newLockTimeout string
+	var newFlags *sdk.TypedFlags
 	newCmd := &cobra.Command{
 		Use:   "new <name>",
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			flags := config.CommandFlags{Lock: lockModeFrom(cmd, newLock), LockTimeout: sdk.LockTimeout(newLockTimeout)}
-			svc, err := configuredService(session, "workspace", flags)
+		RunE: func(_ *cobra.Command, args []string) error {
+			svc, err := configuredService(session, "workspace", newFlags)
 			if err != nil {
 				return err
 			}
@@ -101,18 +98,16 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			})
 		},
 	}
-	bindLockFlags(newCmd, &newLock, &newLockTimeout)
+	newFlags = bindTerraformFlags(newCmd, "workspace new")
 
 	var deleteForce bool
-	var deleteLock bool
-	var deleteLockTimeout string
+	var deleteFlags *sdk.TypedFlags
 	deleteCmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			flags := config.CommandFlags{Lock: lockModeFrom(cmd, deleteLock), LockTimeout: sdk.LockTimeout(deleteLockTimeout)}
-			svc, err := configuredService(session, "workspace", flags)
+		RunE: func(_ *cobra.Command, args []string) error {
+			svc, err := configuredService(session, "workspace", deleteFlags)
 			if err != nil {
 				return err
 			}
@@ -125,7 +120,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		},
 	}
 	deleteCmd.Flags().BoolVar(&deleteForce, "force", false, "Force deletion of a non-empty workspace")
-	bindLockFlags(deleteCmd, &deleteLock, &deleteLockTimeout)
+	deleteFlags = bindTerraformFlags(deleteCmd, "workspace delete")
 
 	wsCmd.AddCommand(showCmd, listCmd, selectCmd, newCmd, deleteCmd)
 	return wsCmd

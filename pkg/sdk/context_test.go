@@ -21,17 +21,47 @@ func TestContext_PlanOptions_ShouldHoldThePinsAndTheExtraArgs(t *testing.T) {
 	}
 }
 
-func TestContext_ApplyOptions_ShouldHoldTheExtraArgsAndNoTargets(t *testing.T) {
+func TestContext_PlanOptions_GivenTypedFlags_ShouldHoldTheirTargetsAfterThePinsAndTheirLastPlanFile(t *testing.T) {
 	ctx := &Context{
-		Pins:      []string{"aws_instance.web"},
+		Pins:              Pins{"a.pin", "a.both"},
+		TerraformSettings: TerraformSettings{Typed: TypedFlags{"-target=a.both", "-out=x", "-lock", "-target=a.typed", "-out=y"}},
+	}
+
+	opts := ctx.PlanOptions()
+
+	if want := []string{"a.pin", "a.both", "a.typed"}; !reflect.DeepEqual(opts.Targets, want) {
+		t.Errorf("Targets = %v, want %v", opts.Targets, want)
+	}
+	if opts.PlanFile != "y" {
+		t.Errorf("PlanFile = %q, want y", opts.PlanFile)
+	}
+}
+
+func TestContext_PlanOptions_GivenAPlanFileInTheExtraArgs_ShouldHoldTheLast(t *testing.T) {
+	for name, extra := range map[string][]string{
+		"-out=FILE":    {"-out=new"},
+		"--out=FILE":   {"--out=new"},
+		"-out FILE":    {"-lock", "-out", "new"},
+		"--out FILE":   {"--out", "new", "-lock"},
+		"the last one": {"-out", "x", "--out=new"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := &Context{ExtraArgs: extra, TerraformSettings: TerraformSettings{Typed: TypedFlags{"-out=old"}}}
+
+			if got := ctx.PlanOptions().PlanFile; got != "new" {
+				t.Errorf("PlanFile = %q, want new", got)
+			}
+		})
+	}
+}
+
+func TestContext_ApplyOptions_ShouldHoldTheExtraArgs(t *testing.T) {
+	ctx := &Context{
 		ExtraArgs: []string{"-compact-warnings"},
 	}
 
 	opts := ctx.ApplyOptions()
 
-	if len(opts.Targets) != 0 {
-		t.Errorf("Targets = %v, want none", opts.Targets)
-	}
 	if !reflect.DeepEqual(opts.ExtraArgs, []string{"-compact-warnings"}) {
 		t.Errorf("ExtraArgs = %v, want [-compact-warnings]", opts.ExtraArgs)
 	}
@@ -45,7 +75,7 @@ func TestContext_WithPins_ShouldReturnFreshSnapshotWithoutMutatingOriginal(t *te
 		TerraformSettings: TerraformSettings{
 			VarFiles:    []string{"common.tfvars"},
 			Vars:        map[string]string{"env": "prod"},
-			Parallelism: 5,
+			Parallelism: "5",
 		},
 	}
 
@@ -190,7 +220,7 @@ func TestContext_WithSettings_ShouldSetThemAndBindTheServiceInAFreshSnapshot(t *
 	settings := TerraformSettings{
 		VarFiles:    []string{"next.tfvars"},
 		Vars:        map[string]string{"env": "next"},
-		Parallelism: 7,
+		Parallelism: "7",
 		Lock:        LockDisabled,
 		LockTimeout: "9s",
 	}
@@ -200,7 +230,7 @@ func TestContext_WithSettings_ShouldSetThemAndBindTheServiceInAFreshSnapshot(t *
 		Service:           svc,
 		Pins:              Pins{"aws_instance.web"},
 		ExtraArgs:         []string{"-no-color"},
-		TerraformSettings: TerraformSettings{VarFiles: []string{"old.tfvars"}, Vars: map[string]string{"old": "1"}, Parallelism: 2, Lock: LockEnabled, LockTimeout: "1s"},
+		TerraformSettings: TerraformSettings{VarFiles: []string{"old.tfvars"}, Vars: map[string]string{"old": "1"}, Parallelism: "2", Lock: LockEnabled, LockTimeout: "1s"},
 	}
 	before := *original
 
@@ -224,8 +254,8 @@ func TestContext_WithSettings_ShouldSetThemAndBindTheServiceInAFreshSnapshot(t *
 }
 
 func TestContext_WithSettings_GivenNoService_ShouldKeepNone(t *testing.T) {
-	next := (&Context{}).WithSettings(TerraformSettings{Parallelism: 3})
-	if next.Service != nil || next.Parallelism != 3 {
+	next := (&Context{}).WithSettings(TerraformSettings{Parallelism: "3"})
+	if next.Service != nil || next.Parallelism != "3" {
 		t.Errorf("next = %+v, want parallelism 3 and no service", next)
 	}
 }

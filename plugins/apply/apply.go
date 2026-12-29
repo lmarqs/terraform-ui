@@ -3,7 +3,7 @@
 //     after the user reviewed its diff, and asks for confirmation. Both the TUI and the
 //     interactive `tfui apply` reach apply this way.
 //   - One-shot mode (`tfui apply --auto-approve`): terraform plans and applies in one
-//     run, with any --target flags, and no review or prompt.
+//     run, with no review or prompt.
 package apply
 
 import (
@@ -233,11 +233,7 @@ func (e *Plugin) runApply() tea.Cmd {
 		opts = e.GetCtx().ApplyOptions()
 	}
 	e.appliedPlanFile = e.planFile != ""
-	if e.appliedPlanFile {
-		opts.PlanFile = e.planFile
-	} else {
-		opts.Targets = e.input.Targets
-	}
+	opts.PlanFile = e.planFile
 	opts.AutoApprove = e.input.AutoApprove
 	// The tally rides the same output terraform streams to the UI, so the result
 	// message can describe what happened without waiting on the message loop.

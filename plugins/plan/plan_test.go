@@ -988,6 +988,8 @@ func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAnd
 	}
 }
 
+var typedTarget = sdk.TypedFlags{"-target=aws_s3_bucket.a"}
+
 // Pins the plan ran with can be gone from the screen, so a plan with targets
 // names its scope itself.
 func TestView_GivenPlanWithChanges_ShouldLabelATargetedRun(t *testing.T) {
@@ -995,22 +997,23 @@ func TestView_GivenPlanWithChanges_ShouldLabelATargetedRun(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		pins   []string
-		input  Input
+		typed  sdk.TypedFlags
 		left   []string
 		filter string
 		want   bool
 	}{
-		{"every pin pruned", []string{"aws_s3_bucket.gone"}, Input{}, nil, "", true},
-		{"pin left", []string{"aws_s3_bucket.a"}, Input{}, []string{"aws_s3_bucket.a"}, "", true},
-		{"-target flag", nil, Input{Targets: []string{"aws_s3_bucket.a"}}, nil, "", true},
-		{"filter hides every change", []string{"aws_s3_bucket.gone"}, Input{}, nil, "nomatch", true},
-		{"whole infrastructure", nil, Input{}, nil, "", false},
+		{"every pin pruned", []string{"aws_s3_bucket.gone"}, nil, nil, "", true},
+		{"pin left", []string{"aws_s3_bucket.a"}, nil, []string{"aws_s3_bucket.a"}, "", true},
+		{"-target flag", nil, typedTarget, nil, "", true},
+		{"filter hides every change", []string{"aws_s3_bucket.gone"}, nil, nil, "nomatch", true},
+		{"whole infrastructure", nil, nil, nil, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newTestPluginWithHarness(&sdktest.MockService{})
 			defer p.Shutdown()
 			h.Ctx.Pins = tc.pins
-			p.Activate(tc.input)
+			h.Ctx.Typed = tc.typed
+			p.Activate(Input{})
 			p.Update(PlanResultMsg{Summary: summary})
 			h.Ctx.Pins = tc.left
 			p.list.SetFilter(tc.filter)
@@ -1062,18 +1065,19 @@ func TestView_GivenALoadedPlan_ShouldSayItIsTargetedOnlyWhenIncomplete(t *testin
 	for _, tc := range []struct {
 		name    string
 		summary *sdk.PlanSummary
-		input   Input
+		typed   sdk.TypedFlags
 		want    string
 	}{
-		{"incomplete and clean", &sdk.PlanSummary{Preseeded: true, Incomplete: true}, Input{}, verdict},
-		{"incomplete with a change", &sdk.PlanSummary{Preseeded: true, Incomplete: true, Changes: changes, ToUpdate: 1}, Input{}, "[targeted]"},
-		{"complete and clean", &sdk.PlanSummary{Preseeded: true}, Input{Targets: []string{"aws_s3_bucket.a"}}, "Infrastructure is up-to-date"},
-		{"complete with a change", &sdk.PlanSummary{Preseeded: true, Changes: changes, ToUpdate: 1}, Input{Targets: []string{"aws_s3_bucket.a"}}, "aws_s3_bucket.a"},
+		{"incomplete and clean", &sdk.PlanSummary{Preseeded: true, Incomplete: true}, nil, verdict},
+		{"incomplete with a change", &sdk.PlanSummary{Preseeded: true, Incomplete: true, Changes: changes, ToUpdate: 1}, nil, "[targeted]"},
+		{"complete and clean", &sdk.PlanSummary{Preseeded: true}, typedTarget, "Infrastructure is up-to-date"},
+		{"complete with a change", &sdk.PlanSummary{Preseeded: true, Changes: changes, ToUpdate: 1}, typedTarget, "aws_s3_bucket.a"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
 			defer p.Shutdown()
-			p.Activate(tc.input)
+			h.Ctx.Typed = tc.typed
+			p.Activate(Input{})
 			p.Update(PlanResultMsg{Summary: tc.summary})
 
 			view := ansi.Strip(p.View(120, 40))
@@ -1323,22 +1327,23 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpTo
 	for _, tc := range []struct {
 		name    string
 		summary *sdk.PlanSummary
-		input   Input
+		typed   sdk.TypedFlags
 		filter  string
 		height  int
 		shown   string
 	}{
-		{"no changes", erroredSummary(), Input{}, "", 40, ""},
-		{"no changes, -target", erroredSummary(), Input{Targets: []string{"aws_s3_bucket.a"}}, "", 40, ""},
-		{"one change", erroredSummary("aws_s3_bucket.a"), Input{}, "", 40, "aws_s3_bucket.a"},
-		{"one change, -target", erroredSummary("aws_s3_bucket.a"), Input{Targets: []string{"aws_s3_bucket.a"}}, "", 40, "aws_s3_bucket.a"},
-		{"filter hides the change", erroredSummary("aws_s3_bucket.a"), Input{}, "nomatch", 40, "No matching changes."},
-		{"short pane", erroredSummary("aws_s3_bucket.a", "aws_s3_bucket.b"), Input{}, "", 3, ""},
+		{"no changes", erroredSummary(), nil, "", 40, ""},
+		{"no changes, -target", erroredSummary(), typedTarget, "", 40, ""},
+		{"one change", erroredSummary("aws_s3_bucket.a"), nil, "", 40, "aws_s3_bucket.a"},
+		{"one change, -target", erroredSummary("aws_s3_bucket.a"), typedTarget, "", 40, "aws_s3_bucket.a"},
+		{"filter hides the change", erroredSummary("aws_s3_bucket.a"), nil, "nomatch", 40, "No matching changes."},
+		{"short pane", erroredSummary("aws_s3_bucket.a", "aws_s3_bucket.b"), nil, "", 3, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+			p, h := newTestPluginWithHarness(&sdktest.MockService{})
 			defer p.Shutdown()
-			p.Activate(tc.input)
+			h.Ctx.Typed = tc.typed
+			p.Activate(Input{})
 			p.Update(PlanResultMsg{Summary: tc.summary})
 			p.list.SetFilter(tc.filter)
 
@@ -1432,32 +1437,16 @@ func TestView_GivenAFailedPlanInAShortPane_ShouldKeepThatItFailed(t *testing.T) 
 }
 
 func TestRunPlan_ShouldPlanThePinsAndThenTheTargetsOfTheCommandLine(t *testing.T) {
-	const pin, target = "aws_s3_bucket.logs", "aws_instance.web"
-	for _, tc := range []struct {
-		name    string
-		pins    sdk.Pins
-		targets []string
-		want    []string
-	}{
-		{"neither", nil, nil, nil},
-		{"pins", sdk.Pins{pin}, nil, []string{pin}},
-		{"targets", nil, []string{target, "module.db"}, []string{target, "module.db"}},
-		{"both", sdk.Pins{pin}, []string{target}, []string{pin, target}},
-		{"a target that repeats a pin and itself", sdk.Pins{target}, []string{target, target}, []string{target}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			svc := &sdktest.MockService{}
-			p, h := newTestPluginWithHarness(svc)
-			h.Ctx.Pins = tc.pins
+	svc := &sdktest.MockService{}
+	p, h := newTestPluginWithHarness(svc)
+	h.Ctx.Pins, h.Ctx.Typed = sdk.Pins{"aws_s3_bucket.logs"}, sdk.TypedFlags{"-target=aws_instance.web"}
 
-			drainActivate(t, p, Input{Targets: tc.targets})
+	drainActivate(t, p, Input{})
 
-			if len(svc.PlanCalls) != 1 {
-				t.Fatalf("plans = %d, want 1", len(svc.PlanCalls))
-			}
-			assertTargets(t, svc.PlanCalls[0].Targets, tc.want)
-		})
+	if len(svc.PlanCalls) != 1 {
+		t.Fatalf("plans = %d, want 1", len(svc.PlanCalls))
 	}
+	assertTargets(t, svc.PlanCalls[0].Targets, []string{"aws_s3_bucket.logs", "aws_instance.web"})
 }
 
 func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T) {

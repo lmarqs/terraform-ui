@@ -19,15 +19,10 @@ func TestMacroService_Plan_ShouldRecordTheFlagsOfItsOptions(t *testing.T) {
 	}{
 		"plan file":         {sdk.PlanOptions{PlanFile: "/tmp/x.tfplan"}, "terraform plan -out=/tmp/x.tfplan"},
 		"targets":           {sdk.PlanOptions{Targets: []string{"a.b", "c.d"}}, "terraform plan -target=a.b -target=c.d"},
-		"replacements":      {sdk.PlanOptions{Replace: []string{"a.b", "c.d"}}, "terraform plan -replace=a.b -replace=c.d"},
-		"destroy":           {sdk.PlanOptions{Destroy: true}, "terraform plan -destroy"},
-		"refresh only":      {sdk.PlanOptions{Refresh: sdk.RefreshOnly}, "terraform plan -refresh-only"},
-		"refresh disabled":  {sdk.PlanOptions{Refresh: sdk.RefreshDisabled}, "terraform plan -refresh=false"},
-		"refresh enabled":   {sdk.PlanOptions{Refresh: sdk.RefreshEnabled}, "terraform plan -refresh=true"},
 		"arguments as said": {sdk.PlanOptions{ExtraArgs: []string{"-compact-warnings", "-no-color"}}, "terraform plan -compact-warnings -no-color"},
 		"all": {
-			sdk.PlanOptions{PlanFile: "/tmp/x.tfplan", Targets: []string{"a.b"}, Replace: []string{"c.d"}, Destroy: true, Refresh: sdk.RefreshEnabled, ExtraArgs: []string{"-no-color"}},
-			"terraform plan -out=/tmp/x.tfplan -target=a.b -replace=c.d -destroy -refresh=true -no-color",
+			sdk.PlanOptions{PlanFile: "/tmp/x.tfplan", Targets: []string{"a.b"}, ExtraArgs: []string{"-no-color"}},
+			"terraform plan -out=/tmp/x.tfplan -target=a.b -no-color",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -47,8 +42,7 @@ func TestMacroService_Apply_ShouldRecordTheFlagsOfItsOptions(t *testing.T) {
 		opts sdk.ApplyOptions
 		want string
 	}{
-		"targets":           {sdk.ApplyOptions{Targets: []string{"a.b", "c.d"}}, "terraform apply -target=a.b -target=c.d"},
-		"approved":          {sdk.ApplyOptions{Targets: []string{"a.b"}, AutoApprove: true}, "terraform apply -target=a.b -auto-approve"},
+		"approved":          {sdk.ApplyOptions{AutoApprove: true}, "terraform apply -auto-approve"},
 		"arguments as said": {sdk.ApplyOptions{ExtraArgs: []string{"-no-color", "-input=false"}}, "terraform apply -no-color -input=false"},
 	} {
 		t.Run(name, func(t *testing.T) {

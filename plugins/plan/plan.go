@@ -3,7 +3,6 @@ package plan
 import (
 	"context"
 	"fmt"
-	"reflect"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -15,15 +14,9 @@ import (
 )
 
 // Input is the typed input port for the plan plugin, populated from the CLI
-// flags. It holds for every plan of the session until the Context switches,
-// which ends everything but JSON: the output format belongs to the process.
+// flags. It holds for every plan of the session. The flags that go to terraform are in
+// the Context's settings.
 type Input struct {
-	// Targets bind to the cmd-side --target flag. When non-empty, the plugin
-	// scopes the plan to these resources via PlanOptions.Targets.
-	Targets []string
-	// Refresh and Replace bind to the cmd-side -refresh and -replace flags.
-	Refresh sdk.RefreshMode
-	Replace []string
 	// JSON, when true, returns the raw bytes from `terraform show -json
 	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
 	JSON bool
@@ -175,8 +168,6 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	}, func() {
 		e.list.LeavePinnedOnly()
 		e.reset()
-		// The flags' addresses mean the Context they were given for.
-		e.input = Input{JSON: e.input.JSON}
 	})
 }
 
@@ -232,13 +223,9 @@ func (e *Plugin) reset() {
 }
 
 // Activate stores the typed input and returns the initial command. The App and
-// Reopen re-enter Plan with the zero Input, which carries no command line and so
-// keeps the session's.
+// Reopen re-enter Plan with the zero Input, which keeps the session's.
 func (e *Plugin) Activate(input Input) tea.Cmd {
-	// IsZero covers the fields Input gains later.
-	if !reflect.ValueOf(input).IsZero() {
-		e.input = input
-	}
+	e.input.JSON = e.input.JSON || input.JSON
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError || e.holdsStalePlan() {
 		// Re-entering after an error is a retry: a plan file that failed to
 		// read must not give way to the plan cached before it.
@@ -323,15 +310,9 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	if e.GetCtx != nil {
 		opts = e.GetCtx().PlanOptions()
 	}
-	// Context contributes the TUI pin selection; Input contributes the CLI
-	// --target flags. Both are terraform -target values and neither can speak
-	// for the other, so the plan covers the union.
-	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	e.targeted = len(opts.Targets) > 0
-	fileErr := e.allocPlanFile()
+	fileErr := e.allocPlanFile(opts.PlanFile)
 	opts.PlanFile = e.planFile.Path()
-	opts.Refresh = e.input.Refresh
-	opts.Replace = e.input.Replace
 	opts.Reread = reread
 
 	if e.input.JSON {
@@ -363,25 +344,6 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	}
 }
 
-// mergeTargets appends the CLI targets missing from pinned, preserving the
-// pinned order. Returns nil when both are empty so an unscoped plan carries no
-// -target flags at all.
-func mergeTargets(pinned, cli []string) []string {
-	if len(cli) == 0 {
-		return pinned
-	}
-	seen := make(map[string]bool, len(pinned)+len(cli))
-	merged := make([]string, 0, len(pinned)+len(cli))
-	for _, t := range append(append([]string{}, pinned...), cli...) {
-		if seen[t] {
-			continue
-		}
-		seen[t] = true
-		merged = append(merged, t)
-	}
-	return merged
-}
-
 // Shutdown implements sdk.Shutdowner: the temp plan file holds variable values
 // in plaintext and must not outlive the program.
 func (e *Plugin) Shutdown() {
@@ -389,11 +351,15 @@ func (e *Plugin) Shutdown() {
 	e.planFile.Cleanup()
 }
 
-// allocPlanFile reserves a unique path for the plan artifact and stores it on
-// the plugin so PlanCompletedEvent can hand it off to apply. The plan it
-// supersedes can no longer be applied, so its temp file is removed.
-func (e *Plugin) allocPlanFile() (err error) {
+// allocPlanFile stores the path for the plan artifact, the user's own or else a
+// unique one, on the plugin so PlanCompletedEvent can hand it off to apply. The plan
+// it supersedes can no longer be applied, so its temp file is removed.
+func (e *Plugin) allocPlanFile(own string) (err error) {
 	e.planFile.Cleanup()
+	if own != "" {
+		e.planFile = sdk.NewUserPlanFile(own)
+		return nil
+	}
 	e.planFile, err = sdk.NewTempPlanFile()
 	return err
 }

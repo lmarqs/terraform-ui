@@ -80,10 +80,11 @@ func TestRequestApply_GivenAStalePlan_ShouldCarryTheReplanAsNotAssessed(t *testi
 }
 
 func TestRequestApply_GivenTargets_ShouldSayWhetherThePlanCoversOnlyThem(t *testing.T) {
-	for targeted, targets := range map[bool][]string{true: {"aws_db_instance.main"}, false: nil} {
+	for targeted, typed := range map[bool]sdk.TypedFlags{true: {"-target=aws_db_instance.main"}, false: nil} {
 		t.Run(fmt.Sprint(targeted), func(t *testing.T) {
-			p, _, _ := newAssessedPlugin(t, deletionSummary(), classifiedAt(sdk.RiskLow))
-			drainAssessmentPlan(t, p, p.Activate(Input{Targets: targets}), nil)
+			p, _, h := newAssessedPlugin(t, deletionSummary(), classifiedAt(sdk.RiskLow))
+			h.Ctx.Typed = typed
+			drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
 
 			req := findApplyRequest(p.requestApply())
 

@@ -150,9 +150,9 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 // start; drawn is what it draws there.
 func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code int, message, stdout, drawn string) {
 	t.Helper()
-	root, session, _ := buildRoot()
+	root, session, extraArgs := buildRoot()
 	addVerbs(root, session)
-	args, _ = commandLine(root, append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	args, *extraArgs = commandLine(root, append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
 	root.SetArgs(args)
 	var out, errOut bytes.Buffer
 	session.effects = Effects{Stdout: &out, Stderr: &errOut}
@@ -366,15 +366,28 @@ func TestRoot_GivenADisabledPlugin_ShouldRefuseItsCommandsBeforeTerraform(t *tes
 
 func TestRoot_GivenAChdirThatIsNoMemberDirectory_ShouldSayThatFirst(t *testing.T) {
 	s := newMemberProject(t, "member \"m\" {}\n", map[string]string{"m": unterminatedMember})
-	if err := os.Remove(filepath.Join(s.dir, "m", "main.tf")); err != nil {
+	if err := os.Rename(filepath.Join(s.dir, "m"), filepath.Join(s.dir, "moved")); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{{"apply", "--auto-approve"}, {"workspace", "show"}} {
 		code, message, _, _ := runRoot(t, s, false, append(args, "--chdir", "m")...)
 
-		if code != 1 || !strings.HasPrefix(message, `Error: chdir "m" has no .tf files`) {
+		if code != 1 || !strings.HasPrefix(message, `Error: chdir "m" not found`) {
 			t.Errorf("%v: exit %d message %q, want the chdir error", args, code, message)
 		}
+	}
+}
+
+func TestRoot_GivenAChdirWithoutConfiguration_ShouldLeaveItToTerraform(t *testing.T) {
+	s := newMemberProject(t, "", map[string]string{"m": ""})
+	if err := os.Remove(filepath.Join(s.dir, "m", "main.tf")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, message, _, _ := runRoot(t, s, false, "plan", "--ci", "--chdir", "m")
+
+	if ran := callsOf(t, s, "plan"); len(ran) != 1 {
+		t.Errorf("terraform ran %q with message %q, want one plan", ran, message)
 	}
 }
 

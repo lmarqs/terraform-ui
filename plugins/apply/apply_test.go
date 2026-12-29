@@ -1041,43 +1041,6 @@ func TestRunApply_WhenRerun_ShouldDropThePreviousTally(t *testing.T) {
 	}
 }
 
-func TestActivate_WhenTargetsProvided_ShouldPassThroughToApply(t *testing.T) {
-	var got sdk.ApplyOptions
-	svc := &sdktest.MockService{
-		ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
-			got = opts
-			return nil
-		},
-	}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{AutoApprove: true, Targets: []string{"aws_instance.web"}})
-	collectApplyResult(t, cmd)
-
-	if len(got.Targets) != 1 || got.Targets[0] != "aws_instance.web" {
-		t.Errorf("ApplyOptions.Targets = %v, want [aws_instance.web]", got.Targets)
-	}
-}
-
-func TestActivate_WhenNoTargetsProvided_ShouldApplyWithoutTargets(t *testing.T) {
-	var got sdk.ApplyOptions
-	svc := &sdktest.MockService{
-		ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
-			got = opts
-			return nil
-		},
-	}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	collectApplyResult(t, p.Activate(Input{AutoApprove: true}))
-
-	if len(got.Targets) != 0 {
-		t.Errorf("ApplyOptions.Targets = %v, want none", got.Targets)
-	}
-}
-
 func TestPlugin_WhenCancelWithNilCancelFn_ShouldNotPanic(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.cancelFn = nil

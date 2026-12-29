@@ -3,47 +3,80 @@ package terraform
 import (
 	"maps"
 	"slices"
-	"strconv"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// settingSet is a set of the settings of sdk.TerraformSettings.
-type settingSet int
+// flagSet holds names of flags, each with whether it takes a value. One that takes none is
+// a switch, whose value can only follow "=".
+type flagSet map[string]bool
 
-const (
-	variables settingSet = 1 << iota
-	parallelism
-	locking
+var (
+	variableFlags = flagSet{"var": true, "var-file": true}
+	lockFlags     = flagSet{"lock": false, "lock-timeout": true}
+	// planningFlags change nothing in the apply of a saved plan, and terraform does not say so.
+	planningFlags = flagSet{"refresh": false, "replace": true, "target": true}
 )
 
-// settingsOf says which settings a terraform command has a flag for. A command that is
-// not listed has none.
-var settingsOf = map[string]settingSet{
-	"plan":                   variables | parallelism | locking,
-	"apply":                  variables | parallelism | locking,
-	"import":                 variables | locking,
-	"console":                variables,
-	"init":                   locking,
-	"taint":                  locking,
-	"untaint":                locking,
-	"state rm":               locking,
-	"state mv":               locking,
-	"state push":             locking,
-	"state replace-provider": locking,
-	"workspace new":          locking,
-	"workspace delete":       locking,
+// flagsOf holds, for each terraform command, the flags that tfui passes on to it. The user
+// can type those of plan and apply; of the other commands it has only the flags of the
+// settings.
+var flagsOf = map[string]flagSet{
+	"plan": union(planningFlags, variableFlags, lockFlags, flagSet{
+		"compact-warnings": false, "generate-config-out": true, "out": true, "parallelism": true,
+	}),
+	"apply": union(planningFlags, variableFlags, lockFlags, flagSet{
+		"auto-approve": false, "backup": true, "compact-warnings": false, "parallelism": true, "state-out": true,
+	}),
+	"import":                 union(variableFlags, lockFlags),
+	"console":                variableFlags,
+	"init":                   lockFlags,
+	"taint":                  lockFlags,
+	"untaint":                lockFlags,
+	"state rm":               lockFlags,
+	"state mv":               lockFlags,
+	"state push":             lockFlags,
+	"state replace-provider": lockFlags,
+	"workspace new":          lockFlags,
+	"workspace delete":       lockFlags,
+}
+
+func union(sets ...flagSet) flagSet {
+	all := flagSet{}
+	for _, set := range sets {
+		maps.Copy(all, set)
+	}
+	return all
+}
+
+func (s flagSet) has(name string) bool {
+	_, ok := s[name]
+	return ok
+}
+
+// Flags returns the flags of command, such as "workspace new", each with whether it takes
+// a value.
+func Flags(command string) map[string]bool { return flagsOf[command] }
+
+// TakesValue reports whether name is a flag that takes a value, of any command.
+func TakesValue(name string) bool {
+	for _, flags := range flagsOf {
+		if flags[name] {
+			return true
+		}
+	}
+	return false
 }
 
 // TakesSettings reports whether command, such as "state rm", has a flag for a setting.
-func TakesSettings(command string) bool { return settingsOf[command] != 0 }
+func TakesSettings(command string) bool { return flagsOf[command] != nil }
 
-// SettingFlags returns the flags that give command, such as "state rm", the settings it
-// has a flag for.
+// SettingFlags returns the flags that give command, such as "state rm", the settings of
+// tfui.hcl it has a flag for.
 func SettingFlags(command string, settings sdk.TerraformSettings) []string {
-	takes := settingsOf[command]
+	takes := flagsOf[command]
 	var flags []string
-	if takes&variables != 0 {
+	if takes.has("var") {
 		for _, file := range settings.VarFiles {
 			flags = append(flags, "-var-file="+file)
 		}
@@ -51,10 +84,10 @@ func SettingFlags(command string, settings sdk.TerraformSettings) []string {
 			flags = append(flags, "-var", name+"="+settings.Vars[name])
 		}
 	}
-	if takes&parallelism != 0 && settings.Parallelism != 0 {
-		flags = append(flags, "-parallelism="+strconv.Itoa(settings.Parallelism))
+	if takes.has("parallelism") && settings.Parallelism != "" {
+		flags = append(flags, "-parallelism="+settings.Parallelism)
 	}
-	if takes&locking != 0 {
+	if takes.has("lock") {
 		switch settings.Lock {
 		case sdk.LockDisabled:
 			flags = append(flags, "-lock=false")
@@ -67,4 +100,16 @@ func SettingFlags(command string, settings sdk.TerraformSettings) []string {
 		}
 	}
 	return flags
+}
+
+// HasVariables reports whether settings give a variable a value.
+func HasVariables(settings sdk.TerraformSettings) bool {
+	return len(settings.Vars)+len(settings.VarFiles)+len(settings.Typed.Keep(variableFlags.has)) > 0
+}
+
+// WithoutVariables returns settings without the values of variables.
+func WithoutVariables(settings sdk.TerraformSettings) sdk.TerraformSettings {
+	settings.Vars, settings.VarFiles = nil, nil
+	settings.Typed = settings.Typed.Keep(func(name string) bool { return !variableFlags.has(name) })
+	return settings
 }

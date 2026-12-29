@@ -20,14 +20,15 @@ import (
 var everySetting = sdk.TerraformSettings{
 	VarFiles:    []string{"a.tfvars", "b.tfvars"},
 	Vars:        map[string]string{"v": "x", "a": "y"},
-	Parallelism: 3,
+	Parallelism: "3",
 	Lock:        sdk.LockDisabled,
 	LockTimeout: "7s",
+	Typed:       sdk.TypedFlags{"-lock-timeout=8s"},
 }
 
 var (
 	variableFlags = []string{"-var a=y", "-var v=x", "-var-file=a.tfvars", "-var-file=b.tfvars"}
-	lockFlags     = []string{"-lock=false", "-lock-timeout=7s"}
+	lockFlags     = []string{"-lock=false", "-lock-timeout=7s", "-lock-timeout=8s"}
 	allFlags      = slices.Concat(lockFlags, []string{"-parallelism=3"}, variableFlags)
 )
 
@@ -260,7 +261,7 @@ const settingsAtTheirDefaults = "-parallelism=10 -lock=true -lock-timeout=0s"
 // A flag that nobody chose would win over TF_CLI_ARGS_<command>, and one that somebody
 // chose must win, also when it equals terraform's default.
 func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *testing.T) {
-	atDefaults := sdk.TerraformSettings{Parallelism: 10, Lock: sdk.LockEnabled, LockTimeout: "0s"}
+	atDefaults := sdk.TerraformSettings{Parallelism: "10", Lock: sdk.LockEnabled, LockTimeout: "0s"}
 	yes, no := true, false
 	plan := func(opts sdk.PlanOptions) func(sdk.Service) error {
 		return func(s sdk.Service) error { _, err := s.Plan(context.Background(), opts); return err }
@@ -274,25 +275,34 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 	init := func(opts sdk.InitOptions) func(sdk.Service) error {
 		return func(s sdk.Service) error { return s.Init(context.Background(), opts) }
 	}
-	everyPlanOption := sdk.PlanOptions{
-		PlanFile: "p", Targets: []string{"a.b"}, Replace: []string{"c.d"}, Destroy: true, Refresh: sdk.RefreshDisabled,
-	}
-	const everyPlanFlag = "plan -no-color -input=false -out=p -target=a.b -replace=c.d -destroy -refresh=false"
+	typed := sdk.TerraformSettings{Lock: sdk.LockEnabled, Typed: sdk.TypedFlags{
+		"-lock=false", "-var=a=1", "-replace=c.d", "-var-file=f", "-var=a=", "-target=a.b", "-refresh=maybe", "-compact-warnings", "-parallelism=0",
+	}}
+	const typedText = "-lock=false -var=a=1 -replace=c.d -var-file=f -var=a= -target=a.b -refresh=maybe -compact-warnings -parallelism=0"
+	forApply := sdk.TerraformSettings{Typed: sdk.TypedFlags{"-backup=b", "-auto-approve", "-state-out=s", "-target=a.b", "-lock"}}
+	options := sdk.PlanOptions{PlanFile: "p", Targets: []string{"p.in", "a.b"}, ExtraArgs: []string{"-new", "x"}}
 	for name, tc := range map[string]struct {
 		settings sdk.TerraformSettings
 		run      func(sdk.Service) error
 		want     string
 	}{
-		"plan":                        {run: plan(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
-		"plan json":                   {run: planJSON(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
-		"plan with every option":      {run: plan(everyPlanOption), want: everyPlanFlag},
-		"plan json, every option":     {run: planJSON(everyPlanOption), want: everyPlanFlag},
-		"plan refresh=true":           {run: plan(sdk.PlanOptions{PlanFile: "p", Refresh: sdk.RefreshEnabled}), want: "plan -no-color -input=false -out=p -refresh=true"},
-		"plan with default settings":  {atDefaults, plan(sdk.PlanOptions{PlanFile: "p"}), "plan -no-color -input=false " + settingsAtTheirDefaults + " -out=p"},
-		"plan with ignored arguments": {run: plan(sdk.PlanOptions{PlanFile: "p", ExtraArgs: []string{"-destroy"}}), want: "plan -no-color -input=false -out=p"},
-		"apply of a plan file":        {run: apply(sdk.ApplyOptions{PlanFile: "p"}), want: "apply -no-color -input=false p"},
+		"plan":                       {run: plan(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
+		"plan json":                  {run: planJSON(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
+		"plan with typed flags":      {typed, plan(options), "plan -no-color -input=false -lock=true -out=p -target=p.in " + typedText + " -new x"},
+		"plan json with typed flags": {typed, planJSON(options), "plan -no-color -input=false -lock=true -out=p -target=p.in " + typedText + " -new x"},
+		"plan with a typed file": {
+			sdk.TerraformSettings{Typed: sdk.TypedFlags{"-out=mine", "-lock"}}, plan(sdk.PlanOptions{PlanFile: "mine"}), "plan -no-color -input=false -out=mine -lock",
+		},
+		"plan with default settings": {atDefaults, plan(sdk.PlanOptions{PlanFile: "p"}), "plan -no-color -input=false " + settingsAtTheirDefaults + " -out=p"},
+		"apply of a plan file":       {run: apply(sdk.ApplyOptions{PlanFile: "p", ExtraArgs: []string{"-new"}}), want: "apply -no-color -input=false p"},
 		"apply that is approved": {
-			run: apply(sdk.ApplyOptions{AutoApprove: true, Targets: []string{"a.b"}}), want: "apply -no-color -input=false -target=a.b -auto-approve",
+			run: apply(sdk.ApplyOptions{AutoApprove: true, ExtraArgs: []string{"-new"}}), want: "apply -no-color -input=false -auto-approve -new",
+		},
+		"apply with typed flags": {forApply, apply(sdk.ApplyOptions{AutoApprove: true}), "apply -no-color -input=false -backup=b -auto-approve -state-out=s -target=a.b -lock"},
+		"apply of a plan file with the typed flags of its plan": {
+			sdk.TerraformSettings{Typed: sdk.TypedFlags{"-out=p", "-lock=false", "-replace=c.d", "-target=a.b", "-refresh", "-parallelism=2", "-backup=b"}},
+			apply(sdk.ApplyOptions{PlanFile: "p", AutoApprove: true}),
+			"apply -no-color -input=false -auto-approve -lock=false -parallelism=2 -backup=b p",
 		},
 		"apply with default settings": {atDefaults, apply(sdk.ApplyOptions{PlanFile: "p"}), "apply -no-color -input=false " + settingsAtTheirDefaults + " p"},
 		"init":                        {run: init(sdk.InitOptions{}), want: "init -no-color -input=false"},
@@ -565,7 +575,7 @@ func TestExecService_WhenAChangeFails_ShouldReportTheErrorsOfTerraform(t *testin
 
 func TestExecServiceApply_GivenAPlanFileAndVariables_ShouldLeaveThemOutWhereTerraformRefusesThem(t *testing.T) {
 	const (
-		without = "apply -lock=false -lock-timeout=7s -parallelism=3"
+		without = "apply -lock=false -lock-timeout=7s -lock-timeout=8s -parallelism=3"
 		with    = without + " -var a=y -var v=x -var-file=a.tfvars -var-file=b.tfvars"
 	)
 	for name, tc := range map[string]struct {
@@ -606,6 +616,27 @@ fi`)
 			}
 			if out.Len() != 0 {
 				t.Errorf("the writer got %q, want nothing of version's output", out.String())
+			}
+		})
+	}
+}
+
+func TestExecServiceApply_GivenAPlanFileAndTypedVariables_ShouldLeaveThemOutWhereTerraformRefusesThem(t *testing.T) {
+	settings := sdk.TerraformSettings{Typed: sdk.TypedFlags{"-var=a=1", "-lock=false", "-var-file=f"}}
+	for version, want := range map[string]string{
+		"1.9.8":  "apply -no-color -input=false -lock=false p.tfplan",
+		"1.14.9": "apply -no-color -input=false -var=a=1 -lock=false -var-file=f p.tfplan",
+	} {
+		t.Run(version, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `echo "$*" >> "$(dirname "$0")/calls"
+[ "$1" != version ] || echo 'Terraform v`+version+`'`)
+
+			if err := svc.WithSettings(settings).Apply(context.Background(), sdk.ApplyOptions{PlanFile: "p.tfplan"}); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := string(readFile(t, filepath.Join(dir, "calls"))); got != "version\n"+want+"\n" {
+				t.Errorf("terraform ran %q, want version and %q", got, want)
 			}
 		})
 	}

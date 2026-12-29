@@ -22,17 +22,7 @@ type Config struct {
 	// Pins are the root -target addresses the TUI session starts with pinned.
 	Pins []string
 	// CommandFlags hold for the Context the session starts in.
-	CommandFlags CommandFlags
-}
-
-// CommandFlags are the flags of a command line that go over settings of tfui.hcl. A zero
-// field was not given.
-type CommandFlags struct {
-	Lock        sdk.LockMode
-	LockTimeout sdk.LockTimeout
-	VarFiles    []string
-	Vars        map[string]string
-	Parallelism int
+	CommandFlags sdk.TypedFlags
 }
 
 // ApplyOverrides applies --config key=value pairs to the config.

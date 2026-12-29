@@ -212,7 +212,7 @@ func TestApplyCommand_GivenAutoApproveOutsideTheRefusal_ShouldApply(t *testing.T
 		code, message, stdout := runSeededApplyCLI(t, s, "--auto-approve", "--plan", s.plan, "--macro", tape)
 
 		// The recorded commands are the whole of stdout: a one-shot apply, with no plan file.
-		want := s.bin + " -chdir=" + s.dir + " apply -auto-approve\n"
+		want := s.bin + " -chdir=" + s.dir + " apply -auto-approve=true\n"
 		if code != 0 || stdout != want {
 			t.Errorf("exit %d message %q recorded %q, want %q", code, message, stdout, want)
 		}

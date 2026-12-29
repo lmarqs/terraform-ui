@@ -64,14 +64,13 @@ func TestDryRunFlag_GivenRoot_ShouldScopeItToTheRootCommandOnly(t *testing.T) {
 	}
 }
 
-func TestDryRunFlag_GivenPassthroughArgs_ShouldWarnOnlyOnALiveRun(t *testing.T) {
+func TestDryRunFlag_GivenPassthroughArgs_ShouldKeepThemWithoutAWarning(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		args        []string
-		wantDryRun  bool
-		wantWarning string
+		name       string
+		args       []string
+		wantDryRun bool
 	}{
-		{name: "live run", wantWarning: "warning: ignoring arguments after --: -compact-warnings; only a -macro or -dry-run run records them\n"},
+		{name: "live run"},
 		{name: "dry run", args: []string{"-dry-run"}, wantDryRun: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,8 +87,11 @@ func TestDryRunFlag_GivenPassthroughArgs_ShouldWarnOnlyOnALiveRun(t *testing.T) 
 			if session.dryRun != tc.wantDryRun {
 				t.Errorf("session.dryRun = %v, want %v", session.dryRun, tc.wantDryRun)
 			}
-			if got := stderr.String(); got != tc.wantWarning {
-				t.Errorf("stderr = %q, want %q", got, tc.wantWarning)
+			if got := session.cfg.ExtraArgs; len(got) != 1 || got[0] != "-compact-warnings" {
+				t.Errorf("ExtraArgs = %q, want the argument after --", got)
+			}
+			if got := stderr.String(); got != "" {
+				t.Errorf("stderr = %q, want nothing", got)
 			}
 		})
 	}

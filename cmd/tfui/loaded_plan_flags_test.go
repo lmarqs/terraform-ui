@@ -50,34 +50,22 @@ func loadedPlanFixture(t *testing.T) string {
 	return path
 }
 
-// Commands with the flag and commands without it both make another plan than the loaded
-// one on the screen.
-func TestPlanCommand_GivenALoadedPlanAndAModeFlag_ShouldRefuseToRecord(t *testing.T) {
+func TestPlanCommand_GivenALoadedPlanAndModeFlags_WhenRecorded_ShouldRecordThemOnThePlanAlone(t *testing.T) {
 	for mode, record := range map[string]func(*Session){
 		"macro":   func(*Session) {},
 		"dry run": func(s *Session) { s.macro, s.dryRun = MacroSpec{}, true },
 	} {
-		for _, tc := range []struct {
-			args []string
-			name string
-		}{
-			{[]string{"--refresh=false"}, "-refresh"},
-			{[]string{"--refresh"}, "-refresh"},
-			{[]string{"--replace=a.b"}, "-replace"},
-			{[]string{"--replace=a.b", "--target=a.b"}, "-replace"},
-		} {
-			t.Run(mode+"/"+strings.Join(tc.args, " "), func(t *testing.T) {
-				stdout, stderr, err := recordPlan(t, record, loadedPlanFixture(t), "wait ready\nkey A\nwait ready\n", tc.args...)
+		t.Run(mode, func(t *testing.T) {
+			stdout, _, err := recordPlan(t, record, loadedPlanFixture(t), "wait ready\nkey A\nwait ready\n", "--refresh=false", "--replace=a.b")
 
-				code, message := exitStatus(err)
-				if want := "Error: cannot record " + tc.name + " with -plan: tfui cannot tell whether the loaded plan was made with it\n"; code != 1 || message != want {
-					t.Errorf("exit %d with %q, want 1 with %q", code, message, want)
-				}
-				if stdout != "" || stderr != "" {
-					t.Errorf("stdout %q, stderr %q; want neither", stdout, stderr)
-				}
-			})
-		}
+			commands := strings.Split(strings.TrimSpace(stdout), "\n")
+			if err != nil || !strings.HasSuffix(commands[0], ".tfplan -refresh=false -replace=a.b") {
+				t.Fatalf("error %v, commands:\n%s", err, stdout)
+			}
+			if strings.Contains(strings.Join(commands[1:], "\n"), "-re") {
+				t.Errorf("the apply has flags of the plan:\n%s", stdout)
+			}
+		})
 	}
 }
 

@@ -20,7 +20,7 @@ show) echo '{"format_version":"1.2"}' ;;
 plan) echo "plan output"; exit `+code+` ;;
 esac`)
 			var out strings.Builder
-			opts := sdk.PlanOptions{Replace: []string{"aws_instance.web"}, Refresh: sdk.RefreshOnly, Writer: &out}
+			opts := sdk.PlanOptions{Writer: &out}
 
 			if _, err := svc.Plan(context.Background(), opts); err != nil {
 				t.Fatal(err)

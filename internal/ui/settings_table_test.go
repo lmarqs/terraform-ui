@@ -16,8 +16,8 @@ func TestWorkspaceSwitch_GivenNewRootDefaults_ShouldRunWithThem(t *testing.T) {
 	m.press("w")
 	m.press("js")
 
-	if got := m.app.holder.current; got.Workspace != "staging" || m.varFiles() != "new.tfvars" || got.Parallelism != 7 {
-		t.Errorf("on %s with %q and parallelism %d, want staging with the new defaults", got.Workspace, m.varFiles(), got.Parallelism)
+	if got := m.app.holder.current; got.Workspace != "staging" || m.varFiles() != "new.tfvars" || got.Parallelism != "7" {
+		t.Errorf("on %s with %q and parallelism %q, want staging with the new defaults", got.Workspace, m.varFiles(), got.Parallelism)
 	}
 }
 
@@ -120,14 +120,14 @@ func TestSettings_GivenNewDefaults_ShouldUseThemOnEverySwitch(t *testing.T) {
 	writePolicyFile(t, m.dir, "tfui.hcl", goodRoot+"defaults {\n  parallelism = 3\n}\n")
 	m.press("w")
 	m.press("js")
-	if got := m.app.holder.current; got.Workspace != "staging" || got.Parallelism != 3 || m.varFiles() != "m.tfvars" {
+	if got := m.app.holder.current; got.Workspace != "staging" || got.Parallelism != "3" || m.varFiles() != "m.tfvars" {
 		t.Errorf("after a workspace switch: %+v, want parallelism 3 and m.tfvars", got)
 	}
 	m.boundSettings(t)
 
 	writePolicyFile(t, m.dir, "tfui.hcl", goodRoot+"defaults {\n  lock_timeout = \"9s\"\n}\n")
 	m.send(sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"})
-	if got := m.app.holder.current; got.Chdir != "other" || got.Parallelism != 0 || got.LockTimeout != "9s" {
+	if got := m.app.holder.current; got.Chdir != "other" || got.Parallelism != "" || got.LockTimeout != "9s" {
 		t.Errorf("after a pick: %+v, want only lock_timeout 9s", got)
 	}
 	m.boundSettings(t)

@@ -72,8 +72,8 @@ func TestLoadRoot_GivenInvalidRiskPolicy_ShouldRecordInvalidWithoutError(t *test
 			if cfg.Defaults.RiskPolicy == nil || !cfg.Defaults.RiskPolicy.Invalid {
 				t.Fatalf("Defaults.RiskPolicy = %+v, want Invalid", cfg.Defaults.RiskPolicy)
 			}
-			if cfg.Defaults.Parallelism != 4 {
-				t.Fatalf("invalid risk_policy lost execution defaults: parallelism = %d", cfg.Defaults.Parallelism)
+			if cfg.Defaults.Parallelism != "4" {
+				t.Fatalf("invalid risk_policy lost execution defaults: parallelism = %q", cfg.Defaults.Parallelism)
 			}
 		})
 	}

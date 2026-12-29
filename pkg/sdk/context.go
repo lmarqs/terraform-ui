@@ -35,18 +35,21 @@ type Context struct {
 	TerraformSettings
 }
 
-// PlanOptions builds a PlanOptions from the Context's pins and extra arguments.
-// Its settings reach terraform through Service. The caller may override individual
-// fields (Writer, PlanFile, Replace, Destroy, Refresh) on the returned struct
-// before passing to Service.
+// PlanOptions builds a PlanOptions from the Context's pins and extra arguments, from the
+// targets of its typed flags, and from the last plan file that either names. Its settings
+// reach terraform through Service. The caller sets Writer, and PlanFile when it is empty.
 func (c *Context) PlanOptions() PlanOptions {
 	if c == nil {
 		return PlanOptions{}
 	}
-	return PlanOptions{
-		Targets:   []string(c.Pins),
-		ExtraArgs: c.ExtraArgs,
+	opts := PlanOptions{Targets: c.Pins, ExtraArgs: c.ExtraArgs}
+	if targets := c.Typed.Values("target"); len(targets) > 0 {
+		opts.Targets = append(c.Pins.Without(targets), targets...)
 	}
+	if files := append(c.Typed.Values("out"), TypedFlags(c.ExtraArgs).Values("out")...); len(files) > 0 {
+		opts.PlanFile = files[len(files)-1]
+	}
+	return opts
 }
 
 // ApplyOptions builds an ApplyOptions from the Context's extra arguments. Its

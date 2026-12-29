@@ -21,8 +21,8 @@ workspace "prod" {
 		t.Fatalf("valid dedicated policy selectors must not prevent Member execution settings loading: %v", err)
 	}
 	resolved := Resolve(&RootConfig{}, memberConfig, "prod")
-	if resolved.Vars()["region"] != "us-west-2" || resolved.lockTimeout != "30s" {
-		t.Fatalf("workspace execution settings lost: vars=%v lock_timeout=%q", resolved.Vars(), resolved.lockTimeout)
+	if resolved.vars["region"] != "us-west-2" || resolved.lockTimeout != "30s" {
+		t.Fatalf("workspace execution settings lost: vars=%v lock_timeout=%q", resolved.vars, resolved.lockTimeout)
 	}
 }
 
@@ -154,8 +154,8 @@ func TestLoadRoot_GivenRiskPolicyDefault_ShouldPreserveExecutionDefaults(t *test
 		t.Fatalf("dedicated root selector must not prevent execution defaults loading: %v", err)
 	}
 	resolved := Resolve(loaded, nil, "default")
-	if resolved.parallelism != 7 || len(resolved.varFiles) != 1 || resolved.varFiles[0] != "root.tfvars" {
-		t.Fatalf("lost root execution defaults: parallelism=%d var_files=%v", resolved.parallelism, resolved.varFiles)
+	if resolved.parallelism != "7" || len(resolved.varFiles) != 1 || resolved.varFiles[0] != "root.tfvars" {
+		t.Fatalf("lost root execution defaults: parallelism=%q var_files=%v", resolved.parallelism, resolved.varFiles)
 	}
 }
 

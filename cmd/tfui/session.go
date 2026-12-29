@@ -287,9 +287,6 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 			return errors.New("Nothing applied: " + reason)
 		}
 	}
-	if err := s.warnOfVarSettings(svc); err != nil {
-		return err
-	}
 
 	registry := buildRegistry(svc, s.cfg, s.rootCfg)
 	activated := false

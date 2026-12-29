@@ -4,7 +4,6 @@ import (
 	"context"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
@@ -41,7 +40,7 @@ func runStateVerb(s *Session, verb string, args []string) error {
 		return err
 	}
 	if terraform.TakesSettings(name) {
-		svc.flags = &config.CommandFlags{}
+		svc.flags = &sdk.TypedFlags{}
 	}
 	if verb == "identities" && s.JSONStdout() { // terraform requires the flag, which tfui took
 		args = append([]string{"-json"}, args...)

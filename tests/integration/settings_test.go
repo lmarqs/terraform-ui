@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,7 @@ var settingFlag = regexp.MustCompile(`(?m)^ +(-(?:var|var-file|parallelism|lock|
 
 func TestSettingFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 	settings := sdk.TerraformSettings{
-		VarFiles: []string{"a.tfvars"}, Vars: map[string]string{"a": "b"}, Parallelism: 3, Lock: sdk.LockDisabled, LockTimeout: "7s",
+		VarFiles: []string{"a.tfvars"}, Vars: map[string]string{"a": "b"}, Parallelism: "3", Lock: sdk.LockDisabled, LockTimeout: "7s",
 	}
 	for _, command := range []string{
 		"plan", "apply", "import", "console", "init", "taint", "untaint", "state rm", "state mv",
@@ -140,7 +141,7 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 	}
 	for output, want := range map[string]any{
 		"size": "large", // -var beats tfui.hcl
-		"zone": "a",     // which beats -var-file
+		"zone": "b",     // and so does -var-file
 		"tier": "gold",
 		"expr": "a=b",
 		"list": []any{"a"},
@@ -149,21 +150,141 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 			t.Errorf("output %s = %v, want %v", output, got, want)
 		}
 	}
-	if want := "warning: var settings in tfui.hcl override -var-file"; strings.Count(stderr, want) != 1 {
-		t.Errorf("stderr = %q, want one %q", stderr, want)
+	if strings.Contains(stderr, "warning:") {
+		t.Errorf("stderr = %q, want no warning", stderr)
 	}
 }
 
-func TestPlan_GivenANegativeParallelism_ShouldShowTheErrorOfTerraform(t *testing.T) {
+// helpFlag matches the line of a flag in terraform's help.
+var helpFlag = regexp.MustCompile(`(?m)^  -([a-z-]+)`)
+
+func TestTerraformFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
+	notInTfui := map[string][]string{
+		"plan":  {"destroy", "detailed-exitcode", "input", "no-color", "refresh-only", "state"},
+		"apply": {"destroy", "input", "no-color", "refresh-only", "state"},
+	}
+	inHelp := map[string][]string{}
+	for command := range notInTfui {
+		help, err := exec.Command("terraform", command, "-help").CombinedOutput()
+		if err != nil {
+			t.Fatalf("terraform %s -help: %v\n%s", command, err, help)
+		}
+		for _, match := range helpFlag.FindAllStringSubmatch(string(help), -1) {
+			inHelp[command] = append(inHelp[command], match[1])
+		}
+	}
+	for command, without := range notInTfui {
+		t.Run(command, func(t *testing.T) {
+			known := slices.Sorted(maps.Keys(terraform.Flags(command)))
+			for _, flag := range inHelp[command] {
+				if slices.Contains(known, flag) == slices.Contains(without, flag) {
+					t.Errorf("-%s must be either a flag of tfui %s or one that tfui does not have", flag, command)
+				}
+			}
+			// The help of apply refers to that of plan for the flags of its plan.
+			for _, flag := range known {
+				if !slices.Contains(inHelp[command], flag) && !slices.Contains(inHelp["plan"], flag) {
+					t.Errorf("terraform %s -help has no -%s", command, flag)
+				}
+			}
+		})
+	}
+}
+
+// newOutputProject is an initialized project whose one output is var.a.
+func newOutputProject(t *testing.T) string {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("output \"a\" {\n  value = 1\n}\n"), 0o600); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{
+		"main.tf": "variable \"a\" {}\noutput \"a\" {\n  value = var.a\n}\n",
+		"f":       "a = \"file\"\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	initInDir(t, dir)
+	return dir
+}
 
-	_, stderr, err := runTfui("plan", "-project", dir, "-ci", "-parallelism=-1")
+func TestApply_GivenAVariableThreeTimes_ShouldUseTheLast(t *testing.T) {
+	for want, flags := range map[string][]string{
+		"flag": {"-var", "a=1", "-var-file=f", "-var", "a=flag"},
+		"file": {"-var", "a=1", "-var", "a=2", "-var-file=f"},
+	} {
+		t.Run(want, func(t *testing.T) {
+			dir := newOutputProject(t)
 
-	if !isExitCode(err, 1) || !strings.Contains(stderr, "parallelism") {
-		t.Errorf("plan ended with %v and stderr %q, want exit 1 and terraform's error", err, stderr)
+			_, stderr, err := runTfui(append([]string{"apply", "-auto-approve", "-ci", "-project", dir}, flags...)...)
+
+			if err != nil {
+				t.Fatalf("apply failed: %v\n%s", err, stderr)
+			}
+			if got, _ := terraformIn(t, dir, "output", "-raw", "a"); got != want {
+				t.Errorf("output a = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestPlanApply_GivenAWrongValue_ShouldShowTheErrorOfTerraform(t *testing.T) {
+	dir := newOutputProject(t)
+	for flag, want := range map[string]string{
+		"-parallelism=-1":        "parallelism",
+		"-parallelism=x":         `invalid value "x" for flag -parallelism`,
+		"-lock-timeout=nonsense": `invalid value "nonsense" for flag -lock-timeout`,
+		"-lock=maybe":            `invalid boolean value "maybe" for -lock`,
+		"-refresh=maybe":         `invalid boolean value "maybe" for -refresh`,
+		"-var=novalue":           "novalue",
+	} {
+		for _, command := range [][]string{{"plan"}, {"apply", "-auto-approve"}} {
+			t.Run(command[0]+" "+flag, func(t *testing.T) {
+				_, stderr, err := runTfui(append(command, "-project", dir, "-ci", "-var=a=1", flag)...)
+
+				if !isExitCode(err, 1) || !strings.Contains(stderr, want) {
+					t.Errorf("ended with %v and stderr %q, want exit 1 and %q", err, stderr, want)
+				}
+			})
+		}
+	}
+}
+
+func TestPlan_GivenOutAfterTheDashes_ShouldShowThePlanInThatFile(t *testing.T) {
+	dir := newOutputProject(t)
+	if _, code := terraformIn(t, dir, "plan", "-input=false", "-var=a=older", "-out=old"); code != 0 {
+		t.Fatalf("terraform plan ended with %d", code)
+	}
+	for _, args := range [][]string{
+		{"-out=old", "--", "-out=new"},
+		{"-out=old", "--", "--out", "new"},
+		{"--", "-out", "new"},
+		{"--", "--out=new"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci", "-json", "-var=a=newer"}, args...)...)
+
+			if !isExitCode(err, 2) || !strings.Contains(stdout, `"newer"`) || strings.Contains(stdout, `"older"`) {
+				t.Errorf("ended with %v, want exit 2 and the plan in new\nstdout: %s\nstderr: %s", err, stdout, stderr)
+			}
+			if shown, _ := terraformIn(t, dir, "show", "-json", "new"); !strings.Contains(shown, `"newer"`) {
+				t.Errorf("new does not hold the plan: %s", shown)
+			}
+		})
+	}
+}
+
+func TestPlan_GivenOut_ShouldLeaveAPlanThatTerraformApplies(t *testing.T) {
+	dir := newOutputProject(t)
+
+	_, stderr, err := runTfui("plan", "-project", dir, "-ci", "-var=a=planned", "-out=x.tfplan")
+
+	if !isExitCode(err, 2) {
+		t.Fatalf("plan ended with %v, want exit 2\n%s", err, stderr)
+	}
+	if _, code := terraformIn(t, dir, "apply", "-input=false", "x.tfplan"); code != 0 {
+		t.Fatalf("terraform apply of the plan file ended with %d", code)
+	}
+	if got, _ := terraformIn(t, dir, "output", "-raw", "a"); got != "planned" {
+		t.Errorf("output a = %q, want planned", got)
 	}
 }
