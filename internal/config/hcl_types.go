@@ -47,20 +47,8 @@ type DefaultsConfig struct {
 	Lock        *bool
 	LockTimeout string
 	VarFiles    []string
-	Vars        map[string]string
 	Plugins     map[string]PluginSettings
 	RiskPolicy  *PolicySelector
-}
-
-func (d *DefaultsConfig) PluginConfig(id string) PluginSettings {
-	if d.Plugins == nil {
-		return PluginSettings{}
-	}
-	ps, ok := d.Plugins[id]
-	if !ok {
-		return PluginSettings{}
-	}
-	return ps
 }
 
 type RootConfig struct {
@@ -73,7 +61,6 @@ type WorkspaceConfig struct {
 	Name        string
 	VarFiles    []string
 	Vars        map[string]string
-	Plugins     map[string]PluginSettings
 	LockTimeout string
 	RiskPolicy  *PolicySelector
 }
@@ -81,20 +68,8 @@ type WorkspaceConfig struct {
 type ChildConfig struct {
 	VarFiles   []string
 	Vars       map[string]string
-	Plugins    map[string]PluginSettings
 	Workspaces []WorkspaceConfig
 	RiskPolicy *PolicySelector
-}
-
-func (c *ChildConfig) PluginConfig(id string) PluginSettings {
-	if c.Plugins == nil {
-		return PluginSettings{}
-	}
-	ps, ok := c.Plugins[id]
-	if !ok {
-		return PluginSettings{}
-	}
-	return ps
 }
 
 type ResolvedConfig struct {
@@ -107,11 +82,7 @@ type ResolvedConfig struct {
 	riskPolicy  *PolicySelector
 }
 
-func (r *ResolvedConfig) VarFiles() []string      { return r.varFiles }
 func (r *ResolvedConfig) Vars() map[string]string { return r.vars }
-func (r *ResolvedConfig) Parallelism() int        { return r.parallelism }
-func (r *ResolvedConfig) Lock() *bool             { return r.lock }
-func (r *ResolvedConfig) LockTimeout() string     { return r.lockTimeout }
 
 // TerraformSettings returns the settings terraform runs with: flags, where set, over
 // what tfui.hcl resolved. The var-files of both are passed, those of tfui.hcl first.
@@ -147,15 +118,4 @@ func (r *ResolvedConfig) PluginConfigs() map[string]PluginConfig {
 		out[id] = PluginConfig{Enabled: &enabled, Options: ps.Options, Source: ps.Source}
 	}
 	return out
-}
-
-func (r *ResolvedConfig) PluginConfig(id string) PluginSettings {
-	if r.plugins == nil {
-		return PluginSettings{}
-	}
-	ps, ok := r.plugins[id]
-	if !ok {
-		return PluginSettings{}
-	}
-	return ps
 }

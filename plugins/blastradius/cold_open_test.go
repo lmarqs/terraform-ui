@@ -66,8 +66,7 @@ func TestHandleRiskAssessed_GivenHostFailureWithoutPlan_ShouldShowItWithRetryAnd
 		{"plan error", sdk.RiskAssessedEvent{Err: errors.New("terraform planning failed")}, []string{"plan unavailable: terraform planning failed"}},
 		{"policy failure", sdk.RiskAssessedEvent{
 			Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorConfigurationInvalid},
-			Hint:       "fix tfui.hcl",
-		}, []string{"plan unavailable: configuration_invalid", "hint: fix tfui.hcl"}},
+		}, []string{"plan unavailable: configuration_invalid"}},
 		{"no reason", sdk.RiskAssessedEvent{}, []string{"plan unavailable"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -16,7 +16,6 @@ type (
 	AttributeDiff = sdk.AttributeDiff
 	PlanChange    = sdk.PlanChange
 	PlanSummary   = sdk.PlanSummary
-	PhantomResult = sdk.PhantomResult
 )
 
 // Re-export SDK constants.

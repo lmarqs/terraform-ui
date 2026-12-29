@@ -292,8 +292,8 @@ workspace "dev" {}`)
 	}
 
 	for workspace, want := range map[string]string{"": "30s", "dev": "30s", "other": "30s", "prod": "5m"} {
-		if got := Resolve(root, child, workspace).LockTimeout(); got != want {
-			t.Errorf("workspace %q: LockTimeout() = %q, want %q", workspace, got, want)
+		if got := Resolve(root, child, workspace).lockTimeout; got != want {
+			t.Errorf("workspace %q: lockTimeout = %q, want %q", workspace, got, want)
 		}
 	}
 }
@@ -345,7 +345,7 @@ func TestLoadRoot_GivenPluginOptionNoPluginReads_ShouldKeepItAsNil(t *testing.T)
 				t.Fatalf("LoadRoot() error = %v", err)
 			}
 
-			got, declared := cfg.Defaults.PluginConfig("risk").Options["threshold"]
+			got, declared := cfg.Defaults.Plugins["risk"].Options["threshold"]
 			if !declared || got != nil {
 				t.Errorf("threshold = %#v, declared = %v, want a declared nil", got, declared)
 			}

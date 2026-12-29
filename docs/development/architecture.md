@@ -120,8 +120,9 @@ its timer, retry, result and success events; the plugin supplies an `sdk.ActionS
 
 ### Overlays, Input and Frames
 
-A plugin asks for input with `RequestInputMsg` and gets an `InputResponseMsg`. The frame stack routes input but does not
-draw, so a `Stackable` plugin's `View()` delegates to its top frame. The reusable frames are in `pkg/sdk/frames`.
+A plugin asks for input with `RequestInputMsg`; its request's `Callback` receives the answer. The frame stack routes input
+but does not draw, so a `Stackable` plugin's `View()` delegates to its top frame. The reusable frames are in
+`pkg/sdk/frames`.
 
 Plan and State show their resources with `pkg/sdk/browser`, which owns the list and the details: filter, tree, cursor,
 window, pins, and their keys and hints. The plugin supplies the items and their rows, handles its own keys first and passes

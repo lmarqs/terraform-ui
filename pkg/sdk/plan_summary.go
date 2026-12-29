@@ -103,14 +103,6 @@ type ActionSummary struct {
 	Replace int
 }
 
-// PhantomResult holds the outcome of phantom change detection, including counts
-// and the addresses of resources identified as phantom.
-type PhantomResult struct {
-	PhantomCount     int
-	RealCount        int
-	PhantomAddresses []string
-}
-
 // Mutations is Changes without forget, move and import, which change which
 // objects terraform manages and under which address, not the objects.
 func (s *PlanSummary) Mutations() []PlanChange {

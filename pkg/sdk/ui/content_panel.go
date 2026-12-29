@@ -133,11 +133,6 @@ type blockScroll struct {
 	jumped bool // into is for the next frame, whatever its cursor
 }
 
-// HScroll returns the current horizontal scroll offset.
-func (p *ContentPanel) HScroll() int {
-	return p.hScroll
-}
-
 // WrapMode returns whether wrap mode is active.
 func (p *ContentPanel) WrapMode() bool {
 	return p.wrapMode

@@ -12,8 +12,7 @@ import (
 )
 
 // buildApplyCommand wires `tfui apply`. With --auto-approve it activates the
-// apply plugin with its typed Input (cobra binds --auto-approve and --target;
-// the root-persistent --json value is copied into Input.JSON at RunE time).
+// apply plugin with its typed Input (cobra binds --auto-approve and --target).
 // Without it, the run enters through the plan plugin, which receives the
 // targets and hands the saved plan over to apply.
 func buildApplyCommand(s *Session) *cobra.Command {
@@ -26,7 +25,6 @@ func buildApplyCommand(s *Session) *cobra.Command {
 		Short: "Run terraform apply (with plan file or directly with targets)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			input.JSON = s.JSONStdout()
 			s.cfg.CommandFlags = config.CommandFlags{Lock: lockModeFrom(cmd, lock), LockTimeout: sdk.LockTimeout(lockTimeout)}
 			if err := variables.addTo(&s.cfg.CommandFlags); err != nil {
 				return err

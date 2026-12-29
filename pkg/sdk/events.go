@@ -159,13 +159,10 @@ type AssessmentID uint64
 // Context change other than a ContextPinsPruned one happened since the request;
 // it may dispatch the result of a request its requester cancelled. Err reports a
 // failed plan fetch, which leaves Assessment empty.
-// Hint tells how to resolve the failure behind Assessment.ErrorCode, or is
-// empty; DiagnosticError renders the two together.
 type RiskAssessedEvent struct {
 	Request    AssessmentID
 	Summary    *PlanSummary
 	Assessment PolicyAssessment
-	Hint       string
 	Err        error
 }
 

@@ -377,10 +377,7 @@ func TestSelectMember_WhenCursorBeyondMembers_ShouldReturnNil(t *testing.T) {
 	// Manually force cursor beyond bounds by setting count to a higher value then back
 	p.cursor.SetCount(5)
 	// Move cursor to position 4
-	p.cursor.MoveDown()
-	p.cursor.MoveDown()
-	p.cursor.MoveDown()
-	p.cursor.MoveDown()
+	p.cursor.MoveTo(4)
 	// Now set members to fewer than cursor position
 	p.members = []string{"modules/vpc"}
 

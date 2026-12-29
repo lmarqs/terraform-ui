@@ -10,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
@@ -43,7 +44,6 @@ type Plugin struct {
 	outputs   []sdk.OutputValue
 	filtered  []sdk.OutputValue
 	filter    string
-	filtering bool
 	errMsg    string
 	selected  int
 	input     Input
@@ -69,7 +69,7 @@ func (p *Plugin) Ready() bool        { return p.status == sdk.StatusDone }
 func (p *Plugin) Status() sdk.Status { return p.status }
 func (p *Plugin) Selected() int      { return p.selected }
 func (p *Plugin) Filter() string     { return p.filter }
-func (p *Plugin) Filtering() bool    { return p.filtering }
+func (p *Plugin) Filtering() bool    { return p.stack.Depth() > 1 }
 func (p *Plugin) OutputCount() int   { return len(p.filtered) }
 func (p *Plugin) TotalCount() int    { return len(p.outputs) }
 func (p *Plugin) Count() (int, int)  { return len(p.filtered), len(p.outputs) }
@@ -82,7 +82,7 @@ func (p *Plugin) CursorPosition() (int, int) {
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
 
 // CapturesKeys implements sdk.KeyCapturer.
-func (p *Plugin) CapturesKeys() bool { return p.filtering }
+func (p *Plugin) CapturesKeys() bool { return p.Filtering() }
 
 // Configure applies plugin-specific options from config.
 func (p *Plugin) Configure(cfg map[string]interface{}) error {
@@ -101,7 +101,7 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	if !p.HandleContextChangedDefault(ev) {
 		return nil
 	}
-	if p.filtering {
+	if p.Filtering() {
 		// The user is in the list already, so no entry will load the new one.
 		return p.Refresh()
 	}
@@ -118,7 +118,7 @@ func (p *Plugin) reset() {
 	p.outputs = nil
 	p.filtered = nil
 	p.jsonBytes = nil
-	if !p.filtering {
+	if !p.Filtering() {
 		p.filter = ""
 	}
 	p.errMsg = ""
@@ -218,7 +218,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if msg.Err != nil {
 			p.status = sdk.StatusError
 			p.errMsg = msg.Err.Error()
-			p.filtering = false
+			p.stack.Clear()
 			p.Log.Debug("output.load.error", "error", msg.Err.Error())
 		} else {
 			p.status = sdk.StatusDone
@@ -251,9 +251,27 @@ func (p *Plugin) Move(m ui.Move) {
 	p.selected = p.panel.Move(m, p.selected, len(p.filtered), p.blocks)
 }
 
+// openFilter lists every output again and hands the keys to an empty filter.
+func (p *Plugin) openFilter() {
+	p.SetFilter("")
+	p.stack.Push(frames.NewFilterFrame(frames.FilterOpts{
+		OnFilter:   p.SetFilter,
+		OnNavigate: p.step,
+		Accepts:    isFilterChar,
+		Hints:      func() []sdk.KeyHint { return sdk.HintSetCancel.Hints() },
+	}))
+}
+
+// isFilterChar accepts printable ASCII. "/" opens the filter and is never part of it.
+func isFilterChar(r rune) bool { return r >= ' ' && r <= '~' && r != '/' }
+
 // step moves the selection by one output, without the scroll inside a tall one.
-func (p *Plugin) step(m ui.Move) {
-	p.selected = m.Apply(p.selected, len(p.filtered), 1)
+func (p *Plugin) step(dir int) {
+	move := ui.MoveUp
+	if dir > 0 {
+		move = ui.MoveDown
+	}
+	p.selected = move.Apply(p.selected, len(p.filtered), 1)
 }
 
 // SetFilter filters outputs using fzf's FuzzyMatchV2 algorithm on the output name.
@@ -265,32 +283,6 @@ func (p *Plugin) SetFilter(filter string) {
 	p.fuzzy.SetQuery(filter)
 	p.filtered = p.fuzzy.Results()
 	p.Log.Debug("output.filter", "results", len(p.filtered))
-}
-
-// AppendFilter adds a character to the filter.
-func (p *Plugin) AppendFilter(ch string) {
-	p.SetFilter(p.filter + ch)
-}
-
-// appendText adds the printable ASCII runes to the filter and applies it once.
-// "/" opens the filter and is never part of it.
-func (p *Plugin) appendText(runes []rune) {
-	var kept []rune
-	for _, r := range runes {
-		if r >= ' ' && r <= '~' && r != '/' {
-			kept = append(kept, r)
-		}
-	}
-	if len(kept) > 0 {
-		p.AppendFilter(string(kept))
-	}
-}
-
-// BackspaceFilter removes the last character from the filter.
-func (p *Plugin) BackspaceFilter() {
-	if len(p.filter) > 0 {
-		p.SetFilter(p.filter[:len(p.filter)-1])
-	}
 }
 
 // controlChars are DEL and C1, which encoding/json leaves raw and ui.VisibleText would replace.
@@ -336,7 +328,7 @@ func (p *Plugin) View(width, height int) string {
 
 // openFilterLine renders the filter's input while it takes the keys, else "".
 func (p *Plugin) openFilterLine(width int) string {
-	if !p.filtering {
+	if !p.Filtering() {
 		return ""
 	}
 	return ui.FitLine(sdk.StyleKey.Render("/ "), p.filter, "█", width) + "\n\n"
@@ -344,7 +336,7 @@ func (p *Plugin) openFilterLine(width int) string {
 
 func (p *Plugin) renderOutputs(width, height int) string {
 	filterLine := p.openFilterLine(width)
-	if !p.filtering && p.filter != "" {
+	if !p.Filtering() && p.filter != "" {
 		filterLine = ui.FitLine(sdk.StyleKey.Render("ᗊ: "), p.filter, "", width) + "\n\n"
 	}
 

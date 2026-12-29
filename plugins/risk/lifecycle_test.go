@@ -174,41 +174,24 @@ func TestPlanCompleted_GivenReviewedPlan_ShouldRequestAssessmentOfRetainedSummar
 }
 
 func TestActivate_GivenPolicyFailureWithoutPlan_ShouldShowUnavailableCode(t *testing.T) {
-	const hint = "risk setting level is unsupported; use threshold"
-	for _, tc := range []struct {
-		name       string
-		code       sdk.ErrorCode
-		hint       string
-		wantStderr string
-		wantView   []string
-	}{
-		{"source", sdk.ErrorSourceUnreadable, "", "risk unavailable: source_unreadable\n", []string{"risk unavailable: source_unreadable"}},
-		{"hint", sdk.ErrorConfigurationInvalid, hint, "risk unavailable: configuration_invalid\n\nhint: " + hint + "\n", []string{"risk unavailable: configuration_invalid", "hint: " + hint}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			svc := &sdktest.MockService{}
-			p, h := newLifecyclePlugin(t, svc)
-			h.AssessmentEvent = sdk.RiskAssessedEvent{Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: tc.code}, Hint: tc.hint}
-			runLifecycleCmd(p, p.Activate(Input{}))
-			if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
-				t.Fatalf("assessment requests = %v; want one nil-summary request", h.AssessmentRequests)
-			}
-			if !p.Ready() || p.Busy() {
-				t.Fatal("policy failure must be terminal for headless sessions")
-			}
-			if p.ExitCode() != 1 || string(p.Stderr()) != tc.wantStderr {
-				t.Fatalf("exit %d stderr %q; want exit 1 stderr %q", p.ExitCode(), p.Stderr(), tc.wantStderr)
-			}
-			view := ansi.Strip(p.View(100, 30))
-			for _, want := range tc.wantView {
-				if !strings.Contains(view, want) {
-					t.Errorf("view = %q; want %q", view, want)
-				}
-			}
-			if len(svc.PlanCalls) != 0 {
-				t.Fatal("unavailable policy must not run Terraform")
-			}
-		})
+	svc := &sdktest.MockService{}
+	p, h := newLifecyclePlugin(t, svc)
+	h.AssessmentEvent = sdk.RiskAssessedEvent{Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceUnreadable}}
+	runLifecycleCmd(p, p.Activate(Input{}))
+	if len(h.AssessmentRequests) != 1 || h.AssessmentRequests[0] != nil {
+		t.Fatalf("assessment requests = %v; want one nil-summary request", h.AssessmentRequests)
+	}
+	if !p.Ready() || p.Busy() {
+		t.Fatal("policy failure must be terminal for headless sessions")
+	}
+	if want := "risk unavailable: source_unreadable\n"; p.ExitCode() != 1 || string(p.Stderr()) != want {
+		t.Fatalf("exit %d stderr %q; want exit 1 stderr %q", p.ExitCode(), p.Stderr(), want)
+	}
+	if view := ansi.Strip(p.View(100, 30)); !strings.Contains(view, "risk unavailable: source_unreadable") {
+		t.Errorf("view = %q; want the failure code", view)
+	}
+	if len(svc.PlanCalls) != 0 {
+		t.Fatal("unavailable policy must not run Terraform")
 	}
 }
 

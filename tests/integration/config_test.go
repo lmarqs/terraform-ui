@@ -88,7 +88,7 @@ func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.
 
 	resolved := settings.Resolve("production")
 
-	varFiles := resolved.VarFiles()
+	varFiles := resolved.TerraformSettings(config.CommandFlags{}).VarFiles
 	expected := []string{"common/tags.tfvars", "base.tfvars", "prod.tfvars"}
 	if len(varFiles) != len(expected) {
 		t.Fatalf("VarFiles() = %v, want %v", varFiles, expected)
@@ -140,8 +140,8 @@ func TestConfig_Monorepo_ResolveStagingWorkspace_ShouldSwitchVarFiles(t *testing
 	prodResolved := settings.Resolve("production")
 	stagingResolved := settings.Resolve("staging")
 
-	prodFiles := prodResolved.VarFiles()
-	stagingFiles := stagingResolved.VarFiles()
+	prodFiles := prodResolved.TerraformSettings(config.CommandFlags{}).VarFiles
+	stagingFiles := stagingResolved.TerraformSettings(config.CommandFlags{}).VarFiles
 
 	if prodFiles[2] != "prod.tfvars" {
 		t.Errorf("production VarFiles[2] = %q, want prod.tfvars", prodFiles[2])

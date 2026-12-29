@@ -75,7 +75,6 @@ func TestView_GivenFilterLineAndMoreRowsThanFit_ShouldKeepTheLastMatchAndTheCoun
 	p := doneWith(t, numberedOutputs(30))
 	p.View(60, 14)
 	p.SetFilter("output")
-	p.filtering = false
 
 	press(p, keyShift)
 	view := ansi.Strip(p.View(60, 14))
@@ -143,8 +142,8 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 
 	press(p, keyWrap, keyRight)
 
-	if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-		t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+	if p.panel.WrapMode() || sdktest.PanOf(p.panel) != 0 {
+		t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), sdktest.PanOf(p.panel))
 	}
 }
 
@@ -199,13 +198,13 @@ func TestUpdate_GivenPannedListAndReloadOrReset_ShouldPanBackToTheStart(t *testi
 		t.Run(tc.name, func(t *testing.T) {
 			p := doneWith(t, numberedOutputs(3))
 			press(p, keyRight)
-			if p.panel.HScroll() == 0 {
+			if sdktest.PanOf(p.panel) == 0 {
 				t.Fatal("right should pan the list")
 			}
 
 			tc.start(p)
 
-			if got := p.panel.HScroll(); got != 0 {
+			if got := sdktest.PanOf(p.panel); got != 0 {
 				t.Fatalf("hscroll = %d, want 0", got)
 			}
 		})
@@ -265,13 +264,13 @@ func TestFilter_GivenPannedList_ShouldPanBackWhenTheFilterReplacesTheList(t *tes
 				{Name: "short", Type: "string", Value: "v"},
 			})
 			press(p, keyRight, keyRight)
-			if p.panel.HScroll() == 0 {
+			if sdktest.PanOf(p.panel) == 0 {
 				t.Fatal("right should pan the list")
 			}
 
 			press(p, tc.keys...)
 
-			if got := p.panel.HScroll(); got != 0 {
+			if got := sdktest.PanOf(p.panel); got != 0 {
 				t.Fatalf("hscroll = %d, want 0 once the filter replaces the list", got)
 			}
 			if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "short") {

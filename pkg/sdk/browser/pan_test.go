@@ -5,10 +5,10 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// panSteps reads the panel, since a wrapped view looks the same at any pan.
 var panSteps = []struct {
 	name string
 	key  tea.KeyType
@@ -30,7 +30,7 @@ func assertPans(t *testing.T, panel *ui.ContentPanel, press func(tea.KeyMsg) (te
 		if _, handled := press(tea.KeyMsg{Type: step.key}); !handled {
 			t.Errorf("%s: the key is not handled", step.name)
 		}
-		if got := panel.HScroll(); got != step.want {
+		if got := sdktest.PanOf(panel); got != step.want {
 			t.Errorf("%s: panned %d columns, want %d", step.name, got, step.want)
 		}
 	}

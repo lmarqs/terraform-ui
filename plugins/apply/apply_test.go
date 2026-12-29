@@ -44,7 +44,7 @@ func TestRequestApply_WhenCalled_ShouldEnterConfirmingState(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 
-	p.SetPlanFile("/tmp/foo.tfplan")
+	p.planFile = "/tmp/foo.tfplan"
 	p.RequestApply()
 
 	if p.status != StatusConfirming {
@@ -58,14 +58,6 @@ func TestRequestApply_WhenCalled_ShouldEnterConfirmingState(t *testing.T) {
 	}
 }
 
-func TestSetPlanFile_WhenSet_ShouldBeStaged(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.SetPlanFile("/tmp/staged.tfplan")
-	if p.PlanFile() != "/tmp/staged.tfplan" {
-		t.Errorf("PlanFile() = %q, want /tmp/staged.tfplan", p.PlanFile())
-	}
-}
-
 func TestConfirm_WhenCalled_ShouldRunApplyWithStagedPlanFile(t *testing.T) {
 	var got sdk.ApplyOptions
 	svc := &sdktest.MockService{
@@ -76,7 +68,7 @@ func TestConfirm_WhenCalled_ShouldRunApplyWithStagedPlanFile(t *testing.T) {
 	}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.SetPlanFile("/tmp/foo.tfplan")
+	p.planFile = "/tmp/foo.tfplan"
 	p.status = StatusConfirming
 
 	cmd := p.Confirm()
@@ -830,7 +822,7 @@ func TestActivate_WhenAutoApprove_ShouldStartApplyImmediately(t *testing.T) {
 func TestActivate_WhenPlanFileStaged_ShouldEnterConfirming(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 
-	p.SetPlanFile("/tmp/staged.tfplan")
+	p.planFile = "/tmp/staged.tfplan"
 	cmd := p.Activate(Input{})
 	if cmd != nil {
 		t.Errorf("Activate(staged plan) cmd = %v, want nil", cmd)
@@ -914,8 +906,8 @@ func TestApplyPlan_WhenPlanHandedOver_ShouldStageThePlanAndActivate(t *testing.T
 			if p.Status() != tt.wantStatus {
 				t.Errorf("status = %v, want %v", p.Status(), tt.wantStatus)
 			}
-			if p.PlanFile() != tt.wantPlanFile {
-				t.Errorf("PlanFile() = %q, want %q", p.PlanFile(), tt.wantPlanFile)
+			if p.planFile != tt.wantPlanFile {
+				t.Errorf("planFile = %q, want %q", p.planFile, tt.wantPlanFile)
 			}
 			if tt.wantApplied {
 				collectApplyResult(t, cmd)
@@ -1086,15 +1078,6 @@ func TestActivate_WhenNoTargetsProvided_ShouldApplyWithoutTargets(t *testing.T) 
 	}
 }
 
-func TestActivate_WhenInputJSONSet_ShouldStoreOnPlugin(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-
-	p.Activate(Input{JSON: true})
-	if !p.input.JSON {
-		t.Error("input.JSON = false, want true after Activate(Input{JSON: true})")
-	}
-}
-
 func TestPlugin_WhenCancelWithNilCancelFn_ShouldNotPanic(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.cancelFn = nil
@@ -1118,7 +1101,7 @@ func TestPlugin_WhenAutoApply_ShouldEnterLoadingAndStartTimer(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.SetPlanFile("/tmp/x.tfplan")
+	p.planFile = "/tmp/x.tfplan"
 
 	cmd := p.AutoApply()
 	if cmd == nil {
@@ -1450,7 +1433,7 @@ func failPlanFileApply(t *testing.T, svc *sdktest.MockService) *Plugin {
 	svc.ApplyFn = func(_ context.Context, _ sdk.ApplyOptions) error { return errors.New("apply failed") }
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.SetPlanFile("/tmp/reviewed.tfplan")
+	p.planFile = "/tmp/reviewed.tfplan"
 	p.RequestApply()
 	drainBatchUntilApplyResult(t, p.Confirm())
 	p.Update(ApplyResultMsg{Err: errors.New("apply failed")})
@@ -1512,12 +1495,12 @@ func TestRequestApply_WhenAPreviousApplyStreamed_ShouldNotOfferItsLog(t *testing
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
-	p.SetPlanFile("/tmp/first.tfplan")
+	p.planFile = "/tmp/first.tfplan"
 	p.RequestApply()
 	drainBatchUntilApplyResult(t, p.Confirm())
 	p.Update(ApplyResultMsg{})
 
-	p.SetPlanFile("/tmp/second.tfplan")
+	p.planFile = "/tmp/second.tfplan"
 	p.RequestApply()
 	depthBefore := p.stack.Depth()
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}})
@@ -1591,8 +1574,8 @@ func TestCancel_GivenEachStatus_ShouldDropOnlyAnUnansweredRequest(t *testing.T) 
 
 			p.Cancel()
 
-			if p.Status() != tt.want || p.PlanFile() != tt.planFile {
-				t.Errorf("Status() = %v, PlanFile() = %q; want %v, %q", p.Status(), p.PlanFile(), tt.want, tt.planFile)
+			if p.Status() != tt.want || p.planFile != tt.planFile {
+				t.Errorf("Status() = %v, planFile = %q; want %v, %q", p.Status(), p.planFile, tt.want, tt.planFile)
 			}
 			if tt.want == sdk.StatusIdle {
 				if p.input.Plan != nil || p.input.Risk != "" || p.input.Targeted {

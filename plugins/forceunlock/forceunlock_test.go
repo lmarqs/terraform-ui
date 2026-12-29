@@ -112,19 +112,13 @@ func TestActivate(t *testing.T) {
 		}
 	})
 
-	t.Run("LockID + Force → start directly", func(t *testing.T) {
-		svc := &sdktest.MockService{}
-		p, _ := newTestPlugin(svc)
-		requireUnlocks(t, p, svc, p.Activate(Input{LockID: "lock-from-cli", Force: true}), "lock-from-cli")
-	})
-
 	t.Run("while busy → nil", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
 		p.start("x") // → Loading
 		if !p.Busy() {
 			t.Fatal("precondition: should be Busy after start")
 		}
-		if cmd := p.Activate(Input{LockID: "y", Force: true}); cmd != nil {
+		if cmd := p.Activate(Input{LockID: "y"}); cmd != nil {
 			t.Error("Activate() while busy should return nil")
 		}
 	})

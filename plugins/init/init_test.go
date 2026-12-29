@@ -1020,21 +1020,6 @@ func TestUpdate_GivenTheLogClosed_WhenStreamLineMsg_ShouldKeepReadingTheOutput(t
 	}
 }
 
-func TestUpdate_GivenANewerInit_WhenAnEarlierOneEnds_ShouldStayBusy(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.Activate(Input{})
-	earlier := executeBatch(p.run())[0]
-	p.Update(earlier)
-	p.Activate(Input{})
-	p.run()
-
-	p.Update(earlier)
-
-	if !p.Busy() {
-		t.Error("Busy() = false, want the running init to end only with its own result")
-	}
-}
-
 func TestActivate_GivenInitRunning_ShouldKeepIt(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{})
@@ -1186,9 +1171,13 @@ func TestResultFrame_WhenInitIsRunning_ShouldScrollItsLogOnMovementKeysOnly(t *t
 }
 
 func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	var run context.Context
+	p := New(&sdktest.MockService{InitFn: func(ctx context.Context, _ sdk.InitOptions) error {
+		run = ctx
+		return nil
+	}}).(*Plugin)
 	p.Activate(Input{})
-	p.run()
+	executeBatch(p.run())
 	ctrlC := tea.KeyMsg{Type: tea.KeyCtrlC}
 	frame := p.stack.Peek().(sdkframes.Quitter)
 	if frame.Quits(ctrlC) {
@@ -1196,7 +1185,7 @@ func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
 	}
 
 	p.stack.Update(ctrlC)
-	if p.running.Err() == nil {
+	if run.Err() == nil {
 		t.Error("ctrl+c did not cancel init")
 	}
 
@@ -1205,7 +1194,7 @@ func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
 		t.Error("ctrl+c does not quit at the question")
 	}
 
-	p.Update(InitResultMsg{Err: p.running.Err(), run: p.running})
+	p.Update(InitResultMsg{Err: run.Err()})
 	if !frame.Quits(ctrlC) {
 		t.Error("ctrl+c does not quit after init ended")
 	}

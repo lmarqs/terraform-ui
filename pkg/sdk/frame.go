@@ -10,16 +10,10 @@ type KeyHint struct {
 
 // Common hints reusable across plugins.
 var (
-	HintQuit    = KeyHint{Key: "q", Description: "quit"}
-	HintBack    = KeyHint{Key: "Esc", Description: "back"}
-	HintCancel  = KeyHint{Key: "Esc", Description: "cancel"}
-	HintRefresh = KeyHint{Key: "^r", Description: "refresh"}
-	HintRetry   = KeyHint{Key: "^r", Description: "retry"}
-	HintFilter  = KeyHint{Key: "/", Description: "filter"}
-	HintPin     = KeyHint{Key: "Space", Description: "pin"}
-	HintInspect = KeyHint{Key: "Enter", Description: "inspect"}
-	HintSelect  = KeyHint{Key: "Enter", Description: "select"}
-	HintConfirm = KeyHint{Key: "Enter", Description: "confirm"}
+	HintQuit   = KeyHint{Key: "q", Description: "quit"}
+	HintBack   = KeyHint{Key: "Esc", Description: "back"}
+	HintCancel = KeyHint{Key: "Esc", Description: "cancel"}
+	HintSelect = KeyHint{Key: "Enter", Description: "select"}
 )
 
 // Frame is a composable view layer that lives in a navigation stack.
@@ -44,11 +38,6 @@ type Frame interface {
 // stack instead of calling Update directly.
 type Stackable interface {
 	Stack() *Stack
-}
-
-// FramePushMsg is returned as a tea.Cmd to request pushing a new frame.
-type FramePushMsg struct {
-	Frame Frame
 }
 
 // HintSet is a bitmask of standard hints. Plugins compose with |.
@@ -144,11 +133,6 @@ func (h HintSet) Hints(opts ...HintSetOpts) []KeyHint {
 	}
 
 	return result
-}
-
-// Has returns true if all bits in other are set in h.
-func (h HintSet) Has(other HintSet) bool {
-	return h&other == other
 }
 
 // resolveDynamic returns the KeyHint for a dynamic hint bit based on opts.

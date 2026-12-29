@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,11 +68,11 @@ func TestConsole_WhenEscapePressedDuringEvaluation_ShouldCancelLeaveAndDropTheLa
 	send(<-late)
 
 	repl := app.ActivePlugin().(*console.Plugin)
-	if repl.HistoryLen() != 0 || repl.Status() != console.StatusEvaluating {
-		t.Fatalf("history = %v, status = %v; the late result reached the new session", repl.History(), repl.Status())
+	if view := repl.View(100, 24); strings.Contains(view, "late") || !strings.Contains(view, "evaluating...") {
+		t.Fatalf("the late result reached the new session:\n%s", view)
 	}
 	send(second())
-	if _, result, _ := repl.HistoryEntry(0); repl.HistoryLen() != 1 || result != "second" {
-		t.Errorf("history = %v, want only the second evaluation", repl.History())
+	if view := repl.View(100, 24); strings.Contains(view, "late") || !strings.Contains(view, "second") {
+		t.Errorf("want only the second evaluation:\n%s", view)
 	}
 }

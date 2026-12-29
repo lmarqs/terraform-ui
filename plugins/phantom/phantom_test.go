@@ -144,10 +144,10 @@ func TestSelected_WhenSet_ShouldReturnCurrentIndex(t *testing.T) {
 func TestUpdate_WhenJKPressed_ShouldNavigateUpAndDown(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.phantoms = []PhantomChange{
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}},
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "b"}}},
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "c"}}},
+	p.phantoms = []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}},
+		{Resource: sdk.Resource{Address: "b"}},
+		{Resource: sdk.Resource{Address: "c"}},
 	}
 
 	// Move down with j
@@ -190,8 +190,8 @@ func TestUpdate_WhenJKPressed_ShouldNavigateUpAndDown(t *testing.T) {
 func TestUpdate_WhenEnterOrIPressed_ShouldToggleExpand(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.phantoms = []PhantomChange{
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}},
+	p.phantoms = []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}},
 	}
 
 	// Toggle with enter
@@ -230,7 +230,7 @@ func TestUpdate_WhenUnknownMsg_ShouldReturnSelfWithNoCmd(t *testing.T) {
 func TestNavigation_WhenMoving_ShouldUpdateSelectionWithBounds(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.phantoms = []PhantomChange{{}, {}, {}}
+	p.phantoms = []sdk.PlanChange{{}, {}, {}}
 
 	p.Move(ui.MoveDown)
 	if p.selected != 1 {
@@ -258,7 +258,7 @@ func TestNavigation_WhenMoving_ShouldUpdateSelectionWithBounds(t *testing.T) {
 func TestNavigation_WhenEmptyPhantoms_ShouldNotMoveSelection(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	p.phantoms = []PhantomChange{}
+	p.phantoms = []sdk.PlanChange{}
 
 	p.Move(ui.MoveDown)
 	if p.selected != 0 {
@@ -296,7 +296,7 @@ func TestView_WhenDoneWithNoPhantoms_ShouldShowCleanMessage(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
 	p.status = sdk.StatusDone
-	p.phantoms = []PhantomChange{}
+	p.phantoms = []sdk.PlanChange{}
 	p.total = 5
 
 	view := p.View(80, 24)
@@ -314,17 +314,17 @@ func TestView_WhenDoneWithPhantoms_ShouldRenderPhantomList(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.total = 3
 	p.real = 1
-	p.phantoms = []PhantomChange{
+	p.phantoms = []sdk.PlanChange{
 		{
-			Change: sdk.PlanChange{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
-			Attributes: []sdk.AttributeDiff{
+			Resource: sdk.Resource{Address: "aws_s3_bucket.data"},
+			AttributeDiffs: []sdk.AttributeDiff{
 				{Key: "policy", OldValue: "{}", NewValue: "{}"},
 				{Key: "secret", OldValue: "x", NewValue: "y", Sensitive: true},
 			},
 		},
 		{
-			Change:     sdk.PlanChange{Resource: sdk.Resource{Address: "aws_iam_role.admin"}},
-			Attributes: []sdk.AttributeDiff{},
+			Resource:       sdk.Resource{Address: "aws_iam_role.admin"},
+			AttributeDiffs: []sdk.AttributeDiff{},
 		},
 	}
 
@@ -349,10 +349,10 @@ func TestView_WhenPhantomExpanded_ShouldShowAttributeDiffs(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.total = 2
 	p.real = 1
-	p.phantoms = []PhantomChange{
+	p.phantoms = []sdk.PlanChange{
 		{
-			Change: sdk.PlanChange{Resource: sdk.Resource{Address: "aws_s3_bucket.data"}},
-			Attributes: []sdk.AttributeDiff{
+			Resource: sdk.Resource{Address: "aws_s3_bucket.data"},
+			AttributeDiffs: []sdk.AttributeDiff{
 				{Key: "policy", OldValue: "{\"a\":1}", NewValue: "{\"a\":1}"},
 				{Key: "secret", OldValue: "x", NewValue: "y", Sensitive: true},
 			},
@@ -391,8 +391,8 @@ func TestView_WhenSmallHeight_ShouldStillRender(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.status = sdk.StatusDone
 	p.total = 1
-	p.phantoms = []PhantomChange{
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}},
+	p.phantoms = []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}},
 	}
 
 	// verifies rendering completes without panic
@@ -408,10 +408,10 @@ func TestView_WhenManyPhantoms_ShouldHandleScrolling(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.total = 20
 
-	phantoms := make([]PhantomChange, 20)
+	phantoms := make([]sdk.PlanChange, 20)
 	for i := range phantoms {
-		phantoms[i] = PhantomChange{
-			Change: sdk.PlanChange{Resource: sdk.Resource{Address: "res_" + string(rune('a'+i%26))}},
+		phantoms[i] = sdk.PlanChange{
+			Resource: sdk.Resource{Address: "res_" + string(rune('a'+i%26))},
 		}
 	}
 	p.phantoms = phantoms
@@ -427,8 +427,8 @@ func TestView_WhenManyPhantoms_ShouldHandleScrolling(t *testing.T) {
 func TestHints_WhenStatusDoneWithPhantoms_ShouldIncludeInspectWrapAndQuit(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.status = sdk.StatusDone
-	p.phantoms = []PhantomChange{
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}},
+	p.phantoms = []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}},
 	}
 
 	hints := p.Hints()
@@ -449,7 +449,7 @@ func TestHints_WhenStatusDoneWithPhantoms_ShouldIncludeInspectWrapAndQuit(t *tes
 func TestHints_WhenStatusDoneNoPhantoms_ShouldReturnOnlyBack(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.status = sdk.StatusDone
-	p.phantoms = []PhantomChange{}
+	p.phantoms = []sdk.PlanChange{}
 
 	hints := p.Hints()
 	if len(hints) != 1 {
@@ -476,10 +476,10 @@ func TestHints_WhenStatusIdle_ShouldReturnOnlyBack(t *testing.T) {
 func TestCursorPosition_WhenDoneWithPhantoms_ShouldReturnOneBasedPositionAndTotal(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.status = sdk.StatusDone
-	p.phantoms = []PhantomChange{
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "a"}}},
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "b"}}},
-		{Change: sdk.PlanChange{Resource: sdk.Resource{Address: "c"}}},
+	p.phantoms = []sdk.PlanChange{
+		{Resource: sdk.Resource{Address: "a"}},
+		{Resource: sdk.Resource{Address: "b"}},
+		{Resource: sdk.Resource{Address: "c"}},
 	}
 	p.selected = 0
 
@@ -504,7 +504,7 @@ func TestCursorPosition_WhenNotDoneOrEmpty_ShouldReturnZeros(t *testing.T) {
 	}
 
 	p.status = sdk.StatusDone
-	p.phantoms = []PhantomChange{}
+	p.phantoms = []sdk.PlanChange{}
 	pos, total = p.CursorPosition()
 	if pos != 0 || total != 0 {
 		t.Errorf("CursorPosition() done+empty = (%d, %d), want (0, 0)", pos, total)

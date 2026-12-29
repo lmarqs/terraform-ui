@@ -3,7 +3,6 @@ package console
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -50,11 +49,10 @@ type Plugin struct {
 	historyIdx int // -1 means current input, 0+ means recalling from history
 	panel      *ui.ContentPanel
 	wrapped    wrappedHistory
-	scrollY    int  // the first history line on screen
-	showLatest bool // View keeps the latest entry in view, until the user pages
-	page       int  // the history rows View last drew
-	maxScroll  int  // the scrollY that shows the end of the history
-	errMsg     string
+	scrollY    int      // the first history line on screen
+	showLatest bool     // View keeps the latest entry in view, until the user pages
+	page       int      // the history rows View last drew
+	maxScroll  int      // the scrollY that shows the end of the history
 	pastInputs []string // previous expressions for up/down recall
 	savedInput string   // saved current input when browsing history
 	cancelFn   context.CancelFunc
@@ -94,8 +92,6 @@ func (p *Plugin) Hints() []sdk.KeyHint {
 			{Key: "^U", Description: "clear"},
 			{Key: "esc", Description: "back"},
 		}
-	case sdk.StatusError:
-		return (sdk.HintSetQuit).Hints()
 	default:
 		return (sdk.HintSetQuit).Hints()
 	}
@@ -132,7 +128,6 @@ func (p *Plugin) reset() {
 	p.input = ""
 	p.historyIdx = -1
 	p.showLatest = true
-	p.errMsg = ""
 	p.pastInputs = nil
 	p.savedInput = ""
 }
@@ -290,9 +285,6 @@ func (p *Plugin) View(width, height int) string {
 	case sdk.StatusIdle:
 		return sdk.StyleFaintItalic.Render("Activating...")
 
-	case sdk.StatusError:
-		return sdk.StyleError.Render("Error: " + p.errMsg)
-
 	case sdk.StatusDone, StatusEvaluating:
 		return p.renderREPL(width, height)
 
@@ -418,42 +410,4 @@ func headingLine(errorLines []string) int {
 	return 0
 }
 
-// Exported getters for testing.
-
-func (p *Plugin) Status() sdk.Status   { return p.status }
-func (p *Plugin) Input() string        { return p.input }
-func (p *Plugin) History() []replEntry { return p.history }
-func (p *Plugin) HistoryIdx() int      { return p.historyIdx }
-func (p *Plugin) PastInputs() []string { return p.pastInputs }
-func (p *Plugin) ErrMsg() string       { return p.errMsg }
-
-// HistoryEntry returns the entry at the given index for testing.
-func (p *Plugin) HistoryEntry(i int) (expr, result, errStr string) {
-	if i < 0 || i >= len(p.history) {
-		return "", "", ""
-	}
-	e := p.history[i]
-	return e.Expr, e.Result, e.Error
-}
-
-// HistoryLen returns the number of history entries.
-func (p *Plugin) HistoryLen() int {
-	return len(p.history)
-}
-
-// Evaluate exposes the evaluate method for testing (returns the tea.Cmd).
-func (p *Plugin) Evaluate(expr string) tea.Cmd {
-	return p.evaluate(expr)
-}
-
-// FormatHistoryEntry formats a single history entry for display (exported for tests).
-func FormatHistoryEntry(entry replEntry) string {
-	prompt := fmt.Sprintf("> %s", entry.Expr)
-	if entry.Error != "" {
-		return prompt + "\n" + "Error: " + entry.Error
-	}
-	if entry.Result != "" {
-		return prompt + "\n" + entry.Result
-	}
-	return prompt
-}
+func (p *Plugin) Status() sdk.Status { return p.status }

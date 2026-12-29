@@ -83,19 +83,12 @@ func (e *Plugin) Busy() bool             { return e.status == sdk.StatusLoading 
 // ResultFailed implements sdk.ResultScreen.
 func (e *Plugin) ResultFailed() bool { return e.status == sdk.StatusError }
 
-// SetPlanFile stages the plan artifact that the next RequestApply / AutoApply
-// will consume.
-func (e *Plugin) SetPlanFile(path string) { e.planFile = path }
-
 // ApplyPlan stages the plan file the plan plugin handed over and activates
 // apply with input. Called by the app when routing ApplyRequestMsg from plan.
 func (e *Plugin) ApplyPlan(planFile string, input Input) tea.Cmd {
 	e.planFile = planFile
 	return e.Activate(input)
 }
-
-// PlanFile returns the staged plan artifact path (used by app for logging).
-func (e *Plugin) PlanFile() string { return e.planFile }
 
 // Hints returns context-sensitive key hints for the status bar.
 func (e *Plugin) Hints() []sdk.KeyHint {

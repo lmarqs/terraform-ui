@@ -552,31 +552,6 @@ func TestMacroService_MutationsNeverExecute(t *testing.T) {
 	}
 }
 
-func TestMacroService_WhenSetApplyError_ShouldReturnErrorOnApply(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	expectedErr := errors.New("apply failed")
-	svc.SetApplyError(expectedErr)
-
-	err := svc.Apply(context.Background(), sdk.ApplyOptions{})
-	if err == nil {
-		t.Fatal("expected error from Apply")
-	}
-	if err != expectedErr {
-		t.Errorf("error = %v, want %v", err, expectedErr)
-	}
-}
-
-func TestMacroService_WhenSetApplyErrorNil_ShouldReturnNilOnApply(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	svc.SetApplyError(errors.New("initial error"))
-	svc.SetApplyError(nil)
-
-	err := svc.Apply(context.Background(), sdk.ApplyOptions{})
-	if err != nil {
-		t.Errorf("expected nil error, got %v", err)
-	}
-}
-
 func TestMacroService_WhenShowWithCachedState_ShouldReturnResourceJSON(t *testing.T) {
 	cache := NewServiceCache()
 	state := &tfjson.State{

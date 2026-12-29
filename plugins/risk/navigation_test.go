@@ -99,8 +99,8 @@ func TestUpdate_GivenCtrlWAndRightWhileLoading_ShouldChangeNothing(t *testing.T)
 	p.Update(keyWrap)
 	p.Update(keyRight)
 
-	if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-		t.Fatalf("wrap = %v, hscroll = %d while loading, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+	if p.panel.WrapMode() || sdktest.PanOf(p.panel) != 0 {
+		t.Fatalf("wrap = %v, hscroll = %d while loading, want neither changed", p.panel.WrapMode(), sdktest.PanOf(p.panel))
 	}
 }
 

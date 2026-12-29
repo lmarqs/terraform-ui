@@ -30,7 +30,6 @@ var ConsoleGrace = 10 * time.Second
 type ExecService struct {
 	workingDir string
 	binaryPath string
-	statePath  string
 	settings   sdk.TerraformSettings
 	cache      *terraform.ServiceCache
 	dirLock    *DirLock
@@ -66,7 +65,6 @@ func (s *ExecService) WithDir(dir string) sdk.Service {
 	return &ExecService{
 		workingDir: dir,
 		binaryPath: s.binaryPath,
-		statePath:  s.statePath,
 		cache:      terraform.NewServiceCache(),
 		dirLock:    s.dirLock,
 		runs:       s.runs,

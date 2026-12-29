@@ -16,13 +16,6 @@ func TestNewTempPlanFile(t *testing.T) {
 		}
 	})
 
-	t.Run("IsZero returns false", func(t *testing.T) {
-		f := sdk.NewTempPlanFile("/tmp/plan.out")
-		if f.IsZero() {
-			t.Error("IsZero() = true, want false")
-		}
-	})
-
 	t.Run("Cleanup removes the file", func(t *testing.T) {
 		tmp := t.TempDir()
 		path := filepath.Join(tmp, "plan.out")
@@ -52,13 +45,6 @@ func TestNewUserPlanFile(t *testing.T) {
 		}
 	})
 
-	t.Run("IsZero returns false", func(t *testing.T) {
-		f := sdk.NewUserPlanFile("/home/user/saved.plan")
-		if f.IsZero() {
-			t.Error("IsZero() = true, want false")
-		}
-	})
-
 	t.Run("Cleanup does not remove the file", func(t *testing.T) {
 		tmp := t.TempDir()
 		path := filepath.Join(tmp, "user.plan")
@@ -81,12 +67,6 @@ func TestPlanFile_ZeroValue(t *testing.T) {
 	t.Run("Path returns empty string", func(t *testing.T) {
 		if f.Path() != "" {
 			t.Errorf("Path() = %q, want empty", f.Path())
-		}
-	})
-
-	t.Run("IsZero returns true", func(t *testing.T) {
-		if !f.IsZero() {
-			t.Error("IsZero() = false, want true")
 		}
 	})
 

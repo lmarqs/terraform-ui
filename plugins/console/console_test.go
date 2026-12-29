@@ -218,8 +218,8 @@ func TestHandleContextChanged_WhenEvaluating_ShouldDropTheResultAndAcceptInput(t
 	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}})
 	p.Update(evaluation())
 
-	if p.HistoryLen() != 0 {
-		t.Errorf("history has %d entries, want none from the previous context", p.HistoryLen())
+	if len(p.history) != 0 {
+		t.Errorf("history has %d entries, want none from the previous context", len(p.history))
 	}
 	if p.Status() != sdk.StatusDone {
 		t.Errorf("status = %v, want sdk.StatusDone", p.Status())
@@ -244,15 +244,15 @@ func TestHandleContextChanged_GivenOnlyThePinsChanged_WhenEvaluating_ShouldKeepT
 			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/tmp/test"}, Reason: reason})
 			p.Update(second())
 
-			if p.HistoryLen() != 2 {
-				t.Errorf("history has %d entries, want 2", p.HistoryLen())
+			if len(p.history) != 2 {
+				t.Errorf("history has %d entries, want 2", len(p.history))
 			}
-			if p.Input() != "typed" {
-				t.Errorf("input = %q, want %q", p.Input(), "typed")
+			if p.input != "typed" {
+				t.Errorf("input = %q, want %q", p.input, "typed")
 			}
 			p.Update(tea.KeyMsg{Type: tea.KeyUp})
-			if p.Input() != "2" {
-				t.Errorf("recalled input = %q, want %q", p.Input(), "2")
+			if p.input != "2" {
+				t.Errorf("recalled input = %q, want %q", p.input, "2")
 			}
 		})
 	}
@@ -271,11 +271,12 @@ func TestUpdate_WhenReplResultSuccess_ShouldAddToHistory(t *testing.T) {
 	if updated.status != sdk.StatusDone {
 		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
 	}
-	if updated.HistoryLen() != 1 {
-		t.Errorf("len(history) = %d, want 1", updated.HistoryLen())
+	if len(updated.history) != 1 {
+		t.Errorf("len(history) = %d, want 1", len(updated.history))
 	}
 
-	expr, res, errStr := updated.HistoryEntry(0)
+	entry := updated.history[0]
+	expr, res, errStr := entry.Expr, entry.Result, entry.Error
 	if expr != "local.env" {
 		t.Errorf("history[0].Expr = %q, want %q", expr, "local.env")
 	}
@@ -300,11 +301,12 @@ func TestUpdate_WhenReplResultError_ShouldAddErrorToHistory(t *testing.T) {
 	if updated.status != sdk.StatusDone {
 		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
 	}
-	if updated.HistoryLen() != 1 {
-		t.Errorf("len(history) = %d, want 1", updated.HistoryLen())
+	if len(updated.history) != 1 {
+		t.Errorf("len(history) = %d, want 1", len(updated.history))
 	}
 
-	expr, res, errStr := updated.HistoryEntry(0)
+	entry := updated.history[0]
+	expr, res, errStr := entry.Expr, entry.Result, entry.Error
 	if expr != "bad_expr" {
 		t.Errorf("history[0].Expr = %q, want %q", expr, "bad_expr")
 	}
@@ -405,23 +407,13 @@ func TestUpdate_WhenMultipleResults_ShouldAccumulateHistory(t *testing.T) {
 	p.Update(ReplResultMsg{Expr: "2+2", Output: "4\n", Err: nil})
 	p.Update(ReplResultMsg{Expr: "bad", Output: "", Err: errors.New("error")})
 
-	if p.HistoryLen() != 3 {
-		t.Errorf("len(history) = %d, want 3", p.HistoryLen())
+	if len(p.history) != 3 {
+		t.Errorf("len(history) = %d, want 3", len(p.history))
 	}
 
-	expr, res, _ := p.HistoryEntry(0)
-	if expr != "1+1" || res != "2" {
-		t.Errorf("history[0] = (%q, %q), want (\"1+1\", \"2\")", expr, res)
-	}
-
-	expr, res, _ = p.HistoryEntry(1)
-	if expr != "2+2" || res != "4" {
-		t.Errorf("history[1] = (%q, %q), want (\"2+2\", \"4\")", expr, res)
-	}
-
-	expr, _, errStr := p.HistoryEntry(2)
-	if expr != "bad" || errStr != "error" {
-		t.Errorf("history[2] = (%q, err=%q), want (\"bad\", \"error\")", expr, errStr)
+	want := []replEntry{{Expr: "1+1", Result: "2"}, {Expr: "2+2", Result: "4"}, {Expr: "bad", Error: "error"}}
+	if !slices.Equal(p.history, want) {
+		t.Errorf("history = %+v, want %+v", p.history, want)
 	}
 }
 
@@ -438,8 +430,8 @@ func TestView_WhenLongHistory_ShouldNotPanicWithSmallHeight(t *testing.T) {
 		})
 	}
 
-	if p.HistoryLen() != 50 {
-		t.Errorf("len(history) = %d, want 50", p.HistoryLen())
+	if len(p.history) != 50 {
+		t.Errorf("len(history) = %d, want 50", len(p.history))
 	}
 
 	// View should not panic with small height
@@ -459,17 +451,6 @@ func TestView_WhenIdle_ShouldReturnNonEmpty(t *testing.T) {
 	}
 }
 
-func TestView_WhenError_ShouldReturnNonEmpty(t *testing.T) {
-	p := newTestPlugin()
-	p.status = sdk.StatusError
-	p.errMsg = "something went wrong"
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusError) returned empty string")
-	}
-}
-
 func TestView_WhenDone_ShouldReturnNonEmpty(t *testing.T) {
 	p := newTestPlugin()
 	p.status = sdk.StatusDone
@@ -486,7 +467,7 @@ func TestView_WhenNothingRan_ShouldSaySoInsteadOfShowingAResultOrAnError(t *test
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.Activate()
-	p.Update(p.Evaluate("1+1")())
+	p.Update(p.evaluate("1+1")())
 
 	view := p.View(30, 10)
 
@@ -591,68 +572,6 @@ func TestUpdate_WhenUnknownMsg_ShouldReturnSelfAndNil(t *testing.T) {
 	}
 }
 
-func TestHistoryEntry_WhenOutOfBounds_ShouldReturnEmptyValues(t *testing.T) {
-	p := newTestPlugin()
-
-	expr, res, errStr := p.HistoryEntry(-1)
-	if expr != "" || res != "" || errStr != "" {
-		t.Error("HistoryEntry(-1) should return empty values")
-	}
-
-	expr, res, errStr = p.HistoryEntry(100)
-	if expr != "" || res != "" || errStr != "" {
-		t.Error("HistoryEntry(100) should return empty values")
-	}
-}
-
-func TestFormatHistoryEntry_WhenCalled_ShouldFormatCorrectly(t *testing.T) {
-	// Success entry
-	entry := replEntry{Expr: "local.x", Result: "\"hello\""}
-	formatted := FormatHistoryEntry(entry)
-	if formatted != "> local.x\n\"hello\"" {
-		t.Errorf("FormatHistoryEntry success = %q, want %q", formatted, "> local.x\n\"hello\"")
-	}
-
-	// Error entry
-	entry = replEntry{Expr: "bad", Error: "not found"}
-	formatted = FormatHistoryEntry(entry)
-	if formatted != "> bad\nError: not found" {
-		t.Errorf("FormatHistoryEntry error = %q, want %q", formatted, "> bad\nError: not found")
-	}
-
-	// Empty result
-	entry = replEntry{Expr: "null_expr"}
-	formatted = FormatHistoryEntry(entry)
-	if formatted != "> null_expr" {
-		t.Errorf("FormatHistoryEntry empty = %q, want %q", formatted, "> null_expr")
-	}
-}
-
-func TestGetters_WhenFieldsSet_ShouldReturnCorrectValues(t *testing.T) {
-	p := newTestPlugin()
-	p.status = sdk.StatusDone
-	p.input = "test"
-	p.historyIdx = 2
-	p.errMsg = "oops"
-	p.pastInputs = []string{"x", "y"}
-
-	if p.Status() != sdk.StatusDone {
-		t.Errorf("Status() = %v, want sdk.StatusDone", p.Status())
-	}
-	if p.Input() != "test" {
-		t.Errorf("Input() = %q, want %q", p.Input(), "test")
-	}
-	if p.HistoryIdx() != 2 {
-		t.Errorf("HistoryIdx() = %d, want 2", p.HistoryIdx())
-	}
-	if p.ErrMsg() != "oops" {
-		t.Errorf("ErrMsg() = %q, want %q", p.ErrMsg(), "oops")
-	}
-	if len(p.PastInputs()) != 2 {
-		t.Errorf("len(PastInputs()) = %d, want 2", len(p.PastInputs()))
-	}
-}
-
 func TestHandleContextChanged_WhenCalled_ShouldResetState(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -737,20 +656,6 @@ func TestHints_GivenTheServiceEvaluatesOrOnlyRecords_ShouldNameWhatEnterDoes(t *
 	}
 }
 
-func TestHints_WhenStatusError_ShouldReturnBackHints(t *testing.T) {
-	p := newTestPlugin()
-	p.status = sdk.StatusError
-
-	hints := p.Hints()
-	expected := (sdk.HintSetQuit).Hints()
-	if len(hints) != len(expected) {
-		t.Fatalf("Hints() returned %d hints, want %d", len(hints), len(expected))
-	}
-	if hints[0].Key != "q" || hints[0].Description != "quit" {
-		t.Errorf("hints[0] = {%q, %q}, want {\"q\", \"back\"}", hints[0].Key, hints[0].Description)
-	}
-}
-
 func TestHints_WhenStatusIdle_ShouldReturnBackHints(t *testing.T) {
 	p := newTestPlugin()
 	p.status = sdk.StatusIdle
@@ -759,25 +664,6 @@ func TestHints_WhenStatusIdle_ShouldReturnBackHints(t *testing.T) {
 	expected := (sdk.HintSetQuit).Hints()
 	if len(hints) != len(expected) {
 		t.Fatalf("Hints() returned %d hints, want %d", len(hints), len(expected))
-	}
-}
-
-func TestHistory_ShouldReturnHistorySlice(t *testing.T) {
-	p := newTestPlugin()
-	p.history = []replEntry{
-		{Expr: "a", Result: "1"},
-		{Expr: "b", Error: "fail"},
-	}
-
-	h := p.History()
-	if len(h) != 2 {
-		t.Fatalf("History() returned %d entries, want 2", len(h))
-	}
-	if h[0].Expr != "a" || h[0].Result != "1" {
-		t.Errorf("History()[0] = {%q, %q}, want {\"a\", \"1\"}", h[0].Expr, h[0].Result)
-	}
-	if h[1].Expr != "b" || h[1].Error != "fail" {
-		t.Errorf("History()[1] = {%q, err=%q}, want {\"b\", \"fail\"}", h[1].Expr, h[1].Error)
 	}
 }
 
@@ -954,7 +840,7 @@ func TestEvaluate_WhenServiceAnswers_ShouldCarryItsResult(t *testing.T) {
 			p := New(svc).(*Plugin)
 			p.Init(sdktest.NewDeps(svc).Deps)
 
-			msg := p.Evaluate("1+1")()
+			msg := p.evaluate("1+1")()
 
 			if want := (ReplResultMsg{Expr: "1+1", Output: tt.out, Err: tt.err}); msg != want {
 				t.Errorf("Evaluate() msg = %#v, want %#v", msg, want)
@@ -976,7 +862,7 @@ func startEvaluation(t *testing.T, p *Plugin, svc *sdktest.MockService) context.
 		<-ctx.Done()
 		return "", ctx.Err()
 	}
-	cmd := p.Evaluate("1+1")
+	cmd := p.evaluate("1+1")
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -1002,7 +888,7 @@ func TestPlugin_WhenStopped_ShouldCancelTheEvaluationInFlight(t *testing.T) {
 	}{
 		{"Cancel", func(p *Plugin) { p.Cancel() }},
 		{"Shutdown", func(p *Plugin) { p.Shutdown() }},
-		{"the next evaluation", func(p *Plugin) { p.Evaluate("2+2") }},
+		{"the next evaluation", func(p *Plugin) { p.evaluate("2+2") }},
 	}
 
 	for _, tt := range tests {
@@ -1028,7 +914,7 @@ func TestEvaluate_WhenContextChanged_ShouldCallTheNewService(t *testing.T) {
 	p.Init(sdktest.NewDeps(old).Deps)
 
 	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/next", Service: next}})
-	p.Evaluate("1+1")()
+	p.evaluate("1+1")()
 
 	if len(old.ConsoleCalls) != 0 || !slices.Equal(next.ConsoleCalls, []string{"1+1"}) {
 		t.Errorf("calls: old = %v, new = %v; want only the new service called", old.ConsoleCalls, next.ConsoleCalls)

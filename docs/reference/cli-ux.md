@@ -33,7 +33,7 @@ holds the rules a contributor follows when writing a command, each with its reas
 - **A terraform flag keeps terraform's name and works with one dash or two.** Terraform users type `-target`; cobra
   parses `--target`, so `normalizeArgs()` (`cmd/tfui/normalize.go`) double-dashes multi-letter flags before cobra
   sees them.
-- **A terraform flag that takes a separate value goes in `knownValueFlags`; a boolean one in `knownBoolFlags`.** The
+- **A terraform flag that takes a separate value goes in `knownValueFlags`; a boolean flag needs no entry.** The
   normalizer must know whether the next argument belongs to the flag: `-target X` consumes `X`, `-lock false` must
   not.
 - **A tfui-only flag takes a name terraform has not claimed and is registered with a double dash.** A name terraform

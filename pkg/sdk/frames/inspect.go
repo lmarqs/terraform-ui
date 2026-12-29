@@ -50,9 +50,6 @@ func NewInspectFrame(opts InspectOpts) *InspectFrame {
 
 func (f *InspectFrame) ID() string { return "inspect" }
 
-// ScrollY returns the current vertical scroll offset.
-func (f *InspectFrame) ScrollY() int { return f.scrollY }
-
 func (f *InspectFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {

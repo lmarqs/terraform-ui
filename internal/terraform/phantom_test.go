@@ -227,17 +227,11 @@ func TestDetectPhantomChanges(t *testing.T) {
 	tests := []struct {
 		name             string
 		changes          []PlanChange
-		wantPhantom      int
-		wantReal         int
-		wantAddresses    []string
 		wantIsPhantomSet []bool
 	}{
 		{
 			name:             "empty changes",
 			changes:          []PlanChange{},
-			wantPhantom:      0,
-			wantReal:         0,
-			wantAddresses:    []string{},
 			wantIsPhantomSet: []bool{},
 		},
 		{
@@ -251,9 +245,6 @@ func TestDetectPhantomChanges(t *testing.T) {
 					},
 				},
 			},
-			wantPhantom:      1,
-			wantReal:         0,
-			wantAddresses:    []string{"aws_security_group.default"},
 			wantIsPhantomSet: []bool{true},
 		},
 		{
@@ -267,9 +258,6 @@ func TestDetectPhantomChanges(t *testing.T) {
 					},
 				},
 			},
-			wantPhantom:      0,
-			wantReal:         1,
-			wantAddresses:    []string{},
 			wantIsPhantomSet: []bool{false},
 		},
 		{
@@ -297,9 +285,6 @@ func TestDetectPhantomChanges(t *testing.T) {
 					},
 				},
 			},
-			wantPhantom:      2,
-			wantReal:         1,
-			wantAddresses:    []string{"aws_security_group.default", "aws_route_table.main"},
 			wantIsPhantomSet: []bool{true, false, true},
 		},
 		{
@@ -327,31 +312,14 @@ func TestDetectPhantomChanges(t *testing.T) {
 					},
 				},
 			},
-			wantPhantom:      1,
-			wantReal:         0,
-			wantAddresses:    []string{"aws_security_group.default"},
 			wantIsPhantomSet: []bool{false, false, true},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := DetectPhantomChanges(tt.changes)
+			DetectPhantomChanges(tt.changes)
 
-			if result.PhantomCount != tt.wantPhantom {
-				t.Errorf("PhantomCount = %d, want %d", result.PhantomCount, tt.wantPhantom)
-			}
-			if result.RealCount != tt.wantReal {
-				t.Errorf("RealCount = %d, want %d", result.RealCount, tt.wantReal)
-			}
-			if len(result.PhantomAddresses) != len(tt.wantAddresses) {
-				t.Fatalf("PhantomAddresses length = %d, want %d", len(result.PhantomAddresses), len(tt.wantAddresses))
-			}
-			for i, addr := range result.PhantomAddresses {
-				if addr != tt.wantAddresses[i] {
-					t.Errorf("PhantomAddresses[%d] = %q, want %q", i, addr, tt.wantAddresses[i])
-				}
-			}
 			for i, wantPhantom := range tt.wantIsPhantomSet {
 				if i < len(tt.changes) && tt.changes[i].IsPhantom != wantPhantom {
 					t.Errorf("changes[%d].IsPhantom = %v, want %v", i, tt.changes[i].IsPhantom, wantPhantom)

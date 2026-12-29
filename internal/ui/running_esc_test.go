@@ -72,6 +72,12 @@ var startTaintVerb = startVerb(func(p sdk.Plugin) tea.Cmd {
 	return p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{web}, AutoConfirm: true})
 })
 
+// startUnlock confirms the unlock that Activate asks about.
+func startUnlock(p sdk.Plugin) tea.Cmd {
+	ask := p.(*tfuiforceunlock.Plugin).Activate(tfuiforceunlock.Input{LockID: "lock-1"})
+	return ask().(sdk.RequestInputMsg).Request.Callback("y")
+}
+
 // verbStarts run the terraform command of each standalone verb. Workspace has no
 // standalone view.
 var verbStarts = map[string]func(d *appDriver) tea.Cmd{
@@ -90,9 +96,7 @@ var verbStarts = map[string]func(d *appDriver) tea.Cmd{
 	"import": startVerb(func(p sdk.Plugin) tea.Cmd {
 		return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: web, ID: "i-1", AutoConfirm: true})
 	}),
-	"forceunlock": startVerb(func(p sdk.Plugin) tea.Cmd {
-		return p.(*tfuiforceunlock.Plugin).Activate(tfuiforceunlock.Input{LockID: "lock-1", Force: true})
-	}),
+	"forceunlock": startVerb(startUnlock),
 }
 
 // escRuns returns terraformRuns in the full TUI and as standalone verbs, also with the

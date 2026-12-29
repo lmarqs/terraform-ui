@@ -72,11 +72,7 @@ func TestView_Given_FilterActive_ShouldRender_FilterInput(t *testing.T) {
 		{Name: "vpc_id", Value: "vpc-abc123", Type: "string"},
 		{Name: "subnet_ids", Value: []interface{}{"subnet-1", "subnet-2"}, Type: "list"},
 	}
-	p.filtered = []sdk.OutputValue{
-		{Name: "vpc_id", Value: "vpc-abc123", Type: "string"},
-	}
-	p.filter = "vpc"
-	p.filtering = true
+	openFilter(p, "vpc")
 
 	sdktest.AssertGolden(t, p.View(80, 18))
 }

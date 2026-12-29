@@ -337,7 +337,7 @@ var fallbackReasons = []struct {
 
 func TestFailureDiagnostic_GivenNoGlobalCodeAndNoFailedRow_ShouldFallBackToStatus(t *testing.T) {
 	for _, tc := range fallbackReasons {
-		if got := failureDiagnostic(unusableWithoutReason(tc.status), "unused hint"); got != tc.want {
+		if got := failureDiagnostic(unusableWithoutReason(tc.status)); got != tc.want {
 			t.Errorf("failureDiagnostic(status %q) = %q, want %q", tc.status, got, tc.want)
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
@@ -309,20 +310,20 @@ func TestContentPanel_GutterMarginIsOneSpace(t *testing.T) {
 func TestContentPanel_HandleKeyLeft(t *testing.T) {
 	panel := ui.NewContentPanel()
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	if panel.HScroll() != 10 {
-		t.Fatalf("expected hscroll=10 after right, got %d", panel.HScroll())
+	if sdktest.PanOf(panel) != 10 {
+		t.Fatalf("expected hscroll=10 after right, got %d", sdktest.PanOf(panel))
 	}
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-	if panel.HScroll() != 0 {
-		t.Errorf("expected hscroll=0 after left, got %d", panel.HScroll())
+	if sdktest.PanOf(panel) != 0 {
+		t.Errorf("expected hscroll=0 after left, got %d", sdktest.PanOf(panel))
 	}
 }
 
 func TestContentPanel_HandleKeyLeftClampsToZero(t *testing.T) {
 	panel := ui.NewContentPanel()
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-	if panel.HScroll() != 0 {
-		t.Errorf("hscroll should not go negative, got %d", panel.HScroll())
+	if sdktest.PanOf(panel) != 0 {
+		t.Errorf("hscroll should not go negative, got %d", sdktest.PanOf(panel))
 	}
 }
 
@@ -333,7 +334,7 @@ func TestContentPanel_HandleKeyWrapToggle(t *testing.T) {
 	if !panel.WrapMode() {
 		t.Error("ctrl+w should enable wrap mode")
 	}
-	if panel.HScroll() != 0 {
+	if sdktest.PanOf(panel) != 0 {
 		t.Error("wrap toggle should reset hscroll")
 	}
 }
@@ -342,7 +343,7 @@ func TestContentPanel_RightIgnoredInWrapMode(t *testing.T) {
 	panel := ui.NewContentPanel()
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	if panel.HScroll() != 0 {
+	if sdktest.PanOf(panel) != 0 {
 		t.Error("right key should be ignored in wrap mode")
 	}
 }
@@ -367,12 +368,12 @@ func TestContentPanel_HandleKey_GivenUnrecognizedKey_ShouldReturnFalse(t *testin
 func TestContentPanel_ResetScroll_ShouldSetHScrollToZero(t *testing.T) {
 	panel := ui.NewContentPanel()
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-	if panel.HScroll() != 10 {
-		t.Fatalf("precondition: expected hscroll=10, got %d", panel.HScroll())
+	if sdktest.PanOf(panel) != 10 {
+		t.Fatalf("precondition: expected hscroll=10, got %d", sdktest.PanOf(panel))
 	}
 	panel.ResetScroll()
-	if panel.HScroll() != 0 {
-		t.Errorf("ResetScroll should set hscroll to 0, got %d", panel.HScroll())
+	if sdktest.PanOf(panel) != 0 {
+		t.Errorf("ResetScroll should set hscroll to 0, got %d", sdktest.PanOf(panel))
 	}
 }
 
@@ -1242,8 +1243,8 @@ func TestContentPanel_ResetItemScroll_ShouldKeepThePan(t *testing.T) {
 
 	panel.ResetItemScroll()
 
-	if output, _ := panel.RenderWindow(params); !strings.HasPrefix(output, "r00") || panel.HScroll() != 10 {
-		t.Errorf("window = %q, pan = %d, want the first row and the pan kept", output, panel.HScroll())
+	if output, _ := panel.RenderWindow(params); !strings.HasPrefix(output, "r00") || sdktest.PanOf(panel) != 10 {
+		t.Errorf("window = %q, pan = %d, want the first row and the pan kept", output, sdktest.PanOf(panel))
 	}
 }
 

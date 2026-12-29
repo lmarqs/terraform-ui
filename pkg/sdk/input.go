@@ -6,19 +6,16 @@ import tea "github.com/charmbracelet/bubbletea"
 type InputRequestMode int
 
 const (
-	InputRequestText   InputRequestMode = iota // free text input
-	InputRequestBool                           // y/n confirmation
-	InputRequestSelect                         // pick from options
-	InputRequestFilter                         // fzf-style live filter
+	InputRequestText InputRequestMode = iota // free text input
+	InputRequestBool                         // y/n confirmation
 )
 
 // InputRequest is sent by a plugin to request user input via the app's input system.
 type InputRequest struct {
 	PluginID string
 	Mode     InputRequestMode
-	Prompt   string   // "Apply 3 resources? (y/n)", "Target address:", etc.
-	Options  []string // for select mode
-	Default  string   // pre-filled value
+	Prompt   string // "Apply 3 resources? (y/n)", "Target address:", etc.
+	Default  string // pre-filled value
 	Callback func(answer string) tea.Cmd
 	// Lines are shown whole above the question, in place of the view, and scroll. Nil
 	// keeps the view.
@@ -27,13 +24,6 @@ type InputRequest struct {
 	// it when it opens the prompt, after each resize and after each Context change, and
 	// drops a request that is closed. Nil keeps the question open.
 	Closed func() string
-}
-
-// InputResponseMsg is sent back to the plugin with the user's answer.
-type InputResponseMsg struct {
-	PluginID string
-	Answer   string
-	Canceled bool
 }
 
 // InputConfirm creates a bool confirmation InputRequest.
@@ -59,18 +49,6 @@ func InputText(prompt, defaultValue string, onSubmit func(string) tea.Cmd) Input
 		Default: defaultValue,
 		Callback: func(answer string) tea.Cmd {
 			return onSubmit(answer)
-		},
-	}
-}
-
-// InputSelect creates a selection InputRequest.
-func InputSelect(prompt string, options []string, onSelect func(string) tea.Cmd) InputRequest {
-	return InputRequest{
-		Mode:    InputRequestSelect,
-		Prompt:  prompt,
-		Options: options,
-		Callback: func(answer string) tea.Cmd {
-			return onSelect(answer)
 		},
 	}
 }

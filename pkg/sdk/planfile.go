@@ -32,8 +32,3 @@ func (f PlanFile) Cleanup() {
 		_ = os.Remove(f.path)
 	}
 }
-
-// IsZero reports whether this is an uninitialized PlanFile.
-func (f PlanFile) IsZero() bool {
-	return f.path == ""
-}

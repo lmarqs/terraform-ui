@@ -126,8 +126,8 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 			p.Update(keyWrap)
 			p.Update(keyRight)
 
-			if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+			if p.panel.WrapMode() || sdktest.PanOf(p.panel) != 0 {
+				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), sdktest.PanOf(p.panel))
 			}
 		})
 	}
@@ -180,13 +180,13 @@ func TestUpdate_GivenPannedListAndNewRunOrReset_ShouldPanBackToTheStart(t *testi
 		t.Run(tc.name, func(t *testing.T) {
 			p := doneWith(t, numberedErrors(3))
 			p.Update(keyRight)
-			if p.panel.HScroll() == 0 {
+			if sdktest.PanOf(p.panel) == 0 {
 				t.Fatal("right should pan the list")
 			}
 
 			tc.start(p)
 
-			if got := p.panel.HScroll(); got != 0 {
+			if got := sdktest.PanOf(p.panel); got != 0 {
 				t.Fatalf("hscroll = %d, want 0", got)
 			}
 		})

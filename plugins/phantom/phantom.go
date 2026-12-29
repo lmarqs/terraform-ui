@@ -10,17 +10,11 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// PhantomChange holds a phantom change with its attribute diffs.
-type PhantomChange struct {
-	Change     sdk.PlanChange
-	Attributes []sdk.AttributeDiff
-}
-
 // Plugin implements the phantom change detection feature.
 type Plugin struct {
 	sdk.PluginBase
 	status   sdk.Status
-	phantoms []PhantomChange
+	phantoms []sdk.PlanChange
 	selected int
 	expanded map[int]bool
 	total    int
@@ -101,15 +95,11 @@ func (e *Plugin) Analyze(summary *sdk.PlanSummary) {
 
 	changes := summary.Mutations()
 	e.total = len(changes)
-	e.phantoms = make([]PhantomChange, 0)
+	e.phantoms = make([]sdk.PlanChange, 0)
 
 	for _, change := range changes {
 		if change.IsPhantom {
-			pc := PhantomChange{
-				Change:     change,
-				Attributes: change.AttributeDiffs,
-			}
-			e.phantoms = append(e.phantoms, pc)
+			e.phantoms = append(e.phantoms, change)
 		}
 	}
 
@@ -211,11 +201,11 @@ func (e *Plugin) renderPhantoms(width, height int) string {
 
 	rows := []string{}
 	e.blocks = nil
-	for i, pc := range e.phantoms {
+	for i, change := range e.phantoms {
 		start := len(rows)
-		rows = append(rows, e.renderPhantomRow(pc, i))
+		rows = append(rows, e.renderPhantomRow(change, i))
 		if e.expanded[i] {
-			rows = append(rows, e.renderPhantomDetails(pc)...)
+			rows = append(rows, e.renderPhantomDetails(change)...)
 		}
 		e.blocks = append(e.blocks, ui.Block{Start: start, End: len(rows)})
 	}
@@ -248,14 +238,14 @@ func (e *Plugin) renderBanner(width int) string {
 	return ansi.Truncate(banner, max(0, width), "") + "\n" + ansi.Truncate(note, max(0, width), "") + "\n\n"
 }
 
-func (e *Plugin) renderPhantomRow(pc PhantomChange, idx int) string {
+func (e *Plugin) renderPhantomRow(change sdk.PlanChange, idx int) string {
 	indicator := ">"
 	if e.expanded[idx] {
 		indicator = "v"
 	}
 
-	address := sdk.StylePhantom.Render(pc.Change.Resource.Address)
-	attrCount := sdk.StyleFaint.Render(fmt.Sprintf("(%d attrs)", len(pc.Attributes)))
+	address := sdk.StylePhantom.Render(change.Resource.Address)
+	attrCount := sdk.StyleFaint.Render(fmt.Sprintf("(%d attrs)", len(change.AttributeDiffs)))
 
 	return fmt.Sprintf(" %s %s %s  %s", indicator, sdk.StylePhantom.Render("~"), address, attrCount)
 }
@@ -263,10 +253,10 @@ func (e *Plugin) renderPhantomRow(pc PhantomChange, idx int) string {
 // renderPhantomDetails returns the rows of an expanded phantom's reason and attribute diffs,
 // ending in a blank row. Each value gets its own row so a long old value cannot push the new
 // one out of view.
-func (e *Plugin) renderPhantomDetails(pc PhantomChange) []string {
+func (e *Plugin) renderPhantomDetails(change sdk.PlanChange) []string {
 	rows := []string{"   " + sdk.StyleFaintItalic.Render("Reason: null on one side, absent on the other")}
 
-	for _, diff := range pc.Attributes {
+	for _, diff := range change.AttributeDiffs {
 		key := sdk.StyleKey.Render("     " + diff.Key)
 		if diff.Sensitive {
 			rows = append(rows, key+": "+sdk.StyleFaintItalic.Render("(sensitive)"))
