@@ -10,7 +10,7 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-func policyEvidence(data []byte, doc map[string]any) *sdk.PolicyEvidence {
+func policyEvidence(data []byte, doc map[string]any, refreshOnly bool) *sdk.PolicyEvidence {
 	evidence := &sdk.PolicyEvidence{
 		PlanID:    fmt.Sprintf("sha256:%x", sha256.Sum256(data)),
 		Resources: []sdk.PolicyResourceEvidence{},
@@ -29,12 +29,20 @@ func policyEvidence(data []byte, doc map[string]any) *sdk.PolicyEvidence {
 			return fail(sdk.ErrorInputIncomplete)
 		}
 	}
-	resources, _ := doc["resource_changes"].([]any)
+	rows := "resource_changes"
+	if refreshOnly {
+		rows = "resource_drift"
+	}
+	resources, _ := doc[rows].([]any)
 	for _, value := range resources {
 		resource, _ := value.(map[string]any)
 		row, code := policyResourceEvidence(resource)
 		if code != "" {
 			return fail(code)
+		}
+		if refreshOnly && row.Input != nil {
+			// Applying the plan touches no object, so there is no change to classify.
+			row.Input, row.Exclusion = nil, sdk.ExclusionNoOp
 		}
 		evidence.Resources = append(evidence.Resources, row)
 	}

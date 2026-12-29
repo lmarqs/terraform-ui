@@ -425,7 +425,7 @@ func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
 // object carries its key: the live object at its address stays.
 func destroyedInstances(plan *sdk.PlanSummary) []string {
 	var labels []string
-	for _, change := range plan.Changes {
+	for _, change := range plan.Mutations() {
 		switch change.Action {
 		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
 			label := sdk.EscapeOperand(change.Resource.Address)

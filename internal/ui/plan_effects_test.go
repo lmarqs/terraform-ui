@@ -112,6 +112,34 @@ func TestPlanEffects_GivenAPlanWithOnlyOneEffect_ShouldShowAndApplyIt(t *testing
 	}
 }
 
+func TestPlanEffects_GivenARefreshOnlyPlan_ShouldListTheDriftWithoutRiskOrDestroys(t *testing.T) {
+	s := openEffectsPlan(t, `{"format_version":"1.2","applyable":true,"resource_drift":[`+
+		`{"address":"terraform_data.web","mode":"managed","type":"terraform_data","name":"web","provider_name":"p","change":{"actions":["update"],"before":{"input":"plum"},"after":{"input":"pear"},"after_unknown":{}}},`+
+		`{"address":"terraform_data.old","mode":"managed","type":"terraform_data","name":"old","provider_name":"p","change":{"actions":["delete"],"before":{"input":"plum"},"after":null,"after_unknown":{}}}]}`)
+	const summary = "Plan: 2 changed outside terraform [refresh-only]"
+	assertShows := func(wanted ...string) {
+		t.Helper()
+		screen := s.screen()
+		for _, want := range wanted {
+			if !strings.Contains(screen, want) {
+				t.Errorf("screen is missing %q:\n%s", want, screen)
+			}
+		}
+		for _, wrong := range []string{"risk", "Destroys or replaces"} {
+			if strings.Contains(screen, wrong) {
+				t.Errorf("screen shows %q:\n%s", wrong, screen)
+			}
+		}
+	}
+	assertShows("~ terraform_data.web", "- terraform_data.old", summary)
+
+	s.press("a")
+
+	assertShows("Are you sure", summary)
+	s.press("y")
+	s.assertAppliesReviewedPlan(t)
+}
+
 func TestPlanEffects_GivenAMixedPlan_ShouldShowEveryRowAndCount(t *testing.T) {
 	s := openEffectsPlan(t, effectsDoc(
 		[]string{createResource, updateResource, forgetResource, moveResource, importResource},
