@@ -349,6 +349,11 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 		s.effects.WriteRecordedCommands(recorder.Commands(), s.jsonStdout)
 		return nil
 	}
+	if sig == nil {
+		// A reader that closes stdout early ends tfui at the write, before any
+		// deferred cleanup.
+		guard.shutdownOnce()
+	}
 	return s.pumpOutputPort(registry, pluginID, entryID, sig)
 }
 

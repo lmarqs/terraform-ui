@@ -81,6 +81,7 @@ type Plugin struct {
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
+	planDir       string              // folder of tfui's own that holds planFile; empty when there is none
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
@@ -216,7 +217,7 @@ func (e *Plugin) reset() {
 	e.assessment = nil
 	e.rows = nil
 	e.assessing = false
-	e.planFile.Cleanup()
+	e.removePlanFile()
 	e.planFile = sdk.PlanFile{}
 	e.reviewed = 0
 	e.status = sdk.StatusIdle
@@ -383,15 +384,32 @@ func mergeTargets(pinned, cli []string) []string {
 // in plaintext and must not outlive the program.
 func (e *Plugin) Shutdown() {
 	e.cancelInflight()
+	e.removePlanFile()
+}
+
+func (e *Plugin) removePlanFile() {
 	e.planFile.Cleanup()
+	_ = os.RemoveAll(e.planDir)
+	e.planDir = ""
 }
 
 // allocPlanFile reserves a unique path for the plan artifact and stores it on
 // the plugin so PlanCompletedEvent can hand it off to apply. The plan it
 // supersedes can no longer be applied, so its temp file is removed.
+//
+// Terraform makes the file readable by every user, so it goes in a folder that
+// only this one can read. A recorded command gets no folder: a shell may run it
+// after tfui has ended and removed its own.
 func (e *Plugin) allocPlanFile() string {
-	e.planFile.Cleanup()
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("tfui-%d-%d.tfplan", os.Getpid(), time.Now().UnixNano()))
+	e.removePlanFile()
+	name := filepath.Join(os.TempDir(), fmt.Sprintf("tfui-%d-%d", os.Getpid(), time.Now().UnixNano()))
+	path := name + ".tfplan"
+	if _, records := e.Svc.(sdk.CommandRecorder); !records {
+		// Without the folder, terraform reports that it cannot write the file.
+		_ = os.Mkdir(name, 0o700)
+		e.planDir = name
+		path = filepath.Join(name, "plan.tfplan")
+	}
 	e.planFile = sdk.NewTempPlanFile(path)
 	return path
 }
