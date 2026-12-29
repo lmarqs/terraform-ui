@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/internal/config"
@@ -27,6 +28,11 @@ func buildPlanCommand(s *Session) *cobra.Command {
 			if err := variables.addTo(&s.cfg.CommandFlags); err != nil {
 				return err
 			}
+			if s.sources.Plan != "" && s.recordsCommands() {
+				if err := rejectModeFlags(cmd); err != nil {
+					return err
+				}
+			}
 			mode, err := refreshModeFrom(cmd, refresh, refreshOnly)
 			if err != nil && s.sources.Plan == "" { // a loaded plan ignores both flags
 				return err
@@ -48,6 +54,20 @@ func buildPlanCommand(s *Session) *cobra.Command {
 	bindVariableFlags(c, &variables)
 	bindLockFlags(c, &lock, &lockTimeout)
 	return c
+}
+
+// rejectModeFlags keeps a flag that changes what a plan does out of a run that records
+// the commands of a loaded plan: with the flag or without it, they would make another
+// plan than the one on the screen, and apply it.
+func rejectModeFlags(c *cobra.Command) error {
+	for _, name := range []string{"destroy", "refresh-only", "refresh", "replace"} {
+		flag := c.Flags().Lookup(name)
+		off := name != "refresh" && flag.Value.String() == "false"
+		if flag.Changed && !off {
+			return fmt.Errorf("cannot record -%s with -plan: tfui cannot tell whether the loaded plan was made with it", name)
+		}
+	}
+	return nil
 }
 
 func bindRefreshFlags(c *cobra.Command, refresh, refreshOnly *bool) {

@@ -152,8 +152,13 @@ warns on stderr, before the TUI opens: `warning: var settings in tfui.hcl overri
 
 A Context switch (another member or workspace) ends all these flags. A plan
 [loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-destroy`,
-`-refresh-only`, `-refresh` and `-replace`, as it does `-target`. With such a plan, the commands that a macro records
-leave out `-destroy`, `-refresh-only`, `-refresh` and `-replace`, and have the others.
+`-refresh-only`, `-refresh` and `-replace`, as it does `-target`.
+
+With `-macro`, `tfui plan` refuses a loaded plan together with `-destroy`, `-refresh-only`,
+`-refresh` or `-replace`. It prints no command and exits 1 with, for example, `cannot record -destroy with -plan: tfui
+cannot tell whether the loaded plan was made with it`. The recorded commands make a new plan and apply it, and neither
+with the flag nor without it is that sure to be the plan on the screen. `-target`, the variable flags and `-parallelism`
+are recorded.
 
 tfui refuses `-destroy` and `-refresh-only` in `TF_CLI_ARGS`, `TF_CLI_ARGS_plan` and `TF_CLI_ARGS_apply`, because
 [it could not label such a plan](../plugins/plan.md#destroy-and-refresh-only-plans).

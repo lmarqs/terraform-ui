@@ -60,8 +60,7 @@ func (e *Plugin) runHeading() string {
 }
 
 // flags are those of the command. A plan loaded with -plan ignores all but the targets,
-// also in the commands that a macro or dry run records: an apply there must not do what
-// the plan on screen does not show. Targets only narrow it, and without them the
+// which only the commands that a macro or dry run records take: without them, the
 // recorded apply would cover more than the user asked for.
 func (e *Plugin) flags() Input {
 	if sdk.HoldsLoadedPlan(e.Svc) {

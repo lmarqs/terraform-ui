@@ -170,7 +170,7 @@ Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `
 
 `A` opens the confirmation for a destroy plan, as `a` does, so the actions bar and the `!` palette do not offer `auto-apply` there. Leaving the confirmation keeps the plan.
 
-A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`. The commands that a macro or a dry run records for it leave the flags out too.
+A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`. With `-macro`, `tfui plan` [refuses it together with those flags](../reference/cli-reference.md#tfui-plan).
 
 The label comes from tfui's own flags and `c`. So tfui refuses to plan, and to apply without a saved plan, while the environment variable `TF_CLI_ARGS` or the one of that command (`TF_CLI_ARGS_plan`, `TF_CLI_ARGS_apply`) holds `-destroy` or `-refresh-only`, and names the variable. With `TF_CLI_ARGS`, a live run does not start at all. A macro or a dry run then prints no command and exits 1. `-target` and `-replace` in those variables take effect, and the plan lists what they change. tfui does not name them: the box of `c` does not count such a target, and `[targeted]` shows only with Terraform 1.8 or later, which marks the plan as incomplete.
 
