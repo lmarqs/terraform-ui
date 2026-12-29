@@ -77,6 +77,15 @@ func TestDetailHandleKey_GivenMoves_ShouldScrollWithinTheText(t *testing.T) {
 	}
 }
 
+func TestDetailHandleKey_GivenAMoveBeforeTheFirstDraw_ShouldScrollTheText(t *testing.T) {
+	d, _, _ := newDetail()
+	d.Open("disk.web", text(10))
+
+	d.HandleKey(key("down"))
+
+	assertEqual(t, "title", title(d), "disk.web [2/7]")
+}
+
 func TestDetailSetText_GivenScroll_ShouldKeepItAndOpenShouldNot(t *testing.T) {
 	d, _, _ := newDetail()
 	d.Open("disk.web", text(10))

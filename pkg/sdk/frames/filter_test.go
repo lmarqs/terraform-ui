@@ -112,7 +112,7 @@ func TestFilterFrame_EnterCallsOnSelect(t *testing.T) {
 	})
 
 	result, _ := f.Update(keyMsg("enter"))
-	if result == nil {
+	if result != sdk.Frame(f) {
 		t.Fatal("enter should not pop the frame")
 	}
 	if !called {
@@ -139,6 +139,19 @@ func TestFilterFrame_Backspace(t *testing.T) {
 	}
 }
 
+func TestFilterFrame_EveryDeleteKey_ShouldRemoveTheLastCharacter(t *testing.T) {
+	for _, key := range []tea.KeyType{tea.KeyBackspace, tea.KeyCtrlH, tea.KeyDelete} {
+		f := NewFilterFrame(FilterOpts{})
+		f.Query = "a"
+
+		result, _ := f.Update(tea.KeyMsg{Type: key})
+
+		if result != sdk.Frame(f) || f.Query != "" {
+			t.Errorf("%s: frame = %v, query = %q; want the frame and an empty query", key, result, f.Query)
+		}
+	}
+}
+
 func TestFilterFrame_BackspaceOnEmpty(t *testing.T) {
 	f := NewFilterFrame(FilterOpts{})
 	f.Query = ""
@@ -158,14 +171,12 @@ func TestFilterFrame_Navigation(t *testing.T) {
 		OnNavigate: func(dir int) { navDir = dir },
 	})
 
-	f.Update(keyMsg("down"))
-	if navDir != 1 {
-		t.Fatalf("down should navigate +1, got %d", navDir)
+	if result, _ := f.Update(keyMsg("down")); navDir != 1 || result != sdk.Frame(f) {
+		t.Fatalf("down should navigate +1 and keep the frame, got %d, %v", navDir, result)
 	}
 
-	f.Update(keyMsg("up"))
-	if navDir != -1 {
-		t.Fatalf("up should navigate -1, got %d", navDir)
+	if result, _ := f.Update(keyMsg("up")); navDir != -1 || result != sdk.Frame(f) {
+		t.Fatalf("up should navigate -1 and keep the frame, got %d, %v", navDir, result)
 	}
 }
 
@@ -292,11 +303,14 @@ func TestFilterFrame_SpaceWithOnPin(t *testing.T) {
 	f := NewFilterFrame(FilterOpts{
 		OnPin: func() tea.Cmd {
 			pinCalled = true
-			return nil
+			return func() tea.Msg { return "pinned" }
 		},
 	})
 
-	result, _ := f.Update(keyMsg(" "))
+	result, cmd := f.Update(keyMsg(" "))
+	if cmd == nil || cmd() != "pinned" {
+		t.Fatal("space should return the command of OnPin")
+	}
 	if result == nil {
 		t.Fatal("space with OnPin should not pop frame")
 	}

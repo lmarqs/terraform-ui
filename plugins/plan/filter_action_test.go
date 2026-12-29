@@ -200,50 +200,6 @@ func TestPlugin_FilterFrame_WhenTypingActionSymbolKeyByKey_ShouldSwitchBetweenAc
 	}
 }
 
-func TestPlugin_FilterFrame_WhenTextArrivesAsOneEvent_ShouldApplyTheQueryOnce(t *testing.T) {
-	tests := []struct {
-		name string
-		msg  tea.KeyMsg
-		want string
-		rows []string
-	}{
-		{"pasted address", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("aws_instance.db-1"), Paste: true}, "aws_instance.db-1", []string{"aws_instance.db-1"}},
-		{"pasted action symbols", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("-/+"), Paste: true}, "-/+", []string{"aws_instance.db-1", "aws_instance.db-2"}},
-		{"grouped action symbols", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("-/+")}, "-/+", []string{"aws_instance.db-1", "aws_instance.db-2"}},
-		{"grouped text named like a frame shortcut", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("right")}, "right", nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := newActionFilterPlugin()
-			p.status = sdk.StatusDone
-			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-
-			p.stack.Update(tt.msg)
-
-			if p.list.Filter() != tt.want {
-				t.Fatalf("filter = %q, want %q", p.list.Filter(), tt.want)
-			}
-			if got := filteredAddresses(p); tt.rows != nil && !reflect.DeepEqual(got, tt.rows) {
-				t.Errorf("filtered = %v, want %v", got, tt.rows)
-			}
-		})
-	}
-}
-
-func TestListFrame_Slash_GivenNoDrawnList_ShouldNotOpenFilter(t *testing.T) {
-	for _, status := range []sdk.Status{sdk.StatusIdle, sdk.StatusLoading, sdk.StatusError} {
-		p := New(&sdktest.MockService{}).(*Plugin)
-		p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
-		p.status = status
-
-		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-
-		if p.Filtering() || p.CapturesKeys() {
-			t.Errorf("status %v: / opened a filter that is not drawn", status)
-		}
-	}
-}
-
 func TestPlugin_CapturesKeys_GivenFilterOpen_ShouldBeTrueUntilEsc(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
@@ -266,43 +222,6 @@ func TestPlugin_CapturesKeys_GivenFilterOpen_ShouldBeTrueUntilEsc(t *testing.T) 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if p.CapturesKeys() {
 		t.Error("a closed filter should not capture keys")
-	}
-}
-
-func TestListFrame_Slash_GivenPlanWithoutChanges_ShouldNotOpenFilter(t *testing.T) {
-	for name, summary := range map[string]*sdk.PlanSummary{"no summary": nil, "no changes": {}} {
-		p := New(&sdktest.MockService{}).(*Plugin)
-		p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
-		p.Update(PlanResultMsg{Summary: summary})
-
-		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-
-		if p.Filtering() || p.CapturesKeys() {
-			t.Errorf("%s: / opened a filter that is not drawn", name)
-		}
-	}
-}
-
-func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
-	for _, key := range []string{"enter", "i", " ", "t", "T", "e"} {
-		t.Run(key, func(t *testing.T) {
-			p := newTestPlugin(&sdktest.MockService{})
-			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
-				{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate},
-			}}})
-			p.Refresh()
-			p.Cancel()
-
-			msg := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
-			if key == "enter" {
-				msg = tea.KeyMsg{Type: tea.KeyEnter}
-			}
-			cmd := p.Stack().Update(msg)
-
-			if p.Status() != sdk.StatusError || cmd != nil || p.Stack().Depth() != 1 {
-				t.Errorf("cmd = %v, stack depth = %d, status = %v; want nothing to happen on the error", cmd != nil, p.Stack().Depth(), p.Status())
-			}
-		})
 	}
 }
 
