@@ -63,7 +63,7 @@ The public contract (`pkg/sdk/`) that plugins depend on. The only allowed import
 _Avoid_: API, library, framework (when referring to the plugin contract)
 
 **Action Mode**:
-The mode a plugin is in while executing-and-reporting: run → result → render → ctrl+r retry → emit success events, with a cancellable context and an elapsed timer. A plugin enters it after gathering input (confirm / form / manual entry) and returns to idle when done.
+The mode a plugin is in while executing-and-reporting: run → result → render → ctrl+r retry → emit success events, with an elapsed timer. A plugin enters it after gathering input (confirm / form / manual entry) and returns to idle when done.
 _Avoid_: verb-first (it names a mode, not a plugin class); operation, task, command
 
 **Action Runner**:

@@ -1,3 +1,17 @@
+# [2.10.0](https://github.com/lmarqs/terraform-ui/compare/v2.9.0...v2.10.0) (2026-12-29)
+
+
+### Features
+
+* **views:** work in other views while terraform runs ([#330](https://github.com/lmarqs/terraform-ui/issues/330)) ([ce450e3](https://github.com/lmarqs/terraform-ui/commit/ce450e35bdd214b38e8c376e09e395b1e7b4c191))
+
+# [2.9.0](https://github.com/lmarqs/terraform-ui/compare/v2.8.0...v2.9.0) (2026-12-29)
+
+
+### Features
+
+* **pins:** change the pins while terraform runs ([#328](https://github.com/lmarqs/terraform-ui/issues/328)) ([fed7ff6](https://github.com/lmarqs/terraform-ui/commit/fed7ff6a1e0fede37710e19c0c0787364fcedbaf))
+
 # [2.8.0](https://github.com/lmarqs/terraform-ui/compare/v2.7.3...v2.8.0) (2026-12-29)
 
 
