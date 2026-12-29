@@ -27,7 +27,7 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 			return s.ForceUnlock(ctx, typed, sdk.ForceUnlockOptions{Force: true})
 		},
 		"init": func(ctx context.Context, s *ExecService) error {
-			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
+			return s.WithSettings(sdk.TerraformSettings{Typed: sdk.TypedFlags{"-backend-config=password=" + typed}}).Init(ctx, sdk.InitOptions{})
 		},
 		"console": func(ctx context.Context, s *ExecService) error {
 			_, err := s.WithSettings(sdk.TerraformSettings{Vars: map[string]string{"password": typed}}).Console(ctx, "1")
@@ -83,7 +83,7 @@ func TestExecService_GivenDebugLogging_WhenCancelled_ShouldNeverLogWhatTheUserTy
 			return s.WithSettings(settings).Apply(ctx, sdk.ApplyOptions{})
 		},
 		"init": func(ctx context.Context, s *ExecService) error {
-			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
+			return s.WithSettings(sdk.TerraformSettings{Typed: sdk.TypedFlags{"-backend-config=password=" + typed}}).Init(ctx, sdk.InitOptions{})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

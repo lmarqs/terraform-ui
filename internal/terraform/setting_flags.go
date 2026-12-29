@@ -21,8 +21,8 @@ var (
 )
 
 // flagsOf holds, for each terraform command, the flags that tfui passes on to it. The user
-// can type them, except those of console, init and the state verbs, where only the flags of
-// the settings are listed.
+// can type them, except those of console and the state verbs, where only the flags of the
+// settings are listed.
 var flagsOf = map[string]flagSet{
 	"plan": union(planningFlags, variableFlags, lockFlags, flagSet{
 		"compact-warnings": false, "generate-config-out": true, "out": true, "parallelism": true,
@@ -30,9 +30,12 @@ var flagsOf = map[string]flagSet{
 	"apply": union(planningFlags, variableFlags, lockFlags, flagSet{
 		"auto-approve": false, "backup": true, "compact-warnings": false, "parallelism": true, "state-out": true,
 	}),
-	"import":                 union(variableFlags, stateFlags),
-	"console":                variableFlags,
-	"init":                   lockFlags,
+	"import":  union(variableFlags, stateFlags),
+	"console": variableFlags,
+	"init": union(lockFlags, flagSet{
+		"backend": false, "backend-config": true, "force-copy": false, "from-module": true, "get": false, "ignore-remote-version": false,
+		"lockfile": true, "migrate-state": false, "plugin-dir": true, "reconfigure": false, "test-directory": true, "upgrade": false,
+	}),
 	"taint":                  union(stateFlags, flagSet{"allow-missing": false}),
 	"untaint":                union(stateFlags, flagSet{"allow-missing": false}),
 	"validate":               {"no-tests": false, "query": false, "test-directory": true},

@@ -279,7 +279,7 @@ func (s *ExecService) Output(ctx context.Context) (map[string]sdk.OutputValue, e
 // Init runs terraform init.
 func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 	err := s.logged(ctx, "init", func(ctx context.Context) error {
-		_, err := s.runArgs(ctx, opts.Writer, arguments(terraform.InitCommand(s.settings, opts), "-input=false")...)
+		_, err := s.runArgs(ctx, opts.Writer, arguments(terraform.InitCommand(s.settings), "-input=false")...)
 		return err
 	})
 	if err != nil {

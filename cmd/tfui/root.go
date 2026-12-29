@@ -73,6 +73,7 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 				return err
 			}
 			cfg.Pins = targets
+			cfg.ExtraArgs = extraArgs
 			cfg.PreloadedData = !sources.Empty()
 			session.cfg = cfg
 			session.rootCfg = rootCfg
@@ -82,11 +83,6 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			session.jsonStdout = jsonStdout
 			session.dryRun = dryRun
 			session.silentStderr = session.resolveSilentStderr()
-			warning := passthroughWarning(verb, extraArgs, session.recordsCommands())
-			session.effects.WriteStderr([]byte(warning))
-			if warning == "" {
-				session.cfg.ExtraArgs = extraArgs
-			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {

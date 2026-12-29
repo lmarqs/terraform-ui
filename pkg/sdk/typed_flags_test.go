@@ -25,6 +25,17 @@ func TestTypedFlags_ShouldFindFlagsByTheirWholeName(t *testing.T) {
 	}
 }
 
+func TestTypedFlags_With_ShouldReplaceTheFlagBeforeTheDashes(t *testing.T) {
+	typed := TypedFlags{"-get=true", "-lock", "-get=false", "--", "-get=x"}
+
+	if got, want := typed.With("get", "a", "b"), (TypedFlags{"-lock", "-get=a", "-get=b", "--", "-get=x"}); !slices.Equal(got, want) {
+		t.Errorf("With() = %q, want %q", got, want)
+	}
+	if got, want := typed.With("get"), (TypedFlags{"-lock", "--", "-get=x"}); !slices.Equal(got, want) {
+		t.Errorf("With() of no value = %q, want %q", got, want)
+	}
+}
+
 func TestTypedFlags_Split_ShouldDivideAtTheDashes(t *testing.T) {
 	for name, tc := range map[string]struct{ typed, flags, after TypedFlags }{
 		"none":         {TypedFlags{"-lock"}, TypedFlags{"-lock"}, nil},

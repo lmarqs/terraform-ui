@@ -98,6 +98,9 @@ var otherCommands = []struct{ args, verb, want string }{
 	{"workspace select -or-create qa -- -new", "workspace select", "-or-create=true -new qa"},
 	{"workspace new -lock-timeout 9s qa -- -state=f", "workspace new", lockText + " -lock-timeout=9s -state=f qa"},
 	{"workspace delete -force -lock=false qa -- -new", "workspace delete", lockText + " -force=true -lock=false -new qa"},
+	{"init -upgrade=false -get -migrate-state -backend-config a=b -lock=false -- -new", "init",
+		lockText + " -upgrade=false -get=true -migrate-state=true -backend-config=a=b -lock=false -new"},
+	{"init -- -new", "init", lockText + " -new"},
 	{"force-unlock -force id -- -new", "force-unlock", "-force=true -new id"},
 }
 
@@ -130,6 +133,18 @@ func TestOtherCommands_ShouldPassTheirFlagsAndTheArgumentsAfterTheDashesOn(t *te
 			if want := tc.verb + " " + tc.want; code != 0 || !strings.Contains(stdout, want) {
 				t.Errorf("exit %d stderr %q, recorded %q, want %q", code, message, stdout, want)
 			}
+		})
+	}
+}
+
+func TestInit_GivenAnyOfItsFlagsOnATerminal_ShouldStartAtOnce(t *testing.T) {
+	for _, args := range []string{"-upgrade=false", "-migrate-state", "-lock=true", "-- -new"} {
+		t.Run(args, func(t *testing.T) {
+			s := newTypedFlagsProject(t)
+			r := startTUI(t, s, append([]string{"init", "-chdir", "m"}, strings.Fields(args)...)...)
+
+			waitFor(t, r.screen, "Terraform initialized successfully")
+			r.quit()
 		})
 	}
 }

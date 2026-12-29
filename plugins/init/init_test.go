@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -25,9 +25,18 @@ func newTestResultFrame(timer *ui.Timer) *resultFrame {
 	return newResultFrame(timer, sf)
 }
 
+// newPlugin returns the plugin in a session with typed on its command line.
+func newPlugin(svc sdk.Service, typed ...string) *Plugin {
+	h := sdktest.NewDeps(svc)
+	h.Ctx.Typed = typed
+	p := New(svc).(*Plugin)
+	p.Init(h.Deps)
+	return p
+}
+
 func TestPlugin_Lifecycle(t *testing.T) {
 	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
+	p := newPlugin(svc)
 
 	if p.ID() != "init" {
 		t.Errorf("ID() = %q, want %q", p.ID(), "init")
@@ -44,13 +53,13 @@ func TestPlugin_Lifecycle(t *testing.T) {
 	if err := p.Configure(map[string]interface{}{}); err != nil {
 		t.Errorf("Configure() = %v, want nil", err)
 	}
-	if cmd := p.Init(&sdk.PluginDeps{Service: svc}); cmd != nil {
+	if cmd := p.Init(sdktest.NewDeps(svc).Deps); cmd != nil {
 		t.Error("Init() should return nil cmd")
 	}
 }
 
 func TestActivate_WhenEmptyInput_ShouldWaitAtTheForm(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 
 	cmd := p.Activate(Input{})
 
@@ -63,7 +72,7 @@ func TestActivate_WhenEmptyInput_ShouldWaitAtTheForm(t *testing.T) {
 }
 
 func TestUpdate_WhenInitSucceeds_ShouldShowOnlyTheResult(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{Run: true})
 
 	p.Update(InitResultMsg{})
@@ -78,7 +87,7 @@ func TestUpdate_WhenInitSucceeds_ShouldShowOnlyTheResult(t *testing.T) {
 }
 
 func TestUpdate_WhenInitFails_ShouldShowTheErrorOverTheForm(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{Run: true})
 
 	_, cmd := p.Update(InitResultMsg{Err: errors.New("backend error")})
@@ -98,7 +107,7 @@ func TestUpdate_WhenInitFails_ShouldShowTheErrorOverTheForm(t *testing.T) {
 }
 
 func TestView_GivenLoadingWithNoStreamOutput_ShouldShowProgressMessage(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{})
 	p.run()
 
@@ -125,77 +134,118 @@ func requireInitRan(t *testing.T, p *Plugin, svc *sdktest.MockService, cmd tea.C
 	}
 }
 
-func upgrading() Input {
-	yes := true
-	return Input{Upgrade: &yes}
+// pressOn moves the cursor to row and presses Space there, which toggles a checkbox.
+func pressOn(p *Plugin, row int) tea.Cmd {
+	for range 10 {
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyUp})
+	}
+	for range row {
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
+	}
+	return p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
 }
 
-func TestActivate_GivenAnyInput_ShouldRunInitWithItsOptions(t *testing.T) {
-	yes, no := true, false
+// enter answers the question that Space on row asks with text.
+func enter(p *Plugin, row int, text string) {
+	pressOn(p, row)().(sdk.RequestInputMsg).Request.Callback(text)
+}
+
+// The rows of the form.
+const (
+	upgrade = iota
+	reconfigure
+	backend
+	get
+	forceCopy
+	fromModule
+	pluginDir
+	backendConfig
+)
+
+func TestForm_ShouldGiveTerraformTheTypedFlagsAndWhatTheUserChanged(t *testing.T) {
+	typed := []string{"-upgrade=true", "-migrate-state=true", "-backend-config=a=b c", "-backend-config=d", "-lock=false", "--", "-backend-config", "x"}
 	for name, tc := range map[string]struct {
-		input Input
-		want  sdk.InitOptions
+		typed  []string
+		change func(*Plugin)
+		want   string
 	}{
-		"run":            {Input{Run: true}, sdk.InitOptions{}},
-		"upgrade":        {Input{Upgrade: &yes}, sdk.InitOptions{Upgrade: &yes}},
-		"reconfigure":    {Input{Reconfigure: &yes}, sdk.InitOptions{Reconfigure: &yes}},
-		"backend on":     {Input{Backend: &yes}, sdk.InitOptions{Backend: sdk.BackendEnabled}},
-		"backend off":    {Input{Backend: &no}, sdk.InitOptions{Backend: sdk.BackendDisabled}},
-		"backend config": {Input{BackendConfig: []string{"config.hcl", "key=value"}}, sdk.InitOptions{BackendConfig: []string{"config.hcl", "key=value"}}},
-		"defaults typed": {Input{Upgrade: &no, Reconfigure: &no, Backend: &yes}, sdk.InitOptions{Upgrade: &no, Reconfigure: &no, Backend: sdk.BackendEnabled}},
-		"several":        {Input{Upgrade: &yes, Reconfigure: &yes, Backend: &no}, sdk.InitOptions{Upgrade: &yes, Reconfigure: &yes, Backend: sdk.BackendDisabled}},
+		"nothing": {},
+		"every option": {change: func(p *Plugin) {
+			for _, row := range []int{upgrade, reconfigure, backend, get, forceCopy} {
+				pressOn(p, row)
+			}
+			enter(p, fromModule, "./a template")
+			enter(p, pluginDir, "/a  /b")
+			enter(p, backendConfig, "k=v")
+		}, want: "-upgrade=true -reconfigure=true -backend=false -get=false -force-copy=true -from-module=./a template -plugin-dir=/a -plugin-dir=/b -backend-config=k=v"},
+		"options changed back": {change: func(p *Plugin) {
+			for _, row := range []int{upgrade, upgrade, get, get} {
+				pressOn(p, row)
+			}
+			enter(p, fromModule, "x")
+			enter(p, fromModule, "")
+			enter(p, pluginDir, "x")
+			enter(p, pluginDir, "  ")
+		}},
+		"typed flags":                     {typed: typed, want: strings.Join(typed, " ")},
+		"a typed default":                 {typed: []string{"-upgrade=false"}, want: "-upgrade=false"},
+		"a value for terraform to reject": {typed: []string{"-upgrade=maybe"}, want: "-upgrade=maybe"},
+		"a typed option turned off": {typed: typed, change: func(p *Plugin) { pressOn(p, upgrade) },
+			want: "-migrate-state=true -backend-config=a=b c -backend-config=d -lock=false -- -backend-config x"},
+		"a typed list left as it was": {typed: typed, change: func(p *Plugin) { enter(p, backendConfig, "a=b c d") }, want: strings.Join(typed, " ")},
+		"a typed list changed": {typed: typed, change: func(p *Plugin) { enter(p, backendConfig, "e") },
+			want: "-upgrade=true -migrate-state=true -lock=false -backend-config=e -- -backend-config x"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := &sdktest.MockService{}
-			p := New(svc).(*Plugin)
+			p := newPlugin(svc, tc.typed...)
+			p.Activate(Input{})
+			if tc.change != nil {
+				tc.change(p)
+			}
 
-			requireInitRan(t, p, svc, p.Activate(tc.input))
+			p.run()().(tea.BatchMsg)[0]()
 
-			requireOptions(t, svc.InitCalls[0], tc.want)
+			if got := strings.Join(svc.Settings.Typed, " "); got != tc.want {
+				t.Errorf("init ran with\n%s\nwant\n%s", got, tc.want)
+			}
 		})
 	}
 }
 
-func TestActivate_GivenOptionsTurnedOff_ShouldWaitForTheFormAndPassWhatItShows(t *testing.T) {
-	yes, no := true, false
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
+func TestForm_GivenAFailedInit_ShouldRunAgainWithTheTypedFlags(t *testing.T) {
+	svc := &sdktest.MockService{InitFn: func(context.Context, sdk.InitOptions) error { return errors.New("failed") }}
+	p := newPlugin(svc, "-migrate-state=true", "-get=false")
+	p.Update(p.Activate(Input{Run: true})().(tea.BatchMsg)[0]())
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	pressOn(p, upgrade)
 
-	if cmd := p.Activate(Input{Upgrade: &no, Reconfigure: &no}); cmd != nil {
-		t.Fatal("init started, want the form")
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})().(tea.BatchMsg)[0]()
+
+	want := sdk.TypedFlags{"-migrate-state=true", "-get=false", "-upgrade=true"}
+	if len(svc.InitCalls) != 2 || !slices.Equal(svc.Settings.Typed, want) {
+		t.Errorf("init ran %d times, the last with %q, want a second run with %q", len(svc.InitCalls), svc.Settings.Typed, want)
 	}
-	p.upgrade = true
-
-	requireInitRan(t, p, svc, p.run())
-	requireOptions(t, svc.InitCalls[0], sdk.InitOptions{Upgrade: &yes, Reconfigure: &no})
 }
 
-func TestPlugin_WhenSubmitWithTypedOptions_ShouldForwardAll(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
+func TestForm_ShouldShowTheValuesOfTheFlags(t *testing.T) {
+	p := newPlugin(&sdktest.MockService{}, "-upgrade=true", "-backend=false", "-from-module=./m", "-backend-config=a", "-backend-config=b", "-get=maybe")
 	p.Activate(Input{})
-	p.forceCopy = true
-	p.get = false
-	p.fromModule = "./template"
-	p.pluginDir = []string{"/plugins"}
 
-	requireInitRan(t, p, svc, p.run())
+	view := p.View(100, 30)
 
-	no := false
-	requireOptions(t, svc.InitCalls[0], sdk.InitOptions{ForceCopy: true, Get: &no, FromModule: "./template", PluginDir: []string{"/plugins"}})
-}
-
-func requireOptions(t *testing.T, got, want sdk.InitOptions) {
-	t.Helper()
-	got.Writer = nil
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("init ran with %+v, want %+v", got, want)
+	for label, want := range map[string]string{
+		"upgrade": "[x]", "reconfigure": "[ ]", "backend": "[ ]", "get": "[x]", "from-module": "./m", "plugin-dir": "(none)", "backend-config": "a b",
+	} {
+		if !regexp.MustCompile(`(?m)\b` + label + `\W* +` + regexp.QuoteMeta(want)).MatchString(view) {
+			t.Errorf("the form does not show %s as %q:\n%s", label, want, view)
+		}
 	}
 }
 
 // The lock settings of init come from tfui.hcl.
 func TestPlugin_ShouldNotOfferLockOptions(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{})
 	view := p.View(120, 40)
 	if strings.Contains(view, "lock") {
@@ -206,7 +256,7 @@ func TestPlugin_ShouldNotOfferLockOptions(t *testing.T) {
 func TestOutputPort_GivenInitRuns_ShouldReportTheLastFinishedOne(t *testing.T) {
 	const success, failure = "Initialized successfully.\n", "backend init failed\n"
 	boom := errors.New("backend init failed")
-	start := func(p *Plugin) tea.Cmd { return p.Activate(upgrading()) }
+	start := func(p *Plugin) tea.Cmd { return p.Activate(Input{Run: true}) }
 	press := func(p *Plugin, key tea.KeyType) tea.Cmd { return p.Stack().Update(tea.KeyMsg{Type: key}) }
 	for _, tc := range []struct {
 		name       string
@@ -247,8 +297,7 @@ func TestOutputPort_GivenInitRuns_ShouldReportTheLastFinishedOne(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &sdktest.MockService{}
 			svc.InitFn = func(context.Context, sdk.InitOptions) error { return tc.results[len(svc.InitCalls)-1] }
-			p := New(svc).(*Plugin)
-			p.Init(sdktest.NewDeps(svc).Deps)
+			p := newPlugin(svc)
 
 			// The batch's first command is init; the others wait for a tick and the output.
 			tc.drive(p, func(run tea.Cmd) { p.Update(run().(tea.BatchMsg)[0]()) })
@@ -339,7 +388,7 @@ func executeBatch(cmd tea.Cmd) []tea.Msg {
 }
 
 func TestPlugin_WhenUpdateWithUnhandledMsg_ShouldReturnNil(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{})
 
 	type unknownMsg struct{}
@@ -351,36 +400,10 @@ func TestPlugin_WhenUpdateWithUnhandledMsg_ShouldReturnNil(t *testing.T) {
 
 func TestUpdate_GivenNoResultFrame_ShouldDropWhatArrives(t *testing.T) {
 	for _, msg := range []tea.Msg{ui.TimerTickMsg{}, InitResultMsg{}} {
-		p := New(&sdktest.MockService{}).(*Plugin)
+		p := newPlugin(&sdktest.MockService{})
 
 		if _, cmd := p.Update(msg); cmd != nil {
 			t.Errorf("%T returned a command", msg)
-		}
-	}
-}
-
-func TestForm_GivenACheckbox_WhenSpace_ShouldToggleIt(t *testing.T) {
-	for row, field := range []func(*Plugin) *bool{
-		func(p *Plugin) *bool { return &p.upgrade },
-		func(p *Plugin) *bool { return &p.reconfigure },
-		func(p *Plugin) *bool { return &p.backend },
-		func(p *Plugin) *bool { return &p.get },
-		func(p *Plugin) *bool { return &p.forceCopy },
-	} {
-		p := New(&sdktest.MockService{}).(*Plugin)
-		p.Activate(Input{})
-		before := *field(p)
-		for range row {
-			p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
-		}
-
-		p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-		if *field(p) == before {
-			t.Errorf("row %d: space left the checkbox at %t", row, before)
-		}
-		p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-		if *field(p) != before {
-			t.Errorf("row %d: a second space did not bring back %t", row, before)
 		}
 	}
 }
@@ -389,7 +412,7 @@ func TestForm_WhenEnter_ShouldRunInitFromAnyField(t *testing.T) {
 	for name, row := range map[string]int{"checkbox": 0, "text": 6} {
 		t.Run(name, func(t *testing.T) {
 			svc := &sdktest.MockService{}
-			p := New(svc).(*Plugin)
+			p := newPlugin(svc)
 			p.Activate(Input{})
 			for range row {
 				p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
@@ -397,67 +420,17 @@ func TestForm_WhenEnter_ShouldRunInitFromAnyField(t *testing.T) {
 
 			cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
-			if p.upgrade {
-				t.Error("enter toggled the checkbox")
-			}
 			requireInitRan(t, p, svc, cmd)
+			if flags := svc.Settings.Typed; len(flags) > 0 {
+				t.Errorf("init ran with %q, want enter to change no option", flags)
+			}
 		})
-	}
-}
-
-func TestPlugin_WhenSpaceOnTextField_ShouldEmitInputRequest(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.Activate(Input{})
-
-	// Move down past the 5 toggle fields to the first text field (from-module).
-	for i := 0; i < 5; i++ {
-		p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
-	}
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for space on text field")
-	}
-	if _, ok := cmd().(sdk.RequestInputMsg); !ok {
-		t.Errorf("expected RequestInputMsg, got %T", cmd())
-	}
-}
-
-func TestTextField_ShouldShowAndStoreWhatIsTyped(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	field := textField("from-module", &p.fromModule)
-	if got := field.Value(); got != "(none)" {
-		t.Errorf("Value() = %q, want (none)", got)
-	}
-
-	if cmd := field.OnSpace()().(sdk.RequestInputMsg).Request.Callback("./template"); cmd != nil {
-		t.Error("the callback returned a command")
-	}
-
-	if p.fromModule != "./template" || field.Value() != "./template" {
-		t.Errorf("fromModule = %q, Value() = %q; want ./template", p.fromModule, field.Value())
-	}
-}
-
-func TestPlugin_WhenListFieldCallback_ShouldSplitAndStore(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	field := listField("plugin-dir", &p.pluginDir)
-
-	reqMsg := field.OnSpace()().(sdk.RequestInputMsg)
-	reqMsg.Request.Callback("/a /b")
-	if len(p.pluginDir) != 2 || p.pluginDir[0] != "/a" || p.pluginDir[1] != "/b" {
-		t.Errorf("pluginDir = %v, want [/a /b]", p.pluginDir)
-	}
-
-	// Clearing the field resets the slice to nil.
-	reqMsg.Request.Callback("   ")
-	if p.pluginDir != nil {
-		t.Errorf("pluginDir = %v, want nil after clearing", p.pluginDir)
 	}
 }
 
 func TestUpdate_GivenInitRunning_WhenTimerTickMsg_ShouldTickOn(t *testing.T) {
 	t.Parallel()
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	sdktest.LandTick(t, p.Activate(Input{Run: true}))
 
 	if _, cmd := p.Update(ui.TimerTickMsg{}); cmd == nil {
@@ -470,7 +443,7 @@ func TestUpdate_GivenTheLogClosed_WhenStreamLineMsg_ShouldKeepReadingTheOutput(t
 		_, err := opts.Writer.Write([]byte("output\nmore\n"))
 		return err
 	}}
-	p := New(svc).(*Plugin)
+	p := newPlugin(svc)
 	p.Activate(Input{})
 	msgs := executeBatch(p.run())
 	p.stack.Clear()
@@ -486,17 +459,17 @@ func TestUpdate_GivenTheLogClosed_WhenStreamLineMsg_ShouldKeepReadingTheOutput(t
 }
 
 func TestActivate_GivenInitRunning_ShouldKeepIt(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{})
 	p.run()
 
-	if cmd := p.Activate(upgrading()); cmd != nil || !p.Busy() || p.stack.Peek() != p.result {
+	if cmd := p.Activate(Input{Run: true}); cmd != nil || !p.Busy() || p.stack.Peek() != p.result {
 		t.Errorf("Activate() replaced the running init: cmd = %v, Busy() = %t", cmd != nil, p.Busy())
 	}
 }
 
 func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{Run: true})
 	p.Stack().Clear()
 
@@ -509,49 +482,22 @@ func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
 	}
 }
 
-func TestActivate_ShouldResetPreviousState(t *testing.T) {
+func TestActivate_ShouldForgetWhatWasChangedInTheForm(t *testing.T) {
 	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.upgrade = true
-	p.reconfigure = true
-	p.backend = false
-	p.get = false
-	p.forceCopy = true
-	p.fromModule = "./old"
-	p.pluginDir = []string{"/old"}
-	p.backendConfigs = []string{"old"}
+	p := newPlugin(svc)
+	p.Activate(Input{})
+	pressOn(p, upgrade)
 
-	p.Activate(upgrading())
+	p.Activate(Input{Run: true})().(tea.BatchMsg)[0]()
 
-	if !p.upgrade {
-		t.Error("upgrade should be true (from args)")
-	}
-	if p.reconfigure {
-		t.Error("reconfigure should be reset to false")
-	}
-	if !p.backend {
-		t.Error("backend should be reset to true (default)")
-	}
-	if !p.get {
-		t.Error("get should be reset to true (default)")
-	}
-	if p.forceCopy {
-		t.Error("forceCopy should be reset to false")
-	}
-	if p.fromModule != "" {
-		t.Errorf("fromModule should be reset, got %q", p.fromModule)
-	}
-	if len(p.pluginDir) != 0 {
-		t.Errorf("pluginDir should be reset, got %v", p.pluginDir)
-	}
-	if len(p.backendConfigs) != 0 {
-		t.Errorf("backendConfigs should be reset, got %v", p.backendConfigs)
+	if flags := svc.Settings.Typed; len(flags) > 0 {
+		t.Errorf("init ran with %q, want none", flags)
 	}
 }
 
 func TestHandleContextChanged_ShouldResetStack(t *testing.T) {
 	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
+	p := newPlugin(svc)
 	p.Activate(Input{}) // pushes form
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
 	if cmd != nil {
@@ -564,7 +510,7 @@ func TestHandleContextChanged_ShouldResetStack(t *testing.T) {
 
 func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
+	p := newPlugin(svc)
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil})
 	if cmd != nil {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
@@ -586,7 +532,7 @@ func TestResultFrame_WhenInitIsRunning_ShouldScrollItsLogOnMovementKeysOnly(t *t
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := New(&sdktest.MockService{}).(*Plugin)
+			p := newPlugin(&sdktest.MockService{})
 			p.Activate(Input{})
 			p.run()
 			for i := range 20 {
@@ -606,10 +552,10 @@ func TestResultFrame_WhenInitIsRunning_ShouldScrollItsLogOnMovementKeysOnly(t *t
 
 func TestResultFrame_Quits_ShouldFollowInitsLog(t *testing.T) {
 	var run context.Context
-	p := New(&sdktest.MockService{InitFn: func(ctx context.Context, _ sdk.InitOptions) error {
+	p := newPlugin(&sdktest.MockService{InitFn: func(ctx context.Context, _ sdk.InitOptions) error {
 		run = ctx
 		return nil
-	}}).(*Plugin)
+	}})
 	p.Activate(Input{})
 	executeBatch(p.run())
 	ctrlC := tea.KeyMsg{Type: tea.KeyCtrlC}
@@ -653,8 +599,7 @@ func TestResultFrame_GivenTheQuitQuestion_WhenInitEnds_ShouldStopConfirming(t *t
 }
 
 func TestResultFrame_GivenTheLogEndedBeforeItsResult_WhenEscPressed_ShouldCloseTheLogAsHinted(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)
+	p := newPlugin(&sdktest.MockService{})
 	p.Activate(Input{Run: true})
 	p.Update(sdkframes.StreamDoneMsg{Stream: p.ch})
 	if hints := p.Stack().Hints(); len(hints) != 1 || hints[0] != sdk.HintBack {

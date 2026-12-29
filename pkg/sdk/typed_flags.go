@@ -34,6 +34,17 @@ func (f TypedFlags) Split() (flags, after TypedFlags) {
 	return f, nil
 }
 
+// With returns the flags with values as the only ones of the flag name, or without that flag
+// when there is none. What follows a "--" stays.
+func (f TypedFlags) With(name string, values ...string) TypedFlags {
+	flags, _ := f.Split()
+	next := flags.Keep(func(other string) bool { return other != name })
+	for _, value := range values {
+		next = append(next, "-"+name+"="+value)
+	}
+	return append(next, f[len(flags):]...)
+}
+
 // Keep returns the flags whose name keep accepts.
 func (f TypedFlags) Keep(keep func(name string) bool) TypedFlags {
 	return slices.DeleteFunc(slices.Clone(f), func(flag string) bool {
