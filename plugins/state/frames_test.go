@@ -358,7 +358,7 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 		"loading details": func(p *Plugin) { p.InspectSelected() },
 	}
 	for name, hideList := range hide {
-		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "!"} {
+		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "u", "!"} {
 			t.Run(name+" "+key, func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
 				p.GetCtx().Pins = sdk.Pins{"aws_instance.web"} // "!" acts on pins
@@ -491,6 +491,7 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 }
 
 var namedKeys = map[string]tea.KeyType{
+	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "home": tea.KeyHome, "end": tea.KeyEnd,
 	"enter": tea.KeyEnter, "up": tea.KeyUp, "down": tea.KeyDown, "left": tea.KeyLeft, "right": tea.KeyRight,
 	"ctrl+p": tea.KeyCtrlP, "ctrl+r": tea.KeyCtrlR, "ctrl+t": tea.KeyCtrlT, "ctrl+w": tea.KeyCtrlW,
 }
@@ -985,18 +986,6 @@ func TestDetailFrame_Update_WhenUp_ShouldDecrementScroll(t *testing.T) {
 	}
 }
 
-func TestListFrame_Update_WhenU_WithoutLock_ShouldDoNothing(t *testing.T) {
-	p := newTestPlugin(nil)
-	p.status = sdk.StatusError
-	p.lockInfo = nil
-	f := &listFrame{plugin: p}
-
-	_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
-	if cmd != nil {
-		t.Error("expected nil cmd for 'u' without lock")
-	}
-}
-
 func TestListFrame_Hints_TreeMode(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "module.a.aws_instance.one", Type: "aws_instance"},
@@ -1032,24 +1021,29 @@ func TestDetailFrame_Update_WhenDown_ShouldIncrementScroll(t *testing.T) {
 	}
 }
 
-func TestDetailFrame_Hints_ShouldIncludeWrapAndPin(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "a"}})
-	showDetail(p)
-	p.detail.Open("aws_instance.web", "")
-
-	f := &detailFrame{plugin: p}
-
-	hints := f.Hints()
-	if len(hints) == 0 {
-		t.Fatal("expected non-empty hints")
+func TestListFrame_GivenAKeyOfTheList_ShouldLeaveItToTheList(t *testing.T) {
+	var resources []sdk.Resource
+	for i := range 20 {
+		resources = append(resources, sdk.Resource{Address: fmt.Sprintf("module.a.aws_instance.with_a_name_wider_than_the_view_%02d", i)})
 	}
-	foundEsc := false
-	for _, h := range hints {
-		if h.Key == "Esc" {
-			foundEsc = true
-		}
-	}
-	if !foundEsc {
-		t.Error("expected Esc in detail frame hints")
+	for key, before := range map[string][]string{
+		"down": nil, "j": nil, "pgdown": nil, "end": nil, "G": nil, "right": nil, "]": {"ctrl+t"},
+		"up": {"G"}, "k": {"G"}, "pgup": {"G"}, "home": {"G"}, "g": {"G"}, "left": {"right"}, "[": {"ctrl+t", "]"},
+	} {
+		t.Run(key, func(t *testing.T) {
+			p := newTestPlugin(resources)
+			drawn := func() string { return fmt.Sprintln(p.CursorPosition()) + p.View(40, 10) }
+			drawn()
+			for _, key := range before {
+				p.Update(keyMsg(key))
+			}
+			was := drawn()
+
+			_, cmd := p.Update(keyMsg(key))
+
+			if now := drawn(); now == was || cmd != nil {
+				t.Errorf("command = %t, view =\n%s\nwant the list to move", cmd != nil, now)
+			}
+		})
 	}
 }

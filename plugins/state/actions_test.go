@@ -314,6 +314,32 @@ func TestRowKeys_GivenNoRow_ShouldDoNothing(t *testing.T) {
 	}
 }
 
+func TestListKeys_GivenRowsWithoutPinsOrLock_ShouldDoNothing(t *testing.T) {
+	for _, key := range []string{"!", "u", "x", "z"} {
+		p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+
+		if _, cmd := p.Update(keyMsg(key)); cmd != nil || p.stack.Depth() != 1 {
+			t.Errorf("%q: command = %t, %d frames; want nothing", key, cmd != nil, p.stack.Depth())
+		}
+	}
+}
+
+func TestImport_GivenAPinnedRow_ShouldSayWhetherTheAddressCameFromThePins(t *testing.T) {
+	for keys, fromPins := range map[string]bool{"n": false, "!n": true} {
+		p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
+		h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+
+		var cmd tea.Cmd
+		for _, key := range keys {
+			_, cmd = p.Update(keyMsg(string(key)))
+		}
+
+		if want := (sdk.ImportRequestMsg{Address: "aws_instance.web", FromPins: fromPins}); firstResult(cmd) != tea.Msg(want) {
+			t.Errorf("%s sends %+v, want %+v", keys, firstResult(cmd), want)
+		}
+	}
+}
+
 func TestPalette_ShouldActOnItsTargets(t *testing.T) {
 	one, two := []string{"a.one"}, []string{"a.one", "a.two"}
 	for _, tc := range []struct {

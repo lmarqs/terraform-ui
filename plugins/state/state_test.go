@@ -658,8 +658,16 @@ func TestCtrlR_ShouldLoadUnlessAListIsLoading(t *testing.T) {
 		p := newTestPlugin(nil)
 		p.status = status
 
-		if _, cmd := p.Update(keyMsg("ctrl+r")); (cmd != nil) != loads {
-			t.Errorf("status %v: loads = %t, want %t", status, cmd != nil, loads)
+		_, cmd := p.Update(keyMsg("ctrl+r"))
+
+		if (cmd != nil) != loads || p.Status() != sdk.StatusLoading {
+			t.Errorf("status %v: loads = %t, then %v; want %t and loading", status, cmd != nil, p.Status(), loads)
+			continue
+		}
+		if loads {
+			if _, ok := firstResult(cmd).(StateListMsg); !ok {
+				t.Errorf("status %v: the key does not list the state", status)
+			}
 		}
 	}
 }
@@ -754,6 +762,9 @@ func TestUpdate_WhenAListFailsOnALock_ShouldAnnounceItAndLeadToForceUnlock(t *te
 	if event, ok := firstResult(cmd).(sdk.LockDetectedEvent); !ok || event.Lock.ID != id {
 		t.Errorf("event = %+v, want the lock %s", event, id)
 	}
+	if hints, want := p.Stack().Hints(), (sdk.HintSetRetry | sdk.HintSetQuit).Hints(); !slices.Equal(hints, want) {
+		t.Errorf("Hints() = %v, want %v", hints, want)
+	}
 	_, unlock := p.Update(keyMsg("u"))
 	if unlock == nil {
 		t.Fatal("u does nothing on a lock")
@@ -811,28 +822,13 @@ func TestActivate_GivenASubcommandThatCannotRun_ShouldSayWhy(t *testing.T) {
 
 			deliver(p, p.Activate(tc.input))
 
-			if got := string(p.Stderr()); got != tc.want || p.ExitCode() != 1 {
-				t.Errorf("Stderr() = %q, ExitCode() = %d; want %q and 1", got, p.ExitCode(), tc.want)
+			if got := string(p.Stderr()); got != tc.want || p.ExitCode() != 1 || p.Status() != sdk.StatusError {
+				t.Errorf("Stderr() = %q, ExitCode() = %d, status = %v; want %q, 1 and an error", got, p.ExitCode(), p.Status(), tc.want)
 			}
 			if len(svc.StateRmCalls) != 0 || len(svc.StateMoveCalls) != 0 {
 				t.Errorf("terraform ran: rm %q, mv %q", svc.StateRmCalls, svc.StateMoveCalls)
 			}
 		})
-	}
-}
-
-func TestRenderResources_WhenHeightVerySmall_ShouldClampMinVisible(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
-	p.list.SetItems(p.resources, 0)
-
-	// Height = 1, no filter means maxVisible = 1-0 = 1, clamped to 3
-	view := p.View(80, 1)
-	if view == "" {
-		t.Error("expected non-empty view with very small height")
 	}
 }
 
@@ -965,66 +961,6 @@ func TestActivate_WhenServiceSucceeds_ShouldReturnStateListMsg(t *testing.T) {
 	}
 }
 
-func TestActivate_WhenSubcommandMv_WrongArity_ShouldReportError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "mv", Targets: []string{"only.one"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Error("expected error for wrong arity, got nil")
-	}
-	if len(svc.StateMoveCalls) != 0 {
-		t.Errorf("StateMoveCalls = %v, want empty", svc.StateMoveCalls)
-	}
-}
-
-func TestActivate_WhenSubcommandRm_NoTargets_ShouldReportError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "rm"})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Error("expected error for empty targets")
-	}
-	if p.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", p.status)
-	}
-	if len(svc.StateRmCalls) != 0 {
-		t.Errorf("StateRmCalls = %v, want empty", svc.StateRmCalls)
-	}
-}
-
-func TestActivate_WhenSubcommandUnknown_ShouldReportError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "bogus", Targets: []string{"a"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Error("expected error for unknown subcommand")
-	}
-	if p.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", p.status)
-	}
-}
-
 func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T) {
 	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
@@ -1096,35 +1032,6 @@ func TestUpdate_WhenCliRmDoneMsg_Success_ShouldMarkDone(t *testing.T) {
 	}
 	if got.mutating {
 		t.Error("mutating should be cleared on rm done")
-	}
-}
-
-func TestUpdate_WhenCtrlRPressed_ShouldRefreshInDoneOrError(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-
-	// ctrl+r triggers refresh in normal mode
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd == nil {
-		t.Error("after ctrl+r in sdk.StatusDone: cmd = nil, want non-nil (refresh)")
-	}
-
-	// ctrl+r works in error state too
-	p.status = sdk.StatusError
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd == nil {
-		t.Error("after ctrl+r in sdk.StatusError: cmd = nil, want non-nil (refresh)")
-	}
-
-	// ctrl+r does nothing in Loading
-	p.status = sdk.StatusLoading
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd != nil {
-		t.Error("after ctrl+r in sdk.StatusLoading: cmd != nil, want nil")
 	}
 }
 
