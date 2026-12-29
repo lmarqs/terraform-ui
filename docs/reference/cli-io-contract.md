@@ -191,15 +191,8 @@ tfui at once: it kills a running Console evaluation, writes a note to stderr, ru
 code of that signal. A SIGHUP never forces the exit, because closing one terminal sends several. The note is `terraform was stopped without
 finishing`, or, for `force-unlock` without `-force`, `tfui state VERB` and, on a system other than Linux, for every command but a Console
 evaluation, `tfui stopped without waiting for terraform, which may still be running`. A SIGHUP that the parent process had set to
-ignore, as `nohup` does, stays ignored. On a system where terraform does not run in its own process group (anything but
-Linux), terraform already receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or SIGTERM again, except to
-a Console evaluation, to start its 10 seconds. It does interrupt terraform on a first SIGHUP, which may have been sent
-to tfui alone; when the terminal closed, terraform got the SIGHUP too and has already ended, without releasing its state
-lock ([why terraform gets one interrupt](../decisions/interrupts-reach-terraform-once.md)).
-
-`tfui force-unlock` without `-force` and `tfui state VERB` leave the terminal to terraform. On every system,
-the terminal's Ctrl+C then reaches terraform too, so tfui does not forward a SIGINT.
-It interrupts terraform on a first SIGTERM or SIGHUP.
+ignore, as `nohup` does, stays ignored. [Interrupts reach
+terraform once](../decisions/interrupts-reach-terraform-once.md) says who interrupts terraform on each system.
 
 Quitting the TUI while terraform runs interrupts terraform the same way and writes
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui

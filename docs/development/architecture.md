@@ -132,13 +132,10 @@ the rest on.
 `sdk.Service` has two implementations, chosen once at startup, and plugins cannot tell which one runs
 ([why](../decisions/plugins-as-use-cases.md)):
 
-- **`ExecService`** runs terraform or tofu, one command at a time per directory. `plan` and `apply` start through the
-  library terraform-exec, `console` and `force-unlock` without `-force` on their own, and every other command through
-  `runArgs`.
+- **`ExecService`** runs terraform or tofu, one command at a time per directory.
 - **`MacroService`** records each change as a command and runs nothing. After the tape, tfui prints the commands.
 
-`internal/terraform/commands.go` builds the commands that change the state or the workspace, for both. A run adds
-`-no-color`, and `-input=false` for `import`.
+`internal/terraform/commands.go` builds the commands that change the state or the workspace, for both.
 
 Both services read through `ServiceCache`, which `-plan` and `-state` fill at startup
 ([why](../decisions/plugins-as-use-cases.md)).
