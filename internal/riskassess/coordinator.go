@@ -58,6 +58,8 @@ type Coordinator struct {
 	cache    cache
 	review   *planreview.Review
 	requests map[string]pending
+	// planFiles holds the sdk.PlanFile of every host-run plan that has not returned.
+	planFiles sync.Map
 
 	// assess and compile are replaced only by this package's tests.
 	assess  Evaluator
@@ -135,6 +137,15 @@ func (c *Coordinator) CancelPlans() {
 	}
 }
 
+// Shutdown removes the plan files of the host-run plans that have not returned: the
+// program can end before they do.
+func (c *Coordinator) Shutdown() {
+	c.planFiles.Range(func(file, _ any) bool {
+		file.(sdk.PlanFile).Cleanup()
+		return true
+	})
+}
+
 // start cancels requester's previous request and opens the context of its new
 // one, returning the request's number and what tells whether it went stale.
 func (c *Coordinator) start(requester string, planOnly bool) (sdk.AssessmentID, issue, context.Context, context.CancelFunc) {
@@ -152,7 +163,7 @@ func (c *Coordinator) RequestPlan(requester string, current *sdk.Context) (sdk.P
 	id := sdk.PlanRequestID(number)
 	return id, func() tea.Msg {
 		defer cancel()
-		summary, err := hostPlan(ctx, current)
+		summary, err := c.hostPlan(ctx, current)
 		return PlanResult{issue: issued, Event: sdk.PlanFetchedEvent{Request: id, Summary: summary, Err: err}}
 	}
 }
@@ -192,7 +203,7 @@ func (c *Coordinator) run(ctx context.Context, current *sdk.Context, summary *sd
 			event.Assessment = c.assess(ctx, policy, sdk.PolicyEvidence{})
 			return event
 		}
-		event.Summary, event.Err = hostPlan(ctx, current)
+		event.Summary, event.Err = c.hostPlan(ctx, current)
 		if event.Err != nil {
 			return event
 		}
@@ -216,7 +227,7 @@ func suppliedOrSeeded(summary *sdk.PlanSummary, current *sdk.Context) *sdk.PlanS
 	return summary
 }
 
-func hostPlan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, error) {
+func (c *Coordinator) hostPlan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -224,7 +235,11 @@ func hostPlan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, erro
 	if err != nil {
 		return nil, err
 	}
-	defer file.Cleanup()
+	c.planFiles.Store(file, nil)
+	defer func() {
+		file.Cleanup()
+		c.planFiles.Delete(file)
+	}()
 	opts := current.PlanOptions()
 	opts.PlanFile = file.Path()
 	summary, err := current.Service.Plan(ctx, opts)

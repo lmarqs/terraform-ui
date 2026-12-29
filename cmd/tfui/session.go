@@ -65,10 +65,10 @@ func (s *Session) runApp() error {
 		return err
 	}
 	registry := buildRegistry(svc, s.cfg, s.rootCfg)
-	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
+	app := s.buildApp(svc, registry)
+	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, app.Shutdown)
 	s.guard = guard
 	defer shutdown()
-	app := s.buildApp(svc, registry)
 	if err := app.ConfigError(); err != nil {
 		return err
 	}
@@ -300,9 +300,6 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 	}
 
 	registry := buildRegistry(svc, s.cfg, s.rootCfg)
-	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
-	s.guard = guard
-	defer shutdown()
 	activated := false
 	standalone := &ui.StandaloneConfig{
 		PluginID: pluginID,
@@ -317,6 +314,9 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 		load = nil
 	}
 	app := ui.NewApp(s.cfg, svc, registry, load, standalone)
+	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, app.Shutdown)
+	s.guard = guard
+	defer shutdown()
 	if err := app.ConfigError(); err != nil {
 		return err
 	}

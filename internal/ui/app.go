@@ -183,6 +183,12 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 	return app
 }
 
+// Shutdown releases what the plugins and the App's own plans leave on disk.
+func (a App) Shutdown() {
+	a.registry.Shutdown()
+	a.risk.Shutdown()
+}
+
 // newStartup chooses where the session starts, before terraform is asked anything:
 // the directory the user named, else the project's only member, else the project, where a
 // member picker can still follow. A verb and data from a file take no lone member.
