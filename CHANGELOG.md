@@ -1,3 +1,10 @@
+## [2.5.2](https://github.com/lmarqs/terraform-ui/compare/v2.5.1...v2.5.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **plan:** count and list changes as terraform does ([#286](https://github.com/lmarqs/terraform-ui/issues/286)) ([0911aad](https://github.com/lmarqs/terraform-ui/commit/0911aad5f5fe9a0445ed88ee829867eaf25d6277)), closes [#263](https://github.com/lmarqs/terraform-ui/issues/263)
+
 ## [2.5.1](https://github.com/lmarqs/terraform-ui/compare/v2.5.0...v2.5.1) (2026-12-29)
 
 
