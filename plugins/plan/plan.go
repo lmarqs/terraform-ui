@@ -288,6 +288,7 @@ func (e *Plugin) ShowRun() {
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.reviewed = 0
 	e.jsonBytes = nil
+	e.lockInfo = nil
 	e.outdated, e.repinned, e.replanned = false, false, false
 	ctx, cancel := context.WithCancel(context.Background())
 	e.run = ctx
@@ -1013,7 +1014,6 @@ func (e *Plugin) startReplan(reread bool) tea.Cmd {
 	e.assessing = false
 	e.summary = nil
 	e.errMsg = ""
-	e.lockInfo = nil
 	e.detail.Close()
 	// The replan drops an open filter too, and Clear would keep its text.
 	e.stack.Clear()

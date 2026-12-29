@@ -736,3 +736,22 @@ func TestOutputs_GivenValuesFromBeforeAnApply_WhenOpenedAgain_ShouldReadThemAgai
 		})
 	}
 }
+
+func TestLock_GivenAPlanThatMetIt_WhenPlanIsOpenedAgain_ShouldShowTheNewPlan(t *testing.T) {
+	svc := listService()
+	plan := svc.PlanFn
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return nil, errors.New(lockError) }
+	d := newRoutedApp(t, svc, "")
+	d.visit("plan")
+	if !strings.Contains(d.screen(), "u force-unlock") {
+		t.Fatalf("setup: screen =\n%s\nwant the lock", d.screen())
+	}
+	d.leaveForHome()
+	svc.PlanFn = plan
+
+	d.visit("plan")
+
+	if screen := d.screen(); !strings.Contains(screen, web) || strings.Contains(screen, "locked") {
+		t.Errorf("screen =\n%s\nwant the plan and no lock", screen)
+	}
+}
