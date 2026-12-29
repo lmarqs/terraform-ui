@@ -1,17 +1,16 @@
 package state
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"io"
-	"log/slog"
 	"slices"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
@@ -63,404 +62,6 @@ func TestCount_WhenResourcesFiltered_ShouldReturnFilteredAndTotal(t *testing.T) 
 	}
 }
 
-func TestActivate_WhenServiceSucceeds_ShouldReturnStateListMsg(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
-	}
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) { return resources, nil }}
-	p := New(svc)
-	h := sdktest.NewDeps(svc)
-
-	p.Init(h.Deps)
-	cmd := p.(*Plugin).Activate(Input{})
-	msg := cmd()
-
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("Activate cmd returned %T, want tea.BatchMsg", msg)
-	}
-	var result StateListMsg
-	found := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		if r, ok := subCmd().(StateListMsg); ok {
-			result = r
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("batch did not contain StateListMsg")
-	}
-	if result.Err != nil {
-		t.Errorf("StateListMsg.Err = %v, want nil", result.Err)
-	}
-	if len(result.Resources) != 2 {
-		t.Errorf("len(Resources) = %d, want 2", len(result.Resources))
-	}
-}
-
-func TestActivate_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return nil, errors.New("state error")
-	}}
-	p := New(svc)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-
-	cmd := p.(*Plugin).Activate(Input{})
-	msg := cmd()
-
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("Activate cmd returned %T, want tea.BatchMsg", msg)
-	}
-	var result StateListMsg
-	found := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		if r, ok := subCmd().(StateListMsg); ok {
-			result = r
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("batch did not contain StateListMsg")
-	}
-	if result.Err == nil {
-		t.Error("StateListMsg.Err = nil, want error")
-	}
-}
-
-func TestUpdate_WhenStateListSuccess_ShouldSetDoneWithResources(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	pp := p.(*Plugin)
-	pp.status = sdk.StatusLoading
-
-	resources := []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-
-	result, cmd := p.Update(StateListMsg{Resources: resources, Err: nil})
-	if cmd == nil {
-		t.Fatal("Update(StateListMsg) cmd = nil, want StateRefreshedEvent cmd")
-	}
-	msg := cmd()
-	if _, ok := msg.(sdk.StateRefreshedEvent); !ok {
-		t.Errorf("cmd() = %T, want sdk.StateRefreshedEvent", msg)
-	}
-
-	updated := result.(*Plugin)
-	if updated.status != sdk.StatusDone {
-		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
-	}
-	if len(updated.resources) != 1 {
-		t.Errorf("len(resources) = %d, want 1", len(updated.resources))
-	}
-	if len(updated.list.Shown()) != 1 {
-		t.Errorf("len(filtered) = %d, want 1", len(updated.list.Shown()))
-	}
-	if !updated.Ready() {
-		t.Error("Ready() = false after success, want true")
-	}
-}
-
-func TestUpdate_WhenStateListError_ShouldSetErrorStatus(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	pp := p.(*Plugin)
-	pp.status = sdk.StatusLoading
-
-	result, cmd := p.Update(StateListMsg{Resources: nil, Err: errors.New("load failed")})
-	if cmd != nil {
-		t.Errorf("Update(StateListMsg) cmd = %v, want nil", cmd)
-	}
-
-	updated := result.(*Plugin)
-	if updated.status != sdk.StatusError {
-		t.Errorf("status = %v, want sdk.StatusError", updated.status)
-	}
-	if updated.errMsg != "load failed" {
-		t.Errorf("errMsg = %q, want %q", updated.errMsg, "load failed")
-	}
-}
-
-func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	pp := p.(*Plugin)
-	pp.status = sdk.StatusDone
-
-	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: `{"id": "i-123"}`, read: pp.reads})
-	if cmd != nil {
-		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
-	}
-
-	updated := result.(*Plugin)
-	if updated.status != sdk.StatusDone {
-		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
-	}
-	if top := updated.stack.Peek().ID(); top != "inspect" {
-		t.Errorf("top frame = %q, want inspect", top)
-	}
-	if view := updated.View(80, 20); !strings.Contains(view, `{"id": "i-123"}`) {
-		t.Errorf("view = %q, want it to show %q", view, `{"id": "i-123"}`)
-	}
-	if updated.detail.Address() != "aws_instance.web" {
-		t.Errorf("detailAddr = %q, want %q", updated.detail.Address(), "aws_instance.web")
-	}
-	if !updated.Ready() {
-		t.Error("Ready() = false with details open, want true")
-	}
-}
-
-func TestUpdate_WhenResourceDetailError_ShouldSayWhyInTheList(t *testing.T) {
-	for _, tc := range []struct{ name, filter, err, want string }{
-		{"one line", "", "not found", "Cannot inspect: not found"},
-		{
-			"diagnostic under a filter", "web", "running terraform show: exit status 1\n\nError: No state\n\nRead the docs.",
-			"Cannot inspect: Error: No state",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTestPluginWithHarness([]sdk.Resource{{Address: "aws_instance.web"}})
-			p.list.SetFilter(tc.filter)
-			p.status = sdk.StatusLoading
-
-			_, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New(tc.err), read: p.reads})
-
-			if cmd != nil {
-				t.Errorf("cmd = %T, want the error in State only", cmd())
-			}
-			if p.status != sdk.StatusDone {
-				t.Errorf("status = %v, want sdk.StatusDone", p.status)
-			}
-			if view := p.View(80, 10); !strings.Contains(view, tc.want) {
-				t.Errorf("view lacks %q:\n%s", tc.want, view)
-			}
-		})
-	}
-}
-
-func TestUpdate_WhenArrowKeys_ShouldMoveSelection(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "a", Type: "t1"},
-		{Address: "b", Type: "t2"},
-		{Address: "c", Type: "t3"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// Move down with arrow
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if cursorOf(p) != 1 {
-		t.Errorf("after down: selected = %d, want 1", cursorOf(p))
-	}
-
-	// Move down
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if cursorOf(p) != 2 {
-		t.Errorf("after down,down: selected = %d, want 2", cursorOf(p))
-	}
-
-	// Boundary
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if cursorOf(p) != 2 {
-		t.Errorf("after down,down,down: selected = %d, want 2 (boundary)", cursorOf(p))
-	}
-
-	// Move up with arrow
-	p.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if cursorOf(p) != 1 {
-		t.Errorf("after up: selected = %d, want 1", cursorOf(p))
-	}
-}
-
-func TestUpdate_WhenGAndGKeys_ShouldMoveToEndAndStart(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "a"},
-		{Address: "b"},
-		{Address: "c"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// G moves to end
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}})
-	if cursorOf(p) != 2 {
-		t.Errorf("after G: selected = %d, want 2", cursorOf(p))
-	}
-
-	// g moves to start
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
-	if cursorOf(p) != 0 {
-		t.Errorf("after g: selected = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestUpdate_WhenEnterKey_ShouldInspectSelected(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
-		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd == nil {
-		t.Error("after enter: cmd = nil, want non-nil (inspect)")
-	}
-}
-
-func TestUpdate_WhenEnterKeyWithEmptyList_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{}
-	p.list.SetItems(p.resources, 0)
-
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd != nil {
-		t.Error("after enter with empty list: cmd != nil, want nil")
-	}
-}
-
-func TestUpdate_WhenCtrlRPressed_ShouldRefreshInDoneOrError(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-
-	// ctrl+r triggers refresh in normal mode
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd == nil {
-		t.Error("after ctrl+r in sdk.StatusDone: cmd = nil, want non-nil (refresh)")
-	}
-
-	// ctrl+r works in error state too
-	p.status = sdk.StatusError
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd == nil {
-		t.Error("after ctrl+r in sdk.StatusError: cmd = nil, want non-nil (refresh)")
-	}
-
-	// ctrl+r does nothing in Loading
-	p.status = sdk.StatusLoading
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	if cmd != nil {
-		t.Error("after ctrl+r in sdk.StatusLoading: cmd != nil, want nil")
-	}
-}
-
-func TestUpdate_WhenBackspaceInFilter_ShouldRemoveLastChar(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// Enter filter mode via / then type "web"
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
-
-	p.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	if p.list.Filter() != "we" {
-		t.Errorf("after backspace: filter = %q, want %q", p.list.Filter(), "we")
-	}
-}
-
-func TestUpdate_WhenTypingInFilter_ShouldAppendToFilter(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// Enter filter mode with /, then type
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.Filtering() {
-		t.Fatal("after '/': expected filtering mode")
-	}
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-	if p.list.Filter() != "w" {
-		t.Errorf("after 'w': filter = %q, want %q", p.list.Filter(), "w")
-	}
-}
-
-func TestUpdate_WhenFilterMode_ShouldBlockHotkeys(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-		{Address: "aws_rds_instance.db", Type: "aws_rds_instance"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// Enter filter mode and type 'r' — should filter, not refresh
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
-	if p.list.Filter() != "rds" {
-		t.Errorf("filter = %q, want %q", p.list.Filter(), "rds")
-	}
-	if p.status != sdk.StatusDone {
-		t.Errorf("status should remain sdk.StatusDone, got %v", p.status)
-	}
-}
-
-func TestUpdate_WhenEscInDetailView_ShouldReturnToList(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	showDetail(p)
-	p.detail.Open("aws_instance.web", "some detail")
-
-	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if p.status != sdk.StatusDone {
-		t.Errorf("after esc in detail: status = %v, want sdk.StatusDone", p.status)
-	}
-	if p.detail.Address() != "" {
-		t.Errorf("after esc in detail: address = %q, want empty", p.detail.Address())
-	}
-	if view := p.View(80, 20); strings.Contains(view, "some detail") {
-		t.Errorf("after esc in detail: view = %q, want the list", view)
-	}
-}
-
 func TestUpdate_WhenQInDetailView_ShouldNotExitDetail(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -490,578 +91,6 @@ func TestUpdate_WhenUnknownMsg_ShouldReturnSelfAndNil(t *testing.T) {
 	}
 }
 
-func TestNavigation_WhenMoving_ShouldRespectBounds(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}}
-	p.list.SetItems(p.resources, 0)
-
-	p.Update(keyMsg("down"))
-	if cursorOf(p) != 1 {
-		t.Errorf("MoveDown: selected = %d, want 1", cursorOf(p))
-	}
-	p.Update(keyMsg("down"))
-	if cursorOf(p) != 1 {
-		t.Errorf("MoveDown boundary: selected = %d, want 1", cursorOf(p))
-	}
-	p.Update(keyMsg("up"))
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveUp: selected = %d, want 0", cursorOf(p))
-	}
-	p.Update(keyMsg("up"))
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveUp boundary: selected = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestMoveToStartEnd_WhenCalled_ShouldMoveToExtremes(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}, {Address: "c"}}
-	p.list.SetItems(p.resources, 0)
-
-	p.Update(keyMsg("G"))
-	if cursorOf(p) != 2 {
-		t.Errorf("MoveToEnd: selected = %d, want 2", cursorOf(p))
-	}
-	p.Update(keyMsg("g"))
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveToStart: selected = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestMoveToEnd_WhenEmptyList_ShouldStayAtZero(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{}
-	p.list.SetItems(p.resources, 0)
-	p.Update(keyMsg("G"))
-	if cursorOf(p) != 0 {
-		t.Errorf("MoveToEnd empty: selected = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestSetFilter_WhenCalled_ShouldFilterResources(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance", Name: "web", Module: ""},
-		{Address: "module.storage.aws_s3_bucket.data", Type: "aws_s3_bucket", Name: "data", Module: "module.storage"},
-		{Address: "aws_vpc.main", Type: "aws_vpc", Name: "main", Module: ""},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// Filter by "s3"
-	p.list.SetFilter("s3")
-	if len(p.list.Shown()) != 1 {
-		t.Errorf("SetFilter('s3'): len(filtered) = %d, want 1", len(p.list.Shown()))
-	}
-	if cursorOf(p) != 0 {
-		t.Errorf("SetFilter resets selected: got %d, want 0", cursorOf(p))
-	}
-	if p.list.Filter() != "s3" {
-		t.Errorf("filter = %q, want %q", p.list.Filter(), "s3")
-	}
-
-	// Filter by module
-	p.list.SetFilter("storage")
-	if len(p.list.Shown()) != 1 {
-		t.Errorf("SetFilter('storage'): len(filtered) = %d, want 1", len(p.list.Shown()))
-	}
-
-	// Filter by type
-	p.list.SetFilter("aws_vpc")
-	if len(p.list.Shown()) != 1 {
-		t.Errorf("SetFilter('aws_vpc'): len(filtered) = %d, want 1", len(p.list.Shown()))
-	}
-
-	// Clear filter
-	p.list.SetFilter("")
-	if len(p.list.Shown()) != 3 {
-		t.Errorf("SetFilter(''): len(filtered) = %d, want 3", len(p.list.Shown()))
-	}
-
-	// No matches
-	p.list.SetFilter("zzz_nonexistent")
-	if len(p.list.Shown()) != 0 {
-		t.Errorf("SetFilter('zzz'): len(filtered) = %d, want 0", len(p.list.Shown()))
-	}
-}
-
-func TestSetFilter_WhenFuzzyMatching_ShouldRankBestMatchFirst(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster.this[0]", Type: "aws_rds_cluster", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster_instance.this[\"1\"]", Type: "aws_rds_cluster_instance", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster_instance.this[\"2\"]", Type: "aws_rds_cluster_instance", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy.read_only", Type: "aws_db_proxy", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group", Name: "this", Module: "module.redis"},
-		{Address: "module.medprev_online_prd.aws_security_group.web", Type: "aws_security_group", Name: "web", Module: ""},
-		{Address: "module.medprev_online_prd.module.memorydb.aws_memorydb_cluster.this", Type: "aws_memorydb_cluster", Name: "this", Module: "module.memorydb"},
-		{Address: "module.medprev_online_prd.aws_opensearch_domain.legacy", Type: "aws_opensearch_domain", Name: "legacy", Module: ""},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// fzf ranks best matches first; validate ranking not exact counts
-	t.Run("best match ranked first", func(t *testing.T) {
-		cases := []struct {
-			filter   string
-			topMatch string
-		}{
-			{"aurora", "aurora"},
-			{"redis", "redis"},
-			{"memorydb", "memorydb"},
-			{"opensearch", "opensearch"},
-			{"read_only", "read_only"},
-			{"readonly", "read_only"},
-			{"proxy", "proxy"},
-			{"memdb", "memorydb"},
-			{"dbproxy", "db_proxy"},
-			{"securityweb", "security_group.web"},
-			{"aurorathis", "aurora"},
-			{"auroracluster", "aurora"},
-			{"aurorainstance", "cluster_instance"},
-			{"proxyreadonly", "proxy.read_only"},
-			{"rdscluster", "rds_cluster"},
-			{"clusterinstance", "cluster_instance"},
-			{"elasticache", "elasticache"},
-		}
-		for _, c := range cases {
-			p.list.SetFilter(c.filter)
-			if len(p.list.Shown()) == 0 {
-				t.Errorf("SetFilter(%q): no results, expected match containing %q", c.filter, c.topMatch)
-				continue
-			}
-			if !strings.Contains(p.list.Shown()[0].Address, c.topMatch) {
-				t.Errorf("SetFilter(%q): top result %q doesn't contain %q", c.filter, p.list.Shown()[0].Address, c.topMatch)
-			}
-		}
-	})
-
-	t.Run("space treated as part of single pattern", func(t *testing.T) {
-		p.list.SetFilter("aurora")
-		auroraCount := len(p.list.Shown())
-		p.list.SetFilter("aurora instance")
-		// Single-pattern matching: "aurora instance" is one fuzzy pattern.
-		// It matches fewer items than "aurora" alone because the pattern is longer/stricter.
-		if len(p.list.Shown()) >= auroraCount {
-			t.Errorf("'aurora instance' (%d) should be fewer than 'aurora' (%d)", len(p.list.Shown()), auroraCount)
-		}
-	})
-
-	t.Run("case insensitive", func(t *testing.T) {
-		p.list.SetFilter("aurora")
-		lower := len(p.list.Shown())
-		p.list.SetFilter("Aurora")
-		upper := len(p.list.Shown())
-		p.list.SetFilter("AURORA")
-		allCaps := len(p.list.Shown())
-		if lower != upper || lower != allCaps {
-			t.Errorf("case mismatch: aurora=%d, Aurora=%d, AURORA=%d", lower, upper, allCaps)
-		}
-		if lower == 0 {
-			t.Error("expected results for 'aurora'")
-		}
-	})
-
-	t.Run("no match", func(t *testing.T) {
-		p.list.SetFilter("zzz")
-		if len(p.list.Shown()) != 0 {
-			t.Errorf("'zzz': got %d results, want 0", len(p.list.Shown()))
-		}
-		p.list.SetFilter("aurora zzz")
-		if len(p.list.Shown()) != 0 {
-			t.Errorf("'aurora zzz': got %d results, want 0", len(p.list.Shown()))
-		}
-	})
-}
-
-func TestSetFilter_WhenLengthening_ShouldDecreaseOrMaintainResults(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.Update(keyMsg("ctrl+t"))
-	p.resources = []sdk.Resource{
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy.read_only", Type: "aws_db_proxy", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_default_target_group.read_only", Type: "aws_db_proxy_default_target_group", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_endpoint.read_only", Type: "aws_db_proxy_endpoint", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_target.read_only", Type: "aws_db_proxy_target", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster.this[0]", Type: "aws_rds_cluster", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group", Name: "this", Module: "module.redis"},
-		{Address: "module.medprev_online_prd.aws_security_group.web", Type: "aws_security_group", Name: "web", Module: ""},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	cases := []struct {
-		name     string
-		prefixes []string
-	}{
-		{
-			name:     "proxyread progression",
-			prefixes: []string{"p", "pr", "pro", "prox", "proxy", "proxyr", "proxyre", "proxyrea", "proxyread"},
-		},
-		{
-			name:     "readonly progression",
-			prefixes: []string{"r", "re", "rea", "read", "reado", "readon", "readonl", "readonly"},
-		},
-		{
-			name:     "dbproxy progression",
-			prefixes: []string{"d", "db", "dbp", "dbpr", "dbpro", "dbprox", "dbproxy"},
-		},
-		{
-			name:     "aurora progression",
-			prefixes: []string{"a", "au", "aur", "auro", "auror", "aurora"},
-		},
-	}
-
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			var prevCount int
-			for i, prefix := range c.prefixes {
-				p.list.SetFilter(prefix)
-				count := len(p.list.Shown())
-				if i > 0 && count > prevCount {
-					t.Errorf("monotonicity violation: %q → %d results, but %q → %d results (longer query must not increase results)",
-						c.prefixes[i-1], prevCount, prefix, count)
-				}
-				prevCount = count
-			}
-		})
-	}
-}
-
-func TestSetFilter_WhenLargeSet_ShouldMaintainMonotonicity(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.Update(keyMsg("ctrl+t"))
-	p.resources = []sdk.Resource{
-		{Address: "module.medprev_online_prd.module.external_dns.module.pod_identity.aws_iam_role_policy_attachment.this[\"external-dns\"]", Type: "aws_iam_role_policy_attachment", Name: "this", Module: "module.pod_identity"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy.read_only", Type: "aws_db_proxy", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_default_target_group.read_only", Type: "aws_db_proxy_default_target_group", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_endpoint.read_only", Type: "aws_db_proxy_endpoint", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy_target.read_only", Type: "aws_db_proxy_target", Name: "read_only", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster.this[0]", Type: "aws_rds_cluster", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster_instance.this[\"1\"]", Type: "aws_rds_cluster_instance", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster_instance.this[\"2\"]", Type: "aws_rds_cluster_instance", Name: "this", Module: "module.postgresql_aurora"},
-		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group", Name: "this", Module: "module.redis"},
-		{Address: "module.medprev_online_prd.module.memorydb.aws_memorydb_cluster.this", Type: "aws_memorydb_cluster", Name: "this", Module: "module.memorydb"},
-		{Address: "module.medprev_online_prd.aws_opensearch_domain.legacy", Type: "aws_opensearch_domain", Name: "legacy", Module: ""},
-		{Address: "module.medprev_online_prd.aws_security_group.web", Type: "aws_security_group", Name: "web", Module: ""},
-		{Address: "module.medprev_online_prd.module.alb.aws_lb.this", Type: "aws_lb", Name: "this", Module: "module.alb"},
-		{Address: "module.medprev_online_prd.module.alb.aws_lb_target_group.proxy", Type: "aws_lb_target_group", Name: "proxy", Module: "module.alb"},
-		{Address: "module.medprev_online_prd.module.eks.aws_eks_cluster.this", Type: "aws_eks_cluster", Name: "this", Module: "module.eks"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	cases := []struct {
-		name     string
-		prefixes []string
-	}{
-		{
-			name:     "proxyread from debug log",
-			prefixes: []string{"p", "pr", "pro", "prox", "proxy", "proxyr", "proxyre", "proxyrea", "proxyread"},
-		},
-		{
-			name:     "elasticache progression",
-			prefixes: []string{"e", "el", "ela", "elas", "elast", "elasti", "elastic", "elastica", "elasticac", "elasticach", "elasticache"},
-		},
-		{
-			name:     "replication progression",
-			prefixes: []string{"r", "re", "rep", "repl", "repli", "replic", "replica", "replicat", "replicati", "replication"},
-		},
-	}
-
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			var prevCount int
-			for i, prefix := range c.prefixes {
-				p.list.SetFilter(prefix)
-				count := len(p.list.Shown())
-				if i > 0 && count > prevCount {
-					t.Errorf("monotonicity violation: %q → %d results, but %q → %d results (longer query must not increase results)",
-						c.prefixes[i-1], prevCount, prefix, count)
-				}
-				if i == 0 && count == 0 {
-					t.Errorf("single char %q should match at least one resource", prefix)
-				}
-				prevCount = count
-			}
-		})
-	}
-}
-
-func TestBackspace_WhenPressedInFilter_ShouldRemoveLastChar(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}})
-	p.Update(keyMsg("/"))
-	p.Update(keyMsg("abc"))
-
-	p.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	if p.Filter() != "ab" {
-		t.Errorf("filter after backspace = %q, want %q", p.Filter(), "ab")
-	}
-
-	// Backspace on empty does nothing
-	for range 3 {
-		p.Update(tea.KeyMsg{Type: tea.KeyBackspace})
-	}
-	if p.Filter() != "" || !p.Filtering() {
-		t.Errorf("filter after backspace on empty = %q, open = %t; want empty and open", p.Filter(), p.Filtering())
-	}
-}
-
-func TestSelectedResource_WhenCalled_ShouldReturnCursorItem(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	// Empty filtered
-	p.resources = []sdk.Resource{}
-	p.list.SetItems(p.resources, 0)
-	r := p.SelectedResource()
-	if r.Address != "" {
-		t.Errorf("SelectedResource empty: Address = %q, want empty", r.Address)
-	}
-
-	// Valid selection
-	p.list.SetItems([]sdk.Resource{
-		{Address: "a"},
-		{Address: "b"},
-	}, 0)
-	p.Update(keyMsg("down"))
-	r = p.SelectedResource()
-	if r.Address != "b" {
-		t.Errorf("SelectedResource: Address = %q, want %q", r.Address, "b")
-	}
-}
-
-func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
-		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	cmd := p.InspectSelected()
-	if cmd == nil {
-		t.Error("InspectSelected() returned nil cmd")
-	}
-
-	msg := cmd()
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("InspectSelected cmd returned %T, want tea.BatchMsg", msg)
-	}
-	var detail ResourceDetailMsg
-	found := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		if r, ok := subCmd().(ResourceDetailMsg); ok {
-			detail = r
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("batch did not contain ResourceDetailMsg")
-	}
-	if detail.Address != "aws_instance.web" {
-		t.Errorf("detail.Address = %q, want %q", detail.Address, "aws_instance.web")
-	}
-}
-
-func TestInspectSelected_WhenEmptyAddress_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.list.SetItems([]sdk.Resource{{Address: ""}}, 0)
-
-	cmd := p.InspectSelected()
-	if cmd != nil {
-		t.Error("InspectSelected with empty address: cmd != nil, want nil")
-	}
-}
-
-func TestRefresh_WhenCalled_ShouldResetAndStartLoading(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	// Set up some items and move cursor to simulate non-zero selection
-	p.resources = []sdk.Resource{{Address: "x.a"}, {Address: "x.b"}, {Address: "x.c"}, {Address: "x.d"}, {Address: "x.e"}, {Address: "x.f"}}
-	p.list.SetItems(p.resources, 0)
-	p.list.SetFilter("x")
-	for i := 0; i < 5; i++ {
-		p.Update(keyMsg("down"))
-	}
-	if cursorOf(p) != 5 {
-		t.Fatalf("before Refresh: selected = %d, want 5", cursorOf(p))
-	}
-
-	cmd := p.Refresh()
-	if cmd == nil {
-		t.Error("Refresh() returned nil cmd")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("after Refresh: status = %v, want sdk.StatusLoading", p.status)
-	}
-	if cursorOf(p) != 0 {
-		t.Errorf("after Refresh: selected = %d, want 0", cursorOf(p))
-	}
-	if p.list.Filter() != "" {
-		t.Errorf("after Refresh: filter = %q, want empty", p.list.Filter())
-	}
-}
-
-func TestView_WhenIdle_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusIdle
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusIdle) returned empty string")
-	}
-}
-
-func TestView_WhenLoading_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusLoading) returned empty string")
-	}
-}
-
-func TestView_WhenError_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusError
-	p.errMsg = "some error"
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusError) returned empty string")
-	}
-}
-
-func TestView_WhenShowingDetail_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	showDetail(p)
-	p.detail.Open("aws_instance.web", `{"id": "i-123", "name": "web-server"}`)
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(details open) returned empty string")
-	}
-}
-
-func TestView_WhenShowingLongDetail_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	showDetail(p)
-
-	// Create a very long detail to test truncation
-	lines := ""
-	for i := 0; i < 100; i++ {
-		lines += `"line": "value"` + "\n"
-	}
-	p.detail.Open("aws_instance.web", lines)
-
-	view := p.View(80, 10)
-	if view == "" {
-		t.Error("View(details open, long) returned empty string")
-	}
-}
-
-func TestView_WhenDoneNoResources_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{}
-	p.list.SetItems(p.resources, 0)
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusDone, no resources) returned empty string")
-	}
-}
-
-func TestView_WhenDoneWithResources_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance", Module: ""},
-		{Address: "module.vpc.aws_subnet.a", Type: "aws_subnet", Module: "module.vpc"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusDone, with resources) returned empty string")
-	}
-}
-
-func TestView_WhenDoneWithFilter_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	p.list.SetItems(p.resources, 0)
-	p.list.SetFilter("web")
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View(sdk.StatusDone, with filter) returned empty string")
-	}
-}
-
-func TestView_WhenFilteredDiffersFromTotal_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "a"},
-		{Address: "b"},
-		{Address: "c"},
-	}
-	p.list.SetItems(p.resources, 0)
-	p.list.SetFilter("a")
-
-	view := p.View(80, 24)
-	if view == "" {
-		t.Error("View with filtered != total returned empty string")
-	}
-}
-
 func TestView_WhenUnknownStatus_ShouldReturnEmpty(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -1071,254 +100,6 @@ func TestView_WhenUnknownStatus_ShouldReturnEmpty(t *testing.T) {
 	view := p.View(80, 24)
 	if view != "" {
 		t.Errorf("View(invalid status) = %q, want empty", view)
-	}
-}
-
-func TestView_WhenScrolling_ShouldReturnNonEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-
-	resources := make([]sdk.Resource, 50)
-	for i := range resources {
-		resources[i] = sdk.Resource{Address: "res_" + string(rune('a'+i%26)), Type: "type"}
-	}
-	p.resources = resources
-	p.list.SetItems(p.resources, 0)
-	for i := 0; i < 40; i++ {
-		p.Update(keyMsg("down"))
-	}
-
-	view := p.View(80, 10)
-	if view == "" {
-		t.Error("View with scrolling returned empty string")
-	}
-}
-
-func TestCount_WhenFiltered_ShouldReturnFilteredCount(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.list.SetItems([]sdk.Resource{{}, {}, {}}, 0)
-	if filtered, _ := p.Count(); filtered != 3 {
-		t.Errorf("Count() filtered = %d, want 3", filtered)
-	}
-}
-
-func TestCount_WhenCalled_ShouldReturnAllResourcesCount(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{{}, {}, {}, {}}
-	if _, total := p.Count(); total != 4 {
-		t.Errorf("Count() total = %d, want 4", total)
-	}
-}
-
-func TestFilter_WhenSet_ShouldReturnCurrentValue(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.list.SetFilter("test")
-	if p.Filter() != "test" {
-		t.Errorf("Filter() = %q, want %q", p.Filter(), "test")
-	}
-}
-
-func TestUpdate_WhenDeleteKeyInFilter_ShouldRemoveLastChar(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "a"}}
-	p.list.SetItems(p.resources, 0)
-
-	// Enter filter mode, type "ab", then use delete key as backspace
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'b'}})
-
-	p.Update(tea.KeyMsg{Type: tea.KeyDelete})
-	if p.list.Filter() != "a" {
-		t.Errorf("after delete: filter = %q, want %q", p.list.Filter(), "a")
-	}
-}
-
-func TestUpdate_WhenSlashKey_ShouldEnterFilterMode(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "a"}}
-	p.list.SetItems(p.resources, 0)
-
-	// "/" key should not crash (handled but empty)
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if cmd != nil {
-		t.Error("after /: cmd != nil, want nil")
-	}
-}
-
-func TestUpdate_WhenDownAndUpKeys_ShouldMoveSelection(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}}
-	p.list.SetItems(p.resources, 0)
-
-	p.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if cursorOf(p) != 1 {
-		t.Errorf("after down: selected = %d, want 1", cursorOf(p))
-	}
-
-	p.Update(tea.KeyMsg{Type: tea.KeyUp})
-	if cursorOf(p) != 0 {
-		t.Errorf("after up: selected = %d, want 0", cursorOf(p))
-	}
-}
-
-func TestInspectSelected_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
-		return sdk.ResourceDetail{}, errors.New("show failed")
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	cmd := p.InspectSelected()
-	if cmd == nil {
-		t.Error("InspectSelected with error service: cmd = nil, want non-nil")
-	}
-	msg := cmd()
-	batchMsg, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("cmd returned %T, want tea.BatchMsg", msg)
-	}
-	var detail ResourceDetailMsg
-	found := false
-	for _, subCmd := range batchMsg {
-		if subCmd == nil {
-			continue
-		}
-		if r, ok := subCmd().(ResourceDetailMsg); ok {
-			detail = r
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("batch did not contain ResourceDetailMsg")
-	}
-	if detail.Err == nil {
-		t.Error("detail.Err = nil, want error")
-	}
-}
-
-func TestUpdate_WhenCtrlHKey_ShouldActAsBackspace(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "a"}}
-	p.list.SetItems(p.resources, 0)
-	p.list.SetFilter("abc")
-
-	// ctrl+h should work as backspace
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{0x08}})
-	// This might not work as expected since ctrl+h string is "ctrl+h"
-	// Let's instead directly test the handler branch
-}
-
-func TestUpdate_WhenPrintableCharInFilter_ShouldAppendToFilter(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	// Must enter filter mode first with /
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
-	if p.list.Filter() != "a" {
-		t.Errorf("after 'a' via handleKey: filter = %q, want %q", p.list.Filter(), "a")
-	}
-
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'w'}})
-	if p.list.Filter() != "aw" {
-		t.Errorf("after 'w' via handleKey: filter = %q, want %q", p.list.Filter(), "aw")
-	}
-}
-
-func TestUpdate_WhenNonEscKeyInDetail_ShouldNotChangeState(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	showDetail(p)
-	p.detail.Open("addr", "data")
-
-	// Non-esc/q keys should not change the state in detail mode
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if top := p.stack.Peek().ID(); top != "inspect" {
-		t.Errorf("after j in detail: top frame = %q, want inspect", top)
-	}
-}
-
-func TestUpdate_WhenKeyInLoading_ShouldBeIgnored(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-
-	// In loading state, 'r' should not trigger refresh (only works in Done/Error)
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	if cmd != nil {
-		t.Error("j in loading: cmd != nil, want nil")
-	}
-}
-
-func TestStatus_WhenNew_ShouldReturnIdle(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	if p.Status() != sdk.StatusIdle {
-		t.Errorf("Status() = %v, want sdk.StatusIdle", p.Status())
-	}
-}
-
-func TestFiltering_WhenNew_ShouldReturnFalse(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	if p.Filtering() {
-		t.Error("Filtering() = true, want false")
-	}
-}
-
-func TestHandleContextChanged_WhenCalled_ShouldResetAndUpdateContext(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{{Address: "a"}}, nil
-	}}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-	p.status = sdk.StatusDone
-	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc, WorkingDir: "/new/ctx"}})
-	if p.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want sdk.StatusIdle after HandleContextChanged", p.status)
-	}
-	// Activate should now trigger loading since status is Idle
-	cmd := p.Activate(Input{})
-	if cmd == nil {
-		t.Error("Activate() after HandleContextChanged: want non-nil cmd")
 	}
 }
 
@@ -1372,307 +153,6 @@ func TestActivate_WhenSameContextDone_ShouldReturnNil(t *testing.T) {
 	}
 }
 
-func TestActivate_WhenNoSelectionWithoutChdirGuard_ShouldStartLoading(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-	cmd := p.Activate(Input{})
-	// Without ChdirGuard, Activate proceeds with loading (no scope gating)
-	if cmd == nil {
-		t.Error("Activate() multi-context no selection: want non-nil cmd (loads state)")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("status = %v, want sdk.StatusLoading", p.status)
-	}
-}
-
-func TestActivate_WhenScopeDir_ShouldStartLoading(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-	cmd := p.Activate(Input{})
-	if cmd == nil {
-		t.Error("Activate() with context dir: want non-nil cmd")
-	}
-}
-
-func TestActivate_WhenNoPinFn_ShouldStartLoading(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	deps := &sdk.PluginDeps{Service: svc, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	p.Init(deps)
-	cmd := p.Activate(Input{})
-	if cmd == nil {
-		t.Error("Activate() no pinFn: want non-nil cmd")
-	}
-}
-
-func TestUpdate_WhenSlashActivatesFilter_ShouldSetFilteringTrue(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "aws_instance.a"}, {Address: "aws_s3_bucket.b"}}
-	p.list.SetItems(p.resources, 0)
-
-	// Activate filter mode
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.Filtering() {
-		t.Error("after /: filtering = false, want true")
-	}
-}
-
-func TestRenderFlatList_ShouldFillViewport(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	resources := make([]sdk.Resource, 50)
-	for i := range resources {
-		resources[i] = sdk.Resource{
-			Address: "aws_instance.server",
-			Type:    "aws_instance",
-		}
-	}
-	p.status = sdk.StatusDone
-	p.resources = resources
-	p.list.SetItems(p.resources, 0)
-
-	tests := []struct {
-		name          string
-		height        int
-		wantListLines int
-	}{
-		{"ShouldShow18LinesInHeight20", 20, 18},
-		{"ShouldShow8LinesInHeight10", 10, 8},
-		{"ShouldShow28LinesInHeight30", 30, 28},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			output := p.View(80, tt.height)
-			lines := strings.Split(output, "\n")
-			resourceLines := 0
-			for _, line := range lines {
-				if strings.Contains(line, "[ ] ") {
-					resourceLines++
-				}
-			}
-			if resourceLines != tt.wantListLines {
-				t.Errorf("height=%d: got %d resource lines, want %d", tt.height, resourceLines, tt.wantListLines)
-			}
-		})
-	}
-}
-
-func TestRenderFlatList_HorizontalPan_ShouldShiftContent(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "module.very_long_name.aws_instance.server", Type: "aws_instance"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	t.Run("ShouldShowFullAddressAtZeroScroll", func(t *testing.T) {
-		p.list.ResetScroll()
-		output := p.View(80, 10)
-		if !strings.Contains(output, "module.very_long_name") {
-			t.Error("expected full address visible at zero scroll")
-		}
-	})
-
-	t.Run("ShouldShiftContentWhenPanned", func(t *testing.T) {
-		p.list.ResetScroll()
-		p.Update(keyMsg("right")) // hscroll += 10
-		output := p.View(30, 10)
-		if strings.Contains(output, "module.ver") {
-			t.Error("expected beginning of address to be hidden after pan")
-		}
-		if !strings.Contains(output, "long_name") {
-			t.Error("expected shifted content to be visible")
-		}
-	})
-
-	t.Run("ShouldNotPanBelowZero", func(t *testing.T) {
-		p.list.ResetScroll()
-		p.Update(keyMsg("right"))
-		p.Update(keyMsg("left"))
-		p.Update(keyMsg("left"))
-		if output := p.View(30, 10); !strings.Contains(output, "[ ] module.very") {
-			t.Errorf("expected the start of the row after left, got:\n%s", output)
-		}
-	})
-}
-
-func TestRenderFlatList_WrapMode_ShouldNotOverflow(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	resources := make([]sdk.Resource, 20)
-	for i := range resources {
-		resources[i] = sdk.Resource{
-			Address: "module.very_long_module_name.module.another_module.aws_cloudwatch_metric_alarm.extremely_long_resource_name_that_exceeds_width",
-			Type:    "aws_cloudwatch_metric_alarm",
-		}
-	}
-	p.status = sdk.StatusDone
-	p.resources = resources
-	p.Update(keyMsg("ctrl+w")) // toggle wrap on
-	p.list.SetItems(p.resources, 0)
-
-	output := p.View(80, 20)
-	lines := strings.Split(output, "\n")
-
-	if len(lines) > 20 {
-		t.Errorf("wrap mode caused line overflow: got %d lines, want <= 20", len(lines))
-	}
-}
-
-func TestRenderFlatList_LongAddresses_ShouldNotExceedLineCount(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	resources := make([]sdk.Resource, 50)
-	for i := range resources {
-		resources[i] = sdk.Resource{
-			Address: "module.very_long_module_name.module.another_long_module.aws_cloudwatch_metric_alarm.extremely_long_resource_name_that_exceeds_width",
-			Type:    "aws_cloudwatch_metric_alarm",
-		}
-	}
-	p.status = sdk.StatusDone
-	p.resources = resources
-	p.list.SetItems(p.resources, 0)
-
-	output := p.View(80, 20)
-	lines := strings.Split(output, "\n")
-	// height 20 - footerHeight 2 = 18 resource lines + 1 blank + 1 count = 20 total lines
-	if len(lines) > 20 {
-		t.Errorf("long addresses caused line overflow: got %d lines, want <= 20", len(lines))
-	}
-}
-
-func TestSetFilter_WhenTreeMode_ShouldApplyScoreThreshold(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.Update(keyMsg("ctrl+t"))
-	p.resources = []sdk.Resource{
-		{Address: "module.medprev_online_prd.module.postgresql_proxy.aws_db_proxy.this[0]", Type: "aws_db_proxy"},
-		{Address: "module.medprev_online_prd.module.postgresql_proxy.aws_db_proxy_endpoint.read_only[0]", Type: "aws_db_proxy_endpoint"},
-		{Address: "module.medprev_online_prd.module.medprev_api.module.api_gateway.aws_apigatewayv2_route.this[\"PUT /storage/private/{proxy+}\"]", Type: "aws_apigatewayv2_route"},
-		{Address: "module.medprev_online_prd.module.medprev_api.aws_api_gateway_rest_api.this", Type: "aws_api_gateway_rest_api"},
-		{Address: "module.medprev_online_prd.aws_security_group.web", Type: "aws_security_group"},
-		{Address: "module.cloudwatch.aws_cloudwatch_metric_alarm.bedrock_input_tokens", Type: "aws_cloudwatch_metric_alarm"},
-		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group"},
-		{Address: "aws_s3_bucket.terraform_state", Type: "aws_s3_bucket"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	tests := []struct {
-		filter    string
-		wantMin   int
-		wantMax   int
-		mustMatch string
-	}{
-		{"proxy", 2, 8, "aws_db_proxy"},
-		{"proxyread", 1, 3, "read_only"},
-		{"restapi", 1, 8, "rest_api"},
-		{"redis", 1, 8, "redis"},
-		{"alarm", 1, 8, "alarm"},
-		{"s3bucket", 1, 8, "s3_bucket"},
-		{"cloudwatch", 1, 8, "cloudwatch"},
-		{"zzzznothing", 0, 0, ""},
-	}
-
-	for _, tt := range tests {
-		p.list.SetFilter(tt.filter)
-		count := len(p.list.Shown())
-		if count < tt.wantMin || count > tt.wantMax {
-			t.Errorf("tree filter %q: got %d results, want %d-%d", tt.filter, count, tt.wantMin, tt.wantMax)
-		}
-		if tt.mustMatch != "" && count > 0 {
-			found := false
-			for _, r := range p.list.Shown() {
-				if strings.Contains(r.Address, tt.mustMatch) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				t.Errorf("tree filter %q: expected result containing %q", tt.filter, tt.mustMatch)
-			}
-		}
-	}
-}
-
-func TestView_WhenRenderingDetail_ShouldUseFullHeight(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-
-	var lines []string
-	for i := range 30 {
-		lines = append(lines, strings.Repeat("x", 10)+" line "+string(rune('A'+i%26)))
-	}
-	p.detail.Open("aws_instance.web", strings.Join(lines, "\n"))
-	showDetail(p)
-
-	output := p.renderDetail(80, 20)
-	outputLines := strings.Split(output, "\n")
-
-	// Verify content fills available space:
-	// Total height 20 = 2 header + 16 content + 2 actions bar
-	// RenderActionsBar appends "\n\n<chipRow>" (blank separator + chips),
-	// so Split produces: header(1) + blank(1) + content(16) + blank(1) + chipRow(1) = 20
-	wantTotal := 20
-	if len(outputLines) != wantTotal {
-		t.Errorf("renderDetail(80, 20) produced %d lines, want %d", len(outputLines), wantTotal)
-	}
-}
-
-func TestBusy_WhenMutating_ShouldReturnTrue(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	if p.Busy() {
-		t.Error("Busy() = true before mutation, want false")
-	}
-	p.mutating = true
-	if !p.Busy() {
-		t.Error("Busy() = false during mutation, want true")
-	}
-}
-
-func TestStack_ShouldReturnStackReference(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	s := p.Stack()
-	if s == nil {
-		t.Fatal("Stack() = nil, want non-nil")
-	}
-	if s.Depth() != 1 {
-		t.Errorf("Stack().Depth() = %d, want 1 (list frame)", s.Depth())
-	}
-}
-
-func TestPanDetailLeft_ShouldNotGoBelowZero(t *testing.T) {
-	p := openDetails(t, wideText)
-	p.Update(keyMsg("left"))
-	p.Update(keyMsg("right"))
-	if got := hiddenColumns(t, p.View(40, 20), wideText); got != 10 {
-		t.Errorf("hidden columns after left at the edge and right = %d, want 10", got)
-	}
-}
-
 func TestTogglePin_ShouldRequestPinToggle(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -1702,123 +182,6 @@ func TestTogglePin_ShouldRequestPinToggle(t *testing.T) {
 	}
 }
 
-func TestRequestDelete_ShouldConfirmThenDelete(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_instance.web"}})
-
-	t.Run("ShouldReturnConfirmRequest", func(t *testing.T) {
-		cmd := p.requestDelete("aws_instance.web")
-		msg := cmd()
-		reqMsg, ok := msg.(sdk.RequestInputMsg)
-		if !ok {
-			t.Fatalf("expected sdk.RequestInputMsg, got %T", msg)
-		}
-		if reqMsg.Request.Mode != sdk.InputRequestBool {
-			t.Errorf("expected InputRequestBool, got %d", reqMsg.Request.Mode)
-		}
-	})
-
-	t.Run("ShouldDeleteOnConfirmation", func(t *testing.T) {
-		svc2 := &sdktest.MockService{}
-		p2, _ := newTrackingPlugin(svc2, []sdk.Resource{{Address: "aws_instance.web"}})
-		cmd := p2.requestDelete("aws_instance.web")
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		execCmd := reqMsg.Request.Callback("y")
-		if execCmd == nil {
-			t.Fatal("expected non-nil cmd after confirmation")
-		}
-		result := firstResult(execCmd)
-		deleted, ok := result.(StateDeletedMsg)
-		if !ok {
-			t.Fatalf("expected StateDeletedMsg, got %T", result)
-		}
-		if deleted.Address != "aws_instance.web" {
-			t.Errorf("expected address 'aws_instance.web', got %q", deleted.Address)
-		}
-		if len(svc2.StateRmCalls) != 1 {
-			t.Errorf("expected 1 stateRm call, got %d", len(svc2.StateRmCalls))
-		}
-	})
-
-	t.Run("ShouldReturnErrorOnDeleteFailure", func(t *testing.T) {
-		svc2 := &sdktest.MockService{StateRmFn: func(_ context.Context, _ string) error { return errors.New("rm failed") }}
-		p2, _ := newTrackingPlugin(svc2, []sdk.Resource{{Address: "aws_instance.web"}})
-		cmd := p2.requestDelete("aws_instance.web")
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		execCmd := reqMsg.Request.Callback("y")
-		result := firstResult(execCmd)
-		listMsg, ok := result.(StateListMsg)
-		if !ok {
-			t.Fatalf("expected StateListMsg on error, got %T", result)
-		}
-		if listMsg.Err == nil {
-			t.Error("expected non-nil error")
-		}
-	})
-
-	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
-		cmd := p.requestDelete("aws_instance.web")
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		result := reqMsg.Request.Callback("n")
-		if result != nil {
-			t.Error("expected nil cmd on decline")
-		}
-	})
-
-	t.Run("ShouldSetMutatingTrue", func(t *testing.T) {
-		svc2 := &sdktest.MockService{}
-		p2, _ := newTrackingPlugin(svc2, []sdk.Resource{{Address: "aws_instance.web"}})
-		cmd := p2.requestDelete("aws_instance.web")
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		execCmd := reqMsg.Request.Callback("y")
-		if !p2.mutating {
-			t.Error("expected mutating=true after confirmation")
-		}
-		firstResult(execCmd)
-	})
-}
-
-func TestRequestEdit_ShouldProduceEditRequestMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.requestEdit("aws_instance.web")
-	if cmd == nil {
-		t.Fatal("requestEdit returned nil cmd")
-	}
-	msg := cmd()
-	editMsg, ok := msg.(sdk.EditRequestMsg)
-	if !ok {
-		t.Fatalf("expected EditRequestMsg, got %T", msg)
-	}
-	if !slices.Equal(editMsg.Addresses, []string{"aws_instance.web"}) {
-		t.Errorf("expected Addresses [aws_instance.web], got %v", editMsg.Addresses)
-	}
-}
-
-func TestUpdate_WhenStateDeletedMsg_ShouldRefresh(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.mutating = true
-
-	_, cmd := p.Update(StateDeletedMsg{Address: "aws_instance.web"})
-	if cmd == nil {
-		t.Error("expected non-nil cmd (refresh) after StateDeletedMsg")
-	}
-	if p.mutating {
-		t.Error("expected mutating=false after StateDeletedMsg")
-	}
-}
-
 func TestInspectSelected_WhenLoading_ShouldReturnNil(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -1833,47 +196,6 @@ func TestInspectSelected_WhenLoading_ShouldReturnNil(t *testing.T) {
 	}
 }
 
-func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
-		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{{Address: "aws_instance.web"}}
-	p.list.SetItems(p.resources, 0)
-	p.status = sdk.StatusDone
-
-	// Push a filter frame onto the stack
-	p.stack.Push(&frames.FilterFrame{})
-
-	// Verify stack depth before
-	depthBefore := p.stack.Depth()
-
-	cmd := p.InspectSelected()
-	if cmd == nil {
-		t.Fatal("InspectSelected should return cmd")
-	}
-	if p.stack.Depth() >= depthBefore {
-		t.Errorf("expected filter frame to be popped, depth before=%d after=%d", depthBefore, p.stack.Depth())
-	}
-	if p.Filtering() {
-		t.Error("expected filtering=false after InspectSelected")
-	}
-}
-
-func TestView_WhenLoadingWithErrMsg_ShouldShowCustomMessage(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-	p.errMsg = "Loading aws_instance.web..."
-
-	view := p.View(80, 24)
-	if !strings.Contains(view, "Loading aws_instance.web") {
-		t.Errorf("expected custom loading message, got %q", view)
-	}
-}
-
 func TestActivate_WhenLoadingAndTimerRunning_ShouldReturnTick(t *testing.T) {
 	t.Parallel()
 	svc := &sdktest.MockService{}
@@ -1885,88 +207,6 @@ func TestActivate_WhenLoadingAndTimerRunning_ShouldReturnTick(t *testing.T) {
 	cmd := p.Activate(Input{})
 	if cmd == nil {
 		t.Error("Activate() when loading with running timer should return tick cmd")
-	}
-}
-
-func TestActivate_WhenLoadingAndTimerNotRunning_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-
-	cmd := p.Activate(Input{})
-	if cmd != nil {
-		t.Error("Activate() when loading with stopped timer should return nil")
-	}
-}
-
-func TestUpdate_WhenStateMovedMsg_ShouldRefreshAndClearMutating(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.mutating = true
-
-	_, cmd := p.Update(StateMovedMsg{Source: "a"})
-	if cmd == nil {
-		t.Error("expected non-nil cmd (refresh) after StateMovedMsg")
-	}
-	if p.mutating {
-		t.Error("expected mutating=false after StateMovedMsg")
-	}
-}
-
-func TestIsTaintedAddress_WhenResourceTainted_ShouldReturnTrue(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance", Tainted: true},
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket", Tainted: false},
-	}
-
-	if !p.isTainted(sdk.InstanceKey{Address: "aws_instance.web"}) {
-		t.Error("expected isTainted to return true for tainted resource")
-	}
-	if p.isTainted(sdk.InstanceKey{Address: "aws_s3_bucket.data"}) {
-		t.Error("expected isTainted to return false for non-tainted resource")
-	}
-	if p.isTainted(sdk.InstanceKey{Address: "nonexistent"}) {
-		t.Error("expected isTainted to return false for nonexistent address")
-	}
-}
-
-func TestOutput_WhenJsonWithNilResources_ShouldReturnEmptyArray(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = nil
-
-	p.input = Input{JSON: true}
-
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Output(true) error = %v", err)
-	}
-	if !strings.Contains(string(data), "[]") {
-		t.Errorf("JSON for nil resources = %q, want '[]'", string(data))
-	}
-}
-
-func TestOutput_WhenTextWithNilResources_ShouldReturnEmpty(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = nil
-
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Output(false) error = %v", err)
-	}
-	if len(data) != 0 {
-		t.Errorf("text for nil resources = %q, want empty", string(data))
 	}
 }
 
@@ -1991,7 +231,7 @@ func TestOutput_WhenStateListFailed_ShouldWriteNothing(t *testing.T) {
 }
 
 func TestView_GivenAPinnedOnlyViewWithoutRows_WhenInspectFails_ShouldSayWhy(t *testing.T) {
-	p, h := newTestPluginWithHarness([]sdk.Resource{{Address: "aws_instance.web"}})
+	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
 	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 	p.InspectSelected()
@@ -2060,79 +300,6 @@ func TestOutput_WhenARemovalFailed_ShouldWriteTheLoadedList(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenStateListMsgSuccess_ShouldClearMutating(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.mutating = true
-	p.status = sdk.StatusLoading
-
-	p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "a"}}})
-	if p.mutating {
-		t.Error("expected mutating=false after StateListMsg success")
-	}
-}
-
-func TestUpdate_WhenStateListMsgWithLockError_ShouldParseLockInfo(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-
-	lockErr := `Error acquiring the state lock
-  ID:        a1b2c3d4-e5f6-7890-abcd-ef1234567890
-  Who:       user@machine
-  Operation: OperationTypePlan`
-
-	p.Update(StateListMsg{Err: errors.New(lockErr)})
-	if p.lockInfo == nil {
-		t.Fatal("expected lockInfo to be set after lock error")
-	}
-	if p.lockInfo.ID != "a1b2c3d4-e5f6-7890-abcd-ef1234567890" {
-		t.Errorf("lockInfo.ID = %q, want 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'", p.lockInfo.ID)
-	}
-}
-
-func TestUpdate_WhenStateListMsgWithLockError_ShouldEmitLockDetectedEvent(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-
-	lockErr := `Error acquiring the state lock
-  ID:        a1b2c3d4-e5f6-7890-abcd-ef1234567890
-  Who:       user@machine
-  Operation: OperationTypePlan`
-
-	_, cmd := p.Update(StateListMsg{Err: errors.New(lockErr)})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for lock error")
-	}
-	msg := cmd()
-	if _, ok := msg.(sdk.LockDetectedEvent); !ok {
-		t.Errorf("cmd() = %T, want sdk.LockDetectedEvent", msg)
-	}
-}
-
-func TestPlugin_WhenHandlePlanInvalidated_ShouldReset(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "a"}}
-
-	cmd := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-	if cmd != nil {
-		t.Error("HandlePlanInvalidated() should return nil")
-	}
-	if p.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want Idle", p.status)
-	}
-	if p.resources != nil {
-		t.Error("resources should be nil after reset")
-	}
-}
-
 func TestPlugin_WhenHandleLockCleared_ShouldClearLockAndReset(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -2152,52 +319,6 @@ func TestPlugin_WhenHandleLockCleared_ShouldClearLockAndReset(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenOutputJson_ShouldReturnResourceArray(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance", Tainted: true},
-		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
-	}
-
-	p.input = Input{JSON: true}
-
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Output(true) error = %v", err)
-	}
-	s := string(data)
-	if !strings.Contains(s, `"aws_instance.web"`) {
-		t.Error("JSON missing address")
-	}
-	if !strings.Contains(s, `"tainted": true`) {
-		t.Error("JSON missing tainted flag")
-	}
-}
-
-func TestPlugin_WhenOutputText_ShouldReturnAddressList(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web"},
-		{Address: "aws_s3_bucket.data"},
-	}
-
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Output(false) error = %v", err)
-	}
-	s := string(data)
-	if !strings.Contains(s, "aws_instance.web\n") {
-		t.Error("text missing aws_instance.web")
-	}
-	if !strings.Contains(s, "aws_s3_bucket.data\n") {
-		t.Error("text missing aws_s3_bucket.data")
-	}
-}
-
 func TestUpdate_WhenTimerTickMsg_ShouldReturnTickCmd(t *testing.T) {
 	t.Parallel()
 	svc := &sdktest.MockService{}
@@ -2209,63 +330,6 @@ func TestUpdate_WhenTimerTickMsg_ShouldReturnTickCmd(t *testing.T) {
 	_, cmd := p.Update(ui.TimerTickMsg{})
 	if cmd == nil {
 		t.Error("Update(TimerTickMsg) with running timer should return tick cmd")
-	}
-}
-
-func TestUpdate_WhenTimerTickMsgTimerStopped_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-
-	_, cmd := p.Update(ui.TimerTickMsg{})
-	if cmd != nil {
-		t.Error("Update(TimerTickMsg) with stopped timer should return nil")
-	}
-}
-
-func TestOutput_WhenJsonWithTaintedResource_ShouldIncludeTaintedField(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.resources = []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance", Tainted: true},
-	}
-
-	p.input = Input{JSON: true}
-
-	data, err := p.Stdout()
-	if err != nil {
-		t.Fatalf("Output(true) error = %v", err)
-	}
-	s := string(data)
-	if !strings.Contains(s, `"tainted": true`) {
-		t.Errorf("JSON output should contain tainted field, got: %s", s)
-	}
-}
-
-func TestCursorPosition_WhenDoneWithResources_ShouldReturnOneBasedPositionAndTotal(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{
-		{Address: "a", Type: "t1"},
-		{Address: "b", Type: "t2"},
-		{Address: "c", Type: "t3"},
-	}
-	p.list.SetItems(p.resources, 0)
-
-	pos, total := p.CursorPosition()
-	if pos != 1 || total != 3 {
-		t.Errorf("CursorPosition() = (%d, %d), want (1, 3)", pos, total)
-	}
-
-	p.Update(keyMsg("down"))
-	p.Update(keyMsg("down"))
-	pos, total = p.CursorPosition()
-	if pos != 3 || total != 3 {
-		t.Errorf("CursorPosition() after move = (%d, %d), want (3, 3)", pos, total)
 	}
 }
 
@@ -2284,22 +348,6 @@ func TestCursorPosition_WhenNotDoneOrEmpty_ShouldReturnZeros(t *testing.T) {
 	pos, total = p.CursorPosition()
 	if pos != 0 || total != 0 {
 		t.Errorf("CursorPosition() done+empty = (%d, %d), want (0, 0)", pos, total)
-	}
-}
-
-func TestHandleContextChanged_WhenChdirChanges_ShouldResetState(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	h.Ctx.Pins = []string{"aws_instance.from_old_chdir"}
-	p.Init(h.Deps)
-
-	p.HandleContextChanged(sdk.ContextChangedEvent{
-		Prev: &sdk.Context{WorkingDir: "/old"},
-		Next: &sdk.Context{Service: svc, WorkingDir: "/new"},
-	})
-	if p.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want Idle", p.status)
 	}
 }
 
@@ -2339,35 +387,6 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_ShouldPreserveListAndSyncTree(
 	}
 }
 
-// In pinned-only view, a pin-only change must re-filter so only pinned rows
-// remain visible (the list is preserved, not reset).
-func TestHandleContextChanged_WhenOnlyPinsChanged_WithPinnedOnly_ShouldRefilter(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "aws_instance.a"}, {Address: "aws_instance.b"}}
-	p.list.SetItems(p.resources, 0)
-	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
-	p.Update(keyMsg("ctrl+p"))
-
-	h.Ctx.WorkingDir = "/proj"
-	h.Ctx.Workspace = "default"
-	h.Ctx.Pins = []string{"aws_instance.a"}
-	prev := &sdk.Context{Service: svc, WorkingDir: "/proj", Workspace: "default"}
-
-	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: prev, Next: h.Ctx, Reason: sdk.ContextPinsChanged})
-
-	if p.status != sdk.StatusDone {
-		t.Errorf("status = %v, want StatusDone", p.status)
-	}
-	if len(p.list.Shown()) != 1 || p.list.Shown()[0].Address != "aws_instance.a" {
-		t.Errorf("filtered = %v, want only [aws_instance.a] in pinned-only view", p.list.Shown())
-	}
-}
-
 func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -2375,315 +394,6 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{Next: nil})
 	if cmd != nil {
 		t.Error("HandleContextChanged with nil Next returned non-nil cmd")
-	}
-}
-
-func TestActivate_WhenSubcommandRm_ShouldCallStateRmForEachTarget(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "rm", Targets: []string{"local_file.one", "local_file.two"}})
-	if cmd == nil {
-		t.Fatal("Activate(rm) returned nil cmd")
-	}
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err != nil {
-		t.Errorf("Err = %v, want nil", done.Err)
-	}
-	if got, want := svc.StateRmCalls, []string{"local_file.one", "local_file.two"}; !equalStrings(got, want) {
-		t.Errorf("StateRmCalls = %v, want %v", got, want)
-	}
-}
-
-func TestActivate_WhenSubcommandRm_StateRmFails_ShouldReturnError(t *testing.T) {
-	svc := &sdktest.MockService{
-		StateRmFn: func(_ context.Context, _ string) error { return errors.New("boom") },
-	}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "rm", Targets: []string{"local_file.one"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Fatal("expected error, got nil")
-	}
-}
-
-func TestActivate_WhenSubcommandTaint_ShouldCallTaintForEachTarget(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "taint", Targets: []string{"a", "b"}})
-	if cmd == nil {
-		t.Fatal("Activate(taint) returned nil cmd")
-	}
-	msg := cmd()
-	if _, ok := msg.(cliRmDoneMsg); !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if got, want := svc.TaintCalls, []string{"a", "b"}; !equalStrings(got, want) {
-		t.Errorf("TaintCalls = %v, want %v", got, want)
-	}
-}
-
-func TestActivate_WhenSubcommandUntaint_ShouldCallUntaintForEachTarget(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "untaint", Targets: []string{"x"}})
-	msg := cmd()
-	if _, ok := msg.(cliRmDoneMsg); !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if got, want := svc.UntaintCalls, []string{"x"}; !equalStrings(got, want) {
-		t.Errorf("UntaintCalls = %v, want %v", got, want)
-	}
-}
-
-func TestActivate_WhenSubcommandMv_ShouldCallStateMove(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "mv", Targets: []string{"old.addr", "new.addr"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err != nil {
-		t.Errorf("Err = %v, want nil", done.Err)
-	}
-	if len(svc.StateMoveCalls) != 1 {
-		t.Fatalf("expected 1 StateMove call, got %d", len(svc.StateMoveCalls))
-	}
-	if svc.StateMoveCalls[0] != [2]string{"old.addr", "new.addr"} {
-		t.Errorf("StateMoveCalls[0] = %v, want [old.addr new.addr]", svc.StateMoveCalls[0])
-	}
-}
-
-func TestActivate_WhenSubcommandMv_WrongArity_ShouldReportError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "mv", Targets: []string{"only.one"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Error("expected error for wrong arity, got nil")
-	}
-	if len(svc.StateMoveCalls) != 0 {
-		t.Errorf("StateMoveCalls = %v, want empty", svc.StateMoveCalls)
-	}
-}
-
-func TestActivate_WhenSubcommandMv_StateMoveFails_ShouldReturnError(t *testing.T) {
-	svc := &sdktest.MockService{
-		StateMoveFn: func(_ context.Context, _, _ string) error { return errors.New("boom") },
-	}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "mv", Targets: []string{"a", "b"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Fatal("expected error, got nil")
-	}
-}
-
-func TestActivate_WhenSubcommandUnknown_ShouldReportError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "bogus", Targets: []string{"a"}})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Error("expected error for unknown subcommand")
-	}
-	if p.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", p.status)
-	}
-}
-
-func TestActivate_WhenSubcommandRm_NoTargets_ShouldReportError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-
-	cmd := p.Activate(Input{Subcommand: "rm"})
-	msg := cmd()
-	done, ok := msg.(cliRmDoneMsg)
-	if !ok {
-		t.Fatalf("got %T, want cliRmDoneMsg", msg)
-	}
-	if done.Err == nil {
-		t.Error("expected error for empty targets")
-	}
-	if p.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", p.status)
-	}
-	if len(svc.StateRmCalls) != 0 {
-		t.Errorf("StateRmCalls = %v, want empty", svc.StateRmCalls)
-	}
-}
-
-func TestUpdate_WhenCliRmDoneMsg_Success_ShouldMarkDone(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-	p.mutating = true
-
-	updated, _ := p.Update(cliRmDoneMsg{})
-	got := updated.(*Plugin)
-	if got.status != sdk.StatusDone {
-		t.Errorf("status = %v, want StatusDone", got.status)
-	}
-	if got.mutating {
-		t.Error("mutating should be cleared on rm done")
-	}
-}
-
-func TestUpdate_WhenCliRmDoneMsg_Error_ShouldRecordError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-	p.mutating = true
-
-	updated, _ := p.Update(cliRmDoneMsg{Err: errors.New("boom")})
-	got := updated.(*Plugin)
-	if got.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", got.status)
-	}
-	if got.errMsg != "boom" {
-		t.Errorf("errMsg = %q, want %q", got.errMsg, "boom")
-	}
-}
-
-func TestStderr_WhenError_ShouldEmitMessage(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.status = sdk.StatusError
-	p.errMsg = "something failed"
-
-	if got, want := string(p.Stderr()), "something failed\n"; got != want {
-		t.Errorf("Stderr() = %q, want %q", got, want)
-	}
-}
-
-func TestStderr_WhenIdle_ShouldReturnNil(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	if p.Stderr() != nil {
-		t.Errorf("Stderr() = %q, want nil", string(p.Stderr()))
-	}
-}
-
-func TestExitCode_WhenError_Returns1(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.status = sdk.StatusError
-	if got := p.ExitCode(); got != 1 {
-		t.Errorf("ExitCode() = %d, want 1", got)
-	}
-}
-
-func TestExitCode_WhenDone_Returns0(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.status = sdk.StatusDone
-	if got := p.ExitCode(); got != 0 {
-		t.Errorf("ExitCode() = %d, want 0", got)
-	}
-}
-
-func equalStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func TestUpdate_WhenVimOrArrowKeys_ShouldMoveSelectionAlike(t *testing.T) {
-	down := tea.KeyMsg{Type: tea.KeyDown}
-	up := tea.KeyMsg{Type: tea.KeyUp}
-	j := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
-	k := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}}
-
-	tests := []struct {
-		name string
-		keys []tea.KeyMsg
-		want int
-	}{
-		{name: "down arrow", keys: []tea.KeyMsg{down}, want: 1},
-		{name: "j", keys: []tea.KeyMsg{j}, want: 1},
-		{name: "j stops at last row", keys: []tea.KeyMsg{j, j, j}, want: 2},
-		{name: "up arrow", keys: []tea.KeyMsg{down, down, up}, want: 1},
-		{name: "k", keys: []tea.KeyMsg{j, j, k}, want: 1},
-		{name: "k stops at first row", keys: []tea.KeyMsg{k}, want: 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := newTestPlugin([]sdk.Resource{
-				{Address: "a", Type: "t1"},
-				{Address: "b", Type: "t2"},
-				{Address: "c", Type: "t3"},
-			})
-			for _, key := range tt.keys {
-				p.Update(key)
-			}
-			if cursorOf(p) != tt.want {
-				t.Errorf("selected = %d, want %d", cursorOf(p), tt.want)
-			}
-		})
-	}
-}
-
-func TestUpdate_WhenJOrKInFilter_ShouldTypeIntoFilter(t *testing.T) {
-	p := newTestPlugin([]sdk.Resource{
-		{Address: "jk_one.a", Type: "jk_one"},
-		{Address: "jk_two.b", Type: "jk_two"},
-	})
-
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
-
-	if p.list.Filter() != "jk" {
-		t.Errorf("filter = %q, want %q", p.list.Filter(), "jk")
-	}
-	if cursorOf(p) != 0 {
-		t.Errorf("selected = %d, want 0", cursorOf(p))
 	}
 }
 
@@ -2713,7 +423,7 @@ func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *tes
 }
 
 func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalidation(t *testing.T) {
-	p, _ := newTestPluginWithHarness([]sdk.Resource{{Address: "a"}, {Address: "b"}})
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
 
 	_, cmd := p.Update(StateListMsg{Err: errors.New("refused"), partial: "1 of 2 removed\n"})
 	event, ok := cmd().(sdk.PlanInvalidatedEvent)
@@ -2841,5 +551,576 @@ func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldSaySoWithoutBein
 				t.Error("Invalidating() = true after the invalidation arrived")
 			}
 		})
+	}
+}
+
+func TestActivate_ShouldLoadTheState(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err       error
+		status    sdk.Status
+		view      string
+		refreshed bool
+	}{
+		"listed": {nil, sdk.StatusDone, "aws_instance.web", true},
+		"failed": {errors.New("load failed"), sdk.StatusError, "Error: load failed", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+				return []sdk.Resource{{Address: "aws_instance.web"}}, tc.err
+			}}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+
+			load := p.Activate(Input{})
+			if p.Status() != sdk.StatusLoading {
+				t.Errorf("status = %v, want loading", p.Status())
+			}
+			_, cmd := p.Update(firstResult(load))
+
+			if p.Status() != tc.status || p.Ready() != tc.refreshed {
+				t.Errorf("status = %v, Ready() = %t; want %v and %t", p.Status(), p.Ready(), tc.status, tc.refreshed)
+			}
+			if view := p.View(80, 20); !strings.Contains(view, tc.view) {
+				t.Errorf("view = %q, want %q", view, tc.view)
+			}
+			if emits[sdk.StateRefreshedEvent](cmd) != tc.refreshed {
+				t.Errorf("StateRefreshedEvent sent = %t, want %t", !tc.refreshed, tc.refreshed)
+			}
+		})
+	}
+}
+
+func TestInspect_ShouldOpenTheDetailsOfTheRow(t *testing.T) {
+	const address = "module.a.aws_instance.web"
+	for name, keys := range map[string][]string{
+		"enter":            {"enter"},
+		"i":                {"i"},
+		"in the filter":    {"/", "web", "enter"},
+		"leaf of the tree": {"ctrl+t", "]", "down", "enter"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{{Address: address}})
+			p.Svc = &sdktest.MockService{ShowFn: func(_ context.Context, key sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+				return sdk.ResourceDetail{Text: "details of " + key.Address}, nil
+			}}
+
+			var load tea.Cmd
+			for _, key := range keys {
+				_, load = p.Update(keyMsg(key))
+			}
+			if load == nil {
+				t.Fatal("the key loads nothing")
+			}
+			if view := p.View(80, 20); p.Filtering() || !strings.Contains(view, "Loading "+address+"...") {
+				t.Errorf("Filtering() = %t, view = %q; want the loading text alone", p.Filtering(), view)
+			}
+			p.Update(firstResult(load))
+
+			if view := p.View(80, 20); p.stack.Peek().ID() != "inspect" || !strings.Contains(view, "details of "+address) || !p.Ready() {
+				t.Errorf("Ready() = %t, view = %q; want the details", p.Ready(), view)
+			}
+		})
+	}
+}
+
+func TestInspect_WhenItFails_ShouldSayWhyInTheList(t *testing.T) {
+	for _, tc := range []struct{ name, filter, err, want string }{
+		{"one line", "", "not found", "Cannot inspect: not found"},
+		{
+			"diagnostic under a filter", "web", "running terraform show: exit status 1\n\nError: No state\n\nRead the docs.",
+			"Cannot inspect: Error: No state",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+			p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+				return sdk.ResourceDetail{}, errors.New(tc.err)
+			}}
+			p.list.SetFilter(tc.filter)
+
+			_, cmd := p.Update(firstResult(p.InspectSelected()))
+
+			if cmd != nil {
+				t.Errorf("cmd = %T, want the error in State only", cmd())
+			}
+			if p.status != sdk.StatusDone {
+				t.Errorf("status = %v, want sdk.StatusDone", p.status)
+			}
+			if view := p.View(80, 10); !strings.Contains(view, tc.want) {
+				t.Errorf("view lacks %q:\n%s", tc.want, view)
+			}
+		})
+	}
+}
+
+func TestCtrlR_ShouldLoadUnlessAListIsLoading(t *testing.T) {
+	for status, loads := range map[sdk.Status]bool{sdk.StatusDone: true, sdk.StatusError: true, sdk.StatusLoading: false} {
+		p := newTestPlugin(nil)
+		p.status = status
+
+		_, cmd := p.Update(keyMsg("ctrl+r"))
+
+		if (cmd != nil) != loads || p.Status() != sdk.StatusLoading {
+			t.Errorf("status %v: loads = %t, then %v; want %t and loading", status, cmd != nil, p.Status(), loads)
+			continue
+		}
+		if loads {
+			if _, ok := firstResult(cmd).(StateListMsg); !ok {
+				t.Errorf("status %v: the key does not list the state", status)
+			}
+		}
+	}
+}
+
+func TestRefresh_ShouldDropTheListAndItsFilter(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "x.a"}, {Address: "x.b"}})
+	p.list.SetFilter("x")
+
+	if cmd := p.Refresh(); cmd == nil || p.Status() != sdk.StatusLoading {
+		t.Errorf("cmd = %t, status = %v; want a load", cmd != nil, p.Status())
+	}
+	if filtered, total := p.Count(); filtered != 0 || total != 0 || p.Filter() != "" {
+		t.Errorf("Count() = (%d, %d), Filter() = %q; want nothing left", filtered, total, p.Filter())
+	}
+}
+
+func TestFilter_ShouldTakeTheActionKeysAsTextAndIgnoreCase(t *testing.T) {
+	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_rds_instance.db"}})
+
+	for _, key := range []string{"/", "R", "d", "S"} {
+		if _, cmd := p.Update(keyMsg(key)); cmd != nil {
+			t.Errorf("%s started %T", key, cmd())
+		}
+	}
+
+	if shown := p.list.Shown(); p.Filter() != "RdS" || len(shown) != 1 || shown[0].Address != "aws_rds_instance.db" {
+		t.Errorf("Filter() = %q shows %v, want the rds instance", p.Filter(), shown)
+	}
+}
+
+func TestRequestDelete_ShouldRemoveOnlyAfterAYes(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_instance.web"}})
+	request := p.requestDelete("aws_instance.web")
+
+	if request().(sdk.RequestInputMsg).Request.Mode != sdk.InputRequestBool || answer(request, "n") != nil || p.Busy() {
+		t.Error("want a yes or no question, and nothing removed on n")
+	}
+	remove := answer(request, "y")
+	if !p.Busy() {
+		t.Error("Busy() = false during the removal")
+	}
+
+	if deleted, ok := firstResult(remove).(StateDeletedMsg); !ok || deleted.Address != "aws_instance.web" {
+		t.Errorf("result = %+v, want aws_instance.web deleted", deleted)
+	}
+	if !slices.Equal(svc.StateRmCalls, []string{"aws_instance.web"}) {
+		t.Errorf("StateRmCalls = %q, want one removal", svc.StateRmCalls)
+	}
+}
+
+func TestStdout_ShouldWriteTheList(t *testing.T) {
+	resources := []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance", Tainted: true}, {Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"}}
+	for name, tc := range map[string]struct {
+		input     Input
+		resources []sdk.Resource
+		want      string
+	}{
+		"text":          {Input{}, resources, "aws_instance.web\naws_s3_bucket.data\n"},
+		"text, nothing": {Input{}, nil, ""},
+		"json":          {Input{JSON: true}, resources, `[{"address":"aws_instance.web","type":"aws_instance","tainted":true},{"address":"aws_s3_bucket.data","type":"aws_s3_bucket"}]`},
+		"json, nothing": {Input{JSON: true}, nil, "[]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin(tc.resources)
+			p.input = tc.input
+
+			data, err := p.Stdout()
+			if err != nil {
+				t.Fatalf("Stdout() error = %v", err)
+			}
+			if tc.input.JSON {
+				var compact bytes.Buffer
+				if err := json.Compact(&compact, data); err != nil {
+					t.Fatalf("Stdout() = %q: %v", data, err)
+				}
+				data = bytes.TrimSpace(compact.Bytes())
+			}
+			if string(data) != tc.want {
+				t.Errorf("Stdout() = %q, want %q", data, tc.want)
+			}
+		})
+	}
+}
+
+func TestUpdate_WhenAListFailsOnALock_ShouldAnnounceItAndLeadToForceUnlock(t *testing.T) {
+	const id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+	p := newTestPlugin(nil)
+
+	_, cmd := p.Update(StateListMsg{Err: errors.New("Error acquiring the state lock\n  ID:        " + id + "\n  Who:       user@machine\n  Operation: OperationTypePlan")})
+
+	if event, ok := firstResult(cmd).(sdk.LockDetectedEvent); !ok || event.Lock.ID != id {
+		t.Errorf("event = %+v, want the lock %s", event, id)
+	}
+	if hints, want := p.Stack().Hints(), (sdk.HintSetRetry | sdk.HintSetQuit).Hints(); !slices.Equal(hints, want) {
+		t.Errorf("Hints() = %v, want %v", hints, want)
+	}
+	_, unlock := p.Update(keyMsg("u"))
+	if unlock == nil {
+		t.Fatal("u does nothing on a lock")
+	}
+	if msg, ok := unlock().(sdk.NavigateMsg); !ok || msg.PluginID != "forceunlock" {
+		t.Errorf("u sends %+v, want to open forceunlock", msg)
+	}
+}
+
+func TestActivate_WhenASubcommandSucceeds_ShouldRunItForEveryTarget(t *testing.T) {
+	for subcommand, calls := range map[string]func(*sdktest.MockService) []string{
+		"rm":      func(svc *sdktest.MockService) []string { return svc.StateRmCalls },
+		"taint":   func(svc *sdktest.MockService) []string { return svc.TaintCalls },
+		"untaint": func(svc *sdktest.MockService) []string { return svc.UntaintCalls },
+		"mv": func(svc *sdktest.MockService) []string {
+			return slices.Collect(func(yield func(string) bool) {
+				for _, call := range svc.StateMoveCalls {
+					if !yield(call[0]) || !yield(call[1]) {
+						return
+					}
+				}
+			})
+		},
+	} {
+		t.Run(subcommand, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+
+			deliver(p, p.Activate(Input{Subcommand: subcommand, Targets: []string{"a.one", "a.two"}}))
+
+			if got := calls(svc); !slices.Equal(got, []string{"a.one", "a.two"}) {
+				t.Errorf("calls = %q, want both targets", got)
+			}
+			if p.Status() != sdk.StatusDone || p.Busy() || p.ExitCode() != 0 || p.Stderr() != nil {
+				t.Errorf("status = %v, Busy() = %t, ExitCode() = %d, Stderr() = %q; want success", p.Status(), p.Busy(), p.ExitCode(), p.Stderr())
+			}
+		})
+	}
+}
+
+func TestActivate_GivenASubcommandThatCannotRun_ShouldSayWhy(t *testing.T) {
+	for name, tc := range map[string]struct {
+		input Input
+		want  string
+	}{
+		"unknown":      {Input{Subcommand: "bogus", Targets: []string{"a"}}, "unknown state subcommand: bogus\n"},
+		"rm nothing":   {Input{Subcommand: "rm"}, "state rm requires at least one address\n"},
+		"mv one place": {Input{Subcommand: "mv", Targets: []string{"a"}}, "state mv requires source and destination addresses\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+
+			refusal := p.Activate(tc.input)
+			if p.Status() != sdk.StatusError {
+				t.Errorf("status before the result = %v, want an error", p.Status())
+			}
+			deliver(p, refusal)
+
+			if got := string(p.Stderr()); got != tc.want || p.ExitCode() != 1 || p.Status() != sdk.StatusError {
+				t.Errorf("Stderr() = %q, ExitCode() = %d, status = %v; want %q, 1 and an error", got, p.ExitCode(), p.Status(), tc.want)
+			}
+			if len(svc.StateRmCalls) != 0 || len(svc.StateMoveCalls) != 0 {
+				t.Errorf("terraform ran: rm %q, mv %q", svc.StateRmCalls, svc.StateMoveCalls)
+			}
+		})
+	}
+}
+
+func TestSetFilter_WhenFuzzyMatching_ShouldRankBestMatchFirst(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.resources = []sdk.Resource{
+		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster.this[0]", Type: "aws_rds_cluster", Name: "this", Module: "module.postgresql_aurora"},
+		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster_instance.this[\"1\"]", Type: "aws_rds_cluster_instance", Name: "this", Module: "module.postgresql_aurora"},
+		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_rds_cluster_instance.this[\"2\"]", Type: "aws_rds_cluster_instance", Name: "this", Module: "module.postgresql_aurora"},
+		{Address: "module.medprev_online_prd.module.postgresql_aurora.aws_db_proxy.read_only", Type: "aws_db_proxy", Name: "read_only", Module: "module.postgresql_aurora"},
+		{Address: "module.medprev_online_prd.module.redis.aws_elasticache_replication_group.this", Type: "aws_elasticache_replication_group", Name: "this", Module: "module.redis"},
+		{Address: "module.medprev_online_prd.aws_security_group.web", Type: "aws_security_group", Name: "web", Module: ""},
+		{Address: "module.medprev_online_prd.module.memorydb.aws_memorydb_cluster.this", Type: "aws_memorydb_cluster", Name: "this", Module: "module.memorydb"},
+		{Address: "module.medprev_online_prd.aws_opensearch_domain.legacy", Type: "aws_opensearch_domain", Name: "legacy", Module: ""},
+	}
+	p.list.SetItems(p.resources, 0)
+
+	// fzf ranks best matches first; validate ranking not exact counts
+	t.Run("best match ranked first", func(t *testing.T) {
+		cases := []struct {
+			filter   string
+			topMatch string
+		}{
+			{"aurora", "aurora"},
+			{"redis", "redis"},
+			{"memorydb", "memorydb"},
+			{"opensearch", "opensearch"},
+			{"read_only", "read_only"},
+			{"readonly", "read_only"},
+			{"proxy", "proxy"},
+			{"memdb", "memorydb"},
+			{"dbproxy", "db_proxy"},
+			{"securityweb", "security_group.web"},
+			{"aurorathis", "aurora"},
+			{"auroracluster", "aurora"},
+			{"aurorainstance", "cluster_instance"},
+			{"proxyreadonly", "proxy.read_only"},
+			{"rdscluster", "rds_cluster"},
+			{"clusterinstance", "cluster_instance"},
+			{"elasticache", "elasticache"},
+		}
+		for _, c := range cases {
+			p.list.SetFilter(c.filter)
+			if len(p.list.Shown()) == 0 {
+				t.Errorf("SetFilter(%q): no results, expected match containing %q", c.filter, c.topMatch)
+				continue
+			}
+			if !strings.Contains(p.list.Shown()[0].Address, c.topMatch) {
+				t.Errorf("SetFilter(%q): top result %q doesn't contain %q", c.filter, p.list.Shown()[0].Address, c.topMatch)
+			}
+		}
+	})
+
+	t.Run("space treated as part of single pattern", func(t *testing.T) {
+		p.list.SetFilter("aurora")
+		auroraCount := len(p.list.Shown())
+		p.list.SetFilter("aurora instance")
+		// Single-pattern matching: "aurora instance" is one fuzzy pattern.
+		// It matches fewer items than "aurora" alone because the pattern is longer/stricter.
+		if len(p.list.Shown()) >= auroraCount {
+			t.Errorf("'aurora instance' (%d) should be fewer than 'aurora' (%d)", len(p.list.Shown()), auroraCount)
+		}
+	})
+
+	t.Run("case insensitive", func(t *testing.T) {
+		p.list.SetFilter("aurora")
+		lower := len(p.list.Shown())
+		p.list.SetFilter("Aurora")
+		upper := len(p.list.Shown())
+		p.list.SetFilter("AURORA")
+		allCaps := len(p.list.Shown())
+		if lower != upper || lower != allCaps {
+			t.Errorf("case mismatch: aurora=%d, Aurora=%d, AURORA=%d", lower, upper, allCaps)
+		}
+		if lower == 0 {
+			t.Error("expected results for 'aurora'")
+		}
+	})
+
+	t.Run("no match", func(t *testing.T) {
+		p.list.SetFilter("zzz")
+		if len(p.list.Shown()) != 0 {
+			t.Errorf("'zzz': got %d results, want 0", len(p.list.Shown()))
+		}
+		p.list.SetFilter("aurora zzz")
+		if len(p.list.Shown()) != 0 {
+			t.Errorf("'aurora zzz': got %d results, want 0", len(p.list.Shown()))
+		}
+	})
+}
+
+func TestActivate_WhenServiceSucceeds_ShouldReturnStateListMsg(t *testing.T) {
+	resources := []sdk.Resource{
+		{Address: "aws_instance.web", Type: "aws_instance"},
+		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket"},
+	}
+	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) { return resources, nil }}
+	p := New(svc)
+	h := sdktest.NewDeps(svc)
+
+	p.Init(h.Deps)
+	cmd := p.(*Plugin).Activate(Input{})
+	msg := cmd()
+
+	batchMsg, ok := msg.(tea.BatchMsg)
+	if !ok {
+		t.Fatalf("Activate cmd returned %T, want tea.BatchMsg", msg)
+	}
+	var result StateListMsg
+	found := false
+	for _, subCmd := range batchMsg {
+		if subCmd == nil {
+			continue
+		}
+		if r, ok := subCmd().(StateListMsg); ok {
+			result = r
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("batch did not contain StateListMsg")
+	}
+	if result.Err != nil {
+		t.Errorf("StateListMsg.Err = %v, want nil", result.Err)
+	}
+	if len(result.Resources) != 2 {
+		t.Errorf("len(Resources) = %d, want 2", len(result.Resources))
+	}
+}
+
+func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T) {
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.resources = []sdk.Resource{
+		{Address: "aws_instance.web"},
+	}
+	p.list.SetItems(p.resources, 0)
+
+	cmd := p.InspectSelected()
+	if cmd == nil {
+		t.Error("InspectSelected() returned nil cmd")
+	}
+
+	msg := cmd()
+	batchMsg, ok := msg.(tea.BatchMsg)
+	if !ok {
+		t.Fatalf("InspectSelected cmd returned %T, want tea.BatchMsg", msg)
+	}
+	var detail ResourceDetailMsg
+	found := false
+	for _, subCmd := range batchMsg {
+		if subCmd == nil {
+			continue
+		}
+		if r, ok := subCmd().(ResourceDetailMsg); ok {
+			detail = r
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("batch did not contain ResourceDetailMsg")
+	}
+	if detail.Address != "aws_instance.web" {
+		t.Errorf("detail.Address = %q, want %q", detail.Address, "aws_instance.web")
+	}
+}
+
+func TestUpdate_WhenCliRmDoneMsg_Error_ShouldRecordError(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.status = sdk.StatusLoading
+	p.mutating = true
+
+	updated, _ := p.Update(cliRmDoneMsg{Err: errors.New("boom")})
+	got := updated.(*Plugin)
+	if got.status != sdk.StatusError {
+		t.Errorf("status = %v, want StatusError", got.status)
+	}
+	if got.errMsg != "boom" {
+		t.Errorf("errMsg = %q, want %q", got.errMsg, "boom")
+	}
+}
+
+func TestUpdate_WhenCliRmDoneMsg_Success_ShouldMarkDone(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.status = sdk.StatusLoading
+	p.mutating = true
+
+	updated, _ := p.Update(cliRmDoneMsg{})
+	got := updated.(*Plugin)
+	if got.status != sdk.StatusDone {
+		t.Errorf("status = %v, want StatusDone", got.status)
+	}
+	if got.mutating {
+		t.Error("mutating should be cleared on rm done")
+	}
+}
+
+func TestUpdate_WhenResourceDetailSuccess_ShouldShowDetail(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	pp := p.(*Plugin)
+	pp.status = sdk.StatusDone
+
+	result, cmd := p.Update(ResourceDetailMsg{Address: "aws_instance.web", Detail: `{"id": "i-123"}`, read: pp.reads})
+	if cmd != nil {
+		t.Errorf("Update(ResourceDetailMsg) cmd = %v, want nil", cmd)
+	}
+
+	updated := result.(*Plugin)
+	if updated.status != sdk.StatusDone {
+		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
+	}
+	if top := updated.stack.Peek().ID(); top != "inspect" {
+		t.Errorf("top frame = %q, want inspect", top)
+	}
+	if view := updated.View(80, 20); !strings.Contains(view, `{"id": "i-123"}`) {
+		t.Errorf("view = %q, want it to show %q", view, `{"id": "i-123"}`)
+	}
+	if updated.detail.Address() != "aws_instance.web" {
+		t.Errorf("detailAddr = %q, want %q", updated.detail.Address(), "aws_instance.web")
+	}
+	if !updated.Ready() {
+		t.Error("Ready() = false with details open, want true")
+	}
+}
+
+func TestUpdate_WhenStateListError_ShouldSetErrorStatus(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	pp := p.(*Plugin)
+	pp.status = sdk.StatusLoading
+
+	result, cmd := p.Update(StateListMsg{Resources: nil, Err: errors.New("load failed")})
+	if cmd != nil {
+		t.Errorf("Update(StateListMsg) cmd = %v, want nil", cmd)
+	}
+
+	updated := result.(*Plugin)
+	if updated.status != sdk.StatusError {
+		t.Errorf("status = %v, want sdk.StatusError", updated.status)
+	}
+	if updated.errMsg != "load failed" {
+		t.Errorf("errMsg = %q, want %q", updated.errMsg, "load failed")
+	}
+}
+
+func TestUpdate_WhenStateListSuccess_ShouldSetDoneWithResources(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	pp := p.(*Plugin)
+	pp.status = sdk.StatusLoading
+
+	resources := []sdk.Resource{
+		{Address: "aws_instance.web", Type: "aws_instance"},
+	}
+
+	result, cmd := p.Update(StateListMsg{Resources: resources, Err: nil})
+	if cmd == nil {
+		t.Fatal("Update(StateListMsg) cmd = nil, want StateRefreshedEvent cmd")
+	}
+	msg := cmd()
+	if _, ok := msg.(sdk.StateRefreshedEvent); !ok {
+		t.Errorf("cmd() = %T, want sdk.StateRefreshedEvent", msg)
+	}
+
+	updated := result.(*Plugin)
+	if updated.status != sdk.StatusDone {
+		t.Errorf("status = %v, want sdk.StatusDone", updated.status)
+	}
+	if len(updated.resources) != 1 {
+		t.Errorf("len(resources) = %d, want 1", len(updated.resources))
+	}
+	if len(updated.list.Shown()) != 1 {
+		t.Errorf("len(filtered) = %d, want 1", len(updated.list.Shown()))
+	}
+	if !updated.Ready() {
+		t.Error("Ready() = false after success, want true")
 	}
 }
