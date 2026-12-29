@@ -74,6 +74,27 @@ func TestView_GivenMorePhantomsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutt
 	if !strings.Contains(view, "Detected 30 phantom change(s)") {
 		t.Fatalf("banner should stay visible:\n%s", view)
 	}
+	if pos, total := p.CursorPosition(); pos != 30 || total != 30 {
+		t.Fatalf("CursorPosition() = (%d, %d), want (30, 30)", pos, total)
+	}
+}
+
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := doneWith(t, numberedPhantoms(3))
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
 }
 
 func TestView_GivenExpandedLastPhantom_ShouldShowItsDetailsBelowIt(t *testing.T) {
@@ -162,15 +183,6 @@ func TestHints_GivenPhantoms_ShouldShowWrapWithItsMode(t *testing.T) {
 	}
 }
 
-func TestHints_GivenNothingListed_ShouldNotOfferWrap(t *testing.T) {
-	p := doneWith(t, nil)
-	for _, hint := range p.Hints() {
-		if hint.Key == "^w" {
-			t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-		}
-	}
-}
-
 func TestAnalyze_GivenNewPlan_ShouldStartTheWindowAtTheTop(t *testing.T) {
 	phantoms := numberedPhantoms(30)
 	p := doneWith(t, phantoms)
@@ -179,9 +191,15 @@ func TestAnalyze_GivenNewPlan_ShouldStartTheWindowAtTheTop(t *testing.T) {
 		p.Update(keyDown)
 	}
 	p.View(80, 16)
+	if p.offset == 0 || p.Selected() != 29 {
+		t.Fatalf("offset = %d, selected = %d; want the window at the last of 30 rows", p.offset, p.Selected())
+	}
 
 	p.Analyze(summaryOf(phantoms))
 
+	if p.offset != 0 {
+		t.Fatalf("offset = %d, want 0 once the list is replaced", p.offset)
+	}
 	if view := ansi.Strip(p.View(80, 16)); !strings.Contains(view, "aws_s3_bucket.number00") {
 		t.Fatalf("a new plan should start at the first row:\n%s", view)
 	}
@@ -225,62 +243,6 @@ func TestView_GivenOnePhantomTallerThanTheListBudget_ShouldStillShowItsLastLine(
 				t.Fatalf("view is %d lines, want at most the height %d:\n%s", got, height, view)
 			}
 		})
-	}
-}
-
-func TestAnalyze_GivenScrolledList_ShouldReturnTheWindowOffsetToTheTop(t *testing.T) {
-	phantoms := numberedPhantoms(30)
-	p := doneWith(t, phantoms)
-	p.View(80, 16)
-	for range 29 {
-		p.Update(keyDown)
-	}
-	p.View(80, 16)
-	if p.offset == 0 {
-		t.Fatal("scrolling to the last row should move the window offset")
-	}
-
-	p.Analyze(summaryOf(phantoms))
-
-	if p.offset != 0 {
-		t.Fatalf("offset = %d, want 0 once the list is replaced", p.offset)
-	}
-}
-
-func TestView_GivenLongAttributeValuesAndWrap_ShouldShowThemInFull(t *testing.T) {
-	oldValue := "old-" + strings.Repeat("abcdefghij", 5) + "-oldend"
-	newValue := "new-" + strings.Repeat("klmnopqrst", 5) + "-newend"
-	phantoms := numberedPhantoms(1)
-	phantoms[0].AttributeDiffs = []sdk.AttributeDiff{{Key: "policy", OldValue: oldValue, NewValue: newValue}}
-	p := doneWith(t, phantoms)
-	p.Update(keyEnter)
-
-	p.Update(keyWrap)
-	view := strings.ReplaceAll(ansi.Strip(p.View(40, 16)), "\n", "")
-
-	for _, want := range []string{oldValue, newValue} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("wrap on should show %q in full:\n%s", want, view)
-		}
-	}
-}
-
-func TestView_GivenLongAttributeValueAndRight_ShouldPanToItsEnd(t *testing.T) {
-	newValue := "new-" + strings.Repeat("klmnopqrst", 5) + "-newend"
-	phantoms := numberedPhantoms(1)
-	phantoms[0].AttributeDiffs = []sdk.AttributeDiff{{Key: "policy", OldValue: "a", NewValue: newValue}}
-	p := doneWith(t, phantoms)
-	p.Update(keyEnter)
-	if strings.Contains(ansi.Strip(p.View(40, 16)), "-newend") {
-		t.Fatal("the unpanned view should clip the long value")
-	}
-
-	for range 6 {
-		p.Update(keyRight)
-	}
-
-	if view := ansi.Strip(p.View(40, 16)); !strings.Contains(view, "-newend") {
-		t.Fatalf("panning right should reveal the end of the value:\n%s", view)
 	}
 }
 

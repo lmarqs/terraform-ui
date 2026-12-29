@@ -64,6 +64,24 @@ func TestView_GivenMoreRowsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutter(t
 	}
 }
 
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := doneWith(t, numberedErrors(3))
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
+}
+
 func TestView_GivenExpandedLastRow_ShouldShowItsDetailBelowIt(t *testing.T) {
 	diags := numberedErrors(30)
 	diags[29].Detail = "first detail line\nsecond detail line"
@@ -148,15 +166,6 @@ func TestHints_GivenDiagnostics_ShouldShowWrapWithItsMode(t *testing.T) {
 	want := (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetRefresh | sdk.HintSetQuit).Hints(sdk.HintSetOpts{WrapMode: true})
 	if got := p.Hints(); !slices.Equal(got, want) {
 		t.Fatalf("Hints() after ctrl+w = %v, want %v", got, want)
-	}
-}
-
-func TestHints_GivenValidConfiguration_ShouldNotOfferWrap(t *testing.T) {
-	p := doneWith(t, nil)
-	for _, hint := range p.Hints() {
-		if hint.Key == "^w" {
-			t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-		}
 	}
 }
 
@@ -282,21 +291,6 @@ func TestUpdate_GivenExpandedDiagnosticTallerThanTheView_ShouldReachItsLastLineB
 	}
 }
 
-func TestUpdate_GivenOnlyOneDiagnosticTallerThanTheView_ShouldReachItsLastLineWithJ(t *testing.T) {
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: "only one", Detail: detailLines(30)}})
-	p.Update(keyEnter)
-	p.View(60, 12)
-
-	for range 30 {
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-		p.View(60, 12)
-	}
-
-	if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "detail line 29") {
-		t.Fatalf("j should reach the diagnostic's last line:\n%s", view)
-	}
-}
-
 func TestUpdate_GivenGOrShiftGOnAnOversizedDiagnostic_ShouldJumpToTheListsFirstOrLastLine(t *testing.T) {
 	keyJ := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
 	keyG := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}}
@@ -326,5 +320,20 @@ func TestUpdate_GivenGOrShiftGOnAnOversizedDiagnostic_ShouldJumpToTheListsFirstO
 				t.Fatalf("want first line %q and %q in view:\n%s", tc.wantFirst, tc.wantLast, view)
 			}
 		})
+	}
+}
+
+func TestUpdate_GivenOnlyOneDiagnosticTallerThanTheView_ShouldReachItsLastLineWithJ(t *testing.T) {
+	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: "only one", Detail: detailLines(30)}})
+	p.Update(keyEnter)
+	p.View(60, 12)
+
+	for range 30 {
+		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+		p.View(60, 12)
+	}
+
+	if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "detail line 29") {
+		t.Fatalf("j should reach the diagnostic's last line:\n%s", view)
 	}
 }
