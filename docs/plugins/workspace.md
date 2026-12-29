@@ -23,7 +23,7 @@ list you can switch, create and delete.
 |-----|--------------|
 | `Enter` | Switches to the selected workspace and closes the list |
 | `s` | Switches to the selected workspace and stays in the list |
-| `n` | Asks for a name, creates that workspace and switches to it. Terraform decides which names it allows; an empty answer cancels |
+| `n` | Asks for a name, creates that workspace and switches to it |
 | `d` | Deletes the selected workspace, after a question. It must be neither `default` nor the current one |
 | `Ctrl+r` | Loads the list again |
 
