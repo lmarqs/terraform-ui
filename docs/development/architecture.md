@@ -97,10 +97,9 @@ A view enters in one of three ways: `NavReplace` drops the return path, `NavPush
 State to Plan and then to State is not going back. A step of a workflow, such as Plan to Apply, keeps the view it came
 from whatever its registration says. `internal/navigation` decides and runs nothing; the app carries the change out.
 
-**Busy-guard.** The app refuses every action that may start terraform or change its inputs while a plugin is busy:
-terraform then holds the directory. The guard also refuses between the end of a change
-and the moment it invalidates the plan, or Plan would open on the old one. Two things pass it: going back to the view
-that is itself busy, and the Context switch that follows a workspace terraform already selected. `:q!` skips it.
+**Several commands at once.** A command never waits for another one: [terraform's lock
+decides](../decisions/terraform-owns-validation-and-operation-checks.md). A switch of directory or workspace is complete before
+the next command starts.
 
 **Late requests.** The user can press more keys before a request arrives. Each key acts on what the
 user saw when they pressed it, or is dropped.
@@ -124,7 +123,7 @@ the rest on.
 `sdk.Service` has two implementations, chosen once at startup, and plugins cannot tell which one runs
 ([why](../decisions/plugins-as-use-cases.md)):
 
-- **`ExecService`** runs terraform or tofu, one command at a time per directory.
+- **`ExecService`** runs terraform or tofu.
 - **`MacroService`** records each change as a command and runs nothing. After the tape, tfui prints the commands.
 
 Both use one builder for each command, so a recorded command is the one that would run, and both read through one cache,
