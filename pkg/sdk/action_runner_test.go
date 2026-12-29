@@ -637,6 +637,31 @@ func TestActionRunner_GivenARunInProgress_WhenAnotherRunnerEnds_ShouldStayBusy(t
 	}
 }
 
+func TestActionRunner_WhenARetrySucceeds_ShouldRunOnSuccessOnlyThen(t *testing.T) {
+	err := errors.New("refused")
+	spec := taintLikeSpec(func(context.Context) ([]string, error) { return nil, err })
+	type succeeded struct{}
+	calls := 0
+	spec.OnSuccess = func() tea.Cmd {
+		calls++
+		return func() tea.Msg { return succeeded{} }
+	}
+	a := newRunner(spec)
+
+	if _, cmd := a.Update(runResult(t, a.Start())); cmd != nil || calls != 0 {
+		t.Errorf("command = %t, OnSuccess ran %d times after a failure, want neither", cmd != nil, calls)
+	}
+	err = nil
+	_, cmd := a.Update(runResult(t, a.Start()))
+
+	if cmd == nil || calls != 1 {
+		t.Fatalf("command = %t, OnSuccess ran %d times after the retry, want its command and one", cmd != nil, calls)
+	}
+	if msg := cmd(); msg != (succeeded{}) {
+		t.Errorf("command returned %v, want that of OnSuccess", msg)
+	}
+}
+
 func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAsAChange(t *testing.T) {
 	refusal := errors.New("web[1]: refused")
 	spec := taintLikeSpec(func(context.Context) ([]string, error) { return []string{"web[0]"}, refusal })

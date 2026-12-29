@@ -63,9 +63,14 @@ func openShortPane(t *testing.T, id string, standalone *StandaloneConfig, listed
 		return s
 	}
 	drainPolicyAppCommand(&s.app, s.app.Init())
-	s.pin(pins...)
+	if id == "plan" {
+		s.pin(pins...)
+	}
 	s.send(smallScreen)
 	s.send(sdk.NavigateMsg{PluginID: id})
+	if id == "state" {
+		s.pin(pins...)
+	}
 	return s
 }
 

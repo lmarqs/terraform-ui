@@ -487,11 +487,11 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case sdk.TaintRequestMsg:
-		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: a.standalone == nil})
+		cmd := a.openTaint("taint", tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: a.standalone == nil, OnSuccess: msg.OnSuccess})
 		return a, cmd
 
 	case sdk.UntaintRequestMsg:
-		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: a.standalone == nil})
+		cmd := a.openTaint("untaint", tfuitaint.Input{Addrs: msg.Addresses, OfferPlan: a.standalone == nil, OnSuccess: msg.OnSuccess})
 		return a, cmd
 
 	case sdk.ActionRefusedMsg:
@@ -501,7 +501,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sdk.ImportRequestMsg:
 		if p, ok := a.registry.ByID("import"); ok {
 			cmd := a.step(p, func() tea.Cmd {
-				return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, OfferPlan: a.standalone == nil})
+				return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: msg.Address, OfferPlan: a.standalone == nil, OnSuccess: msg.OnSuccess})
 			})
 			return a, cmd
 		}

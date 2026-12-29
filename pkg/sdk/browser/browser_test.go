@@ -54,6 +54,7 @@ func newHost(items []disk, extra int) *host {
 	base.InitBase(h.deps.Deps)
 	h.Browser = browser.New(browser.Options[disk]{
 		Plugin:  &base,
+		Pins:    base.ContextPins(),
 		Stack:   h.stack,
 		Address: func(d disk) string { return d.name },
 		Row:     func(d disk, label string) string { return label + " " + d.size },

@@ -15,8 +15,8 @@ var pinRoutes = []struct {
 	withFilter bool // the route works while the filter is open
 	unpin      func(d *appDriver)
 }{
-	{"unpin", true, func(d *appDriver) { d.follow(d.press(tea.KeySpace)) }},
-	{"unpin all", false, func(d *appDriver) { d.follow(d.press(tea.KeyCtrlU)) }},
+	{"unpin", true, func(d *appDriver) { d.drain(d.press(tea.KeySpace)) }},
+	{"unpin all", false, func(d *appDriver) { d.drain(d.press(tea.KeyCtrlU)) }},
 	{"context switch", true, func(d *appDriver) { d.switchContext(d.app.svc) }},
 }
 
@@ -40,7 +40,7 @@ func TestApp_GivenPinnedOnly_WhenTheLastPinGoes_ShouldListEveryRowAfterTheNextLo
 						}
 
 						route.unpin(d)
-						if d.app.holder.current.Pins.HasAny() {
+						if pinCount(d.app) > 0 {
 							t.Fatal("setup: a pin is left")
 						}
 						d.send(v.loaded)

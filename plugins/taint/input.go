@@ -1,5 +1,7 @@
 package taint
 
+import tea "github.com/charmbracelet/bubbletea"
+
 // Input is the typed DTO carrying parsed CLI flags into the lifecycle of the
 // taint and untaint plugins. cmd/tfui binds positional args directly into Addrs
 // and hands the value to Plugin.Activate.
@@ -17,4 +19,6 @@ type Input struct {
 	// OfferPlan makes the Done screen offer `p` to open Plan. Only the full TUI sets
 	// it: Plan cannot be opened from the Done screen of a standalone session.
 	OfferPlan bool
+	// OnSuccess is as in sdk.ActionSpec.
+	OnSuccess func() tea.Cmd
 }

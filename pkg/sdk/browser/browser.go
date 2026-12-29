@@ -17,7 +17,8 @@ import (
 
 // Options is what a plugin supplies to its Browser.
 type Options[T any] struct {
-	Plugin   *sdk.PluginBase                   // its pins and log; its ID prefixes the log messages
+	Plugin   *sdk.PluginBase                   // its log; its ID prefixes the log messages
+	Pins     sdk.PinSet                        // the plugin calls PinsChanged after each change of them
 	Stack    *sdk.Stack                        // where the filter opens
 	Address  func(T) string                    // the resource address of an item
 	Row      func(item T, label string) string // an item after its pin marker; label is its address, or the last part of it in the tree
@@ -129,7 +130,7 @@ func (b *Browser[T]) LeavePinnedOnly() { b.pinnedOnly = false }
 // reads the pins when it draws.
 func (b *Browser[T]) PinsChanged() {
 	if b.pinnedOnly {
-		b.setPinnedOnly(b.Plugin.HasPins())
+		b.setPinnedOnly(b.Pins.Pinned().HasAny())
 	}
 }
 
@@ -212,7 +213,7 @@ func (b *Browser[T]) rebuild() {
 func (b *Browser[T]) match() (shown []T, scores map[string]int) {
 	source := b.items
 	if b.pinnedOnly {
-		pinned := b.Plugin.PinnedLookup()
+		pinned := b.Pins.Pinned().Lookup()
 		source = keep(source, func(item T) bool { return pinned(b.Address(item)) })
 	}
 	if b.filter == "" {
@@ -321,7 +322,7 @@ func (b *Browser[T]) handleViewKey(msg tea.KeyMsg) bool {
 		b.panel.HandleKey(msg)
 	case "ctrl+p":
 		// Without a pin the pinned-only view would hide every row.
-		if b.Plugin.HasPins() {
+		if b.Pins.Pinned().HasAny() {
 			b.setPinnedOnly(!b.pinnedOnly)
 		}
 	default:
@@ -374,23 +375,23 @@ func (b *Browser[T]) togglePin() tea.Cmd {
 	if node == nil {
 		return nil
 	}
-	return togglePins(b.Plugin, b.tree.PinAddresses(node)...)
+	return togglePins(b.Plugin, b.Pins, b.tree.PinAddresses(node)...)
 }
 
-func togglePins(plugin *sdk.PluginBase, addresses ...string) tea.Cmd {
+func togglePins(plugin *sdk.PluginBase, pins sdk.PinSet, addresses ...string) tea.Cmd {
 	plugin.Log.Debug(plugin.ID()+".pin.toggle.request", "addresses", addresses)
-	return plugin.PinFn(addresses...)
+	return pins.Toggle(addresses...)
 }
 
 func (b *Browser[T]) clearPins() tea.Cmd {
 	b.Plugin.Log.Debug(b.Plugin.ID() + ".pin.clear-all.request")
-	return b.Plugin.ClearPinsFn()
+	return b.Pins.Clear()
 }
 
 // Hints returns the hints of a loaded list.
 func (b *Browser[T]) Hints() []sdk.KeyHint {
 	set := b.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
-	if b.Plugin.HasPins() {
+	if b.Pins.Pinned().HasAny() {
 		set |= sdk.HintSetClearPins
 	}
 	if pinnedOnly := b.pinnedOnlyHint(); pinnedOnly != 0 {
@@ -408,7 +409,7 @@ func (b *Browser[T]) hints(set sdk.HintSet) []sdk.KeyHint {
 }
 
 func (b *Browser[T]) pinnedOnlyHint() sdk.HintSet {
-	if len(b.items) == 0 || !b.Plugin.HasPins() {
+	if len(b.items) == 0 || !b.Pins.Pinned().HasAny() {
 		return 0
 	}
 	return sdk.HintSetPinnedFilter
@@ -456,7 +457,7 @@ func (b *Browser[T]) pinnedMark() string {
 // Rows draws a row for every item and module on view. The caller may append its own
 // before Window.
 func (b *Browser[T]) Rows() []string {
-	marks, pinned := pinMarks(), b.Plugin.PinnedLookup()
+	marks, pinned := pinMarks(), b.Pins.Pinned().Lookup()
 	if !b.treeMode {
 		rows := make([]string, len(b.shown))
 		for i, item := range b.shown {

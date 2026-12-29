@@ -75,10 +75,10 @@ func TestStateBatch_GivenOneSuccessThenARefusal_ShouldReportItAndReplan(t *testi
 				registry.Build(svc, nil)
 				s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 				drainPolicyAppCommand(&s.app, s.app.Init())
-				s.pin("aws_instance.web[0]", "aws_instance.web[1]", "aws_instance.web[2]")
 				s.send(smallScreen)
 				s.send(sdk.NavigateMsg{PluginID: "plan"})
 				s.send(sdk.NavigateMsg{PluginID: "state"})
+				s.pin("aws_instance.web[0]", "aws_instance.web[1]", "aws_instance.web[2]")
 
 				s.press("!" + action.key + "y")
 

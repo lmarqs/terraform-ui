@@ -93,14 +93,6 @@ func (d *appDriver) typeKeys(keys string) {
 	}
 }
 
-func (s *stateActionsApp) pin(addresses ...string) {
-	s.send(sdk.PinToggleRequestMsg{Addresses: addresses})
-}
-
-func (d *appDriver) pin(addresses ...string) {
-	d.send(sdk.PinToggleRequestMsg{Addresses: addresses})
-}
-
 var actionsBar = regexp.MustCompile(`^\s*([a-zA-Z!]\s+[a-z-]+\s*)+$`)
 var actionChip = regexp.MustCompile(`([a-zA-Z!])\s+([a-z-]+)`)
 
@@ -151,7 +143,8 @@ type pressedKey struct {
 	p        filterPlugin
 	view     viewCase
 	targets  []string // the addresses the key must act on
-	pins     sdk.Pins // the pins there were
+	pins     sdk.Pins // the pins of Plan there were
+	pinned   int      // how many pins the view had
 	filtered bool     // whether the filter was open
 	folded   bool
 	depth    int
@@ -224,6 +217,11 @@ func (k pressedKey) deletes() bool {
 }
 
 func (k pressedKey) togglesPins() bool {
+	if k.view.id == "state" {
+		// Its pins are its own, and the one target was pinned or not.
+		changed := pinCount(k.d.app) - k.pinned
+		return changed == 1 || changed == -1
+	}
 	want := (&sdk.Context{Pins: k.pins}).TogglePins(k.targets...).Pins
 	return slices.Equal(k.d.app.holder.current.Pins, want)
 }
@@ -265,7 +263,7 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"^r retry":       pressedKey.loads,
 	"/ filter":       func(k pressedKey) bool { return k.p.Filtering() },
 	"Space pin":      pressedKey.togglesPins,
-	"^u unpin all":   func(k pressedKey) bool { return k.pins.HasAny() && !k.d.app.holder.current.Pins.HasAny() },
+	"^u unpin all":   func(k pressedKey) bool { return k.pinned > 0 && pinCount(k.d.app) == 0 },
 	"^t tree":        func(k pressedKey) bool { return k.offers("^t", "flat") },
 	"^t flat":        func(k pressedKey) bool { return k.offers("^t", "tree") && !k.shows("▶") && !k.shows("▼") },
 	"^p pinned":      func(k pressedKey) bool { return k.offers("^p", "all") && k.shows("[pinned]") },
@@ -344,7 +342,7 @@ func checkHints(t *testing.T, v viewCase, states []hintState) {
 						continue
 					}
 					d, p := open()
-					k := pressedKey{d: d, p: p, view: v, targets: []string{selectedAddress(p)}, pins: d.app.holder.current.Pins, filtered: p.Filtering()}
+					k := pressedKey{d: d, p: p, view: v, targets: []string{selectedAddress(p)}, pins: d.app.holder.current.Pins, pinned: pinCount(d.app), filtered: p.Filtering()}
 					if state.targets != nil {
 						if k.actsOn(state.targets...) {
 							t.Fatal("setup: the cursor row is the target, so a key that acts on the wrong one would pass")

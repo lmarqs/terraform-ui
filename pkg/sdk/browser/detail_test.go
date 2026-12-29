@@ -16,7 +16,7 @@ func newDetail() (*browser.Detail, *sdktest.PluginDepsHarness, *bytes.Buffer) {
 	deps.Deps.Logger = debugLogger(log)
 	base := sdk.NewPluginBase("disks", "Disks", "Lists disks")
 	base.InitBase(deps.Deps)
-	return browser.NewDetail(&base), deps, log
+	return browser.NewDetail(&base, base.ContextPins()), deps, log
 }
 
 func text(count int) string {

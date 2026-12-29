@@ -108,6 +108,7 @@ func (p *Plugin) spec() sdk.ActionSpec {
 		Done:       func([]string) string { return fmt.Sprintf("✓ Imported %s as %s", id, address) },
 		ErrorLabel: "Import failed",
 		OfferPlan:  p.input.OfferPlan,
+		OnSuccess:  p.input.OnSuccess,
 	}
 }
 

@@ -26,10 +26,10 @@ func openStateAfterPlan(t *testing.T, svc *sdktest.MockService, pins ...string) 
 	registry.Build(svc, nil)
 	s := &stateActionsApp{app: NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)}
 	drainPolicyAppCommand(&s.app, s.app.Init())
-	s.pin(pins...)
 	s.send(smallScreen)
 	s.send(sdk.NavigateMsg{PluginID: "plan"})
 	s.send(sdk.NavigateMsg{PluginID: "state"})
+	s.pin(pins...)
 	return s
 }
 

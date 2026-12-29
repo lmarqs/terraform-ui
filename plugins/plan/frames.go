@@ -72,8 +72,8 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, f.plugin.Refresh()
 		}
 	case "!":
-		if f.plugin.HasPins() && !f.plugin.Busy() {
-			f.plugin.stack.Push(f.plugin.buildActionFrame(f.plugin.PinnedAddresses()))
+		if pins := f.plugin.ContextPins().Pinned(); pins.HasAny() && !f.plugin.Busy() {
+			f.plugin.stack.Push(f.plugin.buildActionFrame(pins))
 		}
 	default:
 		cmd, _ := f.plugin.list.HandleKey(keyMsg)

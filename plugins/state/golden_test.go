@@ -8,12 +8,11 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
-func newGoldenPlugin() (*Plugin, *sdktest.PluginDepsHarness) {
+func newGoldenPlugin() *Plugin {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-	return p, h
+	p.Init(sdktest.NewDeps(svc).Deps)
+	return p
 }
 
 func testResources() []sdk.Resource {
@@ -27,26 +26,26 @@ func testResources() []sdk.Resource {
 }
 
 func TestView_Given_Idle_ShouldRender_LoadingPlaceholder(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusIdle
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
 func TestView_Given_Loading_ShouldRender_LoadingMessage(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusLoading
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
 func TestView_Given_Error_ShouldRender_ErrorMessage(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusError
 	p.errMsg = "Failed to read state: no state file found"
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
 func TestView_Given_ErrorWithLock_ShouldRender_LockPanel(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusError
 	p.lockInfo = &sdk.StateLock{
 		ID:        "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
@@ -57,7 +56,7 @@ func TestView_Given_ErrorWithLock_ShouldRender_LockPanel(t *testing.T) {
 }
 
 func TestView_Given_ResourceList_ShouldRender_AllResources(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
 	p.list.SetItems(p.resources, 0)
@@ -65,7 +64,7 @@ func TestView_Given_ResourceList_ShouldRender_AllResources(t *testing.T) {
 }
 
 func TestView_Given_ResourceList_WithSelection_ShouldRender_HighlightedRow(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
 	p.list.SetItems(p.resources, 0)
@@ -75,7 +74,7 @@ func TestView_Given_ResourceList_WithSelection_ShouldRender_HighlightedRow(t *te
 }
 
 func TestView_Given_FilterActive_ShouldRender_FilterInput(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
 	p.list.SetItems(p.resources, 0)
@@ -85,7 +84,7 @@ func TestView_Given_FilterActive_ShouldRender_FilterInput(t *testing.T) {
 }
 
 func TestView_Given_FilterInactive_ShouldRender_FilterLabel(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
 	p.list.SetItems(p.resources, 0)
@@ -94,7 +93,7 @@ func TestView_Given_FilterInactive_ShouldRender_FilterLabel(t *testing.T) {
 }
 
 func TestView_Given_EmptyResourceList_ShouldRender_NoResourcesMessage(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{}
 	p.list.SetItems(p.resources, 0)
@@ -102,16 +101,16 @@ func TestView_Given_EmptyResourceList_ShouldRender_NoResourcesMessage(t *testing
 }
 
 func TestView_Given_PinnedResources_ShouldRender_PinMarkers(t *testing.T) {
-	p, h := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = testResources()
-	h.Ctx.Pins = []string{"aws_instance.web", "aws_s3_bucket.data"}
+	p.pins.Toggle("aws_instance.web", "aws_s3_bucket.data")
 	p.list.SetItems(p.resources, 0)
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
 func TestView_Given_DetailView_ShouldRender_ExpandedAttributes(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	showDetail(p)
 	p.detail.Open("aws_instance.web", `{
   "id": "i-0abc123def456",
@@ -126,10 +125,10 @@ func TestView_Given_DetailView_ShouldRender_ExpandedAttributes(t *testing.T) {
 }
 
 func TestView_Given_DetailView_WithPinned_ShouldRender_PinnedIndicator(t *testing.T) {
-	p, h := newGoldenPlugin()
+	p := newGoldenPlugin()
 	showDetail(p)
 	p.detail.Open("aws_instance.web", `{"id": "i-0abc123def456"}`)
-	h.Ctx.Pins = []string{"aws_instance.web"}
+	p.pins.Toggle("aws_instance.web")
 	sdktest.AssertGolden(t, p.View(80, 18))
 }
 
@@ -150,7 +149,7 @@ func realisticResources() []sdk.Resource {
 }
 
 func TestView_Given_Tree_AllCollapsed_ShouldRender_ModuleGroups(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
@@ -159,7 +158,7 @@ func TestView_Given_Tree_AllCollapsed_ShouldRender_ModuleGroups(t *testing.T) {
 }
 
 func TestView_Given_Tree_OneModuleExpanded_ShouldRender_Children(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
@@ -170,7 +169,7 @@ func TestView_Given_Tree_OneModuleExpanded_ShouldRender_Children(t *testing.T) {
 }
 
 func TestView_Given_Tree_NestedExpanded_ShouldRender_FullHierarchy(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
@@ -181,33 +180,33 @@ func TestView_Given_Tree_NestedExpanded_ShouldRender_FullHierarchy(t *testing.T)
 }
 
 func TestView_Given_Tree_PinnedModule_ShouldRender_PinOnGroup(t *testing.T) {
-	p, h := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
-	h.Ctx.Pins = []string{
+	p.pins.Toggle(
 		"module.cloudwatch.aws_cloudwatch_metric_alarm.cpu_high",
 		"module.cloudwatch.aws_cloudwatch_metric_alarm.memory_high",
 		"module.cloudwatch.aws_cloudwatch_dashboard.main",
-	}
+	)
 	p.list.SetItems(p.resources, 0)
 	p.Update(keyMsg("]"))
 	sdktest.AssertGolden(t, p.View(80, 24))
 }
 
 func TestView_Given_Tree_PartiallyPinnedModule_ShouldRender_PartialIndicator(t *testing.T) {
-	p, h := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
-	h.Ctx.Pins = []string{"module.cloudwatch.aws_cloudwatch_metric_alarm.cpu_high"}
+	p.pins.Toggle("module.cloudwatch.aws_cloudwatch_metric_alarm.cpu_high")
 	p.list.SetItems(p.resources, 0)
 	p.Update(keyMsg("]"))
 	sdktest.AssertGolden(t, p.View(80, 24))
 }
 
 func TestView_Given_Tree_PartialExpand_ShouldRender_MixedState(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
@@ -219,7 +218,7 @@ func TestView_Given_Tree_PartialExpand_ShouldRender_MixedState(t *testing.T) {
 }
 
 func TestView_Given_Tree_DeepExpand_ShouldRender_TreeConnectors(t *testing.T) {
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = realisticResources()
 	p.Update(keyMsg("ctrl+t"))
@@ -241,7 +240,7 @@ func TestView_Given_ManyResources_ShouldRender_ScrolledWindow(t *testing.T) {
 			Name:    fmt.Sprintf("server_%02d", i),
 		}
 	}
-	p, _ := newGoldenPlugin()
+	p := newGoldenPlugin()
 	p.status = sdk.StatusDone
 	p.resources = resources
 	p.list.SetItems(p.resources, 0)

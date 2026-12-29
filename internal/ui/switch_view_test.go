@@ -134,8 +134,8 @@ func TestSwitchView_GivenAPinnedView_WhenEscPressed_ShouldReturnToItWithThePin(t
 				d.drain(d.press(tea.KeyEsc))
 
 				d.expect(t, id)
-				if pins := d.app.holder.current.Pins; !slices.Equal(pins, sdk.Pins{web}) {
-					t.Errorf("pins = %v, want the pin kept", pins)
+				if pins := pinCount(d.app); pins != 1 {
+					t.Errorf("pins = %d, want the pin kept", pins)
 				}
 				if after := d.screen(); after != before {
 					t.Errorf("screen =\n%s\nwant\n%s", after, before)
@@ -548,7 +548,7 @@ func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldKeepThePin
 				svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return changes(web), err }
 				d := newRoutedApp(t, svc, "")
 				d.visit("state")
-				d.pin(web)
+				d.pinPlan(web)
 				run := d.key(key)
 				d.expect(t, analysis)
 				d.drain(d.key('q'))
@@ -567,7 +567,7 @@ func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldKeepThePin
 func TestSwitchView_GivenAHostPlanTheUserLeft_WhenAnEarlierOneEnds_ShouldNotReportARefusal(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("state")
-	d.pin(web)
+	d.pinPlan(web)
 	earlier := d.key('R')
 	d.expect(t, "risk")
 	d.drain(d.press(tea.KeyEsc))
@@ -1204,7 +1204,7 @@ func TestSwitchView_GivenAWorkspaceSwitchedWithS_ShouldStayInTheListOnIt(t *test
 			plans := planCounter(svc)
 			d := newRoutedApp(t, svc, "")
 			d.visit(below)
-			d.pin(web)
+			d.pinPlan(web)
 			d.visit("workspace")
 			d.key('j')
 
