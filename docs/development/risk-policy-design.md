@@ -12,11 +12,10 @@ tfui classifies each planned resource mutation with a risk policy the project se
 embedded Open Policy Agent (OPA). A plugin only asks: the host loads the policy, plans when it must, evaluates and drops
 stale results.
 
-The interface that policy authors and scripts rely on is the [v1 contract](../reference/risk-policy-contract.md). Why Rego,
-and why each mutation is classified alone with no fallback, are in
-[ADR-0024](../adr/0024-embed-rego-for-risk-policies.md) and
-[ADR-0025](../adr/0025-classify-resource-mutations-explicitly.md), with the options that lost. The contract is the part that
-is hard to change: projects write policies and automation against it.
+The interface that policy authors and scripts rely on is the [v1 contract](../reference/risk-policy-contract.md). Two records
+say why: [risk policies are written in Rego](../decisions/risk-policies-in-rego.md) and
+[each mutation is classified alone](../decisions/each-mutation-classified-alone.md). The contract is the part that is hard to
+change: projects write policies and automation against it.
 
 ## Parts
 

@@ -12,8 +12,9 @@ This is version 1 of the interface between tfui and a risk policy: what a policy
 finds it, and what `tfui risk` reports. Plan, Risk and Blast Radius show the same classifications.
 
 [Risk](../plugins/risk.md) explains use, and the [design](../development/risk-policy-design.md) how the parts fit.
-[ADR-0024](../adr/0024-embed-rego-for-risk-policies.md) and
-[ADR-0025](../adr/0025-classify-resource-mutations-explicitly.md) hold the decisions and the alternatives.
+Two records hold the decisions and the alternatives:
+[risk policies are written in Rego](../decisions/risk-policies-in-rego.md) and
+[each mutation is classified alone](../decisions/each-mutation-classified-alone.md).
 
 ## Purpose and philosophy
 
@@ -720,6 +721,6 @@ partial assessments have no command JSON encoding in v1: stdout is empty, exit 1
 
 ## Decision records and evidence
 
-- [ADR-0024: embedded Rego](../adr/0024-embed-rego-for-risk-policies.md).
-- [ADR-0025: explicit independent classification](../adr/0025-classify-resource-mutations-explicitly.md).
+- [Risk policies are written in Rego](../decisions/risk-policies-in-rego.md).
+- [Each mutation is classified alone](../decisions/each-mutation-classified-alone.md).
 - [Publication review and evidence limits](https://github.com/lmarqs/terraform-ui/blob/research/risk-plugin/docs/development/risk-policy-evidence/contract-publication.md).
