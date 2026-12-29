@@ -227,7 +227,7 @@ The `Plan:` line is the one terraform prints for the plan:
 - A replace counts as one to add and one to destroy.
 - `N to import` comes first, only when the plan imports something. An import that also changes the resource counts there
   and under its change.
-- A [refresh-only plan](../plugins/plan.md#destroy-and-refresh-only-plans) has `Plan: N changed outside terraform`.
+- A [refresh-only plan](../plugins/plan.md#destroy-and-refresh-only-plans) has `Plan: N changed outside terraform [refresh-only]`.
 - ` Actions: N to invoke.` ends the line when applying invokes provider actions, which have no line in the list.
 - Moves, forgets and outputs are in no count. A plan with nothing else has the line
   `Plan: 0 to add, 0 to change, 0 to destroy.`, and so does one with no changes. Terraform itself prints no `Plan:` line when only outputs change or nothing does.

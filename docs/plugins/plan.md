@@ -160,8 +160,10 @@ and every replan of the session keeps the flag.
 Plan: 2 changed outside terraform [refresh-only]
 ```
 
-A refresh-only plan loaded with `-plan` shows the same. The JSON of a plan does not say that it is a destroy plan, so a loaded one
-has no `[destroy]`.
+Without changes, either says `No changes.` with its mark.
+
+The JSON of a plan does not name its kind. So a destroy plan loaded with `-plan` has no `[destroy]`, and tfui takes a loaded plan
+for a refresh-only one when it has changes made outside terraform and no resource to change.
 
 ### Batch taint and untaint
 
