@@ -10,7 +10,6 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 )
@@ -79,9 +78,6 @@ func TestResultWatch_WhenTheUserQuitsBeforeAChangesInvalidation_ShouldNotCountAD
 		run := p.(*tfuitaint.Plugin).Activate(tfuitaint.Input{Addrs: []string{addr}, AutoConfirm: true})
 		return []tea.Msg{run().(tea.BatchMsg)[0]()}
 	}
-	stateEnds := func(result tea.Msg) func(sdk.Plugin) []tea.Msg {
-		return func(sdk.Plugin) []tea.Msg { return []tea.Msg{result, tfuistate.StateListMsg{}} }
-	}
 	for _, tc := range []struct {
 		name    string
 		id      string
@@ -90,8 +86,6 @@ func TestResultWatch_WhenTheUserQuitsBeforeAChangesInvalidation_ShouldNotCountAD
 	}{
 		{"taint", "taint", tfuitaint.New, taint},
 		{"untaint", "untaint", tfuitaint.NewUntaint, taint},
-		{"state delete", "state", tfuistate.New, stateEnds(tfuistate.StateDeletedMsg{Address: addr})},
-		{"state move", "state", tfuistate.New, stateEnds(tfuistate.StateMovedMsg{Source: addr})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &sdktest.MockService{}

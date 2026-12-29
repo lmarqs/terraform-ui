@@ -5863,13 +5863,12 @@ func TestApp_GivenStateReloadedWhileDetailsLoad_WhenTheyArrive_ShouldKeepTheFilt
 	}
 }
 
-// A removal that a reset superseded fails late: the reloaded list, the open filter
-// and the keys must stay as they are.
-func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *testing.T) {
+// The user loads the list again while a removal runs, which then fails.
+func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowTheErrorOverANewerList(t *testing.T) {
 	list := tfuistate.StateListMsg{Resources: []sdk.Resource{{Address: "aws_instance.web", Type: "aws_instance"}}}
-	for _, superseded := range []bool{false, true} {
+	for _, reloaded := range []bool{false, true} {
 		for _, standalone := range []bool{false, true} {
-			t.Run(fmt.Sprintf("superseded=%t/standalone=%t", superseded, standalone), func(t *testing.T) {
+			t.Run(fmt.Sprintf("reloaded=%t/standalone=%t", reloaded, standalone), func(t *testing.T) {
 				tc := filterPluginCases[1]
 				app, p := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
 				var removal context.Context
@@ -5887,11 +5886,10 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *test
 				send(tea.KeyMsg{Type: tea.KeyEsc})
 				send(key('d')())
 				failure := firstResult(key('y'))
-				if cmd := send(tea.KeyMsg{Type: tea.KeyCtrlR}); cmd != nil || removal.Err() != nil {
-					t.Fatalf("ctrl+r: cmd = %t, removal context = %v; want it ignored and the removal running", cmd != nil, removal.Err())
-				}
-				if superseded {
-					send(sdk.PlanInvalidatedEvent{})
+				if reloaded {
+					if cmd := send(tea.KeyMsg{Type: tea.KeyCtrlR}); cmd == nil || removal.Err() != nil {
+						t.Fatalf("ctrl+r: cmd = %t, removal context = %v; want a load beside the removal", cmd != nil, removal.Err())
+					}
 					send(list)
 				}
 				key('/')
@@ -5900,11 +5898,8 @@ func TestApp_GivenRemovalRunning_WhenItFails_ShouldShowOnlyACurrentError(t *test
 				send(failure)
 
 				view := app.nav.Active().View(80, 20)
-				if shown := strings.Contains(view, "state rm failed"); shown == superseded {
-					t.Errorf("error shown = %t, view = %q", shown, view)
-				}
-				if p.Filtering() != superseded || app.capturesKeys() != superseded || strings.Contains(view, "/ w█") != superseded {
-					t.Errorf("Filtering() = %t, capturesKeys() = %t, view = %q; want the filter kept only when superseded", p.Filtering(), app.capturesKeys(), view)
+				if !strings.Contains(view, "state rm failed") || p.Filtering() || app.capturesKeys() {
+					t.Errorf("Filtering() = %t, capturesKeys() = %t, view = %q; want the error alone", p.Filtering(), app.capturesKeys(), view)
 				}
 			})
 		}
@@ -6031,7 +6026,7 @@ func TestApp_GivenFilterOpen_WhenRemovalSucceeds_ShouldKeepTheFilterOverTheNewLi
 			d.key('/')
 			d.key('s')
 
-			load := d.send(firstResult(end))
+			load := d.send(firstResult(d.send(firstResult(end))))
 			d.key('q')
 			assertTyping(t, d, state, "sq")
 

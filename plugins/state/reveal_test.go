@@ -185,8 +185,8 @@ func TestReveal_WhenAChangeStarts_ShouldHideTheValue(t *testing.T) {
 
 	confirm(t, question)
 
-	if !p.mutating || p.stack.Peek().ID() != "inspect" {
-		t.Fatalf("setup: mutating = %t, details open = %t", p.mutating, p.stack.Peek().ID() == "inspect")
+	if !p.Busy() || p.stack.Peek().ID() != "inspect" {
+		t.Fatalf("setup: busy = %t, details open = %t", p.Busy(), p.stack.Peek().ID() == "inspect")
 	}
 	expectValues(t, "removal running", detailView(p), false, false)
 	if p.detail.Revealed() != "" {
@@ -194,8 +194,8 @@ func TestReveal_WhenAChangeStarts_ShouldHideTheValue(t *testing.T) {
 	}
 
 	running := p.reads
-	if cmd := p.stack.Update(revealKey); cmd != nil || p.reads != running || !p.timer.Running() {
-		t.Errorf("x disturbs the removal: cmd = %t, clock running = %t", cmd != nil, p.timer.Running())
+	if cmd := p.stack.Update(revealKey); cmd != nil || p.reads != running || !p.changing.Running() {
+		t.Errorf("x disturbs the removal: cmd = %t, clock running = %t", cmd != nil, p.changing.Running())
 	}
 	expectValues(t, "x while the removal runs", detailView(p), true, false)
 }

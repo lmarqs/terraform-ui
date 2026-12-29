@@ -12,22 +12,19 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
-// mutate returns the command that runs a state mutation, or nil while another one
-// runs. It supersedes any pending load, so its result cannot replace the view
-// meanwhile. running says what it does, for the status line. run puts read, the
-// mutation's number, in the message it returns.
-func (e *Plugin) mutate(running string, run func(ctx context.Context, read uint64) tea.Msg) tea.Cmd {
-	if e.mutating {
-		return nil
-	}
+// change returns the command that runs a state removal or a move, beside those that run
+// already. what says what it does, for the status line.
+func (e *Plugin) change(what string, run func(ctx context.Context) (partial string, err error)) tea.Cmd {
 	e.detail.Mask()
-	e.cancelInflight()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
-	e.reads++
-	e.mutating, e.mutation, e.running = true, e.reads, running
-	read := e.reads
-	return tea.Batch(func() tea.Msg { return run(ctx, read) }, e.timer.Start())
+	e.changes = append(e.changes, what)
+	changed := func() tea.Msg {
+		partial, err := run(context.Background())
+		return stateChangedMsg{change: what, err: err, partial: partial}
+	}
+	if e.changing.Running() {
+		return changed
+	}
+	return tea.Batch(changed, e.changing.Start())
 }
 
 // requestMove asks for the destination of address. followPins closes the
@@ -45,14 +42,15 @@ func (e *Plugin) requestMove(address string, followPins bool) tea.Cmd {
 				request := sdk.InputConfirm(
 					fmt.Sprintf("Move %s → %s?", sdk.EscapeOperand(address), sdk.EscapeOperand(dest)),
 					func() tea.Cmd {
-						return e.mutate(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context, read uint64) tea.Msg {
+						return e.change(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context) (string, error) {
 							err := svc.StateMove(ctx, address, dest)
 							if err != nil {
+								// It quotes the destination, which the user typed.
 								log.Debug("state.move.error", "source", address)
-								return StateListMsg{Err: err, read: read}
+								return "", err
 							}
 							log.Debug("state.move.success", "source", address)
-							return StateMovedMsg{Source: address, read: read}
+							return "", nil
 						})
 					},
 				)
@@ -116,18 +114,18 @@ func (e *Plugin) batchDelete(addresses, skipped []string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	request := sdk.BatchRemove.Confirm(addresses, func() tea.Cmd {
-		return e.mutate(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), func(ctx context.Context, read uint64) tea.Msg {
+		return e.change(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), func(ctx context.Context) (string, error) {
 			for i, addr := range addresses {
 				if sdk.Pins(addresses[:i]).Contains(addr) {
 					continue // terraform already removed it and would fail to find it
 				}
 				if err := svc.StateRm(ctx, addr); err != nil {
 					log.Debug("state.rm.error", "address", addr, "error", err.Error())
-					return StateListMsg{Err: err, read: read, partial: sdk.PartialResult(i, len(addresses), "removed")}
+					return sdk.PartialResult(i, len(addresses), "removed"), err
 				}
 			}
 			log.Debug("state.rm.batch.success", "count", len(addresses))
-			return StateDeletedMsg{Address: fmt.Sprintf("%d resources", len(addresses)), read: read}
+			return "", nil
 		})
 	})
 	if note := sdk.ConfirmSkipped("Not removed, matches no listed resource", skipped); note != "" {
@@ -231,14 +229,14 @@ func (e *Plugin) requestDelete(address string) tea.Cmd {
 	removed, _ := sdk.Pins{address}.Resolve(e.listedAddresses())
 	instances := slices.DeleteFunc(removed, func(a string) bool { return a == address })
 	request := sdk.BatchRemove.Confirm(slices.Concat([]string{address}, instances), func() tea.Cmd {
-		return e.mutate(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context, read uint64) tea.Msg {
+		return e.change(fmt.Sprintf("Removing %s from state", address), func(ctx context.Context) (string, error) {
 			err := svc.StateRm(ctx, address)
 			if err != nil {
 				log.Debug("state.rm.error", "address", address, "error", err.Error())
-				return StateListMsg{Err: err, read: read}
+				return "", err
 			}
 			log.Debug("state.rm.success", "address", address)
-			return StateDeletedMsg{Address: address, read: read}
+			return "", nil
 		})
 	})
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }

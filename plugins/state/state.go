@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -17,8 +18,7 @@ import (
 type StateListMsg struct {
 	Resources []sdk.Resource
 	Err       error
-	read      uint64 // numbers the load, or the failed mutation, that produced the message
-	partial   string // the sdk.PartialResult of a delete that failed midway
+	read      uint64 // numbers the load that produced the message
 }
 
 // ResourceDetailMsg is sent when resource detail loads.
@@ -32,16 +32,11 @@ type ResourceDetailMsg struct {
 	read      uint64 // numbers the load that produced the message
 }
 
-// StateDeletedMsg is sent when a resource is successfully removed from state.
-type StateDeletedMsg struct {
-	Address string
-	read    uint64 // numbers the mutation, as in StateListMsg
-}
-
-// StateMovedMsg is sent when a resource is successfully moved.
-type StateMovedMsg struct {
-	Source string
-	read   uint64 // numbers the mutation, as in StateListMsg
+// stateChangedMsg is sent when a removal or a move ends.
+type stateChangedMsg struct {
+	change  string // as in Plugin.changes
+	err     error
+	partial string // the sdk.PartialResult of a removal that failed midway
 }
 
 // cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
@@ -54,8 +49,8 @@ type cliTaintDoneMsg struct {
 // Plugin implements the state browser feature.
 type Plugin struct {
 	sdk.PluginBase
-	// reads counts what supersedes an operation's result: a reset, a mutation or a
-	// load. A result numbered before the last one changes nothing on screen.
+	// reads counts what supersedes the result of a load: a reset, a failed change or a
+	// newer load. A result numbered before the last one changes nothing on screen.
 	reads        uint64
 	stack        *sdk.Stack
 	timer        ui.Timer
@@ -64,17 +59,16 @@ type Plugin struct {
 	resources    []sdk.Resource
 	list         *browser.Browser[sdk.Resource]
 	detail       *browser.Detail
-	deposed      string // the deposed key of the object in detail
-	mutating     bool
-	mutation     uint64 // the latest mutation's number in reads
-	running      string // says what the running mutation does
-	stale        bool   // a mutation ended after the list was loaded
-	invalidating bool   // the plan invalidation of State's own delete or move is on the way
+	deposed      string   // the deposed key of the object in detail
+	changes      []string // what each running removal or move does
+	changing     ui.Timer // runs while there are changes
+	tainting     bool     // a cliTaintDoneMsg is on the way
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	inspectErr   string
+	invalidating bool               // the plan invalidation of State's own change is on the way
+	cancelFn     context.CancelFunc // of the latest load
 	lockInfo     *sdk.StateLock
-	cancelFn     context.CancelFunc
 	input        Input
 }
 
@@ -101,7 +95,7 @@ func New(svc sdk.Service) sdk.Plugin {
 
 func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
-func (e *Plugin) Busy() bool         { return e.mutating }
+func (e *Plugin) Busy() bool         { return len(e.changes) > 0 || e.tainting }
 func (e *Plugin) Invalidating() bool { return e.invalidating }
 func (e *Plugin) Filter() string     { return e.list.Filter() }
 func (e *Plugin) Count() (int, int)  { return len(e.list.Shown()), len(e.resources) }
@@ -125,25 +119,19 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	return nil
 }
 
-// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. State's own delete
-// or move already loads the list again, or shows how far it got before it failed;
-// neither may be dropped here.
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. A failure stays on the
+// screen: a removal that fails midway changed the state, too, and says how far it got.
+// After a change of its own, State loads the list again.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	if e.invalidating {
-		e.invalidating = false
-		if e.status == sdk.StatusDone {
-			// The new list arrived first, and the App marks it stale only now.
-			return func() tea.Msg { return sdk.StateRefreshedEvent{} }
-		}
+	own := e.invalidating
+	e.invalidating = false
+	switch {
+	case e.status == sdk.StatusError:
 		return nil
+	case own:
+		return e.Refresh()
 	}
 	return e.invalidate()
-}
-
-// invalidatePlan tells the other plugins that a delete or move changed the state.
-func (e *Plugin) invalidatePlan() tea.Cmd {
-	e.invalidating = true
-	return func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
 }
 
 // HandleLockCleared implements sdk.LockClearedHandler.
@@ -165,17 +153,18 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		e.list.PinsChanged()
 	}, func() {
 		e.list.LeavePinnedOnly()
+		e.changes, e.tainting = nil, false
+		e.changing.Stop()
 		load = e.invalidate()
 	})
 	return load
 }
 
 // invalidate drops the list, which the next entry loads again. With the filter
-// open the user is in the list already, so it returns that load; a running
-// mutation's end returns it instead.
+// open the user is in the list already, so it returns that load.
 func (e *Plugin) invalidate() tea.Cmd {
 	e.reset()
-	if !e.Filtering() || e.mutating {
+	if !e.Filtering() {
 		return nil
 	}
 	return e.Refresh()
@@ -185,9 +174,7 @@ func (e *Plugin) invalidate() tea.Cmd {
 // typing in: closing it would hand the next key to the App.
 func (e *Plugin) reset() {
 	e.reads++
-	if !e.mutating {
-		e.timer.Stop()
-	}
+	e.timer.Stop()
 	e.status = sdk.StatusIdle
 	e.listed = false
 	e.resources = nil
@@ -214,13 +201,6 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 			return e.Svc.Untaint(ctx, addr)
 		})
 	}
-	if e.mutating {
-		// A load would cancel the mutation, whose end loads the list anyway.
-		return e.timer.Tick()
-	}
-	if e.stale {
-		return e.Refresh()
-	}
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError {
 		e.status = sdk.StatusLoading
 		return tea.Batch(e.loadState(), e.timer.Start())
@@ -240,10 +220,8 @@ func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op fu
 		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
 		return func() tea.Msg { return cliTaintDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
-	e.cancelInflight()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
-	e.mutating = true
+	ctx := context.Background()
+	e.tainting = true
 	e.status = sdk.StatusLoading
 	log := e.Log
 	return func() tea.Msg {
@@ -261,18 +239,16 @@ func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op fu
 // Refresh reloads the state.
 func (e *Plugin) Refresh() tea.Cmd {
 	e.reset()
-	e.stale = false
 	e.status = sdk.StatusLoading
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation. The user left the view, so it
-// also drops the result of a load, which may have arrived already: the next entry
-// shows the list the load left, or loads one.
+// Cancel aborts a load. The user left the view, so it also drops the result, which may
+// have arrived already: the next entry shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
-	e.cancelInflight()
+	e.cancelLoad()
 	e.inspectErr = ""
-	if e.status != sdk.StatusLoading || e.mutating {
+	if e.status != sdk.StatusLoading || e.tainting {
 		return
 	}
 	e.reads++
@@ -284,17 +260,23 @@ func (e *Plugin) Cancel() {
 	}
 }
 
-func (e *Plugin) cancelInflight() {
+func (e *Plugin) cancelLoad() {
 	if e.cancelFn != nil {
 		e.cancelFn()
 		e.cancelFn = nil
 	}
 }
 
-func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
-	e.cancelInflight()
+// loadContext returns the context of a new load, which takes the place of the one that runs.
+func (e *Plugin) loadContext() context.Context {
+	e.cancelLoad()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
+	return ctx
+}
+
+func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
+	ctx := e.loadContext()
 	svc := e.Svc
 	e.reads++
 	read := e.reads
@@ -305,9 +287,7 @@ func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
 }
 
 func (e *Plugin) loadDetail(key sdk.InstanceKey) tea.Cmd {
-	e.cancelInflight()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
+	ctx := e.loadContext()
 	svc := e.Svc
 	e.reads++
 	read := e.reads
@@ -320,63 +300,22 @@ func (e *Plugin) loadDetail(key sdk.InstanceKey) tea.Cmd {
 	}
 }
 
-// settle ends the running mutation if read is its number, and reports whether a
-// newer operation superseded the one that read numbers. A superseded mutation
-// kept a load from starting after the reset, so its end returns that load.
-func (e *Plugin) settle(read uint64) (superseded bool, load tea.Cmd) {
-	superseded = read != 0 && read != e.reads
-	if !e.mutating || read != e.mutation {
-		return superseded, nil
-	}
-	e.mutating = false
-	e.running = ""
-	e.stale = true
-	e.timer.Stop()
-	if superseded && e.status == sdk.StatusIdle {
-		load = e.Refresh()
-	}
-	return superseded, load
-}
-
 // Update processes messages and returns the updated plugin.
 func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ui.TimerTickMsg:
-		return e, e.timer.Tick()
+		return e, tea.Batch(e.timer.Tick(), e.changing.Tick())
 
 	case StateListMsg:
-		if superseded, load := e.settle(msg.read); superseded {
-			if msg.partial != "" {
-				load = tea.Batch(load, e.invalidatePlan())
-			}
-			return e, load
+		if msg.read != 0 && msg.read != e.reads {
+			return e, nil
+		}
+		if msg.Err != nil {
+			e.listed = false
+			e.Log.Debug("state.load.error", "error", msg.Err.Error())
+			return e, e.fail(msg.Err, "")
 		}
 		e.timer.Stop()
-		if msg.Err != nil {
-			e.status = sdk.StatusError
-			e.errMsg = msg.Err.Error()
-			e.partial = msg.partial
-			e.lockInfo = sdk.ParseLockError(e.errMsg)
-			if msg.read == e.mutation {
-				// A failed mv quotes its destination; a failed rm logged its error itself.
-				e.Log.Debug("state.load.error")
-			} else {
-				e.listed = false
-				e.Log.Debug("state.load.error", "error", msg.Err.Error())
-			}
-			// A mutation can fail with a sub-frame open or a load pending; neither may
-			// cover its error.
-			e.reads++
-			e.stack.Clear()
-			var cmds []tea.Cmd
-			if e.lockInfo != nil {
-				cmds = append(cmds, func() tea.Msg { return sdk.LockDetectedEvent{Lock: e.lockInfo} })
-			}
-			if e.partial != "" {
-				cmds = append(cmds, e.invalidatePlan())
-			}
-			return e, tea.Batch(cmds...)
-		}
 		e.status = sdk.StatusDone
 		e.listed = true
 		e.resources = msg.Resources
@@ -384,16 +323,25 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.Log.Debug("state.load.complete", "resources", len(msg.Resources))
 		return e, func() tea.Msg { return sdk.StateRefreshedEvent{} }
 
-	case StateDeletedMsg:
-		if superseded, load := e.settle(msg.read); superseded {
-			return e, tea.Batch(load, e.invalidatePlan())
+	case stateChangedMsg:
+		if i := slices.Index(e.changes, msg.change); i >= 0 {
+			e.changes = slices.Delete(e.changes, i, i+1)
 		}
-		e.Log.Debug("state.deleted", "address", msg.Address)
-		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
+		if len(e.changes) == 0 {
+			e.changing.Stop()
+		}
+		var failed, changed tea.Cmd
+		if msg.err != nil {
+			failed = e.fail(msg.err, msg.partial)
+		}
+		if msg.err == nil || msg.partial != "" {
+			e.invalidating = true
+			changed = func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
+		}
+		return e, tea.Batch(failed, changed)
 
 	case cliTaintDoneMsg:
-		e.mutating = false
-		e.timer.Stop()
+		e.tainting = false
 		if msg.Err != nil {
 			e.status = sdk.StatusError
 			e.errMsg = msg.Err.Error()
@@ -402,13 +350,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		e.status = sdk.StatusDone
 		return e, nil
-
-	case StateMovedMsg:
-		if superseded, load := e.settle(msg.read); superseded {
-			return e, tea.Batch(load, e.invalidatePlan())
-		}
-		e.Log.Debug("state.moved", "source", msg.Source)
-		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
 
 	case ResourceDetailMsg:
 		if msg.read != e.reads {
@@ -435,6 +376,23 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return e, nil
 }
 
+// fail shows the error of a load or a change in place of the list. A sub-frame or a load
+// on its way may not cover it.
+func (e *Plugin) fail(err error, partial string) tea.Cmd {
+	e.timer.Stop()
+	e.reads++
+	e.stack.Clear()
+	e.status = sdk.StatusError
+	e.errMsg = err.Error()
+	e.partial = partial
+	e.lockInfo = sdk.ParseLockError(e.errMsg)
+	if e.lockInfo == nil {
+		return nil
+	}
+	lock := e.lockInfo
+	return func() tea.Msg { return sdk.LockDetectedEvent{Lock: lock} }
+}
+
 func diagnosticSummary(err error) string {
 	text := err.Error()
 	// The error has the exit status above terraform's own diagnostic.
@@ -453,7 +411,7 @@ func (e *Plugin) SelectedResource() sdk.Resource {
 
 // InspectSelected loads detail for the selected resource.
 func (e *Plugin) InspectSelected() tea.Cmd {
-	if e.status == sdk.StatusLoading || e.mutating {
+	if e.status == sdk.StatusLoading {
 		return nil
 	}
 	r := e.SelectedResource()
@@ -494,14 +452,14 @@ func (e *Plugin) listOnTop() bool {
 	return top == nil || top.ID() == "list" || top.ID() == "filter"
 }
 
-// View renders the state browser plugin, below a line that says what a running
-// mutation does.
+// View renders the state browser plugin, below a line that says what the running
+// changes do.
 func (e *Plugin) View(width, height int) string {
-	if e.running == "" {
+	if len(e.changes) == 0 {
 		return e.renderBody(width, height)
 	}
-	elapsed := "... " + e.timer.FormatElapsed()
-	status := sdk.StyleFaintItalic.Render(ansi.Truncate(e.running, max(0, width-len(elapsed)), "…") + elapsed)
+	elapsed := "... " + e.changing.FormatElapsed()
+	status := sdk.StyleFaintItalic.Render(ansi.Truncate(strings.Join(e.changes, ", "), max(0, width-len(elapsed)), "…") + elapsed)
 	return status + "\n\n" + e.renderBody(width, height-2)
 }
 
@@ -512,9 +470,6 @@ func (e *Plugin) renderBody(width, height int) string {
 
 	switch e.status {
 	case sdk.StatusIdle:
-		if e.running != "" {
-			return e.list.OpenFilterLine(width)
-		}
 		return e.list.OpenFilterLine(width) + sdk.StyleFaintItalic.Render("Loading state...")
 
 	case sdk.StatusLoading:
@@ -554,7 +509,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 		return nil
 	}
 	chips := e.detailActions()
-	if e.PinnedCount() > 0 && !e.mutating {
+	if e.PinnedCount() > 0 {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
 	return chips
@@ -613,15 +568,11 @@ func deposedMark(key string) string {
 }
 
 func (e *Plugin) detailActions() []ui.ActionChip {
-	if e.mutating {
-		return []ui.ActionChip{{Key: "e", Label: "edit"}}
+	chips := []ui.ActionChip{{Key: "d", Label: "delete"}, {Key: "e", Label: "edit"}}
+	if e.Busy() {
+		return chips // the App refuses the others
 	}
-	return []ui.ActionChip{
-		{Key: "d", Label: "delete"},
-		{Key: "e", Label: "edit"},
-		{Key: "t", Label: "taint"},
-		{Key: "T", Label: "untaint"},
-	}
+	return append(chips, ui.ActionChip{Key: "t", Label: "taint"}, ui.ActionChip{Key: "T", Label: "untaint"})
 }
 
 func (e *Plugin) renderDetail(width, height int) string {
