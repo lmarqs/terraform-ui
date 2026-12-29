@@ -96,11 +96,9 @@ type App struct {
 	width       int
 	height      int
 
-	// startupPins are the root -target pins, and startupArgs the arguments after --,
-	// that the pending startup member pick carries into its Context, nil once no such
-	// pick is pending.
-	startupPins sdk.Pins
-	startupArgs []string
+	// startupPick says that the member picker of the start is still open: its Context keeps
+	// the command line's flags and the arguments after --.
+	startupPick bool
 
 	header        components.Header
 	contentBorder components.ContentBorder
@@ -172,8 +170,6 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 		configErr:     configErr,
 		standalone:    sc,
 		start:         start,
-		startupPins:   startupPinsFrom(cfg.Pins),
-		startupArgs:   cfg.ExtraArgs,
 		header:        header,
 		contentBorder: components.NewContentBorder(),
 		commandBar:    components.NewCommandBar(),
@@ -640,18 +636,17 @@ func (a *App) startSession(workspace sdk.Workspace, unknown error) tea.Cmd {
 	a.activeChdir = sdk.Chdir(a.start.place.Name)
 	a.activeWorkspace = workspace
 	a.header = a.header.WithChdir(a.start.place.Name).WithWorkspace(workspace.String())
-	pins := a.startupPins
 	switched := a.bus.Dispatch(a.replaceContext(a.startupContext(workspace), sdk.ContextSwitched)())
-	return tea.Batch(switched, a.startWork(pins))
+	return tea.Batch(switched, a.startWork())
 }
 
-func (a *App) startWork(pins sdk.Pins) tea.Cmd {
+func (a *App) startWork() tea.Cmd {
 	if a.standalone == nil {
 		picker, ok := a.registry.ByID("chdir")
 		if !ok || a.start.chosen {
 			return nil
 		}
-		a.startupPins, a.startupArgs = pins, a.cfg.ExtraArgs
+		a.startupPick = true
 		return a.navigateTo(picker)
 	}
 	p, ok := a.registry.ByID(a.standalone.entryID())
@@ -682,8 +677,7 @@ func (a *App) switchContext(msg sdk.ContextSwitchRequestMsg, place config.Place)
 	a.lockInfo = nil
 	a.staleState = false
 	a.header = a.header.WithChdir(place.Name).WithWorkspace(msg.Workspace.String()).WithLockInfo(nil).WithStale(false)
-	next := a.rebuildContext(place, msg.Workspace).WithPins(a.startupPins)
-	switched := a.bus.Dispatch(a.replaceContext(next, sdk.ContextSwitched)())
+	switched := a.bus.Dispatch(a.replaceContext(a.rebuildContext(place, msg.Workspace), sdk.ContextSwitched)())
 	return tea.Batch(switched, a.follow(a.nav.PickerDone(msg.Closes)))
 }
 
@@ -971,7 +965,7 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 // follow does what a change of view leaves to the App.
 func (a *App) follow(c navigation.Change) tea.Cmd {
 	if !a.inMemberPicker() {
-		a.startupPins, a.startupArgs = nil, nil
+		a.startupPick = false
 	}
 	if c.Quits {
 		return a.quit()
@@ -1019,20 +1013,22 @@ func (a *App) clearPins() tea.Cmd {
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
 // lock-timeout) from config.Resolve — NOT just var-files/vars.
 // The command line's flags and the arguments after -- end here: they belong to
-// the Context the session started in. Only the startup member pick keeps the
-// arguments.
+// the Context the session started in. Only the startup member pick keeps them.
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
-// selection (Pins defaults to nil). The caller adds startupPins for the startup
-// member pick.
+// selection (Pins defaults to nil).
 func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.Context {
-	next := a.withResolvedConfig(&sdk.Context{
+	next := &sdk.Context{
 		Chdir:      sdk.Chdir(place.Name),
 		WorkingDir: place.Dir,
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
-		ExtraArgs:  a.startupArgs,
-	}, nil)
+	}
+	var typed sdk.TypedFlags
+	if a.startupPick {
+		next.ExtraArgs, typed = a.cfg.ExtraArgs, a.cfg.CommandFlags
+	}
+	next = a.withResolvedConfig(next, typed)
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", place.Name,
 		"var_files", len(next.VarFiles),
@@ -1057,16 +1053,7 @@ func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 		Workspace:  workspace,
 		Service:    a.start.svc,
 		ExtraArgs:  a.cfg.ExtraArgs,
-		Pins:       a.startupPins.Clone(),
 	}, a.cfg.CommandFlags)
-}
-
-// startupPinsFrom pins each -target address once, in the order given.
-func startupPinsFrom(targets []string) sdk.Pins {
-	if len(targets) == 0 {
-		return nil
-	}
-	return sdk.Pins(nil).Toggle(targets...)
 }
 
 // pruneStalePins unpins the addresses summary no longer changes, so the pins
@@ -1102,7 +1089,7 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) tea.Cmd {
 	prev := a.holder.current
 	a.holder.current = next
-	a.startupPins, a.startupArgs = nil, nil
+	a.startupPick = false
 	a.fitInput()
 	a.review.ContextReplaced(reason)
 	if reason == sdk.ContextSwitched {

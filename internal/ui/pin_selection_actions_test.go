@@ -16,7 +16,7 @@ import (
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
 
-// stateActionsApp opens State on a session started with the root -target pins and
+// stateActionsApp opens State on a session with pins and
 // records every address that reaches terraform.
 type stateActionsApp struct {
 	app    App
@@ -62,8 +62,9 @@ func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pin
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
 	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
+	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())
+	s.pin(pins...)
 	s.send(size)
 	s.send(sdk.NavigateMsg{PluginID: "state"})
 	return s

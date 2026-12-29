@@ -55,13 +55,15 @@ func openShortPane(t *testing.T, id string, standalone *StandaloneConfig, listed
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	s := &stateActionsApp{}
-	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil, standalone)
+	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil, standalone)
 	if standalone != nil {
 		s.send(smallScreen)
 		drainPolicyAppCommand(&s.app, s.app.Init())
+		s.pin(pins...)
 		return s
 	}
 	drainPolicyAppCommand(&s.app, s.app.Init())
+	s.pin(pins...)
 	s.send(smallScreen)
 	s.send(sdk.NavigateMsg{PluginID: id})
 	return s

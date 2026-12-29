@@ -59,8 +59,9 @@ func TestStateDelete_GivenAReviewedPlan_ShouldRefreshTheListAndReplan(t *testing
 			registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 			registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 			registry.Build(svc, nil)
-			s := &stateActionsApp{app: NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: tc.pins}, svc, registry, nil)}
+			s := &stateActionsApp{app: NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)}
 			drainPolicyAppCommand(&s.app, s.app.Init())
+			s.pin(tc.pins...)
 			s.send(smallScreen)
 			s.send(sdk.NavigateMsg{PluginID: "plan"})
 			s.send(sdk.NavigateMsg{PluginID: "state"})

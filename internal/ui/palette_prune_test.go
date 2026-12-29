@@ -61,8 +61,9 @@ func newPlannedPinApp(t *testing.T, changed []string, pins ...string) *stateActi
 	registry.RegisterFactory("taint", tfuitaint.New, plugin.PluginMeta{})
 	registry.RegisterFactory("untaint", tfuitaint.NewUntaint, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
+	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())
+	s.pin(pins...)
 	s.send(smallScreen)
 	return s
 }

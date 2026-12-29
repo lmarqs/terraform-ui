@@ -58,8 +58,9 @@ func sdiOpen(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...stri
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("state", tfuistate.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true, Pins: pins}, svc, registry, nil)
+	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())
+	s.pin(pins...)
 	s.send(size)
 	s.send(sdk.NavigateMsg{PluginID: "state"})
 	return s

@@ -13,6 +13,12 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
+func update(t *testing.T, app App, msg any) App {
+	t.Helper()
+	model, _ := app.Update(msg)
+	return model.(App)
+}
+
 // newStartingApp returns a full TUI whose terraform has not answered yet.
 func newStartingApp(t *testing.T, run memberRun) (m *memberApp, answer func(workspace string, err error)) {
 	t.Helper()

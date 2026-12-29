@@ -65,7 +65,7 @@ func TestHome_GivenARootTarget_WhenConsoleIsLeftWithEsc_ShouldPlanWithIt(t *test
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
 	registry.RegisterFactory("console", tfuiconsole.New, plugin.PluginMeta{Keybinding: "~", MenuVisible: true})
 	registry.Build(svc, nil)
-	d := &appDriver{NewApp(config.Config{Dir: t.TempDir(), Pins: []string{web}}, svc, registry, nil)}
+	d := &appDriver{NewApp(config.Config{Dir: t.TempDir(), CommandFlags: sdk.TypedFlags{"-target=" + web}}, svc, registry, nil)}
 	begin(d.app)
 	d.drain(d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault)))
 

@@ -185,6 +185,16 @@ func TestExtraArgs_GivenNoCommand_ShouldReachItsPlans(t *testing.T) {
 	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile+" -new")
 }
 
+func TestRootTarget_GivenAModule_ShouldReachThePlan(t *testing.T) {
+	s := newTypedFlagsProject(t)
+	r := startTUI(t, s, "-chdir", "m", "-target", "module.net")
+	waitFor(t, r.screen, "Press a key")
+	r.press("p", "[targeted]")
+	r.quit()
+
+	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile+" -target=module.net")
+}
+
 func TestCommands_GivenAFlagThatTfuiDoesNotHave_ShouldReportItWithoutTerraform(t *testing.T) {
 	for _, args := range []string{
 		"plan -destroy", "plan -refresh-only", "plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
