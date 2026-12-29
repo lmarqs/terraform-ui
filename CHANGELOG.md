@@ -1,3 +1,10 @@
+# [2.5.0](https://github.com/lmarqs/terraform-ui/compare/v2.4.0...v2.5.0) (2026-12-29)
+
+
+### Features
+
+* **plan:** add -refresh and -replace ([#259](https://github.com/lmarqs/terraform-ui/issues/259)) ([1099e97](https://github.com/lmarqs/terraform-ui/commit/1099e978e9bbe34556258bbaf544179a2b9a31f1)), closes [#27](https://github.com/lmarqs/terraform-ui/issues/27)
+
 # [2.4.0](https://github.com/lmarqs/terraform-ui/compare/v2.3.0...v2.4.0) (2026-12-29)
 
 
