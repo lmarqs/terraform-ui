@@ -92,7 +92,7 @@ func (s *PlanSummary) PlainSummary() string {
 // returns a faint "Plan: no changes" when nothing will change.
 func (s *PlanSummary) SummaryLine() string {
 	parts := []string{}
-	if s.RefreshOnly {
+	if s.RefreshOnly && len(s.Changes) > 0 {
 		parts = append(parts, StyleUpdate.Render(fmt.Sprintf("%d changed outside terraform", len(s.Changes))))
 	}
 	if s.ToImport > 0 {

@@ -148,17 +148,6 @@ func TestUpdateKeyMsgInspect(t *testing.T) {
 	}
 }
 
-func TestUpdate_GivenAPlanWithoutSummary_WhenTreeToggled_ShouldListNothing(t *testing.T) {
-	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.old"}}})
-
-	p.Update(PlanResultMsg{})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyCtrlT})
-
-	if change := p.SelectedChange(); change != nil {
-		t.Errorf("selected = %q, want no change of the plan before", change.Resource.Address)
-	}
-}
-
 func TestReset_GivenANarrowedAndPannedList_ShouldShowTheNextPlanFromTheLeft(t *testing.T) {
 	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.a" + wideText}}, {Resource: sdk.Resource{Address: "aws_instance.b"}}}
 	for name, reset := range map[string]func(p *Plugin){
@@ -632,27 +621,6 @@ func TestReset_GivenAJSONPlanWithChanges_ShouldExitZero(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenPlanResultNilSummary_ShouldNotEmitPlanCompletedEvent(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-
-	_, cmd := p.Update(PlanResultMsg{Summary: nil, Err: nil})
-	if cmd == nil {
-		t.Fatal("Update(PlanResultMsg) cmd = nil, want StateRefreshedEvent cmd")
-	}
-	msg := cmd()
-	if _, ok := msg.(sdk.PlanCompletedEvent); ok {
-		t.Error("nil summary should not emit PlanCompletedEvent")
-	}
-	if _, ok := msg.(sdk.StateRefreshedEvent); !ok {
-		t.Errorf("cmd() = %T, want sdk.StateRefreshedEvent", msg)
-	}
-	if p.status != sdk.StatusDone {
-		t.Errorf("status = %v, want Done", p.status)
-	}
-}
-
 func TestPlugin_WhenViewErrorWithLockInfo_ShouldShowLockDetails(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
@@ -1010,6 +978,26 @@ func TestView_GivenCleanTargetedPlan_ShouldNotClaimTheInfrastructureIsUpToDate(t
 				t.Fatalf("a targeted plan claims the whole infrastructure: %q", view)
 			}
 		})
+	}
+}
+
+func TestView_GivenADestroyOrRefreshOnlyPlanWithoutChanges_ShouldShowItsMarkAndClaimNothingMore(t *testing.T) {
+	for want, tc := range map[string]struct {
+		summary *sdk.PlanSummary
+		typed   sdk.TypedFlags
+	}{
+		"No changes. [destroy]\n":      {&sdk.PlanSummary{Destroy: true}, nil},
+		"No changes. [refresh-only]\n": {&sdk.PlanSummary{RefreshOnly: true}, nil},
+		"No changes to the targeted resources. Other resources may have changes. [destroy]\n": {&sdk.PlanSummary{Destroy: true}, typedTarget},
+	} {
+		p, h := newTestPluginWithHarness(&sdktest.MockService{})
+		h.Ctx.Typed = tc.typed
+		p.Activate(Input{})
+		p.Update(PlanResultMsg{Summary: tc.summary})
+
+		if view := trimmedView(p, 120, 20); !strings.Contains(view, want) || strings.Contains(view, "up-to-date") {
+			t.Errorf("View() lacks %q or says up-to-date:\n%s", want, view)
+		}
 	}
 }
 
@@ -1467,15 +1455,6 @@ func TestConfigure(t *testing.T) {
 	p := newTestPlugin(svc)
 	if err := p.Configure(map[string]interface{}{"key": "value"}); err != nil {
 		t.Errorf("Configure() = %v, want nil", err)
-	}
-}
-
-func TestView_GivenAResultWithoutASummary_ShouldSayNothingChanges(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	p.Update(PlanResultMsg{})
-
-	if view := p.View(80, 24); !strings.Contains(view, "No changes. Infrastructure is up-to-date.") {
-		t.Errorf("View() = %q, want no changes", view)
 	}
 }
 

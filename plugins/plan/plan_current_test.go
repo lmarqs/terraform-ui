@@ -85,20 +85,6 @@ func TestRequestApply_GivenAResultWithoutItsCompletionEvent_ShouldApplyThatPlan(
 	}
 }
 
-// Without a summary the user saw no plan, so nothing may hand its file to Apply.
-func TestRequestApply_GivenAReplanWithoutASummary_ShouldPlanAgain(t *testing.T) {
-	p, _, _ := deletionPlan(t)
-	p.Refresh()
-	p.Update(PlanResultMsg{})
-
-	cmd := p.requestApply()
-
-	if !p.Busy() {
-		t.Error("Busy = false after the apply request, want a replan")
-	}
-	drainAndAssertNoApply(t, cmd)
-}
-
 func TestActivate_GivenAReplanThatGaveNoPlan_ShouldPlanAgain(t *testing.T) {
 	p, _, _ := deletionPlan(t)
 	p.Refresh()

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -352,7 +353,7 @@ func TestPlanJSON_GivenALiveRun_ShouldPlanOnceAndReturnTheSummaryOfTheBytes(t *t
 	}
 }
 
-func TestPlan_GivenDestroy_ShouldMarkOnlyAPlanThatRanWithIt(t *testing.T) {
+func TestPlan_GivenTheFlagOfAKind_ShouldMarkOnlyAPlanThatRanWithIt(t *testing.T) {
 	const document = `{"format_version":"1.2"}`
 	live, _ := showingTerraform(t, document)
 	source := filepath.Join(t.TempDir(), "plan.json")
@@ -367,17 +368,20 @@ func TestPlan_GivenDestroy_ShouldMarkOnlyAPlanThatRanWithIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		svc   *ExecService
 		typed sdk.TypedFlags
-		want  bool
+		want  string
 	}{
-		"on":     {live, sdk.TypedFlags{"-destroy=true"}, true},
-		"off":    {live, sdk.TypedFlags{"-destroy=false"}, false},
-		"loaded": {loaded, sdk.TypedFlags{"-destroy=true"}, false},
+		"destroy":                           {live, sdk.TypedFlags{"-destroy=true"}, " [destroy]"},
+		"refresh-only":                      {live, sdk.TypedFlags{"-refresh-only=true"}, " [refresh-only]"},
+		"loaded in a session with -destroy": {loaded, sdk.TypedFlags{"-destroy=true"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			summary, err := tc.svc.WithSettings(sdk.TerraformSettings{Typed: tc.typed}).Plan(context.Background(), sdk.PlanOptions{})
 
-			if err != nil || summary.Destroy != tc.want {
-				t.Errorf("Plan() = %+v, %v; want Destroy %t", summary, err, tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := ansi.Strip(summary.Marks(false)); got != tc.want {
+				t.Errorf("marks = %q, want %q", got, tc.want)
 			}
 		})
 	}

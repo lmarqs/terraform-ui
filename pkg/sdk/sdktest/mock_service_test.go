@@ -16,8 +16,8 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 	ctx := context.Background()
 
 	summary, err := m.Plan(ctx, sdk.PlanOptions{})
-	if summary != nil || err != nil {
-		t.Errorf("Plan() = (%v, %v), want (nil, nil)", summary, err)
+	if summary == nil || !summary.Empty() || err != nil {
+		t.Errorf("Plan() = (%v, %v), want an empty summary", summary, err)
 	}
 
 	if err := m.Apply(ctx, sdk.ApplyOptions{}); err != nil {
@@ -296,8 +296,8 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 	m := &MockService{}
 	ctx := context.Background()
 
-	if summary, data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); summary != nil || data != nil || err != nil {
-		t.Errorf("PlanJSON() = (%v, %v, %v), want (nil, nil, nil)", summary, data, err)
+	if summary, data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); summary == nil || !summary.Empty() || data != nil || err != nil {
+		t.Errorf("PlanJSON() = (%v, %v, %v), want an empty summary and no bytes", summary, data, err)
 	}
 	if data, err := m.ValidateJSON(ctx); data != nil || err != nil {
 		t.Errorf("ValidateJSON() = (%v, %v), want (nil, nil)", data, err)

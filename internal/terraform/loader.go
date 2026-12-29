@@ -16,8 +16,24 @@ import (
 )
 
 // LoadPlan parses terraform plan JSON (output of `terraform show -json <planfile>`)
-// and returns a PlanSummary with phantom detection applied.
+// and returns a PlanSummary with phantom detection applied. Only the plan itself can say
+// that it is a refresh-only one.
 func LoadPlan(data []byte) (*PlanSummary, error) {
+	return loadPlan(data, looksRefreshOnly)
+}
+
+// LoadPlanOfRun is LoadPlan for a plan that terraform made with the typed flags. They say
+// what kind it is, because terraform writes the same JSON for some plans of two kinds.
+func LoadPlanOfRun(data []byte, typed sdk.TypedFlags) (*PlanSummary, error) {
+	summary, err := loadPlan(data, func(map[string]any) bool { return typed.TurnedOn("refresh-only") })
+	if err != nil {
+		return nil, err
+	}
+	summary.Destroy = typed.TurnedOn("destroy")
+	return summary, nil
+}
+
+func loadPlan(data []byte, isRefreshOnly func(doc map[string]any) bool) (*PlanSummary, error) {
 	var doc map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
@@ -50,10 +66,11 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 	return summary, nil
 }
 
-// isRefreshOnly reports whether doc is a refresh-only plan that records something. Any
+// looksRefreshOnly reports whether doc reads as a refresh-only plan that records drift. Any
 // plan can have drift, but terraform leaves resource_changes out of a refresh-only one.
-// It does so too in a normal plan that covers no resource, which has nothing to apply.
-func isRefreshOnly(doc map[string]any) bool {
+// It does so too in a normal plan that covers no resource: that one has nothing to apply,
+// unless an output changes, and then nothing tells the two apart.
+func looksRefreshOnly(doc map[string]any) bool {
 	changes, _ := doc["resource_changes"].([]any)
 	drift, _ := doc["resource_drift"].([]any)
 	return len(changes) == 0 && len(drift) > 0 && doc["applyable"] != false

@@ -109,6 +109,15 @@ func TestPlanSummary_PlainSummary_ShouldReadAsTerraforms(t *testing.T) {
 	}
 }
 
+func TestPlanSummary_GivenARefreshOnlyPlanWithoutDrift_ShouldCountOnlyItsOutputs(t *testing.T) {
+	for want, outputs := range map[string][]OutputChange{"Plan: no changes": nil, "Plan: 1 output to change": {{Name: "url"}}} {
+		s := &PlanSummary{RefreshOnly: true, Outputs: outputs}
+		if got := ansi.Strip(s.SummaryLine()); got != want {
+			t.Errorf("SummaryLine() = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestPlanSummary_GivenARefreshOnlyPlan_ShouldCountWhatItRecordsAndMutateNothing(t *testing.T) {
 	s := &PlanSummary{RefreshOnly: true, Changes: []PlanChange{{Action: ActionUpdate}, {Action: ActionDelete}},
 		Outputs: []OutputChange{{Name: "a", Action: ActionUpdate}}}
