@@ -270,6 +270,21 @@ func TestDetailHandleReveal_ShouldMoveOnlyWhereItMay(t *testing.T) {
 	}
 }
 
+func TestDetailScrollToPrefix_GivenPannedText_ShouldShowTheStartOfTheLine(t *testing.T) {
+	d, _, _ := newDetail()
+	d.Open("disk.web", "line1\npassword: "+strings.Repeat("x", 60)+"\n"+text(12))
+	d.Render("", 20, 4)
+	d.HandleKey(key("right"))
+
+	d.ScrollToPrefix("nothing")
+	_, body := d.Render("", 20, 4)
+	assertEqual(t, "name on screen while panned", strings.Contains(body, "password"), false)
+
+	d.ScrollToPrefix("password")
+	_, body = d.Render("", 20, 4)
+	assertEqual(t, "starts with the name", strings.HasPrefix(body, "password: "), true)
+}
+
 func TestDetailScrollToPrefix_ShouldPutTheFirstMatchOnTop(t *testing.T) {
 	long := "first " + strings.Repeat("word ", 20) + "\n"
 	for _, tt := range []struct {
