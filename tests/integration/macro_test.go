@@ -14,9 +14,10 @@ func TestMacro(t *testing.T) {
 	projectRoot := findProjectRoot()
 	planFixture := filepath.Join(projectRoot, "tests", "fixtures", "plan.json")
 	stateFixture := filepath.Join(projectRoot, "tests", "fixtures", "state.json")
-	tapeDir := filepath.Join(projectRoot, "tests", "fixtures", "tapes", "macro")
+	tapeDir := filepath.Join(projectRoot, "tests", "fixtures", "tapes")
 
-	tape := func(name string) string { return filepath.Join(tapeDir, name) }
+	tape := func(name string) string { return filepath.Join(tapeDir, "macro", name) }
+	smokeTape := func(name string) string { return filepath.Join(tapeDir, "smoke", name) }
 
 	tests := []struct {
 		name       string
@@ -293,14 +294,14 @@ func TestMacro(t *testing.T) {
 		},
 		{
 			name:     "state delete outputs state rm command",
-			tapeFile: tape("state_delete.tape"),
+			tapeFile: smokeTape("state_delete.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 			wantCmd:  "state rm aws_instance.web",
 		},
 		{
 			name:     "state taint outputs taint command",
-			tapeFile: tape("state_taint.tape"),
+			tapeFile: smokeTape("state_taint.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 			wantCmd:  "taint aws_instance.web",
@@ -314,14 +315,14 @@ func TestMacro(t *testing.T) {
 		},
 		{
 			name:     "state untaint outputs untaint command",
-			tapeFile: tape("state_untaint.tape"),
+			tapeFile: smokeTape("state_untaint.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 			wantCmd:  "untaint aws_instance.web",
 		},
 		{
 			name:     "state import outputs import command",
-			tapeFile: tape("state_import.tape"),
+			tapeFile: smokeTape("state_import.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 			wantCmd:  "import aws_instance.web i-123",
@@ -335,7 +336,7 @@ func TestMacro(t *testing.T) {
 		},
 		{
 			name:     "state move outputs state mv command",
-			tapeFile: tape("state_move.tape"),
+			tapeFile: smokeTape("state_move.tape"),
 			args:     []string{"-plan", planFixture, "-state", stateFixture},
 			wantExit: 0,
 			wantCmd:  "state mv aws_instance.web aws_instance.new",

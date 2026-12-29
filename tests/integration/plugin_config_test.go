@@ -10,48 +10,6 @@ import (
 	"testing"
 )
 
-func TestPluginConfig_GivenPlanTargets_ShouldExitBeforeTerraform(t *testing.T) {
-	block := "plugin \"plan\" {\n  targets = [\"terraform_data.scoped\"]\n}\n"
-	for _, tc := range []struct {
-		name            string
-		args            []string
-		outsideDefaults bool
-	}{
-		{name: "no command"},
-		{name: "plan -ci", args: []string{"plan", "-ci"}},
-		{name: "plan -json", args: []string{"plan", "-json"}},
-		{name: "apply -auto-approve", args: []string{"apply", "-auto-approve"}},
-		{name: "apply -auto-approve, outside defaults", args: []string{"apply", "-auto-approve"}, outsideDefaults: true},
-		{name: "risk -ci", args: []string{"risk", "-ci"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			config := "defaults {\n" + block + "}\n"
-			if tc.outsideDefaults {
-				config = block
-			}
-			project, ran := projectWithFakeTerraform(t, config)
-			configPath := filepath.Join(project, "tfui.hcl")
-
-			stdout, stderr, err := runTfui(append(tc.args, "-project", project)...)
-
-			if !isExitCode(err, 1) {
-				t.Errorf("tfui ended with %v, want exit code 1", err)
-			}
-			for _, want := range []string{configPath, `"targets"`, "-target", "pins"} {
-				if !strings.Contains(stderr, want) {
-					t.Errorf("stderr = %q, want %q in it", stderr, want)
-				}
-			}
-			if stdout != "" {
-				t.Errorf("stdout = %q, want none", stdout)
-			}
-			if calls, err := os.ReadFile(ran); !os.IsNotExist(err) {
-				t.Errorf("terraform ran: %q (read error %v)", calls, err)
-			}
-		})
-	}
-}
-
 func TestPluginConfig_GivenBlockNobodyReads_ShouldExitBeforeTerraform(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -62,6 +20,12 @@ func TestPluginConfig_GivenBlockNobodyReads_ShouldExitBeforeTerraform(t *testing
 			name:   "plugin outside defaults",
 			config: "plugin \"risk\" {\n  threshold = \"high\"\n}\n",
 			want:   "5: block \"plugin\" is not read here\n\nhint: move it into defaults { plugin \"risk\" { ... } }",
+		},
+		{
+			name:   "plan targets",
+			config: "defaults {\n  plugin \"plan\" {\n    targets = [\"terraform_data.scoped\"]\n  }\n}\n",
+			want: "7: plugin \"plan\" no longer has a \"targets\" option\n\n" +
+				"hint: remove it and use -target or pins; a run with neither covers every resource",
 		},
 		{
 			name:   "misspelt option",

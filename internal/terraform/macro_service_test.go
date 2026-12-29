@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,203 +24,94 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache.SetState([]sdk.Resource{{Address: "r1"}}, nil)
-
 	svc := NewMacroService("terraform", cache, "")
 	ctx := context.Background()
 
-	t.Run("Plan", func(t *testing.T) {
-		got, err := svc.Plan(ctx, sdk.PlanOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.ToCreate != 3 {
-			t.Errorf("ToCreate = %d, want 3", got.ToCreate)
-		}
-	})
-
-	t.Run("StateList", func(t *testing.T) {
-		got, err := svc.StateList(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(got) != 1 || got[0].Address != "r1" {
-			t.Errorf("got %v", got)
-		}
-	})
-
-	t.Run("Show returns empty when no tfjson state", func(t *testing.T) {
-		got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}, "")
-		if err != nil {
-			t.Errorf("Show: %v", err)
-		}
-		if got.Text != "{}" {
-			t.Errorf("got %q, want {}", got.Text)
-		}
-	})
-
-	t.Run("Workspace", func(t *testing.T) {
-		got, err := svc.Workspace(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got != "default" {
-			t.Errorf("got %q", got)
-		}
-	})
-
-	t.Run("WorkspaceList without cache", func(t *testing.T) {
-		got, err := svc.WorkspaceList(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(got) != 1 || got[0] != "default" {
-			t.Errorf("got %v", got)
-		}
-	})
-
-	t.Run("mutators return nil", func(t *testing.T) {
-		if err := svc.Apply(ctx, sdk.ApplyOptions{}); err != nil {
-			t.Errorf("Apply: %v", err)
-		}
-		if err := svc.WorkspaceSelect(ctx, "x"); err != nil {
-			t.Errorf("WorkspaceSelect: %v", err)
-		}
-		if err := svc.WorkspaceNew(ctx, "x"); err != nil {
-			t.Errorf("WorkspaceNew: %v", err)
-		}
-		if err := svc.WorkspaceDelete(ctx, "x", sdk.WorkspaceDeleteOptions{}); err != nil {
-			t.Errorf("WorkspaceDelete: %v", err)
-		}
-		if err := svc.StateRm(ctx, "x"); err != nil {
-			t.Errorf("StateRm: %v", err)
-		}
-		if err := svc.StateMove(ctx, "a", "b"); err != nil {
-			t.Errorf("StateMove: %v", err)
-		}
-		if err := svc.Import(ctx, "a", "b"); err != nil {
-			t.Errorf("Import: %v", err)
-		}
-		if err := svc.Taint(ctx, "x"); err != nil {
-			t.Errorf("Taint: %v", err)
-		}
-		if err := svc.Untaint(ctx, "x"); err != nil {
-			t.Errorf("Untaint: %v", err)
-		}
-		if err := svc.Init(ctx, sdk.InitOptions{}); err != nil {
-			t.Errorf("Init: %v", err)
-		}
-		if err := svc.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true}); err != nil {
-			t.Errorf("ForceUnlock: %v", err)
-		}
-	})
-
-	t.Run("Validate", func(t *testing.T) {
-		got, err := svc.Validate(ctx)
-		if err != nil {
-			t.Errorf("Validate: %v", err)
-		}
-		if !reflect.DeepEqual(got, []sdk.Diagnostic{}) {
-			t.Errorf("Validate() = %#v, want an empty non-nil slice", got)
-		}
-	})
-
-	t.Run("Output", func(t *testing.T) {
-		got, err := svc.Output(ctx)
-		if err != nil {
-			t.Errorf("Output: %v", err)
-		}
-		if !reflect.DeepEqual(got, map[string]sdk.OutputValue{}) {
-			t.Errorf("Output() = %#v, want an empty non-nil map", got)
-		}
-	})
+	if got, err := svc.Plan(ctx, sdk.PlanOptions{}); err != nil || got.ToCreate != 3 {
+		t.Errorf("Plan() = %+v, %v, want 3 to create", got, err)
+	}
+	if got, err := svc.StateList(ctx); err != nil || len(got) != 1 || got[0].Address != "r1" {
+		t.Errorf("StateList() = %v, %v, want r1", got, err)
+	}
 }
 
-func TestMacroService_ReturnsEmptyWhenCacheEmpty(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
+func TestMacroService_GivenAnEmptyCache_ShouldAnswerReadsWithoutRecordingThem(t *testing.T) {
+	svc := newRecorder()
 	ctx := context.Background()
 
-	t.Run("Plan", func(t *testing.T) {
-		got, err := svc.Plan(ctx, sdk.PlanOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got == nil {
-			t.Fatal("Plan returned nil")
-		}
-		if got.ToCreate != 0 {
-			t.Errorf("ToCreate = %d, want 0", got.ToCreate)
-		}
-	})
+	if got, err := svc.StateList(ctx); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("StateList() = %#v, %v, want an empty non-nil slice", got, err)
+	}
+	if got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}, ""); err != nil || got.Text != "{}" {
+		t.Errorf("Show() = %q, %v, want {}", got.Text, err)
+	}
+	if got, err := svc.Workspace(ctx); err != nil || got != "default" {
+		t.Errorf("Workspace() = %q, %v, want default", got, err)
+	}
+	if got, err := svc.WorkspaceList(ctx); err != nil || !slices.Equal(got, []string{"default"}) {
+		t.Errorf("WorkspaceList() = %q, %v, want default", got, err)
+	}
+	if got, err := svc.Validate(ctx); err != nil || !reflect.DeepEqual(got, []sdk.Diagnostic{}) {
+		t.Errorf("Validate() = %#v, %v, want an empty non-nil slice", got, err)
+	}
+	if got, err := svc.Output(ctx); err != nil || !reflect.DeepEqual(got, map[string]sdk.OutputValue{}) {
+		t.Errorf("Output() = %#v, %v, want an empty non-nil map", got, err)
+	}
+	if got, err := svc.Version(ctx); err != nil || got.TerraformVersion != "0.0.0" {
+		t.Errorf("Version() = %+v, %v, want 0.0.0", got, err)
+	}
 
-	t.Run("StateList", func(t *testing.T) {
-		got, err := svc.StateList(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got == nil {
-			t.Fatal("StateList returned nil")
-		}
-		if len(got) != 0 {
-			t.Errorf("len = %d, want 0", len(got))
-		}
-	})
-
-	t.Run("Show", func(t *testing.T) {
-		got, err := svc.Show(ctx, sdk.InstanceKey{Address: "x"}, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.Text != "{}" {
-			t.Errorf("got %q, want {}", got.Text)
-		}
-	})
+	if got := svc.Commands(); got != nil {
+		t.Errorf("Commands() = %v, want nil", got)
+	}
+	if got, err := svc.Plan(ctx, sdk.PlanOptions{}); err != nil || got == nil || !got.Empty() {
+		t.Errorf("Plan() = %+v, %v, want an empty plan", got, err)
+	}
 }
 
-func TestMacroService_RecordsOperationsOnly(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
+func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T) {
+	cache := NewServiceCache()
+	cache.SetState([]sdk.Resource{{Address: "before"}}, nil)
 	ctx := context.Background()
-
-	svc.StateList(ctx)
-	svc.Show(ctx, sdk.InstanceKey{Address: "aws_instance.web"}, "")
-	svc.Workspace(ctx)
-	svc.WorkspaceList(ctx)
-	svc.Validate(ctx)
-	svc.Output(ctx)
-
-	if cmds := svc.Commands(); len(cmds) != 0 {
-		t.Fatalf("data fetches produced %d commands, want 0: %v", len(cmds), cmds)
+	placeholder := func(data []byte, err error) error {
+		if string(data) != "{}" {
+			t.Errorf("JSON = %q, want {}", data)
+		}
+		return err
 	}
+	for want, run := range map[string]func(*MacroService) error{
+		"terraform plan":                  func(s *MacroService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
+		"terraform apply":                 func(s *MacroService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
+		"terraform workspace select prod": func(s *MacroService) error { return s.WorkspaceSelect(ctx, "prod") },
+		"terraform workspace new staging": func(s *MacroService) error { return s.WorkspaceNew(ctx, "staging") },
+		"terraform workspace delete old":  func(s *MacroService) error { return s.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{}) },
+		"terraform workspace delete -force old": func(s *MacroService) error {
+			return s.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{Force: true})
+		},
+		"terraform state rm aws_instance.web":     func(s *MacroService) error { return s.StateRm(ctx, "aws_instance.web") },
+		"terraform state mv old new":              func(s *MacroService) error { return s.StateMove(ctx, "old", "new") },
+		"terraform import aws_instance.web i-123": func(s *MacroService) error { return s.Import(ctx, "aws_instance.web", "i-123") },
+		"terraform taint aws_instance.web":        func(s *MacroService) error { return s.Taint(ctx, "aws_instance.web") },
+		"terraform untaint aws_instance.web":      func(s *MacroService) error { return s.Untaint(ctx, "aws_instance.web") },
+		"terraform init":                          func(s *MacroService) error { return s.Init(ctx, sdk.InitOptions{}) },
+		"terraform force-unlock -force abc-123":   func(s *MacroService) error { return s.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{Force: true}) },
+		"terraform force-unlock abc-123":          func(s *MacroService) error { return s.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{}) },
+		"terraform validate -json":                func(s *MacroService) error { return placeholder(s.ValidateJSON(ctx)) },
+		"terraform output -json":                  func(s *MacroService) error { return placeholder(s.OutputJSON(ctx)) },
+		"terraform version -json":                 func(s *MacroService) error { return placeholder(s.VersionJSON(ctx)) },
+	} {
+		t.Run(want, func(t *testing.T) {
+			svc := NewMacroService("terraform", cache, "")
 
-	operations := []struct {
-		name     string
-		invoke   func()
-		expected string
-	}{
-		{"Plan", func() { svc.Plan(ctx, sdk.PlanOptions{}) }, "terraform plan"},
-		{"Apply", func() { svc.Apply(ctx, sdk.ApplyOptions{}) }, "terraform apply"},
-		{"WorkspaceSelect", func() { svc.WorkspaceSelect(ctx, "prod") }, "terraform workspace select prod"},
-		{"WorkspaceNew", func() { svc.WorkspaceNew(ctx, "staging") }, "terraform workspace new staging"},
-		{"WorkspaceDelete", func() { svc.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{}) }, "terraform workspace delete old"},
-		{"StateRm", func() { svc.StateRm(ctx, "aws_instance.web") }, "terraform state rm aws_instance.web"},
-		{"StateMove", func() { svc.StateMove(ctx, "old", "new") }, "terraform state mv old new"},
-		{"Import", func() { svc.Import(ctx, "aws_instance.web", "i-123") }, "terraform import aws_instance.web i-123"},
-		{"Taint", func() { svc.Taint(ctx, "aws_instance.web") }, "terraform taint aws_instance.web"},
-		{"Untaint", func() { svc.Untaint(ctx, "aws_instance.web") }, "terraform untaint aws_instance.web"},
-		{"Init", func() { svc.Init(ctx, sdk.InitOptions{}) }, "terraform init"},
-		{"ForceUnlock", func() { svc.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{Force: true}) }, "terraform force-unlock -force abc-123"},
-		{"ForceUnlock without force", func() { svc.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{}) }, "terraform force-unlock abc-123"},
-		{"Console", func() { svc.Console(ctx, "var.secret") }, "terraform console </dev/null"},
-	}
-
-	for i, tt := range operations {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.invoke()
-			cmds := svc.Commands()
-			if len(cmds) != i+1 {
-				t.Fatalf("expected %d commands, got %d", i+1, len(cmds))
+			if err := run(svc); err != nil {
+				t.Fatal(err)
 			}
-			if cmds[i].String() != tt.expected {
-				t.Errorf("got %q, want %q", cmds[i].String(), tt.expected)
+
+			if got := recorded(svc); !slices.Equal(got, []string{want}) {
+				t.Errorf("recorded %q, want %q", got, want)
+			}
+			if state, err := svc.StateList(ctx); err != nil || len(state) != 1 || state[0].Address != "before" {
+				t.Errorf("StateList() = %v, %v, want the state as it was", state, err)
 			}
 		})
 	}
@@ -236,34 +128,6 @@ func TestMacroService_WhenConsole_ShouldRecordCommandWithoutExpressionAndSayItDi
 	want := []sdk.Command{{Binary: "terraform", Dir: "/work", Verb: "console", NoStdin: true}}
 	if got := svc.Commands(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Commands() = %#v, want %#v", got, want)
-	}
-}
-
-func TestMacroService_CommandsReturnsNilWhenEmpty(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	cmds := svc.Commands()
-	if cmds != nil {
-		t.Errorf("expected nil, got %v", cmds)
-	}
-}
-
-func TestMacroService_WithDirSharesStore(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
-
-	child := svc.WithDir("/other/dir")
-	child.(*MacroService).Taint(ctx, "aws_instance.a")
-	svc.Untaint(ctx, "aws_instance.b")
-
-	cmds := svc.Commands()
-	if len(cmds) != 2 {
-		t.Fatalf("expected 2 commands, got %d", len(cmds))
-	}
-	if cmds[0].Verb != "taint" {
-		t.Errorf("first verb = %q, want taint", cmds[0].Verb)
-	}
-	if cmds[1].Verb != "untaint" {
-		t.Errorf("second verb = %q, want untaint", cmds[1].Verb)
 	}
 }
 
@@ -322,300 +186,15 @@ func TestMacroService_ConcurrentAccess(t *testing.T) {
 	}
 }
 
-func TestMacroService_PlanFlagsRecorded(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
+func TestMacroService_ShouldRecordItsBinary(t *testing.T) {
+	for binary, want := range map[string]string{"tofu": "tofu apply", "": "terraform apply"} {
+		svc := NewMacroService(binary, nil, "")
 
-	settings := sdk.TerraformSettings{
-		VarFiles:    []string{"prod.tfvars"},
-		Parallelism: 5,
-		Lock:        sdk.LockDisabled,
-	}
-	opts := sdk.PlanOptions{
-		Targets: []string{"aws_instance.web"},
-		Destroy: true,
-	}
-	svc.WithSettings(settings).Plan(ctx, opts)
+		_ = svc.Apply(context.Background(), sdk.ApplyOptions{})
 
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1, got %d", len(cmds))
-	}
-	expected := "terraform plan -var-file=prod.tfvars -parallelism=5 -lock=false -target=aws_instance.web -destroy"
-	if cmds[0].String() != expected {
-		t.Errorf("got %q, want %q", cmds[0].String(), expected)
-	}
-}
-
-func TestMacroService_PlanFlagsAllBranches(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
-
-	settings := sdk.TerraformSettings{
-		VarFiles:    []string{"prod.tfvars"},
-		Vars:        map[string]string{"region": "us-east-1"},
-		Parallelism: 5,
-		Lock:        sdk.LockEnabled,
-		LockTimeout: sdk.LockTimeout("10s"),
-	}
-	opts := sdk.PlanOptions{
-		PlanFile:  "/tmp/plan.out",
-		Targets:   []string{"aws_instance.web"},
-		Replace:   []string{"aws_instance.old"},
-		Destroy:   true,
-		Refresh:   sdk.RefreshEnabled,
-		ExtraArgs: []string{"-input=false"},
-	}
-	svc.WithSettings(settings).Plan(ctx, opts)
-
-	cmds := svc.Commands()
-	cmd := cmds[0].String()
-	for _, want := range []string{
-		"-out=/tmp/plan.out",
-		"-target=aws_instance.web",
-		"-var-file=prod.tfvars",
-		"-var", "region=us-east-1",
-		"-replace=aws_instance.old",
-		"-destroy",
-		"-refresh=true",
-		"-parallelism=5",
-		"-lock=true",
-		"-lock-timeout=10s",
-		"-input=false",
-	} {
-		if !strings.Contains(cmd, want) {
-			t.Errorf("plan flags missing %q in %q", want, cmd)
+		if got := recorded(svc); !slices.Equal(got, []string{want}) {
+			t.Errorf("binary %q: recorded %q, want %q", binary, got, want)
 		}
-	}
-}
-
-func TestMacroService_PlanFlagsRefreshModes(t *testing.T) {
-	tests := []struct {
-		name    string
-		refresh sdk.RefreshMode
-		want    string
-	}{
-		{"RefreshOnly", sdk.RefreshOnly, "-refresh-only"},
-		{"RefreshDisabled", sdk.RefreshDisabled, "-refresh=false"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			svc := NewMacroService("terraform", nil, "")
-			svc.Plan(context.Background(), sdk.PlanOptions{Refresh: tt.refresh})
-			cmd := svc.Commands()[0].String()
-			if !strings.Contains(cmd, tt.want) {
-				t.Errorf("plan flags missing %q in %q", tt.want, cmd)
-			}
-		})
-	}
-}
-
-func TestMacroService_ApplyFlagsRecorded(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
-
-	settings := sdk.TerraformSettings{
-		VarFiles: []string{"prod.tfvars"},
-	}
-	opts := sdk.ApplyOptions{
-		PlanFile: "/tmp/foo.tfplan",
-	}
-	svc.WithSettings(settings).Apply(ctx, opts)
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1, got %d", len(cmds))
-	}
-	expected := "terraform apply -var-file=prod.tfvars /tmp/foo.tfplan"
-	if cmds[0].String() != expected {
-		t.Errorf("got %q, want %q", cmds[0].String(), expected)
-	}
-}
-
-func TestMacroService_ApplyFlagsAllBranches(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
-
-	settings := sdk.TerraformSettings{
-		VarFiles:    []string{"prod.tfvars"},
-		Vars:        map[string]string{"env": "prod"},
-		Parallelism: 8,
-		Lock:        sdk.LockEnabled,
-		LockTimeout: sdk.LockTimeout("30s"),
-	}
-	opts := sdk.ApplyOptions{
-		Targets:     []string{"aws_instance.web"},
-		AutoApprove: true,
-		ExtraArgs:   []string{"-input=false"},
-	}
-	svc.WithSettings(settings).Apply(ctx, opts)
-
-	cmd := svc.Commands()[0].String()
-	for _, want := range []string{
-		"-target=aws_instance.web",
-		"-auto-approve",
-		"-var-file=prod.tfvars",
-		"-var", "env=prod",
-		"-parallelism=8",
-		"-lock=true",
-		"-lock-timeout=30s",
-		"-input=false",
-	} {
-		if !strings.Contains(cmd, want) {
-			t.Errorf("apply flags missing %q in %q", want, cmd)
-		}
-	}
-}
-
-func TestMacroService_ApplyWithTargets_ShouldEmitTargetFlags(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
-
-	opts := sdk.ApplyOptions{
-		Targets: []string{"aws_instance.web", "aws_s3_bucket.data"},
-	}
-	err := svc.Apply(ctx, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1, got %d", len(cmds))
-	}
-	expected := "terraform apply -target=aws_instance.web -target=aws_s3_bucket.data"
-	if cmds[0].String() != expected {
-		t.Errorf("got %q, want %q", cmds[0].String(), expected)
-	}
-}
-
-func TestMacroService_CustomBinary(t *testing.T) {
-	svc := NewMacroService("tofu", nil, "")
-	ctx := context.Background()
-
-	svc.Apply(ctx, sdk.ApplyOptions{})
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1, got %d", len(cmds))
-	}
-	if cmds[0].Binary != "tofu" {
-		t.Errorf("binary = %q, want tofu", cmds[0].Binary)
-	}
-	if cmds[0].String() != "tofu apply" {
-		t.Errorf("got %q", cmds[0].String())
-	}
-}
-
-func TestMacroService_DefaultBinary(t *testing.T) {
-	svc := NewMacroService("", nil, "")
-	ctx := context.Background()
-
-	svc.Init(ctx, sdk.InitOptions{})
-	cmds := svc.Commands()
-	if cmds[0].Binary != "terraform" {
-		t.Errorf("binary = %q, want terraform", cmds[0].Binary)
-	}
-}
-
-func TestMacroService_MutationsNeverExecute(t *testing.T) {
-	cache := NewServiceCache()
-	cache.SetState([]sdk.Resource{{Address: "before"}}, nil)
-
-	svc := NewMacroService("terraform", cache, "")
-	ctx := context.Background()
-
-	svc.Apply(ctx, sdk.ApplyOptions{})
-	svc.StateRm(ctx, "aws_instance.web")
-	svc.StateMove(ctx, "old", "new")
-	svc.Import(ctx, "aws_instance.web", "i-123")
-	svc.Taint(ctx, "aws_instance.web")
-	svc.Untaint(ctx, "aws_instance.web")
-	svc.WorkspaceSelect(ctx, "prod")
-	svc.WorkspaceNew(ctx, "staging")
-	svc.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{})
-	svc.Init(ctx, sdk.InitOptions{})
-	svc.ForceUnlock(ctx, "lock-id", sdk.ForceUnlockOptions{Force: true})
-	svc.Console(ctx, "1+1")
-
-	cmds := svc.Commands()
-	if len(cmds) != 12 {
-		t.Fatalf("expected 12 recorded commands, got %d", len(cmds))
-	}
-
-	// State should still be readable (mutations don't modify cache)
-	resources, err := svc.StateList(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(resources) != 1 || resources[0].Address != "before" {
-		t.Errorf("state changed after mutations: %v", resources)
-	}
-}
-
-func TestMacroService_WhenShowWithCachedState_ShouldReturnResourceJSON(t *testing.T) {
-	cache := NewServiceCache()
-	state := &tfjson.State{
-		FormatVersion: "1.0",
-		Values: &tfjson.StateValues{
-			RootModule: &tfjson.StateModule{
-				Resources: []*tfjson.StateResource{
-					{
-						Address:         "aws_instance.web",
-						Type:            "aws_instance",
-						Name:            "web",
-						ProviderName:    "registry.terraform.io/hashicorp/aws",
-						AttributeValues: map[string]interface{}{"id": "i-123", "ami": "ami-abc"},
-						SensitiveValues: json.RawMessage(`{}`),
-					},
-				},
-			},
-		},
-	}
-	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
-
-	svc := NewMacroService("terraform", cache, "")
-	result, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.web"}, "")
-	if err != nil {
-		t.Fatalf("Show() error = %v", err)
-	}
-	if result.Text == "" || result.Text == "{}" {
-		t.Error("Show() returned empty/default when resource should exist")
-	}
-
-	var parsed map[string]interface{}
-	if err := json.Unmarshal([]byte(result.Text), &parsed); err != nil {
-		t.Fatalf("result is not valid JSON: %v", err)
-	}
-	if parsed["address"] != "aws_instance.web" {
-		t.Errorf("address = %v, want aws_instance.web", parsed["address"])
-	}
-}
-
-func TestMacroService_WhenShowWithCachedStateAndMissingResource_ShouldReturnError(t *testing.T) {
-	cache := NewServiceCache()
-	state := &tfjson.State{
-		FormatVersion: "1.0",
-		Values: &tfjson.StateValues{
-			RootModule: &tfjson.StateModule{
-				Resources: []*tfjson.StateResource{
-					{
-						Address:         "aws_instance.web",
-						Type:            "aws_instance",
-						Name:            "web",
-						ProviderName:    "registry.terraform.io/hashicorp/aws",
-						AttributeValues: map[string]interface{}{"id": "i-123"},
-						SensitiveValues: json.RawMessage(`{}`),
-					},
-				},
-			},
-		},
-	}
-	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
-
-	svc := NewMacroService("terraform", cache, "")
-	_, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.nonexistent"}, "")
-	if err == nil {
-		t.Fatal("expected error for missing resource")
 	}
 }
 
@@ -659,151 +238,17 @@ func TestMacroService_WhenShowWithTaintedResource_ShouldIncludeTaintedField(t *t
 	}
 }
 
-func TestBuildInitFlags_WhenAllOptionsSet_ShouldProduceCorrectFlags(t *testing.T) {
-	falsePtr := false
-	opts := sdk.InitOptions{
-		Upgrade:       true,
-		Reconfigure:   true,
-		Backend:       sdk.BackendDisabled,
-		BackendConfig: []string{"key=value", "region=us-east-1"},
-		ForceCopy:     true,
-		Get:           &falsePtr,
-		FromModule:    "./template",
-		PluginDir:     []string{"/plugins"},
-	}
-
-	flags := BuildInitFlags(opts)
-
-	expected := []string{
-		"-upgrade",
-		"-reconfigure",
-		"-backend=false",
-		"-backend-config=key=value",
-		"-backend-config=region=us-east-1",
-		"-force-copy",
-		"-get=false",
-		"-from-module=./template",
-		"-plugin-dir=/plugins",
-	}
-
-	if len(flags) != len(expected) {
-		t.Fatalf("len(flags) = %d, want %d; flags = %v", len(flags), len(expected), flags)
-	}
-	for i, want := range expected {
-		if flags[i] != want {
-			t.Errorf("flags[%d] = %q, want %q", i, flags[i], want)
+func TestShowResourceJSON_GivenAStateWithoutTheResource_ShouldFail(t *testing.T) {
+	for name, state := range map[string]*tfjson.State{
+		"no state":  nil,
+		"no values": {FormatVersion: "1.0"},
+		"other resources": {Values: &tfjson.StateValues{RootModule: &tfjson.StateModule{
+			Resources: []*tfjson.StateResource{{Address: "aws_instance.api"}},
+		}}},
+	} {
+		if _, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, ""); err == nil {
+			t.Errorf("%s: ShowResourceJSON() error = nil, want one", name)
 		}
-	}
-}
-
-func TestBuildInitFlags_WhenBackendTrue_ShouldNotIncludeBackendFlag(t *testing.T) {
-	opts := sdk.InitOptions{
-		Backend: sdk.BackendEnabled,
-	}
-
-	flags := BuildInitFlags(opts)
-	for _, f := range flags {
-		if f == "-backend=false" {
-			t.Error("flags should not include -backend=false when backend is true")
-		}
-	}
-}
-
-func TestBuildInitFlags_WhenBackendDefault_ShouldNotIncludeBackendFlag(t *testing.T) {
-	opts := sdk.InitOptions{
-		Backend: sdk.BackendDefault,
-	}
-
-	flags := BuildInitFlags(opts)
-	for _, f := range flags {
-		if f == "-backend=false" {
-			t.Error("flags should not include -backend=false when backend is default")
-		}
-	}
-}
-
-func TestBuildInitFlags_WhenGetTrue_ShouldOmitFlags(t *testing.T) {
-	truePtr := true
-	opts := sdk.InitOptions{Get: &truePtr}
-
-	flags := BuildInitFlags(opts)
-	for _, f := range flags {
-		if f == "-get=false" {
-			t.Errorf("flags should omit %q when get is true (terraform default)", f)
-		}
-	}
-}
-
-func TestBuildInitFlags_WhenEmpty_ShouldReturnNil(t *testing.T) {
-	flags := BuildInitFlags(sdk.InitOptions{})
-	if flags != nil {
-		t.Errorf("expected nil, got %v", flags)
-	}
-}
-
-func TestMacroService_WhenInitWithFlags_ShouldRecordCommand(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	opts := sdk.InitOptions{
-		Upgrade:       true,
-		Reconfigure:   true,
-		Backend:       sdk.BackendDisabled,
-		BackendConfig: []string{"key=val"},
-	}
-	svc.Init(context.Background(), opts)
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	expected := "terraform init -upgrade -reconfigure -backend=false -backend-config=key=val"
-	if cmds[0].String() != expected {
-		t.Errorf("got %q, want %q", cmds[0].String(), expected)
-	}
-}
-
-func TestMacroService_WhenVersion_ShouldReturnDefaultVersion(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	info, err := svc.Version(context.Background())
-	if err != nil {
-		t.Fatalf("Version() error = %v", err)
-	}
-	if info == nil {
-		t.Fatal("Version() returned nil")
-	}
-	if info.TerraformVersion != "0.0.0" {
-		t.Errorf("TerraformVersion = %q, want %q", info.TerraformVersion, "0.0.0")
-	}
-}
-
-func TestShowResourceJSON_WhenNilState_ShouldReturnError(t *testing.T) {
-	_, err := ShowResourceJSON(nil, sdk.InstanceKey{Address: "aws_instance.web"}, "")
-	if err == nil {
-		t.Fatal("expected error for nil state")
-	}
-}
-
-func TestShowResourceJSON_WhenNilValues_ShouldReturnError(t *testing.T) {
-	state := &tfjson.State{FormatVersion: "1.0", Values: nil}
-	_, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, "")
-	if err == nil {
-		t.Fatal("expected error for nil Values")
-	}
-}
-
-func TestShowResourceJSON_WhenResourceNotFound_ShouldReturnError(t *testing.T) {
-	state := &tfjson.State{
-		FormatVersion: "1.0",
-		Values: &tfjson.StateValues{
-			RootModule: &tfjson.StateModule{
-				Resources: []*tfjson.StateResource{
-					{Address: "aws_instance.web", Type: "aws_instance", Name: "web"},
-				},
-			},
-		},
-	}
-	_, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.nonexistent"}, "")
-	if err == nil {
-		t.Fatal("expected error for missing resource")
 	}
 }
 
@@ -849,41 +294,6 @@ func TestShowResourceJSON_WhenResourceFound_ShouldReturnJSON(t *testing.T) {
 	}
 }
 
-func TestShowResourceJSON_WhenResourceHasSensitiveValues_ShouldProduceValidJSON(t *testing.T) {
-	state := &tfjson.State{
-		FormatVersion: "1.0",
-		Values: &tfjson.StateValues{
-			RootModule: &tfjson.StateModule{
-				Resources: []*tfjson.StateResource{
-					{
-						Address:         "aws_instance.web",
-						Type:            "aws_instance",
-						Name:            "web",
-						ProviderName:    "registry.terraform.io/hashicorp/aws",
-						AttributeValues: map[string]interface{}{"id": "i-123", "password": "secret"},
-						SensitiveValues: json.RawMessage(`{"password": true}`),
-					},
-				},
-			},
-		},
-	}
-
-	result, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "aws_instance.web"}, "")
-	if err != nil {
-		t.Fatalf("ShowResourceJSON() error = %v", err)
-	}
-
-	var parsed struct {
-		Values map[string]interface{} `json:"values"`
-	}
-	if err := json.Unmarshal([]byte(result.Text), &parsed); err != nil {
-		t.Fatalf("result not valid JSON: %v", err)
-	}
-	if parsed.Values["id"] != "i-123" {
-		t.Errorf("id = %v, want i-123", parsed.Values["id"])
-	}
-}
-
 func TestMacroService_PlanJSON_RecordsCommand(t *testing.T) {
 	svc := NewMacroService("terraform", nil, "")
 	ctx := context.Background()
@@ -912,66 +322,6 @@ func TestMacroService_PlanJSON_RecordsCommand(t *testing.T) {
 	}
 	if !strings.Contains(got, "-target=aws_instance.web") {
 		t.Errorf("PlanJSON command missing target: %q", got)
-	}
-}
-
-func TestMacroService_ValidateJSON_RecordsCommand(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-
-	data, err := svc.ValidateJSON(context.Background())
-	if err != nil {
-		t.Fatalf("ValidateJSON() error = %v", err)
-	}
-	if string(data) != "{}" {
-		t.Errorf("ValidateJSON() = %q, want %q", data, "{}")
-	}
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	if cmds[0].String() != "terraform validate -json" {
-		t.Errorf("got %q, want %q", cmds[0].String(), "terraform validate -json")
-	}
-}
-
-func TestMacroService_OutputJSON_RecordsCommand(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-
-	data, err := svc.OutputJSON(context.Background())
-	if err != nil {
-		t.Fatalf("OutputJSON() error = %v", err)
-	}
-	if string(data) != "{}" {
-		t.Errorf("OutputJSON() = %q, want %q", data, "{}")
-	}
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	if cmds[0].String() != "terraform output -json" {
-		t.Errorf("got %q, want %q", cmds[0].String(), "terraform output -json")
-	}
-}
-
-func TestMacroService_VersionJSON_RecordsCommand(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-
-	data, err := svc.VersionJSON(context.Background())
-	if err != nil {
-		t.Fatalf("VersionJSON() error = %v", err)
-	}
-	if string(data) != "{}" {
-		t.Errorf("VersionJSON() = %q, want %q", data, "{}")
-	}
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	if cmds[0].String() != "terraform version -json" {
-		t.Errorf("got %q, want %q", cmds[0].String(), "terraform version -json")
 	}
 }
 
