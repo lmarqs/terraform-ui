@@ -136,7 +136,7 @@ Workspaces.
   frame or the frame returns `nil`. Build it from `sdk.HintSet`, so a key reads the same everywhere, and add a
   `sdk.KeyHint` only for a key that the set lacks.
 - **It offers only keys that work now**: no `Enter` without a row, no `x` without a sensitive value, no `^p` without a pin.
-  With pins, `^p` takes the place of `Space` in a list, so that `q` fits in 80 columns.
+  With pins and a closed filter, `^p` takes the place of `Space` in a list, so that `q` fits in 80 columns.
   `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks what it does.
 - A list, details or a log does not hint the movement keys; the gutter teaches them. A form hints `↑↓ navigate`, and
   Console `↑↓ history` and `PgUp/PgDn scroll`, because the arrows do something else there.
@@ -260,6 +260,7 @@ back to an idle view is an entry too; for Plan it runs `terraform plan`. These l
 
 - State and Outputs with the filter open, and an open analysis view after a plan invalidation.
 - State after its own removal or move, even if the user left, unless it shows the error of that change.
+- Workspaces after it created or deleted one.
 
 ### Loading
 
