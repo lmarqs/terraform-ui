@@ -1,3 +1,10 @@
+## [2.5.6](https://github.com/lmarqs/terraform-ui/compare/v2.5.5...v2.5.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cli:** take a tape without ./, and send a new workspace name to terraform as typed ([#295](https://github.com/lmarqs/terraform-ui/issues/295)) ([bec043e](https://github.com/lmarqs/terraform-ui/commit/bec043ea75f317c67574f6bf07d3b414c1725acf)), closes [#275](https://github.com/lmarqs/terraform-ui/issues/275)
+
 ## [2.5.5](https://github.com/lmarqs/terraform-ui/compare/v2.5.4...v2.5.5) (2026-12-29)
 
 
