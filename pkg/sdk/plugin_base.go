@@ -44,8 +44,6 @@ type PluginBase struct {
 	PinFn func(...string) tea.Cmd
 	// ClearPinsFn removes every pin. Set by InitBase.
 	ClearPinsFn func() tea.Cmd
-	// Recording is PluginDeps.Recording. Set by InitBase.
-	Recording bool
 }
 
 // NewPluginBase builds a base with metadata fields populated and a discard
@@ -78,7 +76,6 @@ func (b *PluginBase) InitBase(deps *PluginDeps) {
 	b.GetCtx = deps.Context
 	b.PinFn = deps.Pin
 	b.ClearPinsFn = deps.ClearPins
-	b.Recording = deps.Recording
 }
 
 // HandleContextChangedDefault implements the standard service-rebind that

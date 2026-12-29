@@ -425,27 +425,6 @@ func TestReveal_WhenAChangeStarts_ShouldHideTheValue(t *testing.T) {
 	}
 }
 
-func TestReveal_GivenARecording_ShouldRefuse(t *testing.T) {
-	p, calls := newSecretPlugin(t)
-	p.Recording = true
-
-	cmd := p.stack.Update(revealKey)
-
-	if cmd == nil {
-		t.Fatal("x gives no reason")
-	}
-	if got, want := cmd(), (sdk.ActionRefusedMsg{Reason: "Values stay hidden while tfui records"}); got != want {
-		t.Errorf("message = %#v, want %#v", got, want)
-	}
-	if len(*calls) != 1 {
-		t.Errorf("%d calls of Show, want only the one that opened the details", len(*calls))
-	}
-	expectValues(t, "refused", detailView(p), false, false)
-	if hint := hintOf(p, "x"); hint != "" {
-		t.Errorf("hints x %s, which is refused", hint)
-	}
-}
-
 func TestReveal_GivenNothingSensitive_ShouldOfferNoKey(t *testing.T) {
 	p := openDetailOf(t, func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{Text: `{"id": "db-1"}`}, nil

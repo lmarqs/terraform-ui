@@ -232,39 +232,23 @@ func TestDetailOpenAndClose_GivenARevealedName_ShouldForgetIt(t *testing.T) {
 	}
 }
 
-func TestDetailHandleReveal_ShouldMoveOnlyWhereItMay(t *testing.T) {
-	const refusal = "Values stay hidden while tfui records"
+func TestDetailHints_WhenRevealNextIsCalled_ShouldSayWhatTheNextPressDoes(t *testing.T) {
 	for _, tt := range []struct {
 		name      string
 		sensitive []string
-		recording bool
-		moved     bool
-		reason    string
 		hints     string
 	}{
-		{name: "sensitive", sensitive: []string{"password", "token"}, moved: true, hints: "Space pin, ^w wrap(off), x reveal, Esc back"},
-		{name: "last", sensitive: []string{"password"}, moved: true, hints: "Space pin, ^w wrap(off), x hide, Esc back"},
+		{name: "more to reveal", sensitive: []string{"password", "token"}, hints: "Space pin, ^w wrap(off), x reveal, Esc back"},
+		{name: "last", sensitive: []string{"password"}, hints: "Space pin, ^w wrap(off), x hide, Esc back"},
 		{name: "nothing sensitive", hints: "Space pin, ^w wrap(off), Esc back"},
-		{name: "recording", sensitive: []string{"password"}, recording: true, reason: refusal, hints: "Space pin, ^w wrap(off), Esc back"},
-		{name: "recording, nothing sensitive", recording: true, hints: "Space pin, ^w wrap(off), Esc back"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			deps := sdktest.NewDeps(&sdktest.MockService{})
-			deps.Deps.Recording = tt.recording
-			base := sdk.NewPluginBase("disks", "Disks", "Lists disks")
-			base.InitBase(deps.Deps)
-			d := browser.NewDetail(&base)
+			d, _, _ := newDetail()
 			d.Open("disk.web", "text")
 			d.SetSensitive(tt.sensitive)
 
-			moved, refused := d.HandleReveal()
+			d.RevealNext()
 
-			reason := ""
-			if refused != nil {
-				reason = refused().(sdk.ActionRefusedMsg).Reason
-			}
-			assertEqual(t, "moved", moved, tt.moved)
-			assertEqual(t, "reason", reason, tt.reason)
 			assertEqual(t, "hints", hintKeys(d.Hints(0)), tt.hints)
 		})
 	}

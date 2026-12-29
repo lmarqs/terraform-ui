@@ -24,8 +24,6 @@ type Config struct {
 	Pins []string
 	// CommandFlags hold for the Context the session starts in.
 	CommandFlags CommandFlags
-	// Recording is set when -macro or -record is given.
-	Recording bool
 }
 
 // CommandFlags are the flags of a command line that go over settings of tfui.hcl. A zero

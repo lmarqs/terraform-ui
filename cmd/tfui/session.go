@@ -147,14 +147,7 @@ func (s *Session) loadSettings(dir string) (*config.Settings, error) {
 }
 
 func (s *Session) buildApp(svc sdk.Service, registry *plugin.Registry) ui.App {
-	return ui.NewApp(s.appConfig(), svc, registry, s.loadSettings)
-}
-
-// appConfig is the configuration of every App the session runs.
-func (s *Session) appConfig() config.Config {
-	cfg := s.cfg
-	cfg.Recording = s.macro.Active() || s.macro.RecordDir != ""
-	return cfg
+	return ui.NewApp(s.cfg, svc, registry, s.loadSettings)
 }
 
 func (s *Session) present(app ui.App, tape []macro.Command, guard *interruptGuard) (ui.App, error) {
@@ -329,7 +322,7 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 	if pluginID == "version" { // which no setting of the directory changes
 		load = nil
 	}
-	app := ui.NewApp(s.appConfig(), svc, registry, load, standalone)
+	app := ui.NewApp(s.cfg, svc, registry, load, standalone)
 	if err := app.ConfigError(); err != nil {
 		return err
 	}
