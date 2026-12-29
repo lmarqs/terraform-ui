@@ -85,7 +85,7 @@ func TestApp_GivenLoadedPlanAndStateWithChdir_ShouldRunTerraformOnlyAfterAMember
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry := mustBuildRegistry(t, svc, session.cfg, session.rootCfg)
+	registry := buildRegistry(svc, session.cfg, session.rootCfg)
 	defer registry.Shutdown()
 	driver := macro.NewDriver(session.buildApp(svc, registry), 120, 40)
 	driver.Init()

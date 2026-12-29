@@ -185,8 +185,7 @@ workspace "dev-*" {
 ```
 
 - **Which one applies:** the setting of the [matching workspace](../guides/configuration.md#workspace-matching), else
-  the member's, else the one in `defaults`. It replaces the others whole. In a project without members, only `defaults`
-  can hold it.
+  the member's, else the one in `defaults`. It replaces the others whole.
 - **Without a setting, or with `""`,** the [built-in policy](../plugins/risk.md#how-a-level-is-decided) applies.
 - **The value is a local path**, absolute or relative to the directory of the `tfui.hcl` that holds it. tfui takes it as
   written: no URL, variable or pattern.

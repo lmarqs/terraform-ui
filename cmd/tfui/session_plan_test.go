@@ -242,7 +242,7 @@ func TestPlan_GivenSelectedPolicy_ShouldStayUnreadyUntilItsAssessmentArrives(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry := mustBuildRegistry(t, svc, session.cfg, session.rootCfg)
+	registry := buildRegistry(svc, session.cfg, session.rootCfg)
 	defer registry.Shutdown()
 	p, _ := registry.ByID("plan")
 	observer := &firstReadyOutput{Model: session.buildApp(svc, registry), plan: p.(*tfuiplan.Plugin)}

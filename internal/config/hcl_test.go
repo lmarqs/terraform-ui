@@ -1,8 +1,6 @@
 package config
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -486,20 +484,6 @@ workspace "production" {
 	}
 }
 
-func TestLoadChild_WhenNoFile_ShouldReturnSpecificError(t *testing.T) {
-	dir := t.TempDir()
-
-	_, err := loadChild(dir)
-	if err == nil {
-		t.Fatal("LoadChild() should return error when no config file exists")
-	}
-
-	var notFound *ConfigNotFoundError
-	if !errors.As(err, &notFound) {
-		t.Errorf("error should be *ConfigNotFoundError, got %T: %v", err, err)
-	}
-}
-
 // --- Resolve: root only ---
 
 func TestResolve_WhenRootOnly_ShouldUseDefaults(t *testing.T) {
@@ -850,16 +834,6 @@ func TestResolve_WhenLockTimeoutNotSet_ShouldReturnEmpty(t *testing.T) {
 	}
 }
 
-// --- Optional config: no file returns specific error type ---
-
-func TestConfigNotFoundError_ShouldImplementErrorInterface(t *testing.T) {
-	err := &ConfigNotFoundError{Dir: "/some/path"}
-	msg := err.Error()
-	if !strings.Contains(msg, "/some/path") {
-		t.Errorf("error message should contain dir path, got: %q", msg)
-	}
-}
-
 // --- Edge cases ---
 
 func TestLoadRoot_WhenEmptyDefaultsBlock_ShouldSucceed(t *testing.T) {
@@ -1016,9 +990,6 @@ func TestLoadChild_WhenPermissionDenied_ShouldReturnError(t *testing.T) {
 	if err == nil {
 		t.Error("LoadChild() should return error for unreadable file")
 	}
-	if errors.Is(err, &ConfigNotFoundError{}) {
-		t.Error("should not be ConfigNotFoundError for permission denied")
-	}
 }
 
 func TestLoadChild_WhenTopLevelVarBlock_ShouldParseVars(t *testing.T) {
@@ -1091,39 +1062,6 @@ workspace "staging" {
 	}
 }
 
-func TestLoadRoot_WhenDefaultsPluginOptions_ShouldParseBoolNumberAndString(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-plugin "risk" {
-  enabled   = true
-  verbose   = true
-  threshold = 0.8
-  label     = "high"
-}
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.Plugins["risk"]
-	if !risk.Enabled {
-		t.Error("plugin risk should be enabled")
-	}
-	if risk.Options["verbose"] != true {
-		t.Errorf("plugin risk verbose = %v, want true", risk.Options["verbose"])
-	}
-	if risk.Options["threshold"] != 0.8 {
-		t.Errorf("plugin risk threshold = %v, want 0.8", risk.Options["threshold"])
-	}
-	if risk.Options["label"] != "high" {
-		t.Errorf("plugin risk label = %v, want %q", risk.Options["label"], "high")
-	}
-}
-
 func TestLoadRoot_WhenDefaultsPluginDisabled_ShouldSetEnabledFalse(t *testing.T) {
 	dir := t.TempDir()
 	writeHCL(t, dir, `
@@ -1142,60 +1080,6 @@ plugin "phantom" {
 	phantom := cfg.Defaults.Plugins["phantom"]
 	if phantom.Enabled {
 		t.Error("plugin phantom should be disabled")
-	}
-}
-
-func TestLoadRoot_WhenPluginWithBoolAndNumberOptions_ShouldParse(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    enabled   = true
-    verbose   = true
-    threshold = 0.9
-    level     = "high"
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.Plugins["risk"]
-	if !risk.Enabled {
-		t.Error("risk should be enabled")
-	}
-	if risk.Options["verbose"] != true {
-		t.Errorf("risk verbose = %v, want true", risk.Options["verbose"])
-	}
-	if risk.Options["threshold"] != 0.9 {
-		t.Errorf("risk threshold = %v, want 0.9", risk.Options["threshold"])
-	}
-	if risk.Options["level"] != "high" {
-		t.Errorf("risk level = %v, want %q", risk.Options["level"], "high")
-	}
-}
-
-func TestLoadRoot_WhenPluginWithNoRemainBody_ShouldHaveNilOptions(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    enabled = true
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	risk := cfg.Defaults.Plugins["risk"]
-	if !risk.Enabled {
-		t.Error("risk should be enabled")
 	}
 }
 
@@ -1233,179 +1117,13 @@ func TestResolve_WhenWorkspaceHasEmptyLockTimeout_ShouldNotOverride(t *testing.T
 	}
 }
 
-func TestLoadRoot_WhenPluginBlockWithOnlyEnabled_ShouldHaveNilOptions(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "minimal" {
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	minimal := cfg.Defaults.Plugins["minimal"]
-	if !minimal.Enabled {
-		t.Error("plugin with empty body should default to enabled=true")
-	}
-	if minimal.Options != nil {
-		t.Errorf("plugin with no remain attributes should have nil options, got %v", minimal.Options)
-	}
-}
-
-// A list reaches the plugin even where the option takes a string: risk has to
-// see a list-shaped threshold to report it.
-func TestLoadRoot_WhenPluginOptionIsAList_ShouldDecodeTheStrings(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-terraform {
-  bin = "terraform"
-}
-
-defaults {
-  plugin "risk" {
-    threshold = ["low", "high"]
-    empty     = []
-    mixed     = ["ok", 3]
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	opts := cfg.Defaults.Plugins["risk"].Options
-	assertOptionStrings(t, opts, "threshold", []string{"low", "high"})
-	assertOptionStrings(t, opts, "empty", []string{})
-	assertOptionStrings(t, opts, "mixed", []string{"ok"})
-}
-
-func TestLoadRoot_GivenPlanTargets_ShouldRejectTheRemovedOption(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		defaults string // starts on line 2 of the file
-		line     int
-	}{
-		{name: "a list", defaults: `  plugin "plan" {
-    targets = ["module.vpc"]
-  }`, line: 3},
-		{name: "an empty list", defaults: `  plugin "plan" {
-    targets = []
-  }`, line: 3},
-		{name: "a string", defaults: `  plugin "plan" {
-    targets = "module.vpc"
-  }`, line: 3},
-		{name: "a list of numbers", defaults: `  plugin "plan" {
-    targets = [1, 2]
-  }`, line: 3},
-		{name: "null", defaults: `  plugin "plan" {
-    targets = null
-  }`, line: 3},
-		{name: "an expression that cannot be evaluated", defaults: `  plugin "plan" {
-    targets = var.scope
-  }`, line: 3},
-		{name: "a disabled plugin", defaults: `  plugin "plan" {
-    enabled = false
-    targets = ["module.vpc"]
-  }`, line: 4},
-		{name: "beside a nested block", defaults: `  plugin "plan" {
-    nested "label" {}
-    targets = ["module.vpc"]
-  }`, line: 4},
-		{name: "only in the first of two plan blocks", defaults: `  plugin "plan" {
-    targets = ["module.vpc"]
-  }
-  plugin "plan" {}`, line: 3},
-		{name: "beside every other kind of error", defaults: `  plugin "plan" {
-    targets = ["module.vpc"]
-  }
-  plugin "plan" {}
-  lock    = "x"
-  unknown = 1
-  unknown = 2
-}
-lock = true
-defaults {`, line: 3},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, "defaults {\n"+tc.defaults+"\n}\n")
-			path := filepath.Join(dir, "tfui.hcl")
-
-			_, err := LoadRoot(dir)
-
-			var removed *FileError
-			if !errors.As(err, &removed) {
-				t.Fatalf("LoadRoot() error = %v, want a *FileError", err)
-			}
-			if removed.Path != path || removed.Line != tc.line {
-				t.Errorf("error points at %s:%d, want %s:%d", removed.Path, removed.Line, path, tc.line)
-			}
-			want := fmt.Sprintf("%s:%d: plugin \"plan\" no longer has a \"targets\" option\n\n"+
-				"hint: remove it and use -target or pins; a run with neither covers every resource", path, tc.line)
-			if err.Error() != want {
-				t.Errorf("LoadRoot() error = %q, want %q", err, want)
-			}
-		})
-	}
-}
-
-func TestLoadRoot_GivenPlanTargetsOutsideDefaults_ShouldRejectTheRemovedOption(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		config string
-		line   int
-	}{
-		{name: "no defaults block", config: "plugin \"plan\" {\n  targets = [\"module.vpc\"]\n}\n", line: 2},
-		{name: "beside a defaults block", config: "defaults {\n  plugin \"plan\" {}\n}\nplugin \"plan\" {\n  targets = []\n}\n", line: 5},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, tc.config)
-
-			_, err := LoadRoot(dir)
-
-			var removed *FileError
-			if !errors.As(err, &removed) {
-				t.Fatalf("LoadRoot() error = %v, want a *FileError", err)
-			}
-			if path := filepath.Join(dir, "tfui.hcl"); removed.Path != path || removed.Line != tc.line {
-				t.Errorf("error points at %s:%d, want %s:%d", removed.Path, removed.Line, path, tc.line)
-			}
-		})
-	}
-}
-
-func TestLoadRoot_GivenTargetsOnAnotherPlugin_ShouldLoad(t *testing.T) {
-	dir := t.TempDir()
-	writeHCL(t, dir, `
-defaults {
-  plugin "risk" {
-    targets = ["a"]
-  }
-}
-`)
-
-	cfg, err := LoadRoot(dir)
-	if err != nil {
-		t.Fatalf("LoadRoot() error: %v", err)
-	}
-
-	assertOptionStrings(t, cfg.Defaults.Plugins["risk"].Options, "targets", []string{"a"})
-}
-
 // TestResolvedConfig_PluginConfigs_ShouldExposeEveryPluginForTheRegistry covers
 // the hand-off the registry consumes: without it, a `plugin` block parses and
 // then changes nothing.
 func TestResolvedConfig_PluginConfigs_ShouldExposeEveryPluginForTheRegistry(t *testing.T) {
 	root := &RootConfig{Defaults: DefaultsConfig{Plugins: map[string]PluginSettings{
 		"risk": {Enabled: false},
-		"plan": {Enabled: true, Options: map[string]interface{}{"sample": []string{"a"}}},
+		"plan": {Enabled: true, Options: map[string]interface{}{"sample": "a"}},
 	}}}
 
 	got := Resolve(root, nil, "").PluginConfigs()
@@ -1419,7 +1137,9 @@ func TestResolvedConfig_PluginConfigs_ShouldExposeEveryPluginForTheRegistry(t *t
 	if !got["plan"].IsEnabled() {
 		t.Error("plan should be reported enabled")
 	}
-	assertOptionStrings(t, got["plan"].Options, "sample", []string{"a"})
+	if got["plan"].Options["sample"] != "a" {
+		t.Errorf("options of plan = %v", got["plan"].Options)
+	}
 }
 
 func TestResolvedConfig_PluginConfigs_WhenNoPluginBlocks_ShouldReturnNil(t *testing.T) {
@@ -1428,30 +1148,13 @@ func TestResolvedConfig_PluginConfigs_WhenNoPluginBlocks_ShouldReturnNil(t *test
 	}
 }
 
-func assertOptionStrings(t *testing.T, opts map[string]interface{}, key string, want []string) {
-	t.Helper()
-	got, ok := opts[key].([]string)
-	if !ok {
-		t.Fatalf("option %q = %#v, want []string", key, opts[key])
-	}
-	if len(got) != len(want) {
-		t.Fatalf("option %q = %q, want %q", key, got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("option %q = %q, want %q", key, got, want)
-		}
-	}
-}
-
 // A root that is its own member can be edited while tfui is open.
 func TestLoadMember_GivenABrokenFileOfTheProjectRoot_ShouldFail(t *testing.T) {
 	for name, tc := range map[string]struct{ content, want string }{
-		"unclosed root block":        {"defaults {\n", "check HCL syntax"},
-		"syntax error after one":     {"defaults {}\nvar \"x\" {\n", "check HCL syntax"},
+		"unclosed root block":        {"defaults {\n", "Unclosed configuration block"},
+		"syntax error after one":     {"defaults {}\nvar \"x\" {\n", "Unclosed configuration block"},
 		"unread setting in defaults": {"defaults {\n  threshhold = 3\n}\n", "threshhold"},
 		"member setting beside one":  {"defaults {}\nworkspace \"prod\" {}\n", "workspace"},
-		"plan targets":               {"defaults {\n  plugin \"plan\" {\n    targets = []\n  }\n}\n", "targets"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

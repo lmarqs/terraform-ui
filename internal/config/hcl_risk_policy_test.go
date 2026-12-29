@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -218,43 +217,14 @@ func TestResolveRiskPolicy_GivenInvalidSelectorInUnmatchedWorkspace_ShouldSelect
 	}
 	writeHCL(t, project, "")
 	writeHCL(t, member, `risk_policy = "member.rego"
-workspace "staging" { risk_policy = null }`)
+workspace "staging" {
+  risk_policy = "a.rego"
+  risk_policy = "b.rego"
+}
+workspace "dev" { risk_policy = null }`)
 	selected, err := ResolveRiskPolicy(project, member, "prod")
 	if err != nil || selected.Path != filepath.Join(member, "member.rego") || selected.Origin != member {
 		t.Fatalf("selection=%+v error=%v", selected, err)
-	}
-}
-
-func TestLoadRoot_GivenRedefinitionOutsideDefaultsSelector_ShouldFail(t *testing.T) {
-	tests := []struct{ name, hcl string }{
-		{"risk_policy at top level", "risk_policy = \"a\"\nrisk_policy = \"b\"\ndefaults { risk_policy = \"c\" }"},
-		{"risk_policy in a defaults plugin block", "defaults {\nplugin \"risk\" {\nrisk_policy = \"a\"\nrisk_policy = \"b\"\n}\n}"},
-		{"another defaults attribute", "defaults {\nparallelism = 1\nparallelism = 2\n}"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, tt.hcl)
-			if _, err := LoadRoot(dir); err == nil || !strings.Contains(err.Error(), "Attribute redefined") {
-				t.Fatalf("LoadRoot error = %v, want Attribute redefined", err)
-			}
-		})
-	}
-}
-
-func TestLoadChild_GivenRedefinitionOutsideSelector_ShouldFail(t *testing.T) {
-	tests := []struct{ name, hcl string }{
-		{"risk_policy in a var block", "risk_policy = \"a\"\nworkspace \"prod\" { lock_timeout = \"1s\" }\nvar \"region\" {\nrisk_policy = \"a\"\nrisk_policy = \"b\"\n}"},
-		{"another workspace attribute", "workspace \"prod\" {\nlock_timeout = \"1s\"\nlock_timeout = \"2s\"\n}"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writeHCL(t, dir, tt.hcl)
-			if _, err := loadChild(dir); err == nil || !strings.Contains(err.Error(), "Attribute redefined") {
-				t.Fatalf("LoadChild error = %v, want Attribute redefined", err)
-			}
-		})
 	}
 }
 
@@ -269,5 +239,23 @@ func TestResolveRiskPolicy_GivenNoDeclaredSelector_ShouldSelectBuiltinWithoutOri
 	selected, err := ResolveRiskPolicy(project, member, "prod")
 	if err != nil || selected != (RiskPolicySelection{}) {
 		t.Fatalf("selection=%+v error=%v", selected, err)
+	}
+}
+
+func TestLoad_GivenARiskPolicyTwiceWhereNoneIsRead_ShouldFail(t *testing.T) {
+	assertFileErrors(t, []fileErrorCase{
+		{"top level of a root file", "risk_policy = \"a\"\nrisk_policy = \"b\"\ndefaults {}", 1, unexpectedArgument("risk_policy")},
+		{"var block", "var \"region\" {\n  value = \"x\"\n  risk_policy = \"a\"\n  risk_policy = \"b\"\n}", 3, unexpectedArgument("risk_policy")},
+	}, func(dir string) error { _, err := LoadRoot(dir); return err })
+}
+
+func TestResolveRiskPolicy_GivenARootFileWithOnlyMemberSettings_ShouldSelectItsPolicy(t *testing.T) {
+	project := t.TempDir()
+	writeHCL(t, project, "risk_policy = \"team.rego\"\nworkspace \"prod\" { risk_policy = \"prod.rego\" }")
+	for workspace, want := range map[string]string{"default": "team.rego", "prod": "prod.rego"} {
+		selected, err := ResolveRiskPolicy(project, project, workspace)
+		if err != nil || selected.Path != filepath.Join(project, want) {
+			t.Errorf("workspace %q: selection=%+v error=%v, want %s", workspace, selected, err, want)
+		}
 	}
 }

@@ -37,6 +37,8 @@ func TestRoot_GivenARejectedFile_ShouldRunTheCommandsThatDoNotNeedIt(t *testing.
 	}{
 		{[]string{"version", "--ci"}, rejectedRoot, "terraform v9.9.9"},
 		{[]string{"version", "--ci", "--json"}, rejectedRoot, "9.9.9"},
+		{[]string{"version", "--ci"}, "terraform {\n  bin = \"./from-file\"\n}\ndefaults {\n  lock = 1\n  lock = 2\n  plugin \"rsk\" {}\n}\n", "terraform v9.9.9"},
+		{[]string{"version", "--ci"}, "terraform {\n  bin = \"./from-file\"\n}\ndefaults {\n  plugin \"risk\" {\n    threshold = \"hgih\"\n  }\n}\n", "terraform v9.9.9"},
 		{[]string{"help"}, rejectedRoot, "Usage:"},
 		{[]string{"help", "plan"}, syntaxError, "Run terraform plan"},
 		{[]string{"completion", "bash"}, rejectedRoot, "bash completion"},
@@ -85,7 +87,7 @@ func TestVersion_GivenARejectedMemberFile_ShouldStillRun(t *testing.T) {
 }
 
 func TestVersion_GivenAFileThatDoesNotSayWhichBinary_ShouldStop(t *testing.T) {
-	for _, content := range []string{"terraform {\n", "terraform {\n  bin = tofu\n}\n"} {
+	for _, content := range []string{"terraform {\n", "terraform {\n  bin = tofu\n}\n", "terraform {\n  bni = \"tofu\"\n}\n"} {
 		s := newMemberProject(t, "", nil)
 		if code, message, _ := executeBeside(t, s, content, "version", "--ci"); code != 1 || !strings.Contains(message, "tfui.hcl:") {
 			t.Errorf("%q: exit %d, message %q, want the error of the file", content, code, message)

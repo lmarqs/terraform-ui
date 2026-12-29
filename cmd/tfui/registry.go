@@ -53,11 +53,9 @@ func newRegistry() *plugin.Registry {
 	return registry
 }
 
-func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfig) (*plugin.Registry, error) {
+func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfig) *plugin.Registry {
 	registry := newRegistry()
-	if err := registry.Build(svc, cfg.Plugins); err != nil {
-		return nil, err
-	}
+	registry.Build(svc, cfg.Plugins)
 
 	var memberPaths []string
 	if rootCfg != nil && len(rootCfg.Members) > 0 {
@@ -90,5 +88,5 @@ func buildRegistry(svc sdk.Service, cfg config.Config, rootCfg *config.RootConfi
 		_ = versionPlugin.Configure(map[string]interface{}{"tfui_version": version})
 	}
 
-	return registry, nil
+	return registry
 }

@@ -2,6 +2,7 @@ package risk
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -21,13 +22,16 @@ type Input struct {
 
 func (e *Plugin) configureReport(cfg map[string]interface{}) error {
 	e.configured = nil
-	if err := sdk.RiskSettingsError(cfg); err != nil {
-		return err
+	value, set := cfg["threshold"]
+	if !set {
+		return nil
 	}
-	// RiskSettingsError accepts only a valid threshold name.
-	if name, ok := cfg["threshold"].(string); ok {
-		e.configured, _ = parseThreshold(name)
+	name, _ := value.(string)
+	threshold, valid := parseThreshold(name)
+	if !valid {
+		return errors.New("threshold must be off, none, low, medium, high or critical")
 	}
+	e.configured = threshold
 	return nil
 }
 

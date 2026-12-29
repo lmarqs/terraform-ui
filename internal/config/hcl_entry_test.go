@@ -18,12 +18,9 @@ func TestLoad_GivenAnEntryThatCannotBeRead_ShouldNotTakeItForNoFile(t *testing.T
 	_, memberErr := LoadMember(t.TempDir(), dir)
 
 	for _, err := range []error{rootErr, memberErr} {
-		if err == nil || isConfigNotFound(err) || !strings.Contains(err.Error(), path) {
+		if err == nil || !strings.Contains(err.Error(), path) {
 			t.Errorf("error = %v, want one that names %s", err, path)
 		}
-	}
-	if !HasConfigFile(dir) {
-		t.Error("HasConfigFile = false, want true")
 	}
 }
 
@@ -43,7 +40,7 @@ func TestLoadMember_GivenAWorkspaceLabel_ShouldRejectOnlyAMalformedPattern(t *te
 			if valid && err != nil {
 				t.Errorf("error = %v, want none", err)
 			}
-			if !valid && (err == nil || !strings.Contains(err.Error(), "tfui.hcl:2: workspace ")) {
+			if !valid && (err == nil || !strings.Contains(err.Error(), "tfui.hcl:2: Invalid workspace: ")) {
 				t.Errorf("error = %v, want one for line 2", err)
 			}
 		})

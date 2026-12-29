@@ -83,7 +83,7 @@ func TestRequireApplyConfirmable(t *testing.T) {
 func TestStandaloneApply_GivenStagedPlanAndNoAutoApprove_ShouldApplyOnlyAfterY(t *testing.T) {
 	svc := &sdktest.MockService{}
 	cfg := config.Config{}
-	registry := mustBuildRegistry(t, svc, cfg, nil)
+	registry := buildRegistry(svc, cfg, nil)
 	standalone := &ui.StandaloneConfig{
 		PluginID: "apply",
 		Activate: func(p sdk.Plugin) tea.Cmd {
