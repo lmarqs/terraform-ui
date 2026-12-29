@@ -13,7 +13,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui/tree"
 )
 
@@ -392,9 +391,7 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
 		}, sdk.StatusIdle},
 		{"refreshed", func(p *Plugin) { p.Refresh(); p.Update(list) }, sdk.StatusDone},
-		{"mutation failed", func(p *Plugin) { p.Update(StateListMsg{Err: errors.New("state rm failed")}) }, sdk.StatusError},
-		{"removal running", func(p *Plugin) { confirm(t, p.requestDelete("aws_instance.web")) }, sdk.StatusLoading},
-		{"batch removal running", func(p *Plugin) { confirm(t, p.batchDelete([]string{"aws_instance.web"}, nil)) }, sdk.StatusLoading},
+		{"mutation failed", func(p *Plugin) { p.Update(stateChangedMsg{err: errors.New("state rm failed")}) }, sdk.StatusError},
 	}
 	for _, tt := range tests {
 		for _, err := range []error{nil, context.Canceled} {
@@ -503,7 +500,7 @@ func keyMsg(key string) tea.KeyMsg {
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)}
 }
 
-func TestKeys_GivenMutationRunning_ShouldStartNoOtherTerraformCommand(t *testing.T) {
+func TestKeys_GivenMutationRunning_ShouldActAsWithoutOne(t *testing.T) {
 	views := map[string]struct {
 		open func(p *Plugin)
 		keys []string
@@ -520,12 +517,12 @@ func TestKeys_GivenMutationRunning_ShouldStartNoOtherTerraformCommand(t *testing
 					p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 					run()
 					view.open(p)
-					depth := p.Stack().Depth()
+					pushes := p.Stack().Pushes()
 
 					_, cmd := p.Update(keyMsg(key))
 
-					if cmd != nil || p.Stack().Depth() != depth || p.Status() != sdk.StatusDone {
-						t.Errorf("cmd = %t, stack depth = %d, status = %v; want the key ignored", cmd != nil, p.Stack().Depth(), p.Status())
+					if cmd == nil && p.Stack().Pushes() == pushes {
+						t.Error("the key does nothing")
 					}
 					if (*ctx).Err() != nil || !p.Busy() {
 						t.Errorf("mutation context = %v, Busy() = %t; want it still running", (*ctx).Err(), p.Busy())
@@ -536,74 +533,70 @@ func TestKeys_GivenMutationRunning_ShouldStartNoOtherTerraformCommand(t *testing
 	}
 }
 
-func TestMutation_GivenAnotherRunning_WhenConfirmed_ShouldNotStart(t *testing.T) {
-	for name, start := range mutations {
-		t.Run(name, func(t *testing.T) {
-			p, run, ctx := newMutatingPlugin(t, "remove", nil)
-			run()
+func TestMutation_GivenAnotherRunning_WhenOneEnds_ShouldKeepTheOther(t *testing.T) {
+	p, first, _ := newMutatingPlugin(t, "remove", nil)
+	second := mutations["move"](p)
+	const both = "Removing aws_instance.web from state, Moving aws_instance.web → aws_instance.new... 0s"
+	if view := p.View(120, 12); !strings.Contains(view, both) {
+		t.Errorf("view = %q, want it to name both", view)
+	}
 
-			if start(p) != nil || (*ctx).Err() != nil {
-				t.Errorf("second mutation started or cancelled the first: context = %v", (*ctx).Err())
-			}
-		})
+	p.Update(first())
+
+	if view := p.View(120, 12); !p.Busy() || strings.Contains(view, "Removing") || !strings.Contains(view, "Moving") {
+		t.Errorf("Busy() = %t, view = %q; want only the move to run", p.Busy(), view)
+	}
+	p.Update(firstResult(second))
+	if p.Busy() || p.changing.Running() {
+		t.Error("State still works after both ended")
 	}
 }
 
-func TestHints_GivenMutationRunning_ShouldOfferOnlyWorkingKeys(t *testing.T) {
+func TestHints_GivenMutationRunning_ShouldLeaveOutWhatTheAppRefuses(t *testing.T) {
 	p, _, _ := newMutatingPlugin(t, "remove", nil)
 	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 
-	for _, chips := range [][]ui.ActionChip{p.listActions(), p.detailActions()} {
-		if want := []ui.ActionChip{{Key: "e", Label: "edit"}}; !slices.Equal(chips, want) {
-			t.Errorf("actions = %v, want %v", chips, want)
-		}
+	if got := len(p.listActions()); got != 3 {
+		t.Errorf("the list offers %d actions, want delete, edit and batch", got)
 	}
 	hints := p.Stack().Hints()
-	p.Update(keyMsg("/"))
-	hints = append(hints, p.Stack().Hints()...)
-	for _, unwanted := range []sdk.KeyHint{sdk.HintSetRefresh.Hints()[0], sdk.HintSetInspect.Hints()[0]} {
-		if slices.Contains(hints, unwanted) {
-			t.Errorf("hints = %v, want no %v", hints, unwanted)
-		}
-	}
-
-	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-	if hints := p.Stack().Hints(); slices.Contains(hints, sdk.HintSetRefresh.Hints()[0]) {
-		t.Errorf("hints after an invalidation = %v, want no refresh while the mutation runs", hints)
+	if !slices.Contains(hints, sdk.HintSetRefresh.Hints()[0]) || slices.Contains(hints, sdk.HintSetPin.Hints()[0]) {
+		t.Errorf("hints = %v, want refresh but no pin, which the App refuses", hints)
 	}
 }
 
-func TestMutation_GivenSuperseded_WhenItEnds_ShouldLoadAFreshList(t *testing.T) {
-	supersede := map[string]func(p *Plugin){
-		"plan invalidated": func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) },
-		"lock cleared":     func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) },
-		"context switched": func(p *Plugin) {
-			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
-		},
-	}
+func TestMutation_GivenALoadBesideIt_WhenItEnds_ShouldShowTheResult(t *testing.T) {
 	for name := range mutations {
-		for cause, drop := range supersede {
-			for _, err := range []error{nil, errors.New("state failed")} {
-				t.Run(fmt.Sprintf("%s/%s/err=%v", name, cause, err), func(t *testing.T) {
-					p, run, ctx := newMutatingPlugin(t, name, err)
-					end := run()
-					drop(p)
-					if cmd := p.Activate(Input{}); cmd != nil || (*ctx).Err() != nil || !p.Busy() {
-						t.Fatalf("re-entry: load = %t, mutation context = %v, Busy() = %t; want it to wait for the mutation", cmd != nil, (*ctx).Err(), p.Busy())
-					}
-					fresh := recordLoads(p)
+		for _, err := range []error{nil, errors.New("state failed")} {
+			t.Run(fmt.Sprintf("%s/err=%v", name, err), func(t *testing.T) {
+				p, run, ctx := newMutatingPlugin(t, name, err)
+				end := run()
+				p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+				if p.Activate(Input{}) == nil || (*ctx).Err() != nil || !p.Busy() {
+					t.Fatalf("mutation context = %v, Busy() = %t; want a load beside the mutation", (*ctx).Err(), p.Busy())
+				}
+				during := stateListMsgIn(t, p.Refresh())
+				fresh := recordLoads(p)
 
-					_, cmd := p.Update(end)
+				_, cmd := p.Update(end)
 
-					if p.Busy() || p.Status() != sdk.StatusLoading || strings.Contains(p.View(80, 20), "state failed") {
-						t.Fatalf("Busy() = %t, status = %v, view = %q; want a load without the old error", p.Busy(), p.Status(), p.View(80, 20))
+				if err != nil {
+					p.Update(during)
+					if p.Status() != sdk.StatusError || !strings.Contains(p.View(80, 20), "state failed") {
+						t.Errorf("status = %v, view = %q; want the error, which the load may not cover", p.Status(), p.View(80, 20))
 					}
-					p.Update(stateListMsgIn(t, cmd))
-					if !slices.Equal(*fresh, []bool{true}) || p.Status() != sdk.StatusDone {
-						t.Errorf("loads that skip the cache = %v, status = %v; want one fresh load", *fresh, p.Status())
-					}
-				})
-			}
+					return
+				}
+				if !p.Invalidating() || !emits[sdk.PlanInvalidatedEvent](cmd) {
+					t.Fatal("Plan would keep the plan made before the change")
+				}
+				load := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+				p.Update(during)
+				p.Update(stateListMsgIn(t, load))
+				if !slices.Equal(*fresh, []bool{true}) || p.Status() != sdk.StatusDone || p.Invalidating() {
+					t.Errorf("loads that skip the cache = %v, status = %v; want one fresh load", *fresh, p.Status())
+				}
+			})
 		}
 	}
 }
@@ -617,35 +610,14 @@ func recordLoads(p *Plugin) *[]bool {
 	return fresh
 }
 
-// The list was loaded while the mutation ran, so it can lack its effect.
-func TestActivate_GivenListOlderThanAMutation_ShouldLoadAFreshList(t *testing.T) {
-	tests := map[string]func(p *Plugin){
-		"superseded, list reloaded meanwhile": func(p *Plugin) {
-			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-			p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "aws_instance.web"}}})
-		},
-		"failed": func(*Plugin) {},
-	}
-	for name, before := range tests {
-		t.Run(name, func(t *testing.T) {
-			p, run, _ := newMutatingPlugin(t, "batch remove", errors.New("state rm failed"))
-			before(p)
-			p.Update(run())
-			fresh := recordLoads(p)
+func TestActivate_GivenAFailedMutation_ShouldLoadTheListOnce(t *testing.T) {
+	p, run, _ := newMutatingPlugin(t, "batch remove", errors.New("state rm failed"))
+	p.Update(run())
 
-			cmd := p.Activate(Input{})
-			if cmd == nil {
-				t.Fatal("re-entry loads nothing")
-			}
-			p.Update(stateListMsgIn(t, cmd))
+	p.Update(stateListMsgIn(t, p.Activate(Input{})))
 
-			if !slices.Equal(*fresh, []bool{true}) {
-				t.Errorf("loads that skip the cache = %v, want one fresh load", *fresh)
-			}
-			if p.Activate(Input{}) != nil {
-				t.Error("a second entry loads the fresh list again")
-			}
-		})
+	if p.Status() != sdk.StatusDone || p.Activate(Input{}) != nil {
+		t.Errorf("status = %v; want the list, loaded once", p.Status())
 	}
 }
 
@@ -695,10 +667,10 @@ func TestPinnedOnly_ShouldListOnlyPinsWhereverItIsDrawn(t *testing.T) {
 func TestUpdate_GivenFailedMutationThenReset_WhenAnOldLoadLands_ShouldLoadNothing(t *testing.T) {
 	p, run, _ := newMutatingPlugin(t, "remove", errors.New("state rm failed"))
 	p.Update(run())
-	old := p.loadState()
+	old := stateListMsgIn(t, p.Activate(Input{}))
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 
-	if _, cmd := p.Update(old()); cmd != nil || p.Status() != sdk.StatusIdle {
+	if _, cmd := p.Update(old); cmd != nil || p.Status() != sdk.StatusIdle {
 		t.Errorf("cmd = %t, status = %v; want the old result dropped", cmd != nil, p.Status())
 	}
 }
@@ -727,7 +699,7 @@ func TestView_GivenMutationRunning_ShouldSayWhatRuns(t *testing.T) {
 				open(p)
 
 				view := p.View(80, 12)
-				if first, _, _ := strings.Cut(view, "\n"); !strings.Contains(first, want) || strings.Contains(view, "Loading") {
+				if first, _, _ := strings.Cut(view, "\n"); !strings.Contains(first, want) {
 					t.Errorf("view = %q, want it to start with %q", view, want)
 				}
 				if height := strings.Count(view, "\n") + 1; height > 12 {
@@ -749,12 +721,12 @@ func TestView_GivenMutationRunning_ShouldSayWhatRuns(t *testing.T) {
 func TestTimer_GivenMutationRunning_ShouldTickUntilItEnds(t *testing.T) {
 	p, _, _ := newMutatingPlugin(t, "remove", nil)
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-	if !p.timer.Running() {
+	if !p.changing.Running() {
 		t.Error("an invalidation stopped the running mutation's timer")
 	}
 	failed, run, _ := newMutatingPlugin(t, "remove", errors.New("state rm failed"))
 	failed.Update(run())
-	if failed.timer.Running() {
+	if failed.changing.Running() {
 		t.Error("the timer runs on after the mutation ended")
 	}
 }
@@ -1048,5 +1020,24 @@ func TestListFrame_GivenAKeyOfTheList_ShouldLeaveItToTheList(t *testing.T) {
 				t.Errorf("command = %t, view =\n%s\nwant the list to move", cmd != nil, now)
 			}
 		})
+	}
+}
+
+func TestMutation_GivenTwoThatSucceed_WhenBothEventsArrive_ShouldLoadTheListAfterBoth(t *testing.T) {
+	p, first, _ := newMutatingPlugin(t, "remove", nil)
+	second := mutations["move"](p)
+	recordLoads(p)
+	p.Update(first())
+	p.Update(firstResult(second))
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	load := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if load == nil || p.Invalidating() {
+		t.Fatalf("load = %t, Invalidating() = %t; want a load after the last event", load != nil, p.Invalidating())
+	}
+	p.Update(stateListMsgIn(t, load))
+	if p.Status() != sdk.StatusDone || len(p.resources) != 0 {
+		t.Errorf("status = %v with %d resources, want the list after both changes", p.Status(), len(p.resources))
 	}
 }

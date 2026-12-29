@@ -425,7 +425,7 @@ func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *tes
 func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalidation(t *testing.T) {
 	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
 
-	_, cmd := p.Update(StateListMsg{Err: errors.New("refused"), partial: "1 of 2 removed\n"})
+	_, cmd := p.Update(stateChangedMsg{err: errors.New("refused"), partial: "1 of 2 removed\n"})
 	event, ok := cmd().(sdk.PlanInvalidatedEvent)
 	if !ok {
 		t.Fatal("a delete that failed midway should invalidate the plan")
@@ -443,72 +443,6 @@ func TestBatchDelete_WhenItFailsMidway_ShouldKeepTheResultThroughThePlanInvalida
 	}
 }
 
-// Terraform changed the state whether or not anything superseded the delete here.
-func TestDelete_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T) {
-	refuseSecond := func(_ context.Context, address string) error {
-		if address == "b" {
-			return errors.New("refused")
-		}
-		return nil
-	}
-	switched := func(p *Plugin) {
-		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
-	}
-	for _, tc := range []struct {
-		name      string
-		rm        func(context.Context, string) error
-		supersede func(*Plugin)
-		status    sdk.Status
-	}{
-		{"done", nil, func(*Plugin) {}, sdk.StatusLoading},
-		{"done, superseded", nil, switched, sdk.StatusLoading},
-		{"failed midway", refuseSecond, func(*Plugin) {}, sdk.StatusError},
-		{"failed midway, superseded", refuseSecond, switched, sdk.StatusLoading},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTrackingPlugin(&sdktest.MockService{StateRmFn: tc.rm}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-			end := answer(p.batchDelete([]string{"a", "b"}, nil), "y")
-			tc.supersede(p)
-
-			_, cmd := p.Update(firstResult(end))
-
-			if !emits[sdk.PlanInvalidatedEvent](cmd) {
-				t.Fatal("no PlanInvalidatedEvent: Plan would keep the plan made before the delete")
-			}
-			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != tc.status {
-				t.Errorf("status after the delete's own invalidation = %v, want %v", p.Status(), tc.status)
-			}
-			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != sdk.StatusIdle {
-				t.Errorf("status after another invalidation = %v, want the list dropped", p.Status())
-			}
-		})
-	}
-}
-
-func TestMove_WhenItEnds_ShouldInvalidateThePlanAndKeepItsOwnReload(t *testing.T) {
-	for name, supersede := range map[string]func(*Plugin){
-		"done": func(*Plugin) {},
-		"done, superseded": func(p *Plugin) {
-			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
-			end := answer(answer(p.requestMove("a", false), "b"), "y")
-			supersede(p)
-
-			_, cmd := p.Update(firstResult(end))
-
-			if !emits[sdk.PlanInvalidatedEvent](cmd) {
-				t.Fatal("no PlanInvalidatedEvent: Plan would keep the plan made before the move")
-			}
-			if p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}); p.Status() != sdk.StatusLoading {
-				t.Errorf("status after the move's own invalidation = %v, want its reload kept", p.Status())
-			}
-		})
-	}
-}
-
 func emits[M tea.Msg](cmd tea.Cmd) bool {
 	if cmd == nil {
 		return false
@@ -519,39 +453,6 @@ func emits[M tea.Msg](cmd tea.Cmd) bool {
 	}
 	_, ok := msg.(M)
 	return ok
-}
-
-func TestHandlePlanInvalidated_GivenTheListArrivedFirst_ShouldAnnounceItAgain(t *testing.T) {
-	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}})
-	p.Update(StateDeletedMsg{Address: "a"})
-	p.Update(StateListMsg{})
-
-	if !emits[sdk.StateRefreshedEvent](p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})) || p.Status() != sdk.StatusDone {
-		t.Errorf("status = %v without a StateRefreshedEvent; the App would keep marking the new list stale", p.Status())
-	}
-}
-
-func TestPlugin_GivenAChange_WhenItsInvalidationIsPending_ShouldSaySoWithoutBeingBusy(t *testing.T) {
-	for name, result := range map[string]tea.Msg{
-		"delete":              StateDeletedMsg{Address: "aws_instance.web"},
-		"move":                StateMovedMsg{Source: "aws_instance.web"},
-		"batch failed midway": StateListMsg{Err: errors.New("refused"), partial: "1 of 2 removed\n"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := New(&sdktest.MockService{}).(*Plugin)
-			p.Init(sdktest.NewDeps(p.Svc).Deps)
-
-			p.Update(result)
-
-			if !p.Invalidating() || p.Busy() {
-				t.Fatalf("Invalidating() = %t, Busy() = %t; want only the invalidation pending", p.Invalidating(), p.Busy())
-			}
-			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-			if p.Invalidating() {
-				t.Error("Invalidating() = true after the invalidation arrived")
-			}
-		})
-	}
 }
 
 func TestActivate_ShouldLoadTheState(t *testing.T) {
@@ -711,8 +612,8 @@ func TestRequestDelete_ShouldRemoveOnlyAfterAYes(t *testing.T) {
 		t.Error("Busy() = false during the removal")
 	}
 
-	if deleted, ok := firstResult(remove).(StateDeletedMsg); !ok || deleted.Address != "aws_instance.web" {
-		t.Errorf("result = %+v, want aws_instance.web deleted", deleted)
+	if done, ok := firstResult(remove).(stateChangedMsg); !ok || done.err != nil || done.change != "Removing aws_instance.web from state" {
+		t.Errorf("result = %+v, want aws_instance.web removed", done)
 	}
 	if !slices.Equal(svc.StateRmCalls, []string{"aws_instance.web"}) {
 		t.Errorf("StateRmCalls = %q, want one removal", svc.StateRmCalls)
@@ -980,7 +881,7 @@ func TestUpdate_WhenCliTaintDoneMsg_Error_ShouldRecordError(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusLoading
-	p.mutating = true
+	p.tainting = true
 
 	updated, _ := p.Update(cliTaintDoneMsg{Err: errors.New("boom")})
 	got := updated.(*Plugin)
@@ -997,15 +898,15 @@ func TestUpdate_WhenCliTaintDoneMsg_Success_ShouldMarkDone(t *testing.T) {
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusLoading
-	p.mutating = true
+	p.tainting = true
 
 	updated, _ := p.Update(cliTaintDoneMsg{})
 	got := updated.(*Plugin)
 	if got.status != sdk.StatusDone {
 		t.Errorf("status = %v, want StatusDone", got.status)
 	}
-	if got.mutating {
-		t.Error("mutating should be cleared on taint done")
+	if got.Busy() {
+		t.Error("Busy should be cleared on taint done")
 	}
 }
 

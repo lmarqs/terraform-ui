@@ -172,7 +172,7 @@ func TestStatePaletteDelete_GivenAnInstanceAnEarlierAddressRemoves_ShouldPassThe
 
 	result := firstResult(pressBatch(p, 'd').(sdk.RequestInputMsg).Request.Callback("y"))
 
-	if deleted, ok := result.(StateDeletedMsg); !ok || deleted.Address != "3 resources" {
+	if done, ok := result.(stateChangedMsg); !ok || done.err != nil || done.change != "Removing 3 resources from state" {
 		t.Errorf("result = %+v, want 3 resources deleted", result)
 	}
 	if want := []string{"aws_x.web", "aws_x.db"}; !slices.Equal(svc.StateRmCalls, want) {
@@ -242,8 +242,8 @@ func TestRequestMove_ShouldAskForTheDestinationAndMoveOnlyAfterAYes(t *testing.T
 		t.Errorf("request = %+v, want a yes or no question, and no move on n", question)
 	}
 
-	if moved, ok := firstResult(answer(confirm, "y")).(StateMovedMsg); !ok || moved.Source != "aws_instance.web" {
-		t.Errorf("result = %+v, want aws_instance.web moved", moved)
+	if done, ok := firstResult(answer(confirm, "y")).(stateChangedMsg); !ok || done.err != nil || done.change != "Moving aws_instance.web → aws_instance.new" {
+		t.Errorf("result = %+v, want aws_instance.web moved", done)
 	}
 	if want := [][2]string{{"aws_instance.web", "aws_instance.new"}}; !slices.Equal(svc.StateMoveCalls, want) {
 		t.Errorf("StateMoveCalls = %q, want %q", svc.StateMoveCalls, want)

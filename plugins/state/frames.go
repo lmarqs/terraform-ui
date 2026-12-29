@@ -24,9 +24,6 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	if f.plugin.status != sdk.StatusDone && needsRows(keyMsg.String()) {
 		return f, nil
 	}
-	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
-		return f, nil
-	}
 
 	switch keyMsg.String() {
 	case "esc":
@@ -97,17 +94,6 @@ func needsRows(key string) bool {
 	return false
 }
 
-// runsTerraform reports whether key starts a terraform command or leads to one,
-// besides inspect, which InspectSelected refuses itself so that Enter still folds
-// a module row.
-func runsTerraform(key string) bool {
-	switch key {
-	case "ctrl+r", "d", "m", "t", "T", "n", "!":
-		return true
-	}
-	return false
-}
-
 func (f *listFrame) View(width, height int) string {
 	return f.plugin.View(width, height)
 }
@@ -115,7 +101,7 @@ func (f *listFrame) View(width, height int) string {
 func (f *listFrame) Hints() []sdk.KeyHint {
 	switch f.plugin.status {
 	case sdk.StatusIdle:
-		return ((sdk.HintSetRefresh | sdk.HintSetQuit) &^ f.plugin.withheldHints()).Hints()
+		return (sdk.HintSetRefresh | sdk.HintSetQuit).Hints()
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
@@ -125,12 +111,12 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	}
 }
 
-// withheldHints are the hints of keys that State ignores or the App refuses while a mutation runs.
+// withheldHints are the hints of the keys that the App refuses while a change runs.
 func (e *Plugin) withheldHints() sdk.HintSet {
-	if !e.mutating {
+	if !e.Busy() {
 		return 0
 	}
-	return sdk.HintSetInspect | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
+	return sdk.HintSetPin | sdk.HintSetClearPins
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
@@ -144,10 +130,6 @@ func (f *detailFrame) ID() string { return "inspect" }
 func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {
-		return f, nil
-	}
-
-	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
 		return f, nil
 	}
 

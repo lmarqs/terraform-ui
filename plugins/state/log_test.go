@@ -80,8 +80,8 @@ func TestLog_WhenResourceMoved_ShouldLeaveOutTheDestination(t *testing.T) {
 		moveErr func(context.Context, string, string) error
 		events  []string
 	}{
-		{"prompt", nil, []string{"state.move.success", "state.moved"}},
-		{"failed prompt", quoting, []string{"state.move.error", "state.load.error"}},
+		{"prompt", nil, []string{"state.move.success"}},
+		{"failed prompt", quoting, []string{"state.move.error"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
