@@ -17,10 +17,11 @@ have reviewed. You need tfui [installed](getting-started.md) and a project where
 
 ![Plan review with a risk badge on each change]({{ site.baseurl }}/assets/demo/plan-review.gif)
 
-## 1. Open the plan as a tree
+## 1. Open the plan
 
-Run `tfui` in the project and press `p`. tfui runs `terraform plan` and groups the changes by module. Press `/` and
-type `-` to keep only deletes, or `-/+` to keep only replacements. All keys are in [Plan](../plugins/plan.md).
+Run `tfui` in the project and press `p`. tfui runs `terraform plan` and lists the changes. Press `Ctrl+t` to group them
+by module, as a tree. Press `/` and type `-` to keep only deletes, or `-/+` to keep only replacements. All keys are in
+[Plan](../plugins/plan.md).
 
 To review a plan that CI or a teammate produced, convert it to JSON and open that:
 

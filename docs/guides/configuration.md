@@ -215,11 +215,14 @@ them there. The plan already holds the values.
 
 ## Binary resolution
 
+The first row that applies decides:
+
 | Configured | Binary tfui runs |
 |---|---|
-| `-terraform-bin <path>` | That binary, whatever the config says |
-| `terraform { bin = "<path>" }` | That binary |
-| Neither | `terraform` from your `PATH` |
+| `-config terraform.bin=<path>` | That binary, whatever else is set |
+| `-terraform-bin <path>` | That binary, whatever `tfui.hcl` says |
+| `terraform { bin = "<path>" }` in `tfui.hcl` | That binary |
+| None of these | `terraform` from your `PATH` |
 
 tfui never looks for `tofu` on its own. `tfui scaffold` writes the first of `terraform`, `tofu` and `terragrunt` it
 finds on your `PATH` into `bin`.

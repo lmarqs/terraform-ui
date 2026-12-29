@@ -6,7 +6,7 @@ id: plan
 key: p
 seo:
   description: Navigate terraform plan changes as an expandable tree with inline risk badges, attribute diffs, and targeted apply.
-description: "Describes how Plan shows a plan as a tree with risk badges, attribute diffs and pins."
+description: "Describes how Plan shows a plan as a list or a tree with risk badges, attribute diffs and pins."
 audience: "Users reviewing a plan before they apply it, and contributors changing plan"
 category: operations
 default_enabled: true
@@ -14,7 +14,7 @@ default_enabled: true
 
 # Plan Review
 
-Review a `terraform plan` as a tree with a risk badge on each change. Filter it, expand any diff, and pin the resources you want to apply.
+Review a `terraform plan` as a list, or as a tree with `Ctrl+t`, with a risk badge on each change. Filter it, expand any diff, and pin the resources you want to apply.
 
 ![Plan review]({{ site.baseurl }}/assets/demo/plan-review.gif)
 

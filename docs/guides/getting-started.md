@@ -48,21 +48,22 @@ cd my-terraform-project
 tfui
 ```
 
-tfui opens on the Chdir screen, which lists the member directories of a project configured with
-[`tfui.hcl`](#projects-with-several-root-modules); without one it is empty. Press `q` to go to the home screen: one
-row per screen, each with the key that opens it. Press a key, or move with `j`/`k` and press `Enter`.
+tfui opens on Home: one row per screen, each with the key that opens it. Press a key, or move with `j`/`k` and press
+`Enter`. On Home, `q` quits tfui. A project with [several root modules](#projects-with-several-root-modules) opens on a
+picker instead, and shows Home once you pick one.
 
 ![tfui home screen, then a plan review]({{ site.baseurl }}/assets/demo/hero.gif)
 
 ## Review a plan
 
-1. Press `p`. tfui runs `terraform plan` and lists the changes as a tree, grouped by module.
+1. Press `p`. tfui runs `terraform plan` and lists the changes. `Ctrl+t` groups them by module, as a tree,
+   and pressing it again returns to the list.
 2. Each change carries a risk badge: critical, high, medium or low. [Risk analysis](../plugins/risk.md)
    gives the rules.
-3. Move to a change and press `Enter` to expand its attribute diff.
-4. Press `Space` on a change to pin it: the next plan targets only pinned resources. `tfui -target <address>` starts
+3. Move to a change and press `Enter` to read its attribute diff. `Esc` returns to the list.
+4. Press `Space` on a change to pin it: a replan targets only the pinned resources. `tfui -target <address>` starts
    with that address pinned.
-5. Press `q` to return to the home screen.
+5. Press `q` to return to Home, and `q` again to quit.
 
 Every screen and its keys are in the [feature list](../features/index.md).
 

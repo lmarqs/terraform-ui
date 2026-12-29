@@ -46,7 +46,7 @@ Measured on the landing page's demo plan ({{ ba.changes }} changes: {{ ba.add }}
 
 **{{ ba.before_tokens | divided_by: ba.agent_tokens }}× fewer tokens, {{ ba.before_lines | divided_by: ba.agent_lines }}× fewer lines**, and the agent still gets every change address, the add/change/destroy summary, and a risk verdict. Output scales with one line per resource, not with attribute count, so the gap widens as plans grow. `mise run demo:before-after` regenerates these numbers.
 
-Success runs emit zero bytes on stderr. Nothing in the output needs post-processing: no ANSI escapes, no spinners, no progress noise.
+Nothing on stdout needs post-processing: no ANSI escapes, no spinners, no progress noise. A successful run can write to stderr, such as the outcome of `tfui apply` or a warning, so judge a run by its exit code.
 
 Need full detail for a specific decision? The agent can ask for it explicitly with `-json`:
 
@@ -131,7 +131,7 @@ Use `tfui` instead of raw `terraform` for read/review operations:
   `(phantom)` marks an update whose values are equal after normalization
 - `tfui validate` — compact diagnostics (exit 1 = invalid)
 - `tfui state` — resource addresses, one per line
-- `tfui output` — key=value pairs
+- `tfui output` — `name = value` pairs
 
 Failures put terraform's error on stderr and exit 1. Add `-json` for
 machine-readable output.

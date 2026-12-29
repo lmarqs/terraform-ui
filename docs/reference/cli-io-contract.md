@@ -67,7 +67,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui state -json` | Resource JSON array | TUI (alt-screen) | 0 |
 | `tfui validate` | Diagnostics text | TUI (alt-screen) | 0/1 |
 | `tfui validate -json` | Diagnostics JSON | TUI (alt-screen) | 0/1 |
-| `tfui output` | key=value pairs | TUI (alt-screen) | 0/1 |
+| `tfui output` | `name = value` pairs | TUI (alt-screen) | 0/1 |
 | `tfui output -json` | Outputs JSON | TUI (alt-screen) | 0/1 |
 | `tfui init` | "Initialized successfully.", only after an init that succeeded | TUI (alt-screen) | 0/1 |
 | `tfui version` | Version text | TUI (alt-screen) | 0 |
@@ -86,7 +86,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui state -ci` | Addresses (one/line) | — | 0 |
 | `tfui validate -ci` | Diagnostics text | — | 0/1 |
 | `tfui validate -ci -json` | Diagnostics JSON | — | 0/1 |
-| `tfui output -ci` | key=value pairs | — | 0 |
+| `tfui output -ci` | `name = value` pairs | — | 0 |
 | `tfui output -ci -json` | Outputs JSON | — | 0 |
 | `tfui init -ci` | "Initialized successfully." | — | 0/1 |
 | `tfui version -ci` | Version text | — | 0 |
@@ -128,7 +128,7 @@ the Terraform error on stderr; Risk policy failures use fixed diagnostics as spe
 | `tfui` | (alt-screen) | — | 0/1 |
 | `tfui -plan file` | (alt-screen) | — | 0/1 |
 | `tfui -state file` | (alt-screen) | — | 0/1 |
-| `tfui -macro tape -plan file` | Commands | — | 0/1 |
+| `tfui -macro ./tape -plan file` | Commands | — | 0/1 |
 | `tfui -dry-run` | Recorded commands, one per line, on exit | TUI (alt-screen) | 0/1 |
 | `tfui -dry-run -json` | Recorded commands as a JSON array, on exit | TUI (alt-screen) | 0/1 |
 | `tfui -dry-run` (stderr not a terminal) | — | `no TTY on stderr` error | 1 |
@@ -312,7 +312,7 @@ tfui validate
 
 ```bash
 # Headless; stdout: the terraform commands the tape would run
-tfui -macro deploy.tape -plan ./plan.json
+tfui -macro ./deploy.tape -plan ./plan.json
 ```
 
 ## Decisions and Tradeoffs

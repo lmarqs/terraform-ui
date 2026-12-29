@@ -1,11 +1,11 @@
 # terraform-ui (tfui)
 
 > terraform-ui is a terminal UI for Terraform, OpenTofu and Terragrunt. Its command is `tfui`. It browses and edits
-> state, reviews plans as a tree with a risk level on every change, applies all or part of a plan, manages workspaces,
-> and runs headless for CI and AI coding agents.
+> state, reviews plans as a list or a tree with a risk level on every change, applies all or part of a plan, manages
+> workspaces, and runs headless for CI and AI coding agents.
 
-- State: browse it as a module tree, inspect any resource, and remove, move, import, taint or untaint resources, one at
-  a time or in a batch.
+- State: browse it as a module tree, inspect any resource, remove, taint or untaint one or several at
+  once, and move or import one.
 - Search: `/` filters plans, state and outputs with fzf-style fuzzy matching. In state it also finds
   a resource by an attribute value, such as an ID or an ARN; sensitive values are not searched.
 - Plans: attribute diffs, risk levels with custom Rego policies, no-op (phantom) change detection and blast radius by
@@ -24,7 +24,7 @@
 - [Getting started](https://lmarqs.github.io/terraform-ui/guides/getting-started.html): install tfui and review a first plan
 - [Compare Terraform TUIs](https://lmarqs.github.io/terraform-ui/features/comparison.html): tfui beside TFTUI, Terraprism and SayYoungMan/tfui
 - [State browser](https://lmarqs.github.io/terraform-ui/plugins/state.html): browse, search and change state
-- [Plan](https://lmarqs.github.io/terraform-ui/plugins/plan.html): review a plan as a tree
+- [Plan](https://lmarqs.github.io/terraform-ui/plugins/plan.html): review a plan as a list or a tree
 - [Apply](https://lmarqs.github.io/terraform-ui/plugins/apply.html): full and targeted apply
 - [Risk analysis](https://lmarqs.github.io/terraform-ui/plugins/risk.html): how each change gets its risk level
 - [Workspaces](https://lmarqs.github.io/terraform-ui/plugins/workspace.html): list, switch, create and delete workspaces

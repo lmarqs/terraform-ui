@@ -178,7 +178,6 @@ Run terraform apply. Opens the plan view, where `a` applies the reviewed plan.
 tfui apply                          # TUI: plan view, then confirmation, then progress
 tfui apply -auto-approve           # TUI: skips plan review + confirmation, shows progress
 tfui apply -ci -auto-approve       # No TUI: apply immediately
-tfui apply -json                    # TUI: JSON output on exit
 tfui apply -target=aws_instance.web # Plan view scoped to this address, then apply that plan
 tfui apply -target=a -target=b      # Repeat the flag per address
 tfui apply -lock=false              # Skip state locking for this run
@@ -267,7 +266,7 @@ Show terraform outputs. Opens the output plugin TUI.
 
 ```bash
 tfui output                         # TUI: browse outputs interactively
-tfui output -ci                    # No TUI: key=value pairs to stdout
+tfui output -ci                    # No TUI: name = value pairs to stdout
 tfui output -ci -json              # No TUI: JSON to stdout
 ```
 
@@ -373,15 +372,11 @@ Every command accepts these flags:
 
 ### Flag syntax
 
-Every flag works with one dash or two: `-json` and `--json`, `-target=X` and `--target=X`. A multi-letter flag tfui
-does not know is double-dashed too, so a terraform flag reaches cobra as `--name`; a single-letter flag passes
-through unchanged.
+Every flag works with one dash or two: `-json` and `--json`. A value follows `=` or a space: `-target=X` or
+`-target X`. An on/off flag takes its value only after `=`: `-lock=false`.
 
-These terraform flags take their value as the next argument when it is not joined with `=` (`-target X`):
-`target`, `var`, `var-file`, `replace`, `out`, `parallelism`, `lock-timeout`, `chdir`, `workspace`, `input`,
-`backend-config`, `plugin-dir`, `get`. These carry their value in the flag (`-lock=false`) and never take the next
-argument: `json`, `lock`, `destroy`, `refresh`, `refresh-only`, `compact-warnings`, `upgrade`, `reconfigure`,
-`force-copy`, `backend`.
+`tfui <command> -help` lists the flags of a command. Any other flag is an error, terraform's `-destroy` and `-out`
+included.
 
 Everything after `--` is passed through to terraform: under `-macro` or `-dry-run` it is appended to the recorded
 `terraform plan` and `terraform apply` commands. A live run does not forward it and says so on stderr.
@@ -450,8 +445,8 @@ can hold a secret. Piped to `sh`, that command evaluates nothing, and the `</dev
 `-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly with the macro service (recording commands without execution). [`workspace`](#tfui-workspace) and [`force-unlock`](#tfui-force-unlock) have no screen: they record their command without playing the tape, and say so on stderr.
 
 ```bash
-tfui -macro deploy.tape -plan ./plan.json            # inspect commands
-tfui -macro deploy.tape -plan ./plan.json | sh       # user opts in to execute
+tfui -macro ./deploy.tape -plan ./plan.json            # inspect commands
+tfui -macro ./deploy.tape -plan ./plan.json | sh       # user opts in to execute
 ```
 
 `-record` is orthogonal to `-macro`. It captures ANSI frames + timing metadata to a directory, and enables debug logging (written as `session.log` in the same directory). Combined with `-macro`, it enables deterministic GIF generation from tapes. Without `-macro`, it records interactive sessions and generates a replayable tape. The frames and the tape hold [what you type](macro-language.md#recording--record).

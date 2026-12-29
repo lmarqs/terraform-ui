@@ -3,7 +3,7 @@
 terraform-ui (`tfui`) is a k9s-style terminal UI for Terraform, OpenTofu and Terragrunt. Browse and edit state, review plans by risk, apply all or part of a plan, and manage workspaces — all from the keyboard, in one Go binary.
 
 **Type:** Go CLI + interactive TUI (BubbleTea)
-**Invocation:** `tfui` (TUI), `tfui plan`, `tfui apply` (non-interactive)
+**Invocation:** `tfui` (every screen), or one command such as `tfui plan`; `--ci` runs a command without the TUI
 **Input:** Terraform root module or monorepo with `tfui.hcl`
 **Dependencies:** `terraform` on `PATH`, or `tofu` or `terragrunt` via `-terraform-bin`; Go 1.25+ to build from source
 
@@ -13,7 +13,7 @@ terraform-ui (`tfui`) is a k9s-style terminal UI for Terraform, OpenTofu and Ter
 
 ## Why
 
-Running `terraform plan` on large modules produces verbose output with no structure. Reviewing state, managing workspaces, and assessing risk requires switching between multiple commands. terraform-ui wraps all of this into a single interactive terminal — navigate changes as a tree, see risk badges inline, pin resources for targeted operations, and apply without leaving the TUI.
+Running `terraform plan` on large modules produces verbose output with no structure. Reviewing state, managing workspaces, and assessing risk requires switching between multiple commands. terraform-ui wraps all of this into a single interactive terminal — navigate changes as a list or a tree, see risk badges inline, pin resources for targeted operations, and apply without leaving the TUI.
 
 ## Quick Start
 
@@ -29,13 +29,15 @@ go install github.com/lmarqs/terraform-ui/cmd/tfui@latest
 # Or via mise
 mise use github:lmarqs/terraform-ui
 
-# Launch interactive TUI
+# Open the TUI
 cd my-terraform-project
 tfui
 
-# Or use non-interactive mode
+# Open the TUI on a plan of another directory
 tfui plan --project ./infra
-tfui apply --project ./infra
+
+# Print that plan without the TUI
+tfui plan --project ./infra --ci
 ```
 
 ## Install
@@ -75,8 +77,8 @@ This adds the tool to your `mise.toml` and installs it. To pin a specific versio
 
 ## Features
 
-- **Interactive Plan Review** — Navigate changes as a tree, expand attribute diffs, see risk badges
-- **State Browser** — Browse state as a module tree, inspect any resource, and taint, untaint, move, remove or import, one at a time or in a batch
+- **Interactive Plan Review** — Navigate changes as a list or a module tree, read attribute diffs, see risk badges
+- **State Browser** — Browse state as a module tree, inspect any resource, taint, untaint or remove one or several at once, and move or import one
 - **Fuzzy Search** — Filter plans, state and outputs with fzf-style matching
 - **Workspace Management** — List, switch, create, and delete workspaces
 - **OpenTofu and Terragrunt** — Run either in place of `terraform` with `-terraform-bin` or `tfui.hcl`
@@ -101,10 +103,13 @@ tfui --plan ./plan.json        # TUI with a plan from terraform show -json
 tfui --state ./terraform.tfstate  # TUI with pre-loaded state
 ```
 
-### Non-Interactive CLI
+### Command line
+
+In a terminal, `tfui plan` and `tfui apply` open the TUI. With `--ci`, or when stderr is not a terminal, they run
+without it.
 
 ```bash
-# Plan: change list, summary and Risk line on stdout (headless with --ci, or when stderr is not a terminal)
+# Plan: change list, summary and Risk line on stdout
 tfui plan --ci
 tfui plan --ci -target=aws_instance.web
 tfui plan --ci -json                # the plan as JSON (terraform show -json)
@@ -124,7 +129,7 @@ tfui workspace select production
 tfui workspace new staging
 ```
 
-Exit codes: `0` success, `1` error, `2` changes present (plan), `130` interrupted (SIGINT), `143` terminated (SIGTERM), `129` hung up (SIGHUP).
+Exit codes: `0` success, `1` error, `2` changes present (`tfui plan`), `3` risk threshold met (`tfui risk`), `130` interrupted (SIGINT), `143` terminated (SIGTERM), `129` hung up (SIGHUP).
 
 ### Navigation
 

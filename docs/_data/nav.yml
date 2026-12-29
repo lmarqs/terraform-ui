@@ -22,7 +22,7 @@
       path: plugins/plan.md
       group: Review a plan
       icon: list-tree
-      summary: "The plan as a tree, with a risk badge on each change."
+      summary: "The plan as a list or a tree, with a risk badge on each change."
     - title: Risk analysis
       path: plugins/risk.md
       icon: shield-alert
