@@ -32,6 +32,7 @@ type ServiceCache struct {
 	resources   []sdk.Resource
 	state       *tfjson.State
 	stateSource cacheSource
+	version     uint64 // counts the invalidations of the state
 }
 
 // NewServiceCache returns an empty ServiceCache.
@@ -188,10 +189,21 @@ func (c *ServiceCache) State() (resources []sdk.Resource, state *tfjson.State, o
 	return c.resources, c.state, c.stateSource.kind != sourceNone, err
 }
 
-// SetState stores resources and state from execution, setting sourceExec.
-func (c *ServiceCache) SetState(resources []sdk.Resource, state *tfjson.State) {
+// StateVersion tells SetState when terraform was asked for the state.
+func (c *ServiceCache) StateVersion() uint64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.version
+}
+
+// SetState stores resources and state from execution, setting sourceExec. asked is the
+// StateVersion from before terraform ran: a state that a change overtook is not stored.
+func (c *ServiceCache) SetState(asked uint64, resources []sdk.Resource, state *tfjson.State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if asked != c.version {
+		return
+	}
 	c.resources = resources
 	c.state = state
 	c.stateSource = cacheSource{kind: sourceExec}
@@ -227,6 +239,7 @@ func (c *ServiceCache) invalidatePlan() {
 }
 
 func (c *ServiceCache) invalidateState() {
+	c.version++
 	switch c.stateSource.kind {
 	case sourceExec:
 		c.resources = nil

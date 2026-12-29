@@ -24,7 +24,7 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 	if err := cache.SeedPlan("", planJSONOf("null_resource.a", "null_resource.b", "null_resource.c")); err != nil {
 		t.Fatal(err)
 	}
-	cache.SetState([]sdk.Resource{{Address: "r1"}}, nil)
+	cache.SetState(cache.StateVersion(), []sdk.Resource{{Address: "r1"}}, nil)
 	svc := NewMacroService("terraform", cache, "")
 	ctx := context.Background()
 
@@ -148,7 +148,7 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 	} {
 		t.Run(want, func(t *testing.T) {
 			cache := NewServiceCache()
-			cache.SetState([]sdk.Resource{{Address: "before"}}, nil)
+			cache.SetState(cache.StateVersion(), []sdk.Resource{{Address: "before"}}, nil)
 			svc := NewMacroService("terraform", cache, "")
 
 			if err := run(svc); err != nil {
@@ -200,7 +200,7 @@ func TestMacroService_WithDirRecordsTheDirOnItsCommands(t *testing.T) {
 
 func TestMacroService_WithDirClearsCache(t *testing.T) {
 	cache := NewServiceCache()
-	cache.SetState([]sdk.Resource{{Address: "r1"}}, nil)
+	cache.SetState(cache.StateVersion(), []sdk.Resource{{Address: "r1"}}, nil)
 
 	svc := NewMacroService("terraform", cache, "")
 	child := svc.WithDir("/other/dir")
@@ -269,7 +269,7 @@ func TestMacroService_WhenShowWithTaintedResource_ShouldIncludeTaintedField(t *t
 			},
 		},
 	}
-	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, state)
+	cache.SetState(cache.StateVersion(), []sdk.Resource{{Address: "aws_instance.web"}}, state)
 
 	svc := NewMacroService("terraform", cache, "")
 	result, err := svc.Show(context.Background(), sdk.InstanceKey{Address: "aws_instance.web"})

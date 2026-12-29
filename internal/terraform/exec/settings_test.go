@@ -34,7 +34,7 @@ func TestExecService_WithSettings_ShouldServeTheSeededPlanAndState(t *testing.T)
 	if err := cache.SeedPlan(planFixturePath(t), nil); err != nil {
 		t.Fatal(err)
 	}
-	cache.SetState([]sdk.Resource{{Address: "aws_instance.web"}}, nil)
+	cache.SetState(cache.StateVersion(), []sdk.Resource{{Address: "aws_instance.web"}}, nil)
 	bound := NewExecService(t.TempDir(), "/nonexistent/terraform", cache).WithSettings(everySetting)
 
 	if plan, err := bound.Plan(context.Background(), sdk.PlanOptions{}); err != nil || len(plan.Changes) == 0 {
