@@ -313,7 +313,9 @@ func TestUpdate_WhenGAndGKeys_ShouldMoveToEndAndStart(t *testing.T) {
 }
 
 func TestUpdate_WhenEnterKey_ShouldInspectSelected(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
@@ -840,7 +842,9 @@ func TestSelectedResource_WhenCalled_ShouldReturnCursorItem(t *testing.T) {
 }
 
 func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{
@@ -1176,7 +1180,9 @@ func TestUpdate_WhenDownAndUpKeys_ShouldMoveSelection(t *testing.T) {
 }
 
 func TestInspectSelected_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return "", errors.New("show failed") }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{}, errors.New("show failed")
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{
@@ -1828,7 +1834,9 @@ func TestInspectSelected_WhenLoading_ShouldReturnNil(t *testing.T) {
 }
 
 func TestInspectSelected_WhenFilterFrameActive_ShouldPopIt(t *testing.T) {
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	p.Init(sdktest.NewDeps(svc).Deps)
 	p.resources = []sdk.Resource{{Address: "aws_instance.web"}}
@@ -1919,14 +1927,14 @@ func TestIsTaintedAddress_WhenResourceTainted_ShouldReturnTrue(t *testing.T) {
 		{Address: "aws_s3_bucket.data", Type: "aws_s3_bucket", Tainted: false},
 	}
 
-	if !p.isTaintedAddress("aws_instance.web") {
-		t.Error("expected isTaintedAddress to return true for tainted resource")
+	if !p.isTainted(sdk.InstanceKey{Address: "aws_instance.web"}) {
+		t.Error("expected isTainted to return true for tainted resource")
 	}
-	if p.isTaintedAddress("aws_s3_bucket.data") {
-		t.Error("expected isTaintedAddress to return false for non-tainted resource")
+	if p.isTainted(sdk.InstanceKey{Address: "aws_s3_bucket.data"}) {
+		t.Error("expected isTainted to return false for non-tainted resource")
 	}
-	if p.isTaintedAddress("nonexistent") {
-		t.Error("expected isTaintedAddress to return false for nonexistent address")
+	if p.isTainted(sdk.InstanceKey{Address: "nonexistent"}) {
+		t.Error("expected isTainted to return false for nonexistent address")
 	}
 }
 

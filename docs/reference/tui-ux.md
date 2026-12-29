@@ -144,6 +144,8 @@ A connector is two columns wide.
 - It is drawn only once the list has loaded, and `/` opens it only there.
 - Matching uses fzf's FuzzyMatchV2. The flat list sorts by score; the tree keeps its order. In Plan, a
   filter that is exactly an action symbol [selects by action](../plugins/plan.md#filter-by-action) instead.
+- In State, a filter also [searches attribute values](../plugins/state.md#find-a-resource-by-value). A row that matches
+  only that way has no score and ends in the attribute, such as `(matches id)`.
 - Pasted text, or several characters in one key event, is text even when it spells a key, such as `enter` or `left`.
 
 ### Scroll gutter
@@ -196,12 +198,12 @@ The palette is Dracula, in `pkg/sdk/styles.go`.
 bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0014-actions-bar-split.md)).
 
 - Terraform actions are letters, and `!`, which opens them for the pins.
-- Interface keys are `Ctrl` and a letter, other punctuation, `Space`, `Enter` and `Esc`, and five letters: `q`, `l log`,
-  `p plan` after an action, and the `y` and `n` of a question.
+- Interface keys are `Ctrl` and a letter, other punctuation, `Space`, `Enter` and `Esc`, and six letters: `q`, `l log`,
+  `x reveal`, `p plan` after an action, and the `y` and `n` of a question.
 
 | Actions bar | Hint bar |
 |-------------|----------|
-| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `^p` pinned/all, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
+| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `^p` pinned/all, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `x` reveal/hide, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
 
 ### Actions bar
 
@@ -223,10 +225,10 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 - It is always one line and comes from `Hints()`: of the top frame when the plugin has a frame stack (`sdk.Stackable`),
   else of the plugin (`sdk.Hintable`). Build it from `sdk.HintSet`, so a key reads the same everywhere.
 - `Hints()` depends on the plugin's status. It never offers a key that does not work: no `Enter`, `Space`, `[` or `]`
-  without a row or module to act on, no `^p` without a pin and a loaded item, no `Space` or `^u` while a `state rm` or
-  `state mv` runs, no content keys during a load, and no `q quit` standalone while a running command makes the app refuse
-  it. `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks that it
-  does what its hint says.
+  without a row or module to act on, no `x` in details without a sensitive value or while tfui records, no `^p` without
+  a pin and a loaded item, no `Space`, `^u` or `x` while a `state rm` or `state mv` runs, no content keys during a load, and
+  no `q quit` standalone while a running command makes the app refuse it. `internal/ui/hints_test.go` presses every
+  hinted key in each state of Plan, State and Outputs, and checks that it does what its hint says.
 - While a view runs its own terraform operation, `Esc` is hinted only when something is open on top of the view, because
   it [does nothing](../development/view-contract.md#cancellation) otherwise. The App leaves the hint out.
 - With pins, the lists of Plan and State hint `^p pinned`, or `^p all` in the pinned-only view, in place of `Space pin`:
@@ -314,6 +316,7 @@ Before you use a free key, add it here. The meaning is the short form; [Keys](ke
 | `u` | Force-unlock: State, Plan, on a lock error |
 | `v` | Home: Validate |
 | `w` | Home: Workspace |
+| `x` | Reveal a sensitive value: the details of Plan and State |
 | `y` / `Y` | Yes: question |
 | `~` | Home: Console |
 | `:` | Command bar |
@@ -331,4 +334,4 @@ Before you use a free key, add it here. The meaning is the short form; [Keys](ke
 | `Ctrl+t` | Tree or flat |
 | `Ctrl+u` | Unpin all. Console: clear the input |
 | `Ctrl+w` | Wrap |
-| **Free** | `b`, `c`, `f`, `h`, `r`, `x`, `z`; every uppercase letter not listed |
+| **Free** | `b`, `c`, `f`, `h`, `r`, `z`; every uppercase letter not listed |

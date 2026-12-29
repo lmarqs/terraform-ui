@@ -43,7 +43,7 @@ Press `s` on Home. tfui loads the current state.
 | `PgUp` / `PgDn` | Move by a page | List & detail |
 | `g` / `G` / `Home` / `End` | Jump to the first/last row | List & detail |
 | `Enter` / `i` | Inspect resource detail | List |
-| `/` | Enter filter mode | List |
+| `/` | Filter by address (fuzzy) or by an [attribute value](#find-a-resource-by-value) | List |
 | `Space` | Pin/unpin resource | List & detail |
 | `Ctrl+t` | Toggle tree/flat mode | List |
 | `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
@@ -57,6 +57,7 @@ Press `s` on Home. tfui loads the current state.
 | `T` | Untaint → opens Untaint | List (cursor item) & detail |
 | `n` | Import → opens Import | List (cursor item) & detail |
 | `e` | Edit in $EDITOR | List (cursor item) & detail |
+| `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a resource with sensitive attributes |
 | `!` | Batch action palette | List (when pins > 0) |
 | `Ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
@@ -67,15 +68,51 @@ When terraform cannot show a resource, the list stays, and one line in it gives 
 
 While a removal or move runs, the first line says what is running and for how long, and:
 
-- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
+- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `x` and `!`.
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
 - `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
+
+### Find a resource by value
+
+Press `/` and type or paste part of a value, such as an ID, an ARN or a tag. From 3 characters on, the filter also searches the text values in each resource's attributes, nested ones included. The characters have to appear next to each other, and upper and lower case are the same. Numbers and booleans are not searched.
+
+The filter takes only [some characters](../reference/keys.md#filter-a-list), so no spaces, `=`, `,` or non-ASCII letters. To find a value that holds one of them, type a part without it.
+
+Such a row names the first attribute that matches:
+
+```text
+[ ] aws_vpc.main  aws_vpc (matches id)
+[ ] aws_instance.web[0]  aws_instance (matches tags.env)
+```
+
+The flat list puts these rows after the ones whose address matches; the tree keeps its order.
+
+A value that terraform marks sensitive is never searched. A filter that is part of one looks the same as a filter without a match.
+
+### Deposed objects
+
+When terraform replaces a resource with `create_before_destroy` and cannot destroy the old object, both stay in the state at one address. The row and the details of the old one show its key:
+
+```text
+[ ] aws_db_instance.main  aws_db_instance
+[ ] aws_db_instance.main (deposed 0000000a)  aws_db_instance
+```
+
+`Enter`, `x` and the filter tell the two apart. The other keys act on the address, as terraform does: `d` and `m` take both objects, `t` and `T` only the current one, and a pin marks both rows.
 
 ### Sensitive values
 
 In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
 
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them. Prefer the output of `terraform show -json`.
+`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it. While terraform reads the value, the title says `Revealing password... 4s`, and `Esc` closes the details without waiting. When terraform cannot read it, the line below the title says why.
+
+The details are JSON, so a `"` or `\` in a value shows with a backslash before it, and a line break shows as `\n`.
+
+A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk, and when a removal or move starts.
+
+While tfui records, with `-record` or `-macro`, values stay hidden, because the frames go to disk. `x` then only says `Values stay hidden while tfui records`.
+
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in the `input` of a `terraform_data`.
 
 ### Delete a resource with its instances
 

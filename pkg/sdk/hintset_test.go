@@ -115,6 +115,8 @@ func TestHintSet_WhenDynamicHintsWithOpts_ShouldReflectState(t *testing.T) {
 		{"ShouldShowTreeWhenTreeModeFalse", HintSetTree, HintSetOpts{TreeMode: false}, "tree"},
 		{"ShouldShowWrapOnWhenWrapModeTrue", HintSetWrap, HintSetOpts{WrapMode: true}, "wrap(on)"},
 		{"ShouldShowWrapOffWhenWrapModeFalse", HintSetWrap, HintSetOpts{WrapMode: false}, "wrap(off)"},
+		{"ShouldShowRevealWhileAnotherNameIsLeft", HintSetReveal, HintSetOpts{RevealedLast: false}, "reveal"},
+		{"ShouldShowHideOnTheLastName", HintSetReveal, HintSetOpts{RevealedLast: true}, "hide"},
 	}
 
 	for _, tt := range tests {

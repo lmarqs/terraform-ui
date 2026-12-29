@@ -24,6 +24,8 @@ type Config struct {
 	Pins []string
 	// LockFlags hold for the Context the session starts in (ADR-0019).
 	LockFlags LockFlags
+	// Recording is set when -macro or -record is given.
+	Recording bool
 }
 
 // LockFlags are the state-locking flags of a command line. A zero field was not given.

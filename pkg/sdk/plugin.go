@@ -94,6 +94,13 @@ type Cancellable interface {
 	Cancel()
 }
 
+// Leaver is an optional interface for a plugin that shows something only while the user
+// looks at it, such as a revealed value. The App calls Leave when another view becomes
+// active, also one that opens on top.
+type Leaver interface {
+	Leave()
+}
+
 // DeactivateMsg is returned by a plugin's Update to signal the app should
 // deactivate it and return to the home screen.
 type DeactivateMsg struct{}

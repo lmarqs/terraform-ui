@@ -65,8 +65,8 @@ func leaveAndReturn(t *testing.T, test func(t *testing.T, leave func(d *appDrive
 func TestApp_GivenAnInspectionLoads_WhenTheUserLeavesAndReturns_ShouldShowTheList(t *testing.T) {
 	leaveAndReturn(t, func(t *testing.T, leave func(*appDriver, string, tea.Cmd) tea.Cmd) {
 		d, p := newListApp(t, stateView, false)
-		p.(*tfuistate.Plugin).Svc = &sdktest.MockService{ShowFn: func(ctx context.Context, _ string) (string, error) {
-			return "abandoned details", ctx.Err()
+		p.(*tfuistate.Plugin).Svc = &sdktest.MockService{ShowFn: func(ctx context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+			return sdk.ResourceDetail{Text: "abandoned details"}, ctx.Err()
 		}}
 		d.key('j')
 

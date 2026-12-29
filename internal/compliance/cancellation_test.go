@@ -255,9 +255,9 @@ func (s *contextSpyService) StateList(ctx context.Context, _ ...sdk.StateListOpt
 	s.recordCtx(ctx)
 	return nil, nil
 }
-func (s *contextSpyService) Show(ctx context.Context, _ string) (string, error) {
+func (s *contextSpyService) Show(ctx context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
 	s.recordCtx(ctx)
-	return "", nil
+	return sdk.ResourceDetail{}, nil
 }
 func (s *contextSpyService) Workspace(ctx context.Context) (string, error) {
 	s.recordCtx(ctx)

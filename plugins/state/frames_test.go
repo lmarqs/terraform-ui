@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1133,7 +1134,9 @@ func TestListFrame_Update_WhenIKey_ShouldInspect(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
@@ -1152,7 +1155,9 @@ func TestListFrame_Update_WhenFilterSelectOnLeaf_ShouldInspect(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "i-123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "i-123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
@@ -1455,7 +1460,9 @@ func TestListFrame_Update_WhenIKeyOnLeafInTreeMode_ShouldInspect(t *testing.T) {
 	resources := []sdk.Resource{
 		{Address: "aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
@@ -1476,7 +1483,9 @@ func TestListFrame_Update_WhenFilterSelectOnLeafInTreeMode_ShouldInspect(t *test
 	resources := []sdk.Resource{
 		{Address: "aws_instance.one", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
@@ -1589,7 +1598,9 @@ func TestListFrame_Update_WhenEnterInTreeModeOnLeaf_ShouldInspect(t *testing.T) 
 	resources := []sdk.Resource{
 		{Address: "module.a.aws_instance.web", Type: "aws_instance"},
 	}
-	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ string) (string, error) { return `{"id": "123"}`, nil }}
+	svc := &sdktest.MockService{ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		return sdk.ResourceDetail{Text: `{"id": "123"}`}, nil
+	}}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
@@ -2116,9 +2127,11 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 		for _, err := range []error{nil, context.Canceled} {
 			t.Run(fmt.Sprintf("%s/err=%v", tt.name, err), func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, string) (string, error) { return "old detail", err }}
+				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+					return sdk.ResourceDetail{Text: "old detail"}, err
+				}}
 				p.InspectSelected()
-				late := p.loadDetail("aws_instance.web")
+				late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
 				tt.supersede(p)
 
 				p.Update(late())
@@ -2140,7 +2153,7 @@ func confirm(t *testing.T, request tea.Cmd) {
 
 func TestActivate_GivenDetailsArrivedAfterInvalidation_ShouldReload(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-	late := p.loadDetail("aws_instance.web")
+	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 	p.Update(late())
 
@@ -2377,7 +2390,7 @@ func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
 	p.Svc = &sdktest.MockService{}
 	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 	p.InspectSelected()
-	late := p.loadDetail("aws_instance.web")
+	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
 	p.Update(late())
 	if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {
@@ -2552,5 +2565,70 @@ func TestView_GivenMutationRunningInANarrowPane_ShouldKeepItsStatusOnOneLine(t *
 
 	if want := "Removing aws_inst…... 0s"; first != want {
 		t.Errorf("status = %q, want %q", first, want)
+	}
+}
+
+func TestStateFilter_GivenPartOfASecret_ShouldNotMatch(t *testing.T) {
+	filtered := func(text string) (view, log string) {
+		p, out := newLoggedPlugin(&sdktest.MockService{})
+		// The password, hunter2, is sensitive, so Values leaves it out.
+		p.Update(StateListMsg{Resources: []sdk.Resource{{
+			Address: "aws_db.x", Type: "aws_db", Values: []sdk.ResourceValue{{Path: "id", Folded: "db-1"}},
+		}}})
+		p.Update(keyMsg("/"))
+		p.Update(keyMsg(text))
+		return strings.ReplaceAll(ansi.Strip(p.View(80, 10)), text, "TEXT"), withoutTimes(out.String())
+	}
+
+	view, log := filtered("hunter")
+	noMatch, noMatchLog := filtered("zzzzzz")
+
+	if !strings.Contains(view, "No resources found.") {
+		t.Errorf("part of a secret matches:\n%s", view)
+	}
+	if view != noMatch || log != noMatchLog {
+		t.Errorf("part of a secret does not look like no match:\n%s\n%s\nwant\n%s\n%s", view, log, noMatch, noMatchLog)
+	}
+}
+
+func withoutTimes(log string) string {
+	return regexp.MustCompile(`time=\S+ `).ReplaceAllString(log, "")
+}
+
+func TestStateRow_GivenAValueMatch_ShouldNameTheAttribute(t *testing.T) {
+	resource := sdk.Resource{Address: "module.db.aws_db.x", Type: "aws_db", Values: []sdk.ResourceValue{{Path: "id", Folded: "web-1"}}}
+	tainted, odd := resource, resource
+	tainted.Tainted = true
+	odd.Values = []sdk.ResourceValue{{Path: "tags.a\x1b[2J", Folded: "web-1"}}
+	for name, tt := range map[string]struct {
+		resource sdk.Resource
+		filter   string
+		tree     bool
+		want     string
+	}{
+		"list":              {resource, "web", false, "module.db.aws_db.x  aws_db (matches id)"},
+		"tree":              {resource, "web", true, "aws_db.x  aws_db (matches id)"},
+		"tainted":           {tainted, "web", false, "module.db.aws_db.x  aws_db [tainted] (matches id)"},
+		"escape in a key":   {odd, "web", false, `module.db.aws_db.x  aws_db (matches tags.a\x1b[2J)`},
+		"address match":     {resource, "aws_db.x", false, "module.db.aws_db.x  aws_db"},
+		"no filter":         {resource, "", false, "module.db.aws_db.x  aws_db"},
+		"shorter than that": {resource, "we", false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin([]sdk.Resource{tt.resource})
+			if tt.tree {
+				p.Update(keyMsg("ctrl+t"))
+			}
+			p.list.SetFilter(tt.filter)
+
+			last := ""
+			if rows := p.list.Rows(); len(rows) > 0 {
+				last = ansi.Strip(rows[len(rows)-1])
+			}
+
+			if !strings.HasSuffix(last, tt.want) || strings.Contains(last, "web-1") || tt.want == "" && last != "" {
+				t.Errorf("row = %q, want it to end in %q", last, tt.want)
+			}
+		})
 	}
 }

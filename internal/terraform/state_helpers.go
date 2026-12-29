@@ -3,8 +3,12 @@ package terraform
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	tfjson "github.com/hashicorp/terraform-json"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // ParseStateResources recursively extracts resources from a state module.
@@ -23,6 +27,8 @@ func ParseStateResources(module *tfjson.StateModule) []Resource {
 			Module:       ExtractModule(r.Address),
 			ProviderName: r.ProviderName,
 			Tainted:      r.Tainted,
+			Deposed:      r.DeposedKey,
+			Values:       searchableValues(nil, "", r.AttributeValues, sensitiveMask(r.SensitiveValues)),
 		})
 	}
 
@@ -33,22 +39,71 @@ func ParseStateResources(module *tfjson.StateModule) []Resource {
 	return resources
 }
 
+// searchableValues appends the strings inside value, with their paths, to found. It
+// leaves out what mask marks. Where the shape of mask does not fit value, a mark in it
+// could be for any part, so it leaves out all of value.
+func searchableValues(found []sdk.ResourceValue, path string, value, mask any) []sdk.ResourceValue {
+	switch value := value.(type) {
+	case string:
+		if value != "" && !markedValue(mask) {
+			found = append(found, sdk.ResourceValue{Path: path, Folded: strings.ToLower(value)})
+		}
+	case map[string]any:
+		marks, fits := mask.(map[string]any)
+		if !fits && markedValue(mask) {
+			return found
+		}
+		for _, key := range slices.Sorted(maps.Keys(value)) {
+			child := key
+			if path != "" {
+				child = path + "." + key
+			}
+			found = searchableValues(found, child, value[key], marks[key])
+		}
+	case []any:
+		marks, _ := mask.([]any)
+		if len(marks) != len(value) {
+			if markedValue(mask) {
+				return found
+			}
+			marks = make([]any, len(value))
+		}
+		for i, element := range value {
+			found = searchableValues(found, fmt.Sprintf("%s[%d]", path, i), element, marks[i])
+		}
+	}
+	return found
+}
+
 // ShowResourceJSON renders a single resource from parsed state as indented,
-// sensitive-redacted JSON. Both Service adapters route Show through this one
-// function so the exec path and the recorded-command (macro) path can never
-// diverge — previously each hand-rolled the display struct and the macro copy
-// silently dropped the Tainted field (#46).
-func ShowResourceJSON(state *tfjson.State, address string) (string, error) {
+// sensitive-redacted JSON; reveal names the one sensitive attribute that keeps its
+// value. Both Service adapters route Show through this one function so the exec
+// path and the recorded-command (macro) path can never diverge — previously each
+// hand-rolled the display struct and the macro copy silently dropped the Tainted
+// field (#46).
+func ShowResourceJSON(state *tfjson.State, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 	if state == nil || state.Values == nil {
-		return "", fmt.Errorf("no state available")
+		return sdk.ResourceDetail{}, fmt.Errorf("no state available")
 	}
 
-	resource := FindResourceInState(state.Values.RootModule, address)
+	resource := FindResourceInState(state.Values.RootModule, key)
 	if resource == nil {
-		return "", fmt.Errorf("resource %q not found in state", address)
+		return sdk.ResourceDetail{}, fmt.Errorf("resource %q not found in state", key.Address)
 	}
 
-	redacted := RedactSensitiveValues(resource.AttributeValues, sensitiveMask(resource.SensitiveValues))
+	mask := sensitiveMask(resource.SensitiveValues)
+	var sensitive []string
+	for name := range resource.AttributeValues {
+		if maskMarked(mask, name) {
+			sensitive = append(sensitive, name)
+		}
+	}
+	slices.Sort(sensitive)
+
+	redacted := RedactSensitiveValues(resource.AttributeValues, mask)
+	if reveal != "" && slices.Contains(sensitive, reveal) {
+		redacted[reveal] = resource.AttributeValues[reveal]
+	}
 
 	display := struct {
 		Address      string                 `json:"address"`
@@ -66,26 +121,25 @@ func ShowResourceJSON(state *tfjson.State, address string) (string, error) {
 		Values:       redacted,
 	}
 
-	// json.MarshalIndent cannot fail here: the struct holds only strings and a
-	// map[string]interface{} produced by json.Unmarshal (JSON-safe types).
-	output, _ := json.MarshalIndent(display, "", "  ")
-	return string(output), nil
+	// The struct holds only strings and a map[string]interface{} produced by
+	// json.Unmarshal (JSON-safe types).
+	return sdk.ResourceDetail{Text: sdk.DisplayJSON(display), Sensitive: sensitive}, nil
 }
 
-// FindResourceInState searches for a resource by address in the state module tree.
-func FindResourceInState(module *tfjson.StateModule, address string) *tfjson.StateResource {
+// FindResourceInState searches for the object of key in the state module tree.
+func FindResourceInState(module *tfjson.StateModule, key sdk.InstanceKey) *tfjson.StateResource {
 	if module == nil {
 		return nil
 	}
 
 	for _, r := range module.Resources {
-		if r.Address == address {
+		if r.Address == key.Address && r.DeposedKey == key.Deposed {
 			return r
 		}
 	}
 
 	for _, child := range module.ChildModules {
-		if r := FindResourceInState(child, address); r != nil {
+		if r := FindResourceInState(child, key); r != nil {
 			return r
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -22,6 +23,7 @@ type Options[T any] struct {
 	Row      func(item T, label string) string // an item after its pin marker; label is its address, or the last part of it in the tree
 	Inspect  func() tea.Cmd                    // runs on Enter, except on a module row
 	Match    func(filter string) func(T) bool  // optional: a non-nil result replaces the fuzzy match for that filter text
+	Values   func(T) []sdk.ResourceValue       // optional: what a filter also searches, besides the address
 	Withheld func() sdk.HintSet                // the hints of keys that do nothing now
 }
 
@@ -94,13 +96,23 @@ func (b *Browser[T]) Filtering() bool {
 }
 
 // Shown returns the items that the filter and the pinned-only view leave. A fuzzy match
-// puts the best one first, except in tree mode.
+// puts the best one first and the items that match only by a value last. In tree mode the
+// order is always that of the rows, with the items of a collapsed module in its place.
 func (b *Browser[T]) Shown() []T { return b.shown }
 
 // Score returns how well the address matches a fuzzy filter.
 func (b *Browser[T]) Score(address string) (int, bool) {
 	score, ok := b.scores[address]
 	return score, ok
+}
+
+// MatchedPath returns the path of the first value of item that matches the filter, or ""
+// when its address matches. It asks the item, because two can share an address.
+func (b *Browser[T]) MatchedPath(item T) string {
+	if _, scored := b.scores[b.Address(item)]; scored || b.scores == nil {
+		return ""
+	}
+	return b.matchValue(item)
 }
 
 // TreeMode reports whether the rows are grouped by module.
@@ -181,6 +193,10 @@ func (b *Browser[T]) rebuild() {
 	}
 	if b.treeMode {
 		b.tree = tree.New(items)
+		b.shown = make([]T, len(items)) // match may have returned the caller's own slice
+		for i, item := range b.tree.Items() {
+			b.shown[i] = item.(entry[T]).item
+		}
 	} else {
 		whole := func(address string) []string { return []string{address} }
 		b.tree = tree.New(items, tree.WithSplitFunc(whole), tree.WithPreserveOrder())
@@ -193,7 +209,7 @@ func (b *Browser[T]) rebuild() {
 	}
 }
 
-func (b *Browser[T]) match() ([]T, map[string]int) {
+func (b *Browser[T]) match() (shown []T, scores map[string]int) {
 	source := b.items
 	if b.pinnedOnly {
 		pinned := b.Plugin.PinnedLookup()
@@ -211,14 +227,47 @@ func (b *Browser[T]) match() ([]T, map[string]int) {
 	fuzzy.SetItems(source)
 	fuzzy.SetQuery(b.filter)
 	matched := fuzzy.OriginalOrder()
-	scores := make(map[string]int, len(matched))
+	scores = make(map[string]int, len(matched))
 	for i, item := range matched {
 		scores[b.Address(item)] = fuzzy.ScoreAt(i)
 	}
-	if !b.treeMode {
-		matched = fuzzy.Results()
+	byAddressOrValue, byValue := b.addValueMatches(source, scores)
+	if b.treeMode {
+		return byAddressOrValue, scores
 	}
-	return matched, scores
+	return append(fuzzy.Results(), byValue...), scores
+}
+
+// addValueMatches returns, in the order of source, the items whose address has a score
+// together with those that match only by a value, and the latter alone.
+func (b *Browser[T]) addValueMatches(source []T, scores map[string]int) (all, byValue []T) {
+	for _, item := range source {
+		if _, scored := scores[b.Address(item)]; !scored {
+			if b.matchValue(item) == "" {
+				continue
+			}
+			byValue = append(byValue, item)
+		}
+		all = append(all, item)
+	}
+	return all, byValue
+}
+
+// minValueFilter is the shortest filter that searches values: a shorter one matches most.
+const minValueFilter = 3
+
+// matchValue returns the path of the first value of item that holds the filter text, or "".
+func (b *Browser[T]) matchValue(item T) string {
+	if b.Values == nil || utf8.RuneCountInString(b.filter) < minValueFilter {
+		return ""
+	}
+	folded := strings.ToLower(b.filter)
+	for _, value := range b.Values(item) {
+		if strings.Contains(value.Folded, folded) {
+			return value.Path
+		}
+	}
+	return ""
 }
 
 func keep[T any](items []T, wanted func(T) bool) []T {

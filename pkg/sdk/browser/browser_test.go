@@ -44,6 +44,7 @@ type host struct {
 	log       *bytes.Buffer
 	inspected []string
 	withheld  sdk.HintSet
+	values    map[string][]sdk.ResourceValue // by name of the disk
 }
 
 func newHost(items []disk, extra int) *host {
@@ -69,6 +70,7 @@ func newHost(items []disk, extra int) *host {
 			return nil
 		},
 		Withheld: func() sdk.HintSet { return h.withheld },
+		Values:   func(d disk) []sdk.ResourceValue { return h.values[d.name] },
 	})
 	h.SetItems(items, extra)
 	return h
@@ -201,7 +203,7 @@ func TestSetFilter_GivenText_ShouldKeepWhatMatches(t *testing.T) {
 	}{
 		{name: "no text", shown: "disk.a_x_b module.m.disk.ab disk.other"},
 		{name: "fuzzy text, best match first", filter: "ab", shown: "module.m.disk.ab disk.a_x_b", scored: true},
-		{name: "fuzzy text in the tree, item order", tree: true, filter: "ab", shown: "disk.a_x_b module.m.disk.ab", scored: true},
+		{name: "fuzzy text in the tree, row order", tree: true, filter: "ab", shown: "module.m.disk.ab disk.a_x_b", scored: true},
 		{name: "text the plugin matches, item order", filter: "+2G", shown: "module.m.disk.ab disk.other"},
 		{name: "text without a match", filter: "zzz"},
 	}
@@ -736,4 +738,164 @@ func TestRows_GivenThousandsOfPinnedItems_ShouldShowAndMarkThemAll(t *testing.T)
 	assertEqual(t, "shown", len(h.Shown()), len(items))
 	unpinned := func(row string) bool { return !strings.HasPrefix(row, "[*] ") }
 	assertEqual(t, "has a row without a mark", slices.ContainsFunc(h.Rows(), unpinned), false)
+}
+
+func values(pathsAndValues ...string) []sdk.ResourceValue {
+	var list []sdk.ResourceValue
+	for i := 0; i < len(pathsAndValues); i += 2 {
+		list = append(list, sdk.ResourceValue{Path: pathsAndValues[i], Folded: pathsAndValues[i+1]})
+	}
+	return list
+}
+
+func TestBrowser_GivenAValueMatch_ShouldListItAfterTheAddressMatches(t *testing.T) {
+	for _, tt := range []struct {
+		name, filter string
+		tree         bool
+		want         string
+	}{
+		{name: "flat", filter: "web", want: "aws_instance.web aws_instance.w_e_b aws_db.x aws_db.y"},
+		{name: "tree keeps its order", filter: "web", tree: true, want: "aws_db.x aws_db.y aws_instance.w_e_b aws_instance.web"},
+		{name: "upper case", filter: "WEB-1", want: "aws_db.x"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHost(disks("aws_db.x", "aws_instance.w_e_b", "aws_db.y", "aws_instance.web", "aws_db.z"), 0)
+			h.values = map[string][]sdk.ResourceValue{
+				"aws_db.x":           values("id", "web-1", "tags.env", "web-1"),
+				"aws_instance.w_e_b": values("id", "web-2"),
+				"aws_db.y":           values("arn", "db", "id", "my-web"),
+				"aws_db.z":           values("id", "w-e-b"),
+			}
+			if tt.tree {
+				h.press("ctrl+t")
+			}
+
+			h.SetFilter(tt.filter)
+
+			assertEqual(t, "shown", h.shown(), tt.want)
+			assertEqual(t, "path of a value match", h.MatchedPath(disk{name: "aws_db.x"}), "id")
+			assertEqual(t, "path of an address match", h.MatchedPath(disk{name: "aws_instance.w_e_b"}), "")
+			_, scored := h.Score("aws_db.x")
+			assertEqual(t, "value match has a score", scored, false)
+		})
+	}
+}
+
+// visit moves the cursor over every row and returns the names of the selected items.
+func (h *host) visit() string {
+	var names []string
+	h.press("g")
+	for range h.Rows() {
+		if item, ok := h.Selected(); ok {
+			names = append(names, item.name)
+		}
+		h.press("down")
+	}
+	return strings.Join(names, " ")
+}
+
+func TestBrowser_GivenATree_WhenFiltered_ShouldKeepTheOrderOfItsRows(t *testing.T) {
+	h := newHost(disks("module.b.aws_vpc.web", "aws_instance.web", "aws_instance.w_e_b", "module.a.aws_vpc.x", "aws_db.y", "module.a.aws_db.w_e_b", "aws_db.z"), 0)
+	h.values = map[string][]sdk.ResourceValue{"aws_db.y": values("id", "my-web"), "module.a.aws_vpc.x": values("id", "web-1")}
+	h.press("ctrl+t")
+	assertEqual(t, "shown in the collapsed tree", h.shown(),
+		"module.a.aws_db.w_e_b module.a.aws_vpc.x module.b.aws_vpc.web aws_db.y aws_db.z aws_instance.w_e_b aws_instance.web")
+	h.press("]")
+	rows := h.Rows()
+	assertEqual(t, "selected without a filter", h.visit(), h.shown())
+
+	h.SetFilter("web")
+
+	assertEqual(t, "shown", h.shown(), "module.a.aws_db.w_e_b module.a.aws_vpc.x module.b.aws_vpc.web aws_db.y aws_instance.w_e_b aws_instance.web")
+	assertEqual(t, "selected", h.visit(), h.shown())
+	unmatched := func(row string) bool { return strings.Contains(row, "aws_db.z") }
+	assertEqual(t, "rows", strings.Join(h.Rows(), "\n"), strings.Join(slices.DeleteFunc(rows, unmatched), "\n"))
+
+	h.SetFilter("")
+	h.press("ctrl+t")
+	assertEqual(t, "shown in the flat list again", h.shown(),
+		"module.b.aws_vpc.web aws_instance.web aws_instance.w_e_b module.a.aws_vpc.x aws_db.y module.a.aws_db.w_e_b aws_db.z")
+}
+
+// Terraform can keep an old object next to the current one, so an address is not unique.
+func TestBrowser_GivenTwoItemsAtOneAddress_ShouldKeepTheirMatchesApart(t *testing.T) {
+	first, second := disk{name: "disk.a", size: "1G"}, disk{name: "disk.a", size: "2G"}
+	for _, tree := range []bool{false, true} {
+		for _, items := range [][]disk{{first, second}, {second, first}} {
+			t.Run(fmt.Sprintf("tree=%t/%s first", tree, items[0].size), func(t *testing.T) {
+				h := newHost(items, 0)
+				h.Values = func(d disk) []sdk.ResourceValue {
+					if d == first {
+						return values("id", "vol-1", "tag", "both")
+					}
+					return values("id", "vol-2", "name", "both")
+				}
+				if tree {
+					h.press("ctrl+t")
+				}
+
+				h.SetFilter("vol-2")
+				assertEqual(t, "shown", len(h.Shown()), 1)
+				selected, _ := h.Selected()
+				assertEqual(t, "selected", selected, second)
+				assertEqual(t, "path of the match", h.MatchedPath(second), "id")
+				assertEqual(t, "path of the other", h.MatchedPath(first), "")
+
+				h.SetFilter("both")
+				assertEqual(t, "shown for both", len(h.Shown()), 2)
+				assertEqual(t, "path in the first", h.MatchedPath(first), "tag")
+				assertEqual(t, "path in the second", h.MatchedPath(second), "name")
+			})
+		}
+	}
+}
+
+func TestBrowser_GivenTwoCharacters_ShouldMatchNoValue(t *testing.T) {
+	h := newHost(disks("disk.a"), 0)
+	h.values = map[string][]sdk.ResourceValue{"disk.a": values("id", "xyz-éé")}
+	for _, tt := range []struct{ filter, shown, path string }{
+		{"xy", "", ""}, {"éé", "", ""}, {"xyz", "disk.a", "id"}, {"xy", "", ""}, {"", "disk.a", ""},
+	} {
+		h.SetFilter(tt.filter)
+		assertEqual(t, tt.filter+": shown", h.shown(), tt.shown)
+		assertEqual(t, tt.filter+": path", h.MatchedPath(disk{name: "disk.a"}), tt.path)
+	}
+}
+
+func TestBrowser_GivenAFilterThePluginMatches_ShouldMatchNoValue(t *testing.T) {
+	h := newHost(disks("disk.a"), 0)
+	h.values = map[string][]sdk.ResourceValue{"disk.a": values("id", "+100g")}
+	h.SetFilter("+100g")
+	assertEqual(t, "shown", h.shown(), "")
+}
+
+func TestBrowser_GivenPinnedOnlyView_ShouldMatchValuesOfPinnedItemsOnly(t *testing.T) {
+	h := newHost(disks("disk.a", "disk.b"), 0)
+	h.values = map[string][]sdk.ResourceValue{"disk.a": values("id", "prod-1"), "disk.b": values("id", "prod-2")}
+	h.pin("disk.b")
+	h.press("ctrl+p")
+	h.SetFilter("prod")
+	assertEqual(t, "shown", h.shown(), "disk.b")
+	assertEqual(t, "path", h.MatchedPath(disk{name: "disk.b"}), "id")
+}
+
+func BenchmarkBrowser_FilterByValue(b *testing.B) {
+	items := make([]disk, 5000)
+	byName := make(map[string][]sdk.ResourceValue, len(items))
+	for i := range items {
+		items[i].name = fmt.Sprintf("module.app%d.aws_iam_role.role%d", i%50, i)
+		for j := range 50 {
+			byName[items[i].name] = append(byName[items[i].name], sdk.ResourceValue{
+				Path: fmt.Sprintf("attribute_%02d", j), Folded: fmt.Sprintf("arn:aws:iam::123456789012:role/service-%d-%d", i, j),
+			})
+		}
+	}
+	h := newHost(items, 0)
+	h.values = byName
+	for b.Loop() {
+		h.SetFilter("arn:aws:iam::123456789012:role/service-4999-49")
+	}
+	if got, want := h.shown(), "module.app49.aws_iam_role.role4999"; got != want {
+		b.Fatalf("shown = %q, want %q", got, want)
+	}
 }

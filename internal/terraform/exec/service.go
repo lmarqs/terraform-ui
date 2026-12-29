@@ -118,13 +118,20 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 	if state, ok := s.cache.GetState(); ok {
 		return state, nil
 	}
+	_, state, err := s.fetchState(ctx)
+	return state, err
+}
+
+// fetchState asks terraform for the state, whatever the cache holds, and caches it with
+// the list of its resources.
+func (s *ExecService) fetchState(ctx context.Context) ([]sdk.Resource, *tfjson.State, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
 	tf, err := s.newTerraform()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var state *tfjson.State
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
@@ -133,14 +140,14 @@ func (s *ExecService) loadState(ctx context.Context) (*tfjson.State, error) {
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("reading terraform state: %w", err)
+		return nil, nil, fmt.Errorf("reading terraform state: %w", err)
 	}
-	var resources []sdk.Resource
+	resources := []sdk.Resource{}
 	if state != nil && state.Values != nil {
 		resources = terraform.ParseStateResources(state.Values.RootModule)
 	}
 	s.cache.SetState(resources, state)
-	return state, nil
+	return resources, state, nil
 }
 
 func (s *ExecService) newTerraform() (*terraformCLI, error) {

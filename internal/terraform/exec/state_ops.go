@@ -16,31 +16,22 @@ func (s *ExecService) StateList(ctx context.Context, opts ...sdk.StateListOption
 	cfg := sdk.ApplyStateListOptions(opts)
 	if cfg.ShouldSkipCache() {
 		s.cache.InvalidateState()
-	} else if resources, ok := s.cache.GetResources(); ok {
+	}
+	if resources, ok := s.cache.GetResources(); ok {
 		return resources, nil
 	}
-
-	state, err := s.loadState(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if state == nil || state.Values == nil {
-		return []sdk.Resource{}, nil
-	}
-
-	resources := terraform.ParseStateResources(state.Values.RootModule)
-	return resources, nil
+	resources, _, err := s.fetchState(ctx)
+	return resources, err
 }
 
 // Show returns detailed information about a specific resource.
-// Sensitive attribute values are redacted before returning.
-func (s *ExecService) Show(ctx context.Context, address string) (string, error) {
+// Sensitive attribute values are redacted before returning, except the one of reveal.
+func (s *ExecService) Show(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 	state, err := s.loadState(ctx)
 	if err != nil {
-		return "", err
+		return sdk.ResourceDetail{}, err
 	}
-	return terraform.ShowResourceJSON(state, address)
+	return terraform.ShowResourceJSON(state, key, reveal)
 }
 
 // StateRm removes a resource from state.

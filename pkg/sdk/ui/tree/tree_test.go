@@ -1733,3 +1733,21 @@ func TestTree_MoveTo_GivenPosition_ShouldClampToVisibleRows(t *testing.T) {
 		}
 	}
 }
+
+func TestItems_ShouldFollowTheRowsAndIncludeCollapsedBranches(t *testing.T) {
+	items := []Item{testItem{"b.z"}, testItem{"module.n.a.y"}, testItem{"b.a"}, testItem{"module.m.module.k.a.x"}, testItem{"module.m.a.w"}}
+	tr := New(items)
+
+	collapsed := tr.Items()
+
+	tr.ExpandAll()
+	var rows []Item
+	for _, node := range tr.Nodes() {
+		if node.Kind == KindLeaf {
+			rows = append(rows, node.Item)
+		}
+	}
+	if len(rows) != len(items) || !reflect.DeepEqual(collapsed, rows) {
+		t.Errorf("Items() = %v, want the order of the expanded rows %v", collapsed, rows)
+	}
+}

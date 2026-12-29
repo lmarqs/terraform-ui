@@ -145,6 +145,8 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "esc":
 		f.plugin.detail.Close()
 		return nil, nil
+	case "x":
+		return f, f.plugin.revealNext()
 	case "e":
 		address := f.plugin.detail.Address()
 		return f, func() tea.Msg { return sdk.EditRequestMsg{Addresses: []string{address}} }

@@ -18,18 +18,21 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 			_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
 			return err
 		},
-		"apply":            func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
-		"validate":         func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err },
-		"validate json":    func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err },
-		"output":           func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err },
-		"output json":      func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err },
-		"version":          func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err },
-		"version json":     func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },
-		"init":             func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
-		"force-unlock":     func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") },
-		"console":          func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
-		"state list":       func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
-		"state show":       func(ctx context.Context, s sdk.Service) error { _, err := s.Show(ctx, "a.b"); return err },
+		"apply":         func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
+		"validate":      func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err },
+		"validate json": func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err },
+		"output":        func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err },
+		"output json":   func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err },
+		"version":       func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err },
+		"version json":  func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },
+		"init":          func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
+		"force-unlock":  func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") },
+		"console":       func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
+		"state list":    func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
+		"state show": func(ctx context.Context, s sdk.Service) error {
+			_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"}, "")
+			return err
+		},
 		"state rm":         func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") },
 		"state mv":         func(ctx context.Context, s sdk.Service) error { return s.StateMove(ctx, "a.b", "a.c") },
 		"import":           func(ctx context.Context, s sdk.Service) error { return s.Import(ctx, "a.b", "id") },

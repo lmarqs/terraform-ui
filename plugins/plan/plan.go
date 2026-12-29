@@ -532,7 +532,8 @@ func (e *Plugin) inspectSelected() tea.Cmd {
 	if change == nil {
 		return nil
 	}
-	e.detail.Open(change.Resource.Address, e.buildInspectContent(change))
+	e.detail.Open(change.Resource.Address, e.buildInspectContent(change, ""))
+	e.detail.SetSensitive(sensitiveKeys(change.AttributeDiffs))
 	e.detailDeposed = change.Resource.Deposed
 	if e.Filtering() {
 		e.stack.Pop()
@@ -541,7 +542,37 @@ func (e *Plugin) inspectSelected() tea.Cmd {
 	return nil
 }
 
-func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
+func sensitiveKeys(diffs []sdk.AttributeDiff) []string {
+	var keys []string
+	for _, diff := range diffs {
+		if diff.Sensitive {
+			keys = append(keys, diff.Key)
+		}
+	}
+	return keys
+}
+
+func (e *Plugin) revealNext() tea.Cmd {
+	moved, refused := e.detail.HandleReveal()
+	if !moved {
+		return refused
+	}
+	e.renderOpenDetail()
+	if name := e.detail.Revealed(); name != "" {
+		e.detail.ScrollToPrefix("  " + sdk.Printable(name) + " (sensitive)")
+	}
+	return nil
+}
+
+// Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
+func (e *Plugin) Leave() {
+	e.detail.Mask()
+	e.renderOpenDetail()
+}
+
+// buildInspectContent renders the details of change. Of its sensitive attributes, only
+// revealed shows its value.
+func (e *Plugin) buildInspectContent(change *sdk.PlanChange, revealed string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "Action:   %s %s\n", sdk.ActionSymbol(change.Action), string(change.Action))
@@ -572,7 +603,7 @@ func (e *Plugin) buildInspectContent(change *sdk.PlanChange) string {
 
 	if len(change.AttributeDiffs) > 0 {
 		b.WriteString("\nAttributes:\n")
-		b.WriteString(sdk.RenderAttributeDiffs(change.AttributeDiffs))
+		b.WriteString(sdk.RenderAttributeDiffs(change.AttributeDiffs, revealed))
 	}
 
 	if e.assessment != nil {

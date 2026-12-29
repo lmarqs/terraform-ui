@@ -355,17 +355,21 @@ func (t *Tree) PinAddresses(node *Node) []string {
 	if node.Kind == KindLeaf {
 		return []string{node.Address()}
 	}
-	return t.leafAddresses(node.branch, nil)
+	var addresses []string
+	for _, item := range node.branch.leaves(nil) {
+		addresses = append(addresses, item.Address())
+	}
+	return addresses
 }
 
-func (t *Tree) leafAddresses(node *treeNode, acc []string) []string {
-	for _, child := range node.children {
-		acc = t.leafAddresses(child, acc)
+// Items returns every item in the order of the rows, also those in a collapsed branch.
+func (t *Tree) Items() []Item { return t.root.leaves(nil) }
+
+func (n *treeNode) leaves(acc []Item) []Item {
+	for _, child := range n.children {
+		acc = child.leaves(acc)
 	}
-	for _, item := range node.items {
-		acc = append(acc, item.Address())
-	}
-	return acc
+	return append(acc, n.items...)
 }
 
 // PinStateOf reports how much of a row is pinned, given the caller's pin

@@ -122,11 +122,11 @@ func (r *MacroService) StateList(_ context.Context, _ ...sdk.StateListOption) ([
 	return []sdk.Resource{}, nil
 }
 
-func (r *MacroService) Show(_ context.Context, address string) (string, error) {
+func (r *MacroService) Show(_ context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
 	if state, ok := r.cache.GetState(); ok {
-		return ShowResourceJSON(state, address)
+		return ShowResourceJSON(state, key, reveal)
 	}
-	return "{}", nil
+	return sdk.ResourceDetail{Text: "{}"}, nil
 }
 
 func (r *MacroService) Workspace(_ context.Context) (string, error) {

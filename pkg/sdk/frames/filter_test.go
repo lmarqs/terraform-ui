@@ -395,7 +395,7 @@ func TestFilterFrame_ActionSymbolCharsAreTextInput(t *testing.T) {
 func TestFilterFrame_NonFilterCharsAreIgnored(t *testing.T) {
 	f := NewFilterFrame(FilterOpts{})
 
-	for _, key := range []string{"!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "=", ":", ";", "'", ",", "<", ">", "?", "\\", "|", "{", "}", "`", "\""} {
+	for _, key := range []string{"!", "#", "$", "%", "^", "&", "*", "(", ")", "=", ";", "'", ",", "<", ">", "?", "\\", "|", "{", "}", "`", "\""} {
 		f.Update(keyMsg(key))
 	}
 
@@ -584,6 +584,23 @@ func TestIsTextInput(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := IsTextInput(tt.msg); got != tt.want {
 				t.Fatalf("IsTextInput(%+v) = %v, want %v", tt.msg, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFilterFrame_GivenAnARN_ShouldKeepEveryCharacter(t *testing.T) {
+	for _, text := range []string{"arn:aws:iam::123456789012:role/app", "ops@example.com"} {
+		t.Run(text, func(t *testing.T) {
+			pasted, typed := NewFilterFrame(FilterOpts{}), NewFilterFrame(FilterOpts{})
+
+			pasted.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+			for _, r := range text {
+				typed.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+			}
+
+			if pasted.Query != text || typed.Query != text {
+				t.Errorf("pasted = %q, typed = %q, want %q", pasted.Query, typed.Query, text)
 			}
 		})
 	}

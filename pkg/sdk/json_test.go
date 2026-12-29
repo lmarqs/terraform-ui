@@ -33,3 +33,10 @@ func TestMarshalJSON_WhenUnmarshalable_ShouldPanic(t *testing.T) {
 	}()
 	MarshalJSON(make(chan int))
 }
+
+func TestDisplayJSON_ShouldKeepTheCharactersThatMarshalJSONEscapes(t *testing.T) {
+	got := DisplayJSON(map[string]string{"a&b": `<"x">`})
+	if want := "{\n  \"a&b\": \"<\\\"x\\\">\"\n}"; got != want {
+		t.Errorf("DisplayJSON() = %q, want %q", got, want)
+	}
+}

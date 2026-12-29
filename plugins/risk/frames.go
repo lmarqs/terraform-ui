@@ -61,7 +61,7 @@ func (e *Plugin) inspectSelected() {
 	label := instanceLabel(item.change.Resource.Address, item.change.Resource.Deposed)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Action:   %s %s\nAddress:  %s\nRisk:     %s\n\nAttributes:\n", sdk.ActionSymbol(item.change.Action), item.change.Action, label, risk)
-	b.WriteString(sdk.RenderAttributeDiffs(item.change.AttributeDiffs))
+	b.WriteString(sdk.RenderAttributeDiffs(item.change.AttributeDiffs, ""))
 	for _, reason := range item.row.Reasons {
 		fmt.Fprintf(&b, "\n%s\n", reason.Message)
 	}

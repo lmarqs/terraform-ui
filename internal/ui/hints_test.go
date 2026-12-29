@@ -269,6 +269,8 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"^p all":         func(k pressedKey) bool { return k.offers("^p", "pinned") && !k.shows("[pinned]") },
 	"[ collapse":     func(k pressedKey) bool { return k.shows("▶") && !k.shows("▼") },
 	"] expand":       func(k pressedKey) bool { return k.shows("▼") && !k.shows("▶") },
+	"x reveal":       func(k pressedKey) bool { return k.shows(secretValue) && k.offers("x", "hide") },
+	"x hide":         func(k pressedKey) bool { return !k.shows(secretValue) && k.offers("x", "reveal") },
 	"^w wrap(on)":    func(k pressedKey) bool { return k.offers("^w", "wrap(off)") },
 	"^w wrap(off)":   func(k pressedKey) bool { return k.offers("^w", "wrap(on)") },
 	"l log":          func(k pressedKey) bool { return k.top() == "stream" },
@@ -381,6 +383,11 @@ func openTree(modules tea.Msg) func(d *appDriver) {
 	}
 }
 
+func openSecretDetails(d *appDriver) {
+	d.send(tfuiplan.PlanResultMsg{Summary: secretChanges()})
+	d.press(tea.KeyEnter)
+}
+
 func planStates() []hintState {
 	inModules := tfuiplan.PlanResultMsg{Summary: changes("module.a.aws_vpc.main", "module.b.aws_vpc.main")}
 	failed := tfuiplan.PlanResultMsg{Err: errors.New("plan failed")}
@@ -417,6 +424,7 @@ func planStates() []hintState {
 			d.press(tea.KeyEnter)
 			d.follow(d.press(tea.KeySpace))
 		}, []string{web}},
+		{name: "details with a sensitive value", open: openSecretDetails},
 		{"palette", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.key('!') }, []string{"aws_s3_bucket.data"}},
 		{name: "error", open: func(d *appDriver) { d.send(failed) }},
 		{name: "error with pins", open: func(d *appDriver) { d.pin("aws_instance.web"); d.send(failed) }},
@@ -426,7 +434,9 @@ func planStates() []hintState {
 }
 
 func TestPlan_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
-	checkHints(t, planView, planStates())
+	// Not in planStates: an analysis view does not give the same screen back over a revealed value.
+	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretDetails(d); d.key('x') }}
+	checkHints(t, planView, append(planStates(), revealed))
 }
 
 // openStateDetails opens the first row's details and leaves the cursor on the second:
@@ -435,6 +445,12 @@ func openStateDetails(d *appDriver) {
 	details := d.press(tea.KeyEnter)
 	d.key('j')
 	d.follow(details)
+}
+
+// openSecretStateDetails opens details with one sensitive attribute, "password".
+func openSecretStateDetails(d *appDriver) {
+	d.app.svc.(*sdktest.MockService).ShowFn = showSecret
+	d.follow(d.press(tea.KeyEnter))
 }
 
 func stateStates() []hintState {
@@ -460,6 +476,7 @@ func stateStates() []hintState {
 		{name: "filter on a tree", open: func(d *appDriver) { openTree(inModules)(d); d.key('/'); d.press(tea.KeyEnter); d.press(tea.KeyDown) }},
 		{name: "filter on a tree without modules", open: func(d *appDriver) { d.press(tea.KeyCtrlT); d.key('/') }},
 		{"details", openStateDetails, []string{web}},
+		{name: "details with a sensitive value", open: openSecretStateDetails},
 		{"palette", func(d *appDriver) { d.pin("aws_s3_bucket.data"); d.key('!') }, []string{"aws_s3_bucket.data"}},
 		{"palette for a batch", func(d *appDriver) { d.pin(web, "aws_s3_bucket.data"); d.key('!') }, []string{web, "aws_s3_bucket.data"}},
 		{name: "mutation", open: mutate},
@@ -467,6 +484,7 @@ func stateStates() []hintState {
 		{name: "mutation on a tree", open: func(d *appDriver) { openTree(inModules)(d); mutate(d) }},
 		{name: "mutation under a filter", open: func(d *appDriver) { d.pin("aws_instance.web"); mutate(d); d.key('/') }},
 		{"mutation under details", func(d *appDriver) { openStateDetails(d); mutate(d) }, []string{web}},
+		{name: "mutation under details with a sensitive value", open: func(d *appDriver) { openSecretStateDetails(d); mutate(d) }},
 		{name: "mutation after an invalidation", open: func(d *appDriver) { mutate(d); invalidate(d) }},
 		{name: "error", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New("state list failed")}) }},
 		{name: "locked", open: func(d *appDriver) { d.send(tfuistate.StateListMsg{Err: errors.New(lockError)}) }},
@@ -474,7 +492,10 @@ func stateStates() []hintState {
 }
 
 func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
-	checkHints(t, stateView, stateStates())
+	// Not in stateStates, for the reason that planStates lacks them.
+	revealing := hintState{name: "details while a value loads", open: func(d *appDriver) { openSecretStateDetails(d); d.key('x') }}
+	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretStateDetails(d); d.follow(d.key('x')) }}
+	checkHints(t, stateView, append(stateStates(), revealing, revealed))
 }
 
 // State's details take m and n without a hint, so checkHints does not press them.

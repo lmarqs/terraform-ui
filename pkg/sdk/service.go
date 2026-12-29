@@ -65,8 +65,9 @@ type Service interface {
 	// StateList returns all managed resources in the current terraform state.
 	StateList(ctx context.Context, opts ...StateListOption) ([]Resource, error)
 
-	// Show returns a JSON representation of a specific resource identified by address.
-	Show(ctx context.Context, address string) (string, error)
+	// Show returns the details of the object that key names. They hide every sensitive
+	// attribute but the top-level one that reveal names; "" reveals none.
+	Show(ctx context.Context, key InstanceKey, reveal string) (ResourceDetail, error)
 
 	// Workspace returns the name of the currently selected terraform workspace.
 	Workspace(ctx context.Context) (string, error)

@@ -13,7 +13,7 @@ func TestRenderAttributeDiffs_GivenValues_ShouldShowEveryPathAndMaskSensitiveVal
 		{Key: "password", OldValue: "secret-before", NewValue: "secret-after", Sensitive: true, ForcesNew: true},
 		{Key: "tags.Owner", OldValue: "ops", NewValue: "platform"},
 	}
-	view := ansi.Strip(RenderAttributeDiffs(diffs))
+	view := ansi.Strip(RenderAttributeDiffs(diffs, ""))
 	for _, want := range []string{"  ami (forces new):", "    - ami-old", "    + (known after apply)", "password: (sensitive)", "  tags.Owner:", "    - ops", "    + platform"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("full diff missing %q:\n%s", want, view)
@@ -24,8 +24,22 @@ func TestRenderAttributeDiffs_GivenValues_ShouldShowEveryPathAndMaskSensitiveVal
 	}
 }
 
+func TestRenderAttributeDiffs_GivenANameToReveal_ShouldShowOnlyThatOneAndSayItIsSensitive(t *testing.T) {
+	diffs := []AttributeDiff{
+		{Key: "password", OldValue: `"hunter2"`, NewValue: `"hunter3"`, Sensitive: true, ForcesNew: true},
+		{Key: "size", OldValue: "1", NewValue: "2"},
+		{Key: "token", OldValue: `"t1"`, NewValue: `"t2"`, Sensitive: true},
+	}
+	want := "  password (sensitive) (forces new):\n    - \"hunter2\"\n    + \"hunter3\"\n" +
+		"  size:\n    - 1\n    + 2\n" +
+		"  token: (sensitive)\n"
+	if got := RenderAttributeDiffs(diffs, "password"); got != want {
+		t.Errorf("diff = %q, want %q", got, want)
+	}
+}
+
 func TestRenderAttributeDiffs_GivenNoChanges_ShouldRenderNothing(t *testing.T) {
-	if got := RenderAttributeDiffs(nil); got != "" {
+	if got := RenderAttributeDiffs(nil, ""); got != "" {
 		t.Errorf("empty diff = %q, want empty", got)
 	}
 }
@@ -157,5 +171,26 @@ func TestRenderCompactAttributeDiffs_GivenPartlyUnknownValueAtNarrowWidth_Should
 	want := []string{`    tags: {"env":"prod… → {"env":"stage…`}
 	if len(got) != len(want) || got[0] != want[0] {
 		t.Fatalf("rows = %q, want %q", got, want)
+	}
+}
+
+func TestRenderAttributeDiffs_GivenControlCharactersOnOneLine_ShouldShowThemAsText(t *testing.T) {
+	got := RenderAttributeDiffs([]AttributeDiff{{Key: "name", OldValue: "\"a\u009b2J\"", NewValue: "\"b\x7f\""}}, "")
+	want := "  name:\n" + `    - "a\u009b2J"` + "\n" + `    + "b\x7f"` + "\n"
+	if got != want {
+		t.Errorf("diff = %q, want %q", got, want)
+	}
+}
+
+func TestRenderCompactAttributeDiffs_GivenControlCharacters_ShouldShowThemAsTextWithinTheWidth(t *testing.T) {
+	diffs := []AttributeDiff{{Key: "name", OldValue: "\"a\u009b2J\"\nx", NewValue: "\"b\x7f\"\ny"}}
+	for width, want := range map[int]string{
+		80: `    name: "a\u009b2J" x → "b\x7f" y`,
+		30: `    name: "a\u009… → "b\x7f" y`,
+	} {
+		got := RenderCompactAttributeDiffs(diffs, width)
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("width %d: rows = %q, want %q", width, got, want)
+		}
 	}
 }
