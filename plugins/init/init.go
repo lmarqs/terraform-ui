@@ -25,7 +25,7 @@ type Plugin struct {
 	ch    <-chan string // the output of the latest init
 
 	// Form state (preserved across runs for re-fill). Each field maps to a
-	// terraform init flag that terraform-exec accepts.
+	// terraform init flag.
 	upgrade        bool
 	reconfigure    bool
 	backend        bool
@@ -34,6 +34,7 @@ type Plugin struct {
 	fromModule     string
 	pluginDir      []string
 	backendConfigs []string
+	typed          Input // the flags of the command line
 	cancelFn       context.CancelFunc
 
 	running bool         // an init runs whose result the plugin awaits
@@ -93,15 +94,16 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	}
 	p.resetState()
 	p.result = nil
-	p.upgrade = input.Upgrade
-	p.reconfigure = input.Reconfigure
+	p.typed = input
+	p.upgrade = input.Upgrade != nil && *input.Upgrade
+	p.reconfigure = input.Reconfigure != nil && *input.Reconfigure
 	if input.Backend != nil {
 		p.backend = *input.Backend
 	}
 	p.backendConfigs = input.BackendConfig
 	p.stack.Reset()
 	p.stack.Push(p.buildForm())
-	if input.Run || input.Upgrade || input.Reconfigure || input.Backend != nil || len(input.BackendConfig) > 0 {
+	if input.Run || p.upgrade || p.reconfigure || input.Backend != nil || len(input.BackendConfig) > 0 {
 		return p.run()
 	}
 	return nil
@@ -272,19 +274,20 @@ func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelFn, p.running = cancel, true
 	svc := p.Svc
-	get := p.get
 	opts := sdk.InitOptions{
-		Upgrade:       p.upgrade,
-		Reconfigure:   p.reconfigure,
+		Upgrade:       chosen(p.upgrade, false, p.typed.Upgrade),
+		Reconfigure:   chosen(p.reconfigure, false, p.typed.Reconfigure),
 		BackendConfig: p.backendConfigs,
 		ForceCopy:     p.forceCopy,
-		Get:           &get,
+		Get:           chosen(p.get, true, nil),
 		FromModule:    p.fromModule,
 		PluginDir:     p.pluginDir,
 		Writer:        lw,
 	}
 	if !p.backend {
 		opts.Backend = sdk.BackendDisabled
+	} else if p.typed.Backend != nil {
+		opts.Backend = sdk.BackendEnabled
 	}
 
 	start := time.Now()
@@ -297,6 +300,15 @@ func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
 		p.timer.Start(),
 		sdkframes.WaitForLine(p.ch),
 	)
+}
+
+// chosen returns the value of an option for terraform, and nil when it is terraform's
+// default and no flag was typed.
+func chosen(value, byDefault bool, typed *bool) *bool {
+	if value == byDefault && typed == nil {
+		return nil
+	}
+	return &value
 }
 
 // display renders a form value, falling back to "(none)" when empty.

@@ -161,7 +161,7 @@ func TestExecService_WhenWithDir_ShouldShareRunsTracker(t *testing.T) {
 
 func TestTerraformHasOwnProcessGroup_WhenLinux_ShouldBeTrue(t *testing.T) {
 	if runtime.GOOS != "linux" {
-		t.Skip("terraform-exec sets Setpgid only on linux")
+		t.Skip("terraform gets its own process group only on linux")
 	}
 	if !TerraformHasOwnProcessGroup {
 		t.Error("TerraformHasOwnProcessGroup = false on linux")

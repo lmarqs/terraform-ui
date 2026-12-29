@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -225,46 +226,6 @@ func TestEverySetting_ShouldSetEveryFieldOfTheSettings(t *testing.T) {
 	}
 }
 
-// TF_CLI_ARGS_init puts its flags ahead of tfui's, so a choice left out would be the
-// environment's.
-func TestExecServiceInit_ShouldSayWhetherToUseTheBackendGetModulesAndUpgrade(t *testing.T) {
-	yes, no := true, false
-	for name, tc := range map[string]struct {
-		opts                  sdk.InitOptions
-		backend, get, upgrade string
-	}{
-		"defaults":    {sdk.InitOptions{}, "true", "true", "false"},
-		"backend on":  {sdk.InitOptions{Backend: sdk.BackendEnabled}, "true", "true", "false"},
-		"backend off": {sdk.InitOptions{Backend: sdk.BackendDisabled}, "false", "true", "false"},
-		"get on":      {sdk.InitOptions{Get: &yes}, "true", "true", "false"},
-		"get off":     {sdk.InitOptions{Get: &no}, "true", "false", "false"},
-		"upgrade on":  {sdk.InitOptions{Upgrade: true}, "true", "true", "true"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, calls := answeringTerraform(t)
-
-			if err := svc.Init(context.Background(), tc.opts); err != nil {
-				t.Fatal(err)
-			}
-
-			ran := calls()
-			last := map[string]string{}
-			for _, arg := range strings.Fields(ran[len(ran)-1]) {
-				flag, value, valued := strings.Cut(arg, "=")
-				if !valued {
-					value = "true"
-				}
-				last[flag] = value
-			}
-			for flag, want := range map[string]string{"-backend": tc.backend, "-get": tc.get, "-upgrade": tc.upgrade} {
-				if last[flag] != want {
-					t.Errorf("terraform %s: %s is %q, want %q", ran[len(ran)-1], flag, last[flag], want)
-				}
-			}
-		})
-	}
-}
-
 // A variable of a later flag wins in terraform, so a variable must follow the var-files.
 func TestExecService_WithSettings_ShouldPassTheVarFilesThenTheVariablesByName(t *testing.T) {
 	want := []string{"-var-file=a.tfvars", "-var-file=b.tfvars", "-var a=y", "-var v=x"}
@@ -289,6 +250,70 @@ func TestExecService_WithSettings_ShouldPassTheVarFilesThenTheVariablesByName(t 
 					}
 					last = at
 				}
+			}
+		})
+	}
+}
+
+const settingsAtTheirDefaults = "-parallelism=10 -lock=true -lock-timeout=0s"
+
+// A flag that nobody chose would win over TF_CLI_ARGS_<command>, and one that somebody
+// chose must win, also when it equals terraform's default.
+func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *testing.T) {
+	atDefaults := sdk.TerraformSettings{Parallelism: 10, Lock: sdk.LockEnabled, LockTimeout: "0s"}
+	yes, no := true, false
+	plan := func(opts sdk.PlanOptions) func(sdk.Service) error {
+		return func(s sdk.Service) error { _, err := s.Plan(context.Background(), opts); return err }
+	}
+	planJSON := func(opts sdk.PlanOptions) func(sdk.Service) error {
+		return func(s sdk.Service) error { _, _, err := s.PlanJSON(context.Background(), opts); return err }
+	}
+	apply := func(opts sdk.ApplyOptions) func(sdk.Service) error {
+		return func(s sdk.Service) error { return s.Apply(context.Background(), opts) }
+	}
+	init := func(opts sdk.InitOptions) func(sdk.Service) error {
+		return func(s sdk.Service) error { return s.Init(context.Background(), opts) }
+	}
+	everyPlanOption := sdk.PlanOptions{
+		PlanFile: "p", Targets: []string{"a.b"}, Replace: []string{"c.d"}, Destroy: true, Refresh: sdk.RefreshDisabled,
+	}
+	const everyPlanFlag = "plan -no-color -input=false -out=p -target=a.b -replace=c.d -destroy -refresh=false"
+	for name, tc := range map[string]struct {
+		settings sdk.TerraformSettings
+		run      func(sdk.Service) error
+		want     string
+	}{
+		"plan":                        {run: plan(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
+		"plan json":                   {run: planJSON(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
+		"plan with every option":      {run: plan(everyPlanOption), want: everyPlanFlag},
+		"plan json, every option":     {run: planJSON(everyPlanOption), want: everyPlanFlag},
+		"plan refresh=true":           {run: plan(sdk.PlanOptions{PlanFile: "p", Refresh: sdk.RefreshEnabled}), want: "plan -no-color -input=false -out=p -refresh=true"},
+		"plan with default settings":  {atDefaults, plan(sdk.PlanOptions{PlanFile: "p"}), "plan -no-color -input=false " + settingsAtTheirDefaults + " -out=p"},
+		"plan with ignored arguments": {run: plan(sdk.PlanOptions{PlanFile: "p", ExtraArgs: []string{"-destroy"}}), want: "plan -no-color -input=false -out=p"},
+		"apply of a plan file":        {run: apply(sdk.ApplyOptions{PlanFile: "p"}), want: "apply -no-color -input=false p"},
+		"apply that is approved": {
+			run: apply(sdk.ApplyOptions{AutoApprove: true, Targets: []string{"a.b"}}), want: "apply -no-color -input=false -target=a.b -auto-approve",
+		},
+		"apply with default settings": {atDefaults, apply(sdk.ApplyOptions{PlanFile: "p"}), "apply -no-color -input=false " + settingsAtTheirDefaults + " p"},
+		"init":                        {run: init(sdk.InitOptions{}), want: "init -no-color -input=false"},
+		"init with defaults typed": {
+			run:  init(sdk.InitOptions{Upgrade: &no, Reconfigure: &no, Backend: sdk.BackendEnabled, Get: &yes}),
+			want: "init -no-color -input=false -upgrade=false -reconfigure=false -backend=true -get",
+		},
+		"init with others": {
+			run:  init(sdk.InitOptions{Upgrade: &yes, Reconfigure: &yes, Backend: sdk.BackendDisabled, Get: &no}),
+			want: "init -no-color -input=false -upgrade -reconfigure -backend=false -get=false",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+
+			if err := tc.run(svc.WithSettings(tc.settings)); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := calls()[0]; got != tc.want {
+				t.Errorf("terraform ran %q, want %q", got, tc.want)
 			}
 		})
 	}
@@ -363,8 +388,8 @@ func TestExecService_WhenItChangesTheState_ShouldPassOnlyTheSettingsThatWereChos
 	}
 }
 
-func TestService_WhenItChangesTheState_ShouldRunWhatItRecords(t *testing.T) {
-	for method := range changes {
+func TestService_WhenItChangesSomething_ShouldRunWhatItRecords(t *testing.T) {
+	for _, method := range slices.AppendSeq([]string{"Apply", "Init"}, maps.Keys(changes)) {
 		t.Run(method, func(t *testing.T) {
 			svc, calls := answeringTerraform(t)
 			recorder := terraform.NewMacroService("terraform", nil, "")
@@ -396,7 +421,7 @@ func TestExecServiceImport_GivenADashQuotesAndSpaces_ShouldPassThemAsTheyAre(t *
 }
 
 func TestExecService_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
-	commands := map[string]string{"Init": "init", "Plan": "show", "PlanJSON": "show"}
+	commands := map[string]string{"Init": "init", "Plan": "plan", "PlanJSON": "plan", "Apply": "apply"}
 	for method, args := range changes {
 		commands[method], _, _ = strings.Cut(args, " ")
 	}
@@ -430,18 +455,18 @@ exit 1`)
 	}
 }
 
-func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTerraformExec(t *testing.T) {
+func TestExecService_ShouldGiveEveryCommandTheUsersVariablesWithoutALog(t *testing.T) {
 	for name, value := range map[string]string{
-		"TF_IN_AUTOMATION": "", "TF_VAR_region": "eu",
+		"TF_IN_AUTOMATION": "", "TF_VAR_region": "eu", "TF_APPEND_USER_AGENT": "mine",
 		"TF_LOG": "trace", "TF_LOG_CORE": "trace", "TF_LOG_PATH": "", "TF_LOG_PROVIDER": "trace",
 	} {
 		t.Setenv(name, value)
 	}
-	const want = "TF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
-	methods := slices.AppendSeq(slices.AppendSeq([]string{"Init"}, maps.Keys(changes)), maps.Keys(reads))
+	const want = "TF_APPEND_USER_AGENT=mine\nTF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
+	methods := slices.AppendSeq(slices.AppendSeq([]string{"Plan", "PlanJSON", "Apply", "Init"}, maps.Keys(changes)), maps.Keys(reads))
 	for _, method := range methods {
 		t.Run(method, func(t *testing.T) {
-			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment
+			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG|APPEND_USER_AGENT)' | LC_ALL=C sort > environment
 [ "$1" = output ] && echo '{}' || echo '{"format_version":"1.0"}'`)
 
 			if err := serviceCalls[method].run(context.Background(), svc); err != nil && method != "Show" {
@@ -455,17 +480,54 @@ func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTer
 	}
 }
 
-func TestExecServiceInit_WhenTerraformFails_ShouldStreamWholeLinesAndReportItsErrors(t *testing.T) {
+func TestExecService_GivenTFWorkspace_ShouldRunEveryCommandInIt(t *testing.T) {
+	t.Setenv("TF_WORKSPACE", "prod")
+	for method, call := range serviceCalls {
+		if call.run == nil {
+			continue
+		}
+		t.Run(method, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `echo "$1 in $TF_WORKSPACE" >> "$(dirname "$0")/calls"`)
+
+			_ = call.run(context.Background(), svc) // the fake answers too little for some
+
+			for _, line := range strings.Split(strings.TrimSpace(string(readFile(t, filepath.Join(dir, "calls")))), "\n") {
+				if !strings.HasSuffix(line, " in prod") {
+					t.Errorf("terraform ran %q, want it in prod", line)
+				}
+			}
+		})
+	}
+}
+
+func TestExecService_WhenTerraformFails_ShouldStreamWholeLinesAndReportItsErrors(t *testing.T) {
+	for command, call := range map[string]func(*ExecService, io.Writer) error{
+		"plan": func(s *ExecService, w io.Writer) error {
+			_, err := s.Plan(context.Background(), sdk.PlanOptions{Writer: w})
+			return err
+		},
+		"apply": func(s *ExecService, w io.Writer) error {
+			return s.Apply(context.Background(), sdk.ApplyOptions{Writer: w})
+		},
+		"init": func(s *ExecService, w io.Writer) error {
+			return s.Init(context.Background(), sdk.InitOptions{Writer: w})
+		},
+	} {
+		t.Run(command, func(t *testing.T) { testStreamOfAFailure(t, command, call) })
+	}
+}
+
+func testStreamOfAFailure(t *testing.T, command string, call func(*ExecService, io.Writer) error) {
 	const lines = 300
 	svc, _ := newConsoleService(t, `count() { i=0; while [ $i -lt 300 ]; do printf 'line '; printf "of $1\n"; i=$((i+1)); done; }
 count stdout & count stderr >&2 & wait
 exit 1`)
 	var out strings.Builder // not safe for concurrent writes
 
-	err := svc.Init(context.Background(), sdk.InitOptions{Writer: &out})
+	err := call(svc, &out)
 
-	if err == nil || !strings.HasPrefix(err.Error(), "running terraform init: exit status 1\nline of stderr\n") || strings.Contains(err.Error(), "stdout") {
-		t.Errorf("Init() error = %v, want the exit status and terraform's stderr", err)
+	if err == nil || !strings.HasPrefix(err.Error(), "running terraform "+command+": exit status 1\nline of stderr\n") || strings.Contains(err.Error(), "stdout") {
+		t.Errorf("error = %v, want the exit status and terraform's stderr", err)
 	}
 	got := map[string]int{}
 	for _, line := range strings.Split(out.String(), "\n") {

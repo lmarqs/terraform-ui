@@ -125,10 +125,7 @@ func imperativeService(session *Session, pluginID string) (*directService, error
 	if len(tape) > 0 {
 		session.effects.WriteStderr([]byte("Note: the tape is not played, because this command has no screen\n"))
 	}
-	svc, recorder, err := session.backend(nil)
-	if err != nil {
-		return nil, err
-	}
+	svc, recorder := session.backend(nil)
 	return &directService{Service: svc, session: session, recorder: recorder, settings: settings}, nil
 }
 

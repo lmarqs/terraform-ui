@@ -84,10 +84,14 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 // its own flags.
 func (s *ExecService) change(ctx context.Context, command sdk.Command, runFlags ...string) error {
 	return s.exclusively(ctx, command.Verb, func(ctx context.Context) error {
-		args := slices.Concat(strings.Fields(command.Verb), []string{"-no-color"}, runFlags, command.Flags, command.Args)
-		_, err := s.runArgs(ctx, nil, args...)
+		_, err := s.runArgs(ctx, nil, arguments(command, runFlags...)...)
 		return err
 	})
+}
+
+// arguments returns those of command for a run whose output tfui reads.
+func arguments(command sdk.Command, runFlags ...string) []string {
+	return slices.Concat(strings.Fields(command.Verb), []string{"-no-color"}, runFlags, command.Flags, command.Args)
 }
 
 // exclusively calls run while no other command runs in the directory. Its log leaves out

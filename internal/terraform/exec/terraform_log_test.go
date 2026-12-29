@@ -33,7 +33,6 @@ func setOnlyLogVariables(t *testing.T, vars map[string]string) {
 }
 
 const terraformRecordingLogVariables = `case $1 in
-version) echo '{"terraform_version":"1.14.0"}' ;;
 show) echo '{"format_version":"1.2"}' ;;
 plan | init)
 	printf '%s\n' "TF_LOG=$TF_LOG" "TF_LOG_CORE=$TF_LOG_CORE" "TF_LOG_PROVIDER=$TF_LOG_PROVIDER" > "levels-$1"
@@ -41,7 +40,7 @@ plan | init)
 	;;
 esac`
 
-var callsThroughTerraformExecAndRunArgs = map[string]func(*ExecService) error{
+var planAndInit = map[string]func(*ExecService) error{
 	"plan": func(s *ExecService) error {
 		_, err := s.Plan(context.Background(), sdk.PlanOptions{})
 		return err
@@ -51,18 +50,16 @@ var callsThroughTerraformExecAndRunArgs = map[string]func(*ExecService) error{
 
 func TestExecService_GivenLogPath_ShouldGiveTerraformTheLogVariables(t *testing.T) {
 	tests := map[string]struct {
-		vars     map[string]string
-		wantPath bool
+		vars map[string]string
 	}{
 		"every level": {
-			vars:     map[string]string{"TF_LOG": "DEBUG", "TF_LOG_CORE": "INFO", "TF_LOG_PROVIDER": "TRACE", "TF_LOG_PATH": "/x/tf.log"},
-			wantPath: true,
+			vars: map[string]string{"TF_LOG": "DEBUG", "TF_LOG_CORE": "INFO", "TF_LOG_PROVIDER": "TRACE", "TF_LOG_PATH": "/x/tf.log"},
 		},
-		"core level only":                     {vars: map[string]string{"TF_LOG_CORE": "INFO", "TF_LOG_PATH": "/x/tf.log"}, wantPath: true},
+		"core level only":                     {vars: map[string]string{"TF_LOG_CORE": "INFO", "TF_LOG_PATH": "/x/tf.log"}},
 		"no level, so terraform logs nothing": {vars: map[string]string{"TF_LOG_PATH": "/x/tf.log"}},
 	}
 	for name, tt := range tests {
-		for command, call := range callsThroughTerraformExecAndRunArgs {
+		for command, call := range planAndInit {
 			t.Run(name+"/"+command, func(t *testing.T) {
 				setOnlyLogVariables(t, tt.vars)
 				svc, dir := newConsoleService(t, terraformRecordingLogVariables)
@@ -76,8 +73,7 @@ func TestExecService_GivenLogPath_ShouldGiveTerraformTheLogVariables(t *testing.
 				if got := string(readFile(t, filepath.Join(dir, "levels-"+command))); got != want {
 					t.Errorf("terraform got\n%swant\n%s", got, want)
 				}
-				got := string(readFile(t, filepath.Join(dir, "path-"+command)))
-				if tt.wantPath && got != "/x/tf.log\n" {
+				if got := string(readFile(t, filepath.Join(dir, "path-"+command))); got != "/x/tf.log\n" {
 					t.Errorf("terraform got TF_LOG_PATH=%q, want /x/tf.log", got)
 				}
 			})
@@ -99,7 +95,6 @@ func TestExecService_GivenLogPath_ShouldStreamOnlyWhatPlanAndApplyPrint(t *testi
 		t.Run(command, func(t *testing.T) {
 			setOnlyLogVariables(t, map[string]string{"TF_LOG": "DEBUG", "TF_LOG_PATH": os.DevNull})
 			svc, _ := newConsoleService(t, `case $1 in
-version) echo '{"terraform_version":"1.14.0"}'; echo "version warning" >&2 ;;
 show) echo '{"format_version":"1.2"}' ;;
 *) echo "$1 output"; echo "$1 warning" >&2 ;;
 esac`)
@@ -161,7 +156,7 @@ func TestNewExecService_ShouldWarnOnceOfALogLevelWithoutALogPath(t *testing.T) {
 				var svc *ExecService
 				svc, dir = newConsoleService(t, terraformRecordingLogVariables)
 				commands := svc.WithDir(dir).(*ExecService).WithSettings(sdk.TerraformSettings{}).(*ExecService)
-				for _, call := range callsThroughTerraformExecAndRunArgs {
+				for _, call := range planAndInit {
 					if err := call(commands); err != nil {
 						t.Fatal(err)
 					}
@@ -172,7 +167,7 @@ func TestNewExecService_ShouldWarnOnceOfALogLevelWithoutALogPath(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", got, tt.want)
 			}
 			if tt.vars["TF_LOG_PATH"] == "" {
-				for command := range callsThroughTerraformExecAndRunArgs {
+				for command := range planAndInit {
 					const blank = "TF_LOG=\nTF_LOG_CORE=\nTF_LOG_PROVIDER=\n"
 					if got := string(readFile(t, filepath.Join(dir, "levels-"+command))); got != blank {
 						t.Errorf("%s got\n%swant no level", command, got)
