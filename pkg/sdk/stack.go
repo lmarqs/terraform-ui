@@ -29,8 +29,10 @@ func (s *Stack) Pop() Frame {
 	if len(s.frames) == 0 {
 		return nil
 	}
-	top := s.frames[len(s.frames)-1]
-	s.frames = s.frames[:len(s.frames)-1]
+	last := len(s.frames) - 1
+	top := s.frames[last]
+	s.frames[last] = nil // a closed frame can hold sensitive values
+	s.frames = s.frames[:last]
 	return top
 }
 
@@ -62,7 +64,7 @@ func (s *Stack) Update(msg tea.Msg) tea.Cmd {
 	top := s.frames[len(s.frames)-1]
 	result, cmd := top.Update(msg)
 	if result == nil {
-		s.frames = s.frames[:len(s.frames)-1]
+		s.Pop()
 		return cmd
 	}
 	if result != top {
@@ -91,6 +93,7 @@ func (s *Stack) Hints() []KeyHint {
 // If the stack is empty, this is a no-op.
 func (s *Stack) Clear() {
 	if len(s.frames) > 1 {
+		clear(s.frames[1:])
 		s.frames = s.frames[:1]
 	}
 }

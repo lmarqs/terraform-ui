@@ -64,33 +64,30 @@ func secretState(mask string) *tfjson.State {
 }
 
 func TestShowResourceJSON_GivenAnAttributeToReveal_ShouldShowOnlyThatOne(t *testing.T) {
-	const mask = `{"password":true,"token":{"key":true},"gone":true}`
+	got, err := ShowResourceJSON(secretState(`{"password":true,"token":{"key":true},"gone":true}`), sdk.InstanceKey{Address: "a.b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if printed := fmt.Sprintf("%+v", got); strings.Contains(printed, "hunter2") || strings.Contains(printed, "s3cr3t") {
+		t.Errorf("a value shows before it is revealed: %s", printed)
+	}
+	if names := []string{"password", "token"}; !slices.Equal(got.Sensitive, names) {
+		t.Errorf("Sensitive = %q, want %q", got.Sensitive, names)
+	}
 	for reveal, want := range map[string]struct{ password, token bool }{
 		"password": {true, false},
 		"token":    {false, true},
 	} {
-		t.Run("reveal="+reveal, func(t *testing.T) {
-			got, err := ShowResourceJSON(secretState(mask), sdk.InstanceKey{Address: "a.b"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(got.Text, "hunter2") || strings.Contains(got.Text, "s3cr3t") || strings.Contains(fmt.Sprintf("%+v", got), "hunter2") {
-				t.Errorf("a value shows before it is revealed: %+v", got)
-			}
-			text := got.Reveal(reveal)
-			if strings.Contains(text, `"password": "hunter2"`) != want.password {
-				t.Errorf("want password shown = %t:\n%s", want.password, text)
-			}
-			if strings.Contains(text, `"env": "prod"`) != want.token || strings.Contains(text, `"key": "s3cr3t"`) != want.token {
-				t.Errorf("want the whole token shown = %t:\n%s", want.token, text)
-			}
-			if !strings.Contains(text, `"id": "db-1"`) || strings.Contains(text, "gone") {
-				t.Errorf("want the id, and no attribute that the values lack:\n%s", text)
-			}
-			if names := []string{"password", "token"}; !slices.Equal(got.Sensitive, names) {
-				t.Errorf("Sensitive = %q, want %q", got.Sensitive, names)
-			}
-		})
+		text := got.Reveal(reveal)
+		if strings.Contains(text, `"password": "hunter2"`) != want.password {
+			t.Errorf("%s: want password shown = %t:\n%s", reveal, want.password, text)
+		}
+		if strings.Contains(text, `"env": "prod"`) != want.token || strings.Contains(text, `"key": "s3cr3t"`) != want.token {
+			t.Errorf("%s: want the whole token shown = %t:\n%s", reveal, want.token, text)
+		}
+		if !strings.Contains(text, `"id": "db-1"`) || strings.Contains(text, "gone") {
+			t.Errorf("%s: want the id, and no attribute that the values lack:\n%s", reveal, text)
+		}
 	}
 }
 
