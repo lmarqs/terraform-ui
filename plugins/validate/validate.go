@@ -2,6 +2,7 @@ package validate
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -14,14 +15,8 @@ import (
 type ValidateResultMsg struct {
 	Diagnostics []sdk.Diagnostic
 	Err         error
+	json        []byte // what terraform printed, in a -json run
 	read        uint64 // numbers the run that produced the message
-}
-
-// validateJSONMsg carries raw bytes from terraform validate -json.
-type validateJSONMsg struct {
-	Data []byte
-	Err  error
-	read uint64 // numbers the run, as in ValidateResultMsg
 }
 
 // Plugin implements the terraform validate feature.
@@ -163,12 +158,13 @@ func (p *Plugin) runValidate() tea.Cmd {
 	p.reads++
 	read := p.reads
 	if p.input.JSON {
-		// Passthrough: capture terraform validate -json bytes verbatim.
-		// Stdout returns the bytes; the parsed diagnostics tree stays empty.
-		// ExitCode falls back to 0 because there are no parsed diagnostics.
 		return func() tea.Msg {
 			data, err := svc.ValidateJSON(ctx)
-			return validateJSONMsg{Data: data, Err: err, read: read}
+			if err != nil {
+				return ValidateResultMsg{Err: err, read: read}
+			}
+			diags, err := parseDiagnostics(data)
+			return ValidateResultMsg{Diagnostics: diags, Err: err, json: data, read: read}
 		}
 	}
 	return func() tea.Msg {
@@ -183,22 +179,6 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	case ui.TimerTickMsg:
 		return p, p.timer.Tick()
 
-	case validateJSONMsg:
-		if msg.read != 0 && msg.read != p.reads {
-			return p, nil
-		}
-		p.timer.Stop()
-		if msg.Err != nil {
-			p.status = sdk.StatusError
-			p.errMsg = msg.Err.Error()
-			p.Log.Debug("validate.error", "error", msg.Err.Error(), "json", true)
-			return p, nil
-		}
-		p.status = sdk.StatusDone
-		p.jsonBytes = msg.Data
-		p.Log.Debug("validate.complete", "bytes", len(msg.Data), "json", true)
-		return p, nil
-
 	case ValidateResultMsg:
 		if msg.read != 0 && msg.read != p.reads {
 			return p, nil
@@ -211,6 +191,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			p.status = sdk.StatusDone
 			p.diagnostics = sortDiagnostics(msg.Diagnostics)
+			p.jsonBytes = msg.json
 			p.Log.Debug("validate.complete", "diagnostics", len(p.diagnostics))
 		}
 		return p, nil
@@ -398,14 +379,10 @@ func (p *Plugin) Stderr() []byte {
 }
 
 // ExitCode returns 1 if the validate call failed or validation has errors,
-// 0 otherwise. In JSON passthrough mode there are no parsed diagnostics;
-// only the call status decides.
+// 0 otherwise, as terraform validate does.
 func (p *Plugin) ExitCode() int {
 	if p.status == sdk.StatusError {
 		return 1
-	}
-	if p.input.JSON {
-		return 0
 	}
 	for _, d := range p.diagnostics {
 		if d.Severity.IsError() {
@@ -413,6 +390,30 @@ func (p *Plugin) ExitCode() int {
 		}
 	}
 	return 0
+}
+
+// parseDiagnostics reads the diagnostics from what terraform validate -json printed.
+func parseDiagnostics(data []byte) ([]sdk.Diagnostic, error) {
+	var printed struct {
+		Diagnostics []struct {
+			Severity sdk.DiagnosticSeverity
+			Summary  string
+			Detail   string
+			Range    struct {
+				Filename string
+				Start    struct{ Line int }
+			}
+		}
+	}
+	err := json.Unmarshal(data, &printed)
+	var diags []sdk.Diagnostic
+	for _, d := range printed.Diagnostics {
+		diags = append(diags, sdk.Diagnostic{
+			Severity: d.Severity, Summary: d.Summary, Detail: d.Detail,
+			File: d.Range.Filename, Line: d.Range.Start.Line,
+		})
+	}
+	return diags, err
 }
 
 func sortDiagnostics(diags []sdk.Diagnostic) []sdk.Diagnostic {
