@@ -98,6 +98,25 @@ func TestPlan_GivenOutAndATaint_ShouldReplanToTheFileAndApplyIt(t *testing.T) {
 	assertFileExists(t, planFile)
 }
 
+func TestPlan_GivenDestroyAndATarget_WhenApplied_ShouldDestroyOnlyTheTarget(t *testing.T) {
+	dir := copyFixture(t, "replan-targeted")
+	applyInDir(t, dir)
+
+	tui := startTUI(t, "plan", "-project", dir, "-destroy", "-target", "terraform_data.alpha")
+	tui.await("- terraform_data.alpha", "Plan: 1 to destroy [targeted] [destroy]", "auto-apply")
+
+	tui.press("a")
+	tui.await("Plan: 1 to destroy [targeted] [destroy]", "[y]es")
+	tui.press("y")
+	tui.await("Apply complete.")
+	assertStateEquals(t, dir, []string{"terraform_data.beta"})
+
+	// Without -destroy, the replan would create alpha again.
+	tui.press("\x1b")
+	tui.await("No changes to the targeted resources.")
+	tui.quit()
+}
+
 func assertTargetedToAlpha(t *testing.T, step, shown string) {
 	t.Helper()
 	if !strings.Contains(shown, "[targeted]") {

@@ -352,6 +352,37 @@ func TestPlanJSON_GivenALiveRun_ShouldPlanOnceAndReturnTheSummaryOfTheBytes(t *t
 	}
 }
 
+func TestPlan_GivenDestroy_ShouldMarkOnlyAPlanThatRanWithIt(t *testing.T) {
+	const document = `{"format_version":"1.2"}`
+	live, _ := showingTerraform(t, document)
+	source := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(source, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cache := terraform.NewServiceCache()
+	if err := cache.SeedPlan(source, nil); err != nil {
+		t.Fatal(err)
+	}
+	loaded := NewExecService(t.TempDir(), "/nonexistent/terraform", cache)
+	for name, tc := range map[string]struct {
+		svc   *ExecService
+		typed sdk.TypedFlags
+		want  bool
+	}{
+		"on":     {live, sdk.TypedFlags{"-destroy=true"}, true},
+		"off":    {live, sdk.TypedFlags{"-destroy=false"}, false},
+		"loaded": {loaded, sdk.TypedFlags{"-destroy=true"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			summary, err := tc.svc.WithSettings(sdk.TerraformSettings{Typed: tc.typed}).Plan(context.Background(), sdk.PlanOptions{})
+
+			if err != nil || summary.Destroy != tc.want {
+				t.Errorf("Plan() = %+v, %v; want Destroy %t", summary, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestPlanJSON_GivenAFormatThatCannotBeRead_ShouldReturnTheBytesWithTheError(t *testing.T) {
 	const document = `{"format_version":"2.0","resource_changes":[]}`
 	svc, _ := showingTerraform(t, document)

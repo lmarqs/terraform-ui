@@ -78,6 +78,23 @@ func TestPlanSummary_SummaryLine_GivenActionInvocations_ShouldCountThemAfterTheO
 	}
 }
 
+func TestPlanSummary_Marks_ShouldNameWhatIsSpecialAboutThePlan(t *testing.T) {
+	for _, tc := range []struct {
+		summary  PlanSummary
+		targeted bool
+		want     string
+	}{
+		{PlanSummary{}, false, ""},
+		{PlanSummary{}, true, " [targeted]"},
+		{PlanSummary{Destroy: true}, false, " [destroy]"},
+		{PlanSummary{Destroy: true}, true, " [targeted] [destroy]"},
+	} {
+		if got := ansi.Strip(tc.summary.Marks(tc.targeted)); got != tc.want {
+			t.Errorf("Marks(%t) of %+v = %q, want %q", tc.targeted, tc.summary, got, tc.want)
+		}
+	}
+}
+
 func TestPlanSummary_Mutations_GivenEffects_ShouldLeaveOutForgetMoveAndImport(t *testing.T) {
 	s := &PlanSummary{}
 	for _, action := range []Action{ActionForget, ActionCreate, ActionMove, ActionUpdate, ActionImport, ActionDelete} {

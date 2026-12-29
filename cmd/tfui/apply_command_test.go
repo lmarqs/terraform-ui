@@ -15,24 +15,6 @@ import (
 	"github.com/lmarqs/terraform-ui/plugins/apply"
 )
 
-func TestAutoApproved_ShouldLeaveAValueThatIsNoBooleanToTerraform(t *testing.T) {
-	for _, tc := range []struct {
-		typed sdk.TypedFlags
-		want  bool
-	}{
-		{nil, false},
-		{sdk.TypedFlags{"-auto-approve=true"}, true},
-		{sdk.TypedFlags{"-auto-approve=1"}, true},
-		{sdk.TypedFlags{"-auto-approve=false"}, false},
-		{sdk.TypedFlags{"-auto-approve=true", "-auto-approve=false"}, false},
-		{sdk.TypedFlags{"-auto-approve=maybe"}, true},
-	} {
-		if got := turnedOn(tc.typed, "auto-approve"); got != tc.want {
-			t.Errorf("turnedOn(%q) = %t, want %t", tc.typed, got, tc.want)
-		}
-	}
-}
-
 // TestRequireApplyConfirmable enforces the invariant: apply without
 // --auto-approve must never run in a context where it cannot confirm. The TUI
 // prompt is the only confirmation gate, so a non-interactive session (silent

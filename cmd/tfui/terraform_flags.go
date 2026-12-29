@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -49,15 +48,4 @@ func (s *Session) terraformArgs(typed sdk.TypedFlags) sdk.TypedFlags {
 		return typed
 	}
 	return slices.Concat(typed, sdk.TypedFlags{"--"}, s.cfg.ExtraArgs)
-}
-
-// turnedOn reports whether typed turns the switch name on. It does with a value that is no
-// boolean too, for terraform to reject.
-func turnedOn(typed sdk.TypedFlags, name string) bool {
-	values := typed.Values(name)
-	if len(values) == 0 {
-		return false
-	}
-	on, err := strconv.ParseBool(values[len(values)-1])
-	return on || err != nil
 }

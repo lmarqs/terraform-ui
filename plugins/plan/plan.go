@@ -645,7 +645,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	header := e.paneHeader(filterLine, width, height)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
 	if noMatches && sectionStops(e.summary) == 0 {
-		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
+		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.summary.Marks(e.targeted)
 		if e.errored() {
 			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), barRows(e.list.Actions(), width), 0).render(noChanges)
 		}
@@ -663,7 +663,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	rows = appendSectionRows(rows, sections)
 
 	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
-	summary, notice := e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice()
+	summary, notice := e.summary.SummaryLine()+e.summary.Marks(e.targeted), e.reviewNotice()
 	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
 	keep := 0
 	if notice != "" {
@@ -689,15 +689,6 @@ func (e *Plugin) paneHeader(filterLine string, width, height int) []string {
 		notice = []string{ansi.Truncate(renderErroredNotice(), width, "…")}
 	}
 	return append(notice, filter...)
-}
-
-// targetedLabel marks a plan that covers only its targets; for any other plan it
-// is empty.
-func (e *Plugin) targetedLabel() string {
-	if !e.targeted {
-		return ""
-	}
-	return " " + sdk.StyleUpdate.Render("[targeted]")
 }
 
 // errored reports whether the finished run shows a plan that failed. Only a loaded

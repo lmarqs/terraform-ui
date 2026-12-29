@@ -47,6 +47,21 @@ type PlanSummary struct {
 	Incomplete bool
 	// Errored is terraform's "errored": true: the plan failed, so it holds only part of the changes.
 	Errored bool
+	// Destroy marks a plan made with -destroy, which its JSON does not say.
+	Destroy bool
+}
+
+// Marks renders what follows the counts of a plan that is not a full, normal one, e.g.
+// " [targeted] [destroy]". The caller knows whether the plan covers only its targets.
+func (s *PlanSummary) Marks(targeted bool) string {
+	marks := ""
+	if targeted {
+		marks += " " + StyleUpdate.Render("[targeted]")
+	}
+	if s.Destroy {
+		marks += " " + StyleUpdate.Render("[destroy]")
+	}
+	return marks
 }
 
 // SummaryLine renders the action counts as a single styled line, e.g.

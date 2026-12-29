@@ -380,10 +380,7 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 		return strings.Join(wrapRows(width, header, detail, "", prompt), "\n")
 	}
 
-	summary := e.input.Plan.SummaryLine()
-	if e.input.Targeted {
-		summary += " " + sdk.StyleUpdate.Render("[targeted]")
-	}
+	summary := e.input.Plan.SummaryLine() + e.input.Plan.Marks(e.input.Targeted)
 	return strings.Join(slices.Concat(
 		wrapRows(width, header),
 		e.confirmationDetails(summary, width, height-len(wrapRows(width, header, prompt))),
