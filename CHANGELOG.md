@@ -1,3 +1,13 @@
+## [2.5.1](https://github.com/lmarqs/terraform-ui/compare/v2.5.0...v2.5.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **force-unlock:** let terraform ask before it removes a lock ([#284](https://github.com/lmarqs/terraform-ui/issues/284)) ([92dd9f6](https://github.com/lmarqs/terraform-ui/commit/92dd9f64b76b94c6d752c26f3eb3f9d130127d9c)), closes [#261](https://github.com/lmarqs/terraform-ui/issues/261)
+* **phantom:** show a list in a new order as an ordinary update ([#285](https://github.com/lmarqs/terraform-ui/issues/285)) ([9b91b92](https://github.com/lmarqs/terraform-ui/commit/9b91b92d486a6b8dcc06105c3e7f785730cc014f)), closes [#264](https://github.com/lmarqs/terraform-ui/issues/264)
+* **plan,state:** show a sensitive value with x while tfui records ([#283](https://github.com/lmarqs/terraform-ui/issues/283)) ([36b1596](https://github.com/lmarqs/terraform-ui/commit/36b159658781fe3becae98697bb3bdef378b97f1)), closes [#265](https://github.com/lmarqs/terraform-ui/issues/265)
+* **validate:** print terraform's JSON for an invalid configuration ([#282](https://github.com/lmarqs/terraform-ui/issues/282)) ([423ac53](https://github.com/lmarqs/terraform-ui/commit/423ac53b807c172a898642f742dde0ba095e6e29)), closes [#262](https://github.com/lmarqs/terraform-ui/issues/262)
+
 # [2.5.0](https://github.com/lmarqs/terraform-ui/compare/v2.4.0...v2.5.0) (2026-12-29)
 
 
