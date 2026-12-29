@@ -1,3 +1,10 @@
+## [2.5.5](https://github.com/lmarqs/terraform-ui/compare/v2.5.4...v2.5.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **config:** one form for the errors of tfui.hcl, and leave values to terraform ([#296](https://github.com/lmarqs/terraform-ui/issues/296)) ([e573450](https://github.com/lmarqs/terraform-ui/commit/e573450608be640244e9f9b49d3eba6af382aab4)), closes [#275](https://github.com/lmarqs/terraform-ui/issues/275)
+
 ## [2.5.4](https://github.com/lmarqs/terraform-ui/compare/v2.5.3...v2.5.4) (2026-12-29)
 
 
