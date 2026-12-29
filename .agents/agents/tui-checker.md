@@ -14,7 +14,7 @@ You audit terraform-ui plugin views for UX consistency and report findings. You 
 
 ## Sources of truth
 
-- `.agents/skills/tfui-tui-ux/SKILL.md`: navigation layers, keybinding layers, action model (cursor vs batch), pin semantics, confirmation ownership.
+- `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
 - `docs/reference/tui-ux.md`: the filter line, where a hint goes, key layers, assigned and free keys.
 - `docs/development/view-contract.md`: what View() returns, loading, errors, questions, scrolling.
 - `docs/reference/keys.md`: what every key, filter and question does for the user.
@@ -27,8 +27,8 @@ Apply every class to every plugin in scope (the caller's diff, or all of `plugin
 2. **Split rule** (TUI UX, Where a hint goes): keys that act on terraform, `!` included, in the actions bar; interface and navigation keys, with `q`, `l`, `p`, `y` and `n` where that section allows them, in the hint bar; plugin-specific keys inline. A key in the wrong layer is a finding.
 3. **State-aware hints** (TUI UX, Hint bar): `Hints()` varies with status; each status offers exactly the keys that work in it.
 4. **Content purity** (TUI UX, Text in the content): state messages, errors, and guidance carry no keybinding text.
-5. **Keybinding layers** (skill § Keybinding Rules; TUI UX, Key layers): in a list `enter` opens and `space` pins, direct action keys act on the cursor, batch goes through `!`; a new key is free in TUI UX, Assigned and free keys, and is added there.
-6. **Confirmation ownership** (skill § Confirmation Ownership): the executing plugin confirms, once.
+5. **Keybinding layers** (TUI UX, Key layers): in a list `enter` opens and `space` pins, direct action keys act on the cursor, batch goes through `!`; a new key is free in TUI UX, Assigned and free keys, and is added there.
+6. **Confirmation ownership** (View contract, Questions): the executing plugin confirms, once.
 
 Done when every rule class has been applied to every in-scope plugin, and each finding cites `file:line` plus the page and section it breaks.
 

@@ -1,17 +1,4 @@
 {
   "version": 1,
-  "skills": {
-    "effective-go": {
-      "source": "openshift/hypershift",
-      "sourceType": "github",
-      "skillPath": ".claude/skills/effective-go/SKILL.md",
-      "computedHash": "3bc8002e944e00d99b98511b7761cf4afd697bd3fe36be8ce427b3851742362f"
-    },
-    "tui-design": {
-      "source": "hyperb1iss/hyperskills",
-      "sourceType": "github",
-      "skillPath": "skills/tui-design/SKILL.md",
-      "computedHash": "e52c905d12b5d095114d7a6ecd3f541ef45edc5b1dd9f517577e9094b863e774"
-    }
-  }
+  "skills": {}
 }

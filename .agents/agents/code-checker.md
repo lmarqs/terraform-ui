@@ -15,7 +15,8 @@ You audit terraform-ui Go code for the conventions `golangci-lint` cannot enforc
 
 ## Sources of truth
 
-- `AGENTS.md` and `.agents/skills/tfui-conventions/SKILL.md`: naming, testing, plugin rules, No Speculative Code.
+- `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
+- `AGENTS.md` and `.agents/skills/tfui-conventions/SKILL.md`: naming, testing, No Speculative Code.
 - `CONTEXT.md`: the domain glossary, its avoid-lists, and flagged ambiguities.
 - `.golangci.yaml`: what the linter already enforces (the `tea` and `tfui*` aliases among them). Skip anything it covers.
 
@@ -26,7 +27,7 @@ Apply every class to every changed line in scope (the caller's diff, or `git dif
 1. **Naming**: plugin IDs, `{Subject}{Verb}Msg`, `{Subject}{Verb}Event`, as in the `tfui-conventions` skill § Naming.
 2. **Domain language**: identifiers, comments, and user-facing strings use `CONTEXT.md` terms; any avoid-list word is a finding.
 3. **Speculative code**: every guard, flag, branch, abstraction, and error path serves a reachable, current case (`tfui-conventions` skill § No Speculative Code). Trace the call graph before calling a guard unreachable.
-4. **Config access**: getters pass a default value.
+4. **Thin interface**: ask of every change, does this block or second-guess terraform, or add something nobody asked for? A yes is a finding, with what terraform does without that code.
 5. **Comments**: a comment states a non-obvious *why*; one that restates the code is a finding.
 6. **Tests**: plugin tests go through `sdktest.NewDeps` and `Init()` and use `sdktest.MockService`.
 
