@@ -246,3 +246,23 @@ func TestReveal_WhenXIsPressed_ShouldLogNoValue(t *testing.T) {
 		t.Errorf("log holds the value:\n%s", log)
 	}
 }
+
+func TestReveal_GivenControlCharactersInAName_ShouldEscapeThemAndScrollToIt(t *testing.T) {
+	var diffs []sdk.AttributeDiff
+	for i := range 20 {
+		diffs = append(diffs, sdk.AttributeDiff{Key: fmt.Sprintf("attribute%02d", i), OldValue: `"a"`, NewValue: `"b"`})
+	}
+	diffs = append(diffs, sdk.AttributeDiff{Key: "p\x1b[2J", OldValue: `"old"`, NewValue: newPassword, Sensitive: true})
+	p := openDetail(t, secretChange(diffs...))
+	p.View(40, 8)
+
+	pressKey(t, p, revealKey)
+
+	view := p.View(40, 8)
+	if body := strings.Split(ansi.Strip(view), "\n")[2]; !strings.HasPrefix(body, `  p\x1b[2J (sensitive):`) {
+		t.Errorf("the first line is %q, want the revealed attribute", body)
+	}
+	if strings.Contains(view, "\x1b[2J") || !strings.Contains(view, newPassword) {
+		t.Errorf("view = %q, want the value and no escape sequence of the name", view)
+	}
+}

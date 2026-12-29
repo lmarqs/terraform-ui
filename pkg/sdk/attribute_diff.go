@@ -12,11 +12,11 @@ import (
 func RenderAttributeDiffs(diffs []AttributeDiff, revealed string) string {
 	var b strings.Builder
 	for _, diff := range diffs {
+		label := Printable(diff.Key)
 		if diff.Sensitive && (revealed == "" || diff.Key != revealed) {
-			fmt.Fprintf(&b, "  %s: (sensitive)\n", diff.Key)
+			fmt.Fprintf(&b, "  %s: (sensitive)\n", label)
 			continue
 		}
-		label := diff.Key
 		if diff.Sensitive {
 			label += " (sensitive)"
 		}
@@ -47,7 +47,7 @@ func RenderCompactAttributeDiffs(diffs []AttributeDiff, width int) []string {
 	}
 	var rows []string
 	for _, diff := range diffs[:min(2, len(diffs))] {
-		suffix := ""
+		key, suffix := Printable(diff.Key), ""
 		if diff.ForcesNew {
 			suffix = " (forces new)"
 		}
@@ -55,7 +55,7 @@ func RenderCompactAttributeDiffs(diffs []AttributeDiff, width int) []string {
 		if !diff.Sensitive {
 			oldValue := Printable(strings.ReplaceAll(diff.OldValue, "\n", " "))
 			newValue := Printable(strings.ReplaceAll(diff.NewValue, "\n", " "))
-			budget := max(0, width-ansi.StringWidth(diff.Key)-compactRowFixedWidth-len(suffix))
+			budget := max(0, width-ansi.StringWidth(key)-compactRowFixedWidth-len(suffix))
 			oldWidth := min(ansi.StringWidth(oldValue), budget/2)
 			newWidth := max(0, budget-oldWidth)
 			if oldValue == "(known after apply)" {
@@ -67,9 +67,9 @@ func RenderCompactAttributeDiffs(diffs []AttributeDiff, width int) []string {
 			value = ansi.Truncate(oldValue, oldWidth, "…") + " → " + ansi.Truncate(newValue, newWidth, "…")
 		}
 		value += suffix
-		line := "    " + diff.Key + ": " + value
+		line := "    " + key + ": " + value
 		if ansi.StringWidth(line) > width {
-			rows = append(rows, strings.Split(ansi.Hardwrap("    "+diff.Key+suffix+":", width, false), "\n")...)
+			rows = append(rows, strings.Split(ansi.Hardwrap("    "+key+suffix+":", width, false), "\n")...)
 			rows = append(rows, strings.Split(ansi.Hardwrap("    "+strings.TrimSuffix(value, suffix), width, false), "\n")...)
 		} else {
 			rows = append(rows, line)

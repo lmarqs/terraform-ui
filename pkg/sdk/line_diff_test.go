@@ -127,3 +127,41 @@ func TestLineDiff_GivenManyScatteredEdits_ShouldRebuildBothTexts(t *testing.T) {
 		t.Error("no line was skipped, so the test counts none")
 	}
 }
+
+func TestRenderAttributeDiffs_GivenControlCharactersInAName_ShouldEscapeThem(t *testing.T) {
+	diffs := []AttributeDiff{
+		{Key: "a\x1b[2J", OldValue: "1", NewValue: "2"},
+		{Key: "b\n\u009b", OldValue: `"hunter2"`, NewValue: `"hunter3"`, Sensitive: true},
+	}
+	const plain = "  a\\x1b[2J:\n    - 1\n    + 2\n"
+	for revealed, want := range map[string]string{
+		"":          plain + "  b\\n\\u009b: (sensitive)\n",
+		"b\n\u009b": plain + "  b\\n\\u009b (sensitive):\n    - \"hunter2\"\n    + \"hunter3\"\n",
+		`b\n\u009b`: plain + "  b\\n\\u009b: (sensitive)\n", // the shown name is not the name
+	} {
+		if got := RenderAttributeDiffs(diffs, revealed); got != want {
+			t.Errorf("revealed %q: diff = %q, want %q", revealed, got, want)
+		}
+	}
+}
+
+func TestRenderCompactAttributeDiffs_GivenControlCharactersInAName_ShouldEscapeThemBeforeMeasuring(t *testing.T) {
+	diffs := []AttributeDiff{
+		{Key: "a\x1b[2J", OldValue: `"` + strings.Repeat("o", 40) + `"`, NewValue: `"` + strings.Repeat("n", 40) + `"`},
+		{Key: "b\n\u009b", Sensitive: true},
+	}
+	got := RenderCompactAttributeDiffs(diffs, 40)
+	want := []string{
+		`    a\x1b[2J: "ooooooooo… → "nnnnnnnnnn…`,
+		`    b\n\u009b: (sensitive)`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+
+	for _, row := range RenderCompactAttributeDiffs(diffs, 12) {
+		if strings.ContainsAny(row, "\x1b\n\u009b") {
+			t.Errorf("a control character reaches a wrapped row: %q", row)
+		}
+	}
+}

@@ -559,7 +559,7 @@ func (e *Plugin) revealNext() tea.Cmd {
 	}
 	e.renderOpenDetail()
 	if name := e.detail.Revealed(); name != "" {
-		e.detail.ScrollToPrefix("  " + name + " (sensitive)")
+		e.detail.ScrollToPrefix("  " + sdk.Printable(name) + " (sensitive)")
 	}
 	return nil
 }
