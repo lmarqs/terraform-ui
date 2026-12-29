@@ -49,6 +49,8 @@ To read or review, use `tfui` instead of `terraform`:
 - `tfui plan`: one line per changed resource or output, terraform's counts and the risk level. `+` create, `~` update,
   `-` delete, `-/+` replace, `.` forget, `~.` move, `+.` import. Exits 2 when there are changes. `(phantom)` marks an
   update that differs only in null against absent fields.
+- `tfui plan -refresh-only`: what changed outside terraform, in the same form.
+- `tfui plan -destroy`: what a destroy would remove.
 - `tfui plan -json`: terraform's own plan document, with every attribute and output value, **sensitive values
   included**.
 - `tfui validate`: errors and warnings with file and line. Exits 1 when the configuration is invalid.
@@ -63,5 +65,5 @@ The [I/O contract](../reference/cli-io-contract.md#headless-mode) has the output
 ## Commands that change something
 
 Nobody is asked first when an agent runs `tfui taint`, `tfui import` or `tfui state rm`: they change the state at once.
-`tfui apply` applies only with `-auto-approve`. If your agent may only read, say so in
+`tfui apply` applies only with `-auto-approve` or a plan file. If your agent may only read, say so in
 its instructions.

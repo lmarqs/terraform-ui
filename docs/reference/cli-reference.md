@@ -92,7 +92,9 @@ comma-separated form — a comma is part of an address, not a separator.
 
 `-replace` is repeatable and taken verbatim, like `-target`.
 
-Every plan of the session, replans included, keeps `-refresh`, `-replace` and `-target`, and adds the pins to the targets. So
+`-destroy` and `-refresh-only` make [terraform's plans of that kind](../plugins/plan.md#destroy-and-refresh-only-plans).
+
+Every plan of the session, replans included, keeps these flags, `-refresh`, `-replace` and `-target`, and adds the pins to the targets. So
 after you apply a plan made with `-replace`, the next plan replaces the resource again. `-lock` and
 `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for every command of the session that
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
@@ -110,8 +112,8 @@ environment instead, and declare the variable `sensitive`. Otherwise terraform's
 or an output uses it, and so do tfui's screen and the frames that `-record` saves, however you pass it.
 
 A Context switch (another member or workspace) ends all these flags. A plan
-[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-refresh` and
-`-replace`, as it does `-target`.
+[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-refresh`,
+`-replace`, `-destroy` and `-refresh-only`, as it does `-target`.
 
 ### `tfui risk`
 
@@ -342,7 +344,7 @@ order you type them. `tfui <command> -help` lists them. Any other flag is an err
 [`tfui state VERB`](#tfui-state).
 
 Everything after `--` goes to terraform as typed, so you can also use a flag of a newer terraform that tfui does not know.
-`tfui apply` gives it to its `terraform plan`, or with `-auto-approve` to `terraform apply`.
+`tfui apply` gives it to its `terraform plan`, or with `-auto-approve` or a plan file to `terraform apply`.
 
 ### Pre-seeded data (`-plan`, `-state`)
 
@@ -440,5 +442,4 @@ workspace as tfui.
 | Command | Flags of terraform that tfui does not have |
 |---------|--------------------------------------------|
 | Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-config` and, in commands that [load data](#pre-seeded-data--plan--state), `-state` are [tfui's own flags](#global-flags) |
-| `plan` | `-destroy`, `-refresh-only`, and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
-| `apply` | `-destroy` and `-refresh-only` |
+| `plan` | `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |

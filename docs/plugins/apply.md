@@ -44,7 +44,7 @@ Destroys or replaces:
 [y]es / [n]o
 ```
 
-- The counts, the `[targeted]` mark and the risk are those of the Plan view.
+- The counts, the marks such as `[targeted]` and `[destroy]`, and the risk are those of the Plan view.
 - The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`.
 - The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends.
 - `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
@@ -55,7 +55,7 @@ The confirmation cannot scroll, so on a short terminal it leaves out, in this or
 
 1. the blank row
 2. the list of addresses, which becomes its number, as in `Destroys or replaces: 2`
-3. the counts row, with its `[targeted]` mark
+3. the counts row, with its marks
 4. the number
 
 The question, the risk and `[y]es / [n]o` always stay. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
@@ -111,7 +111,7 @@ Apply (running) ──→ Apply (success)
 # Review the plan, then confirm the apply
 tfui apply -project ./infra
 
-# Skip review and confirmation (required for non-interactive apply)
+# Skip review and confirmation (a non-interactive apply needs this or a plan file)
 tfui apply -project ./infra -auto-approve
 
 # Headless: no animation. As with terraform without a TTY, leaving out

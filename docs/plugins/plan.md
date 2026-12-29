@@ -24,6 +24,8 @@ Review a `terraform plan` as a list, or as a tree with `Ctrl+t`, with a risk bad
 | Get plan as JSON | — | `tfui plan -json` |
 | Plan specific resources | Press `p`, pin resources, press `Ctrl+r` | `tfui plan -target X` |
 | Plan to replace a resource | — | `tfui plan -replace X` |
+| Plan to destroy | — | `tfui plan -destroy` |
+| See what changed outside terraform | — | `tfui plan -refresh-only` |
 | Plan then apply | `p` → review → `a` → `y` | `tfui apply` |
 
 ## In tfui
@@ -140,6 +142,28 @@ A plan that ran with targets (pins or `-target`) and has changes shows `[targete
 A plan loaded with `-plan` ignores those targets, but the plan command that a macro or `tfui -dry-run` records has them. The loaded plan shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan.
+
+### Destroy and refresh-only plans
+
+`tfui plan -destroy` and `tfui plan -refresh-only` run terraform's plans of that kind. You review and apply them like any other,
+and every replan of the session keeps the flag.
+
+- **A destroy plan** shows `[destroy]` after its summary. The plan lists every resource it destroys.
+- **A refresh-only plan** shows `[refresh-only]`. It lists what changed outside terraform, and `-` marks an object that no longer
+  exists. Applying it records these changes in the state and touches no object, so its rows have no risk. Its summary counts
+  them:
+
+```text
+~ aws_security_group.web
+- aws_instance.old
+
+Plan: 2 changed outside terraform [refresh-only]
+```
+
+Without changes, either says `No changes.` with its mark.
+
+The JSON of a plan does not name its kind. So a destroy plan loaded with `-plan` has no `[destroy]`, and tfui takes a loaded plan
+for a refresh-only one when it has changes made outside terraform and no resource to change.
 
 ### Batch taint and untaint
 
