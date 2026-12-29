@@ -57,7 +57,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
-| `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List, also of a failed plan, but not while a plan runs (when pins > 0) |
+| `!` | Batch action palette (taint, untaint; also apply and, except for a destroy plan, auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List, also of a failed plan, but not while a plan runs (when pins > 0) |
 | `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a change with sensitive attributes |
 | `l` | Show the terraform log | After a plan ran |
 | `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again and shows a read or parse error in place; with `-plan -` there is no `^r`, because the stdin snapshot cannot be read again | Plan finished or failed |
@@ -166,9 +166,9 @@ A destroy plan destroys every resource, or only the pins and `-target` addresses
 - **In Plan,** press `c`, then `d` for destroy, `r` for refresh-only or `n` for normal. Plan runs again at once and applies nothing. Above the choices, the box says what the next plan covers: every resource, or how many targets. `Esc` or `q` closes it and changes nothing.
 - **On the command line,** run `tfui plan -destroy` or `tfui plan -refresh-only`.
 
-Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `[targeted]`, and after its message when it has no changes. A destroy plan with nothing to destroy says "No changes. No objects need to be destroyed." The log and the message of a running plan name the mode too, and a failed or cancelled run shows it above the error. The label is that of the plan on the screen, which `a` and `A` apply, and [Apply's confirmation](apply.md#confirmation) repeats it.
+Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `[targeted]`, and after its message when it has no changes. A destroy plan with nothing to destroy says "No changes. No objects need to be destroyed." The log and the message of a running plan name the mode too, and a failed, cancelled or locked run shows it above the error, also following `[targeted]`. The label is that of the plan on the screen, which `a` and `A` apply, and [Apply's confirmation](apply.md#confirmation) repeats it.
 
-`A` opens the confirmation for a destroy plan, as `a` does. Leaving the confirmation keeps the plan.
+`A` opens the confirmation for a destroy plan, as `a` does, so the actions bar and the `!` palette do not offer `auto-apply` there. Leaving the confirmation keeps the plan.
 
 A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`.
 
@@ -177,6 +177,7 @@ A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`
 ### How long a mode lasts
 
 - **A mode chosen with `c`** goes over the flags. It holds for `Ctrl+r`, for a retry after a failed, cancelled or locked run, and after a pin change. It ends when something invalidates the plan, such as an apply, a taint or a force-unlock; the next plan is then in the mode of the flags, or a normal one. A plan still on the screen keeps its label.
+- **A destroy chosen with `c`** also ends when you unpin its last target and no `-target` is left, so `Ctrl+r` never widens it to every resource. To destroy everything, press `c` and `d` again: the box then says `covers every resource`.
 - **`-destroy`, `-refresh-only`, `-refresh` and `-replace`** last for every plan of the session. That includes the plans after an apply: with `-replace`, the next plan replaces the resource again. To plan without them, quit and run `tfui plan`.
 - **Switching** to another member or workspace ends both.
 
@@ -186,7 +187,7 @@ With `c`, an explicit `-refresh` still holds for `n` and `d`, and `-replace` for
 
 When a finished plan changes none of the pinned resources, tfui unpins them all. A destroy or refresh-only plan after that still covers those resources, not every one, and shows `[targeted]`. A normal plan covers everything, and the box of `c` tells the two apart.
 
-`Ctrl+u`, a new pin, an apply or a switch to another member or workspace ends this: the next destroy plan covers the pins there are then, or every resource without one. When tfui leaves some of the pins, only those count.
+`Ctrl+u`, a new pin, an apply or a switch to another member or workspace ends this. The next destroy plan you ask for covers the pins there are then, or every resource without one. After `Ctrl+u`, `Ctrl+r` [no longer plans a destroy chosen with `c`](#how-long-a-mode-lasts), but it does with `-destroy`. When tfui leaves some of the pins, only those count.
 
 ### What a refresh-only plan records
 

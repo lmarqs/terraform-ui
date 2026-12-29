@@ -42,32 +42,39 @@ func (m Mode) runTitle() string {
 	return strings.TrimSpace("terraform plan " + m.tag())
 }
 
-// styledTag marks the plan on screen as one of another mode.
-func (e *Plugin) styledTag() string {
-	if tag := e.ran.tag(); tag != "" {
-		return sdk.StyleUpdate.Render(tag)
-	}
-	return ""
-}
-
-// modeLabel is the tag after a summary, as targetedLabel is for a targeted plan.
+// modeLabel is the tag of the plan on screen after its summary, as targetedLabel is for
+// a targeted plan.
 func (e *Plugin) modeLabel() string {
-	if tag := e.styledTag(); tag != "" {
-		return " " + tag
+	if tag := e.ran.tag(); tag != "" {
+		return " " + sdk.StyleUpdate.Render(tag)
 	}
 	return ""
 }
 
-// modeHeading is the tag as a line of its own, above an error.
-func (e *Plugin) modeHeading() string {
-	if tag := e.styledTag(); tag != "" {
-		return tag + "\n"
+// runHeading has the labels of a run without a plan on a line of their own, above its error.
+func (e *Plugin) runHeading() string {
+	if labels := strings.TrimSpace(e.targetedLabel() + e.modeLabel()); labels != "" {
+		return labels + "\n"
 	}
 	return ""
+}
+
+// readsLoadedPlan reports whether a run reads the plan loaded with -plan. A Service that
+// records commands does not say so before the first result.
+func (e *Plugin) readsLoadedPlan() bool {
+	return e.loaded || sdk.ApplyRefusal(e.Svc) != ""
+}
+
+// endUntargetedDestroy ends a destroy mode chosen with the key once a pin change leaves
+// it no target: a replan must not widen it to every resource without the user choosing so.
+func (e *Plugin) endUntargetedDestroy() {
+	if e.keyMode != nil && e.keyMode.Destroy && len(e.targetsIn(*e.keyMode)) == 0 {
+		e.keyMode = nil
+	}
 }
 
 // nextMode is the mode of the next run: the one chosen with the key, until the plan is
-// invalidated, else that of the flags. A plan loaded with -plan has none of them.
+// invalidated or endUntargetedDestroy ends it, else that of the flags. A plan loaded with -plan has none of them.
 func (e *Plugin) nextMode() Mode {
 	switch {
 	case sdk.ApplyRefusal(e.Svc) != "":
@@ -98,7 +105,7 @@ func (e *Plugin) targetsIn(mode Mode) []string {
 // screen, or failed to.
 func (e *Plugin) offersModes() bool {
 	ended := e.status == sdk.StatusDone || e.status == sdk.StatusError
-	return ended && !e.input.JSON && !e.loaded && sdk.ApplyRefusal(e.Svc) == ""
+	return ended && !e.input.JSON && !e.readsLoadedPlan()
 }
 
 func (e *Plugin) modeChips() []ui.ActionChip {

@@ -213,8 +213,8 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 - Each key is a chip: bold white key on `#bd93f9`, label on `#644e84`, one space between chips.
 - Its content does not follow the cursor, with these exceptions:
   - Plan leaves out `e`, `t` and `T` on a row that is not a resource (a module, an output change or an action to invoke),
-    `a` and `A` for [a plan that cannot be applied](../plugins/plan.md#a-plan-loaded-with--plan), and `c` for a plan loaded
-    with `-plan` and with `-json`. A plan without changes and a failed one have only `c`, after `u` on a lock error.
+    `a` and `A` for [a plan that cannot be applied](../plugins/plan.md#a-plan-loaded-with--plan), `A` for a destroy plan,
+    where it asks as `a` does, and `c` for a plan loaded with `-plan` and with `-json`. A plan without changes and a failed one have only `c`, after `u` on a lock error.
   - Workspace leaves out `d` on the current and the `default` workspace.
 - `!` appears only with pins.
 - An open filter hides the bar, because it takes those keys as text.

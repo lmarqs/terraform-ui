@@ -167,6 +167,7 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // or workspace changes the plugin fully resets.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return e.ReactToContext(ev, func() {
+		e.endUntargetedDestroy()
 		frames.CloseActions(e.stack)
 		if ev.Reason == sdk.ContextPinsPruned {
 			// The plan stays current, so A applies all of it. Its changes can lie
@@ -338,7 +339,7 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	}
 	mode := e.nextMode()
 	opts.Targets = e.targetsIn(mode)
-	e.targeted = len(opts.Targets) > 0
+	e.targeted = len(opts.Targets) > 0 && !e.readsLoadedPlan()
 	opts.PlanFile = e.allocPlanFile(mode)
 	opts.Destroy, opts.Refresh = e.ran.Destroy, e.ran.Refresh
 	opts.Replace = e.input.Replace
@@ -660,7 +661,7 @@ func (e *Plugin) View(width, height int) string {
 			content = sdk.FormatLockInfo(e.lockInfo)
 			actions = append([]ui.ActionChip{{Key: "u", Label: "force-unlock"}}, actions...)
 		}
-		return e.modeHeading() + content + ui.RenderActionsBar(actions, width)
+		return e.runHeading() + content + ui.RenderActionsBar(actions, width)
 
 	case sdk.StatusDone:
 		return ui.ClipHeight(e.renderResults(width, height), height)
@@ -693,10 +694,10 @@ func (e *Plugin) listActions() []ui.ActionChip {
 		)
 	}
 	if e.applyRefusal() == "" {
-		chips = append(chips,
-			ui.ActionChip{Key: "a", Label: "apply"},
-			ui.ActionChip{Key: "A", Label: "auto-apply"},
-		)
+		chips = append(chips, ui.ActionChip{Key: "a", Label: "apply"})
+		if !e.ran.Destroy {
+			chips = append(chips, ui.ActionChip{Key: "A", Label: "auto-apply"})
+		}
 	}
 	chips = append(chips, e.modeChips()...)
 	if e.PinnedCount() > 0 {

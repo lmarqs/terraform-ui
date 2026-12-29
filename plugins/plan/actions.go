@@ -79,10 +79,10 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 			title += "\n" + reason
 		} else {
 			title += "\n" + e.applyScope()
-			actions = append(actions,
-				frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},
-				frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply},
-			)
+			actions = append(actions, frames.Action{Key: "a", Label: "apply", Handler: e.requestApply})
+			if !e.ran.Destroy {
+				actions = append(actions, frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply})
+			}
 		}
 	}
 	actions = append(actions,

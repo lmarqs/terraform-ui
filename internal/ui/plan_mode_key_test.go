@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -271,4 +273,74 @@ func TestPlanDestroyTape_ShouldRecordTheDestroyPlan(t *testing.T) {
 			t.Errorf("command %d = %s %q, want a plan with -destroy %t", i, got.Verb, got.Flags, destroys)
 		}
 	}
+}
+
+func TestDestroyFromTheKey_WhenTheUserUnpinsItsTargets_ShouldPlanNormallyNext(t *testing.T) {
+	for name, arrange := range map[string]func(t *testing.T) (*appDriver, *sdktest.MockService, string){
+		"remembered pin": func(t *testing.T) (*appDriver, *sdktest.MockService, string) {
+			d, svc := newUnchangedPlanApp(t, tfuiplan.Input{}, gone)
+			return d, svc, gone
+		},
+		"live pin": func(t *testing.T) (*appDriver, *sdktest.MockService, string) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			d.pin(web)
+			return d, svc, web
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, svc, target := arrange(t)
+			d.pressAll("cd")
+			assertPlanned(t, d, svc, true, target)
+
+			d.drain(d.press(tea.KeyCtrlU))
+			assertPlanned(t, d, svc, true, target)
+			d.drain(d.press(tea.KeyCtrlR))
+			assertPlanned(t, d, svc, false)
+
+			d.pressAll("c")
+			if !strings.Contains(d.screen(), "covers every resource") {
+				t.Errorf("the frame does not say what a destroy covers:\n%s", d.screen())
+			}
+			d.pressAll("d")
+			assertPlanned(t, d, svc, true)
+		})
+	}
+}
+
+func TestModeFrame_WhenAnInvalidationClosedIt_ShouldNotTakeTheKeyThatFollows(t *testing.T) {
+	svc := listService()
+	d := newRoutedApp(t, svc, "")
+	d.visit("plan")
+	d.pressAll("c")
+
+	d.deliver(sdk.PlanInvalidatedEvent{})
+	d.pressAll("d")
+
+	d.expect(t, "plan")
+	if len(svc.PlanCalls) != 1 || strings.Contains(d.screen(), "Plan mode") {
+		t.Errorf("plans = %d, want no run and no frame:\n%s", len(svc.PlanCalls), d.screen())
+	}
+}
+
+func TestDestroyFromTheKey_WhenItsLockIsForced_ShouldPlanNormallyNext(t *testing.T) {
+	svc := listService()
+	d := newRoutedApp(t, svc, "")
+	d.visit("plan")
+	list := svc.PlanFn
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return nil, errors.New(lockError) }
+	d.pressAll("cd")
+	if screen := d.screen(); !strings.Contains(screen, "[destroy]") || !strings.Contains(screen, "force-unlock") {
+		t.Fatalf("setup: no lock on a destroy run:\n%s", screen)
+	}
+	svc.PlanFn = list
+
+	d.pressAll("uy")
+	if len(svc.ForceUnlockCalls) != 1 {
+		t.Fatalf("setup: unlocks = %d:\n%s", len(svc.ForceUnlockCalls), d.screen())
+	}
+	d.visit("plan")
+
+	assertPlanned(t, d, svc, false)
 }

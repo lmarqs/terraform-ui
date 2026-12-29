@@ -693,3 +693,112 @@ func TestPlan_GivenALoadedPlanAndAModeFlag_WhenItIsRead_ShouldShowNoMode(t *test
 		}
 	}
 }
+
+func TestDestroyFromTheKey_WhenAPinChangeLeavesNoTarget_ShouldEnd(t *testing.T) {
+	x := sdk.Pins{"a.b"}
+	for name, tc := range map[string]struct {
+		input        Input
+		key          string
+		pins, pruned sdk.Pins // before the change
+		next, memory sdk.Pins // after it
+		reason       sdk.ContextChangeReason
+		want         Mode
+	}{
+		"unpinned":                    {key: "d", pins: x, reason: sdk.ContextPinsChanged},
+		"pruned pins forgotten":       {key: "d", pruned: x, reason: sdk.ContextPinsPruned},
+		"unpinned under a flag":       {input: Input{Mode: refreshOnlyMode}, key: "d", pins: x, reason: sdk.ContextPinsChanged, want: refreshOnlyMode},
+		"unpinned, the flag destroys": {input: Input{Mode: destroyMode}, key: "d", pins: x, reason: sdk.ContextPinsChanged, want: destroyMode},
+		"pruned, remembered":          {key: "d", pins: x, memory: x, reason: sdk.ContextPinsPruned, want: destroyMode},
+		"another pin left":            {key: "d", pins: sdk.Pins{"a.b", "c.d"}, next: x, reason: sdk.ContextPinsChanged, want: destroyMode},
+		"a -target left":              {input: Input{Targets: []string{"e.f"}}, key: "d", pins: x, reason: sdk.ContextPinsChanged, want: destroyMode},
+		"refresh-only":                {key: "r", pins: x, reason: sdk.ContextPinsChanged, want: refreshOnlyMode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h, calls := planInMode(t, deletionSummary(), tc.input, "")
+			h.Ctx.Pins, h.Ctx.PrunedPins = tc.pins, tc.pruned
+			drainAssessmentPlan(t, p, pressKeys(p, "c"+tc.key), nil)
+			label := p.ran.Label()
+
+			next := h.Ctx.WithPins(tc.next)
+			next.PrunedPins = tc.memory
+			h.Ctx = next
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: next, Reason: tc.reason})
+
+			if view := modeView(p); !strings.Contains(view, "[targeted] ["+label+"]") {
+				t.Errorf("the plan on screen lost its labels:\n%s", view)
+			}
+			drainAssessmentPlan(t, p, p.Refresh(), nil)
+			assertMode(t, latest(calls), tc.want, nil)
+		})
+	}
+}
+
+func TestPlanView_GivenATargetedRunWithoutAPlan_ShouldNameItsScope(t *testing.T) {
+	const lock = "Error acquiring the state lock\n\nLock Info:\n  ID:        abc-123\n  Who:       a@b\n"
+	fail := func(message string) func(*Plugin) {
+		return func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New(message)}) }
+	}
+	for name, tc := range map[string]struct {
+		end  func(*Plugin)
+		text string
+	}{
+		"cancelled": {(*Plugin).Cancel, "Error: cancelled"},
+		"failed":    {fail("no credentials"), "Error: no credentials"},
+		"locked":    {fail(lock), "State Lock Detected"},
+	} {
+		for tags, input := range map[string]Input{
+			"[targeted] [destroy]\n": {Mode: destroyMode, Targets: []string{"a.b"}},
+			"[targeted]\n":           {Targets: []string{"a.b"}},
+		} {
+			t.Run(name+"/"+input.Mode.Label(), func(t *testing.T) {
+				p := newTestPlugin(&sdktest.MockService{})
+				t.Cleanup(p.Shutdown)
+				p.Activate(input)
+
+				tc.end(p)
+
+				if view := modeView(p); !strings.HasPrefix(view, tags+tc.text) {
+					t.Errorf("view should start with %q:\n%s", tags+tc.text, view)
+				}
+			})
+		}
+	}
+}
+
+// A plan loaded with -plan ignores -target, so a failed read is not targeted.
+func TestPlanView_GivenALoadedPlanThatCannotBeRead_ShouldNameNoScope(t *testing.T) {
+	loaded := deletionSummary()
+	loaded.Preseeded = true
+	recorded, _ := modeService(loaded)
+	for name, svc := range map[string]sdk.Service{"live": refusingService{&sdktest.MockService{}}, "recorded": recorded} {
+		t.Run(name, func(t *testing.T) {
+			p := newTestPlugin(svc)
+			t.Cleanup(p.Shutdown)
+			drainActivate(t, p, Input{Targets: []string{"a.b"}})
+			p.Refresh()
+			p.Update(PlanResultMsg{Err: errors.New("reading plan file")})
+
+			if view := modeView(p); !strings.HasPrefix(view, "Error: reading plan file") {
+				t.Errorf("want only the error:\n%s", view)
+			}
+		})
+	}
+}
+
+func TestAutoApply_GivenADestroyPlan_ShouldNotBeOffered(t *testing.T) {
+	for key, offered := range map[string]bool{"d": false, "r": true, "n": true} {
+		t.Run(key, func(t *testing.T) {
+			p, h, _ := planInMode(t, deletionSummary(), Input{}, "")
+			h.Ctx.Pins = sdk.Pins{"aws_db_instance.main"}
+			drainAssessmentPlan(t, p, pressKeys(p, "c"+key), nil)
+
+			for _, view := range []string{"actions bar", "palette"} {
+				screen := modeView(p)
+				if strings.Contains(screen, "auto-apply") != offered || !strings.Contains(strings.ReplaceAll(screen, "auto-apply", ""), "apply") {
+					t.Errorf("%s: want apply, and auto-apply %t:\n%s", view, offered, screen)
+				}
+				pressKeys(p, "!")
+			}
+		})
+	}
+}
