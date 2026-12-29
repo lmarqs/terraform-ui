@@ -73,7 +73,7 @@ func (m *MockService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 	if m.PlanFn != nil {
 		return m.PlanFn(ctx, opts)
 	}
-	return nil, nil
+	return &sdk.PlanSummary{}, nil
 }
 
 func (m *MockService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
@@ -233,7 +233,7 @@ func (m *MockService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 	if m.PlanJSONFn != nil {
 		return m.PlanJSONFn(ctx, opts)
 	}
-	return nil, nil, nil
+	return &sdk.PlanSummary{}, nil, nil
 }
 
 func (m *MockService) ValidateJSON(ctx context.Context) ([]byte, error) {

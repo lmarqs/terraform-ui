@@ -398,19 +398,13 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		} else {
 			e.showPlan(msg.Summary)
 
-			changes := 0
-			if msg.Summary != nil {
-				changes = len(msg.Summary.Changes)
-			}
+			changes := len(msg.Summary.Changes)
 			e.Log.Debug("plan.complete", "changes", changes)
 			cmds := []tea.Cmd{}
 			planFilePath := e.planFile.Path()
-			var assess tea.Cmd
-			if msg.Summary != nil {
-				assess = e.requestAssessment()
-				e.reviewed = e.pending
-			}
-			if msg.Summary != nil && !e.outdated && !e.repinned {
+			assess := e.requestAssessment()
+			e.reviewed = e.pending
+			if !e.outdated && !e.repinned {
 				run := e.reviewed
 				cmds = append(cmds,
 					func() tea.Msg {
@@ -436,9 +430,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 // showPlan ends a successful run with the list of its plan on top.
 func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
-	if summary == nil {
-		summary = &sdk.PlanSummary{}
-	}
 	e.status = sdk.StatusDone
 	e.summary = summary
 	e.assessment = nil
@@ -662,13 +653,16 @@ func (e *Plugin) renderResults(width, height int) string {
 // renderSummary counts the changes, or says that there are none. The notice of a failed
 // plan stands for the latter: such a plan can lack changes.
 func (e *Plugin) renderSummary() string {
+	kind := e.summary.Marks(false)
 	switch {
 	case !e.summary.Empty():
 		return e.summary.SummaryLine() + e.summary.Marks(e.targeted)
 	case e.errored():
 		return ""
 	case e.targeted:
-		return sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
+		return sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.") + kind
+	case kind != "":
+		return sdk.StyleSuccess.Render("No changes.") + kind
 	}
 	return sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
 }

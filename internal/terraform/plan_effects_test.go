@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -190,6 +191,47 @@ func TestLoadPlan_GivenDrift_ShouldListOnlyThatOfARefreshOnlyPlan(t *testing.T) 
 	}
 }
 
+// Terraform writes this document for a refresh-only plan, and for a normal one after the
+// resource left the configuration too.
+func TestLoadPlanOfRun_GivenAnAmbiguousDocument_ShouldTakeTheKindFromTheFlags(t *testing.T) {
+	document := `{"format_version":"1.2","applyable":true,"resource_drift":[` +
+		effectsResource("", `{"actions":["delete"],"before":{},"after":null,"after_unknown":{}}`) + `],` +
+		`"output_changes":{"name":{"actions":["delete"],"before":"plum","after":null,"after_unknown":false}}}`
+	drift, output := "terraform_data.web no_op", "output.name output_only"
+	for name, tc := range map[string]struct {
+		document string
+		typed    sdk.TypedFlags
+		marks    string
+		changes  int
+		evidence []string
+	}{
+		"normal":                    {document, nil, "", 0, []string{output}},
+		"refresh-only off":          {document, sdk.TypedFlags{"-refresh-only=false"}, "", 0, []string{output}},
+		"refresh-only":              {document, sdk.TypedFlags{"-refresh-only=true"}, " [refresh-only]", 1, []string{drift, output}},
+		"refresh-only of an output": {strings.Replace(document, "resource_drift", "ignored", 1), sdk.TypedFlags{"-refresh-only=true"}, " [refresh-only]", 0, []string{output}},
+		"destroy":                   {document, sdk.TypedFlags{"-destroy=true"}, " [destroy]", 0, []string{output}},
+		"destroy off":               {document, sdk.TypedFlags{"-destroy=false"}, "", 0, []string{output}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			summary, err := LoadPlanOfRun([]byte(tc.document), tc.typed)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if marks := ansi.Strip(summary.Marks(false)); marks != tc.marks || len(summary.Changes) != tc.changes {
+				t.Errorf("marks = %q with %d changes, want %q with %d", marks, len(summary.Changes), tc.marks, tc.changes)
+			}
+			var evidence []string
+			for _, row := range summary.PolicyEvidence.Resources {
+				evidence = append(evidence, row.Address+" "+string(row.Exclusion))
+			}
+			if !reflect.DeepEqual(evidence, tc.evidence) {
+				t.Errorf("evidence = %q, want %q", evidence, tc.evidence)
+			}
+		})
+	}
+}
+
 func TestLoadPlan_GivenARefreshOnlyPlan_ShouldLeaveItsDriftOutOfTheRiskPolicy(t *testing.T) {
 	summary, err := LoadPlan([]byte(`{"format_version":"1.2","resource_drift":[` +
 		effectsResource("", `{"actions":["delete"],"before":{"input":"plum"},"after":null,"after_unknown":{}}`) + `]}`))
@@ -212,6 +254,9 @@ func TestLoadPlan_GivenUnreadableBytes_ShouldFailWithoutASummary(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if summary, err := LoadPlan([]byte(source)); err == nil || summary != nil {
 				t.Errorf("LoadPlan() = %+v, %v; want no summary and an error", summary, err)
+			}
+			if summary, err := LoadPlanOfRun([]byte(source), nil); err == nil || summary != nil {
+				t.Errorf("LoadPlanOfRun() = %+v, %v; want no summary and an error", summary, err)
 			}
 		})
 	}

@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -249,6 +250,38 @@ func TestPlan_GivenAFileDeletedOutsideTerraform_ShouldListItOnlyWithRefreshOnly(
 		t.Fatalf("apply -refresh-only: %v\n%s", err, stderr)
 	}
 	assertStateEquals(t, dir, []string{"local_file.app_config", "local_file.backup", "local_file.database", "local_file.web_server"})
+}
+
+func TestPlan_GivenADeletedFileAndARemovedOutput_ShouldCallOnlyTheRunWithTheFlagRefreshOnly(t *testing.T) {
+	const file = `resource "local_file" "web" {
+  count    = %s
+  filename = "${path.module}/web.txt"
+  content  = "plum"
+}
+`
+	dir := changedDir(t, fmt.Sprintf(file, "1")+`output "name" {
+  value = one(local_file.web[*].filename)
+}
+`, fmt.Sprintf(file, "0"))
+	if err := os.Remove(filepath.Join(dir, "web.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"normal", nil, "- output.name\n\nPlan: 0 to add, 0 to change, 0 to destroy.\n"},
+		{"refresh-only", []string{"-refresh-only"}, "- local_file.web[0]\n- output.name\n\nPlan: 1 changed outside terraform [refresh-only]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci"}, tc.args...)...)
+
+			if stdout != tc.want || !isExitCode(err, 2) {
+				t.Errorf("ended with %v and stdout %q, want exit 2 and %q\nstderr: %s", err, stdout, tc.want, stderr)
+			}
+		})
+	}
 }
 
 func TestPlanEffects_PlanScreenShowsEveryEffect(t *testing.T) {

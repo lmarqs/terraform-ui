@@ -39,7 +39,6 @@ func TestKeys_GivenNothingToActOn_ShouldDoNothing(t *testing.T) {
 		{"plan running", func(p *Plugin) { p.status = sdk.StatusLoading }, row + " u ctrl+r" + apply},
 		{"failed without a lock", func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }, row + " u" + apply},
 		{"no changes", func(p *Plugin) { p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}}) }, row + " u"},
-		{"no summary", func(p *Plugin) { p.Update(PlanResultMsg{}) }, row + " u"},
 		{"rows hidden by an error", func(p *Plugin) {
 			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: twoChanges()}})
 			p.Update(PlanResultMsg{Err: errors.New("boom")})
