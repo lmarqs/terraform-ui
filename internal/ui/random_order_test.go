@@ -529,12 +529,10 @@ func (s *session) service(dir string) *sdktest.MockService {
 		StateListFn: func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 			return resources(resourcesOf()...), ctx.Err()
 		},
-		ShowFn: func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
-			text := "id = 1"
-			if reveal != "" {
-				text = revealedMarker
-			}
-			return sdk.ResourceDetail{Text: text, Sensitive: []string{"password", "token"}}, s.terraform(ctx, "show", dir, key.Address)
+		ShowFn: func(ctx context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
+			return sdk.ResourceDetail{
+				Text: "id = 1", Sensitive: []string{"password", "token"}, Reveal: func(string) string { return revealedMarker },
+			}, s.terraform(ctx, "show", dir, key.Address)
 		},
 		StateRmFn:   func(ctx context.Context, address string) error { return s.terraform(ctx, "rm", dir, address) },
 		StateMoveFn: func(ctx context.Context, source, _ string) error { return s.terraform(ctx, "mv", dir, source) },
@@ -543,8 +541,10 @@ func (s *session) service(dir string) *sdktest.MockService {
 		ImportFn: func(ctx context.Context, address, _ string) error {
 			return s.terraform(ctx, "import", dir, address)
 		},
-		ForceUnlockFn: func(ctx context.Context, lockID string) error { return s.terraform(ctx, "unlock", dir, lockID) },
-		WorkspaceFn:   func(ctx context.Context) (string, error) { return s.selected[dir], ctx.Err() },
+		ForceUnlockFn: func(ctx context.Context, lockID string, _ sdk.ForceUnlockOptions) error {
+			return s.terraform(ctx, "unlock", dir, lockID)
+		},
+		WorkspaceFn: func(ctx context.Context) (string, error) { return s.selected[dir], ctx.Err() },
 		WorkspaceListFn: func(ctx context.Context) ([]string, error) {
 			return []string{"default", dir + "_staging"}, ctx.Err()
 		},

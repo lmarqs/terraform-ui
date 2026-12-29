@@ -9,7 +9,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
 const longAddress = "aws_instance.a_resource_name_long_enough_to_overflow_the_row_and_end_in_tailmarker"
@@ -32,31 +31,6 @@ func longRowPlugin(t *testing.T) *Plugin {
 }
 
 func plainView(p *Plugin) string { return ansi.Strip(p.View(40, 18)) }
-
-func TestUpdate_GivenGAndShiftG_ShouldJumpToFirstAndLastMutation(t *testing.T) {
-	p := longRowPlugin(t)
-
-	p.Update(keyShift)
-	if p.selected != 2 {
-		t.Fatalf("selected after G = %d, want 2", p.selected)
-	}
-	p.Update(keyG)
-	if p.selected != 0 {
-		t.Fatalf("selected after g = %d, want 0", p.selected)
-	}
-}
-
-func TestUpdate_GivenGAndShiftGWithoutMutations_ShouldKeepCursorAtZero(t *testing.T) {
-	p, _ := newLifecyclePlugin(t, &sdktest.MockService{})
-	p.outcome.kind = outcomeDone
-
-	p.Update(keyShift)
-	p.Update(keyG)
-
-	if p.selected != 0 {
-		t.Fatalf("selected = %d, want 0", p.selected)
-	}
-}
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
 	p := longRowPlugin(t)
@@ -93,14 +67,16 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestUpdate_GivenCtrlWAndRightWhileLoading_ShouldChangeNothing(t *testing.T) {
-	p, _ := newLifecyclePlugin(t, &sdktest.MockService{})
+	p := longRowPlugin(t)
+	start, loaded := plainView(p), p.outcome.kind
 	p.outcome.kind = outcomeLoading
 
-	p.Update(keyWrap)
 	p.Update(keyRight)
+	p.Update(keyWrap)
 
-	if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-		t.Fatalf("wrap = %v, hscroll = %d while loading, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+	p.outcome.kind = loaded
+	if got := plainView(p); got != start {
+		t.Fatalf("the keys pressed while loading moved the list:\n%s\nwant:\n%s", got, start)
 	}
 }
 
@@ -114,28 +90,6 @@ func TestHints_GivenNavigableList_ShouldShowWrapWithItsMode(t *testing.T) {
 	want := (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetQuit).Hints(sdk.HintSetOpts{WrapMode: true})
 	if got := p.Hints(); !slices.Equal(got, want) {
 		t.Fatalf("Hints() after ctrl+w = %v, want %v", got, want)
-	}
-}
-
-func TestHints_GivenErrorStateWithRows_ShouldShowWrapBetweenInspectAndRetry(t *testing.T) {
-	p, _, _ := failedRisk(t, "unusable with items")
-
-	want := (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetRetry | sdk.HintSetBack).Hints()
-	if got := p.Hints(); !slices.Equal(got, want) {
-		t.Fatalf("Hints() = %v, want %v", got, want)
-	}
-}
-
-func TestHints_GivenNoListedRows_ShouldNotOfferWrap(t *testing.T) {
-	for _, kind := range []string{"plan failed", "unusable"} {
-		t.Run(kind, func(t *testing.T) {
-			p, _, _ := failedRisk(t, kind)
-			for _, hint := range p.Hints() {
-				if hint.Key == "^w" {
-					t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-				}
-			}
-		})
 	}
 }
 
@@ -155,6 +109,28 @@ func TestView_GivenWrapOnAndShiftGInNarrowView_ShouldKeepTheLastMutationVisibleA
 	}
 	if view := ansi.Strip(p.View(32, 8)); !strings.Contains(view, "aws_instance.c") || strings.Contains(view, "tailmarker") {
 		t.Fatalf("Enter should inspect the third mutation:\n%s", view)
+	}
+}
+
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := newAnalyzedPlugin(t, &sdk.PlanSummary{Changes: []sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
+				{Resource: sdk.Resource{Address: "b"}, Action: sdk.ActionCreate},
+				{Resource: sdk.Resource{Address: "c"}, Action: sdk.ActionCreate},
+			}})
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
 	}
 }
 

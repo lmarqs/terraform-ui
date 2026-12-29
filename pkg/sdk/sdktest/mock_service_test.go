@@ -29,7 +29,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("StateList() = (%v, %v), want (nil, nil)", resources, err)
 	}
 
-	show, err := m.Show(ctx, sdk.InstanceKey{Address: "addr"}, "")
+	show, err := m.Show(ctx, sdk.InstanceKey{Address: "addr"})
 	if show.Text != "" || err != nil {
 		t.Errorf("Show() = (%q, %v), want (\"\", nil)", show.Text, err)
 	}
@@ -90,7 +90,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("Init() = %v, want nil", err)
 	}
 
-	if err := m.ForceUnlock(ctx, "lock-id"); err != nil {
+	if err := m.ForceUnlock(ctx, "lock-id", sdk.ForceUnlockOptions{Force: true}); err != nil {
 		t.Errorf("ForceUnlock() = %v, want nil", err)
 	}
 
@@ -167,7 +167,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	m := &MockService{
 		ApplyFn:     func(_ context.Context, _ sdk.ApplyOptions) error { return e },
 		StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) { return nil, e },
-		ShowFn: func(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+		ShowFn: func(_ context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
 			return sdk.ResourceDetail{Text: "x"}, e
 		},
 		WorkspaceFn:       func(_ context.Context) (string, error) { return "ws", e },
@@ -182,7 +182,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		ValidateFn:        func(_ context.Context) ([]sdk.Diagnostic, error) { return nil, e },
 		OutputFn:          func(_ context.Context) (map[string]sdk.OutputValue, error) { return nil, e },
 		InitFn:            func(_ context.Context, _ sdk.InitOptions) error { return e },
-		ForceUnlockFn:     func(_ context.Context, _ string) error { return e },
+		ForceUnlockFn:     func(_ context.Context, _ string, _ sdk.ForceUnlockOptions) error { return e },
 		VersionFn:         func(_ context.Context) (*sdk.VersionInfo, error) { return nil, e },
 		ConsoleFn:         func(_ context.Context, expr string) (string, error) { return expr + "!", e },
 	}
@@ -194,8 +194,8 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if _, err := m.StateList(ctx); err != e {
 		t.Errorf("StateList() err = %v, want %v", err, e)
 	}
-	if s, _ := m.Show(ctx, sdk.InstanceKey{Address: "a"}, ""); s.Text != "x" {
-		t.Errorf("Show() = %q, want %q", s, "x")
+	if s, _ := m.Show(ctx, sdk.InstanceKey{Address: "a"}); s.Text != "x" {
+		t.Errorf("Show() = %q, want %q", s.Text, "x")
 	}
 	if ws, _ := m.Workspace(ctx); ws != "ws" {
 		t.Errorf("Workspace() = %q, want %q", ws, "ws")
@@ -233,7 +233,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if err := m.Init(ctx, sdk.InitOptions{}); err != e {
 		t.Errorf("Init() = %v, want %v", err, e)
 	}
-	if err := m.ForceUnlock(ctx, "x"); err != e {
+	if err := m.ForceUnlock(ctx, "x", sdk.ForceUnlockOptions{Force: true}); err != e {
 		t.Errorf("ForceUnlock() = %v, want %v", err, e)
 	}
 	if _, err := m.Version(ctx); err != e {
@@ -281,7 +281,7 @@ func TestMockService_ShouldTrackCalls(t *testing.T) {
 		t.Errorf("WorkspaceCalls = %d, want 2", m.WorkspaceCalls)
 	}
 
-	m.ForceUnlock(ctx, "lock-1")
+	m.ForceUnlock(ctx, "lock-1", sdk.ForceUnlockOptions{Force: true})
 	if len(m.ForceUnlockCalls) != 1 || m.ForceUnlockCalls[0] != "lock-1" {
 		t.Errorf("ForceUnlockCalls = %v, want [lock-1]", m.ForceUnlockCalls)
 	}
@@ -305,6 +305,9 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 	if data, err := m.OutputJSON(ctx); data != nil || err != nil {
 		t.Errorf("OutputJSON() = (%v, %v), want (nil, nil)", data, err)
 	}
+	if data, err := m.Passthrough(ctx, nil, nil, false); data != nil || err != nil {
+		t.Errorf("Passthrough() = (%v, %v), want (nil, nil)", data, err)
+	}
 	if data, err := m.VersionJSON(ctx); data != nil || err != nil {
 		t.Errorf("VersionJSON() = (%v, %v), want (nil, nil)", data, err)
 	}
@@ -323,6 +326,9 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 		OutputJSONFn: func(_ context.Context) ([]byte, error) {
 			return []byte(`{"output":true}`), wantErr
 		},
+		PassthroughFn: func(_ context.Context, _, args []string, _ bool) ([]byte, error) {
+			return []byte(args[0]), wantErr
+		},
 		VersionJSONFn: func(_ context.Context) ([]byte, error) {
 			return []byte(`{"version":true}`), wantErr
 		},
@@ -337,6 +343,9 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 	}
 	if data, err := m.OutputJSON(ctx); string(data) != `{"output":true}` || err != wantErr {
 		t.Errorf("OutputJSON() = (%s, %v), want bytes+wantErr", data, err)
+	}
+	if data, err := m.Passthrough(ctx, []string{"output"}, []string{"url"}, false); string(data) != "url" || err != wantErr {
+		t.Errorf("Passthrough() = (%s, %v), want bytes+wantErr", data, err)
 	}
 	if data, err := m.VersionJSON(ctx); string(data) != `{"version":true}` || err != wantErr {
 		t.Errorf("VersionJSON() = (%s, %v), want bytes+wantErr", data, err)

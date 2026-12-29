@@ -31,7 +31,6 @@ func TestBuildApplyCommand_WhenAutoApproveAndTarget_ShouldBindIntoTypedInput(t *
 		captured = apply.Input{
 			AutoApprove: mustBool(c, "auto-approve"),
 			Targets:     mustStringArray(c, "target"),
-			JSON:        session.JSONStdout(),
 		}
 		return nil
 	}
@@ -45,34 +44,6 @@ func TestBuildApplyCommand_WhenAutoApproveAndTarget_ShouldBindIntoTypedInput(t *
 	}
 	if len(captured.Targets) != 1 || captured.Targets[0] != "aws_instance.web" {
 		t.Errorf("Input.Targets = %v, want [aws_instance.web]", captured.Targets)
-	}
-	if captured.JSON {
-		t.Errorf("Input.JSON = true, want false (root --json not set)")
-	}
-}
-
-// TestBuildApplyCommand_WhenSessionJSONStdout_ShouldPropagateIntoInput verifies
-// the root-persistent --json value flows through Session.JSONStdout into
-// Input.JSON at RunE time.
-func TestBuildApplyCommand_WhenSessionJSONStdout_ShouldPropagateIntoInput(t *testing.T) {
-	session := &Session{cfg: config.Config{}, jsonStdout: true}
-	var captured apply.Input
-	c := buildApplyCommand(session)
-	c.RunE = func(_ *cobra.Command, _ []string) error {
-		captured = apply.Input{
-			AutoApprove: mustBool(c, "auto-approve"),
-			Targets:     mustStringArray(c, "target"),
-			JSON:        session.JSONStdout(),
-		}
-		return nil
-	}
-
-	c.SetArgs([]string{"--auto-approve"})
-	if err := c.Execute(); err != nil {
-		t.Fatalf("Execute() error = %v", err)
-	}
-	if !captured.JSON {
-		t.Errorf("Input.JSON = false, want true (session.jsonStdout propagated)")
 	}
 }
 
@@ -112,13 +83,11 @@ func TestRequireApplyConfirmable(t *testing.T) {
 func TestStandaloneApply_GivenStagedPlanAndNoAutoApprove_ShouldApplyOnlyAfterY(t *testing.T) {
 	svc := &sdktest.MockService{}
 	cfg := config.Config{}
-	registry := mustBuildRegistry(t, svc, cfg, nil)
+	registry := buildRegistry(svc, cfg, nil)
 	standalone := &ui.StandaloneConfig{
 		PluginID: "apply",
 		Activate: func(p sdk.Plugin) tea.Cmd {
-			ap := p.(*apply.Plugin)
-			ap.SetPlanFile("tfui.tfplan")
-			return ap.Activate(apply.Input{AutoApprove: false})
+			return p.(*apply.Plugin).ApplyPlan("tfui.tfplan", apply.Input{AutoApprove: false})
 		},
 	}
 	d := macro.NewDriver(ui.NewApp(cfg, svc, registry, nil, standalone), 80, 24)

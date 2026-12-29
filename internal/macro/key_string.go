@@ -2,6 +2,7 @@ package macro
 
 import tea "github.com/charmbracelet/bubbletea"
 
+// KeyToString returns the tape's name of a key that is not a character, or "".
 func KeyToString(msg tea.KeyMsg) string {
 	switch msg.Type {
 	case tea.KeyEnter:
@@ -40,10 +41,6 @@ func KeyToString(msg tea.KeyMsg) string {
 		return "ctrl+t"
 	case tea.KeyCtrlS:
 		return "ctrl+s"
-	case tea.KeyRunes:
-		if len(msg.Runes) > 0 {
-			return string(msg.Runes)
-		}
 	}
 	return ""
 }

@@ -25,9 +25,9 @@ type StateListMsg struct {
 type ResourceDetailMsg struct {
 	Address   string
 	Deposed   string // as in sdk.Resource
-	Reveal    string // the attribute whose value Detail shows; "" when the details open
 	Detail    string
-	Sensitive []string // the attributes that can be revealed, in the order of Detail
+	Sensitive []string                 // the attributes that can be revealed, in the order of Detail
+	Reveal    func(name string) string // as in sdk.ResourceDetail
 	Err       error
 	read      uint64 // numbers the load that produced the message
 }
@@ -44,9 +44,9 @@ type StateMovedMsg struct {
 	read   uint64 // numbers the mutation, as in StateListMsg
 }
 
-// cliRmDoneMsg signals that a CLI-driven `state rm` finished. Err is set on
+// cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
-type cliRmDoneMsg struct {
+type cliTaintDoneMsg struct {
 	Err     error
 	partial string
 }
@@ -73,8 +73,6 @@ type Plugin struct {
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	inspectErr   string
-	revealing    bool   // terraform reads the value of detail.Revealed()
-	revealErr    string // why the last reveal failed, until the next key
 	lockInfo     *sdk.StateLock
 	cancelFn     context.CancelFunc
 	input        Input
@@ -186,7 +184,6 @@ func (e *Plugin) invalidate() tea.Cmd {
 // reset clears all plugin state to initial values, except a filter the user is
 // typing in: closing it would hand the next key to the App.
 func (e *Plugin) reset() {
-	e.stopReveal()
 	e.reads++
 	if !e.mutating {
 		e.timer.Stop()
@@ -208,12 +205,6 @@ func (e *Plugin) reset() {
 func (e *Plugin) Activate(input Input) tea.Cmd {
 	e.input = input
 	switch input.Subcommand {
-	case "":
-		// fall through to interactive browser
-	case "rm":
-		return e.runCLIPerTarget("rm", "removed", input.Targets, func(ctx context.Context, addr string) error {
-			return e.Svc.StateRm(ctx, addr)
-		})
 	case "taint":
 		return e.runCLIPerTarget("taint", "tainted", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.Taint(ctx, addr)
@@ -222,12 +213,6 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		return e.runCLIPerTarget("untaint", "untainted", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.Untaint(ctx, addr)
 		})
-	case "mv":
-		return e.runCLIMv(input.Targets)
-	default:
-		e.status = sdk.StatusError
-		e.errMsg = fmt.Sprintf("unknown state subcommand: %s", input.Subcommand)
-		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
 	if e.mutating {
 		// A load would cancel the mutation, whose end loads the list anyway.
@@ -247,13 +232,13 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 }
 
 // runCLIPerTarget runs op for each address in addresses. The first error
-// short-circuits the loop and is reported through cliRmDoneMsg, with how many
+// short-circuits the loop and is reported through cliTaintDoneMsg, with how many
 // addresses were changed before it.
 func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op func(context.Context, string) error) tea.Cmd {
 	if len(addresses) == 0 {
 		e.status = sdk.StatusError
 		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
-		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
+		return func() tea.Msg { return cliTaintDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
 	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -265,36 +250,11 @@ func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op fu
 		for i, addr := range addresses {
 			if err := op(ctx, addr); err != nil {
 				log.Debug("state."+name+".error", "address", addr, "error", err.Error())
-				return cliRmDoneMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), changed)}
+				return cliTaintDoneMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), changed)}
 			}
 			log.Debug("state."+name+".success", "address", addr)
 		}
-		return cliRmDoneMsg{}
-	}
-}
-
-// runCLIMv runs `terraform state mv <source> <dest>` from the CLI.
-func (e *Plugin) runCLIMv(args []string) tea.Cmd {
-	if len(args) != 2 {
-		e.status = sdk.StatusError
-		e.errMsg = "state mv requires source and destination addresses"
-		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
-	}
-	e.cancelInflight()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
-	e.mutating = true
-	e.status = sdk.StatusLoading
-	svc := e.Svc
-	log := e.Log
-	source, dest := args[0], args[1]
-	return func() tea.Msg {
-		if err := svc.StateMove(ctx, source, dest); err != nil {
-			log.Debug("state.mv.error", "source", source)
-			return cliRmDoneMsg{Err: err}
-		}
-		log.Debug("state.mv.success", "source", source)
-		return cliRmDoneMsg{}
+		return cliTaintDoneMsg{}
 	}
 }
 
@@ -310,7 +270,6 @@ func (e *Plugin) Refresh() tea.Cmd {
 // also drops the result of a load, which may have arrived already: the next entry
 // shows the list the load left, or loads one.
 func (e *Plugin) Cancel() {
-	e.stopReveal()
 	e.cancelInflight()
 	e.inspectErr = ""
 	if e.status != sdk.StatusLoading || e.mutating {
@@ -345,7 +304,7 @@ func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
 	}
 }
 
-func (e *Plugin) loadDetail(key sdk.InstanceKey, reveal string) tea.Cmd {
+func (e *Plugin) loadDetail(key sdk.InstanceKey) tea.Cmd {
 	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancelFn = cancel
@@ -353,10 +312,10 @@ func (e *Plugin) loadDetail(key sdk.InstanceKey, reveal string) tea.Cmd {
 	e.reads++
 	read := e.reads
 	return func() tea.Msg {
-		detail, err := svc.Show(ctx, key, reveal)
+		detail, err := svc.Show(ctx, key)
 		return ResourceDetailMsg{
-			Address: key.Address, Deposed: key.Deposed, Reveal: reveal,
-			Detail: detail.Text, Sensitive: detail.Sensitive, Err: err, read: read,
+			Address: key.Address, Deposed: key.Deposed, Err: err, read: read,
+			Detail: detail.Text, Sensitive: detail.Sensitive, Reveal: detail.Reveal,
 		}
 	}
 }
@@ -383,9 +342,6 @@ func (e *Plugin) settle(read uint64) (superseded bool, load tea.Cmd) {
 func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	switch msg := msg.(type) {
 	case ui.TimerTickMsg:
-		if !e.detailOnTop() {
-			e.stopReveal() // q closes the frame without telling the plugin
-		}
 		return e, e.timer.Tick()
 
 	case StateListMsg:
@@ -435,7 +391,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.Log.Debug("state.deleted", "address", msg.Address)
 		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
 
-	case cliRmDoneMsg:
+	case cliTaintDoneMsg:
 		e.mutating = false
 		e.timer.Stop()
 		if msg.Err != nil {
@@ -458,10 +414,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if msg.read != e.reads {
 			return e, nil
 		}
-		if msg.Reveal != "" {
-			e.finishReveal(msg)
-			return e, nil
-		}
 		e.timer.Stop()
 		e.status = sdk.StatusDone
 		if msg.Err != nil {
@@ -472,9 +424,8 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.detail.Open(msg.Address, ui.VisibleText(msg.Detail))
 		e.deposed = msg.Deposed
 		e.detail.SetSensitive(msg.Sensitive)
-		e.revealErr = ""
 		e.Log.Debug("state.inspect", "address", msg.Address)
-		e.stack.Push(&detailFrame{plugin: e})
+		e.stack.Push(&detailFrame{plugin: e, reveal: msg.Reveal})
 		return e, nil
 
 	case tea.KeyMsg:
@@ -486,7 +437,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 func diagnosticSummary(err error) string {
 	text := err.Error()
-	// terraform-exec puts the exit status above terraform's own diagnostic.
+	// The error has the exit status above terraform's own diagnostic.
 	if _, diagnostic, ok := strings.Cut(text, "\nError: "); ok {
 		text = "Error: " + diagnostic
 	}
@@ -512,59 +463,17 @@ func (e *Plugin) InspectSelected() tea.Cmd {
 		return nil
 	}
 	e.Log.Debug("state.inspect.start", "address", r.Address)
-	e.stopReveal()
 	e.status = sdk.StatusLoading
 	if e.Filtering() {
 		e.stack.Pop()
 	}
 	e.errMsg = "Loading " + r.Address + "..."
-	return tea.Batch(e.loadDetail(r.InstanceKey(), ""), e.timer.Start())
+	return tea.Batch(e.loadDetail(r.InstanceKey()), e.timer.Start())
 }
 
 // detailKey names the object in the open details.
 func (e *Plugin) detailKey() sdk.InstanceKey {
 	return sdk.InstanceKey{Address: e.detail.Address(), Deposed: e.deposed}
-}
-
-// revealNext hides the revealed attribute and reads the value of the next one.
-func (e *Plugin) revealNext() tea.Cmd {
-	e.stopReveal()
-	name := e.detail.RevealNext()
-	if name == "" {
-		return nil
-	}
-	e.revealing = true
-	return tea.Batch(e.loadDetail(e.detailKey(), name), e.timer.Start())
-}
-
-// stopReveal cancels the read that a reveal waits for, if any, and drops its answer.
-func (e *Plugin) stopReveal() {
-	if !e.revealing {
-		return
-	}
-	e.revealing = false
-	e.cancelInflight()
-	e.reads++
-	e.timer.Stop()
-}
-
-// finishReveal shows the value in msg, unless the details that asked for it are gone or
-// moved on to another attribute.
-func (e *Plugin) finishReveal(msg ResourceDetailMsg) {
-	e.revealing = false
-	e.timer.Stop()
-	if !e.detailOnTop() || (sdk.InstanceKey{Address: msg.Address, Deposed: msg.Deposed}) != e.detailKey() || msg.Reveal != e.detail.Revealed() {
-		return
-	}
-	if msg.Err != nil {
-		e.Log.Debug("state.reveal.error", "address", msg.Address, "attribute", msg.Reveal, "error", msg.Err.Error())
-		e.detail.Mask()
-		e.revealErr = "Cannot reveal " + sdk.Printable(msg.Reveal) + ": " + diagnosticSummary(msg.Err)
-		return
-	}
-	e.Log.Debug("state.reveal", "address", msg.Address, "attribute", msg.Reveal)
-	e.detail.SetText(ui.VisibleText(msg.Detail))
-	e.detail.ScrollToPrefix(topLevelKey(msg.Reveal))
 }
 
 // topLevelKey is how the row of a top-level attribute starts in the drawn text of Show. A
@@ -575,14 +484,7 @@ func topLevelKey(name string) string {
 
 // Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
 func (e *Plugin) Leave() {
-	e.stopReveal()
 	e.detail.Mask()
-	e.revealErr = ""
-}
-
-func (e *Plugin) detailOnTop() bool {
-	top := e.stack.Peek()
-	return top != nil && top.ID() == "inspect"
 }
 
 // listOnTop reports whether the list, with or without its filter, is the view on
@@ -727,14 +629,8 @@ func (e *Plugin) renderDetail(width, height int) string {
 	if e.isTainted(e.detailKey()) {
 		marks += " " + sdk.StyleUpdate.Render("[tainted]")
 	}
-	if e.revealing {
-		elapsed := "... " + e.timer.FormatElapsed()
-		name := ansi.Truncate("Revealing "+sdk.Printable(e.detail.Revealed()), max(0, width/2-len(elapsed)), "…")
-		marks += " " + sdk.StyleFaintItalic.Render(name+elapsed)
-	}
 	title, body := e.detail.Render(marks, width, ui.HeightBudget(height-2, ui.ActionsBarHeight))
-	failure := sdk.StyleError.Render(ansi.Truncate(ui.VisibleText(e.revealErr), width, "…"))
-	return ui.ClipHeight(title+"\n"+failure+"\n"+body+ui.RenderActionsBar(e.detailActions(), width), height)
+	return ui.ClipHeight(title+"\n\n"+body+ui.RenderActionsBar(e.detailActions(), width), height)
 }
 
 func (e *Plugin) isTainted(key sdk.InstanceKey) bool {

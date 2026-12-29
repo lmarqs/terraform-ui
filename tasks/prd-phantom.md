@@ -77,7 +77,7 @@ For UI stories (US-002, US-004), also include:
 - [ ] Activation, plan completion/invalidation, Context changes and cancellation reuse the verified acquisition lifecycle from Risk, with temp plan file prefix `tfui-phantom-`. Preserve Phantom's own result and failure semantics rather than copying policy evaluation or threshold handling.
 - [ ] While the plan runs, the view shows `Loading plan…`.
 - [ ] The idle view reads `No plan yet. Press p to run one.`, and the idle test near `plugins/phantom/phantom_test.go:283` matches.
-- [ ] `explainPhantom` and `PhantomChange.Explanation` are removed. The expanded row shows `change.PhantomReason`.
+- [ ] The expanded row shows `change.PhantomReason`.
 - [ ] Tests near `plugins/phantom/phantom_test.go:71-104` and `:427` are updated or removed to match.
 - [ ] Keys stay `j`/`k`/arrows, `enter`/`i`, `esc`/`q`.
 - [ ] `internal/ui/app.go` `activate()` gains a phantom case, and `TestApp_Activate_TypedSwitch_DispatchesPerPluginType` gains a `phantom` row.

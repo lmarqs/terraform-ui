@@ -38,6 +38,11 @@ func numberedErrors(n int) []sdk.Diagnostic {
 	return diags
 }
 
+func longError() []sdk.Diagnostic {
+	summary := "an unsupported argument was given " + strings.Repeat("and then some more words ", 4) + "tailmarker"
+	return []sdk.Diagnostic{{Severity: "error", Summary: summary}}
+}
+
 func TestView_GivenMoreRowsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutter(t *testing.T) {
 	p := doneWith(t, numberedErrors(30))
 	p.View(60, 14)
@@ -59,6 +64,24 @@ func TestView_GivenMoreRowsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutter(t
 	}
 }
 
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := doneWith(t, numberedErrors(3))
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
+}
+
 func TestView_GivenExpandedLastRow_ShouldShowItsDetailBelowIt(t *testing.T) {
 	diags := numberedErrors(30)
 	diags[29].Detail = "first detail line\nsecond detail line"
@@ -77,8 +100,7 @@ func TestView_GivenExpandedLastRow_ShouldShowItsDetailBelowIt(t *testing.T) {
 }
 
 func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
-	long := "an unsupported argument was given " + strings.Repeat("and then some more words ", 4) + "tailmarker"
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: long}})
+	p := doneWith(t, longError())
 	start := ansi.Strip(p.View(40, 12))
 	if strings.Contains(start, "tailmarker") {
 		t.Fatalf("unwrapped view should clip the long row:\n%s", start)
@@ -96,8 +118,7 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
-	long := "an unsupported argument was given " + strings.Repeat("and then some more words ", 4) + "tailmarker"
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: long}})
+	p := doneWith(t, longError())
 	start := ansi.Strip(p.View(40, 12))
 
 	p.Update(keyRight)
@@ -123,11 +144,13 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 			p := doneWith(t, tc.diags)
 			p.status = tc.status
 
-			p.Update(keyWrap)
 			p.Update(keyRight)
+			p.Update(keyWrap)
 
-			if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+			p.status, p.diagnostics = sdk.StatusDone, longError()
+			want := ansi.Strip(doneWith(t, longError()).View(40, 12))
+			if got := ansi.Strip(p.View(40, 12)); got != want {
+				t.Fatalf("the keys pressed on the empty list moved the next one:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
@@ -143,15 +166,6 @@ func TestHints_GivenDiagnostics_ShouldShowWrapWithItsMode(t *testing.T) {
 	want := (sdk.HintSetInspect | sdk.HintSetWrap | sdk.HintSetRefresh | sdk.HintSetQuit).Hints(sdk.HintSetOpts{WrapMode: true})
 	if got := p.Hints(); !slices.Equal(got, want) {
 		t.Fatalf("Hints() after ctrl+w = %v, want %v", got, want)
-	}
-}
-
-func TestHints_GivenValidConfiguration_ShouldNotOfferWrap(t *testing.T) {
-	p := doneWith(t, nil)
-	for _, hint := range p.Hints() {
-		if hint.Key == "^w" {
-			t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-		}
 	}
 }
 
@@ -178,16 +192,18 @@ func TestUpdate_GivenPannedListAndNewRunOrReset_ShouldPanBackToTheStart(t *testi
 		{"reset", func(p *Plugin) { p.reset() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, numberedErrors(3))
+			p := doneWith(t, longError())
+			start := ansi.Strip(p.View(40, 12))
 			p.Update(keyRight)
-			if p.panel.HScroll() == 0 {
-				t.Fatal("right should pan the list")
+			if panned := ansi.Strip(p.View(40, 12)); panned == start {
+				t.Fatalf("right should pan the list:\n%s", panned)
 			}
 
 			tc.start(p)
+			p.Update(ValidateResultMsg{Diagnostics: longError()})
 
-			if got := p.panel.HScroll(); got != 0 {
-				t.Fatalf("hscroll = %d, want 0", got)
+			if got := ansi.Strip(p.View(40, 12)); got != start {
+				t.Fatalf("a new run should start at the left edge:\n%s\nwant:\n%s", got, start)
 			}
 		})
 	}
@@ -275,21 +291,6 @@ func TestUpdate_GivenExpandedDiagnosticTallerThanTheView_ShouldReachItsLastLineB
 	}
 }
 
-func TestUpdate_GivenOnlyOneDiagnosticTallerThanTheView_ShouldReachItsLastLineWithJ(t *testing.T) {
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: "only one", Detail: detailLines(30)}})
-	p.Update(keyEnter)
-	p.View(60, 12)
-
-	for range 30 {
-		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-		p.View(60, 12)
-	}
-
-	if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "detail line 29") {
-		t.Fatalf("j should reach the diagnostic's last line:\n%s", view)
-	}
-}
-
 func TestUpdate_GivenGOrShiftGOnAnOversizedDiagnostic_ShouldJumpToTheListsFirstOrLastLine(t *testing.T) {
 	keyJ := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}
 	keyG := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}}
@@ -319,5 +320,20 @@ func TestUpdate_GivenGOrShiftGOnAnOversizedDiagnostic_ShouldJumpToTheListsFirstO
 				t.Fatalf("want first line %q and %q in view:\n%s", tc.wantFirst, tc.wantLast, view)
 			}
 		})
+	}
+}
+
+func TestUpdate_GivenOnlyOneDiagnosticTallerThanTheView_ShouldReachItsLastLineWithJ(t *testing.T) {
+	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: "only one", Detail: detailLines(30)}})
+	p.Update(keyEnter)
+	p.View(60, 12)
+
+	for range 30 {
+		p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+		p.View(60, 12)
+	}
+
+	if view := ansi.Strip(p.View(60, 12)); !strings.Contains(view, "detail line 29") {
+		t.Fatalf("j should reach the diagnostic's last line:\n%s", view)
 	}
 }

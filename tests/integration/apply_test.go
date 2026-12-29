@@ -152,7 +152,7 @@ func TestApply_CreateFixture_AgentMode(t *testing.T) {
 
 	// Apply does not implement StdoutEmitter. The machine signal that apply succeeded is exit code 0
 	// (carried by ExitCoder); the outcome summary goes to stderr.
-	// `--json` is handed to the plugin via Input.JSON; apply ignores it today.
+	// Apply ignores `--json`.
 	_, stderr, err := runTfui("apply", "-project", dir, "-json", "-auto-approve")
 	if err != nil {
 		t.Fatalf("apply -json failed: %v\nstderr: %s", err, stderr)

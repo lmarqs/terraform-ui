@@ -20,8 +20,6 @@ func (e *Plugin) mutate(running string, run func(ctx context.Context, read uint6
 	if e.mutating {
 		return nil
 	}
-	// x does nothing until the mutation ends, so it could not hide the value.
-	e.stopReveal()
 	e.detail.Mask()
 	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())

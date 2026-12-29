@@ -65,9 +65,8 @@ type Service interface {
 	// StateList returns all managed resources in the current terraform state.
 	StateList(ctx context.Context, opts ...StateListOption) ([]Resource, error)
 
-	// Show returns the details of the object that key names. They hide every sensitive
-	// attribute but the top-level one that reveal names; "" reveals none.
-	Show(ctx context.Context, key InstanceKey, reveal string) (ResourceDetail, error)
+	// Show returns the details of the object that key names.
+	Show(ctx context.Context, key InstanceKey) (ResourceDetail, error)
 
 	// Workspace returns the name of the currently selected terraform workspace.
 	Workspace(ctx context.Context) (string, error)
@@ -113,11 +112,18 @@ type Service interface {
 	// terraform produced. The schema is terraform's, not tfui's.
 	OutputJSON(ctx context.Context) ([]byte, error)
 
+	// Passthrough runs a terraform command, such as "state", "rm", with args as the user
+	// typed them. With onTerminal terraform gets the process's own stdin, stdout and
+	// stderr, so a plugin, whose TUI holds them, leaves it out; without, what terraform
+	// printed comes back. Either can hold a sensitive value.
+	Passthrough(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error)
+
 	// Init runs terraform init in the working directory.
 	Init(ctx context.Context, opts InitOptions) error
 
-	// ForceUnlock removes a state lock by ID.
-	ForceUnlock(ctx context.Context, lockID string) error
+	// ForceUnlock removes a state lock by ID. Without opts.Force terraform asks first, on
+	// the process's own stdin and stdout, so a plugin, whose TUI holds them, sets it.
+	ForceUnlock(ctx context.Context, lockID string, opts ForceUnlockOptions) error
 
 	// Console evaluates one expression with terraform console and returns what
 	// terraform printed, or ErrNotRun.

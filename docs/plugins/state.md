@@ -20,8 +20,8 @@ Browse the state as a filterable tree, read any resource's attributes, and remov
 
 | To | In tfui | On the command line |
 |---|---|---|
-| List resources | Press `s` | `tfui state -ci` |
-| Inspect resource | `s` → navigate → `Enter` | `terraform state show ADDR` |
+| List resources | Press `s` | `tfui state list` |
+| Inspect resource | `s` → navigate → `Enter` | `tfui state show ADDR` |
 | Remove from state | `s` → navigate → `d` → `y` | `tfui state rm ADDR` |
 | Rename in state | `s` → navigate → `m` → type the new address → `Enter` → `y` | `tfui state mv ADDR NEW_ADDR` |
 | Taint resource | `s` → navigate → `t` → `y` | `tfui state taint ADDR` |
@@ -54,7 +54,7 @@ Press `s` on Home. tfui loads the current state.
 | `t` | Taint → opens Taint | List (cursor item) & detail |
 | `T` | Untaint → opens Untaint | List (cursor item) & detail |
 | `n` | Import → opens Import | List (cursor item) & detail |
-| `e` | Edit in $EDITOR | List (cursor item) & detail |
+| `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List (cursor item) & detail |
 | `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a resource with sensitive attributes |
 | `!` | Batch action palette | List (when pins > 0) |
 | `Ctrl+r` | Reload state | List, except while loading |
@@ -66,7 +66,7 @@ When terraform cannot show a resource, the list stays, and one line in it gives 
 
 While a removal or move runs, the first line says what is running and for how long, and:
 
-- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `x` and `!`.
+- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
 - `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
@@ -102,13 +102,13 @@ When terraform replaces a resource with `create_before_destroy` and cannot destr
 
 In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
 
-`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it. While terraform reads the value, the title says `Revealing password... 4s`, and `Esc` closes the details without waiting. When terraform cannot read it, the line below the title says why.
+`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it.
 
 The details are JSON, so a `"` or `\` in a value shows with a backslash before it, and a line break shows as `\n`.
 
 A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk, and when a removal or move starts.
 
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in the `input` of a `terraform_data`.
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in an object whose only keys are `type` and `value`.
 
 ### Delete a resource with its instances
 
@@ -126,7 +126,7 @@ The addresses take the place of the list or the detail view, whole, and the move
 
 ### Batch actions
 
-Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several.
+Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. Plan [shares these pins](../reference/keys.md#pins).
 
 **What the pins select.** A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance. Those rows show as pinned, and `Space` on any of them drops that pin.
 
@@ -168,9 +168,22 @@ Home ──s──→ State (list)
 
 ## On the command line
 
+Type `tfui state` where you would type `terraform state`: the verb, its arguments and flags, the output and the exit code
+are terraform's, and no screen opens. **`show` and `pull` print sensitive values**, which the view hides.
+
+```bash
+tfui state show aws_instance.web                  # the attributes of one resource
+tfui state pull > backup.tfstate                  # the whole state
+tfui state push -force backup.tfstate             # overwrites the state
+tfui state replace-provider hashicorp/aws acme/aws  # terraform asks first
+```
+
+The [CLI reference](../reference/cli-reference.md#tfui-state) says which flags tfui keeps for itself. `tfui state`
+without a verb opens the view, and `tfui state -ci -json` prints the address and type of each resource as JSON.
+
 ### State Mutations
 
-**These commands run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
+**The commands below run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
 
 ```bash
 # Remove resource from state (does NOT destroy infrastructure)

@@ -18,20 +18,29 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// terraformCLICalls are the operations that run terraform through terraformCLI.
-var terraformCLICalls = map[string]func(context.Context, *ExecService) error{
+// callsThatWait are the operations that wait for terraform after a cancel.
+var callsThatWait = map[string]func(context.Context, *ExecService) error{
 	"plan": func(ctx context.Context, s *ExecService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
 	"plan json": func(ctx context.Context, s *ExecService) error {
 		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
 		return err
 	},
-	"apply":            func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
-	"state":            func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
-	"validate":         func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
-	"output":           func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
-	"init":             func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
-	"version":          func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
-	"force-unlock":     func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, "id") },
+	"apply":         func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
+	"state":         func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
+	"validate":      func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
+	"output":        func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
+	"validate json": func(ctx context.Context, s *ExecService) error { _, err := s.ValidateJSON(ctx); return err },
+	"output json":   func(ctx context.Context, s *ExecService) error { _, err := s.OutputJSON(ctx); return err },
+	"passthrough": func(ctx context.Context, s *ExecService) error {
+		_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
+		return err
+	},
+	"version json": func(ctx context.Context, s *ExecService) error { _, err := s.VersionJSON(ctx); return err },
+	"init":         func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
+	"version":      func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
+	"force-unlock": func(ctx context.Context, s *ExecService) error {
+		return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
+	},
 	"state rm":         func(ctx context.Context, s *ExecService) error { return s.StateRm(ctx, "a.b") },
 	"state mv":         func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", "a.c") },
 	"import":           func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a.b", "id") },
@@ -119,10 +128,8 @@ func TestExecService_WhenCancelledRightAfterAStart_ShouldReturnACancellationAndR
 }
 
 func testCancelRightAfterEachStart(t *testing.T) {
-	// A plan that fails is not followed by terraform show, which does not go through
-	// terraformCLI.
 	dir, binary := overfillingTerraform(t, 1)
-	for name, call := range terraformCLICalls {
+	for name, call := range callsThatWait {
 		t.Run(name, func(t *testing.T) {
 			run := func(ctx context.Context) error {
 				return call(ctx, NewExecService(dir, binary, terraform.NewServiceCache()))
@@ -161,7 +168,7 @@ func TestExecService_WhenCancelledAtAnyMoment_ShouldReturnAnErrorThatCanBeFormat
 
 func testCancelAtAnyMoment(t *testing.T) {
 	dir, binary := overfillingTerraform(t, 0)
-	for name, call := range terraformCLICalls {
+	for name, call := range callsThatWait {
 		t.Run(name, func(t *testing.T) {
 			svc := NewExecService(dir, binary, terraform.NewServiceCache())
 			start := time.Now()

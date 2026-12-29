@@ -23,6 +23,9 @@ type FilterOpts struct {
 	// the frame handles it. True means handled: a character does not reach the query.
 	// A paste, or several runes in one event, goes to the query without it.
 	OnKey func(msg tea.KeyMsg) bool
+	// Accepts, when set, replaces the characters the query takes. A typed space
+	// follows OnPin instead.
+	Accepts func(r rune) bool
 	// Hints, when set, replaces the frame's default hints.
 	Hints func() []sdk.KeyHint
 }
@@ -38,11 +41,16 @@ type FilterFrame struct {
 	onPin      func() tea.Cmd
 	onToggle   func()
 	onKey      func(msg tea.KeyMsg) bool
+	accepts    func(r rune) bool
 	hints      func() []sdk.KeyHint
 }
 
 // NewFilterFrame creates a filter frame with the given callbacks.
 func NewFilterFrame(opts FilterOpts) *FilterFrame {
+	accepts := opts.Accepts
+	if accepts == nil {
+		accepts = isFilterChar
+	}
 	return &FilterFrame{
 		onFilter:   opts.OnFilter,
 		onSelect:   opts.OnSelect,
@@ -50,6 +58,7 @@ func NewFilterFrame(opts FilterOpts) *FilterFrame {
 		onPin:      opts.OnPin,
 		onToggle:   opts.OnToggle,
 		onKey:      opts.OnKey,
+		accepts:    accepts,
 		hints:      opts.Hints,
 	}
 }
@@ -112,7 +121,7 @@ func (f *FilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	default:
 		key := keyMsg.String()
-		if len(key) == 1 && isFilterChar(rune(key[0])) {
+		if len(key) == 1 && f.accepts(rune(key[0])) {
 			f.Query += key
 			if f.onFilter != nil {
 				f.onFilter(f.Query)
@@ -121,6 +130,9 @@ func (f *FilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 }
+
+// Accepts reports whether the query takes r from pasted text.
+func (f *FilterFrame) Accepts(r rune) bool { return f.accepts(r) }
 
 // IsTextInput reports whether msg is text rather than a keypress: a paste, or several runes that arrived as one event.
 func IsTextInput(msg tea.KeyMsg) bool {
@@ -132,7 +144,7 @@ func IsTextInput(msg tea.KeyMsg) bool {
 func (f *FilterFrame) appendText(runes []rune) {
 	var kept []rune
 	for _, r := range runes {
-		if isFilterChar(r) {
+		if f.Accepts(r) {
 			kept = append(kept, r)
 		}
 	}

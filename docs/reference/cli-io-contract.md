@@ -95,7 +95,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui taint addr -ci` | — | "✓ Tainted addr" | 0 |
 | `tfui untaint addr -ci` | — | "✓ Untainted addr" | 0 |
 | `tfui import addr id -ci` | — | "✓ Imported id as addr" | 0 |
-| <code>tfui state rm&#124;mv&#124;taint&#124;untaint ... -ci</code> | — | — | 0 |
+| <code>tfui state taint&#124;untaint ... -ci</code> | — | — | 0 |
 
 Apply writes nothing on stdout: the exit code is the machine signal, and the outcome summary goes to stderr, the
 status channel.
@@ -113,7 +113,7 @@ the Terraform error on stderr. An error of a risk policy has [a code](#errors-of
 | `tfui output -ci`, with or without `-json` (terraform fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve` (fails) | — | terraform error | 1 |
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
-| <code>tfui state rm&#124;taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
+| <code>tfui state taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci`, with or without `-json` (a broken policy, a change without a level) | — | [`risk unavailable: <code>`](#errors-of-a-risk-policy) | 1 |
 | `tfui risk -ci -plan file`, with or without `-json`, the plan had failed | — | `Plan failed: terraform hit an error, so changes may be missing.`, then the policy's error if there is one | 1 |
@@ -156,11 +156,14 @@ resolution applies to commands only.
 | Command | stdout | stderr | Exit |
 |---------|--------|--------|------|
 | `tfui workspace show` | Workspace name | — | 0/1 |
-| `tfui workspace list` | Workspace names | — | 0/1 |
+| `tfui workspace list` | Workspace names, one per line, after `* ` for the selected one and two spaces for the others | — | 0/1 |
 | `tfui workspace select name` | — | Status message | 0/1 |
 | `tfui workspace new name` | — | Status message | 0/1 |
 | `tfui workspace delete name` | — | Status message | 0/1 |
-| `tfui force-unlock id` | — | Status/prompt | 0/1 |
+| `tfui output name`, with or without `-raw` or `-json` | What `terraform output` prints | Terraform's errors | Terraform's |
+| `tfui state VERB ...`, for a verb other than `taint` and `untaint` | What `terraform state VERB ...` prints | The same | Terraform's |
+| `tfui force-unlock id` | Terraform's question and result | Terraform's errors | Terraform's |
+| `tfui force-unlock -force id` | — | Status message | 0/1 |
 | `tfui scaffold -yes` | HCL content | Status message | 0/1 |
 
 ## Exit Codes
@@ -184,28 +187,30 @@ A flag or argument error that stops the command before its plugin runs exits 1. 
 
 ### Interrupts
 
-tfui owns SIGINT, SIGTERM and SIGHUP in the TUI and in every plugin verb run, headless or not. `force-unlock` and the
-`workspace` commands leave them to their default action: the signal ends tfui, and the shell reports 130, 143 or 129.
-In the runs tfui owns, the first signal stops terraform gracefully: tfui interrupts each running terraform process
-once, ends the run, and waits for terraform to exit, with no timeout, so terraform can release the state lock and
-write its state. There are two exceptions. A Console evaluation is killed if it has not stopped 10 seconds after the
-interrupt; that can leave the state lock behind. The commands that tfui runs for terraform's raw JSON (`validate`,
-`output` and `version` with `-json`, and the `show -json` that follows a plan) are killed at once; they only read, and
-take no state lock. tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP,
-whatever the plugin would have returned. It writes nothing to stdout after a signal. A second signal, or any signal
-while tfui waits, ends tfui at once: it kills a running Console evaluation, writes a note to stderr, runs plugin
-cleanup, and exits with the code of that signal. A SIGHUP never forces the exit, because closing one terminal sends
-several, and after another signal, or a quit that cut terraform off, it leaves the exit code as it is. The note is
-`terraform was stopped without finishing`, or, for another command on a system other than Linux, `tfui stopped without
-waiting for terraform, which may still be running`. A signal after terraform has finished, while tfui writes output or
-runs plugin cleanup, ends tfui once cleanup has run, with the code of that signal and without the note. tfui keeps the
-signals until the process exits, so one that arrives after the run returned, even a SIGINT the parent process had set
-to ignore, still sets the exit code. A SIGHUP that the parent process had set to ignore, as `nohup` does, stays
-ignored. On a system where terraform does not run in its own process group (anything but Linux), terraform already
-receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or SIGTERM again, except to a Console evaluation,
-to start its 10 seconds. It does interrupt terraform on a first SIGHUP, which may have been sent to tfui alone; when
-the terminal closed, terraform got the SIGHUP too and has already ended, without releasing its state lock
-([why terraform gets one interrupt](../decisions/interrupts-reach-terraform-once.md)).
+tfui owns SIGINT, SIGTERM and SIGHUP in the TUI and in every command that runs terraform, headless or not. The first
+signal stops terraform gracefully: tfui interrupts each running terraform process once, ends the run, and waits for
+terraform to exit, with no timeout, so terraform can release the state lock and write its state. The exception is a
+Console evaluation: it is killed if it has not stopped 10 seconds after the interrupt, and that can leave the state lock
+behind. tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP, whatever the plugin
+would have returned. It writes nothing to stdout after a signal. A second signal, or any signal while tfui waits, ends
+tfui at once: it kills a running Console evaluation, writes a note to stderr, runs plugin cleanup, and exits with the
+code of that signal. A SIGHUP never forces the exit, because closing one terminal sends several, and after another
+signal, or a quit that cut terraform off, it leaves the exit code as it is. The note is `terraform was stopped without
+finishing`, or, for `force-unlock` without `-force`, `tfui state VERB` and, on a system other than Linux, for every command but a Console
+evaluation, `tfui stopped without waiting for terraform, which may still be running`. A signal after terraform has
+finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run, with the code of that signal
+and without the note. tfui keeps the signals until the process exits, so one that arrives after the run returned, even a
+SIGINT the parent process had set to ignore, still sets the exit code. A SIGHUP that the parent process had set to
+ignore, as `nohup` does, stays ignored. On a system where terraform does not run in its own process group (anything but
+Linux), terraform already receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or SIGTERM again, except to
+a Console evaluation, to start its 10 seconds. It does interrupt terraform on a first SIGHUP, which may have been sent
+to tfui alone; when the terminal closed, terraform got the SIGHUP too and has already ended, without releasing its state
+lock ([why terraform gets one interrupt](../decisions/interrupts-reach-terraform-once.md)).
+
+`tfui force-unlock` without `-force` and `tfui state VERB` leave the terminal to terraform, which can ask a question
+there. On every system,
+the terminal's Ctrl+C then reaches terraform too, so tfui does not forward a SIGINT, not even one sent to tfui alone.
+It interrupts terraform on a first SIGTERM or SIGHUP.
 
 Quitting the TUI while terraform runs interrupts terraform the same way and writes
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui
@@ -229,20 +234,32 @@ stops its tape before the next command, or inside a `sleep` or `wait`.
 ~ aws_security_group.web (phantom)
 - aws_security_group.old
 -/+ aws_instance.web
+. aws_instance.legacy
+~. aws_sqs_queue.jobs
++. aws_sns_topic.alerts
+~ output.url
 
-Plan: 1 to add, 3 to change, 1 to destroy.
+Plan: 1 to import, 2 to add, 2 to change, 2 to destroy.
 Risk: high
 ```
 
-Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `<=` read. A replace counts as a change. `Risk:` appears
-only when a change carries risk.
+Symbols: `+` create, `~` update, `-` delete, `-/+` replace, `.` forget, `~.` move, `+.` import. A resource that moves or
+imports and also changes has the symbol of that change. An output that changes is `output.<name>`, after the resources,
+without its value. `Risk:` appears only when a change carries risk.
+
+The `Plan:` line is the one terraform prints for the plan:
+
+- A replace counts as one to add and one to destroy.
+- `N to import` comes first, only when the plan imports something. An import that also changes the resource counts there
+  and under its change.
+- ` Actions: N to invoke.` ends the line when applying invokes provider actions, which have no line in the list.
+- Moves, forgets and outputs are in no count. A plan with nothing else has the line
+  `Plan: 0 to add, 0 to change, 0 to destroy.`, and so does one with no changes; the list and the exit code tell them
+  apart. Terraform itself prints no `Plan:` line when only outputs change or nothing does.
 
 `(phantom)` after the address marks an update whose values differ only in null against an absent field:
 [Phantom Changes](../plugins/phantom.md#what-counts-as-phantom) has the rules. It still counts as a change in the summary, the risk
 and the exit code.
-
-The tree view and its counts list only create, update, delete and replace. Forgets, output changes, action invocations, and
-moves and imports with no other change are left out of it and still count for exit code 2.
 
 ## Risk report
 
@@ -283,7 +300,7 @@ Every field is always present, except `level`, `reasons` and `exclusion`, which 
 |---|---|
 | `policy.kind`, `policy.id` | `builtin` and `builtin/v1`, or `custom` and `custom/` with the digest |
 | `policy.digest` | `sha256:` and a hash of the names and contents of the policy's files |
-| `context.project` | The project root, relative to the directory tfui was started in; `null` without a `tfui.hcl` |
+| `context.project` | The project root, relative to the directory tfui was started in; `null` when it has no `tfui.hcl` |
 | `context.chdir` | Where terraform runs, relative to the project root, or without one to the directory tfui was started in |
 | `context.workspace` | The workspace |
 | `plan_id` | `sha256:` and the SHA-256 of the plan's JSON, byte for byte |
@@ -404,4 +421,4 @@ An AI agent may attach a terminal to the commands it runs, but nobody watches th
 
 ### Why full TUI (`tfui` no args) uses stdout?
 
-The full multi-plugin TUI has no single "result" to emit — it's a dashboard. Rendering on stdout (alt-screen) is standard for full-screen TUI apps. Only standalone mode (single plugin invocation) uses the stderr+stdout split, and `tfui -dry-run`, whose result is the recorded commands for review; they are shell-quoted and carry `-chdir=<dir>`, the directory terraform runs in (the `-chdir` member, else the `basedir`, else the project).
+The full multi-plugin TUI has no single "result" to emit — it's a dashboard. Rendering on stdout (alt-screen) is standard for full-screen TUI apps. Only standalone mode (single plugin invocation) uses the stderr+stdout split, and `tfui -dry-run`, whose result is the recorded commands for review; they are shell-quoted and carry `-chdir=<dir>`, the directory terraform runs in (the `-chdir` member, else the [`basedir`](cli-reference.md#global-flags), else the project).

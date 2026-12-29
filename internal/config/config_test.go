@@ -6,14 +6,6 @@ import (
 	"testing"
 )
 
-func TestDefaultConfig(t *testing.T) {
-	cfg := DefaultConfig()
-
-	if cfg.Dir != "." {
-		t.Errorf("DefaultConfig().Dir = %q, want %q", cfg.Dir, ".")
-	}
-}
-
 func TestTerraformBinary_ReturnsConfiguredValue(t *testing.T) {
 	cfg := Config{Terraform: TerraformConfig{Bin: "tofu"}}
 	if cfg.TerraformBinary() != "tofu" {
@@ -99,36 +91,6 @@ func TestHasTerraformFiles_NonexistentDir(t *testing.T) {
 	}
 }
 
-func TestLogDir_WhenAbsoluteLoggerDir_ShouldReturnItDirectly(t *testing.T) {
-	cfg := Config{Dir: "/project", Logger: LoggerConfig{Dir: "/var/log/tfui"}}
-	got := cfg.LogDir()
-	if got != "/var/log/tfui" {
-		t.Errorf("LogDir() = %q, want %q", got, "/var/log/tfui")
-	}
-}
-
-func TestLogDir_WhenRelativeLoggerDir_ShouldJoinWithConfigDir(t *testing.T) {
-	cfg := Config{Dir: "/project", Logger: LoggerConfig{Dir: "logs"}}
-	got := cfg.LogDir()
-	want := filepath.Join("/project", "logs")
-	if got != want {
-		t.Errorf("LogDir() = %q, want %q", got, want)
-	}
-}
-
-func TestLogDir_WhenNoLoggerDir_ShouldUseHomeDefault(t *testing.T) {
-	cfg := Config{Dir: "/project"}
-	got := cfg.LogDir()
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatalf("cannot get home dir: %v", err)
-	}
-	want := filepath.Join(home, ".tfui", "logs")
-	if got != want {
-		t.Errorf("LogDir() = %q, want %q", got, want)
-	}
-}
-
 func TestApplyOverrides_WhenValidOverrides_ShouldApplyAll(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -150,15 +112,6 @@ func TestApplyOverrides_WhenValidOverrides_ShouldApplyAll(t *testing.T) {
 			checkFn: func(t *testing.T, cfg *Config) {
 				if cfg.Terraform.Bin != "tofu" {
 					t.Errorf("Terraform.Bin = %q, want %q", cfg.Terraform.Bin, "tofu")
-				}
-			},
-		},
-		{
-			name:      "ShouldSetLoggerDir",
-			overrides: []string{"logger.dir=/tmp/logs"},
-			checkFn: func(t *testing.T, cfg *Config) {
-				if cfg.Logger.Dir != "/tmp/logs" {
-					t.Errorf("Logger.Dir = %q, want %q", cfg.Logger.Dir, "/tmp/logs")
 				}
 			},
 		},
@@ -235,27 +188,6 @@ func TestApplyOverrides_WhenOverridesMapAlreadyExists_ShouldAppend(t *testing.T)
 	}
 	if cfg.Overrides["new"] != "entry" {
 		t.Errorf("new override not added")
-	}
-}
-
-func TestLogDir_WhenUserHomeDirFails_ShouldReturnEmpty(t *testing.T) {
-	t.Setenv("HOME", "")
-	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("PLAN9", "")
-
-	cfg := Config{Dir: "/project"}
-	got := cfg.LogDir()
-
-	home, err := os.UserHomeDir()
-	if err != nil {
-		if got != "" {
-			t.Errorf("LogDir() = %q, want empty when HOME is unset", got)
-		}
-	} else {
-		want := filepath.Join(home, ".tfui", "logs")
-		if got != want {
-			t.Errorf("LogDir() = %q, want %q", got, want)
-		}
 	}
 }
 

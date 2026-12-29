@@ -255,7 +255,7 @@ func (s *contextSpyService) StateList(ctx context.Context, _ ...sdk.StateListOpt
 	s.recordCtx(ctx)
 	return nil, nil
 }
-func (s *contextSpyService) Show(ctx context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+func (s *contextSpyService) Show(ctx context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	s.recordCtx(ctx)
 	return sdk.ResourceDetail{}, nil
 }
@@ -311,7 +311,7 @@ func (s *contextSpyService) Init(ctx context.Context, _ sdk.InitOptions) error {
 	s.recordCtx(ctx)
 	return nil
 }
-func (s *contextSpyService) ForceUnlock(ctx context.Context, _ string) error {
+func (s *contextSpyService) ForceUnlock(ctx context.Context, _ string, _ sdk.ForceUnlockOptions) error {
 	s.recordCtx(ctx)
 	return nil
 }
@@ -328,6 +328,10 @@ func (s *contextSpyService) PlanJSON(ctx context.Context, _ sdk.PlanOptions) (*s
 	return nil, nil, nil
 }
 func (s *contextSpyService) ValidateJSON(ctx context.Context) ([]byte, error) {
+	s.recordCtx(ctx)
+	return nil, nil
+}
+func (s *contextSpyService) Passthrough(ctx context.Context, _, _ []string, _ bool) ([]byte, error) {
 	s.recordCtx(ctx)
 	return nil, nil
 }

@@ -51,7 +51,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `A` | Apply at once, with no confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
-| `e` | Edit in $EDITOR | List & detail |
+| `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List & detail |
 | `!` | Batch action palette (taint, untaint; also apply and auto-apply when the plan has changes, with a title that says what an apply covers). Exception: [A plan loaded with `-plan`](#a-plan-loaded-with--plan) | List, also of a failed plan, but not while a plan runs (when pins > 0) |
 | `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a change with sensitive attributes |
 | `l` | Show the terraform log | After a plan ran |
@@ -178,7 +178,9 @@ When the pins change, as when a finished plan unpins a resource, the palette and
 
 The text comes after the risk and `(phantom)` markers, so a narrow terminal cuts it first; the details have the whole address or ID.
 
-A change that also moves or imports keeps its own action and marker and counts once, under that action; its row and details still name the old address or the import ID. So an update that imports is not in the `to import` count, although Terraform's own summary counts it there too. A resource that is both moved and imported, with no other change, is a move.
+The summary counts as Terraform does: a replacement is one to add and one to destroy, and an update that also imports is in both the `to change` and the `to import` count. After Terraform's counts come those of moves, forgets, outputs and actions.
+
+A change that also moves or imports keeps its own action and marker; its row and details still name the old address or the import ID. The `to move` count has only moves with no other change to the resource. A resource that is both moved and imported, with no other change, has the marker of a move and is in both counts.
 
 Outputs and provider actions follow the resource rows:
 
@@ -265,22 +267,24 @@ tfui plan -project ./infra -chdir modules/networking
 ~ aws_iam_role.app (phantom)
 - aws_s3_bucket.old
 -/+ aws_db_instance.primary
+~. aws_sqs_queue.jobs
+~ output.url
 
-Plan: 1 to add, 3 to change, 1 to destroy.
+Plan: 2 to add, 2 to change, 2 to destroy.
 Risk: critical
 ```
 
 `(phantom)` after an address marks an update whose values differ only in [null against an absent field](phantom.md#what-counts-as-phantom). A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
 
-Replacements count under "change". The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
+The `Plan:` line has [Terraform's own counts](../reference/cli-io-contract.md#plan-tree-view), so moves, forgets and outputs are only in the list. The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
 
-**`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
+**`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged, **sensitive values included**. Risk and phantom analysis are not in it.
 
 In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a risk assessment, and prints the document when you quit. It applies nothing: `a` and `A` say `Nothing applied: plan -json only prints the plan`, the actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them. With `-plan`, the reason is that of [a loaded plan](#a-plan-loaded-with--plan).
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count too.
 
 ## Related
 

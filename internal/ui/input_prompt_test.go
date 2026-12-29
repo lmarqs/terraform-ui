@@ -114,7 +114,6 @@ func TestInputPrompt_WhenDeclinedOrCancelled_ShouldCloseWithoutSubmitting(t *tes
 		{"yes/no N", sdk.InputRequestBool, "N"},
 		{"yes/no esc", sdk.InputRequestBool, "esc"},
 		{"text esc", sdk.InputRequestText, "esc"},
-		{"select esc", sdk.InputRequestSelect, "esc"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -144,28 +143,21 @@ func TestInputPrompt_GivenYesNo_WhenOtherKey_ShouldStayOpen(t *testing.T) {
 	}
 }
 
-func TestInputPrompt_GivenTextOrSelect_WhenEnter_ShouldSubmitAnswerAndClose(t *testing.T) {
-	for name, mode := range map[string]sdk.InputRequestMode{
-		"text":   sdk.InputRequestText,
-		"select": sdk.InputRequestSelect,
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, answers := openPrompt(mode, "ab")
+func TestInputPrompt_GivenText_WhenEnter_ShouldSubmitAnswerAndClose(t *testing.T) {
+	p, answers := openPrompt(sdk.InputRequestText, "ab")
 
-			cmd := p.update(keyPress("enter"))
+	cmd := p.update(keyPress("enter"))
 
-			assertSubmitted(t, cmd, *answers, "ab")
-			if p.isOpen() {
-				t.Error("prompt should be closed")
-			}
-			if got := shownPrompt(p); got != " █" {
-				t.Errorf("prompt after close = %q, want no old prompt or answer", got)
-			}
-		})
+	assertSubmitted(t, cmd, *answers, "ab")
+	if p.isOpen() {
+		t.Error("prompt should be closed")
+	}
+	if got := shownPrompt(p); got != " █" {
+		t.Errorf("prompt after close = %q, want no old prompt or answer", got)
 	}
 }
 
-func TestInputPrompt_GivenTextOrSelect_WhenEdited_ShouldUpdateAnswer(t *testing.T) {
+func TestInputPrompt_GivenText_WhenEdited_ShouldUpdateAnswer(t *testing.T) {
 	tests := []struct {
 		name   string
 		answer string
@@ -180,29 +172,20 @@ func TestInputPrompt_GivenTextOrSelect_WhenEdited_ShouldUpdateAnswer(t *testing.
 		{"space is appended", "ab", " ", "ab "},
 		{"up is ignored", "ab", "up", "ab"},
 	}
-	modes := []struct {
-		name string
-		mode sdk.InputRequestMode
-	}{
-		{"text", sdk.InputRequestText},
-		{"select", sdk.InputRequestSelect},
-	}
-	for _, m := range modes {
-		for _, tt := range tests {
-			t.Run(m.name+" "+tt.name, func(t *testing.T) {
-				p, answers := openPrompt(m.mode, tt.answer)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, answers := openPrompt(sdk.InputRequestText, tt.answer)
 
-				cmd := p.update(keyPress(tt.key))
+			cmd := p.update(keyPress(tt.key))
 
-				assertNotSubmitted(t, cmd, *answers)
-				if !p.isOpen() {
-					t.Error("prompt should stay open")
-				}
-				if want := "Name: " + tt.want + "█"; shownPrompt(p) != want {
-					t.Errorf("shown = %q, want %q", shownPrompt(p), want)
-				}
-			})
-		}
+			assertNotSubmitted(t, cmd, *answers)
+			if !p.isOpen() {
+				t.Error("prompt should stay open")
+			}
+			if want := "Name: " + tt.want + "█"; shownPrompt(p) != want {
+				t.Errorf("shown = %q, want %q", shownPrompt(p), want)
+			}
+		})
 	}
 }
 
@@ -340,5 +323,29 @@ func TestInputPrompt_GivenAFullLastRow_ShouldPutTheCursorOnItsOwnRow(t *testing.
 func TestInputPrompt_GivenAQuestionOfSeveralLines_ShouldStartARowAtEach(t *testing.T) {
 	if got, want := yesNoRows("Remove 2 resources?\n  a.b\n  c.d", 30), []string{"Remove 2 resources?", "  a.b", "  c.d (y/n) █"}; !slices.Equal(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
+	}
+}
+
+func TestInputPrompt_GivenText_ShouldSubmitItAsTyped(t *testing.T) {
+	backspace := keyPress("backspace")
+	for name, tc := range map[string]struct {
+		keys []tea.KeyMsg
+		want string
+	}{
+		"letters beyond ASCII":        {[]tea.KeyMsg{keyPress("a"), keyPress("é"), keyPress(" "), keyPress("界")}, "aé 界"},
+		"pasted":                      {[]tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune("has space\r\n"), Paste: true}}, "has space"},
+		"pasted text that is a key":   {[]tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune("esc")}}, "esc"},
+		"backspace takes a character": {[]tea.KeyMsg{keyPress("a"), keyPress("é"), backspace}, "a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, answers := openPrompt(sdk.InputRequestText, "")
+			for _, key := range tc.keys {
+				p.update(key)
+			}
+
+			cmd := p.update(keyPress("enter"))
+
+			assertSubmitted(t, cmd, *answers, tc.want)
+		})
 	}
 }

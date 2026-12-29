@@ -33,13 +33,16 @@ type interruptGuard struct {
 	runs            terraformRuns
 	signals         <-chan os.Signal
 	ownProcessGroup bool
-	terminalHeld    func() bool
-	stderr          io.Writer
-	shutdown        func()
-	exit            func(int)
-	done            chan struct{}
-	quit            chan struct{}
-	watching        bool
+	// terraformHasTerminal is set, before Watch, when terraform reads the terminal
+	// itself: the terminal sends it Ctrl+C, and a SIGTERM reaches tfui alone.
+	terraformHasTerminal bool
+	terminalHeld         func() bool
+	stderr               io.Writer
+	shutdown             func()
+	exit                 func(int)
+	done                 chan struct{}
+	quit                 chan struct{}
+	watching             bool
 
 	mu           sync.Mutex
 	received     os.Signal
@@ -74,7 +77,7 @@ func newInterruptGuard(runs terraformRuns, signals <-chan os.Signal, ownProcessG
 // terminal already sent it a SIGINT, and only the killable calls are
 // interrupted, to bound their stop. A SIGHUP always interrupts terraform: a
 // closed terminal has already ended it, and a SIGHUP sent to tfui alone has not
-// reached it.
+// reached it. So does a SIGTERM when terraformHasTerminal is set.
 // A later signal, or any signal while Finish runs, forces the exit, unless it
 // is a SIGHUP: closing one terminal sends several, and terraform must still get
 // to stop. A SIGHUP after another signal never changes the exit code.
@@ -95,7 +98,7 @@ func (g *interruptGuard) Watch(endRun func()) {
 				}
 				switch g.record(sig) {
 				case firstSignal:
-					if g.ownProcessGroup || sig == syscall.SIGHUP {
+					if g.ownProcessGroup || sig == syscall.SIGHUP || g.terraformHasTerminal && sig == syscall.SIGTERM {
 						g.runs.Interrupt()
 					} else {
 						g.runs.InterruptKillable()

@@ -1,3 +1,69 @@
+# [2.7.0](https://github.com/lmarqs/terraform-ui/compare/v2.6.1...v2.7.0) (2026-12-29)
+
+
+### Features
+
+* **state:** run every verb of terraform state in terraform ([#301](https://github.com/lmarqs/terraform-ui/issues/301)) ([c2d9eec](https://github.com/lmarqs/terraform-ui/commit/c2d9eecec872f3a0e3eb87e05c68c89f31965153)), closes [#274](https://github.com/lmarqs/terraform-ui/issues/274)
+
+## [2.6.1](https://github.com/lmarqs/terraform-ui/compare/v2.6.0...v2.6.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **state:** show a state file as terraform does, and never the live state in its place ([#300](https://github.com/lmarqs/terraform-ui/issues/300)) ([19d7de4](https://github.com/lmarqs/terraform-ui/commit/19d7de476708eb3958549abc3e0823d225df2160)), closes [#274](https://github.com/lmarqs/terraform-ui/issues/274)
+
+# [2.6.0](https://github.com/lmarqs/terraform-ui/compare/v2.5.6...v2.6.0) (2026-12-29)
+
+
+### Features
+
+* **output:** print one output with a name and -raw, as terraform does ([#299](https://github.com/lmarqs/terraform-ui/issues/299)) ([c0fb5a3](https://github.com/lmarqs/terraform-ui/commit/c0fb5a305dedb1c3f24c51901bcb3be1bd75de94)), closes [#274](https://github.com/lmarqs/terraform-ui/issues/274)
+
+## [2.5.6](https://github.com/lmarqs/terraform-ui/compare/v2.5.5...v2.5.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cli:** take a tape without ./, and send a new workspace name to terraform as typed ([#295](https://github.com/lmarqs/terraform-ui/issues/295)) ([bec043e](https://github.com/lmarqs/terraform-ui/commit/bec043ea75f317c67574f6bf07d3b414c1725acf)), closes [#275](https://github.com/lmarqs/terraform-ui/issues/275)
+
+## [2.5.5](https://github.com/lmarqs/terraform-ui/compare/v2.5.4...v2.5.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **config:** one form for the errors of tfui.hcl, and leave values to terraform ([#296](https://github.com/lmarqs/terraform-ui/issues/296)) ([e573450](https://github.com/lmarqs/terraform-ui/commit/e573450608be640244e9f9b49d3eba6af382aab4)), closes [#275](https://github.com/lmarqs/terraform-ui/issues/275)
+
+## [2.5.4](https://github.com/lmarqs/terraform-ui/compare/v2.5.3...v2.5.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **workspace,force-unlock:** wait for terraform after Ctrl+C ([#294](https://github.com/lmarqs/terraform-ui/issues/294)) ([2365209](https://github.com/lmarqs/terraform-ui/commit/2365209ce8fb6ec0902d8b15cec0f1e7e1afe1e2)), closes [#269](https://github.com/lmarqs/terraform-ui/issues/269)
+
+## [2.5.3](https://github.com/lmarqs/terraform-ui/compare/v2.5.2...v2.5.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **exec:** let TF_CLI_ARGS reach the commands that change the state ([#293](https://github.com/lmarqs/terraform-ui/issues/293)) ([681b990](https://github.com/lmarqs/terraform-ui/commit/681b99066ab093e630731c820e91859eaf3c4641)), closes [#269](https://github.com/lmarqs/terraform-ui/issues/269)
+
+## [2.5.2](https://github.com/lmarqs/terraform-ui/compare/v2.5.1...v2.5.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **plan:** count and list changes as terraform does ([#286](https://github.com/lmarqs/terraform-ui/issues/286)) ([0911aad](https://github.com/lmarqs/terraform-ui/commit/0911aad5f5fe9a0445ed88ee829867eaf25d6277)), closes [#263](https://github.com/lmarqs/terraform-ui/issues/263)
+
+## [2.5.1](https://github.com/lmarqs/terraform-ui/compare/v2.5.0...v2.5.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **force-unlock:** let terraform ask before it removes a lock ([#284](https://github.com/lmarqs/terraform-ui/issues/284)) ([92dd9f6](https://github.com/lmarqs/terraform-ui/commit/92dd9f64b76b94c6d752c26f3eb3f9d130127d9c)), closes [#261](https://github.com/lmarqs/terraform-ui/issues/261)
+* **phantom:** show a list in a new order as an ordinary update ([#285](https://github.com/lmarqs/terraform-ui/issues/285)) ([9b91b92](https://github.com/lmarqs/terraform-ui/commit/9b91b92d486a6b8dcc06105c3e7f785730cc014f)), closes [#264](https://github.com/lmarqs/terraform-ui/issues/264)
+* **plan,state:** show a sensitive value with x while tfui records ([#283](https://github.com/lmarqs/terraform-ui/issues/283)) ([36b1596](https://github.com/lmarqs/terraform-ui/commit/36b159658781fe3becae98697bb3bdef378b97f1)), closes [#265](https://github.com/lmarqs/terraform-ui/issues/265)
+* **validate:** print terraform's JSON for an invalid configuration ([#282](https://github.com/lmarqs/terraform-ui/issues/282)) ([423ac53](https://github.com/lmarqs/terraform-ui/commit/423ac53b807c172a898642f742dde0ba095e6e29)), closes [#262](https://github.com/lmarqs/terraform-ui/issues/262)
+
 # [2.5.0](https://github.com/lmarqs/terraform-ui/compare/v2.4.0...v2.5.0) (2026-12-29)
 
 

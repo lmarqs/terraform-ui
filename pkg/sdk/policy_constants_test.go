@@ -96,28 +96,6 @@ func TestErrorCode_GivenWrappedCode_ShouldBeRecoverableWithoutParsingText(t *tes
 	}
 }
 
-func TestRiskSettingsError_GivenInvalidSetting_ShouldCarryConfigurationInvalidCode(t *testing.T) {
-	tests := []struct {
-		name     string
-		settings map[string]interface{}
-		text     string
-	}{
-		{"threshold", map[string]interface{}{"threshold": "bogus"}, "configuration_invalid\n\nhint: risk setting threshold must be off, none, low, medium, high or critical"},
-		{"level", map[string]interface{}{"level": "high"}, "configuration_invalid\n\nhint: risk setting level is unsupported; use threshold"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := sdk.RiskSettingsError(tt.settings)
-			if !errors.Is(err, sdk.ErrorConfigurationInvalid) {
-				t.Fatalf("error %v does not carry %q", err, sdk.ErrorConfigurationInvalid)
-			}
-			if err.Error() != tt.text {
-				t.Fatalf("text = %q, want %q", err.Error(), tt.text)
-			}
-		})
-	}
-}
-
 type wrapped struct{ err error }
 
 func (w *wrapped) Error() string { return "wrapped: " + w.err.Error() }

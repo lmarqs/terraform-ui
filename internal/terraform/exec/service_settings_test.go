@@ -3,6 +3,7 @@ package exec
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,16 +65,22 @@ var serviceCalls = map[string]serviceCall{
 	"WorkspaceSelect": {"workspace select", func(ctx context.Context, s sdk.Service) error { return s.WorkspaceSelect(ctx, "dev") }, nil},
 	"StateList":       {"show", func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err }, nil},
 	"Show": {"show", func(ctx context.Context, s sdk.Service) error {
-		_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"}, "")
+		_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"})
 		return err
 	}, nil},
-	"Output":       {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
-	"OutputJSON":   {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
+	"Output":     {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
+	"OutputJSON": {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
+	"Passthrough": {"output", func(ctx context.Context, s sdk.Service) error {
+		_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
+		return err
+	}, nil},
 	"Validate":     {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},
 	"ValidateJSON": {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err }, nil},
 	"Version":      {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err }, nil},
 	"VersionJSON":  {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err }, nil},
-	"ForceUnlock":  {"force-unlock", func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") }, nil},
+	"ForceUnlock": {"force-unlock", func(ctx context.Context, s sdk.Service) error {
+		return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
+	}, nil},
 	"WithDir":      {},
 	"WithSettings": {},
 }
@@ -287,29 +294,139 @@ func TestExecService_WithSettings_ShouldPassTheVarFilesThenTheVariablesByName(t 
 	}
 }
 
-func TestExecServiceInit_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
-	svc, dir := newConsoleService(t, `trap 'echo interrupted >> interrupts' INT
+// reads are the methods whose command only reads, with the arguments it gets.
+var reads = map[string]string{
+	"StateList":     "show -json -no-color",
+	"Show":          "show -json -no-color",
+	"Output":        "output -json -no-color",
+	"OutputJSON":    "output -json -no-color",
+	"Passthrough":   "output -no-color -raw url",
+	"Validate":      "validate -json -no-color",
+	"ValidateJSON":  "validate -json -no-color",
+	"Version":       "version -json -no-color",
+	"VersionJSON":   "version -json -no-color",
+	"Workspace":     "workspace show -no-color",
+	"WorkspaceList": "workspace list -no-color",
+}
+
+func TestExecService_WhenItOnlyReads_ShouldStartOneCommandWithNoFlagNobodyChose(t *testing.T) {
+	for method, want := range reads {
+		t.Run(method, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+
+			if err := serviceCalls[method].run(context.Background(), svc.WithSettings(everySetting)); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := calls(); !slices.Equal(got, []string{want}) {
+				t.Errorf("terraform ran %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// changes are the methods whose command changes the state or the workspace, with the
+// arguments it gets. SETTINGS stands for the flags of the settings.
+var changes = map[string]string{
+	"Import":          "import -no-color -input=false SETTINGS a.b id",
+	"Taint":           "taint -no-color SETTINGS a.b",
+	"Untaint":         "untaint -no-color SETTINGS a.b",
+	"StateRm":         "state rm -no-color SETTINGS a.b",
+	"StateMove":       "state mv -no-color SETTINGS a.b a.c",
+	"WorkspaceSelect": "workspace select -no-color dev",
+	"WorkspaceNew":    "workspace new -no-color SETTINGS dev",
+	"WorkspaceDelete": "workspace delete -no-color SETTINGS -force dev",
+	"ForceUnlock":     "force-unlock -no-color -force id",
+}
+
+func TestExecService_WhenItChangesTheState_ShouldPassOnlyTheSettingsThatWereChosen(t *testing.T) {
+	for name, tc := range map[string]struct {
+		settings sdk.TerraformSettings
+		flags    string
+	}{
+		"none":                            {sdk.TerraformSettings{}, ""},
+		"equal to the terraform defaults": {sdk.TerraformSettings{Lock: sdk.LockEnabled, LockTimeout: "0s"}, "-lock=true -lock-timeout=0s "},
+	} {
+		for method, args := range changes {
+			t.Run(name+"/"+method, func(t *testing.T) {
+				svc, calls := answeringTerraform(t)
+
+				if err := serviceCalls[method].run(context.Background(), svc.WithSettings(tc.settings)); err != nil {
+					t.Fatal(err)
+				}
+
+				if got, want := calls(), strings.Replace(args, "SETTINGS ", tc.flags, 1); !slices.Equal(got, []string{want}) {
+					t.Errorf("terraform ran %q, want only %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestService_WhenItChangesTheState_ShouldRunWhatItRecords(t *testing.T) {
+	for method := range changes {
+		t.Run(method, func(t *testing.T) {
+			svc, calls := answeringTerraform(t)
+			recorder := terraform.NewMacroService("terraform", nil, "")
+			for _, s := range []sdk.Service{svc, recorder} {
+				if err := serviceCalls[method].run(context.Background(), s.WithSettings(everySetting)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			ran := strings.NewReplacer(" -no-color", "", " -input=false", "").Replace(calls()[0])
+			if recorded := recorder.Commands()[0].String(); recorded != "terraform "+ran {
+				t.Errorf("recorded %q, ran %q", recorded, ran)
+			}
+		})
+	}
+}
+
+func TestExecServiceImport_GivenADashQuotesAndSpaces_ShouldPassThemAsTheyAre(t *testing.T) {
+	svc, dir := newConsoleService(t, `printf '%s\n' "$@" > arguments`)
+
+	if err := svc.Import(context.Background(), `a.b["c 'd'"]`, "-i d"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "import\n-no-color\n-input=false\na.b[\"c 'd'\"]\n-i d\n"
+	if got := string(readFile(t, filepath.Join(dir, "arguments"))); got != want {
+		t.Errorf("terraform got %q, want %q", got, want)
+	}
+}
+
+func TestExecService_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
+	commands := map[string]string{"Init": "init", "Plan": "show", "PlanJSON": "show"}
+	for method, args := range changes {
+		commands[method], _, _ = strings.Cut(args, " ")
+	}
+	for method, args := range reads {
+		commands[method], _, _ = strings.Cut(args, " ")
+	}
+	for method, command := range commands {
+		t.Run(method, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `[ "$1" = `+command+` ] || exit 0
+trap 'echo interrupted >> interrupts' INT
 : > started
 while [ ! -e interrupts ]; do sleep 0.02; done
 sleep 0.3
 : > ended
 exit 1`)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	result := make(chan error, 1)
-	go func() { result <- svc.Init(ctx, sdk.InitOptions{}) }()
-	awaitFile(t, filepath.Join(dir, "started"))
 
-	cancel()
+			err := cancelOnceStarted(t, svc, dir, func(ctx context.Context, s *ExecService) error {
+				return serviceCalls[method].run(ctx, s)
+			})
 
-	if err := <-result; !errors.Is(err, context.Canceled) {
-		t.Errorf("Init() error = %v, want a cancellation", err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "ended")); err != nil {
-		t.Errorf("Init returned before terraform ended: %v", err)
-	}
-	if got := string(readFile(t, filepath.Join(dir, "interrupts"))); got != "interrupted\n" {
-		t.Errorf("terraform was %q, want interrupted once", got)
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want a cancellation", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "ended")); err != nil {
+				t.Fatalf("%s returned before terraform ended: %v", method, err)
+			}
+			if got := string(readFile(t, filepath.Join(dir, "interrupts"))); got != "interrupted\n" {
+				t.Errorf("terraform was %q, want interrupted once", got)
+			}
+		})
 	}
 }
 
@@ -321,17 +438,13 @@ func TestExecService_WhenItStartsTerraformItself_ShouldGiveItTheEnvironmentOfTer
 		t.Setenv(name, value)
 	}
 	const want = "TF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
-	for name, run := range map[string]func(*ExecService) error{
-		"init":          func(s *ExecService) error { return s.Init(context.Background(), sdk.InitOptions{}) },
-		"workspace new": func(s *ExecService) error { return s.WorkspaceNew(context.Background(), "dev") },
-		"workspace delete": func(s *ExecService) error {
-			return s.WorkspaceDelete(context.Background(), "dev", sdk.WorkspaceDeleteOptions{})
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment`)
+	methods := slices.AppendSeq(slices.AppendSeq([]string{"Init"}, maps.Keys(changes)), maps.Keys(reads))
+	for _, method := range methods {
+		t.Run(method, func(t *testing.T) {
+			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG)' | LC_ALL=C sort > environment
+[ "$1" = output ] && echo '{}' || echo '{"format_version":"1.0"}'`)
 
-			if err := run(svc); err != nil {
+			if err := serviceCalls[method].run(context.Background(), svc); err != nil && method != "Show" {
 				t.Fatal(err)
 			}
 
@@ -364,28 +477,15 @@ exit 1`)
 	}
 }
 
-func TestExecServiceWorkspace_GivenLockSettingsEqualToTerraformDefaults_ShouldStillPassThem(t *testing.T) {
-	for method, want := range map[string]string{
-		"WorkspaceNew":    "workspace new -no-color -lock=true -lock-timeout=0s dev",
-		"WorkspaceDelete": "workspace delete -no-color -force -lock=true -lock-timeout=0s dev",
-	} {
-		t.Run(method, func(t *testing.T) {
-			svc, calls := answeringTerraform(t)
-			settings := sdk.TerraformSettings{Lock: sdk.LockEnabled, LockTimeout: "0s"}
-
-			if err := serviceCalls[method].run(context.Background(), svc.WithSettings(settings)); err != nil {
-				t.Fatal(err)
-			}
-
-			if got := calls(); !slices.Equal(got, []string{want}) {
-				t.Errorf("terraform ran %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func TestExecServiceWorkspace_WhenTerraformFails_ShouldReportItsErrors(t *testing.T) {
+func TestExecService_WhenAChangeFails_ShouldReportTheErrorsOfTerraform(t *testing.T) {
 	for method, prefix := range map[string]string{
+		"Import":          `importing "a.b" with id "id": `,
+		"Taint":           `tainting "a.b": `,
+		"Untaint":         `untainting "a.b": `,
+		"StateRm":         `removing "a.b" from state: `,
+		"StateMove":       `moving "a.b" to "a.c": `,
+		"WorkspaceSelect": `selecting workspace "dev": `,
+		"ForceUnlock":     `force-unlocking state (ID id): `,
 		"WorkspaceNew":    `creating workspace "dev": `,
 		"WorkspaceDelete": `deleting workspace "dev": `,
 	} {

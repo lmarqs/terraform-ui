@@ -64,10 +64,7 @@ func (s *Session) runApp() error {
 	if err != nil {
 		return err
 	}
-	registry, err := buildRegistry(svc, s.cfg, s.rootCfg)
-	if err != nil {
-		return err
-	}
+	registry := buildRegistry(svc, s.cfg, s.rootCfg)
 	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
 	s.guard = guard
 	defer shutdown()
@@ -222,7 +219,7 @@ func (s *Session) SilentStderr() bool {
 }
 
 // JSONStdout reports whether the caller asked for JSON-shaped stdout. cmd-side
-// per-plugin command builders copy this into each plugin's Input.JSON.
+// per-plugin command builders copy this into Input.JSON.
 func (s *Session) JSONStdout() bool {
 	return s.jsonStdout
 }
@@ -302,10 +299,7 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 		return err
 	}
 
-	registry, err := buildRegistry(svc, s.cfg, s.rootCfg)
-	if err != nil {
-		return err
-	}
+	registry := buildRegistry(svc, s.cfg, s.rootCfg)
 	guard, shutdown := startInterruptGuard(svc, s.effects.Stderr, registry.Shutdown)
 	s.guard = guard
 	defer shutdown()

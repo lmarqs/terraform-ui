@@ -41,9 +41,15 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			}
 			cfg.ApplyOverrides(configOverrides)
 
-			settings, err := loadSettings(cfg.Dir, cfg.Dir)
-			if err != nil {
-				if settings, err = settingsWithout(cmd, cfg.Dir, err); err != nil {
+			settings := &config.Settings{}
+			verb := topCommand(cmd).Name()
+			switch verb {
+			case "scaffold", "help", "completion", cobra.ShellCompRequestCmd:
+			default:
+				var err error
+				settings, err = loadSettings(cfg.Dir, cfg.Dir)
+				// version needs only the binary, which Root has beside an error elsewhere.
+				if err != nil && (verb != "version" || settings.Root == nil) {
 					return err
 				}
 			}
@@ -62,6 +68,9 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 
 			cfg.ExtraArgs = extraArgs
 			if err := rejectModuleTargets(targets); err != nil {
+				return err
+			}
+			if err := rejectSharedStdin(macroSpec.TapeURI, sources.Plan, sources.State); err != nil {
 				return err
 			}
 			cfg.Pins = targets
@@ -84,10 +93,10 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 
 	rootCmd.PersistentFlags().StringVar(&cfg.Dir, "project", ".", "Project root directory (where tfui.hcl lives)")
 	rootCmd.PersistentFlags().StringVar(&cfg.Terraform.Bin, "terraform-bin", "", "Path to terraform/tofu binary")
-	rootCmd.PersistentFlags().StringArrayVar(&configOverrides, "config", nil, "Override config values (key=value, e.g. --config logger.dir=/tmp/logs --config terraform.bin=tofu)")
-	rootCmd.PersistentFlags().StringVar(&sources.Plan, "plan", "", "Pre-seed plan data from file (./path, /path, file://) or - for stdin")
-	rootCmd.PersistentFlags().StringVar(&sources.State, "state", "", "Pre-seed state data from file (./path, /path, file://) or - for stdin")
-	rootCmd.PersistentFlags().StringVar(&macroSpec.TapeURI, "macro", "", "Run a macro tape file (headless TUI recording)")
+	rootCmd.PersistentFlags().StringArrayVar(&configOverrides, "config", nil, "Override config values (key=value, e.g. --config terraform.bin=tofu)")
+	rootCmd.PersistentFlags().StringVar(&sources.Plan, "plan", "", "Pre-seed plan data from a file, or from stdin with -")
+	rootCmd.PersistentFlags().StringVar(&sources.State, "state", "", "Pre-seed state data from a file, or from stdin with -")
+	rootCmd.PersistentFlags().StringVar(&macroSpec.TapeURI, "macro", "", "Run a macro tape (headless TUI recording) from a file, or from stdin with -")
 	rootCmd.PersistentFlags().StringVar(&macroSpec.RecordDir, "record", "", "Record session frames and tape to directory")
 	rootCmd.PersistentFlags().StringVar(&cfg.Chdir, "chdir", "", "Directory that terraform runs in, absolute or relative to the project; it must hold .tf or .tofu files")
 	rootCmd.PersistentFlags().BoolVar(&ciMode, "ci", false, "Suppress TUI (CI-friendly output)")
@@ -100,21 +109,12 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	return rootCmd, session, &extraArgs
 }
 
-// settingsWithout returns what cmd runs with when the project's tfui.hcl was rejected, or
-// rejected itself when cmd needs the settings.
-func settingsWithout(cmd *cobra.Command, projectDir string, rejected error) (*config.Settings, error) {
-	verb := cmd
-	for verb.HasParent() && verb.Parent().HasParent() {
-		verb = verb.Parent()
+// topCommand returns the command under the root that cmd belongs to, or the root itself.
+func topCommand(cmd *cobra.Command) *cobra.Command {
+	for cmd.HasParent() && cmd.Parent().HasParent() {
+		cmd = cmd.Parent()
 	}
-	switch verb.Name() {
-	case "scaffold", "help", "completion", cobra.ShellCompRequestCmd, "version":
-		root := config.LoadBinAndEnabled(projectDir)
-		if root != nil || verb.Name() != "version" {
-			return &config.Settings{Root: root}, nil
-		}
-	}
-	return nil, rejected
+	return cmd
 }
 
 // rejectModuleTargets refuses a root -target that names a module: a pin is a

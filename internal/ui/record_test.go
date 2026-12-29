@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -208,9 +209,7 @@ func TestRecord_GivenALogOnScreen_ShouldLeaveOutItsKeysOnlyWhileTerraformRuns(t 
 			registry := plugin.NewRegistry()
 			registry.RegisterFactory("init", func(sdk.Service) sdk.Plugin { return p }, plugin.PluginMeta{Keybinding: "i", MenuVisible: true})
 			registry.RegisterFactory("state", func(sdk.Service) sdk.Plugin { return &mockPlugin{id: "state", name: "State"} }, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
-			if err := registry.Build(nil, nil); err != nil {
-				t.Fatal(err)
-			}
+			registry.Build(nil, nil)
 			app := NewApp(config.Config{Dir: t.TempDir()}, newMockService("default", nil), registry, nil)
 			begin(app)
 			app.nav.Start(p)
@@ -227,6 +226,61 @@ func TestRecord_GivenALogOnScreen_ShouldLeaveOutItsKeysOnlyWhileTerraformRuns(t 
 				t.Errorf("tape = %q, want %q", tape, want)
 			}
 			(&appDriver{recorder.Inner().(App)}).expect(t, tc.view)
+		})
+	}
+}
+
+func TestRecord_GivenAPaste_ShouldReplayTheTextThatWasTaken(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before, paste, after string
+		tape                 string
+		created              []string
+		view                 string
+	}{
+		"a workspace named like a key": {
+			before: "w n", paste: "esc", after: "enter",
+			tape: "w n e s c enter", created: []string{"esc"},
+		},
+		"a workspace name with spaces": {
+			before: "w n", paste: "my\u00a0new ws\r\n", after: "enter",
+			tape: "w n m y space n e w space w s enter", created: []string{"my\u00a0new ws"},
+		},
+		"a filter, where a typed space pins":    {before: "s /", paste: "w [b\n", tape: "s / w b", view: "/ wb█"},
+		"Home, where each letter would act":     {paste: "pay", after: "s", tape: "s", view: "aws_instance.web"},
+		"a question, where a typed y says yes":  {before: "p a", paste: "y", tape: "p a", view: "Are you sure"},
+		"a prompt for yes or no":                {before: "s d", paste: "y", tape: "s d", view: "(y/n)"},
+		"the command line, which takes no text": {before: ":", paste: "q!", tape: ":"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := memberRun{cfg: config.Config{Chdir: "good"}, files: threeMembersGood, loads: true}
+			live, dir := newMemberApp(t, run), t.TempDir()
+			recorder := macro.NewRecorder(live.app, dir, 80, 24)
+			driver := macro.NewDriver(recorder, 80, 24)
+			driver.Init()
+			for _, key := range strings.Fields(tc.before) {
+				driver.SendKey(key)
+			}
+			driver.SendMsg(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(tc.paste), Paste: true})
+			for _, key := range strings.Fields(tc.after) {
+				driver.SendKey(key)
+			}
+
+			tape := finishTape(t, recorder, dir)
+			if want := "resize 80 24\nkey " + strings.ReplaceAll(tc.tape, " ", "\nkey ") + "\n"; tape != want {
+				t.Errorf("tape = %q, want %q", tape, want)
+			}
+			replayed := newMemberApp(t, run)
+			for session, view := range map[string]string{"live": recorder.View(), "replayed": replay(t, replayed.app, tape).View()} {
+				if !strings.Contains(view, tc.view) {
+					t.Errorf("%s: view = %s\nwant %q", session, view, tc.view)
+				}
+			}
+			if live, replayed := live.svc.WorkspaceNewCalls, replayed.svc.WorkspaceNewCalls; !slices.Equal(live, tc.created) || len(replayed) != len(live) {
+				t.Errorf("created %q live and %q in the replay, want %q", live, replayed, tc.created)
+			}
+			if len(live.svc.ApplyCalls)+len(replayed.svc.ApplyCalls)+len(live.svc.StateRmCalls)+len(replayed.svc.StateRmCalls) != 0 {
+				t.Error("the paste answered a question")
+			}
 		})
 	}
 }

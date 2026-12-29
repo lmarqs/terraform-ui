@@ -88,14 +88,14 @@ func TestConfig_Monorepo_ResolveProduction_ShouldConcatenateVarFiles(t *testing.
 
 	resolved := settings.Resolve("production")
 
-	varFiles := resolved.VarFiles()
+	varFiles := resolved.TerraformSettings(config.CommandFlags{}).VarFiles
 	expected := []string{"common/tags.tfvars", "base.tfvars", "prod.tfvars"}
 	if len(varFiles) != len(expected) {
-		t.Fatalf("VarFiles() = %v, want %v", varFiles, expected)
+		t.Fatalf("VarFiles = %v, want %v", varFiles, expected)
 	}
 	for i, want := range expected {
 		if varFiles[i] != want {
-			t.Errorf("VarFiles()[%d] = %q, want %q", i, varFiles[i], want)
+			t.Errorf("VarFiles[%d] = %q, want %q", i, varFiles[i], want)
 		}
 	}
 
@@ -120,7 +120,7 @@ func TestConfig_Monorepo_ResolveDevGlob_ShouldMatchWorkspace(t *testing.T) {
 func TestConfig_LockedFieldViolation_ShouldRejectChildConfig(t *testing.T) {
 	dir := configFixtureDir("locked-violation")
 	_, err := config.Load(dir, filepath.Join(dir, "modules", "bad"), nil)
-	if err == nil || !strings.Contains(err.Error(), "is not allowed in a member's tfui.hcl") {
+	if err == nil || !strings.Contains(err.Error(), "tfui.hcl:1: Unsupported block type: ") {
 		t.Fatalf("Load error = %v, want one for the root block of the member", err)
 	}
 }
@@ -140,8 +140,8 @@ func TestConfig_Monorepo_ResolveStagingWorkspace_ShouldSwitchVarFiles(t *testing
 	prodResolved := settings.Resolve("production")
 	stagingResolved := settings.Resolve("staging")
 
-	prodFiles := prodResolved.VarFiles()
-	stagingFiles := stagingResolved.VarFiles()
+	prodFiles := prodResolved.TerraformSettings(config.CommandFlags{}).VarFiles
+	stagingFiles := stagingResolved.TerraformSettings(config.CommandFlags{}).VarFiles
 
 	if prodFiles[2] != "prod.tfvars" {
 		t.Errorf("production VarFiles[2] = %q, want prod.tfvars", prodFiles[2])

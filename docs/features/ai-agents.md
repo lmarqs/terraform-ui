@@ -35,7 +35,7 @@ Measured on the landing page's demo plan ({{ ba.changes }} changes: {{ ba.add }}
 | `tfui plan` (headless) | {{ ba.agent_tokens }} | {{ ba.agent_lines }} | {{ ba.agent_bytes }} |
 
 **{{ ba.before_tokens | divided_by: ba.agent_tokens }}× fewer tokens, {{ ba.before_lines | divided_by: ba.agent_lines }}× fewer lines**.
-tfui prints one line per resource, whatever the number of attributes. In a clone of tfui,
+tfui prints one line per changed resource or output, whatever the number of attributes. In a clone of tfui,
 `mise run demo:before-after` regenerates these numbers.
 
 ## Tell your agent to use it
@@ -47,9 +47,11 @@ Add this to the `CLAUDE.md` or `AGENTS.md` of your project:
 
 To read or review, use `tfui` instead of `terraform`:
 
-- `tfui plan`: one line per create, update, delete or replace, a summary and the risk level. Exits 2 when there are
-  changes. `(phantom)` marks an update that differs only in null against absent fields.
-- `tfui plan -json`: terraform's own plan document, with every attribute, move, import and output.
+- `tfui plan`: one line per changed resource or output, terraform's counts and the risk level. `+` create, `~` update,
+  `-` delete, `-/+` replace, `.` forget, `~.` move, `+.` import. Exits 2 when there are changes. `(phantom)` marks an
+  update that differs only in null against absent fields.
+- `tfui plan -json`: terraform's own plan document, with every attribute and output value, **sensitive values
+  included**.
 - `tfui validate`: errors and warnings with file and line. Exits 1 when the configuration is invalid.
 - `tfui state`: the resource addresses, one per line.
 - `tfui output`: `name = value` for each output.

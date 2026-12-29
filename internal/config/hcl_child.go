@@ -7,22 +7,9 @@ import (
 	"github.com/hashicorp/hcl/v2"
 )
 
-// loadChild reads the member file of dir.
-func loadChild(dir string) (*ChildConfig, error) {
-	file, err := parseConfigFile(dir)
-	if err != nil {
-		return nil, err
-	}
-	return decodeMember(file)
-}
-
 var memberSchema = &hcl.BodySchema{
 	Attributes: []hcl.AttributeSchema{{Name: riskPolicyAttribute}},
 	Blocks: []hcl.BlockHeaderSchema{
-		{Type: "terraform"},
-		{Type: "member", LabelNames: []string{"path"}},
-		{Type: "defaults"},
-		{Type: "plugin", LabelNames: []string{"name"}},
 		{Type: "var_file", LabelNames: []string{"path"}},
 		{Type: "var", LabelNames: []string{"name"}},
 		{Type: "workspace", LabelNames: []string{"name"}},
@@ -35,7 +22,6 @@ var workspaceSchema = &hcl.BodySchema{
 		{Name: riskPolicyAttribute},
 	},
 	Blocks: []hcl.BlockHeaderSchema{
-		{Type: "plugin", LabelNames: []string{"name"}},
 		{Type: "var_file", LabelNames: []string{"path"}},
 		{Type: "var", LabelNames: []string{"name"}},
 	},
@@ -45,142 +31,41 @@ var varSchema = &hcl.BodySchema{
 	Attributes: []hcl.AttributeSchema{{Name: "value", Required: true}},
 }
 
-func decodeMember(file *configFile) (*ChildConfig, error) {
-	if file.syntax.HasErrors() {
-		return nil, newSyntaxError(file.path, file.syntax)
-	}
-	if err := file.rejectUnread(unreadItems(file.body, nil, memberPlacementHint)); err != nil {
-		return nil, err
-	}
-	content, err := memberContent(file, file.body, memberSchema)
-	if err != nil {
-		return nil, err
-	}
-
+func (f *configFile) member() *ChildConfig {
+	content := f.content(f.body, memberSchema)
 	cfg := &ChildConfig{
-		RiskPolicy: file.redefinitions.readSelector(file.body, content.Attributes[riskPolicyAttribute], file.dir),
+		VarFiles:   f.labels(content.Blocks.OfType("var_file")),
+		Vars:       f.vars(content.Blocks),
+		RiskPolicy: f.riskPolicy(content.Attributes),
 	}
 	for _, block := range content.Blocks.OfType("workspace") {
-		ws, err := decodeWorkspace(file, block)
-		if err != nil {
-			return nil, err
-		}
-		cfg.Workspaces = append(cfg.Workspaces, ws)
+		cfg.Workspaces = append(cfg.Workspaces, f.workspace(block))
 	}
-	if file.redefinitions.pending.HasErrors() {
-		return nil, newSyntaxError(file.path, file.redefinitions.pending)
-	}
-
-	cfg.VarFiles, cfg.Vars, err = decodeVariables(file, content.Blocks)
-	if err != nil {
-		return nil, err
-	}
-	return cfg, nil
+	return cfg
 }
 
-func decodeWorkspace(file *configFile, block *hcl.Block) (WorkspaceConfig, error) {
-	if block.Labels[0] == "" {
-		return WorkspaceConfig{}, &FileError{
-			Path:    file.path,
-			Line:    block.LabelRanges[0].Start.Line,
-			Message: `workspace "" matches no workspace`,
-			Hint:    `name a workspace, or give a pattern such as "dev-*"`,
-		}
+func (f *configFile) workspace(block *hcl.Block) WorkspaceConfig {
+	name := block.Labels[0]
+	if _, err := filepath.Match(name, ""); err != nil || name == "" {
+		f.reject(block.LabelRanges[0], "Invalid workspace", fmt.Sprintf("No workspace can match %q.", name))
 	}
-	if _, err := filepath.Match(block.Labels[0], ""); err != nil {
-		return WorkspaceConfig{}, &FileError{
-			Path:    file.path,
-			Line:    block.LabelRanges[0].Start.Line,
-			Message: fmt.Sprintf("workspace %q is not a valid name or pattern", block.Labels[0]),
-			Hint:    `in a pattern, close [ with ] and do not end with \`,
-		}
-	}
-	content, err := memberContent(file, block.Body, workspaceSchema)
-	if err != nil {
-		return WorkspaceConfig{}, err
-	}
-
+	content := f.content(block.Body, workspaceSchema)
 	ws := WorkspaceConfig{
-		Name:       block.Labels[0],
-		RiskPolicy: file.redefinitions.readSelector(block.Body, content.Attributes[riskPolicyAttribute], file.dir),
+		Name:       name,
+		VarFiles:   f.labels(content.Blocks.OfType("var_file")),
+		Vars:       f.vars(content.Blocks),
+		RiskPolicy: f.riskPolicy(content.Attributes),
 	}
-	if attr, ok := content.Attributes["lock_timeout"]; ok {
-		if ws.LockTimeout, err = lockTimeoutValue(file, attr); err != nil {
-			return WorkspaceConfig{}, err
-		}
-	}
-	if ws.VarFiles, ws.Vars, err = decodeVariables(file, content.Blocks); err != nil {
-		return WorkspaceConfig{}, err
-	}
-	return ws, nil
+	f.decodeSet(content.Attributes, "lock_timeout", &ws.LockTimeout)
+	return ws
 }
 
-func memberContent(file *configFile, body hcl.Body, schema *hcl.BodySchema) (*hcl.BodyContent, error) {
-	content, diags := body.Content(schema)
-	if diags.HasErrors() {
-		return nil, newDecodeError(file, diags)
-	}
-	for _, block := range content.Blocks {
-		var hint string
-		switch block.Type {
-		case "terraform", "member", "defaults":
-			hint = "move it to the root tfui.hcl"
-		case "plugin":
-			hint = fmt.Sprintf("configure it in defaults { plugin %q { ... } } in the root tfui.hcl", block.Labels[0])
-		default:
-			continue
-		}
-		return nil, &FileError{
-			Path:    file.path,
-			Line:    block.TypeRange.Start.Line,
-			Message: fmt.Sprintf("block %q is not allowed in a member's tfui.hcl", block.Type),
-			Hint:    hint,
-		}
-	}
-	if err := file.rejectRepeated(body, "workspace", mergeHint); err != nil {
-		return nil, err
-	}
-	if err := file.rejectRepeated(body, "var", "remove one; the other is on line %d"); err != nil {
-		return nil, err
-	}
-	return content, nil
-}
-
-// memberPlacementHint knows the settings a member file could mean for another
-// place; HCL reports the other unread ones.
-func memberPlacementHint(name string, labels []string) string {
-	switch name {
-	case "lock", "parallelism", "bin":
-		return rootPlacementHint(name, labels) + " in the root tfui.hcl"
-	case "lock_timeout":
-		return "move it into a workspace block"
-	}
-	return ""
-}
-
-func decodeVariables(file *configFile, blocks hcl.Blocks) ([]string, map[string]string, error) {
-	var varFiles []string
-	for _, block := range blocks.OfType("var_file") {
-		if _, diags := block.Body.Content(&hcl.BodySchema{}); diags.HasErrors() {
-			return nil, nil, newDecodeError(file, diags)
-		}
-		varFiles = append(varFiles, block.Labels[0])
-	}
-
-	var vars map[string]string
+func (f *configFile) vars(blocks hcl.Blocks) map[string]string {
+	vars := make(map[string]string)
 	for _, block := range blocks.OfType("var") {
-		content, diags := block.Body.Content(varSchema)
-		if diags.HasErrors() {
-			return nil, nil, newDecodeError(file, diags)
-		}
-		value, err := stringValue(file, content.Attributes["value"])
-		if err != nil {
-			return nil, nil, err
-		}
-		if vars == nil {
-			vars = make(map[string]string)
-		}
+		var value string
+		f.decode(f.content(block.Body, varSchema).Attributes, "value", &value)
 		vars[block.Labels[0]] = value
 	}
-	return varFiles, vars, nil
+	return vars
 }

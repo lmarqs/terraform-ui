@@ -56,7 +56,6 @@ type Plugin struct {
 	summary     *sdk.PlanSummary
 	assessment  *sdk.PolicyAssessment
 	rows        sdk.AssessmentRows
-	hint        string
 	requestRisk func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
 	pending     sdk.AssessmentID
 	failure     string // the line shown in the error state
@@ -207,9 +206,6 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	}
 	if len(e.modules) == 0 {
 		if !e.assessment.Usable() {
-			if e.hint != "" {
-				return notice + sdk.StyleError.Render(e.unavailableBanner()+"\n\nhint: "+e.hint)
-			}
 			return notice + sdk.StyleError.Render(e.unavailableBanner())
 		}
 		if notice != "" {
@@ -230,14 +226,10 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	}
 	cursor := e.blocks[e.selected]
 
-	// The summary, the hint when the host gave one, and the blank line under them take
-	// their rows, unless the cursor's module is taller than what is left: it gets them,
-	// so its last line shows. That the plan failed stays.
-	header := notice + ansi.Truncate(e.renderOverallSummary(), max(0, width), "") + "\n"
-	if e.hint != "" {
-		header += ansi.Truncate(sdk.StyleError.Render("hint: "+e.hint), max(0, width), "") + "\n"
-	}
-	header += "\n"
+	// The summary and the blank line under it take their rows, unless the cursor's module
+	// is taller than what is left: it gets them, so its last line shows. That the plan
+	// failed stays.
+	header := notice + ansi.Truncate(e.renderOverallSummary(), max(0, width), "") + "\n\n"
 	listHeight := height - strings.Count(header, "\n")
 	usualHeight := listHeight
 	if cursor.End-cursor.Start > listHeight {

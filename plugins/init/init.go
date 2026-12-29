@@ -15,7 +15,6 @@ import (
 type InitResultMsg struct {
 	Err      error
 	Duration time.Duration
-	run      context.Context // the init that ended
 }
 
 // Plugin implements the terraform init feature.
@@ -37,8 +36,8 @@ type Plugin struct {
 	backendConfigs []string
 	cancelFn       context.CancelFunc
 
-	running context.Context // the init whose result the plugin awaits, or nil
-	result  *resultFrame    // shows the latest init, also after `q` closed it
+	running bool         // an init runs whose result the plugin awaits
+	result  *resultFrame // shows the latest init, also after `q` closed it
 
 	// The last finished run, which the output port reports whatever is on screen.
 	finished bool
@@ -60,7 +59,7 @@ func New(svc sdk.Service) sdk.Plugin {
 }
 
 func (p *Plugin) Ready() bool       { return true }
-func (p *Plugin) Busy() bool        { return p.running != nil }
+func (p *Plugin) Busy() bool        { return p.running }
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
 
 func (p *Plugin) Invalidating() bool { return p.invalidating }
@@ -129,10 +128,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		return p, cmd
 
 	case InitResultMsg:
-		if msg.run != nil && msg.run != p.running {
-			return p, nil
-		}
-		p.running = nil
+		p.running = false
 		p.finished, p.failure = true, msg.Err
 		if p.result == nil {
 			return p, nil
@@ -274,7 +270,7 @@ func (p *Plugin) Cancel() {
 func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
 	p.Cancel()
 	ctx, cancel := context.WithCancel(context.Background())
-	p.cancelFn, p.running = cancel, ctx
+	p.cancelFn, p.running = cancel, true
 	svc := p.Svc
 	get := p.get
 	opts := sdk.InitOptions{
@@ -296,7 +292,7 @@ func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
 		func() tea.Msg {
 			err := svc.Init(ctx, opts)
 			lw.Close()
-			return InitResultMsg{Err: err, Duration: time.Since(start), run: ctx}
+			return InitResultMsg{Err: err, Duration: time.Since(start)}
 		},
 		p.timer.Start(),
 		sdkframes.WaitForLine(p.ch),

@@ -67,7 +67,6 @@ type Plugin struct {
 	rows          sdk.AssessmentRows
 	assessedRisk  sdk.RiskLevel
 	assessing     bool
-	riskHint      string
 	requestRisk   func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
 	planCurrent   func(run sdk.AssessmentID) bool
 	pending       sdk.AssessmentID
@@ -886,7 +885,7 @@ func (e *Plugin) Stdout() ([]byte, error) {
 	}
 
 	var b strings.Builder
-	for _, change := range e.summary.Mutations() {
+	for _, change := range e.summary.Changes {
 		sym := plainActionSymbol(change.Action)
 		fmt.Fprintf(&b, "%s %s", sym, change.Resource.Address)
 		if change.IsPhantom {
@@ -894,9 +893,19 @@ func (e *Plugin) Stdout() ([]byte, error) {
 		}
 		b.WriteString("\n")
 	}
+	for _, output := range e.summary.Outputs {
+		fmt.Fprintf(&b, "%s output.%s\n", plainActionSymbol(output.Action), output.Name)
+	}
+	b.WriteString("\nPlan: ")
+	if e.summary.ToImport > 0 {
+		fmt.Fprintf(&b, "%d to import, ", e.summary.ToImport)
+	}
+	fmt.Fprintf(&b, "%d to add, %d to change, %d to destroy.",
+		e.summary.ToCreate, e.summary.ToUpdate, e.summary.ToDelete)
+	if invocations := len(e.summary.Invocations); invocations > 0 {
+		fmt.Fprintf(&b, " Actions: %d to invoke.", invocations)
+	}
 	b.WriteString("\n")
-	fmt.Fprintf(&b, "Plan: %d to add, %d to change, %d to destroy.\n",
-		e.summary.ToCreate, e.summary.ToUpdate+e.summary.ToReplace, e.summary.ToDelete)
 	if risk := e.overallRisk(); e.assessmentDiagnostic() == "" && risk > sdk.RiskNone {
 		fmt.Fprintf(&b, "Risk: %s\n", risk)
 	}
@@ -915,7 +924,7 @@ func (e *Plugin) Stderr() []byte {
 		out = []byte(sdk.ErroredPlanNotice + "\n")
 	}
 	if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && !e.input.JSON && diagnostic != "" {
-		out = append(out, "risk unavailable: "+sdk.DiagnosticError{Code: diagnostic, Hint: e.riskHint}.Error()+"\n"...)
+		out = append(out, "risk unavailable: "+string(diagnostic)+"\n"...)
 	}
 	return out
 }

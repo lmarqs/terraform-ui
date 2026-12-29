@@ -28,7 +28,7 @@ func TestWorkspaceCommand_GivenLockSettings_ShouldLockAsTheSelectedWorkspaceAndT
 		{"--lock=true", "default", []string{"--lock=true"}, "-lock=true -lock-timeout=7s"},
 		{"--lock-timeout", "default", []string{"--lock-timeout=30s"}, "-lock=false -lock-timeout=30s"},
 	} {
-		for verb, extra := range map[string]string{"new": "", "delete": "", "delete --force": "-force "} {
+		for verb, extra := range map[string]string{"new": "", "delete": "", "delete --force": " -force"} {
 			t.Run(verb+": "+tc.name, func(t *testing.T) {
 				s := newLockProject(t, tc.selected)
 				args := append(strings.Fields("workspace "+verb), tc.flags...)
@@ -43,7 +43,7 @@ func TestWorkspaceCommand_GivenLockSettings_ShouldLockAsTheSelectedWorkspaceAndT
 				if len(ran) != 1 {
 					t.Fatalf("ran %q, want one %s", ran, command)
 				}
-				if want := filepath.Join(s.dir, "m") + " " + command + " -no-color " + extra + tc.want + " qa"; ran[0] != want {
+				if want := filepath.Join(s.dir, "m") + " " + command + " -no-color " + tc.want + extra + " qa"; ran[0] != want {
 					t.Errorf("ran %q, want %q", ran[0], want)
 				}
 			})

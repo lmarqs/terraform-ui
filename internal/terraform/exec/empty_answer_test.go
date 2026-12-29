@@ -11,12 +11,12 @@ import (
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 )
 
-// answering returns a service whose terraform answers every command but version with stdout.
+// answering returns a service whose terraform answers every command with stdout.
 func answering(t *testing.T, stdout string) *ExecService {
 	t.Helper()
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "terraform")
-	script := "#!/bin/sh\nif [ \"$1 $2\" = 'version -json' ] && [ ! -e '" + dir + "/no-version' ]; then echo '{\"terraform_version\":\"1.14.0\"}'; exit; fi\nprintf '" + stdout + "'\n"
+	script := "#!/bin/sh\nprintf '" + stdout + "'\n"
 	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +46,16 @@ func TestWorkspaceList_ShouldHoldOnlyWhatTerraformLists(t *testing.T) {
 	}
 }
 
+func TestPassthrough_ShouldReturnWhatTerraformPrints(t *testing.T) {
+	for _, stdout := range []string{"", "made-up", `made-up\n`} {
+		want := strings.ReplaceAll(stdout, `\n`, "\n")
+		got, err := answering(t, stdout).Passthrough(context.Background(), []string{"output"}, []string{"-raw", "url"}, false)
+		if err != nil || string(got) != want {
+			t.Errorf("Passthrough() = %q, %v, want %q", got, err, want)
+		}
+	}
+}
+
 func TestJSON_GivenABlankAnswer_ShouldFail(t *testing.T) {
 	for name, call := range map[string]func(*ExecService) ([]byte, error){
 		"validate": func(s *ExecService) ([]byte, error) { return s.ValidateJSON(context.Background()) },
@@ -53,11 +63,7 @@ func TestJSON_GivenABlankAnswer_ShouldFail(t *testing.T) {
 		"version":  func(s *ExecService) ([]byte, error) { return s.VersionJSON(context.Background()) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc := answering(t, `\n`)
-			if err := os.WriteFile(filepath.Join(svc.workingDir, "no-version"), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if data, err := call(svc); err == nil || !strings.Contains(err.Error(), "terraform "+name) {
+			if data, err := call(answering(t, `\n`)); err == nil || !strings.Contains(err.Error(), "terraform "+name) {
 				t.Errorf("= %q, %v, want an error that names terraform %s", data, err, name)
 			}
 		})

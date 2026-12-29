@@ -31,13 +31,13 @@ func TestInspectFrame_ScrollKeys(t *testing.T) {
 	f.View(80, 3) // initialize scroll clamping
 
 	f.Update(keyMsg("down"))
-	if f.ScrollY() != 1 {
-		t.Fatalf("expected scroll 1, got %d", f.ScrollY())
+	if f.scrollY != 1 {
+		t.Fatalf("expected scroll 1, got %d", f.scrollY)
 	}
 
 	f.Update(keyMsg("up"))
-	if f.ScrollY() != 0 {
-		t.Fatalf("expected scroll 0, got %d", f.ScrollY())
+	if f.scrollY != 0 {
+		t.Fatalf("expected scroll 0, got %d", f.scrollY)
 	}
 }
 
@@ -195,13 +195,13 @@ func TestInspectFrame_WhenGoToTopPressed_ShouldResetScrollToZero(t *testing.T) {
 	f.View(80, 3)
 	f.Update(keyMsg("down"))
 	f.Update(keyMsg("down"))
-	if f.ScrollY() != 2 {
-		t.Fatalf("expected scroll 2, got %d", f.ScrollY())
+	if f.scrollY != 2 {
+		t.Fatalf("expected scroll 2, got %d", f.scrollY)
 	}
 
 	f.Update(keyMsg("g"))
-	if f.ScrollY() != 0 {
-		t.Fatalf("expected scroll 0 after 'g', got %d", f.ScrollY())
+	if f.scrollY != 0 {
+		t.Fatalf("expected scroll 0 after 'g', got %d", f.scrollY)
 	}
 }
 
@@ -216,8 +216,8 @@ func TestInspectFrame_WhenGoToBottomPressed_ShouldScrollToEnd(t *testing.T) {
 	if cmd != nil {
 		t.Fatal("G should not produce cmd")
 	}
-	if f.ScrollY() != 9 {
-		t.Fatalf("expected scroll 9 after 'G', got %d", f.ScrollY())
+	if f.scrollY != 9 {
+		t.Fatalf("expected scroll 9 after 'G', got %d", f.scrollY)
 	}
 }
 
@@ -274,16 +274,16 @@ func TestInspectFrame_WhenScrollExceedsMax_ShouldClampToMaxScroll(t *testing.T) 
 	f := NewInspectFrame(InspectOpts{Content: content})
 
 	f.Update(keyMsg("G"))
-	if f.ScrollY() != 2 {
-		t.Fatalf("expected scroll 2 after G, got %d", f.ScrollY())
+	if f.scrollY != 2 {
+		t.Fatalf("expected scroll 2 after G, got %d", f.scrollY)
 	}
 
 	view := f.View(80, 5)
 	if view == "" {
 		t.Fatal("view should not be empty after clamping")
 	}
-	if f.ScrollY() != 0 {
-		t.Fatalf("expected scroll clamped to 0 (3 lines, height 5), got %d", f.ScrollY())
+	if f.scrollY != 0 {
+		t.Fatalf("expected scroll clamped to 0 (3 lines, height 5), got %d", f.scrollY)
 	}
 }
 
@@ -379,8 +379,8 @@ func TestInspectFrame_GivenAnActionOnAMovementKey_ShouldRunItExceptOnTheKeysThat
 			f.Update(keyMsg("down"))
 			f.Update(keyMsg(tt.key))
 			f.View(80, 5)
-			if ran != tt.wantRan || f.ScrollY() != tt.wantY {
-				t.Errorf("ran = %d, ScrollY() = %d, want %d and %d", ran, f.ScrollY(), tt.wantRan, tt.wantY)
+			if ran != tt.wantRan || f.scrollY != tt.wantY {
+				t.Errorf("ran = %d, scrollY = %d, want %d and %d", ran, f.scrollY, tt.wantRan, tt.wantY)
 			}
 		})
 	}
@@ -418,8 +418,8 @@ func TestInspectFrame_WhenMovementKeyPressed_ShouldScrollByTheRowsLastDrawn(t *t
 				f.Update(keyMsg(key))
 				f.View(80, last)
 			}
-			if f.ScrollY() != tt.want {
-				t.Errorf("ScrollY() = %d, want %d", f.ScrollY(), tt.want)
+			if f.scrollY != tt.want {
+				t.Errorf("scrollY = %d, want %d", f.scrollY, tt.want)
 			}
 		})
 	}

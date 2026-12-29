@@ -38,16 +38,13 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 }
 
 // Activate resolves the lock ID from the input, the detected lock, or a manual
-// prompt, then confirms (unless --force skips it).
+// prompt, then confirms.
 func (p *Plugin) Activate(input Input) tea.Cmd {
 	if p.Busy() {
 		return nil
 	}
 	p.Reset()
 	if input.LockID != "" {
-		if input.Force {
-			return p.start(input.LockID)
-		}
 		return p.confirmUnlock(input.LockID)
 	}
 	if p.lockInfo != nil {
@@ -103,7 +100,7 @@ func (p *Plugin) spec(lockID string) sdk.ActionSpec {
 	return sdk.ActionSpec{
 		Name: "forceunlock",
 		Run: func(ctx context.Context) ([]string, error) {
-			if err := svc.ForceUnlock(ctx, lockID); err != nil {
+			if err := svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: true}); err != nil {
 				return nil, err
 			}
 			return []string{lockID}, nil

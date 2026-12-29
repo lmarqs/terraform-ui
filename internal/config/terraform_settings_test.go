@@ -74,8 +74,8 @@ func TestTerraformSettings_GivenFlags_ShouldPutThemOverTheFile(t *testing.T) {
 	}
 
 	got.VarFiles[0], got.Vars["a"] = "changed", "changed"
-	if want := []string{"base.tfvars"}; !reflect.DeepEqual(resolved.VarFiles(), want) {
-		t.Errorf("the file's var-files = %q, want %q", resolved.VarFiles(), want)
+	if want := []string{"base.tfvars"}; !reflect.DeepEqual(resolved.varFiles, want) {
+		t.Errorf("the file's var-files = %q, want %q", resolved.varFiles, want)
 	}
 	if want := map[string]string{"a": "1", "b": "2"}; !reflect.DeepEqual(resolved.Vars(), want) {
 		t.Errorf("the file's vars = %v, want %v", resolved.Vars(), want)

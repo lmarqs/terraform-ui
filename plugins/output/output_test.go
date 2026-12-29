@@ -434,6 +434,13 @@ func TestUpdate_WhenEscPressed_ShouldEmitDeactivateMsg(t *testing.T) {
 	}
 }
 
+// openFilter opens the filter as the user does and types query.
+func openFilter(p *Plugin, query string) {
+	for _, r := range "/" + query {
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+}
+
 func TestUpdate_WhenSlashPressed_ShouldEnterFilterMode(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -446,7 +453,7 @@ func TestUpdate_WhenSlashPressed_ShouldEnterFilterMode(t *testing.T) {
 
 	// Enter filter mode with /
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
-	if !p.filtering {
+	if !p.Filtering() {
 		t.Fatal("after '/': expected filtering mode")
 	}
 
@@ -469,11 +476,11 @@ func TestUpdate_WhenEscInFilterMode_ShouldExitFilterMode(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.outputs = []sdk.OutputValue{{Name: "a"}}
 	p.filtered = p.outputs
-	p.filtering = true
+	openFilter(p, "")
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-	if p.filtering {
-		t.Error("after esc in filter mode: filtering = true, want false")
+	if p.Filtering() {
+		t.Error("after esc in filter mode: Filtering() = true, want false")
 	}
 }
 
@@ -485,8 +492,7 @@ func TestUpdate_WhenBackspaceInFilterMode_ShouldRemoveLastChar(t *testing.T) {
 		{Name: "vpc_id", Type: "string", Value: "vpc-123"},
 	}
 	p.filtered = p.outputs
-	p.filter = "vpc"
-	p.filtering = true
+	openFilter(p, "vpc")
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyBackspace})
 	if p.filter != "vp" {
@@ -500,8 +506,7 @@ func TestUpdate_WhenDeleteInFilterMode_ShouldRemoveLastChar(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.outputs = []sdk.OutputValue{{Name: "a"}}
 	p.filtered = p.outputs
-	p.filter = "ab"
-	p.filtering = true
+	openFilter(p, "ab")
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyDelete})
 	if p.filter != "a" {
@@ -539,7 +544,7 @@ func TestFilterMode_WhenArrowKeys_ShouldNavigateList(t *testing.T) {
 		{Name: "b", Type: "string", Value: "2"},
 	}
 	p.filtered = p.outputs
-	p.filtering = true
+	openFilter(p, "")
 
 	// down in filter mode
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyDown})
@@ -563,7 +568,7 @@ func TestFilterMode_WhenJKPressed_ShouldAppendToFilter(t *testing.T) {
 		{Name: "b", Type: "string", Value: "2"},
 	}
 	p.filtered = p.outputs
-	p.filtering = true
+	openFilter(p, "")
 
 	// j in filter mode appends to filter (only arrow keys navigate)
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
@@ -686,46 +691,6 @@ func TestSetFilter_WhenDifferentCase_ShouldMatchCaseInsensitively(t *testing.T) 
 	p.SetFilter("VPC")
 	if len(p.filtered) != 1 {
 		t.Errorf("SetFilter('VPC') case insensitive: len(filtered) = %d, want 1", len(p.filtered))
-	}
-}
-
-func TestAppendFilter_WhenCalled_ShouldGrowFilterString(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.outputs = []sdk.OutputValue{
-		{Name: "vpc_id", Type: "string", Value: "vpc-123"},
-	}
-	p.filtered = p.outputs
-
-	p.AppendFilter("v")
-	if p.filter != "v" {
-		t.Errorf("AppendFilter('v'): filter = %q, want %q", p.filter, "v")
-	}
-	p.AppendFilter("p")
-	if p.filter != "vp" {
-		t.Errorf("AppendFilter('p'): filter = %q, want %q", p.filter, "vp")
-	}
-}
-
-func TestBackspaceFilter_WhenCalled_ShouldRemoveLastCharacter(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.outputs = []sdk.OutputValue{
-		{Name: "vpc_id", Type: "string", Value: "vpc-123"},
-	}
-	p.filtered = p.outputs
-	p.filter = "abc"
-
-	p.BackspaceFilter()
-	if p.filter != "ab" {
-		t.Errorf("BackspaceFilter: filter = %q, want %q", p.filter, "ab")
-	}
-
-	// Backspace on empty does nothing
-	p.filter = ""
-	p.BackspaceFilter()
-	if p.filter != "" {
-		t.Errorf("BackspaceFilter empty: filter = %q, want empty", p.filter)
 	}
 }
 
@@ -982,8 +947,7 @@ func TestView_WhenInFilteringMode_ShouldShowFilterPrompt(t *testing.T) {
 		{Name: "vpc_id", Type: "string", Value: "vpc-123"},
 	}
 	p.filtered = p.outputs
-	p.filtering = true
-	p.filter = "vpc"
+	openFilter(p, "vpc")
 
 	view := p.View(80, 24)
 	if !strings.Contains(view, "/") {
@@ -1206,7 +1170,7 @@ func TestFilterMode_WhenGPressed_ShouldAppendToFilterNotNavigate(t *testing.T) {
 		{Name: "c", Type: "string", Value: "3"},
 	}
 	p.filtered = p.outputs
-	p.filtering = true
+	openFilter(p, "")
 
 	// G in filter mode appends to filter, does not navigate
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}})
@@ -1259,7 +1223,8 @@ func TestListFrame_WhenViewCalled_ShouldDelegateToPlugin(t *testing.T) {
 
 func TestListFrame_WhenFilteringHints_ShouldShowCancel(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
-	p.filtering = true
+	p.status = sdk.StatusDone
+	openFilter(p, "")
 
 	hints := p.stack.Hints()
 	if len(hints) == 0 {
@@ -1315,8 +1280,7 @@ func TestFilterMode_WhenSlashPressed_ShouldBeNoOp(t *testing.T) {
 		{Name: "a", Type: "string", Value: "1"},
 	}
 	p.filtered = p.outputs
-	p.filtering = true
-	p.filter = "test"
+	openFilter(p, "test")
 
 	p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
 	if p.filter != "test" {

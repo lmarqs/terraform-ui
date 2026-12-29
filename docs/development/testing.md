@@ -86,7 +86,7 @@ A tape is a file of keys that tfui plays [without running terraform](../referenc
 | Folder | Tests | What asserts | Run |
 |---|---|---|---|
 | `macro/` | The command that a key records, or what a view then shows. Use this one when in doubt | A case in `tests/integration/macro_test.go` | `mise run test:integration` |
-| `smoke/` | A flow through the release binary | `assert view` lines in the tape | `mise run build && mise run test:macro` |
+| `smoke/` | A flow through the release binary | `assert view` lines in the tape. A case in `macro_test.go` can play the same tape to check the commands it records | `mise run build && mise run test:macro` |
 | `compat/` | The command that a flag records | A `TestCompat_*` function in `tests/integration/compat_test.go` | `mise run test:integration` |
 
 Wait for what a view shows, never for terraform's output. For a screenshot, use a relative path and set `cwdFunc` in the

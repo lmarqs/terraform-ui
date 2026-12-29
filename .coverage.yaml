@@ -24,10 +24,6 @@ layers:
     threshold: 100
     note: "Tape parser and driver. Pure logic."
 
-  internal/source:
-    threshold: 100
-    note: "URI resolution and loading. Providers are mockable."
-
   internal/config:
     threshold: 100
     note: "YAML parsing and dot-notation access. Pure logic."

@@ -67,7 +67,7 @@ The mode a plugin is in while executing-and-reporting: run → result → render
 _Avoid_: verb-first (it names a mode, not a plugin class); operation, task, command
 
 **Action Runner**:
-The embeddable capability (`sdk.ActionRunner`) that provides **Action Mode**, configured per operation with an `sdk.ActionSpec` (the operation, its success events, and labels). Plugins compose it to execute-and-report; taint, untaint, import, and forceunlock use it today, with plan and state mutations as convergence candidates.
+The embeddable capability (`sdk.ActionRunner`) that provides **Action Mode**, configured per operation with an `sdk.ActionSpec` (the operation, its success events, and labels). Plugins compose it to execute-and-report; taint, untaint, import, and forceunlock use it.
 _Avoid_: operation, task, command (for the runner); verb (for the spec — it is an ActionSpec)
 
 ### UI Zones
@@ -180,5 +180,5 @@ Why: [Apply runs the plan the user reviewed](docs/decisions/apply-runs-the-revie
 - "context" — Resolved: **Context** is the complete operating environment (Project+Chdir+Workspace+resolved parameters); `sdk.Context` in code is this concept.
 - "standalone" — Resolved: **Standalone** is one plugin's TUI opened by a verb; running without `tfui.hcl` is **Zero-config**.
 - "CI mode" — Resolved: the behavior is **Headless**; `-ci` is the flag that forces it.
-- "scope" — Deprecated. Was previously used for what is now **Chdir**. Do not use in new code or documentation.
+- "scope" — Use **Chdir**.
 - "module" — Ambiguous: could mean a Go module, a Terraform module, or a feature. Use **Plugin** for features, **Member** for terraform root modules.

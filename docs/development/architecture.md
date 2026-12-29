@@ -13,7 +13,7 @@ tfui is a [Bubble Tea](https://github.com/charmbracelet/bubbletea) app in which 
 only on a public SDK, and one command builder: whatever the user does ends in a terraform command. This page says how
 the parts fit and which decision is behind each. The code comments hold the detail of each part.
 
-How a view behaves in code is in the [view contract](view-contract.md), and how to test in [Testing](testing.md).
+The rules for a view are in [Views](views.md), and how to test in [Testing](testing.md).
 
 ## Dependency Direction
 
@@ -120,8 +120,9 @@ its timer, retry, result and success events; the plugin supplies an `sdk.ActionS
 
 ### Overlays, Input and Frames
 
-A plugin asks for input with `RequestInputMsg` and gets an `InputResponseMsg`. The frame stack routes input but does not
-draw, so a `Stackable` plugin's `View()` delegates to its top frame. The reusable frames are in `pkg/sdk/frames`.
+A plugin asks for input with `RequestInputMsg`; its request's `Callback` receives the answer. The frame stack routes input
+but does not draw, so a `Stackable` plugin's `View()` delegates to its top frame. The reusable frames are in
+`pkg/sdk/frames`.
 
 Plan and State show their resources with `pkg/sdk/browser`, which owns the list and the details: filter, tree, cursor,
 window, pins, and their keys and hints. The plugin supplies the items and their rows, handles its own keys first and passes
@@ -132,13 +133,16 @@ the rest on.
 `sdk.Service` has two implementations, chosen once at startup, and plugins cannot tell which one runs
 ([why](../decisions/plugins-as-use-cases.md)):
 
-- **`ExecService`** runs terraform or tofu, one command at a time per directory. It uses terraform-exec except where that
-  library lacks a flag or a command: `init`, `workspace new` and `delete`, `console`, and the commands whose `-json` output
-  is passed on as it is.
+- **`ExecService`** runs terraform or tofu, one command at a time per directory. `plan` and `apply` start through the
+  library terraform-exec, `console` and `force-unlock` without `-force` on their own, and every other command through
+  `runArgs`.
 - **`MacroService`** records each change as a command and runs nothing. After the tape, tfui prints the commands.
 
-Both read through `ServiceCache`, which `-plan` and `-state` fill at startup
-([why](../decisions/plugins-as-use-cases.md)). `internal/source` turns the value of those flags into bytes.
+`internal/terraform/commands.go` builds the commands that change the state or the workspace, for both. A run adds
+`-no-color`, and `-input=false` for `import`.
+
+Both services read through `ServiceCache`, which `-plan` and `-state` fill at startup
+([why](../decisions/plugins-as-use-cases.md)).
 
 A new `Service` method is implemented on both and on `sdktest.MockService`, and gets a row in
 `internal/terraform/exec/service_settings_test.go` that says which settings its command has a flag for.
@@ -159,7 +163,7 @@ only then starts the command or the member picker.
 overrides of the workspace. The `terraform`, `member` and `plugin` blocks take effect only at startup.
 
 `internal/config/place.go` alone turns a path from a flag or `tfui.hcl` into a directory; nothing else joins paths to it. A
-switch of directory or workspace drops the pins and the command line's lock flags
+switch of directory or workspace drops the pins and the flags of the command line, such as `-var-file`
 ([why](../decisions/context-replaced-whole.md)).
 
 ## Macro Engine (`internal/macro/`)

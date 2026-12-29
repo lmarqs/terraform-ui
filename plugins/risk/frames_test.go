@@ -10,28 +10,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
-func TestListFrame_GivenNoReviewedMutation_ShouldKeepListOnEnter(t *testing.T) {
-	for _, kind := range []outcomeKind{outcomeIdle, outcomeLoading, outcomeDone, outcomeUnusable} {
-		t.Run(map[outcomeKind]string{outcomeIdle: "idle", outcomeLoading: "loading", outcomeDone: "done", outcomeUnusable: "error"}[kind], func(t *testing.T) {
-			p, _ := newLifecyclePlugin(t, &sdktest.MockService{})
-			p.outcome.kind = kind
-			_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEnter})
-			runLifecycleCmd(p, cmd)
-			if p.Stack().Peek().ID() != "list" {
-				t.Error("enter without a reviewed mutation must stay on the list")
-			}
-			if got, want := p.Stack().View(80, 18), p.View(80, 18); got != want {
-				t.Errorf("root frame view = %q, want plugin view %q", got, want)
-			}
-			for _, hint := range p.Hints() {
-				if hint.Description == "inspect" {
-					t.Errorf("empty/outcome %v offers inspect", kind)
-				}
-			}
-		})
-	}
-}
-
 func TestListFrame_WhenEscapePressed_ShouldRequestDeactivation(t *testing.T) {
 	p, _ := newLifecyclePlugin(t, &sdktest.MockService{})
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})

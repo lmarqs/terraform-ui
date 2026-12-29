@@ -249,7 +249,7 @@ func TestHandleRiskAssessed_GivenNoSummaryAndNilSummaryEvent_ShouldIgnoreIt(t *t
 		name string
 		ev   sdk.RiskAssessedEvent
 	}{
-		{"policy failure", sdk.RiskAssessedEvent{Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceUnreadable}, Hint: "check risk_policy"}},
+		{"policy failure", sdk.RiskAssessedEvent{Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceUnreadable}}},
 		{"host plan error", sdk.RiskAssessedEvent{Err: errors.New("terraform plan failed")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

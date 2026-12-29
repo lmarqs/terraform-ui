@@ -24,13 +24,6 @@ func (s seededApply) calls(t *testing.T) string {
 	return string(data)
 }
 
-func replaceStdin(t *testing.T, stdin *os.File) {
-	t.Helper()
-	old := os.Stdin
-	os.Stdin = stdin
-	t.Cleanup(func() { os.Stdin = old })
-}
-
 // runInteractiveApply runs `tfui apply` without -auto-approve with stderr
 // taken as a terminal. Stdin is a pseudo-terminal, so a TUI that starts reads
 // its keys there instead of opening the real terminal, and ctrl+c ends it.

@@ -19,7 +19,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
 	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -493,9 +492,8 @@ func stateStates() []hintState {
 
 func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 	// Not in stateStates, for the reason that planStates lacks them.
-	revealing := hintState{name: "details while a value loads", open: func(d *appDriver) { openSecretStateDetails(d); d.key('x') }}
-	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretStateDetails(d); d.follow(d.key('x')) }}
-	checkHints(t, stateView, append(stateStates(), revealing, revealed))
+	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretStateDetails(d); d.key('x') }}
+	checkHints(t, stateView, append(stateStates(), revealed))
 }
 
 // State's details take m and n without a hint, so checkHints does not press them.
@@ -724,9 +722,7 @@ func TestApp_GivenAnActionRunning_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		"import": func(p plugin.Plugin) tea.Cmd {
 			return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: web, ID: "i-1", AutoConfirm: true})
 		},
-		"forceunlock": func(p plugin.Plugin) tea.Cmd {
-			return p.(*tfuiforceunlock.Plugin).Activate(tfuiforceunlock.Input{LockID: "lock-1", Force: true})
-		},
+		"forceunlock": startUnlock,
 	} {
 		for _, standalone := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/standalone=%t", id, standalone), func(t *testing.T) {

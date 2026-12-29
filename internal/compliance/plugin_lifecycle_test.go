@@ -236,7 +236,7 @@ func (s *nopService) Apply(_ context.Context, _ sdk.ApplyOptions) error { return
 func (s *nopService) StateList(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 	return nil, nil
 }
-func (s *nopService) Show(_ context.Context, _ sdk.InstanceKey, _ string) (sdk.ResourceDetail, error) {
+func (s *nopService) Show(_ context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	return sdk.ResourceDetail{}, nil
 }
 func (s *nopService) Workspace(_ context.Context) (string, error) { return "default", nil }
@@ -262,7 +262,9 @@ func (s *nopService) Output(_ context.Context) (map[string]sdk.OutputValue, erro
 	return nil, nil
 }
 func (s *nopService) Init(_ context.Context, _ sdk.InitOptions) error { return nil }
-func (s *nopService) ForceUnlock(_ context.Context, _ string) error   { return nil }
+func (s *nopService) ForceUnlock(_ context.Context, _ string, _ sdk.ForceUnlockOptions) error {
+	return nil
+}
 func (s *nopService) Console(_ context.Context, _ string) (string, error) {
 	return "", nil
 }
@@ -272,6 +274,9 @@ func (s *nopService) PlanJSON(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSu
 }
 func (s *nopService) ValidateJSON(_ context.Context) ([]byte, error) { return nil, nil }
 func (s *nopService) OutputJSON(_ context.Context) ([]byte, error)   { return nil, nil }
+func (s *nopService) Passthrough(context.Context, []string, []string, bool) ([]byte, error) {
+	return nil, nil
+}
 func (s *nopService) VersionJSON(_ context.Context) ([]byte, error)  { return nil, nil }
 func (s *nopService) WithDir(_ string) sdk.Service                   { return s }
 func (s *nopService) WithSettings(sdk.TerraformSettings) sdk.Service { return s }

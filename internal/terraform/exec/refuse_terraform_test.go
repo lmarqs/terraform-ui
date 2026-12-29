@@ -24,13 +24,19 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 		"output":        func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err },
 		"output json":   func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err },
 		"version":       func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err },
-		"version json":  func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },
-		"init":          func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
-		"force-unlock":  func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") },
-		"console":       func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
-		"state list":    func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
+		"passthrough": func(ctx context.Context, s sdk.Service) error {
+			_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
+			return err
+		},
+		"version json": func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },
+		"init":         func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
+		"force-unlock": func(ctx context.Context, s sdk.Service) error {
+			return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
+		},
+		"console":    func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
+		"state list": func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
 		"state show": func(ctx context.Context, s sdk.Service) error {
-			_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"}, "")
+			_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"})
 			return err
 		},
 		"state rm":         func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") },

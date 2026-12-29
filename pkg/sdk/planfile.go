@@ -43,8 +43,3 @@ func (f PlanFile) Path() string {
 func (f PlanFile) Cleanup() {
 	_ = os.RemoveAll(f.folder)
 }
-
-// IsZero reports whether this is an uninitialized PlanFile.
-func (f PlanFile) IsZero() bool {
-	return f.path == ""
-}

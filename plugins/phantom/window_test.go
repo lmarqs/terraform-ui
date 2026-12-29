@@ -22,18 +22,25 @@ var (
 
 const gutterGlyphs = "▲▼┃│"
 
-func numberedPhantoms(n int) []PhantomChange {
-	phantoms := make([]PhantomChange, n)
+func numberedPhantoms(n int) []sdk.PlanChange {
+	phantoms := make([]sdk.PlanChange, n)
 	for i := range phantoms {
-		phantoms[i] = PhantomChange{
-			Change:     sdk.PlanChange{Resource: sdk.Resource{Address: fmt.Sprintf("aws_s3_bucket.number%02d", i)}, IsPhantom: true},
-			Attributes: []sdk.AttributeDiff{{Key: "tags", OldValue: "a", NewValue: "b"}},
+		phantoms[i] = sdk.PlanChange{
+			Resource:       sdk.Resource{Address: fmt.Sprintf("aws_s3_bucket.number%02d", i)},
+			IsPhantom:      true,
+			AttributeDiffs: []sdk.AttributeDiff{{Key: "tags", OldValue: "a", NewValue: "b"}},
 		}
 	}
 	return phantoms
 }
 
-func doneWith(t *testing.T, phantoms []PhantomChange) *Plugin {
+func longPhantom() []sdk.PlanChange {
+	phantoms := numberedPhantoms(1)
+	phantoms[0].Resource.Address = "aws_s3_bucket." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
+	return phantoms
+}
+
+func doneWith(t *testing.T, phantoms []sdk.PlanChange) *Plugin {
 	t.Helper()
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.status = sdk.StatusDone
@@ -42,12 +49,8 @@ func doneWith(t *testing.T, phantoms []PhantomChange) *Plugin {
 	return p
 }
 
-func summaryOf(phantoms []PhantomChange) *sdk.PlanSummary {
-	summary := &sdk.PlanSummary{}
-	for _, pc := range phantoms {
-		summary.Changes = append(summary.Changes, pc.Change)
-	}
-	return summary
+func summaryOf(phantoms []sdk.PlanChange) *sdk.PlanSummary {
+	return &sdk.PlanSummary{Changes: phantoms}
 }
 
 func TestView_GivenMorePhantomsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutter(t *testing.T) {
@@ -71,6 +74,27 @@ func TestView_GivenMorePhantomsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutt
 	if !strings.Contains(view, "Detected 30 phantom change(s)") {
 		t.Fatalf("banner should stay visible:\n%s", view)
 	}
+	if pos, total := p.CursorPosition(); pos != 30 || total != 30 {
+		t.Fatalf("CursorPosition() = (%d, %d), want (30, 30)", pos, total)
+	}
+}
+
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := doneWith(t, numberedPhantoms(3))
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
 }
 
 func TestView_GivenExpandedLastPhantom_ShouldShowItsDetailsBelowIt(t *testing.T) {
@@ -91,9 +115,7 @@ func TestView_GivenExpandedLastPhantom_ShouldShowItsDetailsBelowIt(t *testing.T)
 }
 
 func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
-	phantoms := numberedPhantoms(1)
-	phantoms[0].Change.Resource.Address = "aws_s3_bucket." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
-	p := doneWith(t, phantoms)
+	p := doneWith(t, longPhantom())
 	start := ansi.Strip(p.View(50, 12))
 	if strings.Contains(strings.ReplaceAll(start, "\n", ""), "tailmarker") {
 		t.Fatalf("unwrapped view should clip the long row:\n%s", start)
@@ -111,9 +133,7 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
-	phantoms := numberedPhantoms(1)
-	phantoms[0].Change.Resource.Address = "aws_s3_bucket." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
-	p := doneWith(t, phantoms)
+	p := doneWith(t, longPhantom())
 	start := ansi.Strip(p.View(50, 12))
 
 	p.Update(keyRight)
@@ -138,11 +158,13 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 			p := doneWith(t, nil)
 			p.status = tc.status
 
-			p.Update(keyWrap)
 			p.Update(keyRight)
+			p.Update(keyWrap)
 
-			if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+			p.status, p.phantoms, p.total = sdk.StatusDone, longPhantom(), 1
+			want := ansi.Strip(doneWith(t, longPhantom()).View(50, 12))
+			if got := ansi.Strip(p.View(50, 12)); got != want {
+				t.Fatalf("the keys pressed on the empty list moved the next one:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
@@ -161,15 +183,6 @@ func TestHints_GivenPhantoms_ShouldShowWrapWithItsMode(t *testing.T) {
 	}
 }
 
-func TestHints_GivenNothingListed_ShouldNotOfferWrap(t *testing.T) {
-	p := doneWith(t, nil)
-	for _, hint := range p.Hints() {
-		if hint.Key == "^w" {
-			t.Fatalf("Hints() = %v offers wrap with nothing to wrap", p.Hints())
-		}
-	}
-}
-
 func TestAnalyze_GivenNewPlan_ShouldStartTheWindowAtTheTop(t *testing.T) {
 	phantoms := numberedPhantoms(30)
 	p := doneWith(t, phantoms)
@@ -178,35 +191,33 @@ func TestAnalyze_GivenNewPlan_ShouldStartTheWindowAtTheTop(t *testing.T) {
 		p.Update(keyDown)
 	}
 	p.View(80, 16)
+	if p.offset == 0 || p.Selected() != 29 {
+		t.Fatalf("offset = %d, selected = %d; want the window at the last of 30 rows", p.offset, p.Selected())
+	}
 
 	p.Analyze(summaryOf(phantoms))
 
+	if p.offset != 0 {
+		t.Fatalf("offset = %d, want 0 once the list is replaced", p.offset)
+	}
 	if view := ansi.Strip(p.View(80, 16)); !strings.Contains(view, "aws_s3_bucket.number00") {
 		t.Fatalf("a new plan should start at the first row:\n%s", view)
 	}
 }
 
 func TestAnalyze_GivenPannedList_ShouldPanBackToTheStart(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		summary *sdk.PlanSummary
-	}{
-		{"phantoms", summaryOf(numberedPhantoms(3))},
-		{"no changes", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, numberedPhantoms(3))
-			p.Update(keyRight)
-			if p.panel.HScroll() == 0 {
-				t.Fatal("right should pan the list")
-			}
+	p := doneWith(t, nil)
+	p.Analyze(summaryOf(longPhantom()))
+	start := ansi.Strip(p.View(50, 12))
+	p.Update(keyRight)
+	if panned := ansi.Strip(p.View(50, 12)); panned == start {
+		t.Fatalf("right should pan the list:\n%s", panned)
+	}
 
-			p.Analyze(tc.summary)
+	p.Analyze(summaryOf(longPhantom()))
 
-			if got := p.panel.HScroll(); got != 0 {
-				t.Fatalf("hscroll = %d, want 0", got)
-			}
-		})
+	if got := ansi.Strip(p.View(50, 12)); got != start {
+		t.Fatalf("a new plan should start at the left edge:\n%s\nwant:\n%s", got, start)
 	}
 }
 
@@ -216,9 +227,9 @@ func TestView_GivenOnePhantomTallerThanTheListBudget_ShouldStillShowItsLastLine(
 	for _, height := range []int{12, 13} {
 		t.Run(fmt.Sprintf("height %d", height), func(t *testing.T) {
 			phantoms := numberedPhantoms(1)
-			phantoms[0].Attributes = nil
+			phantoms[0].AttributeDiffs = nil
 			for i := range 3 {
-				phantoms[0].Attributes = append(phantoms[0].Attributes, sdk.AttributeDiff{Key: fmt.Sprintf("attr%02d", i), OldValue: "a", NewValue: fmt.Sprintf("new%02d", i)})
+				phantoms[0].AttributeDiffs = append(phantoms[0].AttributeDiffs, sdk.AttributeDiff{Key: fmt.Sprintf("attr%02d", i), OldValue: "a", NewValue: fmt.Sprintf("new%02d", i)})
 			}
 			p := doneWith(t, phantoms)
 			p.Update(keyEnter)
@@ -235,65 +246,9 @@ func TestView_GivenOnePhantomTallerThanTheListBudget_ShouldStillShowItsLastLine(
 	}
 }
 
-func TestAnalyze_GivenScrolledList_ShouldReturnTheWindowOffsetToTheTop(t *testing.T) {
-	phantoms := numberedPhantoms(30)
-	p := doneWith(t, phantoms)
-	p.View(80, 16)
-	for range 29 {
-		p.Update(keyDown)
-	}
-	p.View(80, 16)
-	if p.offset == 0 {
-		t.Fatal("scrolling to the last row should move the window offset")
-	}
-
-	p.Analyze(summaryOf(phantoms))
-
-	if p.offset != 0 {
-		t.Fatalf("offset = %d, want 0 once the list is replaced", p.offset)
-	}
-}
-
-func TestView_GivenLongAttributeValuesAndWrap_ShouldShowThemInFull(t *testing.T) {
-	oldValue := "old-" + strings.Repeat("abcdefghij", 5) + "-oldend"
-	newValue := "new-" + strings.Repeat("klmnopqrst", 5) + "-newend"
-	phantoms := numberedPhantoms(1)
-	phantoms[0].Attributes = []sdk.AttributeDiff{{Key: "policy", OldValue: oldValue, NewValue: newValue}}
-	p := doneWith(t, phantoms)
-	p.Update(keyEnter)
-
-	p.Update(keyWrap)
-	view := strings.ReplaceAll(ansi.Strip(p.View(40, 16)), "\n", "")
-
-	for _, want := range []string{oldValue, newValue} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("wrap on should show %q in full:\n%s", want, view)
-		}
-	}
-}
-
-func TestView_GivenLongAttributeValueAndRight_ShouldPanToItsEnd(t *testing.T) {
-	newValue := "new-" + strings.Repeat("klmnopqrst", 5) + "-newend"
-	phantoms := numberedPhantoms(1)
-	phantoms[0].Attributes = []sdk.AttributeDiff{{Key: "policy", OldValue: "a", NewValue: newValue}}
-	p := doneWith(t, phantoms)
-	p.Update(keyEnter)
-	if strings.Contains(ansi.Strip(p.View(40, 16)), "-newend") {
-		t.Fatal("the unpanned view should clip the long value")
-	}
-
-	for range 6 {
-		p.Update(keyRight)
-	}
-
-	if view := ansi.Strip(p.View(40, 16)); !strings.Contains(view, "-newend") {
-		t.Fatalf("panning right should reveal the end of the value:\n%s", view)
-	}
-}
-
 func TestView_GivenLongOldValueAndShortNew_ShouldShowTheNewValueWithoutAKeyPress(t *testing.T) {
 	phantoms := numberedPhantoms(1)
-	phantoms[0].Attributes = []sdk.AttributeDiff{{Key: "policy", OldValue: strings.Repeat("o", 100), NewValue: "short-new-value"}}
+	phantoms[0].AttributeDiffs = []sdk.AttributeDiff{{Key: "policy", OldValue: strings.Repeat("o", 100), NewValue: "short-new-value"}}
 	p := doneWith(t, phantoms)
 	p.Update(keyEnter)
 
@@ -308,7 +263,7 @@ func TestView_GivenLongOldAndNewValuesAndWrap_ShouldShowBothInFullAtDefaultWidth
 	oldValue := strings.Repeat("o", 100) + "-oldend"
 	newValue := strings.Repeat("n", 100) + "-newend"
 	phantoms := numberedPhantoms(1)
-	phantoms[0].Attributes = []sdk.AttributeDiff{{Key: "policy", OldValue: oldValue, NewValue: newValue}}
+	phantoms[0].AttributeDiffs = []sdk.AttributeDiff{{Key: "policy", OldValue: oldValue, NewValue: newValue}}
 	p := doneWith(t, phantoms)
 	p.Update(keyEnter)
 

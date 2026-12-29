@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sync"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // CheckEnv returns an error when the environment holds a variable that tfui cannot
@@ -27,9 +29,8 @@ func CheckEnv() error {
 		"Unset it and choose the workspace with `terraform workspace select`", workspace)
 }
 
-// terraformCLI runs terraform through terraform-exec, or with runArgs where
-// terraform-exec lacks an option. run is the only way to reach terraform-exec, so every
-// operation survives a cancel at any moment.
+// terraformCLI runs terraform through terraform-exec. run is the only way to reach it, so
+// every operation survives a cancel at any moment.
 type terraformCLI struct {
 	tf     *tfexec.Terraform
 	output io.Writer    // of terraform's stdout and stderr
@@ -49,12 +50,13 @@ func newTerraformCLI(workingDir, binaryPath string) (*terraformCLI, error) {
 	return &terraformCLI{tf: tf, output: io.Discard}, nil
 }
 
-// streamTo copies terraform's output to w, when there is one.
-func (c *terraformCLI) streamTo(w io.Writer) {
+// sharedWriter returns a writer to w for terraform's stdout and stderr, which are read at
+// the same time. Without w it discards them.
+func sharedWriter(w io.Writer) io.Writer {
 	if w == nil {
-		return
+		return io.Discard
 	}
-	c.output = &lockedWriter{w: w}
+	return &lockedWriter{w: w}
 }
 
 func (c *terraformCLI) setWriters(output io.Writer) {
@@ -62,8 +64,6 @@ func (c *terraformCLI) setWriters(output io.Writer) {
 	c.tf.SetStderr(io.MultiWriter(&c.stderr, output))
 }
 
-// lockedWriter lets terraform's stdout and stderr, which are read at the same time,
-// share a writer.
 type lockedWriter struct {
 	mu sync.Mutex
 	w  io.Writer
@@ -140,43 +140,75 @@ func (c *terraformCLI) readVersionUnstreamed(ctx context.Context) error {
 	return err
 }
 
-// runArgs runs terraform with args, as terraform-exec runs its own commands. A cancel
-// interrupts terraform and waits for it to stop on its own.
-func (c *terraformCLI) runArgs(ctx context.Context, args ...string) error {
-	cmd := exec.CommandContext(ctx, c.tf.ExecPath(), args...)
-	cmd.Dir = c.tf.WorkingDir()
+// runArgs runs terraform with args and copies its output to w, when there is one. It
+// returns terraform's stdout, also when terraform fails; the error then holds its exit
+// status and stderr. A cancel interrupts terraform and waits for it to stop on its own.
+func (s *ExecService) runArgs(ctx context.Context, w io.Writer, args ...string) ([]byte, error) {
+	binary, err := s.binary()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Dir = s.workingDir
 	cmd.Env = terraformEnv()
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	setOwnProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
 
-	var failure bytes.Buffer
+	output := sharedWriter(w)
+	var answer, failure bytes.Buffer
 	var reads sync.WaitGroup
-	reads.Go(func() { copyLines(c.output, stdout) })
-	reads.Go(func() { copyLines(io.MultiWriter(&failure, c.output), stderr) })
+	reads.Go(func() { copyLines(io.MultiWriter(&answer, output), stdout) })
+	reads.Go(func() { copyLines(io.MultiWriter(&failure, output), stderr) })
 	reads.Wait() // Wait closes the pipes
 	err = cmd.Wait()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		return nil
+		return answer.Bytes(), nil
 	case ctx.Err() == nil:
-		return withStderr(err, &failure)
+		return answer.Bytes(), withStderr(err, &failure)
 	case errors.As(err, &exit):
-		return withStderr(cancelledExit{ExitError: exit, cancellation: ctx.Err()}, &failure)
+		return answer.Bytes(), withStderr(cancelledExit{ExitError: exit, cancellation: ctx.Err()}, &failure)
 	default:
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
+}
+
+// runOnTerminal runs command with the stdin, stdout, stderr and process group of tfui, as
+// if the user had started terraform.
+func (s *ExecService) runOnTerminal(ctx context.Context, command sdk.Command) error {
+	binary, err := s.binary()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, binary, slices.Concat([]string{command.Verb}, command.Flags, command.Args)...)
+	cmd.Dir = s.workingDir
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
+// runJSON is runArgs for a command that prints JSON. A blank answer is an error.
+func (s *ExecService) runJSON(ctx context.Context, args ...string) ([]byte, error) {
+	data, err := s.runArgs(ctx, nil, args...)
+	if err != nil {
+		return data, fmt.Errorf("terraform %s: %w", args[0], err)
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, fmt.Errorf("terraform %s printed no JSON", args[0])
+	}
+	return data, nil
 }
 
 // cancelledExit is the failure of a cancelled terraform. It matches the cancellation too,
@@ -195,14 +227,12 @@ var refusingVersion = regexp.MustCompile(`(?m)^(?:Terraform v(?:0|1\.[0-9])\.|Op
 
 // knownToRefuseVariablesWithPlan is false when the version cannot be read. Its error is
 // only ever a cancellation.
-func (c *terraformCLI) knownToRefuseVariablesWithPlan(ctx context.Context) (bool, error) {
-	var output bytes.Buffer
-	probe := &terraformCLI{tf: c.tf, output: &lockedWriter{w: &output}}
-	err := probe.runArgs(ctx, "version")
+func (s *ExecService) knownToRefuseVariablesWithPlan(ctx context.Context) (bool, error) {
+	version, err := s.runArgs(ctx, nil, "version")
 	if errors.Is(err, context.Canceled) {
 		return false, err
 	}
-	return err == nil && refusingVersion.Match(output.Bytes()), nil
+	return err == nil && refusingVersion.Match(version), nil
 }
 
 // copyLines writes each line whole, so the lines of two streams do not mix. It reads r

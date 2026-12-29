@@ -78,7 +78,7 @@ func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
 			action:   sdk.ActionMove,
 			previous: "terraform_data.old",
 			importID: "abc-123",
-			counts:   counts{move: 1},
+			counts:   counts{move: 1, imports: 1},
 		},
 		{
 			name:     "update that moves",
@@ -94,7 +94,7 @@ func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
 			action:   sdk.ActionUpdate,
 			importID: "abc-123",
 			diffs:    1,
-			counts:   counts{update: 1},
+			counts:   counts{update: 1, imports: 1},
 		},
 		{
 			name:     "update that moves and imports",
@@ -103,7 +103,7 @@ func TestLoadPlan_GivenForgetMoveOrImport_ShouldListTheChange(t *testing.T) {
 			previous: "terraform_data.old",
 			importID: "abc-123",
 			diffs:    1,
-			counts:   counts{update: 1},
+			counts:   counts{update: 1, imports: 1},
 		},
 	}
 	for _, tt := range tests {

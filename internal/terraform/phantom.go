@@ -3,28 +3,13 @@ package terraform
 import "encoding/json"
 
 // DetectPhantomChanges marks as phantom the updates whose values differ only in null
-// against an absent field. It mutates the IsPhantom field on each qualifying change
-// and returns aggregate results.
-func DetectPhantomChanges(changes []PlanChange) PhantomResult {
-	result := PhantomResult{
-		PhantomAddresses: make([]string, 0),
-	}
-
+// against an absent field.
+func DetectPhantomChanges(changes []PlanChange) {
 	for i := range changes {
-		if changes[i].Action != ActionUpdate {
-			continue
-		}
-
 		if IsPhantomChange(&changes[i]) {
-			result.PhantomCount++
-			result.PhantomAddresses = append(result.PhantomAddresses, changes[i].Resource.Address)
 			changes[i].IsPhantom = true
-		} else {
-			result.RealCount++
 		}
 	}
-
-	return result
 }
 
 // IsPhantomChange reports whether a change is an update whose attribute values are all

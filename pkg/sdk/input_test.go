@@ -105,36 +105,3 @@ func TestInputText_WhenSubmitted_ShouldPassAnswerToCallback(t *testing.T) {
 		t.Errorf("callback received %q, want %q", received, "aws_s3_bucket.data")
 	}
 }
-
-func TestInputSelect_WhenCreated_ShouldHaveCorrectFields(t *testing.T) {
-	options := []string{"dev", "staging", "prod"}
-	req := InputSelect("Workspace:", options, func(s string) tea.Cmd {
-		return nil
-	})
-
-	if req.Mode != InputRequestSelect {
-		t.Errorf("Mode = %d, want %d (InputRequestSelect)", req.Mode, InputRequestSelect)
-	}
-	if req.Prompt != "Workspace:" {
-		t.Errorf("Prompt = %q, want %q", req.Prompt, "Workspace:")
-	}
-	if len(req.Options) != 3 {
-		t.Fatalf("Options length = %d, want 3", len(req.Options))
-	}
-	if req.Options[2] != "prod" {
-		t.Errorf("Options[2] = %q, want %q", req.Options[2], "prod")
-	}
-}
-
-func TestInputSelect_WhenSelected_ShouldPassChoiceToCallback(t *testing.T) {
-	var received string
-	req := InputSelect("Workspace:", []string{"dev", "prod"}, func(s string) tea.Cmd {
-		received = s
-		return nil
-	})
-
-	req.Callback("prod")
-	if received != "prod" {
-		t.Errorf("callback received %q, want %q", received, "prod")
-	}
-}

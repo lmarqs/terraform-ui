@@ -168,8 +168,8 @@ func TestParsePlan_CountsReplace(t *testing.T) {
 	}
 
 	summary := ParsePlan(plan)
-	if summary.ToReplace != 2 {
-		t.Errorf("parsePlan.ToReplace = %d, want 2", summary.ToReplace)
+	if summary.ToCreate != 2 || summary.ToDelete != 2 || summary.ToUpdate != 0 {
+		t.Errorf("parsePlan = %d to create, %d to delete, %d to update; want 2, 2, 0", summary.ToCreate, summary.ToDelete, summary.ToUpdate)
 	}
 }
 

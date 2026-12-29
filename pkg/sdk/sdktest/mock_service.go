@@ -13,7 +13,7 @@ type MockService struct {
 	PlanFn            func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error)
 	ApplyFn           func(ctx context.Context, opts sdk.ApplyOptions) error
 	StateListFn       func(ctx context.Context, opts ...sdk.StateListOption) ([]sdk.Resource, error)
-	ShowFn            func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error)
+	ShowFn            func(ctx context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error)
 	WorkspaceFn       func(ctx context.Context) (string, error)
 	WorkspaceListFn   func(ctx context.Context) ([]string, error)
 	WorkspaceSelectFn func(ctx context.Context, name string) error
@@ -27,11 +27,12 @@ type MockService struct {
 	ValidateFn        func(ctx context.Context) ([]sdk.Diagnostic, error)
 	OutputFn          func(ctx context.Context) (map[string]sdk.OutputValue, error)
 	InitFn            func(ctx context.Context, opts sdk.InitOptions) error
-	ForceUnlockFn     func(ctx context.Context, lockID string) error
+	ForceUnlockFn     func(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error
 	VersionFn         func(ctx context.Context) (*sdk.VersionInfo, error)
 	PlanJSONFn        func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error)
 	ValidateJSONFn    func(ctx context.Context) ([]byte, error)
 	OutputJSONFn      func(ctx context.Context) ([]byte, error)
+	PassthroughFn     func(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error)
 	VersionJSONFn     func(ctx context.Context) ([]byte, error)
 	WithDirFn         func(dir string) sdk.Service
 	WithSettingsFn    func(settings sdk.TerraformSettings) sdk.Service
@@ -91,10 +92,10 @@ func (m *MockService) StateList(ctx context.Context, opts ...sdk.StateListOption
 	return nil, nil
 }
 
-func (m *MockService) Show(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
+func (m *MockService) Show(ctx context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	m.ShowCalls = append(m.ShowCalls, key.Address)
 	if m.ShowFn != nil {
-		return m.ShowFn(ctx, key, reveal)
+		return m.ShowFn(ctx, key)
 	}
 	return sdk.ResourceDetail{}, nil
 }
@@ -203,10 +204,10 @@ func (m *MockService) Init(ctx context.Context, opts sdk.InitOptions) error {
 	return nil
 }
 
-func (m *MockService) ForceUnlock(ctx context.Context, lockID string) error {
+func (m *MockService) ForceUnlock(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error {
 	m.ForceUnlockCalls = append(m.ForceUnlockCalls, lockID)
 	if m.ForceUnlockFn != nil {
-		return m.ForceUnlockFn(ctx, lockID)
+		return m.ForceUnlockFn(ctx, lockID, opts)
 	}
 	return nil
 }
@@ -247,6 +248,13 @@ func (m *MockService) OutputJSON(ctx context.Context) ([]byte, error) {
 	m.OutputJSONCalls++
 	if m.OutputJSONFn != nil {
 		return m.OutputJSONFn(ctx)
+	}
+	return nil, nil
+}
+
+func (m *MockService) Passthrough(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error) {
+	if m.PassthroughFn != nil {
+		return m.PassthroughFn(ctx, command, args, onTerminal)
 	}
 	return nil, nil
 }

@@ -16,7 +16,6 @@ type Config struct {
 	Chdir         string
 	PreloadedData bool
 	Terraform     TerraformConfig
-	Logger        LoggerConfig
 	Plugins       map[string]PluginConfig
 	Overrides     map[string]string
 	ExtraArgs     []string
@@ -36,24 +35,6 @@ type CommandFlags struct {
 	Parallelism int
 }
 
-type LoggerConfig struct {
-	Dir string
-}
-
-func (c Config) LogDir() string {
-	if c.Logger.Dir != "" {
-		if filepath.IsAbs(c.Logger.Dir) {
-			return c.Logger.Dir
-		}
-		return filepath.Join(c.Dir, c.Logger.Dir)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".tfui", "logs")
-}
-
 // ApplyOverrides applies --config key=value pairs to the config.
 func (c *Config) ApplyOverrides(overrides []string) {
 	if c.Overrides == nil {
@@ -70,8 +51,6 @@ func (c *Config) ApplyOverrides(overrides []string) {
 			c.BaseDir = value
 		case "terraform.bin":
 			c.Terraform.Bin = value
-		case "logger.dir":
-			c.Logger.Dir = value
 		}
 	}
 }
@@ -112,13 +91,6 @@ func (c PluginConfig) IsEnabled() bool {
 		return true
 	}
 	return *c.Enabled
-}
-
-// DefaultConfig returns a Config with sensible defaults.
-func DefaultConfig() Config {
-	return Config{
-		Dir: ".",
-	}
 }
 
 // HasTerraformFiles checks if a directory contains .tf or .tofu files.

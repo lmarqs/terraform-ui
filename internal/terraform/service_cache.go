@@ -39,72 +39,64 @@ func NewServiceCache() *ServiceCache {
 	return &ServiceCache{}
 }
 
-// SeedPlan seeds the cache from a file path OR raw bytes (stdin).
-// If filePath != "", reads the file and sets sourceFile.
-// If data != nil, uses data and sets sourceStdin.
-// File takes precedence if both are provided.
-func (c *ServiceCache) SeedPlan(filePath string, data []byte) error {
+// SeedPlan seeds the cache from the bytes of stdin, or from the file at filePath when
+// stdin is nil.
+func (c *ServiceCache) SeedPlan(filePath string, stdin []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if filePath != "" {
-		plan, raw, err := readPlanFile(filePath)
+	if stdin != nil {
+		plan, err := loadPreseededPlan(stdin)
 		if err != nil {
 			return err
 		}
 		c.plan = plan
-		c.planSource = cacheSource{kind: sourceFile, filePath: filePath, data: raw}
+		c.planSource = cacheSource{kind: sourceStdin, data: stdin}
 		return nil
 	}
 
-	if data != nil {
-		plan, err := loadPreseededPlan(data)
-		if err != nil {
-			return err
-		}
-		c.plan = plan
-		c.planSource = cacheSource{kind: sourceStdin, data: data}
-		return nil
+	plan, raw, err := readPlanFile(filePath)
+	if err != nil {
+		return err
 	}
-
+	c.plan = plan
+	c.planSource = cacheSource{kind: sourceFile, filePath: filePath, data: raw}
 	return nil
 }
 
-// SeedState seeds the cache from a file path OR raw bytes (stdin).
-// If filePath != "", reads the file and sets sourceFile.
-// If data != nil, uses data and sets sourceStdin.
-// File takes precedence if both are provided.
-func (c *ServiceCache) SeedState(filePath string, data []byte) error {
+// SeedState seeds the cache from the bytes of stdin, or from the file at filePath when
+// stdin is nil.
+func (c *ServiceCache) SeedState(filePath string, stdin []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if filePath != "" {
-		raw, err := os.ReadFile(filePath)
-		if err != nil {
-			return fmt.Errorf("reading state file: %w", err)
-		}
-		resources, state, err := LoadState(raw)
+	if stdin != nil {
+		resources, state, err := LoadState(stdin)
 		if err != nil {
 			return err
 		}
 		c.resources = resources
 		c.state = state
-		c.stateSource = cacheSource{kind: sourceFile, filePath: filePath}
+		c.stateSource = cacheSource{kind: sourceStdin, data: stdin}
 		return nil
 	}
 
-	if data != nil {
-		resources, state, err := LoadState(data)
-		if err != nil {
-			return err
-		}
-		c.resources = resources
-		c.state = state
-		c.stateSource = cacheSource{kind: sourceStdin, data: data}
-		return nil
+	resources, state, err := readStateFile(filePath)
+	if err != nil {
+		return err
 	}
-
+	c.resources = resources
+	c.state = state
+	c.stateSource = cacheSource{kind: sourceFile, filePath: filePath}
 	return nil
+}
+
+func readStateFile(path string) ([]sdk.Resource, *tfjson.State, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading state file: %w", err)
+	}
+	return LoadState(raw)
 }
 
 // GetPlan returns the cached plan or (nil, false) if not available.
@@ -183,24 +175,17 @@ func (c *ServiceCache) PlanSeeded() bool {
 	return c.planSource.kind != sourceNone
 }
 
-// GetResources returns the cached resources or (nil, false) if not available.
-func (c *ServiceCache) GetResources() ([]sdk.Resource, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.stateSource.kind == sourceNone {
-		return nil, false
+// State returns the state and the list of its resources, with ok false when there is none
+// and terraform has to be asked. An invalidated file is read again here. Its read or parse
+// error comes back with ok true and no state, so a -state session never falls through to
+// the live state, and the next call reads the file again.
+func (c *ServiceCache) State() (resources []sdk.Resource, state *tfjson.State, ok bool, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stateSource.kind == sourceFile && c.state == nil {
+		c.resources, c.state, err = readStateFile(c.stateSource.filePath)
 	}
-	return c.resources, c.resources != nil
-}
-
-// GetState returns the cached tfjson.State or (nil, false) if not available.
-func (c *ServiceCache) GetState() (*tfjson.State, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.stateSource.kind == sourceNone {
-		return nil, false
-	}
-	return c.state, c.state != nil
+	return c.resources, c.state, c.stateSource.kind != sourceNone, err
 }
 
 // SetState stores resources and state from execution, setting sourceExec.
@@ -212,7 +197,7 @@ func (c *ServiceCache) SetState(resources []sdk.Resource, state *tfjson.State) {
 	c.stateSource = cacheSource{kind: sourceExec}
 }
 
-// InvalidateAll clears exec-sourced data, re-reads file-sourced data, and
+// InvalidateAll clears exec-sourced data, has file-sourced data read again, and
 // leaves stdin-sourced data unchanged.
 func (c *ServiceCache) InvalidateAll() {
 	c.mu.Lock()
@@ -221,7 +206,7 @@ func (c *ServiceCache) InvalidateAll() {
 	c.invalidateState()
 }
 
-// InvalidateState clears/re-reads only state data, leaving plan unchanged.
+// InvalidateState is InvalidateAll for the state alone.
 func (c *ServiceCache) InvalidateState() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -248,22 +233,8 @@ func (c *ServiceCache) invalidateState() {
 		c.state = nil
 		c.stateSource = cacheSource{kind: sourceNone}
 	case sourceFile:
-		raw, err := os.ReadFile(c.stateSource.filePath)
-		if err != nil {
-			c.resources = nil
-			c.state = nil
-			c.stateSource = cacheSource{kind: sourceNone}
-			return
-		}
-		resources, state, err := LoadState(raw)
-		if err != nil {
-			c.resources = nil
-			c.state = nil
-			c.stateSource = cacheSource{kind: sourceNone}
-			return
-		}
-		c.resources = resources
-		c.state = state
+		c.resources = nil
+		c.state = nil
 	case sourceStdin:
 		// stdin data is immutable, cannot re-read
 	case sourceNone:

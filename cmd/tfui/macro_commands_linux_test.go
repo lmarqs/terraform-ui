@@ -16,18 +16,29 @@ var macroCommands = map[string][]struct {
 	args   string
 	stdout string
 }{
-	"tfui":          {{args: ""}},
-	"tfui plan":     {{args: "plan"}, {args: "plan --json"}},
-	"tfui risk":     {{args: "risk"}},
-	"tfui apply":    {{args: "apply"}, {args: "apply --auto-approve"}},
-	"tfui state":    {{args: "state"}, {args: "state rm terraform_data.a"}, {args: "state mv terraform_data.a terraform_data.b"}, {args: "state taint terraform_data.a"}, {args: "state untaint terraform_data.a"}},
+	"tfui":       {{args: ""}},
+	"tfui plan":  {{args: "plan"}, {args: "plan --json"}},
+	"tfui risk":  {{args: "risk"}},
+	"tfui apply": {{args: "apply"}, {args: "apply --auto-approve"}},
+	"tfui state": {
+		{args: "state"}, {args: "state taint terraform_data.a"}, {args: "state untaint terraform_data.a"},
+		{"state rm terraform_data.a terraform_data.b", "terraform -chdir=<dir> state rm -lock=false -lock-timeout=7s terraform_data.a terraform_data.b\n"},
+		{"state rm terraform_data.a --json", "[\n  \"terraform -chdir=<dir> state rm -lock=false -lock-timeout=7s terraform_data.a\"\n]\n\n"},
+		{"state show terraform_data.a", "terraform -chdir=<dir> state show terraform_data.a\n"},
+		{"state identities --json", "[\n  \"terraform -chdir=<dir> state identities -json\"\n]\n\n"},
+	},
 	"tfui taint":    {{args: "taint terraform_data.a"}},
 	"tfui untaint":  {{args: "untaint terraform_data.a"}},
 	"tfui import":   {{args: "import terraform_data.a id"}},
 	"tfui init":     {{args: "init"}, {args: "init --upgrade"}},
 	"tfui validate": {{args: "validate"}, {args: "validate --json"}},
-	"tfui output":   {{args: "output"}, {args: "output --json"}},
-	"tfui version":  {{args: "version"}, {args: "version --json"}},
+	"tfui output": {
+		{args: "output"}, {args: "output --json"},
+		{"output url", "terraform -chdir=<dir> output url\n"},
+		{"output --raw url", "terraform -chdir=<dir> output -raw url\n"},
+		{"output --json url", "[\n  \"terraform -chdir=<dir> output -json url\"\n]\n\n"},
+	},
+	"tfui version": {{args: "version"}, {args: "version --json"}},
 	"tfui workspace show": {
 		{"workspace show", "default\n"},
 	},
@@ -48,7 +59,7 @@ var macroCommands = map[string][]struct {
 	},
 	"tfui force-unlock": {
 		{"force-unlock --force id", "terraform -chdir=<dir> force-unlock -force id\n"},
-		{"force-unlock id", "terraform -chdir=<dir> force-unlock -force id\n"},
+		{"force-unlock id", "terraform -chdir=<dir> force-unlock id\n"},
 	},
 	"tfui scaffold":              {{args: "scaffold --yes --force"}},
 	"tfui help":                  {{args: "help"}},
@@ -157,7 +168,7 @@ func TestMacro_GivenForceUnlockOnATerminal_ShouldNotAskFirst(t *testing.T) {
 
 	code, message := exitStatus(root.Execute())
 
-	if want := s.bin + " -chdir=" + s.dir + " force-unlock -force id\n"; code != 0 || stdout.String() != want {
+	if want := s.bin + " -chdir=" + s.dir + " force-unlock id\n"; code != 0 || stdout.String() != want {
 		t.Errorf("exit %d stderr %q stdout %q, want %q", code, message, stdout.String(), want)
 	}
 	if got := s.calls(t); got != "" {

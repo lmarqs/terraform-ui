@@ -16,14 +16,14 @@ You audit terraform-ui's command line against its I/O contract and report findin
 
 - `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
 - `docs/reference/cli-io-contract.md`: modes and mode resolution, the full I/O table per mode, failure rows, exit codes, the plan tree view, and § Why agent environments force headless.
-- `docs/reference/cli-reference.md`: every command and flag, § Flag syntax (normalization sets, `--` passthrough), binary resolution (the `-terraform-bin` row).
+- `docs/reference/cli-reference.md`: every command and flag, § Flag syntax (`--` passthrough), binary resolution (the `-terraform-bin` row).
 - `docs/reference/cli-ux.md`: output channels (§1), flag rules (§2), exit-code sources (§3), error formatting (§4), headless runs (§5).
 
 ## Steps
 
 1. **Map the scope**: the caller's diff, or every `cmd/tfui/*_command.go` plus `main.go`, `normalize.go`, `session.go`, `tty.go` when no scope is given.
 2. **Check each command** against every row of the I/O table that applies to it, in both Standalone and Headless mode, including the failure rows.
-3. **Diff the documented sets against code**: normalization value/bool flags in `cli-reference.md` § Flag syntax versus `normalize.go`; exit-code sources versus `cli-ux.md` §3; binary resolution order versus the `-terraform-bin` row of `cli-reference.md`. A mismatch in either direction is a finding: state which side looks right.
+3. **Diff the docs against code**: exit-code sources versus `cli-ux.md` §3; binary resolution order versus the `-terraform-bin` row of `cli-reference.md`. A mismatch in either direction is a finding: state which side looks right.
 4. **Check error text** against `cli-ux.md` §4.
 
 Done when every in-scope command has been checked against every applicable contract row, and each finding cites `file:line` plus the contract row it breaks.
@@ -37,7 +37,7 @@ Done when every in-scope command has been checked against every applicable contr
 - `cmd/tfui/plan_command.go:123` — CI failure writes to stdout (contract: failure rows, stdout stays empty)
 
 ### Warning (code and docs disagree)
-- `cmd/tfui/normalize.go:15` — `foo` in value flags, absent from cli-reference.md § Flag syntax
+- `cmd/tfui/plan_command.go:40` — `-foo` registered, absent from cli-reference.md § `tfui plan`
 
 ### Info (style)
 - `cmd/tfui/output_command.go:80` — error starts uppercase

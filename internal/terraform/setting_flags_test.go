@@ -22,6 +22,9 @@ func TestSettingFlags_ShouldHoldTheSettingsTheCommandHasAFlagFor(t *testing.T) {
 			if got := SettingFlags(command, allSettings); !slices.Equal(got, want) {
 				t.Errorf("SettingFlags() = %q, want %q", got, want)
 			}
+			if got := TakesSettings(command); got != (want != nil) {
+				t.Errorf("TakesSettings() = %t, want %t", got, want != nil)
+			}
 			if got := SettingFlags(command, sdk.TerraformSettings{}); got != nil {
 				t.Errorf("SettingFlags() of no settings = %q, want nil", got)
 			}
@@ -47,16 +50,6 @@ func TestMacroService_Apply_GivenAPlanFile_ShouldRecordItAfterEveryFlag(t *testi
 
 	want := []string{"terraform apply -var-file=b.tfvars -var-file=a.tfvars -var a=1 -var b=2 -var c=3 -parallelism=5 -lock=false -lock-timeout=9s -auto-approve -compact-warnings /tmp/x.tfplan"}
 	if got := recorded(svc); !slices.Equal(got, want) {
-		t.Errorf("recorded %q, want %q", got, want)
-	}
-}
-
-func TestMacroService_WorkspaceDelete_GivenForce_ShouldRecordIt(t *testing.T) {
-	svc := newRecorder()
-
-	_ = svc.WorkspaceDelete(context.Background(), "old", sdk.WorkspaceDeleteOptions{Force: true})
-
-	if got, want := recorded(svc), []string{"terraform workspace delete -force old"}; !slices.Equal(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)
 	}
 }

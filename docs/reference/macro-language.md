@@ -35,7 +35,7 @@ printf 'wait ready; key p; assert view aws_instance' | tfui -plan ./plan.json -m
 terraform show -json tfplan.out | tfui -plan - -macro ./tests/verify-plan.tape
 ```
 
-When `-plan`/`-state` are provided, the app renders pre-loaded data. Without them, reads return empty data and the app starts at the chdir picker (for testing project-level flows like chdir selection). In both cases, terraform never runs.
+When `-plan`/`-state` are provided, the app renders pre-loaded data. Without them, reads return empty data and, in a project with several members, the app starts at the chdir picker (for testing project-level flows like chdir selection). In both cases, terraform never runs.
 
 ## Recording (`-record`)
 
@@ -63,7 +63,10 @@ recording/
 
 Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-The tape leaves out these keys, pressed while terraform runs:
+The tape holds text that you paste into a prompt or a filter as one `key` for each character. It leaves out a paste
+anywhere else, which does nothing in the session either.
+
+The tape also leaves out these keys, pressed while terraform runs:
 
 - A key that tfui refuses at once, such as, on Home, `q` or the key of another view. The `Enter` of a refused `:` command
   is written as `key esc`, which closes the command line.
@@ -111,7 +114,7 @@ tfui -plan ./plan.json -state ./state.json -macro ./taint.tape
 ```
 
 Every recorded command carries `-chdir=<dir>` right after the binary, where `<dir>` is the directory terraform
-runs in: the `-chdir` member, else the `basedir`, else the `-project` directory.
+runs in: the `-chdir` member, else the [`basedir`](cli-reference.md#global-flags), else the `-project` directory.
 
 ## Safety
 
@@ -119,7 +122,7 @@ Macro mode never runs the terraform binary. Plan, apply, state rm, taint, import
 
 A recorded apply is of the plan that the recorded `terraform plan` makes, not of the one loaded with `-plan`. With a loaded plan, `tfui plan` therefore [refuses to record `-refresh` and `-replace`](cli-reference.md#tfui-plan).
 
-Reads (plan data, state list, show) come from the `-plan`/`-state` data; without it they return empty results, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
+What a view reads (the plan, the list of resources, their details) comes from the `-plan`/`-state` data; without it the view is empty, and the workspace reads as `default`. A command without a view, such as [`tfui state list`](cli-reference.md#tfui-state), reads nothing: its terraform command is printed. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
 
 They also carry the values of `-var` and of the `var` blocks in `tfui.hcl`, so the printed commands, and a file you save them to, hold them in plain text. Terraform also writes its command line to its own log when `TF_LOG` is set. Set a secret in the environment as `TF_VAR_<name>` instead. Terraform before 1.10 and OpenTofu before 1.11 refuse variables with a saved plan: there, remove `-var` and `-var-file` from the recorded `apply` of a plan file.
 

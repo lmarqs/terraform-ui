@@ -77,8 +77,7 @@ The IDs are `apply`, `blastradius`, `chdir` (the list of members), `console`, `c
 
 ## A member's tfui.hcl
 
-A `tfui.hcl` in a member's directory adds settings for that member. The project root needs a `tfui.hcl` too, which can be
-empty.
+A `tfui.hcl` in a member's directory adds settings for that member:
 
 ```hcl
 # envs/prod/tfui.hcl
@@ -99,19 +98,20 @@ workspace "dev-*" {
 | Setting | Where | What it does |
 |---|---|---|
 | `var_file "<path>" {}` | Top level, `workspace` | Passed to terraform as `-var-file` |
-| `var "<name>" { value = "…" }` | Top level, `workspace` | Passed to terraform as `-var`; quote numbers and booleans too |
+| `var "<name>" { value = "…" }` | Top level, `workspace` | Passed to terraform as `-var`; quote a number that starts with 0 |
 | `lock_timeout` | `workspace` | Passed to terraform as `-lock-timeout` |
 | `risk_policy` | Top level, `workspace` | Selects the [risk policy](../reference/risk-policy-contract.md#source-selection) |
 
-A project with one root module can have the `var_file`, `var` and `workspace` settings in its root file, if that file has
-no `terraform`, `member` or `defaults` block.
+A project with one root module can have these settings in its root file, if that file has no `terraform`, `member` or
+`defaults` block.
 
 ### Workspace matching
 
 tfui uses the `workspace` block that matches the workspace terraform has selected. An exact name wins over a pattern such
 as `dev-*`, and the first matching pattern wins over later ones.
 
-Select the workspace in tfui or with `terraform workspace select`. tfui stops with an error when `TF_WORKSPACE` is set.
+Select the workspace in tfui or with `terraform workspace select`, not with
+[`TF_WORKSPACE`](../reference/cli-reference.md#environment-variables).
 
 ## How the levels combine
 
@@ -129,7 +129,7 @@ root defaults → member top level → matching workspace block → command-line
 |---|---|
 | `var_file`, `var` | `plan`, `apply`, `import`, `console` |
 | `parallelism` | `plan`, `apply` |
-| `lock`, `lock_timeout` | `plan`, `apply`, `import`, `init`, `taint`, `untaint`, `state rm`, `state mv`, `workspace new`, `workspace delete` |
+| `lock`, `lock_timeout` | `plan`, `apply`, `import`, `init`, `taint`, `untaint`, `state rm`, `state mv`, `state push`, `state replace-provider`, `workspace new`, `workspace delete` |
 
 ## The terraform binary
 
@@ -154,14 +154,23 @@ Without `-chdir`, a command such as `tfui plan` runs in the project root. In tfu
 
 ## What stops tfui
 
-An error in `tfui.hcl`, such as a misspelled setting, stops tfui before it runs terraform. The message names the file and
-the line:
+A setting in `tfui.hcl` that tfui cannot use stops it before it runs terraform. The message names the file and the line:
 
 ```
 Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
 
-hint: plugin "risk" reads enabled, threshold
+hint: see https://lmarqs.github.io/terraform-ui/guides/configuration.html
 ```
+
+These stop tfui:
+
+- a setting, block or feature that does not exist, or that belongs somewhere else
+- a setting or block given twice where only one can count
+- a setting without a value, or with one of the wrong kind, such as text for `parallelism`
+
+Terraform judges the other values, such as a `lock_timeout` that is no duration. An error in `risk_policy` stops only the
+[risk levels](../reference/risk-policy-contract.md#error-codes). `tfui version` stops only when the error can concern the
+binary.
 
 When you switch to a member whose file has an error, tfui shows the error and stays where it was. Correct the file and
 switch again.

@@ -2,8 +2,8 @@ package state
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -11,17 +11,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
-
-func newTestPluginWithHarness(resources []sdk.Resource) (*Plugin, *sdktest.PluginDepsHarness) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-	p.status = sdk.StatusDone
-	p.resources = resources
-	p.list.SetItems(p.resources, 0)
-	return p, h
-}
 
 func newTrackingPlugin(svc *sdktest.MockService, resources []sdk.Resource) (*Plugin, *sdktest.PluginDepsHarness) {
 	p := New(svc).(*Plugin)
@@ -33,126 +22,6 @@ func newTrackingPlugin(svc *sdktest.MockService, resources []sdk.Resource) (*Plu
 	return p, h
 }
 
-func TestRequestMove_WhenCalledWithAddress_ShouldProduceTextInputThenConfirm(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, nil)
-
-	t.Run("ShouldReturnRequestInputMsg", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg, ok := msg.(sdk.RequestInputMsg)
-		if !ok {
-			t.Fatalf("expected sdk.RequestInputMsg, got %T", msg)
-		}
-		if reqMsg.Request.Mode != sdk.InputRequestText {
-			t.Errorf("expected InputRequestText, got %d", reqMsg.Request.Mode)
-		}
-		if reqMsg.Request.Prompt != "Move to:" {
-			t.Errorf("expected prompt 'Move to:', got %q", reqMsg.Request.Prompt)
-		}
-		if reqMsg.Request.Default != "aws_instance.web" {
-			t.Errorf("expected default 'aws_instance.web', got %q", reqMsg.Request.Default)
-		}
-	})
-
-	t.Run("ShouldReturnNilWhenDestIsEmpty", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		result := reqMsg.Request.Callback("")
-		if result != nil {
-			t.Error("expected nil cmd for empty destination")
-		}
-	})
-
-	t.Run("ShouldReturnNilWhenDestSameAsSource", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		result := reqMsg.Request.Callback("aws_instance.web")
-		if result != nil {
-			t.Error("expected nil cmd when dest equals source")
-		}
-	})
-
-	t.Run("ShouldProduceConfirmAfterTextInput", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
-		if nextCmd == nil {
-			t.Fatal("expected non-nil cmd after providing destination")
-		}
-		nextMsg := nextCmd()
-		confirmMsg, ok := nextMsg.(sdk.RequestInputMsg)
-		if !ok {
-			t.Fatalf("expected sdk.RequestInputMsg for confirm, got %T", nextMsg)
-		}
-		if confirmMsg.Request.Mode != sdk.InputRequestBool {
-			t.Errorf("expected InputRequestBool, got %d", confirmMsg.Request.Mode)
-		}
-	})
-
-	t.Run("ShouldExecuteMoveOnConfirmation", func(t *testing.T) {
-		svc2 := &sdktest.MockService{}
-		p2, _ := newTrackingPlugin(svc2, nil)
-		cmd := p2.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
-		nextMsg := nextCmd()
-		confirmMsg := nextMsg.(sdk.RequestInputMsg)
-		execCmd := confirmMsg.Request.Callback("y")
-		if execCmd == nil {
-			t.Fatal("expected non-nil cmd after confirmation")
-		}
-		result := firstResult(execCmd)
-		if _, ok := result.(StateMovedMsg); !ok {
-			t.Fatalf("expected StateMovedMsg, got %T", result)
-		}
-		moved := result.(StateMovedMsg)
-		if moved.Source != "aws_instance.web" {
-			t.Errorf("expected source 'aws_instance.web', got %q", moved.Source)
-		}
-		if len(svc2.StateMoveCalls) == 0 || svc2.StateMoveCalls[0][0] != "aws_instance.web" || svc2.StateMoveCalls[0][1] != "aws_instance.new_name" {
-			t.Errorf("service.StateMove not called correctly: %v", svc2.StateMoveCalls)
-		}
-	})
-
-	t.Run("ShouldReturnErrorOnMoveFailure", func(t *testing.T) {
-		svc2 := &sdktest.MockService{StateMoveFn: func(_ context.Context, _, _ string) error { return errors.New("move failed") }}
-		p2, _ := newTrackingPlugin(svc2, nil)
-		cmd := p2.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
-		nextMsg := nextCmd()
-		confirmMsg := nextMsg.(sdk.RequestInputMsg)
-		execCmd := confirmMsg.Request.Callback("y")
-		result := firstResult(execCmd)
-		listMsg, ok := result.(StateListMsg)
-		if !ok {
-			t.Fatalf("expected StateListMsg on error, got %T", result)
-		}
-		if listMsg.Err == nil {
-			t.Error("expected non-nil error in StateListMsg")
-		}
-	})
-
-	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
-		cmd := p.requestMove("aws_instance.web", false)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		nextCmd := reqMsg.Request.Callback("aws_instance.new_name")
-		nextMsg := nextCmd()
-		confirmMsg := nextMsg.(sdk.RequestInputMsg)
-		result := confirmMsg.Request.Callback("n")
-		if result != nil {
-			t.Error("expected nil cmd on decline")
-		}
-	})
-}
-
 func assertQuestion(t *testing.T, req sdk.InputRequest, question string, listed ...string) {
 	t.Helper()
 	var lines []string
@@ -161,681 +30,6 @@ func assertQuestion(t *testing.T, req sdk.InputRequest, question string, listed 
 	}
 	if req.Prompt != question+" (y/n)" || !slices.Equal(req.Lines, lines) {
 		t.Errorf("question = %q with the lines %q, want %q with %q", req.Prompt, req.Lines, question, lines)
-	}
-}
-
-func TestBatchDelete_WhenCalledWithMultipleAddresses_ShouldConfirmThenDeleteAll(t *testing.T) {
-	addresses := []string{"aws_instance.a", "aws_instance.b", "aws_instance.c"}
-
-	t.Run("ShouldDeleteAllOnConfirmation", func(t *testing.T) {
-		svc := &sdktest.MockService{}
-		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses, nil)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		execCmd := reqMsg.Request.Callback("y")
-		result := firstResult(execCmd)
-		deleted, ok := result.(StateDeletedMsg)
-		if !ok {
-			t.Fatalf("expected StateDeletedMsg, got %T", result)
-		}
-		if deleted.Address != "3 resources" {
-			t.Errorf("expected '3 resources', got %q", deleted.Address)
-		}
-		if len(svc.StateRmCalls) != 3 {
-			t.Errorf("expected 3 stateRm calls, got %d", len(svc.StateRmCalls))
-		}
-	})
-
-	t.Run("ShouldStopOnFirstError", func(t *testing.T) {
-		svc := &sdktest.MockService{StateRmFn: func(_ context.Context, _ string) error { return errors.New("rm failed") }}
-		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses, nil)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		execCmd := reqMsg.Request.Callback("y")
-		result := firstResult(execCmd)
-		listMsg, ok := result.(StateListMsg)
-		if !ok {
-			t.Fatalf("expected StateListMsg on error, got %T", result)
-		}
-		if listMsg.Err == nil {
-			t.Error("expected non-nil error")
-		}
-	})
-
-	t.Run("ShouldListTheAddresses", func(t *testing.T) {
-		p, _ := newTrackingPlugin(&sdktest.MockService{}, nil)
-		req := p.batchDelete(addresses, nil)().(sdk.RequestInputMsg).Request
-		assertQuestion(t, req, "Remove 3 resources from state?", addresses...)
-	})
-
-	t.Run("ShouldReturnNilOnDecline", func(t *testing.T) {
-		svc := &sdktest.MockService{}
-		p, _ := newTrackingPlugin(svc, nil)
-		cmd := p.batchDelete(addresses, nil)
-		msg := cmd()
-		reqMsg := msg.(sdk.RequestInputMsg)
-		result := reqMsg.Request.Callback("n")
-		if result != nil {
-			t.Error("expected nil cmd on decline")
-		}
-	})
-}
-
-func TestActionTargets_WhenPinsExist_ShouldReturnPinnedAddresses(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.a", Type: "aws_instance"},
-		{Address: "aws_instance.b", Type: "aws_instance"},
-		{Address: "aws_instance.c", Type: "aws_instance"},
-	}
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, resources)
-
-	t.Run("ShouldReturnCursorWhenNoPins", func(t *testing.T) {
-		targets, _ := p.actionTargets()
-		if len(targets) != 1 || targets[0] != "aws_instance.a" {
-			t.Errorf("expected [aws_instance.a], got %v", targets)
-		}
-	})
-
-	t.Run("ShouldReturnPinnedWhenPinsExist", func(t *testing.T) {
-		h.Ctx.Pins = []string{"aws_instance.b", "aws_instance.c"}
-		targets, _ := p.actionTargets()
-		if len(targets) != 2 {
-			t.Errorf("expected 2 pinned targets, got %d", len(targets))
-		}
-	})
-
-	t.Run("ShouldReturnNilWhenNoSelectionAndNoPins", func(t *testing.T) {
-		svc2 := &sdktest.MockService{}
-		p2, _ := newTrackingPlugin(svc2, []sdk.Resource{})
-		targets, _ := p2.actionTargets()
-		if targets != nil {
-			t.Errorf("expected nil targets for empty list, got %v", targets)
-		}
-	})
-}
-
-func TestBuildActionFrame_WhenSingleTarget_ShouldHaveAllActionsEnabled(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, resources)
-
-	t.Run("ShouldUseAddressAsTitle", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		if frame.ID() != "actions" {
-			t.Errorf("expected frame ID 'actions', got %q", frame.ID())
-		}
-	})
-
-	t.Run("ShouldHaveMoveEnabled", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		hints := frame.Hints()
-		found := false
-		for _, h := range hints {
-			if h.Key == "m" {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Error("expected 'm' (move) in hints for single target")
-		}
-	})
-
-	t.Run("ShouldHaveImportEnabled", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		hints := frame.Hints()
-		found := false
-		for _, h := range hints {
-			if h.Key == "n" {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Error("expected 'n' (import) in hints for single target")
-		}
-	})
-
-	t.Run("ShouldExecuteDeleteHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from delete handler")
-		}
-	})
-
-	t.Run("ShouldExecuteMoveHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from move handler")
-		}
-	})
-
-	t.Run("ShouldExecuteTaintHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from taint handler")
-		}
-	})
-
-	t.Run("ShouldExecuteUntaintHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from untaint handler")
-		}
-	})
-
-	t.Run("ShouldExecuteImportHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from import handler")
-		}
-	})
-
-	t.Run("ShouldExecuteEditHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.web", false)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from edit handler")
-		}
-	})
-}
-
-func TestBuildActionFrame_WhenMultiplePinned_ShouldDisableMoveAndImport(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.a", Type: "aws_instance"},
-		{Address: "aws_instance.b", Type: "aws_instance"},
-	}
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, resources)
-	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
-
-	t.Run("ShouldUsePinnedCountInTitle", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		view := frame.View(80, 24)
-		if view == "" {
-			t.Error("expected non-empty view")
-		}
-	})
-
-	t.Run("ShouldDisableMoveForMultiTarget", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		hints := frame.Hints()
-		for _, h := range hints {
-			if h.Key == "m" {
-				t.Error("'m' (move) should be disabled for multi-target")
-			}
-		}
-	})
-
-	t.Run("ShouldDisableImportForMultiTarget", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		hints := frame.Hints()
-		for _, h := range hints {
-			if h.Key == "n" {
-				t.Error("'n' (import) should be disabled for multi-target")
-			}
-		}
-	})
-
-	t.Run("ShouldKeepTaintEnabledForMultiTarget", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		hints := frame.Hints()
-		found := false
-		for _, h := range hints {
-			if h.Key == "t" {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Error("expected 't' (taint) in hints for multi-target")
-		}
-	})
-
-	t.Run("ShouldExecuteBatchDeleteHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from batch delete handler")
-		}
-	})
-
-	t.Run("ShouldExecuteBatchTaintHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from batch taint handler")
-		}
-	})
-
-	t.Run("ShouldExecuteBatchUntaintHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-		if result != nil {
-			t.Error("expected frame to pop after action key")
-		}
-		if cmd == nil {
-			t.Error("expected non-nil cmd from batch untaint handler")
-		}
-	})
-
-	t.Run("ShouldNotExecuteDisabledMoveHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-		if result == nil {
-			t.Error("expected frame to stay (disabled action should not pop)")
-		}
-		if cmd != nil {
-			t.Error("expected nil cmd for disabled action")
-		}
-	})
-
-	t.Run("ShouldNotExecuteDisabledImportHandler", func(t *testing.T) {
-		frame := p.buildActionFrame("aws_instance.a", true)
-		result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-		if result == nil {
-			t.Error("expected frame to stay (disabled action should not pop)")
-		}
-		if cmd != nil {
-			t.Error("expected nil cmd for disabled action")
-		}
-	})
-}
-
-func TestListFrame_WhenActionKeyPressed_ShouldPushActionFrame(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	p, h := newTestPluginWithHarness(resources)
-
-	t.Run("ShouldPushActionFrameOnBang", func(t *testing.T) {
-		h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
-		f := &listFrame{plugin: p}
-		f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-		if p.stack.Peek().ID() != "actions" {
-			t.Errorf("expected 'actions' frame on stack, got %q", p.stack.Peek().ID())
-		}
-		p.stack.Pop()
-	})
-
-	t.Run("ShouldReturnMoveCmdOnM", func(t *testing.T) {
-		f := &listFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 'm' key")
-		}
-	})
-
-	t.Run("ShouldReturnTaintCmdOnT", func(t *testing.T) {
-		f := &listFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 't' key")
-		}
-	})
-
-	t.Run("ShouldReturnUntaintCmdOnShiftT", func(t *testing.T) {
-		f := &listFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 'T' key")
-		}
-	})
-
-	t.Run("ShouldReturnImportCmdOnN", func(t *testing.T) {
-		f := &listFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 'n' key")
-		}
-	})
-
-	t.Run("ShouldDoNothingWhenNoResourceSelected", func(t *testing.T) {
-		emptyP := newTestPlugin([]sdk.Resource{})
-		f := &listFrame{plugin: emptyP}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-		if cmd != nil {
-			t.Error("expected nil cmd when no resource selected")
-		}
-	})
-
-	t.Run("ShouldPushActionFrameOnBang_WithPinnedOnBranchNode", func(t *testing.T) {
-		treeResources := []sdk.Resource{
-			{Address: "module.a.aws_instance.one", Type: "aws_instance"},
-			{Address: "module.a.aws_instance.two", Type: "aws_instance"},
-		}
-		tp, th := newTestPluginWithHarness(treeResources)
-		tp.Update(keyMsg("ctrl+t"))
-		// Pin a resource
-		th.Ctx.Pins = []string{"module.a.aws_instance.one"}
-		// Cursor is on branch node "module.a" — SelectedResource() returns empty
-		f := &listFrame{plugin: tp}
-		f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
-		if tp.stack.Peek().ID() != "actions" {
-			t.Errorf("expected 'actions' frame on stack when pinned targets exist, got %q", tp.stack.Peek().ID())
-		}
-		tp.stack.Pop()
-	})
-}
-
-func TestDetailFrame_WhenActionKeyPressed_ShouldTriggerAction(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.web", Type: "aws_instance"},
-	}
-	p, _ := newTestPluginWithHarness(resources)
-	showDetail(p)
-	p.detail.Open("aws_instance.web", `{"id": "i-123"}`)
-
-	t.Run("ShouldReturnMoveCmdOnM", func(t *testing.T) {
-		f := &detailFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 'm' in detail")
-		}
-	})
-
-	t.Run("ShouldReturnTaintCmdOnT", func(t *testing.T) {
-		f := &detailFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 't' in detail")
-		}
-	})
-
-	t.Run("ShouldReturnUntaintCmdOnShiftT", func(t *testing.T) {
-		f := &detailFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 'T' in detail")
-		}
-	})
-
-	t.Run("ShouldReturnImportCmdOnN", func(t *testing.T) {
-		f := &detailFrame{plugin: p}
-		_, cmd := f.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-		if cmd == nil {
-			t.Error("expected non-nil cmd for 'n' in detail")
-		}
-	})
-}
-
-func TestUpdate_WhenStateMovedMsg_ShouldTriggerRefresh(t *testing.T) {
-	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-		return []sdk.Resource{}, nil
-	}}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
-
-	_, cmd := p.Update(StateMovedMsg{Source: "a"})
-	if cmd == nil {
-		t.Error("expected non-nil cmd (refresh) after StateMovedMsg")
-	}
-	if p.status != sdk.StatusLoading {
-		t.Errorf("expected sdk.StatusLoading after refresh, got %v", p.status)
-	}
-}
-
-func TestRequestEdit_GivenSeveralAddresses_ShouldProduceEditRequestMsgWithAll(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, nil)
-
-	addresses := []string{"aws_instance.a", "aws_instance.b", "aws_instance.c"}
-	cmd := p.requestEdit(addresses...)
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd")
-	}
-	msg := cmd()
-	editMsg, ok := msg.(sdk.EditRequestMsg)
-	if !ok {
-		t.Fatalf("expected EditRequestMsg, got %T", msg)
-	}
-	if len(editMsg.Addresses) != 3 {
-		t.Errorf("expected 3 addresses, got %d", len(editMsg.Addresses))
-	}
-	if editMsg.Addresses[0] != "aws_instance.a" {
-		t.Errorf("expected first address 'aws_instance.a', got %q", editMsg.Addresses[0])
-	}
-}
-
-func TestBuildActionFrame_EditHandler_MultiTarget(t *testing.T) {
-	resources := []sdk.Resource{
-		{Address: "aws_instance.a", Type: "aws_instance"},
-		{Address: "aws_instance.b", Type: "aws_instance"},
-	}
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, resources)
-	h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
-
-	frame := p.buildActionFrame("aws_instance.a", true)
-	result, cmd := frame.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
-	if result != nil {
-		t.Error("expected frame to pop after 'e'")
-	}
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd from multi-target edit handler")
-	}
-	msg := cmd()
-	editMsg, ok := msg.(sdk.EditRequestMsg)
-	if !ok {
-		t.Fatalf("expected EditRequestMsg, got %T", msg)
-	}
-	if len(editMsg.Addresses) != 2 {
-		t.Errorf("expected 2 addresses in multi-target edit, got %d", len(editMsg.Addresses))
-	}
-}
-
-func TestBuildActionFrame_WhenMultiTarget_ShouldDisableMoveAndImport(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-	h.Ctx.Pins = []string{"a", "b"}
-
-	frame := p.buildActionFrame("a", true)
-	if frame == nil {
-		t.Fatal("buildActionFrame returned nil")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTarget_ShouldEnableAllActions(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
-
-	frame := p.buildActionFrame("a", false)
-	if frame == nil {
-		t.Fatal("buildActionFrame returned nil")
-	}
-}
-
-func TestBuildActionFrame_WhenMultiTargetEditHandler_ShouldEditMultiple(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-	h.Ctx.Pins = []string{"a", "b"}
-
-	frame := p.buildActionFrame("a", true)
-	if frame == nil {
-		t.Fatal("buildActionFrame returned nil")
-	}
-
-	// Push the frame and trigger the 'e' action (edit)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
-	if cmd == nil {
-		t.Error("expected non-nil cmd for edit action in multi-target mode")
-	}
-}
-
-func TestBuildActionFrame_WhenMultiTargetDeleteHandler_ShouldBatchDelete(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-	h.Ctx.Pins = []string{"a", "b"}
-
-	frame := p.buildActionFrame("a", true)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
-	if cmd == nil {
-		t.Error("expected non-nil cmd for delete action in multi-target mode")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetTaintHandler_ShouldEmitTaintRequest(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
-
-	frame := p.buildActionFrame("a", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-	if cmd == nil {
-		t.Error("expected non-nil cmd for taint action")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetUntaintHandler_ShouldEmitUntaintRequest(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
-
-	frame := p.buildActionFrame("a", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-	if cmd == nil {
-		t.Error("expected non-nil cmd for untaint action")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetImportHandler_ShouldEmitImportRequest(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
-
-	frame := p.buildActionFrame("a", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	if cmd == nil {
-		t.Error("expected non-nil cmd for import action")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetMoveHandler_ShouldEmitMoveRequest(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}})
-
-	frame := p.buildActionFrame("a", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}})
-	if cmd == nil {
-		t.Error("expected non-nil cmd for move action")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetTaintHandlerExecuted_ShouldProduceTaintMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_instance.web"}})
-
-	frame := p.buildActionFrame("aws_instance.web", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for taint action")
-	}
-	msg := cmd()
-	if msg == nil {
-		t.Fatal("cmd() returned nil for taint action")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetUntaintHandlerExecuted_ShouldProduceUntaintMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_instance.web"}})
-
-	frame := p.buildActionFrame("aws_instance.web", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for untaint action")
-	}
-	msg := cmd()
-	if msg == nil {
-		t.Fatal("cmd() returned nil for untaint action")
-	}
-}
-
-func TestBuildActionFrame_WhenSingleTargetImportHandlerExecuted_ShouldProduceImportMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_instance.web"}})
-
-	frame := p.buildActionFrame("aws_instance.web", false)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for import action")
-	}
-	msg := cmd()
-	if msg == nil {
-		t.Fatal("cmd() returned nil for import action")
-	}
-}
-
-func TestBuildActionFrame_WhenMultiTargetTaintHandlerExecuted_ShouldProduceTaintMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-	h.Ctx.Pins = []string{"a", "b"}
-
-	frame := p.buildActionFrame("a", true)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for multi-target taint action")
-	}
-	msg := cmd()
-	if msg == nil {
-		t.Fatal("cmd() returned nil for multi-target taint action")
-	}
-}
-
-func TestBuildActionFrame_WhenMultiTargetUntaintHandlerExecuted_ShouldProduceUntaintMsg(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}, {Address: "b"}})
-	h.Ctx.Pins = []string{"a", "b"}
-
-	frame := p.buildActionFrame("a", true)
-	p.stack.Push(frame)
-	cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'T'}})
-	if cmd == nil {
-		t.Fatal("expected non-nil cmd for multi-target untaint action")
-	}
-	msg := cmd()
-	if msg == nil {
-		t.Fatal("cmd() returned nil for multi-target untaint action")
 	}
 }
 
@@ -905,7 +99,7 @@ func TestDetailFrame_GivenManyInstances_ShouldListEveryOne(t *testing.T) {
 		addresses = append(addresses, fmt.Sprintf("aws_x.web[%d]", i))
 		resources = append(resources, sdk.Resource{Address: addresses[i+1]})
 	}
-	p, _ := newTestPluginWithHarness(resources)
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, resources)
 	showDetail(p)
 	p.detail.Open("aws_x.web", "")
 
@@ -1025,31 +219,172 @@ func TestStatePaletteMove_GivenASinglePin_ShouldAskOnlyWhenItSelectsAListedResou
 	}
 }
 
-func TestStateImport_WhenTheAddressComesFromThePins_ShouldSaySoInTheRequest(t *testing.T) {
+func newTestPlugin(resources []sdk.Resource) *Plugin {
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, resources)
+	return p
+}
+
+func TestRequestMove_ShouldAskForTheDestinationAndMoveOnlyAfterAYes(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p, _ := newTrackingPlugin(svc, nil)
+	request := p.requestMove("aws_instance.web", false)
+
+	if input := request().(sdk.RequestInputMsg).Request; input.Mode != sdk.InputRequestText || input.Prompt != "Move to:" || input.Default != "aws_instance.web" {
+		t.Errorf("request = %+v, want the destination asked with the address as its default", input)
+	}
+	for _, dest := range []string{"", "aws_instance.web"} {
+		if answer(request, dest) != nil {
+			t.Errorf("destination %q moves the resource", dest)
+		}
+	}
+	confirm := answer(request, "aws_instance.new")
+	if question := confirm().(sdk.RequestInputMsg).Request; question.Mode != sdk.InputRequestBool || answer(confirm, "n") != nil {
+		t.Errorf("request = %+v, want a yes or no question, and no move on n", question)
+	}
+
+	if moved, ok := firstResult(answer(confirm, "y")).(StateMovedMsg); !ok || moved.Source != "aws_instance.web" {
+		t.Errorf("result = %+v, want aws_instance.web moved", moved)
+	}
+	if want := [][2]string{{"aws_instance.web", "aws_instance.new"}}; !slices.Equal(svc.StateMoveCalls, want) {
+		t.Errorf("StateMoveCalls = %q, want %q", svc.StateMoveCalls, want)
+	}
+}
+
+func TestActionTargets_GivenNoPins_ShouldBeTheCursorsResource(t *testing.T) {
+	if targets, _ := newTestPlugin([]sdk.Resource{{Address: "a"}, {Address: "b"}}).actionTargets(); !slices.Equal(targets, []string{"a"}) {
+		t.Errorf("targets = %q, want the first row", targets)
+	}
+	if targets, _ := newTestPlugin(nil).actionTargets(); targets != nil {
+		t.Errorf("targets of an empty list = %q, want none", targets)
+	}
+}
+
+// asked is the question msg puts to the user, or msg itself.
+func asked(msg tea.Msg) any {
+	if input, ok := msg.(sdk.RequestInputMsg); ok {
+		return input.Request.Prompt
+	}
+	return msg
+}
+
+func TestActionKeys_ShouldActOnTheRowOrTheOpenDetails(t *testing.T) {
+	const web = "aws_instance.web"
+	views := map[string]func(p *Plugin){
+		"list":    func(*Plugin) {},
+		"details": func(p *Plugin) { showDetail(p); p.detail.Open(web, "") },
+	}
+	for key, want := range map[string]any{
+		"d": "Remove " + web + " from state? (y/n)",
+		"e": sdk.EditRequestMsg{Addresses: []string{web}},
+		"m": "Move to:",
+		"t": sdk.TaintRequestMsg{Addresses: []string{web}},
+		"T": sdk.UntaintRequestMsg{Addresses: []string{web}},
+		"n": sdk.ImportRequestMsg{Address: web},
+	} {
+		for view, open := range views {
+			t.Run(view+"/"+key, func(t *testing.T) {
+				p := newTestPlugin([]sdk.Resource{{Address: web}})
+				open(p)
+
+				_, cmd := p.Update(keyMsg(key))
+
+				if cmd == nil {
+					t.Fatal("the key does nothing")
+				}
+				if got := asked(cmd()); !reflect.DeepEqual(got, want) {
+					t.Errorf("got %+v, want %+v", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestRowKeys_GivenNoRow_ShouldDoNothing(t *testing.T) {
+	for _, tree := range []bool{false, true} {
+		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "u", "!"} {
+			p := newTestPlugin(nil)
+			if tree {
+				p.Update(keyMsg("ctrl+t"))
+			}
+
+			if _, cmd := p.Update(keyMsg(key)); cmd != nil || p.stack.Depth() != 1 {
+				t.Errorf("tree = %t, %q: command = %t, %d frames; want nothing", tree, key, cmd != nil, p.stack.Depth())
+			}
+		}
+	}
+}
+
+func TestListKeys_GivenRowsWithoutPinsOrLock_ShouldDoNothing(t *testing.T) {
+	for _, key := range []string{"!", "u", "x", "z"} {
+		p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
+
+		if _, cmd := p.Update(keyMsg(key)); cmd != nil || p.stack.Depth() != 1 {
+			t.Errorf("%q: command = %t, %d frames; want nothing", key, cmd != nil, p.stack.Depth())
+		}
+	}
+}
+
+func TestImport_GivenAPinnedRow_ShouldSayWhetherTheAddressCameFromThePins(t *testing.T) {
+	for keys, fromPins := range map[string]bool{"n": false, "!n": true} {
+		p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
+		h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+
+		var cmd tea.Cmd
+		for _, key := range keys {
+			_, cmd = p.Update(keyMsg(string(key)))
+		}
+
+		if want := (sdk.ImportRequestMsg{Address: "aws_instance.web", FromPins: fromPins}); firstResult(cmd) != tea.Msg(want) {
+			t.Errorf("%s sends %+v, want %+v", keys, firstResult(cmd), want)
+		}
+	}
+}
+
+func TestPalette_ShouldActOnItsTargets(t *testing.T) {
+	one, two := []string{"a.one"}, []string{"a.one", "a.two"}
 	for _, tc := range []struct {
 		name  string
-		press func(p *Plugin) tea.Msg
-		want  sdk.ImportRequestMsg
+		pins  sdk.Pins
+		batch bool
+		want  map[string]any
 	}{
-		{
-			"palette", func(p *Plugin) tea.Msg { return pressBatch(p, 'n') },
-			sdk.ImportRequestMsg{Address: "aws_instance.web", FromPins: true},
-		},
-		{
-			"row", func(p *Plugin) tea.Msg {
-				_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-				return cmd()
-			},
-			sdk.ImportRequestMsg{Address: "aws_instance.web"},
-		},
+		{"cursor", nil, false, map[string]any{"d": "Remove a.one from state? (y/n)"}},
+		{"one pin", one, true, map[string]any{
+			"d": "Remove a.one from state? (y/n)",
+			"m": "Move to:",
+			"t": sdk.TaintRequestMsg{Addresses: one, Batch: true},
+			"T": sdk.UntaintRequestMsg{Addresses: one, Batch: true},
+			"n": sdk.ImportRequestMsg{Address: "a.one", FromPins: true},
+			"e": sdk.EditRequestMsg{Addresses: one},
+		}},
+		{"two pins", two, true, map[string]any{
+			"d": "Remove 2 resources from state? (y/n)",
+			"m": nil,
+			"t": sdk.TaintRequestMsg{Addresses: two, Batch: true},
+			"T": sdk.UntaintRequestMsg{Addresses: two, Batch: true},
+			"n": nil,
+			"e": sdk.EditRequestMsg{Addresses: two},
+		}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
-			h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+		for key, want := range tc.want {
+			t.Run(tc.name+"/"+key, func(t *testing.T) {
+				p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a.one"}, {Address: "a.two"}})
+				h.Ctx.Pins = tc.pins
+				frame := p.buildActionFrame("a.one", tc.batch)
 
-			if got := tc.press(p); got != tc.want {
-				t.Errorf("request = %+v, want %+v", got, tc.want)
-			}
-		})
+				var got any
+				if _, cmd := frame.Update(keyMsg(key)); cmd != nil {
+					got = asked(cmd())
+				}
+
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("got %+v, want %+v", got, want)
+				}
+				offered := slices.ContainsFunc(frame.Hints(), func(h sdk.KeyHint) bool { return h.Key == key })
+				if offered != (want != nil) {
+					t.Errorf("hint offered = %t, want %t", offered, want != nil)
+				}
+			})
+		}
 	}
 }

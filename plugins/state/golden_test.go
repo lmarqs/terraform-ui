@@ -61,7 +61,7 @@ func TestView_Given_ResourceList_ShouldRender_AllResources(t *testing.T) {
 	p.status = sdk.StatusDone
 	p.resources = testResources()
 	p.list.SetItems(p.resources, 0)
-	sdktest.AssertGolden(t, p.View(80, 18))
+	sdktest.AssertGolden(t, p.stack.View(80, 18))
 }
 
 func TestView_Given_ResourceList_WithSelection_ShouldRender_HighlightedRow(t *testing.T) {

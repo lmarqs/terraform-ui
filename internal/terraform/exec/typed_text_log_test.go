@@ -15,9 +15,17 @@ import (
 func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.T) {
 	const typed = "s3cr3t"
 	for name, call := range map[string]func(context.Context, *ExecService) error{
-		"import":       func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a."+typed, typed) },
-		"state mv":     func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", typed) },
-		"force-unlock": func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, typed) },
+		"import":   func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a."+typed, typed) },
+		"state mv": func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", typed) },
+		"state rm": func(ctx context.Context, s *ExecService) error { return s.StateRm(ctx, "a."+typed) },
+		"taint":    func(ctx context.Context, s *ExecService) error { return s.Taint(ctx, "a."+typed) },
+		"untaint":  func(ctx context.Context, s *ExecService) error { return s.Untaint(ctx, "a."+typed) },
+		"workspace select": func(ctx context.Context, s *ExecService) error {
+			return s.WorkspaceSelect(ctx, typed)
+		},
+		"force-unlock": func(ctx context.Context, s *ExecService) error {
+			return s.ForceUnlock(ctx, typed, sdk.ForceUnlockOptions{Force: true})
+		},
 		"init": func(ctx context.Context, s *ExecService) error {
 			return s.Init(ctx, sdk.InitOptions{BackendConfig: []string{"password=" + typed}})
 		},

@@ -14,7 +14,7 @@ func TestNewTempPlanFile_WhenCleanedUp_ShouldLeaveNoFolder(t *testing.T) {
 	t.Setenv("TMPDIR", temp)
 
 	f, err := sdk.NewTempPlanFile()
-	if err != nil || f.IsZero() {
+	if err != nil || f.Path() == "" {
 		t.Fatalf("NewTempPlanFile() = %q, %v; want a path", f.Path(), err)
 	}
 	if err := os.WriteFile(f.Path(), []byte("plan data"), 0o644); err != nil {
@@ -40,7 +40,7 @@ func TestNewTempPlanFile_WhenTheFolderCannotBeMade_ShouldReturnTheError(t *testi
 
 	f, err := sdk.NewTempPlanFile()
 
-	if !errors.Is(err, os.ErrNotExist) || !f.IsZero() {
+	if !errors.Is(err, os.ErrNotExist) || f.Path() != "" {
 		t.Errorf("NewTempPlanFile() = %q, %v; want no path and that the folder is missing", f.Path(), err)
 	}
 }
@@ -50,13 +50,6 @@ func TestNewUserPlanFile(t *testing.T) {
 		f := sdk.NewUserPlanFile("/home/user/saved.plan")
 		if f.Path() != "/home/user/saved.plan" {
 			t.Errorf("Path() = %q, want %q", f.Path(), "/home/user/saved.plan")
-		}
-	})
-
-	t.Run("IsZero returns false", func(t *testing.T) {
-		f := sdk.NewUserPlanFile("/home/user/saved.plan")
-		if f.IsZero() {
-			t.Error("IsZero() = true, want false")
 		}
 	})
 
@@ -82,12 +75,6 @@ func TestPlanFile_ZeroValue(t *testing.T) {
 	t.Run("Path returns empty string", func(t *testing.T) {
 		if f.Path() != "" {
 			t.Errorf("Path() = %q, want empty", f.Path())
-		}
-	})
-
-	t.Run("IsZero returns true", func(t *testing.T) {
-		if !f.IsZero() {
-			t.Error("IsZero() = false, want true")
 		}
 	})
 

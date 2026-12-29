@@ -26,7 +26,7 @@ The backend refused the credentials.
 
 func listServiceWithFailingInspect() *sdktest.MockService {
 	svc := listService()
-	svc.ShowFn = func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+	svc.ShowFn = func(context.Context, sdk.InstanceKey) (sdk.ResourceDetail, error) {
 		return sdk.ResourceDetail{}, errors.New(terraformExecDiagnostic)
 	}
 	return svc
@@ -85,7 +85,7 @@ func TestStateInspectError_GivenLongTexts_ShouldStayOnOneLine(t *testing.T) {
 			svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 				return resources(longAddress, "aws_s3_bucket.data"), nil
 			}
-			svc.ShowFn = func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+			svc.ShowFn = func(context.Context, sdk.InstanceKey) (sdk.ResourceDetail, error) {
 				return sdk.ResourceDetail{}, errors.New(tc.err)
 			}
 			d := newRoutedApp(t, svc, "")

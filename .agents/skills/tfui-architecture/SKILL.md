@@ -19,5 +19,5 @@ page are in `docs/development/architecture.md`.
 | A terraform operation | Terraform Integration; `add-terraform-feature` skill |
 | The session or a command's start | Entry Point; `add-command` skill |
 | Macros, recordings | Macro Engine; `docs/reference/macro-language.md` |
-| A plugin test | `docs/development/testing.md`, Plugin Test Harness |
+| A plugin test | `docs/development/testing.md`, Plugin tests |
 | The reason for a rule | `docs/decisions/index.md` |

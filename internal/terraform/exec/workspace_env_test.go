@@ -51,7 +51,7 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 			return err
 		},
 		"Show": func(ctx context.Context, s sdk.Service) error {
-			_, err := s.Show(ctx, sdk.InstanceKey{Address: "terraform_data.a"}, "")
+			_, err := s.Show(ctx, sdk.InstanceKey{Address: "terraform_data.a"})
 			return err
 		},
 		"Workspace": func(ctx context.Context, s sdk.Service) error {
@@ -92,8 +92,14 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 			_, err := s.OutputJSON(ctx)
 			return err
 		},
-		"Init":        func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
-		"ForceUnlock": func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "lock-id") },
+		"Passthrough": func(ctx context.Context, s sdk.Service) error {
+			_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
+			return err
+		},
+		"Init": func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
+		"ForceUnlock": func(ctx context.Context, s sdk.Service) error {
+			return s.ForceUnlock(ctx, "lock-id", sdk.ForceUnlockOptions{Force: true})
+		},
 		"Console": func(ctx context.Context, s sdk.Service) error {
 			_, err := s.Console(ctx, "1 + 1")
 			return err

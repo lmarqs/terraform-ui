@@ -112,7 +112,7 @@ func TestFilterFrame_EnterCallsOnSelect(t *testing.T) {
 	})
 
 	result, _ := f.Update(keyMsg("enter"))
-	if result == nil {
+	if result != sdk.Frame(f) {
 		t.Fatal("enter should not pop the frame")
 	}
 	if !called {
@@ -120,22 +120,19 @@ func TestFilterFrame_EnterCallsOnSelect(t *testing.T) {
 	}
 }
 
-func TestFilterFrame_Backspace(t *testing.T) {
-	var lastFilter string
-	f := NewFilterFrame(FilterOpts{
-		OnFilter: func(q string) { lastFilter = q },
-	})
-	f.Query = "abc"
+func TestFilterFrame_EveryDeleteKey_ShouldRemoveTheLastCharacter(t *testing.T) {
+	for _, key := range []tea.KeyType{tea.KeyBackspace, tea.KeyCtrlH, tea.KeyDelete} {
+		for query, want := range map[string]string{"abc": "ab", "a": ""} {
+			filtered := "never called"
+			f := NewFilterFrame(FilterOpts{OnFilter: func(q string) { filtered = q }})
+			f.Query = query
 
-	result, _ := f.Update(keyMsg("backspace"))
-	if result == nil {
-		t.Fatal("backspace should not pop")
-	}
-	if f.Query != "ab" {
-		t.Fatalf("expected query %q, got %q", "ab", f.Query)
-	}
-	if lastFilter != "ab" {
-		t.Fatal("OnFilter should be called on backspace")
+			result, _ := f.Update(tea.KeyMsg{Type: key})
+
+			if result != sdk.Frame(f) || f.Query != want || filtered != want {
+				t.Errorf("%s on %q: frame = %v, query = %q, filtered by %q; want the frame and %q", key, query, result, f.Query, filtered, want)
+			}
+		}
 	}
 }
 
@@ -158,14 +155,12 @@ func TestFilterFrame_Navigation(t *testing.T) {
 		OnNavigate: func(dir int) { navDir = dir },
 	})
 
-	f.Update(keyMsg("down"))
-	if navDir != 1 {
-		t.Fatalf("down should navigate +1, got %d", navDir)
+	if result, _ := f.Update(keyMsg("down")); navDir != 1 || result != sdk.Frame(f) {
+		t.Fatalf("down should navigate +1 and keep the frame, got %d, %v", navDir, result)
 	}
 
-	f.Update(keyMsg("up"))
-	if navDir != -1 {
-		t.Fatalf("up should navigate -1, got %d", navDir)
+	if result, _ := f.Update(keyMsg("up")); navDir != -1 || result != sdk.Frame(f) {
+		t.Fatalf("up should navigate -1 and keep the frame, got %d, %v", navDir, result)
 	}
 }
 
@@ -292,11 +287,14 @@ func TestFilterFrame_SpaceWithOnPin(t *testing.T) {
 	f := NewFilterFrame(FilterOpts{
 		OnPin: func() tea.Cmd {
 			pinCalled = true
-			return nil
+			return func() tea.Msg { return "pinned" }
 		},
 	})
 
-	result, _ := f.Update(keyMsg(" "))
+	result, cmd := f.Update(keyMsg(" "))
+	if cmd == nil || cmd() != "pinned" {
+		t.Fatal("space should return the command of OnPin")
+	}
 	if result == nil {
 		t.Fatal("space with OnPin should not pop frame")
 	}
@@ -601,6 +599,24 @@ func TestFilterFrame_GivenAnARN_ShouldKeepEveryCharacter(t *testing.T) {
 
 			if pasted.Query != text || typed.Query != text {
 				t.Errorf("pasted = %q, typed = %q, want %q", pasted.Query, typed.Query, text)
+			}
+		})
+	}
+}
+
+func TestFilterFrame_GivenAccepts_ShouldTakeThoseCharactersOnly(t *testing.T) {
+	digits := FilterOpts{Accepts: func(r rune) bool { return r >= '0' && r <= '9' || r == '=' }}
+	for name, msgs := range map[string][]tea.Msg{
+		"typed":  {keyMsg("a"), keyMsg("1"), keyMsg("="), keyMsg("_"), keyMsg("2")},
+		"pasted": {tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a1=_2"), Paste: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := NewFilterFrame(digits)
+			for _, msg := range msgs {
+				f.Update(msg)
+			}
+			if f.Query != "1=2" {
+				t.Errorf("Query = %q, want %q", f.Query, "1=2")
 			}
 		})
 	}

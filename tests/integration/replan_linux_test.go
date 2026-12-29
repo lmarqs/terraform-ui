@@ -48,7 +48,7 @@ func TestPlan_GivenATargetAndATaint_ShouldReplanAndApplyOnlyTheTarget(t *testing
 	confirmation := tui.await("[y]es")
 	assertTargetedToAlpha(t, "apply confirmation", confirmation)
 	// The confirmation names no updated resource: only its counts would show beta.
-	if !strings.Contains(confirmation, "Plan: 1 to replace [targeted]") {
+	if !strings.Contains(confirmation, "Plan: 1 to add, 1 to destroy [targeted]") {
 		t.Errorf("apply confirmation counts more than alpha's replacement:\n%s", confirmation)
 	}
 	tui.press("y")

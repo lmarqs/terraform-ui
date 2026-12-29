@@ -27,8 +27,8 @@ type Plugin interface {
 	// View renders the plugin's UI within the given width and height constraints.
 	View(width, height int) string
 
-	// Configure applies the options of the plugin's block in tfui.hcl. An error stops
-	// tfui at startup; an *OptionError places it at the option it names.
+	// Configure applies the options of the plugin's block in tfui.hcl. tfui first calls it
+	// with each option alone, and an error stops tfui at the line of that option.
 	Configure(cfg map[string]interface{}) error
 
 	// Ready reports whether the plugin has loaded its data and is ready to display.
@@ -79,7 +79,7 @@ type Hintable interface {
 // Terraform, such as a policy-only risk assessment, keeps Ready false instead.
 // The App also keeps Esc from the root frame of a Busy view, unless the view asks
 // a question or is a PlanCompletedHandler, which only waits for a plan it reads
-// (docs/development/view-contract.md, Cancellation).
+// (docs/development/views.md, Cancellation).
 // The operation decides the answer, not the frame that shows it: it stays true when
 // the user closes that frame, until the operation's own result arrives.
 type Busy interface {

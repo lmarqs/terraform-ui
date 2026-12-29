@@ -67,10 +67,9 @@ func captureProcessStdout(t *testing.T) (read func() string) {
 func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 	inDefaults := func(block string) string { return "defaults {\n" + block + "}\n" }
 	targets := "  plugin \"plan\" {\n    targets = [\"module.vpc\"]\n  }\n"
-	targetsError := "3: plugin \"plan\" no longer has a \"targets\" option\n\n" +
-		"hint: remove it and use -target or pins; a run with neither covers every resource"
+	targetsError := "3: plugin \"plan\" has no option \"targets\""
 	misspelt := inDefaults("  plugin \"risk\" {\n    threshhold = \"high\"\n  }\n")
-	misspeltError := "3: plugin \"risk\" has no option \"threshhold\"\n\nhint: plugin \"risk\" reads enabled, threshold"
+	misspeltError := "3: plugin \"risk\" has no option \"threshhold\""
 	apply := []string{"apply", "--auto-approve"}
 	for _, tc := range []struct {
 		name     string
@@ -81,15 +80,10 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 	}{
 		{name: "plan targets, the TUI", config: inDefaults(targets), want: targetsError, terminal: true},
 		{name: "plan targets, plan --ci", args: []string{"plan", "--ci"}, config: inDefaults(targets), want: targetsError},
-		{name: "plan targets, plan --json", args: []string{"plan", "--json"}, config: inDefaults(targets), want: targetsError},
-		{name: "plan targets, apply", args: []string{"apply"}, config: inDefaults(targets), want: targetsError, terminal: true},
 		{name: "plan targets, apply --auto-approve", args: apply, config: inDefaults(targets), want: targetsError},
-		{name: "plan targets, apply --auto-approve --json", args: []string{"apply", "--auto-approve", "--json"}, config: inDefaults(targets), want: targetsError},
-		{name: "plan targets outside defaults", args: apply, config: "\n" + targets, want: targetsError},
 		{name: "plan targets, risk --ci", args: []string{"risk", "--ci"}, config: inDefaults(targets), want: targetsError},
-		{name: "plan targets, state --ci", args: []string{"state", "--ci"}, config: inDefaults(targets), want: targetsError},
 
-		{name: "plugin outside defaults", args: apply, config: "plugin \"risk\" {\n  threshold = \"high\"\n}\n", want: "1: block \"plugin\" is not read here\n\nhint: move it into defaults { plugin \"risk\" { ... } }"},
+		{name: "plugin outside defaults", args: apply, config: "plugin \"risk\" {\n  threshold = \"high\"\n}\n", want: "1: Unsupported block type: Blocks of type \"plugin\" are not expected here."},
 
 		{name: "misspelt option", args: apply, config: misspelt, want: misspeltError},
 		{name: "misspelt option, the TUI", config: misspelt, want: misspeltError, terminal: true},
@@ -107,35 +101,27 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 		{
 			name: "option of a plugin that reads none", args: apply,
 			config: inDefaults("  plugin \"state\" {\n    sort = \"name\"\n  }\n"),
-			want:   "3: plugin \"state\" has no option \"sort\"\n\nhint: plugin \"state\" reads only enabled",
+			want:   "3: plugin \"state\" has no option \"sort\"",
 		},
 		{
 			name: "option tfui sets itself", args: apply,
 			config: inDefaults("  plugin \"version\" {\n    tfui_version = \"9.9.9\"\n  }\n"),
-			want:   "3: plugin \"version\" has no option \"tfui_version\"\n\nhint: plugin \"version\" reads only enabled",
+			want:   "3: plugin \"version\" has no option \"tfui_version\"",
 		},
 		{
 			name: "unknown plugin", args: apply,
 			config: inDefaults("  plugin \"rsk\" {\n    threshold = \"high\"\n  }\n"),
-			want: "2: no plugin is called \"rsk\"\n\nhint: plugins are apply, blastradius, chdir, console, context, " +
-				"forceunlock, import, init, output, phantom, plan, risk, state, taint, untaint, validate, version, workspace",
+			want:   "2: there is no plugin \"rsk\"",
 		},
 		{
 			name: "invalid threshold", args: apply,
 			config: inDefaults("  plugin \"risk\" {\n    threshold = \"hgih\"\n  }\n"),
-			want: "3: plugin \"risk\" rejects option \"threshold\"\n\n" +
-				"hint: risk setting threshold must be off, none, low, medium, high or critical",
+			want:   "3: plugin \"risk\": threshold must be off, none, low, medium, high or critical",
 		},
 		{
 			name: "threshold as a list", args: apply,
 			config: inDefaults("  plugin \"risk\" {\n    threshold = [\"high\"]\n  }\n"),
-			want: "3: plugin \"risk\" rejects option \"threshold\"\n\n" +
-				"hint: risk setting threshold must be off, none, low, medium, high or critical",
-		},
-		{
-			name: "risk level", args: apply,
-			config: inDefaults("  plugin \"risk\" {\n    level = \"high\"\n  }\n"),
-			want:   "3: plugin \"risk\" rejects option \"level\"\n\nhint: risk setting level is unsupported; use threshold",
+			want:   "3: plugin \"risk\": threshold must be off, none, low, medium, high or critical",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -143,7 +129,7 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 			path := writeProjectConfig(t, s, tc.config)
 			code, message, stdout, drawn := runRoot(t, s, tc.terminal, tc.args...)
 
-			want := "Error: " + path + ":" + tc.want + "\n"
+			want := "Error: " + path + ":" + tc.want + configHint + "\n"
 			if code != 1 || message != want {
 				t.Errorf("exit %d message %q, want exit 1 and %q", code, message, want)
 			}
@@ -166,7 +152,8 @@ func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code i
 	t.Helper()
 	root, session, _ := buildRoot()
 	addVerbs(root, session)
-	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	args, _ = commandLine(root, append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	root.SetArgs(args)
 	var out, errOut bytes.Buffer
 	session.effects = Effects{Stdout: &out, Stderr: &errOut}
 	var controller *os.File
@@ -237,7 +224,7 @@ func TestRoot_GivenAMemberFileThatDoesNotLoad_ShouldStopBeforeTerraform(t *testi
 	} {
 		for _, broken := range []struct{ name, content, want string }{
 			{"syntax error", unterminatedMember, "2: Unclosed configuration block: "},
-			{"root-only block", rootOnlyMember, "2: block \"defaults\" is not allowed in a member's tfui.hcl\n\nhint: move it to the root tfui.hcl\n"},
+			{"root-only block", rootOnlyMember, "2: Unsupported block type: Blocks of type \"defaults\" are not expected here." + configHint + "\n"},
 		} {
 			t.Run(tc.name+", "+broken.name, func(t *testing.T) {
 				members := map[string]string{"m": broken.content}
@@ -294,7 +281,7 @@ func assertStoppedBeforeTerraform(t *testing.T, s seededApply, terminal bool, wa
 
 func TestRoot_GivenAMalformedWorkspacePattern_ShouldStopBeforeTerraform(t *testing.T) {
 	const block = "\nworkspace \"dev-[\" {\n  var \"size\" {\n    value = \"large\"\n  }\n}\n"
-	want := ":2: workspace \"dev-[\" is not a valid name or pattern\n\nhint: in a pattern, close [ with ] and do not end with \\"
+	want := ":2: Invalid workspace: No workspace can match \"dev-[\"." + configHint
 	for _, args := range [][]string{{"apply", "--auto-approve"}, {"apply", "--auto-approve", "--json"}} {
 		s := newMemberProject(t, "", map[string]string{"m": block})
 		assertStoppedBeforeTerraform(t, s, false, filepath.Join(s.dir, "m", "tfui.hcl")+want, append(args, "--chdir", "m")...)
@@ -304,32 +291,44 @@ func TestRoot_GivenAMalformedWorkspacePattern_ShouldStopBeforeTerraform(t *testi
 	}
 }
 
-func TestRoot_GivenAMemberFileWithoutARootFile_ShouldStopBeforeTerraform(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		args     []string
-		content  string
-		terminal bool
-	}{
-		{name: "apply --auto-approve", args: []string{"apply", "--auto-approve", "--chdir", "m"}, content: "var_file \"m.tfvars\" {}\n"},
-		{name: "apply --auto-approve --json", args: []string{"apply", "--auto-approve", "--json", "--chdir", "m"}},
-		{name: "a file that does not load", args: []string{"apply", "--auto-approve", "--chdir", "m"}, content: unterminatedMember},
-		{name: "basedir", args: []string{"apply", "--auto-approve", "--config", "basedir=m"}},
-		{name: "workspace show", args: []string{"workspace", "show", "--chdir", "m"}},
-		{name: "force-unlock", args: []string{"force-unlock", "--force", "x", "--chdir", "m"}},
-		{name: "the TUI", args: []string{"--chdir", "m"}, terminal: true},
-		{name: "the TUI, basedir", args: []string{"--config", "basedir=m"}, terminal: true},
+func TestRoot_GivenAMemberFileWithoutARootFile_ShouldRunWithItsSettings(t *testing.T) {
+	for _, args := range [][]string{
+		{"apply", "--auto-approve", "--chdir", "m"},
+		{"apply", "--auto-approve", "--config", "basedir=m"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := newMemberProject(t, "", map[string]string{"m": tc.content})
-			root := filepath.Join(s.dir, "tfui.hcl")
-			if err := os.Remove(root); err != nil {
+		s := newMemberProject(t, "", map[string]string{"m": "var_file \"m.tfvars\" {}\n"})
+		if err := os.Remove(filepath.Join(s.dir, "tfui.hcl")); err != nil {
+			t.Fatal(err)
+		}
+
+		code, message, _, _ := runRoot(t, s, false, args...)
+
+		if calls := s.calls(t); code != 0 || !strings.Contains(calls, "-var-file=m.tfvars") {
+			t.Errorf("%v: exit %d message %q terraform calls %q, want the var-file of the member", args, code, message, calls)
+		}
+	}
+}
+
+func TestLoadSettings_GivenTheExamplesOfTheDocs_ShouldLoadEveryOne(t *testing.T) {
+	for page, want := range map[string]int{"guides/configuration.md": 3, "plugins/risk.md": 1, "reference/risk-policy-contract.md": 2} {
+		text, err := os.ReadFile(filepath.Join("..", "..", "docs", page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		examples := strings.Split(string(text), "```hcl\n")[1:]
+		if len(examples) != want {
+			t.Errorf("%s has %d examples, want %d", page, len(examples), want)
+		}
+		for _, example := range examples {
+			content, _, _ := strings.Cut(example, "```")
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "tfui.hcl"), []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-
-			assertStoppedBeforeTerraform(t, s, tc.terminal, filepath.Join(s.dir, "m", "tfui.hcl")+
-				" is not read: a member's file is only read in a project with a root tfui.hcl\n\nhint: create "+root+"; an empty file is enough", tc.args...)
-		})
+			if _, err := loadSettings(dir, dir); err != nil {
+				t.Errorf("%s: %v in\n%s", page, err, content)
+			}
+		}
 	}
 }
 
@@ -380,9 +379,9 @@ func TestRoot_GivenAChdirThatIsNoMemberDirectory_ShouldSayThatFirst(t *testing.T
 }
 
 func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingThere(t *testing.T) {
-	for _, broken := range []struct{ name, content, hint string }{
-		{"syntax error", unterminatedMember, "check HCL syntax"},
-		{"root-only block", rootOnlyMember, "move it to the root"},
+	for _, broken := range []struct{ name, content, shown string }{
+		{"syntax error", unterminatedMember, "Unclosed"},
+		{"root-only block", rootOnlyMember, "Unsupported"},
 	} {
 		t.Run(broken.name, func(t *testing.T) {
 			s := newMemberProject(t, "member \"good\" {}\nmember \"m\" {}\n", map[string]string{"good": "", "m": broken.content})
@@ -402,7 +401,7 @@ func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingTh
 			press("j")
 			waitFor(t, screen, "▸ m")
 			press("\r")
-			waitFor(t, screen, broken.hint)
+			waitFor(t, screen, broken.shown)
 			press("k")
 			drawn := len(screen.String())
 			press("\r")
@@ -474,7 +473,7 @@ func TestRoot_GivenALoneMemberThatBreaksUnderAView_ShouldRunNothingWhenItIsPicke
 			for i, key := range ":chdir" {
 				waitForAfter(t, screen, press(string(key)), ":chdir"[:i+1])
 			}
-			waitForAfter(t, screen, press("\r"), "check HCL syntax")
+			waitForAfter(t, screen, press("\r"), "Unclosed")
 			// Validate runs next and waits for the directory, so a call that the refusal
 			// started is logged before it.
 			waitForAfter(t, screen, press("q"), "Press a key")

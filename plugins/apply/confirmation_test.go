@@ -37,7 +37,7 @@ func confirmationRows(input Input, width, height int) []string {
 }
 
 func TestApplyPlan_GivenAReviewedPlan_ShouldConfirmWhatItChanges(t *testing.T) {
-	mixed := &sdk.PlanSummary{ToUpdate: 1, ToDelete: 1, ToReplace: 2, Changes: []sdk.PlanChange{
+	mixed := &sdk.PlanSummary{ToCreate: 2, ToUpdate: 1, ToDelete: 3, Changes: []sdk.PlanChange{
 		planChange("aws_sqs_queue.updated", sdk.ActionUpdate),
 		planChange("aws_instance.deleted", sdk.ActionDelete),
 		planChange("aws_instance.deleted_first", sdk.ActionDeleteThenCreate),
@@ -55,7 +55,7 @@ func TestApplyPlan_GivenAReviewedPlan_ShouldConfirmWhatItChanges(t *testing.T) {
 			"deletes and replaces", Input{Plan: mixed, Risk: risk},
 			[]string{
 				question,
-				"Plan: 1 to change, 1 to destroy, 2 to replace",
+				"Plan: 2 to add, 1 to change, 3 to destroy",
 				risk,
 				"Destroys or replaces:",
 				"  aws_instance.deleted",

@@ -1,12 +1,11 @@
 package config
 
 import (
-	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -32,14 +31,14 @@ func ResolveRiskPolicy(projectDir, chdirDir, workspace string) (RiskPolicySelect
 	if err != nil {
 		return RiskPolicySelection{}, sdk.ErrorConfigurationInvalid
 	}
-	settings, err := loadSettings(project, chdir, nil)
+	settings, err := Load(project, chdir, nil)
 	if err != nil {
 		return RiskPolicySelection{}, sdk.ErrorConfigurationInvalid
 	}
-	if settings.Root == nil {
-		return RiskPolicySelection{}, nil
+	var declared []*PolicySelector
+	if settings.Root != nil {
+		declared = append(declared, settings.Root.Defaults.RiskPolicy)
 	}
-	declared := []*PolicySelector{settings.Root.Defaults.RiskPolicy}
 	if child := settings.Member; child != nil {
 		declared = append(declared, child.RiskPolicy)
 		if workspace != "" {
@@ -58,11 +57,6 @@ func ResolveRiskPolicy(projectDir, chdirDir, workspace string) (RiskPolicySelect
 	return selectionFor(settings.Resolve(workspace).RiskPolicy()), nil
 }
 
-func isConfigNotFound(err error) bool {
-	var notFound *ConfigNotFoundError
-	return errors.As(err, &notFound)
-}
-
 func selectionFor(selector *PolicySelector) RiskPolicySelection {
 	if selector == nil {
 		return RiskPolicySelection{}
@@ -77,69 +71,25 @@ func selectionFor(selector *PolicySelector) RiskPolicySelection {
 	return RiskPolicySelection{Path: filepath.Clean(path), Origin: selector.Origin}
 }
 
-// riskPolicyRedefinitions holds the parser's "Attribute redefined" errors for
-// risk_policy. The loaders record each one as an invalid selector in the body
-// that declares it; any left unclaimed stays a load error.
-type riskPolicyRedefinitions struct {
-	pending hcl.Diagnostics
-}
-
-// splitRiskPolicyRedefinitions separates risk_policy redefinitions from the
-// other parse diagnostics.
-func splitRiskPolicyRedefinitions(src []byte, diags hcl.Diagnostics) (hcl.Diagnostics, *riskPolicyRedefinitions) {
-	var rest hcl.Diagnostics
-	redefinitions := &riskPolicyRedefinitions{}
-	for _, diag := range diags {
-		if diag.Summary == "Attribute redefined" && diag.Subject != nil && string(diag.Subject.SliceBytes(src)) == riskPolicyAttribute {
-			redefinitions.pending = append(redefinitions.pending, diag)
-			continue
-		}
-		rest = append(rest, diag)
-	}
-	return rest, redefinitions
-}
-
-// claim removes the redefinitions that sit directly in body, outside its nested
-// blocks, and reports whether there were any.
-func (r *riskPolicyRedefinitions) claim(body hcl.Body) bool {
-	syntax := body.(*hclsyntax.Body)
-	var unclaimed hcl.Diagnostics
-	for _, diag := range r.pending {
-		if !directlyIn(syntax, diag.Subject.Start.Byte) {
-			unclaimed = append(unclaimed, diag)
-		}
-	}
-	claimed := len(unclaimed) < len(r.pending)
-	r.pending = unclaimed
-	return claimed
-}
-
-func directlyIn(body *hclsyntax.Body, offset int) bool {
-	if !body.SrcRange.ContainsOffset(offset) {
-		return false
-	}
-	for _, block := range body.Blocks {
-		if block.Body.SrcRange.ContainsOffset(offset) {
-			return false
-		}
-	}
-	return true
-}
-
-// readSelector reads the risk_policy attribute declared in body.
-func (r *riskPolicyRedefinitions) readSelector(body hcl.Body, attr *hcl.Attribute, origin string) *PolicySelector {
-	redefined := r.claim(body)
-	if attr == nil {
+// riskPolicy reads the risk_policy in attrs. One that is given twice is invalid and no
+// error of the file, so that Plan stays available.
+func (f *configFile) riskPolicy(attrs hcl.Attributes) *PolicySelector {
+	attr, ok := attrs[riskPolicyAttribute]
+	if !ok {
 		return nil
 	}
-	selector := &PolicySelector{Origin: origin, Invalid: true}
+	selector := &PolicySelector{Origin: f.dir, Invalid: true}
+	// HCL names the place of the first one in the error of the second.
+	redefined := slices.ContainsFunc(f.redefined, func(diag *hcl.Diagnostic) bool {
+		return strings.Contains(diag.Detail, attr.NameRange.String())
+	})
 	value, diags := attr.Expr.Value(nil)
-	if redefined || diags.HasErrors() || !value.IsKnown() || value.IsNull() || value.Type() != cty.String {
+	if redefined || diags.HasErrors() || value.IsNull() || value.Type() != cty.String {
 		return selector
 	}
 	path := value.AsString()
 	if path != "" && (strings.TrimSpace(path) == "" || strings.Contains(path, "://")) {
 		return selector
 	}
-	return &PolicySelector{Value: path, Origin: origin}
+	return &PolicySelector{Value: path, Origin: f.dir}
 }
