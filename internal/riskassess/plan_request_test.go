@@ -6,6 +6,7 @@ import (
 	"os"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
@@ -116,5 +117,101 @@ func TestCancelPlans_GivenPlanAndAssessmentRequests_ShouldCancelOnlyThePlanReque
 	assessment()
 	if len(svc.PlanCalls) != 1 {
 		t.Fatalf("Service.Plan=%d; want the assessment request to keep planning", len(svc.PlanCalls))
+	}
+}
+
+// sharedPlans holds every plan until release is closed or nobody wants it.
+type sharedPlans struct {
+	*harness
+	started chan context.Context
+	release chan struct{}
+}
+
+func newSharedPlans(t *testing.T) *sharedPlans {
+	t.Helper()
+	s := &sharedPlans{started: make(chan context.Context, 8), release: make(chan struct{})}
+	s.harness = newHarness(t, t.TempDir(), &sdktest.MockService{
+		PlanFn: func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
+			s.started <- ctx
+			select {
+			case <-s.release:
+				return &sdk.PlanSummary{ToCreate: 1}, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		},
+	})
+	return s
+}
+
+// ask requests a plan for view and returns what its Cmd ends with.
+func (s *sharedPlans) ask(view string) <-chan sdk.PlanFetchedEvent {
+	_, cmd := s.coord.RequestPlan(view, s.current)
+	result := make(chan sdk.PlanFetchedEvent, 1)
+	go func() { result <- cmd().(PlanResult).Event }()
+	return result
+}
+
+func (s *sharedPlans) join(t *testing.T, view string) <-chan sdk.PlanFetchedEvent {
+	t.Helper()
+	waiting := func() int {
+		s.coord.shared.mu.Lock()
+		defer s.coord.shared.mu.Unlock()
+		return len(s.coord.shared.run.waiting)
+	}
+	before := waiting()
+	result := s.ask(view)
+	for deadline := time.Now().Add(2 * time.Second); waiting() == before; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not join the running plan", view)
+		}
+	}
+	return result
+}
+
+func TestRequestPlan_GivenAPlanThatRunsForAnotherView_ShouldShareIt(t *testing.T) {
+	s := newSharedPlans(t)
+	first := s.ask("risk")
+	<-s.started
+	second := s.join(t, "phantom")
+
+	s.coord.Cancel("risk")
+	close(s.release)
+
+	if got := <-first; !errors.Is(got.Err, context.Canceled) {
+		t.Errorf("the view that left got %+v", got)
+	}
+	if got := <-second; got.Err != nil || got.Summary.ToCreate != 1 {
+		t.Errorf("the view that stayed got %+v, want the plan", got)
+	}
+	if len(s.started) != 0 {
+		t.Error("terraform planned twice")
+	}
+}
+
+func TestRequestPlan_GivenAPlanThatNobodyWaitsFor_ShouldStopItAndStartItsOwn(t *testing.T) {
+	for name, end := range map[string]func(*sharedPlans){
+		"its last view gave it up": func(s *sharedPlans) { s.coord.Cancel("risk") },
+		"an invalidation":          func(s *sharedPlans) { s.review.Invalidate() },
+		"another directory":        func(s *sharedPlans) { s.current = s.contextFor("next", "default") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSharedPlans(t)
+			first := s.ask("risk")
+			running := <-s.started
+
+			end(s)
+			second := s.ask("phantom")
+			own := <-s.started
+
+			if name != "another directory" {
+				<-running.Done()
+				<-first
+			}
+			close(s.release)
+			if got := <-second; got.Err != nil || own.Err() != nil && got.Summary == nil {
+				t.Errorf("the next view got %+v, want its own plan", got)
+			}
+		})
 	}
 }
