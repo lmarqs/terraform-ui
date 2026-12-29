@@ -102,7 +102,7 @@ type Quitter interface {
 //
 // Cancellation: ^c (first press) calls cancelFn for a graceful SIGINT.
 // A second ^c asks whether to quit tfui, which waits for terraform. Nothing here
-// forces terraform to stop, since it gets one interrupt (ADR-0023).
+// forces terraform to stop, since it gets one interrupt.
 type StreamFrame struct {
 	title      string
 	lines      []string

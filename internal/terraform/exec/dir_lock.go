@@ -8,6 +8,7 @@ import (
 // DirLock serializes terraform CLI operations per working directory.
 // Multiple ExecService instances (created via WithDir) share a single
 // DirLock to prevent concurrent terraform processes in the same directory.
+// It is not reentrant: a method that holds the lock must not call one that takes it.
 type DirLock struct {
 	mu    sync.Mutex
 	locks map[string]chan struct{} // a full channel is a held lock

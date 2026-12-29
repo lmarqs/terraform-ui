@@ -101,9 +101,10 @@ entry loads it. A pin change never drops State's list.
 
 ### Cancellation
 
-What `Esc` does while a view works depends on what the work is. A cancelled operation can stop halfway or leave a lock
-([ADR-0013](../adr/0013-plugin-owned-operation-context.md)), while cancelling a read only discards its result. Console is
-the exception: a killed evaluation [can leave a lock](../plugins/console.md).
+What `Esc` does while a view works depends on what the work is. A cancelled operation can stop halfway or leave a lock,
+while cancelling a read only discards its result. Console is the exception: a killed evaluation
+[can leave a lock](../plugins/console.md). Leaving a view [will stop no command](../decisions/terraform-lock-decides.md) once
+[#272](https://github.com/lmarqs/terraform-ui/issues/272) is done.
 
 | The view | `Esc` on the view itself |
 |----------|--------------------------|
@@ -115,9 +116,8 @@ the exception: a killed evaluation [can leave a lock](../plugins/console.md).
 - Risk, Phantom and Blast Radius report `sdk.Busy` while the host plans for them. The App tells them apart because they
   take a finished plan (`sdk.PlanCompletedHandler`).
 
-Terraform gets one interrupt, whatever the user presses
-([ADR-0023](../adr/0023-interrupts-reach-terraform-once.md)). `StreamFrame` handles `Ctrl+C` for `plan`, `apply` and `init`,
-and `StreamFrame.Quits` tells the app which keys quit. What the user sees is in
+Terraform gets [one interrupt](../decisions/interrupts-reach-terraform-once.md), whatever the user presses.
+`StreamFrame` handles `Ctrl+C` for `plan`, `apply` and `init`, and `StreamFrame.Quits` tells the app which keys quit. What the user sees is in
 [Leave a view while it works](../reference/keys.md#leave-a-view-while-it-works) and
 [Stop terraform with Ctrl+C](../reference/keys.md#stop-terraform-with-ctrlc).
 

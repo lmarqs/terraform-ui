@@ -22,7 +22,7 @@ import (
 const planFileName = "tfplan.out"
 
 // ConsoleGrace is how long a cancelled console may take to stop before it is
-// killed (ADR-0023). Tests shorten it.
+// killed. Tests shorten it.
 var ConsoleGrace = 10 * time.Second
 
 // ExecService implements the Service interface using hashicorp/terraform-exec

@@ -360,9 +360,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// replacement) and dispatches ContextChangedEvent on the
 		// bus for plugins to react to.
 		//
-		// Busy-guard: ADR-0016 forbids reentrant terraform calls; switching
-		// chdir/workspace while a plugin holds DirLock would either deadlock
-		// (ExecService rejects) or strand the running command pointing at the
+		// Busy-guard: switching chdir/workspace while a plugin holds DirLock
+		// would either deadlock (ExecService rejects) or strand the running command pointing at the
 		// old context. Reject upfront with a uniform message. A workspace that
 		// terraform already selected is the exception: refusing it would leave the
 		// App on the old one.
@@ -1172,7 +1171,7 @@ var builtinCommands = []builtinCommand{
 }
 
 // requireIdle refuses an action, which reason names, while a plugin's terraform holds the
-// directory (ADR-0016), or while the plan invalidation of an ended change is still queued:
+// directory, or while the plan invalidation of an ended change is still queued:
 // Plan would open on the old plan.
 func (a *App) requireIdle(reason string) bool { return a.requireIdleBut(nil, reason) }
 

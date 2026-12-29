@@ -86,8 +86,9 @@ such as Plan to Apply, keeps the view it came from whatever its registration say
 nothing; `App.follow` carries the change out.
 
 **Busy-guard.** Every action that may start terraform or change its inputs goes through `App.requireIdle`, which refuses it
-while a plugin is `Busy()`: terraform then holds the directory
-([ADR-0016](../adr/0016-non-reentrant-dir-lock.md)). The guard also refuses while a finished change has not yet
+while a plugin is `Busy()`: terraform then holds the directory.
+[Terraform's own lock will decide instead](../decisions/terraform-lock-decides.md)
+([#272](https://github.com/lmarqs/terraform-ui/issues/272)). The guard also refuses while a finished change has not yet
 invalidated the plan, or Plan would open on the old one. Two things pass it: going back to the view that is itself busy,
 and the Context switch that follows a workspace terraform already selected. `:q!` skips it.
 
