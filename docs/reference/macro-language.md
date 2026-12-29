@@ -63,7 +63,8 @@ recording/
 
 Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-The tape never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
+The tape holds the keys you pressed, in order, also those that did nothing. Of a paste, it holds the text that a prompt or
+filter took. It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
 
 **A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A
 replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view.

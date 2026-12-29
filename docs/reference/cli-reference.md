@@ -386,8 +386,7 @@ A file is re-read when a mutation invalidates the data. `^r` also re-reads it: t
 
 Macros are command generators, never executors. They record what terraform would run and output commands to stdout.
 
-Console records `terraform console </dev/null`, with its var-file and variable flags but without the expression, which
-can hold a secret. Piped to `sh`, that command evaluates nothing.
+In a macro, Console evaluates nothing and records no command.
 
 `-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly. [`workspace`](#tfui-workspace), [`force-unlock`](#tfui-force-unlock), [`output` with a name](#tfui-output) and [`state` with a verb of terraform](#tfui-state) have no screen: they record their command without playing the tape, and say so on stderr.
 
