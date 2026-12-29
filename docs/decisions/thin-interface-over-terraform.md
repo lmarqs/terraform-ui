@@ -18,8 +18,8 @@ These rules hold for every change to tfui. When the code and a rule disagree, th
 
 1. **If `terraform plan` does X, `tfui plan` does X.** A command that terraform has means the same in tfui. A feature of
    tfui's own gets a name that terraform does not use, such as `scaffold` or `risk`.
-2. **Pass through, warn when it helps, never block.** Flags, environment variables and odd combinations go to terraform.
-   One check is tfui's own: a flag that terraform's command does not have is an error, like a typing mistake.
+2. **Pass through, warn when it helps, never block.** Flags, environment variables and odd combinations go to terraform,
+   and [terraform owns validation and operation checks](terraform-owns-validation-and-operation-checks.md).
 3. **A macro simulates the user's keys.** A macro is a file of keys that tfui plays without running terraform. It prints
    the commands those keys lead to, for the user to read, or to run by piping them to a shell. Whether they give the
    expected result is up to terraform and the author of the macro.
@@ -27,19 +27,6 @@ These rules hold for every change to tfui. When the code and a rule disagree, th
    a change is, add to terraform's answer and change no command.
 5. **Code exists for something a user does today.** There is no guard, state, option or test for a case nobody has met.
 6. **Flags combine freely.** No flag is valid only when another is absent.
-
-### Who says no
-
-Terraform does, also when tfui could have known the answer.
-
-| Case | What tfui does |
-|---|---|
-| A flag that terraform's command does not have | Reports the error itself. This is the only check on a flag |
-| The value of a flag, or a combination of flags | Passes it to terraform |
-| A plan that terraform cannot apply, such as one in JSON | Passes it to terraform and shows the error |
-| A second command while one runs | Runs it. [Terraform's lock decides](terraform-lock-decides.md), and tfui shows the answer |
-| A file of tfui's own that it cannot read, such as its configuration `tfui.hcl` | Reports the error itself: there is no command to run yet |
-| A confirmation | Asks, and after a yes runs the command |
 
 ### Help, do not babysit
 
@@ -58,8 +45,6 @@ Ask who needs it, to do what, and what terraform does without it. If the answers
 
 - **Knowledge carries over.** People who know terraform can use tfui at once, and people who learn tfui learn terraform.
   A `tfui init` that created `tfui.hcl` instead of running `terraform init` would mislead both, so that command is `scaffold`.
-- **Terraform already checks its input.** A second copy of its rules in tfui can be wrong or out of date, and then it
-  refuses something that works.
 - **A macro has no result to judge.** Terraform does not run, so tfui could only guess what the commands would do.
 - **People approve what they read.** If tfui changed terraform's answer, they would approve something else.
 - **Every guard has a price.** Someone tests it, documents it and works around it, even if it never helped.
@@ -68,7 +53,6 @@ Ask who needs it, to do what, and what terraform does without it. If the answers
 
 ## What it costs
 
-- Some errors come later than tfui could have given them.
 - What is surprising in terraform is surprising in tfui too.
 - A combination of flags or a macro can be useless, and tfui does not stop it.
 - The best name for a feature may be taken by terraform.
@@ -76,5 +60,4 @@ Ask who needs it, to do what, and what terraform does without it. If the answers
 ## What we rejected
 
 - **An abstraction over terraform**, with concepts that match no terraform command. It would hide which command runs.
-- **Checking a command before running it**, to give an earlier error. tfui would hold a copy of terraform's rules.
 - **The `-interactive` flag.** A command opened from a menu shows its form; one started with flags runs with them.
