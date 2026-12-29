@@ -17,7 +17,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/editor"
-	"github.com/lmarqs/terraform-ui/internal/navigation"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -1640,7 +1639,7 @@ func TestApp_Update_WhenReceivingPlanCompletedEvent_ShouldDispatchToBus(t *testi
 	app := setupTestApp()
 	begin(app)
 
-	model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, ResourceCount: 5})
+	model, cmd := app.Update(sdk.PlanCompletedEvent{ResourceCount: 5})
 	_ = model.(App)
 	// Bus dispatch with no handlers returns nil
 	if cmd != nil {
@@ -3939,7 +3938,7 @@ func TestApp_Update_WhenVerbDoneInFullTUI_ShouldOfferPlan(t *testing.T) {
 				if cmd == nil {
 					break
 				}
-				switch msg := requested(cmd()).(type) {
+				switch msg := requested(model.(App), cmd()).(type) {
 				case sdk.RequestInputMsg:
 					answer := "y"
 					if msg.Request.Mode == sdk.InputRequestText {
@@ -5739,9 +5738,10 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 	return msg
 }
 
-// requested returns the request a view made, without the origin the App ties it to.
-func requested(msg tea.Msg) tea.Msg {
-	return navigation.UserRequest(msg)
+// requested returns the request a view made, as the App takes it now.
+func requested(app App, msg tea.Msg) tea.Msg {
+	request, _ := app.nav.Accept(msg)
+	return request
 }
 
 // appDriver sends messages to an App and keeps the model it returns.

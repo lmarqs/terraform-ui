@@ -608,13 +608,13 @@ func TestKeyOrder_GivenAKeyInDetails_WhenOtherDetailsOpenBeforeItRuns_ShouldTarg
 				d.visit(view)
 				d.openDetails(t, web)
 
-				cmd := d.key(key)
+				cmd := d.app.nav.Active().(sdk.Stackable).Stack().Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
 				d.press(tea.KeyEsc)
 				d.key('j')
 				d.openDetails(t, "aws_s3_bucket.data")
 
 				var got string
-				switch msg := requested(cmd()).(type) {
+				switch msg := cmd().(type) {
 				case sdk.EditRequestMsg:
 					got = strings.Join(msg.Addresses, " ")
 				case sdk.TaintRequestMsg:

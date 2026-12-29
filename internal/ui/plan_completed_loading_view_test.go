@@ -25,7 +25,7 @@ func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
 	begin(app)
 	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{unchangedPin}})
-	deliver(&app, sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("earlier-plan", unchangedPin, "aws_db_instance.database")})
+	deliver(&app, sdk.PlanCompletedEvent{Request: issueRun(&app), Summary: reviewedPlanOf("earlier-plan", unchangedPin, "aws_db_instance.database")})
 	model, request := app.Update(sdk.NavigateMsg{PluginID: pluginID})
 	app = model.(App)
 	if statusOf(t, app) != sdk.StatusLoading {
@@ -51,7 +51,7 @@ func TestPlanCompletedEvent_GivenLoadingView_ShouldAssessTheCompletedPlan(t *tes
 		t.Run(tc.pluginID, func(t *testing.T) {
 			app, earlier := newReassessmentApp(t, tc.pluginID)
 
-			model, completed := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("completed-plan", "aws_db_instance.database")})
+			model, completed := app.Update(sdk.PlanCompletedEvent{Request: issueRun(&app), Summary: reviewedPlanOf("completed-plan", "aws_db_instance.database")})
 			app = model.(App)
 
 			view := func() string { return ansi.Strip(app.ActivePlugin().View(120, 40)) }

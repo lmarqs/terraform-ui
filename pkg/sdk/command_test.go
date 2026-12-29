@@ -1,7 +1,6 @@
 package sdk
 
 import (
-	"errors"
 	"testing"
 )
 
@@ -252,88 +251,5 @@ func TestCommand_WithDir_ShouldNotMutateOriginal(t *testing.T) {
 
 	if original.Dir != "/original" {
 		t.Fatalf("expected original Dir unchanged, got %q", original.Dir)
-	}
-}
-
-func TestCommandErr_Error_ShouldReturnCommandString(t *testing.T) {
-	tests := []struct {
-		name string
-		cmd  Command
-		want string
-	}{
-		{
-			"ShouldSerializeSimpleCommand",
-			Command{Binary: "terraform", Verb: "plan"},
-			"terraform plan",
-		},
-		{
-			"ShouldSerializeFullCommand",
-			Command{
-				Binary: "tofu",
-				Verb:   "state rm",
-				Flags:  []string{"-lock=false"},
-				Args:   []string{"aws_instance.web"},
-			},
-			"tofu state rm -lock=false aws_instance.web",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := &CommandErr{Cmd: tt.cmd}
-			got := err.Error()
-			if got != tt.want {
-				t.Fatalf("expected %q, got %q", tt.want, got)
-			}
-		})
-	}
-}
-
-func TestIsCommandErr_WhenNil(t *testing.T) {
-	cmd, ok := IsCommandErr(nil)
-	if ok {
-		t.Fatal("expected false for nil error")
-	}
-	if cmd.Binary != "" || cmd.Verb != "" {
-		t.Fatalf("expected zero Command, got %+v", cmd)
-	}
-}
-
-func TestIsCommandErr_WhenNonCommandErr(t *testing.T) {
-	err := errors.New("something went wrong")
-	cmd, ok := IsCommandErr(err)
-	if ok {
-		t.Fatal("expected false for non-CommandErr")
-	}
-	if cmd.Binary != "" || cmd.Verb != "" {
-		t.Fatalf("expected zero Command, got %+v", cmd)
-	}
-}
-
-func TestIsCommandErr_WhenValidCommandErr(t *testing.T) {
-	expected := Command{
-		Binary: "terraform",
-		Verb:   "plan",
-		Flags:  []string{"-target=aws_vpc.main"},
-		Args:   []string{},
-		Dir:    "/work",
-	}
-	err := &CommandErr{Cmd: expected}
-
-	cmd, ok := IsCommandErr(err)
-	if !ok {
-		t.Fatal("expected true for valid CommandErr")
-	}
-	if cmd.Binary != expected.Binary {
-		t.Fatalf("expected Binary %q, got %q", expected.Binary, cmd.Binary)
-	}
-	if cmd.Verb != expected.Verb {
-		t.Fatalf("expected Verb %q, got %q", expected.Verb, cmd.Verb)
-	}
-	if len(cmd.Flags) != 1 || cmd.Flags[0] != "-target=aws_vpc.main" {
-		t.Fatalf("expected Flags [-target=aws_vpc.main], got %v", cmd.Flags)
-	}
-	if cmd.Dir != "/work" {
-		t.Fatalf("expected Dir %q, got %q", "/work", cmd.Dir)
 	}
 }

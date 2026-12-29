@@ -39,7 +39,7 @@ func press(t *testing.T, app *App, key rune) tfuiplan.ApplyRequestMsg {
 	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
 	*app = model.(App)
 	for _, msg := range flatten(cmd) {
-		if req, ok := requested(msg).(tfuiplan.ApplyRequestMsg); ok {
+		if req, ok := requested(*app, msg).(tfuiplan.ApplyRequestMsg); ok {
 			return req
 		}
 	}

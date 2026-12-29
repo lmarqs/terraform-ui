@@ -55,24 +55,3 @@ func (c Command) WithDir(dir string) Command {
 	c.Dir = dir
 	return c
 }
-
-// CommandErr wraps a Command as an error, allowing services to return
-// the equivalent CLI command instead of executing it.
-type CommandErr struct {
-	Cmd Command
-}
-
-func (e *CommandErr) Error() string {
-	return e.Cmd.String()
-}
-
-// IsCommandErr extracts the Command from an error if it wraps a CommandErr.
-func IsCommandErr(err error) (Command, bool) {
-	if err == nil {
-		return Command{}, false
-	}
-	if ce, ok := err.(*CommandErr); ok {
-		return ce.Cmd, true
-	}
-	return Command{}, false
-}

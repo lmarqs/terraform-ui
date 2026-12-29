@@ -414,12 +414,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 				e.reviewed = e.pending
 			}
 			if msg.Summary != nil && !e.outdated && !e.repinned {
-				planned := e.GetCtx()
 				run := e.reviewed
 				cmds = append(cmds,
 					func() tea.Msg {
 						return sdk.PlanCompletedEvent{
-							Context:       planned,
 							Request:       run,
 							Summary:       msg.Summary,
 							ResourceCount: changes,

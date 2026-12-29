@@ -116,7 +116,7 @@ func TestHandleContextChanged_WhenPinsExist_ShouldResetState(t *testing.T) {
 	p.pins.Toggle("a")
 	p.list.SetItems(p.resources, 0)
 	p.Update(keyMsg("ctrl+p"))
-	if !p.list.PinnedOnly() {
+	if !strings.Contains(p.list.FilterLine(80), "[pinned]") {
 		t.Fatal("precondition: ctrl+p should show pinned rows only")
 	}
 
@@ -132,7 +132,7 @@ func TestHandleContextChanged_WhenPinsExist_ShouldResetState(t *testing.T) {
 	}
 
 	// HandleContextChanged resets the plugin state; pinnedOnly should be cleared
-	if p.list.PinnedOnly() {
+	if strings.Contains(p.list.FilterLine(80), "[pinned]") {
 		t.Error("expected pinnedOnly=false after context change")
 	}
 	if p.status != sdk.StatusIdle {

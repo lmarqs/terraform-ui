@@ -36,7 +36,7 @@ func newPendingAssessmentAppWithRequest(t *testing.T, pluginID string, retained 
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
 	begin(app)
 	if retained {
-		model, cmd := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Summary: reviewedRiskSummary()})
+		model, cmd := app.Update(sdk.PlanCompletedEvent{Summary: reviewedRiskSummary()})
 		app = model.(App)
 		drainPolicyAppCommand(&app, cmd)
 	}

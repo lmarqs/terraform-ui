@@ -116,8 +116,7 @@ type ContextChangedHandler interface {
 	HandleContextChanged(ContextChangedEvent) tea.Cmd
 }
 
-// PlanCompletedEvent publishes the plan Plan reviewed. Context is the Context
-// the plan ran against.
+// PlanCompletedEvent publishes the plan Plan reviewed.
 //
 // Request identifies the plan run: it is the ID of the RequestAssessment call
 // Plan made when the plan finished. That request's RiskAssessedEvent may never
@@ -126,7 +125,6 @@ type ContextChangedHandler interface {
 // invalidations: the App also drops the event when a newer plan's completion, a
 // plan invalidation or a Context change came after that request.
 type PlanCompletedEvent struct {
-	Context       *Context
 	Request       AssessmentID
 	Summary       *PlanSummary
 	ResourceCount int

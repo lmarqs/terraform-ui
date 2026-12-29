@@ -57,15 +57,6 @@ type originRequestMsg struct {
 	request tea.Msg
 }
 
-// UserRequest returns the request that msg carries, or msg itself if it is none.
-// Only tests that read a view's requests need it.
-func UserRequest(msg tea.Msg) tea.Msg {
-	if m, ok := msg.(originRequestMsg); ok {
-		return m.request
-	}
-	return msg
-}
-
 // Supersede ends the deferred requests, because a prompt, the command bar or an
 // operation took over.
 func (n *Navigation) Supersede() { n.turn++ }

@@ -750,8 +750,8 @@ func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 
-	if p.list.PinnedOnly() || p.SelectedResource().Address != "aws_s3_bucket.data" {
-		t.Errorf("pinnedOnly = %t, selected = %q; want nothing to change", p.list.PinnedOnly(), p.SelectedResource().Address)
+	if line := p.list.FilterLine(80); line != "" || p.SelectedResource().Address != "aws_s3_bucket.data" {
+		t.Errorf("filter line = %q, selected = %q; want nothing to change", line, p.SelectedResource().Address)
 	}
 }
 
