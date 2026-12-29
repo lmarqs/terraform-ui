@@ -26,6 +26,14 @@ func buildApplyCommand(s *Session) *cobra.Command {
 		if err := requireApplyConfirmable(s, approved); err != nil {
 			return err
 		}
+		if file := s.sources.Plan; approved && file != "" && !s.recordsCommands() {
+			s.cfg.CommandFlags, s.cfg.ExtraArgs = nil, append(*typed, s.cfg.ExtraArgs...)
+			return s.RunPlugin(cmd.Context(), "apply", func(p sdk.Plugin) tea.Cmd {
+				a := p.(*apply.Plugin)
+				a.ApplyPlan(file, apply.Input{})
+				return a.Confirm()
+			})
+		}
 		if approved {
 			return s.RunPlugin(cmd.Context(), "apply", func(p sdk.Plugin) tea.Cmd {
 				return p.(*apply.Plugin).Activate(apply.Input{AutoApprove: true})

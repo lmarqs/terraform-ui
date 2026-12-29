@@ -40,6 +40,9 @@ type PlanSummary struct {
 	// the request, so the request's options, such as its targets, say nothing
 	// about what it covers.
 	Preseeded bool
+	// AppliedFile is what an apply of a loaded plan gives terraform, a path or "-" for
+	// stdin. It is empty when an apply takes the file that the request named.
+	AppliedFile string
 	// Incomplete is terraform's "complete": false: changes are left out, as with -target.
 	Incomplete bool
 	// Errored is terraform's "errored": true: the plan failed, so it holds only part of the changes.

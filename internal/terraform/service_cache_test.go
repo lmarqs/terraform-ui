@@ -1119,49 +1119,17 @@ func TestServiceCache_Preseeded_ShouldMarkOnlyAPlanLoadedWithThePlanFlag(t *test
 	if err := fromStdin.SeedPlan("", planJSONOf("null_resource.a")); err != nil {
 		t.Fatal(err)
 	}
-	for name, cache := range map[string]*ServiceCache{"file": fromFile, "stdin": fromStdin} {
+	for source, cache := range map[string]*ServiceCache{path: fromFile, "-": fromStdin} {
 		for _, reread := range []bool{false, true} {
 			plan, ok, err := cache.SeededPlan(reread)
-			if err != nil || !ok || !plan.Preseeded {
-				t.Errorf("%s: SeededPlan(%v) = %+v, %v, %v; want a preseeded plan", name, reread, plan, ok, err)
+			if err != nil || !ok || !plan.Preseeded || plan.AppliedFile != source {
+				t.Errorf("%s: SeededPlan(%v) = %+v, %v, %v; want a preseeded plan with that file", source, reread, plan, ok, err)
 			}
 		}
 	}
 	made, err := LoadPlan(planJSONOf("null_resource.a"))
-	if err != nil || made.Preseeded {
+	if err != nil || made.Preseeded || made.AppliedFile != "" {
 		t.Errorf("LoadPlan() = %+v, %v; want a plan not marked preseeded", made, err)
-	}
-}
-
-func TestServiceCache_PlanSeeded_GivenAPlanSource_ShouldBeTrueForAFileOrStdin(t *testing.T) {
-	tests := []struct {
-		name string
-		seed func(t *testing.T, c *ServiceCache)
-		want bool
-	}{
-		{"Empty", func(*testing.T, *ServiceCache) {}, false},
-		{"File", func(t *testing.T, c *ServiceCache) { seedPlanFile(t, c, planJSONOf("null_resource.a")) }, true},
-		{"Stdin", func(t *testing.T, c *ServiceCache) {
-			if err := c.SeedPlan("", []byte(minimalPlanJSON)); err != nil {
-				t.Fatal(err)
-			}
-		}, true},
-		{"FileRereadFailed", func(t *testing.T, c *ServiceCache) {
-			seedPlanFile(t, c, planJSONOf("null_resource.a"))(nil)
-			if _, _, err := c.SeededPlan(true); err == nil {
-				t.Fatal("setup: the re-read of a removed file succeeded")
-			}
-		}, true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			c := NewServiceCache()
-			tc.seed(t, c)
-
-			if got := c.PlanSeeded(); got != tc.want {
-				t.Errorf("PlanSeeded() = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -1205,7 +1173,7 @@ func TestServiceCache_SeededPlanJSON(t *testing.T) {
 				}
 				return
 			}
-			parsed, err := loadPreseededPlan(tc.want)
+			parsed, err := loadPreseededPlan(plan.AppliedFile, tc.want)
 			if err != nil {
 				t.Fatal(err)
 			}

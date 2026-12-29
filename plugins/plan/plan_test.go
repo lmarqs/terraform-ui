@@ -710,9 +710,6 @@ func TestPlugin_WhenStaleReplanReturnsNoChanges_ShouldNotEmitApplyRequest(t *tes
 	if view := p.View(80, 24); !strings.Contains(view, "No changes.") || strings.Contains(view, "Nothing applied yet") {
 		t.Errorf("View should show only the no-changes verdict, got: %q", view)
 	}
-	if cmd := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}}); cmd != nil {
-		t.Error("a on a plan with no changes: cmd != nil, want nil")
-	}
 }
 
 // newStalePlugin returns Plan on a finished plan with a change that went stale.
@@ -1242,10 +1239,7 @@ func TestPlugin_Reopen_ShouldPlanOnlyWithoutACurrentPlan(t *testing.T) {
 	}
 }
 
-const (
-	failedPlanNotice = "Plan failed: terraform hit an error, so changes may be missing."
-	failedPlanReason = "terraform cannot apply a plan that failed"
-)
+const failedPlanNotice = "Plan failed: terraform hit an error, so changes may be missing."
 
 // erroredSummary is a loaded plan that failed, as terraform writes one: errored and incomplete.
 func erroredSummary(addresses ...string) *sdk.PlanSummary {

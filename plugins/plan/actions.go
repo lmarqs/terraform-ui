@@ -48,16 +48,12 @@ func (e *Plugin) buildActionFrame(pins []string) *frames.ActionFrame {
 	}
 
 	var actions []frames.Action
-	if e.offersApply() {
-		if reason := e.applyRefusal(); reason != "" {
-			title += "\n" + reason
-		} else {
-			title += "\n" + e.applyScope()
-			actions = append(actions,
-				frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},
-				frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply},
-			)
-		}
+	if e.status == sdk.StatusDone && !e.input.JSON {
+		title += "\n" + e.applyScope()
+		actions = append(actions,
+			frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},
+			frames.Action{Key: "A", Label: "auto-apply", Handler: e.requestAutoApply},
+		)
 	}
 	actions = append(actions,
 		frames.Action{

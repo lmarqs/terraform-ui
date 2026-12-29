@@ -47,7 +47,7 @@ func (c *ServiceCache) SeedPlan(filePath string, stdin []byte) error {
 	defer c.mu.Unlock()
 
 	if stdin != nil {
-		plan, err := loadPreseededPlan(stdin)
+		plan, err := loadPreseededPlan("-", stdin)
 		if err != nil {
 			return err
 		}
@@ -145,19 +145,19 @@ func readPlanFile(path string) (*sdk.PlanSummary, []byte, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading plan file: %w", err)
 	}
-	plan, err := loadPreseededPlan(raw)
+	plan, err := loadPreseededPlan(path, raw)
 	if err != nil {
 		return nil, nil, err
 	}
 	return plan, raw, nil
 }
 
-func loadPreseededPlan(data []byte) (*sdk.PlanSummary, error) {
+func loadPreseededPlan(source string, data []byte) (*sdk.PlanSummary, error) {
 	plan, err := LoadPlan(data)
 	if err != nil {
 		return nil, err
 	}
-	plan.Preseeded = true
+	plan.Preseeded, plan.AppliedFile = true, source
 	return plan, nil
 }
 
@@ -166,14 +166,6 @@ func (c *ServiceCache) PlanSnapshot() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.planSource.kind == sourceStdin
-}
-
-// PlanSeeded reports whether the plan comes from a file or stdin, also after a
-// failed re-read of the file.
-func (c *ServiceCache) PlanSeeded() bool {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.planSource.kind != sourceNone
 }
 
 // State returns the state and the list of its resources, with ok false when there is none

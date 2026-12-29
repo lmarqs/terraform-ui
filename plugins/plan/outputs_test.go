@@ -305,9 +305,6 @@ func TestPlugin_GivenOnlyInvocations_ShouldOfferApplyAndExitTwo(t *testing.T) {
 			t.Errorf("View() is missing %q:\n%s", want, view)
 		}
 	}
-	if !p.offersApply() {
-		t.Error("offersApply() = false, want true")
-	}
 	if code := p.ExitCode(); code != 2 {
 		t.Errorf("ExitCode() = %d, want 2", code)
 	}

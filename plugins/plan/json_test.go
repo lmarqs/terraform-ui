@@ -46,7 +46,7 @@ func TestStdout_GivenAPrintedJSONPlan_WhenRefreshRunsAndFails_ShouldBeEmpty(t *t
 const (
 	jsonDocument = " {\"format_version\":\"1.2\"}\n"
 	jsonAddress  = "aws_instance.web"
-	jsonRefusal  = "plan -json only prints the plan"
+	jsonRefusal  = "Nothing applied: plan -json only prints the plan"
 )
 
 func jsonSummary() *sdk.PlanSummary {
@@ -129,51 +129,28 @@ func TestUpdate_GivenAJSONPlan_ShouldRequestNoAssessmentAndSendNoEvent(t *testin
 }
 
 func TestApplyRequest_GivenAJSONPlan_ShouldSayWhyAndStartNothing(t *testing.T) {
-	loaded := jsonService(jsonSummary())
-	made := jsonService(jsonSummary())
-	for name, tt := range map[string]struct {
-		svc    sdk.Service
-		calls  *sdktest.MockService
-		reason string
-	}{
-		"made by the run":   {made, made, jsonRefusal},
-		"loaded with -plan": {refusingService{loaded}, loaded, applyRefusalReason},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, h := newTestPluginWithHarness(tt.svc)
-			drainActivate(t, p, Input{JSON: true})
-			h.Ctx.Pins = append(h.Ctx.Pins, jsonAddress)
+	svc := jsonService(jsonSummary())
+	p, h := newTestPluginWithHarness(svc)
+	drainActivate(t, p, Input{JSON: true})
+	h.Ctx.Pins = sdk.Pins{jsonAddress}
 
-			for _, key := range []string{"a", "A"} {
-				assertRefuses(t, p, key, "Nothing applied: "+tt.reason)
-			}
-			if p.Busy() || len(tt.calls.PlanJSONCalls) != 1 || len(tt.calls.PlanCalls) != 0 {
-				t.Errorf("an apply request started a plan")
-			}
-			for _, chip := range p.listActions() {
-				if chip.Key == "a" || chip.Key == "A" {
-					t.Errorf("the actions bar offers %q %s", chip.Key, chip.Label)
-				}
-			}
-
-			pressKeys(p, "!")
-
-			view := ansi.Strip(p.View(100, 20))
-			if !strings.Contains(view, tt.reason) || strings.Contains(view, "auto-apply") {
-				t.Errorf("the palette lacks %q or offers an apply:\n%s", tt.reason, view)
-			}
-		})
+	for _, key := range []string{"a", "A"} {
+		cmd := pressKeys(p, key)
+		if cmd == nil {
+			t.Fatalf("%q did nothing, want %q", key, jsonRefusal)
+		}
+		if got := cmd(); got != (sdk.ActionRefusedMsg{Reason: jsonRefusal}) {
+			t.Errorf("%q returned %T %+v, want the refusal %q", key, got, got, jsonRefusal)
+		}
 	}
-}
-
-func assertRefuses(t *testing.T, p *Plugin, key, want string) {
-	t.Helper()
-	cmd := pressKeys(p, key)
-	if cmd == nil {
-		t.Fatalf("%q did nothing, want %q", key, want)
+	if p.Busy() || len(svc.PlanJSONCalls) != 1 || len(svc.PlanCalls) != 0 {
+		t.Errorf("an apply request started a plan")
 	}
-	if got := cmd(); got != (sdk.ActionRefusedMsg{Reason: want}) {
-		t.Errorf("%q returned %T %+v, want the refusal %q", key, got, got, want)
+	bar := ansi.Strip(p.View(100, 20))
+	pressKeys(p, "!")
+	palette := ansi.Strip(p.View(100, 20))
+	if !strings.Contains(palette, "untaint") || strings.Contains(bar+palette, "apply") {
+		t.Errorf("the actions bar or the palette offers an apply:\n%s\n%s", bar, palette)
 	}
 }
 

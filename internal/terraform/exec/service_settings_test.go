@@ -293,7 +293,7 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 			sdk.TerraformSettings{Typed: sdk.TypedFlags{"-out=mine", "-lock"}}, plan(sdk.PlanOptions{PlanFile: "mine"}), "plan -no-color -input=false -out=mine -lock",
 		},
 		"plan with default settings": {atDefaults, plan(sdk.PlanOptions{PlanFile: "p"}), "plan -no-color -input=false " + settingsAtTheirDefaults + " -out=p"},
-		"apply of a plan file":       {run: apply(sdk.ApplyOptions{PlanFile: "p", ExtraArgs: []string{"-new"}}), want: "apply -no-color -input=false p"},
+		"apply of a plan file":       {run: apply(sdk.ApplyOptions{PlanFile: "p", ExtraArgs: []string{"-new"}}), want: "apply -no-color -input=false -new p"},
 		"apply that is approved": {
 			run: apply(sdk.ApplyOptions{AutoApprove: true, ExtraArgs: []string{"-new"}}), want: "apply -no-color -input=false -auto-approve -new",
 		},

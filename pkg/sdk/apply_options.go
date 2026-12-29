@@ -6,6 +6,6 @@ import "io"
 type ApplyOptions struct {
 	PlanFile    string
 	AutoApprove bool
-	ExtraArgs   []string // follow every flag, as typed after --; an apply of PlanFile gets none
+	ExtraArgs   []string // follow every flag, as typed after --, and come before PlanFile
 	Writer      io.Writer
 }

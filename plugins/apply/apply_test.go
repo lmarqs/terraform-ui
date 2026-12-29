@@ -529,6 +529,20 @@ func TestRunApply_ShouldPassTheExtraArgsAndThePlanFile(t *testing.T) {
 	}
 }
 
+func TestRunApply_GivenAReviewedPlan_ShouldLeaveOutTheExtraArgsThatPlanGot(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	h := sdktest.NewDeps(svc)
+	h.Ctx.ExtraArgs = []string{"-destroy"}
+	p.Init(h.Deps)
+
+	collectApplyResult(t, p.ApplyPlan("/tmp/x.tfplan", Input{AutoApprove: true, Plan: &sdk.PlanSummary{}}))
+
+	if len(svc.ApplyCalls) != 1 || len(svc.ApplyCalls[0].ExtraArgs) != 0 {
+		t.Errorf("applies = %+v, want one without extra arguments", svc.ApplyCalls)
+	}
+}
+
 func collectApplyResult(t *testing.T, cmd tea.Cmd) ApplyResultMsg {
 	t.Helper()
 	done := make(chan ApplyResultMsg, 1)

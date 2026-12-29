@@ -1,7 +1,8 @@
 // Package apply runs terraform apply in two modes:
 //   - Plan-file mode: consumes the plan artifact the plan plugin hands over,
 //     after the user reviewed its diff, and asks for confirmation. Both the TUI and the
-//     interactive `tfui apply` reach apply this way.
+//     interactive `tfui apply` reach apply this way. A plan file named on the command line
+//     is applied without a question, as terraform does.
 //   - One-shot mode (`tfui apply --auto-approve`): terraform plans and applies in one
 //     run, with no review or prompt.
 package apply
@@ -82,8 +83,8 @@ func (e *Plugin) Busy() bool             { return e.status == sdk.StatusLoading 
 // ResultFailed implements sdk.ResultScreen.
 func (e *Plugin) ResultFailed() bool { return e.status == sdk.StatusError }
 
-// ApplyPlan stages the plan file the plan plugin handed over and activates
-// apply with input. Called by the app when routing ApplyRequestMsg from plan.
+// ApplyPlan stages the plan file that the plan plugin handed over, or the user named, and
+// activates apply with input.
 func (e *Plugin) ApplyPlan(planFile string, input Input) tea.Cmd {
 	e.planFile = planFile
 	return e.Activate(input)
@@ -232,6 +233,9 @@ func (e *Plugin) runApply() tea.Cmd {
 	var opts sdk.ApplyOptions
 	if e.GetCtx != nil {
 		opts = e.GetCtx().ApplyOptions()
+	}
+	if e.input.Plan != nil {
+		opts.ExtraArgs = nil // the command line gave them to the plan
 	}
 	e.appliedPlanFile = e.planFile != ""
 	opts.PlanFile = e.planFile

@@ -33,13 +33,14 @@ func ApplyCommand(settings sdk.TerraformSettings, opts sdk.ApplyOptions) sdk.Com
 	if opts.AutoApprove && len(settings.Typed.Values("auto-approve")) == 0 {
 		flags = []string{"-auto-approve"}
 	}
-	if opts.PlanFile == "" {
-		command := newCommand("apply", settings, flags)
-		command.Flags = append(command.Flags, opts.ExtraArgs...)
-		return command
+	var file []string
+	if opts.PlanFile != "" {
+		settings.Typed = settings.Typed.Keep(func(name string) bool { return !planningFlags.has(name) })
+		file = []string{opts.PlanFile}
 	}
-	settings.Typed = settings.Typed.Keep(func(name string) bool { return !planningFlags.has(name) })
-	return newCommand("apply", settings, flags, opts.PlanFile)
+	command := newCommand("apply", settings, flags, file...)
+	command.Flags = append(command.Flags, opts.ExtraArgs...)
+	return command
 }
 
 func InitCommand(settings sdk.TerraformSettings) sdk.Command {

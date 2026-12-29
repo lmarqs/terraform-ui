@@ -263,8 +263,7 @@ func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldRunOnlyWhatReadsTheGi
 				}
 				return
 			}
-			// apply refuses a JSON plan before it looks at the workspace.
-			if code != 1 || !strings.Contains(message, tc.reason) && !strings.Contains(message, "a JSON plan cannot be applied") {
+			if code != 1 || !strings.Contains(message, tc.reason) {
 				t.Errorf("exit %d message %q, want exit 1 with %q", code, message, tc.reason)
 			}
 		})
