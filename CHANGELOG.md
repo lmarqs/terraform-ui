@@ -1,3 +1,10 @@
+## [2.5.4](https://github.com/lmarqs/terraform-ui/compare/v2.5.3...v2.5.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **workspace,force-unlock:** wait for terraform after Ctrl+C ([#294](https://github.com/lmarqs/terraform-ui/issues/294)) ([2365209](https://github.com/lmarqs/terraform-ui/commit/2365209ce8fb6ec0902d8b15cec0f1e7e1afe1e2)), closes [#269](https://github.com/lmarqs/terraform-ui/issues/269)
+
 ## [2.5.3](https://github.com/lmarqs/terraform-ui/compare/v2.5.2...v2.5.3) (2026-12-29)
 
 
