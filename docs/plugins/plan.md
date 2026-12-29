@@ -185,7 +185,11 @@ The rows come first, before the outputs that change. The cursor reaches them, bu
 
 Without such an object and without a change to an output, the plan says "No changes outside Terraform.", or "No changes outside Terraform to the targeted resources. Other resources may have changed." when it is targeted.
 
-A refresh-only plan loaded with `-plan` lists the same rows. When it has none, tfui cannot tell its mode and shows the message of a normal plan. A normal plan does not list what changed outside Terraform.
+When a `moved` block is the only difference, terraform has nothing to apply, and the plan says the same.
+
+A refresh-only plan loaded with `-plan` lists the same rows. When it has none, tfui cannot tell its mode and shows the message of a normal plan.
+
+A normal plan does not list what changed outside Terraform. The exception is one loaded with `-plan` that covers no resource and changes only outputs: its JSON looks like that of a refresh-only plan, so tfui shows it as one.
 
 ### Pins without an instance key
 

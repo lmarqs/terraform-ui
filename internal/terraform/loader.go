@@ -35,9 +35,11 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 
 	summary := ParsePlan(plan)
 	summary.PolicyEvidence = evidence
-	// A normal plan has drift too, but its resource_changes already answer it. A
-	// refresh-only plan has no such key.
-	if _, planned := doc["resource_changes"]; !planned {
+	// Any plan can report drift, but only a refresh-only one records it. Such a plan has no
+	// resource_changes, and neither has a normal plan that covers no resource: that one is
+	// often not applyable, and otherwise looks the same.
+	_, planned := doc["resource_changes"]
+	if !planned && doc["applyable"] != false {
 		summary.Drift = parseDrift(plan.ResourceDrift)
 	}
 	// tfjson.Plan has no field for it.
@@ -45,6 +47,19 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 
 	DetectPhantomChanges(summary.Changes)
 
+	return summary, nil
+}
+
+// LoadRunPlan is LoadPlan for a plan that tfui ran in the given mode. The mode, unlike
+// the document, tells whether the plan is refresh-only, and only such a plan has Drift.
+func LoadRunPlan(data []byte, mode sdk.RefreshMode) (*PlanSummary, error) {
+	summary, err := LoadPlan(data)
+	if err != nil {
+		return nil, err
+	}
+	if mode != sdk.RefreshOnly {
+		summary.Drift = nil
+	}
 	return summary, nil
 }
 

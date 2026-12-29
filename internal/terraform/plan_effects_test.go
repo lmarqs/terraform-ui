@@ -339,3 +339,49 @@ func TestLoadPlan_GivenDriftWithoutAnAction_ShouldListOnlyAMove(t *testing.T) {
 		t.Errorf("Drift = %+v, want %+v", summary.Drift, want)
 	}
 }
+
+// driftPlan is a document without resource_changes, which terraform omits from a
+// refresh-only plan and from a normal plan that covers no resource.
+func driftPlan(fields string) []byte {
+	return []byte(`{"format_version":"1.2",` + fields + `"resource_drift":[` +
+		effectsResource("", `{"actions":["delete"],"before":{"input":"a"},"after":null,"after_unknown":{}}`) + `]}`)
+}
+
+func TestLoadPlan_GivenDriftWithoutResourceChanges_ShouldListItUnlessThereIsNothingToApply(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fields string
+		want   int
+	}{
+		"applyable":     {`"applyable":true,`, 1},
+		"not applyable": {`"applyable":false,`, 0},
+		"unknown":       {"", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			summary, err := LoadPlan(driftPlan(tc.fields))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(summary.Drift) != tc.want || summary.Empty() != (tc.want == 0) {
+				t.Errorf("Drift = %+v, Empty() = %v; want %d entries", summary.Drift, summary.Empty(), tc.want)
+			}
+		})
+	}
+}
+
+func TestLoadRunPlan_GivenDrift_ShouldListItOnlyForARefreshOnlyRun(t *testing.T) {
+	for mode, want := range map[sdk.RefreshMode]int{sdk.RefreshOnly: 1, sdk.RefreshEnabled: 0, sdk.RefreshDisabled: 0, sdk.PlanOptions{}.Refresh: 0} {
+		summary, err := LoadRunPlan(driftPlan(`"applyable":true,`), mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(summary.Drift) != want {
+			t.Errorf("mode %v: Drift = %+v, want %d entries", mode, summary.Drift, want)
+		}
+	}
+}
+
+func TestLoadRunPlan_GivenAnUnreadableDocument_ShouldFail(t *testing.T) {
+	if summary, err := LoadRunPlan([]byte("{"), sdk.RefreshOnly); summary != nil || err == nil {
+		t.Errorf("LoadRunPlan() = %+v, %v; want only an error", summary, err)
+	}
+}

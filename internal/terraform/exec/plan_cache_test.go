@@ -431,3 +431,32 @@ func readFile(t *testing.T, path string) []byte {
 	}
 	return data
 }
+
+func TestPlan_GivenDriftWithoutResourceChanges_ShouldListItOnlyForARefreshOnlyRun(t *testing.T) {
+	const document = `{"format_version":"1.2","applyable":true,"output_changes":{"o":{"actions":["create"],"before":null,"after":"a"}},` +
+		`"resource_drift":[{"address":"local_file.a","mode":"managed","type":"local_file","name":"a","change":{"actions":["delete"],"before":{},"after":null}}]}`
+	for name, tc := range map[string]struct {
+		opts sdk.PlanOptions
+		want []sdk.DriftChange
+	}{
+		"normal":       {sdk.PlanOptions{}, nil},
+		"refresh-only": {sdk.PlanOptions{Refresh: sdk.RefreshOnly}, []sdk.DriftChange{{Address: "local_file.a", Action: sdk.ActionDelete}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := showingTerraform(t, document)
+
+			human, err := svc.Plan(context.Background(), tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, data, err := svc.PlanJSON(context.Background(), tc.opts)
+			if err != nil || string(data) != document {
+				t.Fatalf("PlanJSON() = %q, %v; want terraform's bytes", data, err)
+			}
+
+			if !reflect.DeepEqual(human.Drift, tc.want) || !reflect.DeepEqual(raw.Drift, tc.want) {
+				t.Errorf("Plan has drift %+v and PlanJSON %+v, want %+v", human.Drift, raw.Drift, tc.want)
+			}
+		})
+	}
+}

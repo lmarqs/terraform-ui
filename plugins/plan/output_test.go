@@ -2421,7 +2421,7 @@ func TestStdout_GivenDrift(t *testing.T) {
 		{"two", []string{"local_file.a", "local_file.b"}, "Changed outside Terraform:\n- local_file.a\n- local_file.b\n\nRefresh only: 2 objects changed outside Terraform.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := newDriftPlugin(tc.addresses...)
+			p := newDriftPlugin(t, tc.addresses...)
 
 			assertStdout(t, p, tc.want)
 			if code := p.ExitCode(); code != 2 {
@@ -2464,5 +2464,15 @@ func TestStdout_GivenARefreshOnlyPlanWithoutDrift_ShouldSaySo(t *testing.T) {
 				t.Errorf("ExitCode() = %d, want %d", code, tc.code)
 			}
 		})
+	}
+}
+
+func TestStdout_GivenALoadedPlanWithDrift_ShouldListIt(t *testing.T) {
+	svc, _ := modeService(&sdk.PlanSummary{Preseeded: true, Drift: []sdk.DriftChange{{Address: "local_file.a", Action: sdk.ActionDelete}}})
+	p := drainActivate(t, newTestPlugin(svc), Input{})
+
+	assertStdout(t, p, "Changed outside Terraform:\n- local_file.a\n\nRefresh only: 1 object changed outside Terraform.\n")
+	if code := p.ExitCode(); code != 2 {
+		t.Errorf("ExitCode() = %d, want 2", code)
 	}
 }

@@ -38,7 +38,7 @@ func TestApp_WhenAPlanCompletes_ShouldUnpinWhatItLeavesUnchangedUnlessItFailed(t
 
 func TestApp_WhenARefreshOnlyPlanCompletes_ShouldKeepThePinsOfWhatItRecords(t *testing.T) {
 	const drifted = "local_file.a"
-	summary := &sdk.PlanSummary{Drift: []sdk.DriftChange{{Address: drifted, Action: sdk.ActionDelete}}}
+	summary := &sdk.PlanSummary{Preseeded: true, Drift: []sdk.DriftChange{{Address: drifted, Action: sdk.ActionDelete}}}
 	app, msgs := newReviewedPlanApp(t, []string{drifted, prunedPin}, summary)
 
 	deliver(&app, msgs...)

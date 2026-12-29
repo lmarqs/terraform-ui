@@ -368,22 +368,23 @@ func TestPlugin_View_GivenAShortPane_WhenTheCursorIsBackOnTheFirstOfASection_Sho
 	}
 }
 
-func newDriftPlugin(addresses ...string) *Plugin {
+// newDriftPlugin shows a refresh-only run that found every address deleted.
+func newDriftPlugin(t *testing.T, addresses ...string) *Plugin {
+	t.Helper()
 	summary := &sdk.PlanSummary{}
 	for _, address := range addresses {
 		summary.Drift = append(summary.Drift, sdk.DriftChange{Address: address, Action: sdk.ActionDelete})
 	}
-	p := newTestPlugin(&sdktest.MockService{})
-	p.Update(PlanResultMsg{Summary: summary})
-	return p
+	svc, _ := modeService(summary)
+	return drainActivate(t, newTestPlugin(svc), Input{Mode: refreshOnlyMode})
 }
 
 func TestPlanView_GivenDrift_ShouldListItInItsOwnSection(t *testing.T) {
-	p := newDriftPlugin("local_file.a")
+	p := newDriftPlugin(t, "local_file.a")
 
 	view := trimmedView(p, 80, 20)
 
-	for _, want := range []string{"Changed outside Terraform:\n  - local_file.a\n", "Plan: 1 changed outside Terraform\n", "a apply", "A auto-apply"} {
+	for _, want := range []string{"Changed outside Terraform:\n  - local_file.a\n", "Plan: 1 changed outside Terraform [refresh-only]\n", "a apply", "A auto-apply"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("View() is missing %q:\n%s", want, view)
 		}
@@ -397,7 +398,7 @@ func TestPlanView_GivenDrift_ShouldListItInItsOwnSection(t *testing.T) {
 }
 
 func TestPlanView_GivenDriftAndOutputs_ShouldPutTheDriftFirst(t *testing.T) {
-	p := newDriftPlugin("local_file.a", "local_file.b")
+	p := newDriftPlugin(t, "local_file.a", "local_file.b")
 	p.summary.Outputs = []sdk.OutputChange{{Name: "one", Action: sdk.ActionUpdate}}
 	p.showPlan(p.summary)
 
@@ -415,7 +416,7 @@ func TestPlanView_GivenMoreDriftThanRows_ShouldReachEveryRowAndTheHeading(t *tes
 	for i := range addresses {
 		addresses[i] = fmt.Sprintf("local_file.n%02d", i)
 	}
-	p := newDriftPlugin(addresses...)
+	p := newDriftPlugin(t, addresses...)
 	p.View(80, 12)
 
 	pressKeys(p, "G")
@@ -430,7 +431,7 @@ func TestPlanView_GivenMoreDriftThanRows_ShouldReachEveryRowAndTheHeading(t *tes
 }
 
 func TestPlanView_GivenDriftAndAKeyForARow_ShouldActOnNothing(t *testing.T) {
-	p := newDriftPlugin("local_file.a")
+	p := newDriftPlugin(t, "local_file.a")
 	before := p.View(80, 20)
 
 	for _, key := range []string{"e", "t", "T", " ", "i", "/"} {
@@ -444,7 +445,7 @@ func TestPlanView_GivenDriftAndAKeyForARow_ShouldActOnNothing(t *testing.T) {
 }
 
 func TestPlan_GivenDriftWithAnEscapeCharacter_ShouldPrintItEscaped(t *testing.T) {
-	p := newDriftPlugin("local_file.a[\"\x1b[2J\"]")
+	p := newDriftPlugin(t, "local_file.a[\"\x1b[2J\"]")
 	const escaped = `- local_file.a["\x1b[2J"]`
 
 	stdout, _ := p.Stdout()

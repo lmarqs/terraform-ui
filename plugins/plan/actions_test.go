@@ -469,8 +469,8 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	outputsOnly := newOutputsPlugin(nil, "one", "two")
 	oneOfEach := newSectionsPlugin(twoChanges()[:1], []string{"one"}, sdk.ActionInvocation{Address: "action.a.b"})
 	invocationsOnly := newSectionsPlugin(nil, nil, sdk.ActionInvocation{Address: "action.a.b"}, sdk.ActionInvocation{Address: "action.a.c"})
-	oneDrift := newDriftPlugin("local_file.a")
-	driftAndOutput := newDriftPlugin("local_file.a", "local_file.b")
+	oneDrift := newDriftPlugin(t, "local_file.a")
+	driftAndOutput := newDriftPlugin(t, "local_file.a", "local_file.b")
 	driftAndOutput.summary.Outputs = []sdk.OutputChange{{Name: "one", Action: sdk.ActionUpdate}}
 	for _, plugin := range []*Plugin{oneOutput, outputsOnly, oneOfEach, invocationsOnly, oneDrift, driftAndOutput} {
 		plugin.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")

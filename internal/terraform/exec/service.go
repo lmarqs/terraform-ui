@@ -206,7 +206,7 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 		return nil, fmt.Errorf("reading plan file: %w", err)
 	}
 
-	summary, err := terraform.LoadPlan(data)
+	summary, err := terraform.LoadRunPlan(data, opts.Refresh)
 	if err != nil {
 		return nil, fmt.Errorf("reading plan file: %w", err)
 	}
@@ -587,7 +587,7 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 	if err != nil {
 		return nil, nil, err
 	}
-	summary, err := terraform.LoadPlan(data)
+	summary, err := terraform.LoadRunPlan(data, opts.Refresh)
 	if err != nil {
 		return nil, data, fmt.Errorf("reading plan file: %w", err)
 	}

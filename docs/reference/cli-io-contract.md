@@ -286,7 +286,8 @@ Without such an object, stdout is only the last line, `Refresh only: 0 objects c
 code is 0, or 2 when an output changes.
 
 A refresh-only plan loaded with `-plan` writes the same when it has such an object. When it has none, its JSON does not
-tell its mode, so tfui writes the `Plan:` line of a normal plan. `-json` writes terraform's own document in every case.
+tell its mode, so tfui writes the `Plan:` line of a normal plan. A loaded normal plan can also
+[look like a refresh-only one](../plugins/plan.md#what-a-refresh-only-plan-records). `-json` writes terraform's own document in every case.
 
 ## Pipe Scenarios
 

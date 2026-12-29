@@ -26,7 +26,6 @@ const (
 	forgetResource = `{"address":"terraform_data.gone","mode":"managed","type":"terraform_data","name":"gone","change":{"actions":["forget"],"before":{"input":"s3cr3t-attr"},"after":null,"after_unknown":{},"before_sensitive":{"input":true}}}`
 	moveResource   = `{"address":"terraform_data.renamed","previous_address":"terraform_data.old","mode":"managed","type":"terraform_data","name":"renamed","change":{"actions":["no-op"],"before":{"input":"a"},"after":{"input":"a"},"after_unknown":{}}}`
 	importResource = `{"address":"terraform_data.adopted","mode":"managed","type":"terraform_data","name":"adopted","change":{"actions":["no-op"],"before":{"input":"a"},"after":{"input":"a"},"after_unknown":{},"importing":{"id":"abc-123"}}}`
-	deletedDrift   = `{"address":"terraform_data.lost","mode":"managed","type":"terraform_data","name":"lost","change":{"actions":["delete"],"before":{"input":"s3cr3t-attr"},"after":null,"after_unknown":{}}}`
 
 	plainOutput     = `"endpoint":{"actions":["create"],"before":null,"after":"s3cr3t-plain","after_unknown":false}`
 	sensitiveOutput = `"password":{"actions":["update"],"before":"s3cr3t-before","after":"s3cr3t-after","after_unknown":false,"before_sensitive":true,"after_sensitive":true}`
@@ -89,7 +88,6 @@ func TestPlanEffects_GivenAPlanWithOnlyOneEffect_ShouldShowAndApplyIt(t *testing
 		{"forget", effectsDoc([]string{forgetResource}), []string{". terraform_data.gone (will no longer be managed by Terraform)", "1 to forget"}},
 		{"move", effectsDoc([]string{moveResource}), []string{"~. terraform_data.renamed (moved from terraform_data.old)", "1 to move"}},
 		{"import", effectsDoc([]string{importResource}), []string{"+. terraform_data.adopted (imported from abc-123)", "1 to import"}},
-		{"drift", `{"format_version":"1.2","resource_drift":[` + deletedDrift + `]}`, []string{"Changed outside Terraform:", "- terraform_data.lost", "1 changed outside Terraform"}},
 		{"output", effectsDoc(nil, plainOutput), []string{"Changes to Outputs:", "+ endpoint", "1 output to change"}},
 	} {
 		for _, keys := range []string{"ay", "A"} {

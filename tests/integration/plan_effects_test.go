@@ -225,11 +225,7 @@ output "token" {
 	}
 }
 
-// refreshOnlyDir holds the state of a file that was deleted outside terraform.
-func refreshOnlyDir(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	writeMain(t, dir, `terraform {
+const keptResource = `terraform {
   required_providers {
     local = {
       source  = "hashicorp/local"
@@ -237,7 +233,15 @@ func refreshOnlyDir(t *testing.T) string {
     }
   }
 }
-resource "local_file" "a" {
+resource "terraform_data" "kept" {}
+`
+
+// refreshOnlyDir holds the state of a file that was deleted outside terraform, next to
+// keptResource.
+func refreshOnlyDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeMain(t, dir, keptResource+`resource "local_file" "a" {
   filename = "${path.module}/a.txt"
   content  = "hello"
 }
@@ -262,5 +266,35 @@ func TestPlan_GivenRefreshOnly_ShouldReportADeletedFile(t *testing.T) {
 	stdout, stderr, err = runTfui("plan", "-project", dir, "-refresh-only", "-ci", "-json")
 	if !isExitCode(err, 2) || !strings.Contains(stdout, `"resource_drift":[{"address":"local_file.a"`) {
 		t.Errorf("tfui plan -refresh-only -json = %q, %v; want terraform's document and exit code 2\nstderr: %s", stdout, err, stderr)
+	}
+}
+
+func TestPlan_GivenDriftAndANormalPlanWithoutAnyResource_ShouldReportNoChanges(t *testing.T) {
+	dir := refreshOnlyDir(t)
+	writeMain(t, dir, keptResource)
+
+	if _, code := terraformIn(t, dir, "plan", "-input=false", "-detailed-exitcode", "-target=local_file.a", "-out=normal.tfplan"); code != 0 {
+		t.Fatalf("terraform plan -detailed-exitcode = %d, want 0", code)
+	}
+	document, _ := terraformIn(t, dir, "show", "-json", "normal.tfplan")
+	if !strings.Contains(document, `"resource_drift"`) || strings.Contains(document, `"resource_changes"`) {
+		t.Fatalf("setup: want drift and no resource_changes:\n%s", document)
+	}
+	planFile := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(planFile, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	const want = "\nPlan: 0 to add, 0 to change, 0 to destroy.\n"
+	for name, args := range map[string][]string{
+		"run":    {"plan", "-project", dir, "-ci", "-target=local_file.a"},
+		"loaded": {"plan", "-project", dir, "-ci", "-plan", planFile},
+	} {
+		if stdout, stderr, err := runTfui(args...); err != nil || stdout != want {
+			t.Errorf("%s: stdout = %q, %v; want %q and exit code 0\nstderr: %s", name, stdout, err, want, stderr)
+		}
+		if stdout, stderr, err := runTfui(append(args, "-json")...); err != nil || !strings.Contains(stdout, `"resource_drift"`) {
+			t.Errorf("%s -json: stdout = %q, %v; want terraform's document and exit code 0\nstderr: %s", name, stdout, err, stderr)
+		}
 	}
 }

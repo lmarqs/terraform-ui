@@ -77,7 +77,7 @@ func TestPlan_GivenRefreshOnly_WhenApplied_ShouldForgetTheDeletedFile(t *testing
 	}
 	tui.press("y")
 	tui.await("Apply complete.")
-	assertStateEquals(t, dir, nil)
+	assertStateEquals(t, dir, []string{"terraform_data.kept"})
 	assertFileNotExists(t, filepath.Join(dir, "a.txt"))
 
 	tui.press("\x1b")
