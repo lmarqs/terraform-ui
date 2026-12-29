@@ -64,6 +64,7 @@ type Plugin struct {
 	changing     ui.Timer // runs while there are changes
 	tainting     bool     // a cliTaintDoneMsg is on the way
 	errMsg       string
+	changeFailed bool   // errMsg is of a change, which no load may cover before the user has read it
 	partial      string // the line above errMsg when a batch failed midway
 	inspectErr   string
 	invalidating int // the plan invalidations of State's own changes that are on the way
@@ -179,6 +180,7 @@ func (e *Plugin) reset() {
 	e.resources = nil
 	e.errMsg = ""
 	e.partial = ""
+	e.changeFailed = false
 	e.inspectErr = ""
 	e.detail.Close()
 	e.list.Clear()
@@ -200,7 +202,7 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 			return e.Svc.Untaint(ctx, addr)
 		})
 	}
-	if e.status == sdk.StatusIdle || e.status == sdk.StatusError {
+	if e.status == sdk.StatusIdle || e.status == sdk.StatusError && !e.changeFailed {
 		e.status = sdk.StatusLoading
 		return tea.Batch(e.loadState(), e.timer.Start())
 	}
@@ -298,6 +300,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		var failed, changed tea.Cmd
 		if msg.err != nil {
 			failed = e.fail(msg.err, msg.partial)
+			e.changeFailed = true
 		}
 		if msg.err == nil || msg.partial != "" {
 			e.invalidating++

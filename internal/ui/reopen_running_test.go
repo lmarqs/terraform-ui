@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 type heldCall struct {
 	started chan context.Context
 	release chan struct{}
+	err     error // what the call ends with
 }
 
 func (h *heldCall) run(ctx context.Context) error {
@@ -25,7 +27,7 @@ func (h *heldCall) run(ctx context.Context) error {
 	case <-h.release:
 	case <-ctx.Done():
 	}
-	return ctx.Err()
+	return errors.Join(ctx.Err(), h.err)
 }
 
 // liveDriver runs commands beside the App, as the program does, and delivers their
@@ -200,13 +202,82 @@ func TestReopen_GivenAViewThatRunsTerraform_WhenOpenedFromHome_ShouldShowItsProg
 				t.Error("reopening cancelled the run")
 			}
 			close(call.release)
-			for isBusy(view) || isLoading(view) {
+			for isBusy(view) || hasStatus(view, sdk.StatusLoading) {
 				d.waitFor(t, "end of the run", func(tea.Msg) bool { return true })
 			}
 			if again := len(call.started); again != 0 {
 				t.Errorf("terraform ran %d more times", again)
 			}
 		})
+	}
+}
+
+func TestReopen_GivenARunThatFailedWhileTheUserWasAway_WhenOpened_ShouldShowTheErrorAndNotRunAgain(t *testing.T) {
+	for _, tc := range terraformRuns {
+		t.Run(tc.id+"/"+tc.key, func(t *testing.T) {
+			svc := listService()
+			call := &heldCall{started: make(chan context.Context, 8), release: make(chan struct{}), err: errors.New("quota exceeded")}
+			tc.hold(svc, call)
+			d := &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
+			view, _ := d.app.registry.ByID(tc.id)
+			d.launch(tc.start(d.appDriver))
+			d.leaveForHome()
+			close(call.release)
+			for isBusy(view) {
+				d.waitFor(t, "end of the run", func(tea.Msg) bool { return true })
+			}
+
+			d.launch(d.reopenKey(tc.key))
+
+			d.expect(t, tc.id)
+			if screen := d.screen(); !strings.Contains(screen, "quota exceeded") {
+				t.Errorf("screen =\n%s\nwant the error", screen)
+			}
+			if runs := len(call.started); runs != 1 {
+				t.Errorf("terraform ran %d times, want once", runs)
+			}
+		})
+	}
+}
+
+func TestReopen_GivenAFailedRemoval_WhenOpenedAgainAndAgain_ShouldShowTheErrorUntilARefresh(t *testing.T) {
+	svc := listService()
+	svc.StateRmFn = func(context.Context, string) error { return errors.New("quota exceeded") }
+	d := newRoutedApp(t, svc, "")
+	removal := fromState('d')(d)
+	d.leaveForHome()
+	d.drain(removal)
+
+	for range 2 {
+		d.visit("state")
+		if screen := d.screen(); !strings.Contains(screen, "quota exceeded") {
+			t.Fatalf("screen =\n%s\nwant the error", screen)
+		}
+		d.leaveForHome()
+	}
+	d.visit("state")
+	d.drain(d.press(tea.KeyCtrlR))
+	if screen := d.screen(); !strings.Contains(screen, web) {
+		t.Errorf("screen =\n%s\nwant the list", screen)
+	}
+}
+
+func TestReopen_GivenAListThatFailedToLoad_WhenOpenedAgain_ShouldLoadIt(t *testing.T) {
+	svc := listService()
+	lists := svc.StateListFn
+	svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+		return nil, errors.New("no network")
+	}
+	d := newRoutedApp(t, svc, "")
+	load := d.open("state")
+	d.leaveForHome()
+	d.drain(load)
+	svc.StateListFn = lists
+
+	d.visit("state")
+
+	if screen := d.screen(); !strings.Contains(screen, web) {
+		t.Errorf("screen =\n%s\nwant the list", screen)
 	}
 }
 
