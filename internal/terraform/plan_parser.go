@@ -22,47 +22,13 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 	}
 
 	for _, rc := range plan.ResourceChanges {
-		if rc == nil || rc.Change == nil {
+		action := resourceAction(rc)
+		switch action {
+		case ActionNoOp:
 			continue
-		}
-
-		action := mapActions(rc.Change.Actions)
-		if action == ActionNoOp {
-			switch {
-			case rc.PreviousAddress != "":
-				action = ActionMove
-			case rc.Change.Importing != nil:
-				action = ActionImport
-			default:
-				continue
-			}
-		}
-		if action == ActionRead {
+		case ActionRead:
 			summary.ToRead++
 			continue
-		}
-
-		change := PlanChange{
-			Resource: Resource{
-				Address:      rc.Address,
-				Type:         rc.Type,
-				Name:         rc.Name,
-				Module:       ExtractModule(rc.Address),
-				ProviderName: rc.ProviderName,
-				Deposed:      rc.DeposedKey,
-			},
-			Action:          action,
-			PreviousAddress: rc.PreviousAddress,
-			ImportID:        importID(rc.Change.Importing),
-		}
-		// Terraform changes nothing in a forgotten object, and a diff to null would read as a destroy.
-		if action != ActionForget {
-			change.AttributeDiffs = parseAttributeDiffs(rc.Change)
-		}
-
-		summary.Changes = append(summary.Changes, change)
-
-		switch action {
 		case ActionCreate:
 			summary.ToCreate++
 		case ActionUpdate:
@@ -80,12 +46,63 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 		if rc.Change.Importing != nil {
 			summary.ToImport++
 		}
+		summary.Changes = append(summary.Changes, planChange(rc, action))
 	}
 	summary.Outputs = parseOutputChanges(plan.OutputChanges)
 	summary.Invocations = parseActionInvocations(plan.ActionInvocations)
 	summary.Incomplete = plan.Complete != nil && !*plan.Complete
 
 	return summary
+}
+
+// parseDrift lists what changed outside terraform.
+func parseDrift(drift []*tfjson.ResourceChange) []PlanChange {
+	var changes []PlanChange
+	for _, rc := range drift {
+		if action := resourceAction(rc); action != ActionNoOp {
+			changes = append(changes, planChange(rc, action))
+		}
+	}
+	return changes
+}
+
+// resourceAction is the action of rc, where a no-op that moves or imports the resource
+// counts as that.
+func resourceAction(rc *tfjson.ResourceChange) Action {
+	if rc == nil || rc.Change == nil {
+		return ActionNoOp
+	}
+	action := mapActions(rc.Change.Actions)
+	switch {
+	case action != ActionNoOp:
+		return action
+	case rc.PreviousAddress != "":
+		return ActionMove
+	case rc.Change.Importing != nil:
+		return ActionImport
+	}
+	return ActionNoOp
+}
+
+func planChange(rc *tfjson.ResourceChange, action Action) PlanChange {
+	change := PlanChange{
+		Resource: Resource{
+			Address:      rc.Address,
+			Type:         rc.Type,
+			Name:         rc.Name,
+			Module:       ExtractModule(rc.Address),
+			ProviderName: rc.ProviderName,
+			Deposed:      rc.DeposedKey,
+		},
+		Action:          action,
+		PreviousAddress: rc.PreviousAddress,
+		ImportID:        importID(rc.Change.Importing),
+	}
+	// Terraform changes nothing in a forgotten object, and a diff to null would read as a destroy.
+	if action != ActionForget {
+		change.AttributeDiffs = parseAttributeDiffs(rc.Change)
+	}
+	return change
 }
 
 // importID is what a resource is imported from, as text to show.

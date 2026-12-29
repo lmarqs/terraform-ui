@@ -823,16 +823,7 @@ func (e *Plugin) Stdout() ([]byte, error) {
 	for _, output := range e.summary.Outputs {
 		fmt.Fprintf(&b, "%s output.%s\n", plainActionSymbol(output.Action), output.Name)
 	}
-	b.WriteString("\nPlan: ")
-	if e.summary.ToImport > 0 {
-		fmt.Fprintf(&b, "%d to import, ", e.summary.ToImport)
-	}
-	fmt.Fprintf(&b, "%d to add, %d to change, %d to destroy.",
-		e.summary.ToCreate, e.summary.ToUpdate, e.summary.ToDelete)
-	if invocations := len(e.summary.Invocations); invocations > 0 {
-		fmt.Fprintf(&b, " Actions: %d to invoke.", invocations)
-	}
-	b.WriteString("\n")
+	b.WriteString("\n" + e.summary.PlainSummary() + "\n")
 	if risk := e.overallRisk(); e.assessmentDiagnostic() == "" && risk > sdk.RiskNone {
 		fmt.Fprintf(&b, "Risk: %s\n", risk)
 	}

@@ -152,6 +152,57 @@ func TestLoadPlan_GivenNothingThatChanges_ShouldBeEmpty(t *testing.T) {
 	}
 }
 
+func TestLoadPlan_GivenDrift_ShouldListOnlyThatOfARefreshOnlyPlan(t *testing.T) {
+	drift := `"resource_drift":[` +
+		effectsResource("", `{"actions":["update"],"before":{"input":"plum"},"after":{"input":"pear"},"after_unknown":{}}`) + `,` +
+		strings.ReplaceAll(effectsResource("", `{"actions":["delete"],"before":{"input":"plum"},"after":null,"after_unknown":{}}`), "web", "old") + `,` +
+		strings.ReplaceAll(effectsResource("", `{"actions":["no-op"],"before":{},"after":{},"after_unknown":{}}`), "web", "same") + `]`
+	created := `"resource_changes":[` + effectsResource("", `{"actions":["create"],"before":null,"after":{},"after_unknown":{}}`) + `],`
+	recorded := []string{"update terraform_data.web", "delete terraform_data.old"}
+	for name, tc := range map[string]struct {
+		fields      string
+		refreshOnly bool
+		want        []string
+	}{
+		"refresh-only":                       {`"applyable":true,`, true, recorded},
+		"refresh-only of an older terraform": {"", true, recorded},
+		"normal":                             {`"applyable":true,` + created, false, []string{"create terraform_data.web"}},
+		// Terraform writes no resource_changes for a resource that is gone from the configuration too.
+		"normal without any resource": {`"applyable":false,`, false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			summary, err := LoadPlan([]byte(`{"format_version":"1.2",` + tc.fields + drift + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var got []string
+			for _, change := range summary.Changes {
+				got = append(got, string(change.Action)+" "+change.Resource.Address)
+			}
+			if !reflect.DeepEqual(got, tc.want) || summary.RefreshOnly != tc.refreshOnly {
+				t.Errorf("changes = %q, RefreshOnly = %t; want %q, %t", got, summary.RefreshOnly, tc.want, tc.refreshOnly)
+			}
+			if tc.refreshOnly && summary.ToUpdate+summary.ToDelete != 0 {
+				t.Errorf("the drift counts as %d to change and %d to destroy, want none", summary.ToUpdate, summary.ToDelete)
+			}
+		})
+	}
+}
+
+func TestLoadPlan_GivenARefreshOnlyPlan_ShouldLeaveItsDriftOutOfTheRiskPolicy(t *testing.T) {
+	summary, err := LoadPlan([]byte(`{"format_version":"1.2","resource_drift":[` +
+		effectsResource("", `{"actions":["delete"],"before":{"input":"plum"},"after":null,"after_unknown":{}}`) + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []sdk.PolicyResourceEvidence{{Address: "terraform_data.web", Actions: []string{"delete"}, Exclusion: sdk.ExclusionNoOp}}
+	if got := summary.PolicyEvidence; got.ErrorCode != "" || !reflect.DeepEqual(got.Resources, want) {
+		t.Errorf("evidence = %+v, want %+v", got, want)
+	}
+}
+
 func TestLoadPlan_GivenUnreadableBytes_ShouldFailWithoutASummary(t *testing.T) {
 	for name, source := range map[string]string{
 		"truncated":          `{"format_version":"1.2","resource_changes":[`,

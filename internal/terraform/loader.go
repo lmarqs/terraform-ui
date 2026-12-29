@@ -29,7 +29,8 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 		return nil, fmt.Errorf("parsing plan JSON: expected one JSON document")
 	}
 
-	evidence := policyEvidence(data, doc)
+	refreshOnly := isRefreshOnly(doc)
+	evidence := policyEvidence(data, doc, refreshOnly)
 
 	plan, err := decodeDisplayPlan(data, doc)
 	if err != nil {
@@ -40,10 +41,22 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 	summary.PolicyEvidence = evidence
 	// tfjson.Plan has no field for it.
 	summary.Errored, _ = doc["errored"].(bool)
+	if refreshOnly {
+		summary.RefreshOnly, summary.Changes = true, parseDrift(plan.ResourceDrift)
+	}
 
 	DetectPhantomChanges(summary.Changes)
 
 	return summary, nil
+}
+
+// isRefreshOnly reports whether doc is a refresh-only plan that records something. Any
+// plan can have drift, but terraform leaves resource_changes out of a refresh-only one.
+// It does so too in a normal plan that covers no resource, which has nothing to apply.
+func isRefreshOnly(doc map[string]any) bool {
+	changes, _ := doc["resource_changes"].([]any)
+	drift, _ := doc["resource_drift"].([]any)
+	return len(changes) == 0 && len(drift) > 0 && doc["applyable"] != false
 }
 
 // decodeDisplayPlan decodes the original bytes. Policy-only metadata that

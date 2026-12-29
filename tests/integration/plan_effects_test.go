@@ -206,6 +206,51 @@ output "url" {
 	}
 }
 
+func TestPlan_GivenAFileDeletedOutsideTerraform_ShouldListItOnlyWithRefreshOnly(t *testing.T) {
+	dir := copyFixture(t, "dependency-chain")
+	applyInDir(t, dir)
+	if err := os.Remove(filepath.Join(dir, "out", "independent.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := terraformIn(t, dir, "plan", "-input=false", "-refresh-only", "-out=refresh.tfplan"); code != 0 {
+		t.Fatalf("terraform plan -refresh-only = %d, want 0", code)
+	}
+	document, _ := terraformIn(t, dir, "show", "-json", "refresh.tfplan")
+	loaded := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(loaded, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Terraform writes no resource_changes for this normal plan either.
+	writeMain(t, dir, `resource "terraform_data" "new" {}`)
+	initInDir(t, dir)
+
+	const drift = "- local_file.independent\n\nPlan: 1 changed outside terraform [refresh-only]\n"
+	const none = "\nPlan: 0 to add, 0 to change, 0 to destroy.\n"
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+		code int
+	}{
+		{"run", []string{"-refresh-only"}, drift, 2},
+		{"loaded", []string{"-plan", loaded}, drift, 2},
+		{"normal", []string{"-target=local_file.independent"}, none, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci"}, tc.args...)...)
+
+			if stdout != tc.want || tc.code == 0 && err != nil || tc.code != 0 && !isExitCode(err, tc.code) {
+				t.Errorf("ended with %v and stdout %q, want exit %d and %q\nstderr: %s", err, stdout, tc.code, tc.want, stderr)
+			}
+		})
+	}
+
+	if _, stderr, err := runTfui("apply", "-project", dir, "-ci", "-auto-approve", "-refresh-only"); err != nil {
+		t.Fatalf("apply -refresh-only: %v\n%s", err, stderr)
+	}
+	assertStateEquals(t, dir, []string{"local_file.app_config", "local_file.backup", "local_file.database", "local_file.web_server"})
+}
+
 func TestPlanEffects_PlanScreenShowsEveryEffect(t *testing.T) {
 	const applied = `resource "terraform_data" "gone" {}
 resource "terraform_data" "old" {}

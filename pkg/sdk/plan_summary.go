@@ -49,6 +49,9 @@ type PlanSummary struct {
 	Errored bool
 	// Destroy marks a plan made with -destroy, which its JSON does not say.
 	Destroy bool
+	// RefreshOnly marks a refresh-only plan. Its Changes happened outside terraform, and
+	// applying it only records them in the state, so they are in none of the counts above.
+	RefreshOnly bool
 }
 
 // Marks renders what follows the counts of a plan that is not a full, normal one, e.g.
@@ -61,7 +64,27 @@ func (s *PlanSummary) Marks(targeted bool) string {
 	if s.Destroy {
 		marks += " " + StyleUpdate.Render("[destroy]")
 	}
+	if s.RefreshOnly {
+		marks += " " + StyleUpdate.Render("[refresh-only]")
+	}
 	return marks
+}
+
+// PlainSummary is the line that terraform prints for the plan, without styles. Terraform
+// prints none for a refresh-only plan.
+func (s *PlanSummary) PlainSummary() string {
+	if s.RefreshOnly {
+		return fmt.Sprintf("Plan: %d changed outside terraform [refresh-only]", len(s.Changes))
+	}
+	line := "Plan: "
+	if s.ToImport > 0 {
+		line += fmt.Sprintf("%d to import, ", s.ToImport)
+	}
+	line += fmt.Sprintf("%d to add, %d to change, %d to destroy.", s.ToCreate, s.ToUpdate, s.ToDelete)
+	if invocations := len(s.Invocations); invocations > 0 {
+		line += fmt.Sprintf(" Actions: %d to invoke.", invocations)
+	}
+	return line
 }
 
 // SummaryLine renders the action counts as a single styled line, e.g.
@@ -69,6 +92,9 @@ func (s *PlanSummary) Marks(targeted bool) string {
 // returns a faint "Plan: no changes" when nothing will change.
 func (s *PlanSummary) SummaryLine() string {
 	parts := []string{}
+	if s.RefreshOnly {
+		parts = append(parts, StyleUpdate.Render(fmt.Sprintf("%d changed outside terraform", len(s.Changes))))
+	}
 	if s.ToImport > 0 {
 		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d to import", s.ToImport)))
 	}
@@ -122,8 +148,12 @@ type ActionSummary struct {
 }
 
 // Mutations is Changes without forget, move and import, which change which
-// objects terraform manages and under which address, not the objects.
+// objects terraform manages and under which address, not the objects. A refresh-only
+// plan has none.
 func (s *PlanSummary) Mutations() []PlanChange {
+	if s.RefreshOnly {
+		return nil
+	}
 	var mutations []PlanChange
 	for _, change := range s.Changes {
 		switch change.Action {

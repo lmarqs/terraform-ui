@@ -13,11 +13,11 @@ import (
 // typedFlags are flags of both plan and apply, with values that only terraform can judge.
 var typedFlags = []string{
 	"-var", "size=a=b", "-var-file", "x,y.tfvars", "-var=size=", `-target=module.a["x,y"].b.c`, "-replace", "d.e", "-lock=false",
-	"-refresh=maybe", "-destroy", "-lock-timeout=nonsense", "-parallelism=0", "-lock", "--compact-warnings", "-var=novalue",
+	"-refresh=maybe", "-destroy", "-refresh-only=false", "-lock-timeout=nonsense", "-parallelism=0", "-lock", "--compact-warnings", "-var=novalue",
 }
 
 const typedText = `-var=size=a=b -var-file=x,y.tfvars -var=size= -target=module.a["x,y"].b.c -replace=d.e -lock=false ` +
-	`-refresh=maybe -destroy=true -lock-timeout=nonsense -parallelism=0 -lock=true -compact-warnings=true -var=novalue`
+	`-refresh=maybe -destroy=true -refresh-only=false -lock-timeout=nonsense -parallelism=0 -lock=true -compact-warnings=true -var=novalue`
 
 const tempPlanFile = `-out=\S+/plan\.tfplan`
 
@@ -198,10 +198,10 @@ func TestRootTarget_GivenAModule_ShouldReachThePlan(t *testing.T) {
 
 func TestCommands_GivenAFlagThatTfuiDoesNotHave_ShouldReportItWithoutTerraform(t *testing.T) {
 	for _, args := range []string{
-		"plan -refresh-only", "plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
+		"plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
 		"init -no-color", "init -input=false", "import -input=false a.b id", "validate -no-color", "output -no-color",
 		"workspace select -lock=false qa", "taint -force a.b",
-		"apply -auto-approve -refresh-only", "apply -auto-approve -out=x",
+		"apply -auto-approve -out=x",
 	} {
 		t.Run(args, func(t *testing.T) {
 			s := newTypedFlagsProject(t)

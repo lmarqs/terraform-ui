@@ -88,10 +88,39 @@ func TestPlanSummary_Marks_ShouldNameWhatIsSpecialAboutThePlan(t *testing.T) {
 		{PlanSummary{}, true, " [targeted]"},
 		{PlanSummary{Destroy: true}, false, " [destroy]"},
 		{PlanSummary{Destroy: true}, true, " [targeted] [destroy]"},
+		{PlanSummary{RefreshOnly: true}, true, " [targeted] [refresh-only]"},
 	} {
 		if got := ansi.Strip(tc.summary.Marks(tc.targeted)); got != tc.want {
 			t.Errorf("Marks(%t) of %+v = %q, want %q", tc.targeted, tc.summary, got, tc.want)
 		}
+	}
+}
+
+func TestPlanSummary_PlainSummary_ShouldReadAsTerraforms(t *testing.T) {
+	for want, s := range map[string]PlanSummary{
+		"Plan: 0 to add, 0 to change, 0 to destroy.": {ToMove: 1},
+		"Plan: 1 to import, 2 to add, 3 to change, 4 to destroy. Actions: 1 to invoke.": {
+			ToImport: 1, ToCreate: 2, ToUpdate: 3, ToDelete: 4, Invocations: []ActionInvocation{{Address: "action.a.b"}},
+		},
+	} {
+		if got := s.PlainSummary(); got != want {
+			t.Errorf("PlainSummary() = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestPlanSummary_GivenARefreshOnlyPlan_ShouldCountWhatItRecordsAndMutateNothing(t *testing.T) {
+	s := &PlanSummary{RefreshOnly: true, Changes: []PlanChange{{Action: ActionUpdate}, {Action: ActionDelete}},
+		Outputs: []OutputChange{{Name: "a", Action: ActionUpdate}}}
+
+	if got, want := ansi.Strip(s.SummaryLine()), "Plan: 2 changed outside terraform, 1 output to change"; got != want {
+		t.Errorf("SummaryLine() = %q, want %q", got, want)
+	}
+	if got, want := s.PlainSummary(), "Plan: 2 changed outside terraform [refresh-only]"; got != want {
+		t.Errorf("PlainSummary() = %q, want %q", got, want)
+	}
+	if got := s.Mutations(); got != nil {
+		t.Errorf("Mutations() = %+v, want none", got)
 	}
 }
 
