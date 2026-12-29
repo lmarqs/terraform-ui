@@ -314,12 +314,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := a.nav.Active()
 	wasBusy, hadPushes := isBusy(before), framePushes(before)
 	busy := slices.DeleteFunc(slices.Clone(a.registry.All()), func(p sdk.Plugin) bool { return !isBusy(p) })
+	unseen := a.holder.unseen // a switch of the Context replaces it
 	model, cmd := a.update(msg)
 	app := model.(App)
 	active := app.nav.Active()
 	for _, p := range busy {
 		if !isBusy(p) {
-			a.holder.unseen[p.ID()] = true
+			unseen[p.ID()] = true
 		}
 	}
 	if active != nil {
@@ -1131,6 +1132,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	if reason == sdk.ContextSwitched {
 		// What was asked before names resources of the old directory or workspace.
 		a.input.close()
+		a.holder.unseen = map[string]bool{}
 		a.nav.ContextSwitched()
 	}
 	logging.Logger().Debug("context.replaced",

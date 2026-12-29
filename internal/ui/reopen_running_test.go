@@ -466,3 +466,22 @@ func TestActionRequest_GivenATerraformRunning_WhenAnImportIsAsked_ShouldRefuse(t
 		t.Errorf("commandError = %q, want the refusal", d.app.commandError)
 	}
 }
+
+func TestReopen_GivenAnInitThatEndedElsewhere_WhenTheWorkspaceChangedSince_ShouldShowTheForm(t *testing.T) {
+	d := newRoutedApp(t, listService(), "")
+	d.visit("init")
+	run := d.press(tea.KeyEnter)
+	d.leaveForHome()
+	d.drain(run)
+	d.visit("workspace")
+	d.drain(d.key('n'))
+	d.drain(d.answer("feature"))
+	d.leaveForHome()
+
+	d.drain(d.key('i'))
+
+	d.expect(t, "init")
+	if screen := d.screen(); !strings.Contains(strings.ToLower(screen), "upgrade") {
+		t.Errorf("screen =\n%s\nwant the form", screen)
+	}
+}
