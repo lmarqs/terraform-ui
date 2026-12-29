@@ -256,9 +256,9 @@ func TestContextSettings_GivenVariableFlags_WhenTheContextSwitches_ShouldEndThem
 		"m/tfui.hcl":     "var \"size\" {\n  value = \"small\"\n}\nvar \"zone\" {\n  value = \"a\"\n}\n",
 		"other/tfui.hcl": "var \"size\" {\n  value = \"medium\"\n}\n",
 	}
-	flags := config.CommandFlags{Vars: map[string]string{"size": "large"}, Parallelism: 9}
+	flags := config.CommandFlags{VarFiles: []string{"x.tfvars"}, Vars: map[string]string{"size": "large"}, Parallelism: 9}
 	started := sdk.TerraformSettings{
-		VarFiles: []string{"base.tfvars"}, Vars: map[string]string{"size": "large", "zone": "a"}, Parallelism: 9,
+		VarFiles: []string{"base.tfvars", "x.tfvars"}, Vars: map[string]string{"size": "large", "zone": "a"}, Parallelism: 9,
 	}
 	ofMember := sdk.TerraformSettings{
 		VarFiles: []string{"base.tfvars"}, Vars: map[string]string{"size": "small", "zone": "a"}, Parallelism: 3,

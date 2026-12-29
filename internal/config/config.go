@@ -33,6 +33,7 @@ type Config struct {
 type CommandFlags struct {
 	Lock        sdk.LockMode
 	LockTimeout sdk.LockTimeout
+	VarFiles    []string
 	Vars        map[string]string
 	Parallelism int
 }

@@ -111,9 +111,10 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"tfui.hcl": "var \"size\" {\n  value = \"small\"\n}\nvar \"zone\" {\n  value = \"a\"\n}\n",
-		"main.tf": "variable \"size\" {}\nvariable \"zone\" {}\nvariable \"expr\" {}\nvariable \"list\" {\n  type = list(string)\n}\n" +
-			"output \"size\" {\n  value = var.size\n}\noutput \"zone\" {\n  value = var.zone\n}\n" +
+		"main.tf": "variable \"size\" {}\nvariable \"zone\" {}\nvariable \"tier\" {}\nvariable \"expr\" {}\nvariable \"list\" {\n  type = list(string)\n}\n" +
+			"output \"size\" {\n  value = var.size\n}\noutput \"zone\" {\n  value = var.zone\n}\noutput \"tier\" {\n  value = var.tier\n}\n" +
 			"output \"expr\" {\n  value = var.expr\n}\noutput \"list\" {\n  value = var.list\n}\n",
+		"x.tfvars": "tier = \"gold\"\nzone = \"b\"\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
@@ -121,8 +122,9 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 	}
 	initInDir(t, dir)
 
+	// A relative -var-file is relative to the directory terraform runs in, not to this one.
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-json",
-		"-var", "size=large", "-var", "expr=a=b", "-var", `list=["a"]`, "-parallelism", "2")
+		"-var-file", "x.tfvars", "-var", "size=large", "-var", "expr=a=b", "-var", `list=["a"]`, "-parallelism", "2")
 
 	if err != nil && !isExitCode(err, 2) {
 		t.Fatalf("plan failed: %v\nstdout: %q\nstderr: %q", err, stdout, stderr)
@@ -137,13 +139,17 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 	}
 	for output, want := range map[string]any{
 		"size": "large", // -var beats tfui.hcl
-		"zone": "a",
+		"zone": "a",     // which beats -var-file
+		"tier": "gold",
 		"expr": "a=b",
 		"list": []any{"a"},
 	} {
 		if got := plan.PlannedValues.Outputs[output].Value; !reflect.DeepEqual(got, want) {
 			t.Errorf("output %s = %v, want %v", output, got, want)
 		}
+	}
+	if want := "warning: var settings in tfui.hcl override -var-file"; strings.Count(stderr, want) != 1 {
+		t.Errorf("stderr = %q, want one %q", stderr, want)
 	}
 }
 
