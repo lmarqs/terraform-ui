@@ -79,6 +79,7 @@ A pin marks a resource for a [targeted plan and apply](../plugins/plan.md) and f
 - Plan and State share the pins, so a resource pinned in State is a target when you plan.
 - A finished plan unpins the resources it does not change, unless [the plan failed](../plugins/plan.md#a-loaded-plan-that-failed). An apply that ends, also with an error, removes every pin, and
   so does changing the directory or the workspace.
+- If you change the pins while a plan or an apply runs, its end leaves them as they are.
 
 ## Filter a list
 
@@ -120,6 +121,8 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
   ends, and whether it failed.
 - **`q` and `:q` do not quit tfui** during a plan, an apply or another change; the bottom line says what runs. `:q!` and
   `Ctrl+C` quit, and [stop terraform](#stop-terraform-with-ctrlc).
+- **A plan that runs only for Risk, Phantom Changes or Blast Radius** is the exception: `q` quits during it, and a change of
+  the pins, the directory or the workspace stops it, because its result is then of no use.
 
 ## Stop terraform with Ctrl+C
 
