@@ -58,13 +58,11 @@ record; the same goes for the glossary. [The list](decisions/index.md).
 | `seo.description` | What search engines show in place of `description` |
 | `key`, `category`, `default_enabled` | On a plugin's page: its key on Home, kind, and whether it is on by default |
 
-## Sidebar, links and redirects
+## Sidebar and links
 
 - **Sidebar:** `_data/nav.yml` lists the pages and their titles there. A page needs an entry to appear.
 - **Links:** use relative `.md` paths, such as `[Apply](../plugins/apply.md)`. This map is not on the site, so a page links
   it on GitHub.
-- **Redirects:** a page's path is its address. When a page moves or goes, add a file to `redirects/` with the old address
-  as `permalink` and the new one as `redirect_to`.
 
 ## Preview and check the site
 
