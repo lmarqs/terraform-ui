@@ -197,7 +197,7 @@ Before you use a free key, add it here. The meaning is the short form; [Keys](..
 | `B` | Blast Radius |
 | `C` | Context |
 | `d` | Delete: State, Workspaces |
-| `e` | Edit in `$EDITOR`: State, Plan |
+| `e` | Edit in the user's editor: State, Plan |
 | `g` / `G` | Aliases of `Home` / `End` |
 | `i` | Home: Init. Plan, State, Validate, Phantom Changes, Blast Radius: alias of `Enter` |
 | `j` / `k` | Aliases of `↓` / `↑` |
