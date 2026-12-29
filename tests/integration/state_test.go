@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -154,6 +155,31 @@ func TestState_GivenAVerb_ShouldAnswerAsTerraformDoes(t *testing.T) {
 				t.Errorf("stdout %q stderr %q, want %q and %q", gotStdout, gotStderr, stdout.String(), stderr.String())
 			}
 			assertStateEquals(t, dir, stateList(t, other))
+		})
+	}
+}
+
+func TestState_GivenAStateFileBehindTheVerb_ShouldChangeTheFileAlone(t *testing.T) {
+	for _, flag := range [][]string{{"-state=old.tfstate"}, {"-state", "old.tfstate"}} {
+		t.Run(strings.Join(flag, " "), func(t *testing.T) {
+			dir := copyFixture(t, "state-ops")
+			document, err := os.ReadFile(filepath.Join(dir, "terraform.tfstate"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "old.tfstate"), document, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			_, stderr, err := runTfui(slices.Concat([]string{"state", "rm"}, flag, []string{"local_file.one", "-project", dir})...)
+
+			if err != nil {
+				t.Fatalf("state rm failed: %v\nstderr: %s", err, stderr)
+			}
+			if left, code := terraformIn(t, dir, "state", "list", "-state=old.tfstate"); code != 0 || left != "local_file.two\n" {
+				t.Errorf("the file holds %q, exit %d, want local_file.two alone", left, code)
+			}
+			assertStateEquals(t, dir, []string{"local_file.one", "local_file.two"})
 		})
 	}
 }

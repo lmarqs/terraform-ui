@@ -35,7 +35,8 @@ func commandLine(root *cobra.Command, args []string) (parsed, extra []string) {
 }
 
 // splitStateVerb takes the global flags of tfui out of `state VERB ARGS...`. verb is the
-// rest from VERB on, in the order typed, and empty when args is another command.
+// rest from VERB on, in the order typed, and empty when args is another command. Behind
+// VERB, -state is terraform's: it names the file to change in place of the real state.
 func splitStateVerb(root *cobra.Command, args []string) (own, verb []string) {
 	inState := false
 	for i := 0; i < len(args); i++ {
@@ -59,7 +60,7 @@ func splitStateVerb(root *cobra.Command, args []string) (own, verb []string) {
 		name, hasValue := extractFlagName(strings.TrimPrefix(arg[1:], "-"))
 		flag := root.PersistentFlags().Lookup(name)
 		switch {
-		case flag != nil:
+		case flag != nil && (len(verb) == 0 || name != "state"):
 			own = append(own, arg)
 			if !hasValue && flag.NoOptDefVal == "" && i+1 < len(args) {
 				i++

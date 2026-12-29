@@ -225,9 +225,9 @@ typed it, reads your terminal or pipe, and prints its own answer; the exit code 
 asks its question, a verb that terraform does not know gets terraform's answer, and **`show` and `pull` print
 sensitive values**.
 
-- **Flags:** the [global flags](#global-flags) of tfui work before and behind the verb. Terraform's `-state` and `-json`
-  have the names of two of them and do not reach terraform, except `-json` for `identities`, which requires it. tfui's
-  own `-state` changes nothing here: a verb works on the project's real state.
+- **Flags:** the [global flags](#global-flags) of tfui work before and behind the verb, except `-state`. Behind the verb it
+  is terraform's flag: `tfui state rm -state=old.tfstate a.b` changes that file, not the project's state. Before the verb
+  it is tfui's flag, which no verb uses. `-json` is always tfui's flag, and `identities`, which requires it, gets it too.
 - **After `--`,** every argument goes to terraform, also one that looks like a flag of tfui.
 - **Locking:** `rm`, `mv`, `push` and `replace-provider` lock as
   [`tfui.hcl` says](../guides/configuration.md#which-commands-get-each-setting), unless you pass `-lock` or
@@ -516,7 +516,6 @@ workspace as tfui.
 | `apply` | `-destroy`, `-refresh`, `-replace`, and a plan file as argument |
 | `init` | `-migrate-state`, `-force-copy`, `-get`, `-lockfile`, and `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
 | `import` | `-var`, `-var-file`, `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
-| `state` | `-state` for every verb, and `-json` for a verb other than `identities`: both are [flags of tfui](#tfui-state) |
 | `workspace` | `select -or-create`, and `new -state`, which copies a state into the new workspace. `tfui workspace new` takes `-state` as [tfui's own flag](#global-flags) and copies nothing |
 
 ## Exit Codes
