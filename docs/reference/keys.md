@@ -89,8 +89,8 @@ A pin marks a resource for a [targeted plan and apply](../plugins/plan.md) and f
 - A finished plan unpins the resources it does not change, unless [the plan failed](../plugins/plan.md#a-loaded-plan-that-failed).
   When that leaves no pin, a destroy or refresh-only plan
   [still covers the last ones](../plugins/plan.md#destroy-after-tfui-unpinned-the-resources); `Ctrl+u` ends that, and with it
-  [a destroy chosen with `c`](../plugins/plan.md#how-long-a-mode-lasts). An apply that ends, also with an error, removes every pin, and
-  so does changing the directory or the workspace.
+  [a destroy chosen with `c`](../plugins/plan.md#how-long-a-mode-lasts), unless a `-target` is left. An apply that ends, also
+  with an error, removes every pin, and so does changing the directory or the workspace.
 
 ## Filter a list
 
