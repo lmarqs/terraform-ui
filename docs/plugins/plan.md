@@ -25,8 +25,8 @@ Review a `terraform plan` as a tree with a risk badge on each change. Filter it,
 | See what will change | Press `p` | `tfui plan -ci` |
 | Get plan as JSON | — | `tfui plan -json` |
 | Plan specific resources | Press `p`, pin resources | `tfui plan -target X` |
-| Plan to destroy | — | `tfui plan -destroy` |
-| Plan to update only the state | — | `tfui plan -refresh-only` |
+| Plan to destroy | `p` → `c` → `d` | `tfui plan -destroy` |
+| Plan to update only the state | `p` → `c` → `r` | `tfui plan -refresh-only` |
 | Plan to replace a resource | — | `tfui plan -replace X` |
 | Plan then apply | `p` → review → `a` → `y` | `tfui apply` |
 
@@ -52,7 +52,8 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `←` / `→` | Horizontal pan | List & detail |
 | `Ctrl+w` | Toggle line wrap | List & detail |
 | `a` | Apply, after a confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
-| `A` | Apply at once, with no confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
+| `A` | Apply at once, with no confirmation unless it is a destroy plan ([what `a` and `A` do](#what-a-and-a-do)) | List |
+| `c` | Choose the [plan mode](#destroy-and-refresh-only-plans), normal, destroy or refresh-only, and plan again | Plan finished, failed or cancelled; not with `-plan` or `-json` |
 | `t` | Taint → opens Taint | List |
 | `T` | Untaint → opens Untaint | List |
 | `e` | Edit in $EDITOR | List & detail |
@@ -96,7 +97,7 @@ While tfui records, with `-record` or `-macro`, values stay hidden, because the 
 
 ### What `a` and `A` do
 
-Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one. They apply only a plan you can see, so the first press does something else when:
+Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one, except that a [destroy plan](#destroy-and-refresh-only-plans) always asks. They apply only a plan you can see, so the first press does something else when:
 
 - **Changes are hidden** by a filter, the pinned-only view or a collapsed group. The first press shows every change and applies nothing; press again to go on.
 - **The plan is stale.** The first press [plans again](#applying-a-stale-plan) and applies nothing; press again on the new plan.
@@ -160,13 +161,32 @@ Terraform also plans the dependencies of a target, and `a` and `A` apply the who
 
 ### Destroy and refresh-only plans
 
-`tfui plan -destroy` plans to destroy every resource, or only the pins and `-target` addresses. `tfui plan -refresh-only` plans only to update the state.
+A destroy plan destroys every resource, or only the pins and `-target` addresses. A refresh-only plan only updates the state. Ask for one in either way:
+
+- **In Plan,** press `c`, then `d` for destroy, `r` for refresh-only or `n` for normal. Plan runs again at once and applies nothing. Above the choices, the box says what the next plan covers: every resource, or how many targets. `Esc` or `q` closes it and changes nothing.
+- **On the command line,** run `tfui plan -destroy` or `tfui plan -refresh-only`.
 
 Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `[targeted]`, and after its message when it has no changes. A destroy plan with nothing to destroy says "No changes. No objects need to be destroyed." The log and the message of a running plan name the mode too, and a failed or cancelled run shows it above the error. The label is that of the plan on the screen, which `a` and `A` apply, and [Apply's confirmation](apply.md#confirmation) repeats it.
 
-`-destroy`, `-refresh-only`, `-refresh` and `-replace` last for every plan of the session, until you switch to another member or workspace. That includes the plans after an apply: with `-replace`, the next plan replaces the resource again. To plan without them, quit and run `tfui plan`.
+`A` opens the confirmation for a destroy plan, as `a` does. Leaving the confirmation keeps the plan.
 
-A plan loaded with `-plan` ignores these flags and shows no such label.
+A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`.
+
+[Risk](risk.md), [Blast Radius](blastradius.md) and [Phantom Changes](phantom.md) show the plan on the screen, whatever its mode. A plan that they make themselves is a normal one.
+
+### How long a mode lasts
+
+- **A mode chosen with `c`** goes over the flags. It holds for `Ctrl+r`, for a retry after a failed, cancelled or locked run, and after a pin change. It ends when something invalidates the plan, such as an apply, a taint or a force-unlock; the next plan is then in the mode of the flags, or a normal one. A plan still on the screen keeps its label.
+- **`-destroy`, `-refresh-only`, `-refresh` and `-replace`** last for every plan of the session. That includes the plans after an apply: with `-replace`, the next plan replaces the resource again. To plan without them, quit and run `tfui plan`.
+- **Switching** to another member or workspace ends both.
+
+With `c`, an explicit `-refresh` still holds for `n` and `d`, and `-replace` for all three. Terraform refuses `-replace` in a destroy or refresh-only plan, and Plan shows its error.
+
+### Destroy after tfui unpinned the resources
+
+When a finished plan changes none of the pinned resources, tfui unpins them all. A destroy or refresh-only plan after that still covers those resources, not every one, and shows `[targeted]`. A normal plan covers everything, and the box of `c` tells the two apart.
+
+`Ctrl+u`, a new pin, an apply or a switch to another member or workspace ends this: the next destroy plan covers the pins there are then, or every resource without one. When tfui leaves some of the pins, only those count.
 
 ### What a refresh-only plan records
 
@@ -189,7 +209,7 @@ When a `moved` block is the only difference, terraform has nothing to apply, and
 
 A refresh-only plan loaded with `-plan` lists the same rows. When it has none, tfui cannot tell its mode and shows the message of a normal plan.
 
-A normal plan does not list what changed outside Terraform. The exception is one loaded with `-plan` that covers no resource and changes only outputs: its JSON looks like that of a refresh-only plan, so tfui shows it as one.
+A normal plan does not list what changed outside Terraform. The exception is one loaded with `-plan` that covers no resource, and that changes only outputs or whose JSON has no `applyable` field: it looks like a refresh-only plan, so tfui shows it as one.
 
 ### Pins without an instance key
 

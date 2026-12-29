@@ -16,8 +16,7 @@ documents.
 
 - Choose **tfui** to work on state, plans, applies and workspaces in one binary, with a risk level on every change and
   a short plan output for CI and coding agents.
-- Choose **[TFTUI](https://github.com/idoavrah/terraform-tui)** when you want destroy plans. It is the most widely used
-  of the four.
+- Choose **[TFTUI](https://github.com/idoavrah/terraform-tui)** when you want the most widely used of the four.
 - Choose **[Terraprism](https://github.com/CaptShanks/terraprism)** when you want plans and applies kept in a
   searchable history. tfui keeps no plan history.
 - Choose **[SayYoungMan/tfui](https://github.com/SayYoungMan/tfui)** when you work on Windows, or want to pick resources
@@ -39,7 +38,7 @@ source. "Not documented" means the README does not mention it.
 | Risk level per change | [Yes, with custom policies](risk-analysis.md) | Not documented | Not documented | Not documented |
 | No-op diffs marked | [Yes, in the TUI and the text output](phantom-changes.md) | Not documented | Not documented | Not documented |
 | Apply | [Full, or only pinned resources](../plugins/apply.md#targeting) | Full, or targeted plans from selected resources | Full, or `-target` on the command line | Full, or only selected resources |
-| Destroy plan | No | Yes | Yes | Destroys selected resources, without a saved plan |
+| Destroy plan | [Yes, all or only pinned resources](../plugins/plan.md#destroy-and-refresh-only-plans) | Yes | Yes | Destroys selected resources, without a saved plan |
 | Workspaces | [List, switch, create, delete](../plugins/workspace.md) | Switch | Passed through to terraform | Planned |
 | Reveal sensitive values | [Yes, one attribute at a time](../plugins/state.md#sensitive-values) | Yes | Yes | Not documented |
 | Plan history | No | Not documented | Yes | History viewer planned |

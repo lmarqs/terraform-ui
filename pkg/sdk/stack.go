@@ -53,15 +53,20 @@ func (s *Stack) IsEmpty() bool {
 }
 
 // Update routes a message to the top frame.
-// If the frame returns nil, it is popped (back navigation).
+// If the frame returns nil, it is popped (back navigation), unless it opened
+// another frame, which then stays on top.
 // If it returns a different frame, the top is replaced in-place.
 func (s *Stack) Update(msg tea.Msg) tea.Cmd {
 	if len(s.frames) == 0 {
 		return nil
 	}
 	top := s.frames[len(s.frames)-1]
+	pushes := s.pushes
 	result, cmd := top.Update(msg)
 	if result == nil {
+		if s.pushes != pushes {
+			return cmd
+		}
 		s.frames = s.frames[:len(s.frames)-1]
 		return cmd
 	}

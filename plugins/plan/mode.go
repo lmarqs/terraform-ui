@@ -1,9 +1,13 @@
 package plan
 
 import (
+	"slices"
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // Mode is the planning mode of terraform and whether it refreshes the state first.
@@ -25,27 +29,116 @@ func (m Mode) Label() string {
 	return strings.Join(names, " ")
 }
 
-// suffix is the label as it follows other text, in brackets.
-func (m Mode) suffix() string {
+// tag is the label in brackets, or empty.
+func (m Mode) tag() string {
 	if label := m.Label(); label != "" {
-		return " [" + label + "]"
+		return "[" + label + "]"
 	}
 	return ""
 }
 
-// modeLabel marks a plan of another mode after its summary, as targetedLabel does
-// a targeted one.
+// runTitle names a terraform plan in this mode.
+func (m Mode) runTitle() string {
+	return strings.TrimSpace("terraform plan " + m.tag())
+}
+
+// styledTag marks the plan on screen as one of another mode.
+func (e *Plugin) styledTag() string {
+	if tag := e.ran.tag(); tag != "" {
+		return sdk.StyleUpdate.Render(tag)
+	}
+	return ""
+}
+
+// modeLabel is the tag after a summary, as targetedLabel is for a targeted plan.
 func (e *Plugin) modeLabel() string {
-	if suffix := e.ran.suffix(); suffix != "" {
-		return " " + sdk.StyleUpdate.Render(suffix[1:])
+	if tag := e.styledTag(); tag != "" {
+		return " " + tag
 	}
 	return ""
 }
 
-// modeHeading is the label as a line of its own, above an error.
+// modeHeading is the tag as a line of its own, above an error.
 func (e *Plugin) modeHeading() string {
-	if label := e.modeLabel(); label != "" {
-		return label[1:] + "\n"
+	if tag := e.styledTag(); tag != "" {
+		return tag + "\n"
 	}
 	return ""
+}
+
+// nextMode is the mode of the next run: the one chosen with the key, until the plan is
+// invalidated, else that of the flags. A plan loaded with -plan has none of them.
+func (e *Plugin) nextMode() Mode {
+	switch {
+	case sdk.ApplyRefusal(e.Svc) != "":
+		return Mode{}
+	case e.keyMode != nil:
+		return *e.keyMode
+	}
+	return e.input.Mode
+}
+
+// targetsIn are what a plan in mode covers; none means every resource. The Context's
+// pins and the -target flags cannot speak for each other, so it is their union. The App
+// unpins what a plan does not change, and a destroy plan must not widen to every
+// resource because of that.
+func (e *Plugin) targetsIn(mode Mode) []string {
+	var pins []string
+	if e.GetCtx != nil {
+		current := e.GetCtx()
+		pins = current.PlanOptions().Targets
+		if len(pins) == 0 && mode.Label() != "" {
+			pins = current.PrunedPins
+		}
+	}
+	return mergeTargets(pins, e.input.Targets)
+}
+
+// offersModes reports whether the user can choose a mode: terraform made the plan on
+// screen, or failed to.
+func (e *Plugin) offersModes() bool {
+	ended := e.status == sdk.StatusDone || e.status == sdk.StatusError
+	return ended && !e.input.JSON && !e.loaded && sdk.ApplyRefusal(e.Svc) == ""
+}
+
+func (e *Plugin) modeChips() []ui.ActionChip {
+	if !e.offersModes() {
+		return nil
+	}
+	return []ui.ActionChip{{Key: "c", Label: "plan mode"}}
+}
+
+func (e *Plugin) buildModeFrame() *frames.ActionFrame {
+	normal := Mode{Refresh: e.input.Mode.Refresh}
+	if normal.Refresh == sdk.RefreshOnly {
+		normal.Refresh = sdk.RefreshDefault
+	}
+	destroy := Mode{Destroy: true, Refresh: normal.Refresh}
+	choose := func(mode Mode) func() tea.Cmd {
+		return func() tea.Cmd {
+			e.Log.Debug("plan.mode", "mode", mode.Label())
+			e.keyMode = &mode
+			return e.startReplan(true)
+		}
+	}
+	return frames.NewActionFrame("Plan mode\n"+modeScope(e.targetsIn(normal), e.targetsIn(destroy)), []frames.Action{
+		{Key: "n", Label: "normal", Handler: choose(normal)},
+		{Key: "d", Label: "destroy", Handler: choose(destroy)},
+		{Key: "r", Label: "refresh-only", Handler: choose(Mode{Refresh: sdk.RefreshOnly})},
+	})
+}
+
+// modeScope says what the next plan covers: a normal one its targets, the others theirs.
+func modeScope(normal, others []string) string {
+	if slices.Equal(normal, others) {
+		return "covers " + scope(normal)
+	}
+	return "destroy and refresh-only cover " + scope(others) + ",\nnormal " + scope(normal)
+}
+
+func scope(targets []string) string {
+	if len(targets) == 0 {
+		return "every resource"
+	}
+	return counted(len(targets), "target")
 }

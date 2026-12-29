@@ -37,7 +37,7 @@ func paneText(screen string) string {
 
 const (
 	everyEffectSummary = "Plan: 1 to import, 25 to add, 1 to change, 1 to destroy, 1 to replace, 1 to move, 1 to forget, 1 output to change"
-	applyChips         = "a apply A auto-apply"
+	applyChips         = "a apply A auto-apply c plan mode"
 )
 
 var planViews = []struct {

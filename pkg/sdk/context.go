@@ -27,6 +27,10 @@ type Context struct {
 	// They become terraform -target flags when PlanOptions is built.
 	// Pins die on context switch — they are part of the snapshot, not a sidecar.
 	Pins Pins
+	// PrunedPins are the last pins, when the App unpinned them all because a completed
+	// plan changed none of them. They are no pins: only a plan that would do more harm
+	// without targets, such as a destroy plan, still covers them.
+	PrunedPins Pins
 
 	// ExtraArgs is the CLI passthrough (-- args) carried into terraform.
 	ExtraArgs []string
@@ -63,12 +67,13 @@ func (c *Context) ApplyOptions() ApplyOptions {
 	return ApplyOptions{ExtraArgs: c.ExtraArgs}
 }
 
-// WithPins returns a fresh Context snapshot with the supplied pins,
-// leaving every other field — and the receiver — untouched. Returns a new
+// WithPins returns a fresh Context snapshot with the supplied pins and no
+// PrunedPins, leaving every other field — and the receiver — untouched. Returns a new
 // pointer; the receiver is never mutated.
 func (c *Context) WithPins(pins Pins) *Context {
 	next := *c
 	next.Pins = pins.Clone()
+	next.PrunedPins = nil
 	return &next
 }
 

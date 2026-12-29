@@ -98,8 +98,8 @@ func (d *appDriver) pin(addresses ...string) {
 	d.send(sdk.PinToggleRequestMsg{Addresses: addresses})
 }
 
-var actionsBar = regexp.MustCompile(`^\s*([a-zA-Z!]\s+[a-z-]+\s*)+$`)
-var actionChip = regexp.MustCompile(`([a-zA-Z!])\s+([a-z-]+)`)
+var actionsBar = regexp.MustCompile(`^\s*([a-zA-Z!]\s+[a-z-]+( [a-z-]{2,})*\s*)+$`)
+var actionChip = regexp.MustCompile(`([a-zA-Z!])\s+([a-z-]+(?: [a-z-]{2,})*)`)
 
 // hintedKeys returns the keys the screen offers: the hint bar's and the actions
 // bar's.
@@ -274,6 +274,7 @@ var hintOutcomes = map[string]func(k pressedKey) bool{
 	"^w wrap(on)":    func(k pressedKey) bool { return k.offers("^w", "wrap(off)") },
 	"^w wrap(off)":   func(k pressedKey) bool { return k.offers("^w", "wrap(on)") },
 	"l log":          func(k pressedKey) bool { return k.top() == "stream" },
+	"c plan mode":    func(k pressedKey) bool { return k.top() == "actions" && k.shows("Plan mode") },
 	"! batch":        func(k pressedKey) bool { return k.top() == "actions" },
 	"u force-unlock": func(k pressedKey) bool { return k.active() == "forceunlock" },
 	"a apply":        pressedKey.applies,

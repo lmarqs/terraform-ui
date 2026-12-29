@@ -243,6 +243,16 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "plan -out=",
 		},
 		{
+			name:     "plan mode key records a destroy plan",
+			tapeFile: tape("plan_destroy.tape"),
+			setup: func(t *testing.T) []string {
+				t.Helper()
+				return []string{"-project", t.TempDir()}
+			},
+			wantExit:   0,
+			wantStdout: "-destroy",
+		},
+		{
 			name:     "console records its command without running terraform",
 			tapeFile: tape("console_records.tape"),
 			args:     []string{"-plan", planFixture},

@@ -1,1 +1,3 @@
 Error: Error running plan: insufficient permissions
+
+c plan mode

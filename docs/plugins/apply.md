@@ -24,8 +24,8 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 |---|---|---|
 | Apply all changes | `p` → `a` → `y` | `tfui apply` → `a` → `y` |
 | Apply specific resources | `p` → pin X → `a` → review → `a` → `y` | `tfui apply -target X` → `a` → `y` |
-| Apply without review or confirmation | `p` → `A` | `tfui apply -auto-approve` |
-| Destroy everything | — | `tfui plan -destroy` → `a` → `y` |
+| Apply without review or confirmation | `p` → `A`, except a destroy plan | `tfui apply -auto-approve` |
+| Destroy everything | `p` → `c` → `d` → `a` → `y` | `tfui plan -destroy` → `a` → `y` |
 | Check apply result | Success/error screen | Exit code + stderr outcome |
 
 ## In tfui
@@ -95,13 +95,13 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 
 ## Targeting
 
-**In tfui:** pin resources with `Space` in Plan. Press `a`, and Plan makes a new plan with the pins as terraform targets and applies nothing yet. Press `a` again to open its confirmation, or `A` to apply it without one.
+**In tfui:** pin resources with `Space` in Plan. Press `a`, and Plan makes a new plan with the pins as terraform targets and applies nothing yet. Press `a` again to open its confirmation, or `A` to apply it without one, unless it is a destroy plan.
 
 **On the command line:** `-target` limits the plan, and without it the plan covers every resource.
 
 - `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
 - `tfui apply -auto-approve -target X` plans and applies in one run, with no saved plan to review.
-- `tfui apply` has no `-destroy`, `-refresh-only`, `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`; they last for the later plans of that session too, until you switch to another member or workspace.
+- `tfui apply` has no `-destroy`, `-refresh-only`, `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`, or choose [the plan mode](plan.md#destroy-and-refresh-only-plans) with `c`; the flags last for the later plans of that session too, until you switch to another member or workspace.
 - Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
 
 Either way, terraform also plans what the targets depend on.

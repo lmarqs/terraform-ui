@@ -91,7 +91,7 @@ const (
 	// unchanged, so plugins preserve UI and only re-sync the pin set.
 	ContextPinsChanged
 	// ContextPinsPruned marks the App unpinning addresses a completed plan no
-	// longer changes, so that plan stays current.
+	// longer changes, or forgetting the PrunedPins, so that plan stays current.
 	ContextPinsPruned
 )
 

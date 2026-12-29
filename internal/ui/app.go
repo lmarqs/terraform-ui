@@ -966,8 +966,8 @@ func (a *App) clearPins() tea.Cmd {
 	if current == nil {
 		return nil
 	}
-	if !current.Pins.HasAny() && (!a.review.Targeted() || a.busyPlugin() != nil) {
-		// Nothing to clear, or only a pruned scope the user cannot see, which is no
+	if !current.Pins.HasAny() && (!current.PrunedPins.HasAny() || a.busyPlugin() != nil) {
+		// Nothing to clear, or only pruned pins the user cannot see, which is no
 		// reason to report a refusal while a plugin is busy. Skip the Context
 		// replacement so we don't fire a redundant ContextChangedEvent — that would
 		// needlessly reset plugins, and if a handler re-emits clear it could loop.
@@ -976,7 +976,12 @@ func (a *App) clearPins() tea.Cmd {
 	if !a.requireIdle("pin") {
 		return nil
 	}
-	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), sdk.ContextPinsChanged)())
+	reason := sdk.ContextPinsChanged
+	if !current.Pins.HasAny() && !a.review.Targeted() {
+		// The plan on screen did not run with the pruned pins as pins, so it stays current.
+		reason = sdk.ContextPinsPruned
+	}
+	return a.bus.Dispatch(a.replaceContext(current.WithPins(nil), reason)())
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the
@@ -1065,8 +1070,11 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 		return nil
 	}
 	logging.Logger().Debug("plan.pin.prune", "stale", len(stale), "remaining", current.Pins.Count()-len(stale))
-	unpin := a.replaceContext(current.WithPins(current.Pins.Without(stale)), sdk.ContextPinsPruned)
-	return a.bus.Dispatch(unpin())
+	next := current.WithPins(current.Pins.Without(stale))
+	if !next.Pins.HasAny() {
+		next.PrunedPins = current.Pins
+	}
+	return a.bus.Dispatch(a.replaceContext(next, sdk.ContextPinsPruned)())
 }
 
 // viewAwaitingPlan returns the active plugin while it loads a result that a

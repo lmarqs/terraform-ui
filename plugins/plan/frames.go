@@ -71,6 +71,10 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		if (f.plugin.status == sdk.StatusError || f.plugin.status == sdk.StatusDone) && f.plugin.refreshable() {
 			return f, f.plugin.Refresh()
 		}
+	case "c":
+		if f.plugin.offersModes() {
+			f.plugin.stack.Push(f.plugin.buildModeFrame())
+		}
 	case "!":
 		if f.plugin.PinnedCount() > 0 && !f.plugin.Busy() {
 			f.plugin.stack.Push(f.plugin.buildActionFrame(true))

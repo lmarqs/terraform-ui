@@ -125,7 +125,8 @@ comma-separated form — a comma is part of an address, not a separator.
 
 - `-replace` is repeatable and taken verbatim, like `-target`.
 - `-destroy=false` and `-refresh-only=false` count as not given.
-- `-refresh-only` with `-refresh=false` exits 1 with `incompatible refresh options`, before terraform runs.
+- `-refresh-only` with `-refresh=false` exits 1 with `incompatible refresh options`, before terraform runs, also with
+  `-plan`.
   Terraform itself refuses `-destroy` with `-refresh-only`, and `-replace` with either.
 
 Every plan of the session, replans included, keeps these four flags and `-target`, and adds the pins to the targets. So
@@ -190,7 +191,8 @@ tfui apply -parallelism=5           # At most 5 concurrent operations
 [commands that take them](../guides/configuration.md#which-commands-get-each-setting), the plans and the apply alike.
 Omitting them keeps what `tfui.hcl` says. `-var`, `-var-file` and `-parallelism` work as in [`tfui plan`](#tfui-plan),
 with or without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
-`tfui apply` has no `-destroy`, `-refresh-only`, `-refresh` or `-replace`: run `tfui plan` with them and press `a`.
+`tfui apply` has no `-destroy`, `-refresh-only`, `-refresh` or `-replace`: run `tfui plan` with them and press `a`, or press
+`c` in the plan view to [choose the plan mode](../plugins/plan.md#destroy-and-refresh-only-plans).
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved

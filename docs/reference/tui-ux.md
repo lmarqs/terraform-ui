@@ -118,7 +118,7 @@ cursor row, or on the pins through `!` ([ADR-0011](../adr/0011-batch-through-pal
 ### Borders and boxes
 
 - The content border is square, in the primary color, with the title built into its top line.
-- The batch palette is a rounded box, centered in the content area.
+- The batch palette and Plan's mode box are rounded boxes, centered in the content area.
 - Pickers, errors and confirmations draw in the content area or the bottom line.
 
 ### Tree
@@ -203,7 +203,7 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 
 | Actions bar | Hint bar |
 |-------------|----------|
-| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `^p` pinned/all, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `x` reveal/hide, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
+| `d` delete, `e` edit, `t` taint, `T` untaint, `a` apply, `A` auto-apply, `c` plan mode, `m` move, `n` import, `u` force-unlock, `!` batch | `Enter` inspect, `/` filter, `Space` pin, `^t` tree/flat, `^p` pinned/all, `[` collapse, `]` expand, `^r` refresh, `^w` wrap, `^u` unpin all, `:` command, `l` log, `x` reveal/hide, `p` plan after an action, `y`/`n` in a question, `q` home/quit, `Esc` back |
 
 ### Actions bar
 
@@ -213,7 +213,8 @@ bar.** A user sees at once which keys change infrastructure ([ADR-0014](../adr/0
 - Each key is a chip: bold white key on `#bd93f9`, label on `#644e84`, one space between chips.
 - Its content does not follow the cursor, with these exceptions:
   - Plan leaves out `e`, `t` and `T` on a row that is not a resource (a module, an output change or an action to invoke),
-    and `a` and `A` for [a plan that cannot be applied](../plugins/plan.md#a-plan-loaded-with--plan).
+    `a` and `A` for [a plan that cannot be applied](../plugins/plan.md#a-plan-loaded-with--plan), and `c` for a plan loaded
+    with `-plan` and with `-json`. A plan without changes and a failed one have only `c`, after `u` on a lock error.
   - Workspace leaves out `d` on the current and the `default` workspace.
 - `!` appears only with pins.
 - An open filter hides the bar, because it takes those keys as text.
@@ -294,23 +295,25 @@ Before you use a free key, add it here. The meaning is the short form; [Keys](ke
 | Key | Meaning |
 |-----|---------|
 | `a` | Plan: apply. Home: Apply |
-| `A` | Plan: apply without confirmation |
+| `A` | Plan: apply without confirmation, except a destroy plan |
 | `B` | Blast Radius |
+| `c` | Plan mode: Plan |
 | `C` | Context |
-| `d` | Delete: State, Workspace |
+| `d` | Delete: State, Workspace. Destroy: Plan's mode box |
 | `e` | Edit in `$EDITOR`: State, Plan |
 | `g` / `G` | Aliases of `Home` / `End` |
 | `i` | Home: Init. In a list: alias of `Enter` |
 | `j` / `k` | Aliases of `↓` / `↑` |
 | `l` | Log of the run: Plan, Apply |
 | `m` | Move: State |
-| `n` | Import: State. New: Workspace. No: question |
+| `n` | Import: State. New: Workspace. No: question. Normal: Plan's mode box |
 | `N` | No: question |
 | `o` | Home: Outputs |
 | `p` | Home: Plan. After a taint, untaint or import: Plan |
 | `P` | Phantom Changes |
 | `q` | Close details, go Home, quit |
 | `R` | Risk Analysis |
+| `r` | Refresh-only: Plan's mode box |
 | `s` | Home: State. Workspace: switch and stay |
 | `t` / `T` | Taint / untaint: State, Plan |
 | `u` | Force-unlock: State, Plan, on a lock error |

@@ -72,7 +72,7 @@ func TestPlanRow_GivenANoteWiderThanThePane_ShouldKeepTheMarkersAndCutTheNote(t 
 }
 
 func TestPlanActions_GivenAMixedPlan_ShouldOfferResourceActionsOnlyOnAResource(t *testing.T) {
-	const all = "e edit t taint T untaint a apply A auto-apply"
+	const all = "e edit t taint T untaint a apply A auto-apply c plan mode"
 	s := openEffectsPlan(t, effectsDoc([]string{updateResource}, plainOutput))
 	assertBar := func(step, want string) {
 		t.Helper()

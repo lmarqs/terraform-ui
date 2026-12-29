@@ -137,7 +137,7 @@ and `StreamFrame.Quits` tells the app which keys quit. What the user sees is in
 [Keys](../reference/keys.md#answer-a-question) says how every y/n question behaves. In code:
 
 - In a view, ask with a summary of what will change before an action that changes infrastructure or state. Only Plan's `A`
-  [skips the question](../plugins/plan.md#what-a-and-a-do). [Commands](../reference/keys.md#answer-a-question) may run
+  [skips the question](../plugins/plan.md#what-a-and-a-do), and not for a destroy plan. [Commands](../reference/keys.md#answer-a-question) may run
   without one.
 - Ask from the plugin that runs the action, and only once: `sdk.InputConfirm` asks in the status bar, and `sdk.BatchAction`
   words a question about several resources and lists them, each address two spaces in and its next rows at the edge. A

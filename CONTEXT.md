@@ -107,7 +107,7 @@ A user-selected resource marked for targeted operations. Pins scope `plan` to sp
 _Avoid_: selection, mark, target (as noun for the set)
 
 **Target**:
-A resource address passed to terraform's `-target`. A plan's targets are the union of its **Pins** and its `-target` flags. The flags belong to the **Context** the command started in, and end with it.
+A resource address passed to terraform's `-target`. A plan's targets are the union of its **Pins** and its `-target` flags. A destroy or refresh-only plan without a **Pin** takes the last ones instead, if a completed plan unpinned them all. The flags belong to the **Context** the command started in, and end with it.
 _Avoid_: pins (for the set of **Pins**), selection
 
 **Macro**:

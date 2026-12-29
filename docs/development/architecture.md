@@ -56,7 +56,8 @@ whole on every change ([ADR-0018](../adr/0018-atomic-context-replacement.md)), s
 operation, keeps no copy, and reacts through `ContextChangedHandler`.
 
 Pins are the user's selection; targets are terraform's `-target` flags. Only `Context.PlanOptions()` turns one into the
-other. Apply gets no targets, because terraform ignores `-target` on a saved plan and applies all of it
+other. When the app has unpinned the last pins, the Context keeps them as `PrunedPins`, and only Plan's destroy and refresh-only
+runs [take them as targets](../plugins/plan.md#destroy-after-tfui-unpinned-the-resources). Apply gets no targets, because terraform ignores `-target` on a saved plan and applies all of it
 ([ADR-0019](../adr/0019-unidirectional-data-flow.md)). Pins are always resource addresses: pinning a module row pins every
 resource under it.
 

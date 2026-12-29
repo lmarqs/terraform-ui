@@ -86,7 +86,9 @@ A pin marks a resource for a [targeted plan and apply](../plugins/plan.md) and f
 - `Space` on a module pins every resource in it, collapsed or not. With a filter, it pins those that match.
 - A module shows `[*]` when all its resources are pinned and `[-]` when some are. `Space` on `[-]` pins the rest.
 - Pins stay when you go Home or open another view.
-- A finished plan unpins the resources it does not change, unless [the plan failed](../plugins/plan.md#a-loaded-plan-that-failed). An apply that ends, also with an error, removes every pin, and
+- A finished plan unpins the resources it does not change, unless [the plan failed](../plugins/plan.md#a-loaded-plan-that-failed).
+  When that leaves no pin, a destroy or refresh-only plan
+  [still covers the last ones](../plugins/plan.md#destroy-after-tfui-unpinned-the-resources); `Ctrl+u` ends that. An apply that ends, also with an error, removes every pin, and
   so does changing the directory or the workspace.
 
 ## Filter a list
@@ -168,7 +170,7 @@ that is still running is asked to stop, and tfui waits for it as in step 3.
 ## Answer a question
 
 A view asks before it applies a plan, changes the state, deletes a workspace or removes a lock. Only
-[`A` in Plan](../plugins/plan.md#what-a-and-a-do) skips the question. On the command line, `tfui apply -auto-approve`, the
+[`A` in Plan](../plugins/plan.md#what-a-and-a-do) skips the question, and not for a destroy plan. On the command line, `tfui apply -auto-approve`, the
 [`tfui state` commands](../plugins/state.md#state-mutations) and `tfui workspace delete` do not ask.
 
 `y` or `Y` confirms. `n`, `N` or `Esc` cancels. `Enter` does nothing, and `Ctrl+C` quits without confirming.

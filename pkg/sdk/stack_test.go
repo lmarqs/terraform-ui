@@ -232,3 +232,29 @@ func TestStack_Pushes_ShouldCountAFrameThatOpenedAndClosed(t *testing.T) {
 		t.Errorf("Pushes() = %d, want %d", got, before+1)
 	}
 }
+
+// openingFrame opens another view on its stack before it closes.
+type openingFrame struct {
+	mockFrame
+	stack *Stack
+	next  Frame
+}
+
+func (f *openingFrame) Update(tea.Msg) (Frame, tea.Cmd) {
+	f.stack.Clear()
+	f.stack.Push(f.next)
+	return nil, nil
+}
+
+func TestStack_GivenAFrameThatOpensAnotherView_WhenItCloses_ShouldKeepThatView(t *testing.T) {
+	s := NewStack()
+	next := &mockFrame{id: "log"}
+	s.Push(&mockFrame{id: "list"})
+	s.Push(&openingFrame{stack: s, next: next})
+
+	s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+
+	if s.Depth() != 2 || s.Peek() != next {
+		t.Errorf("depth = %d, top = %v; want the new view over the list", s.Depth(), s.Peek())
+	}
+}

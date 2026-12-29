@@ -83,6 +83,8 @@ type Plugin struct {
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
 	ran           Mode                // the mode of the run that planFile belongs to; the input's is that of the next run
+	keyMode       *Mode               // chosen with the key, over the flags' mode in input; nil without a choice
+	loaded        bool                // a run in this Context showed a plan loaded with -plan, so a failed one tried to read it
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
@@ -183,11 +185,15 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		e.reset()
 		// The flags' addresses mean the Context they were given for.
 		e.input = Input{JSON: e.input.JSON}
+		e.keyMode, e.loaded = nil, false
 	})
 }
 
-// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
+// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler. It ends the mode chosen
+// with the key, so that a destroy the user asked for once is not planned again.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
+	e.keyMode = nil
+	frames.CloseActions(e.stack)
 	if e.status == sdk.StatusDone {
 		// Keep results visible; Activate() will re-plan on next entry. The host
 		// drops results requested before the invalidation.
@@ -330,12 +336,10 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	if e.GetCtx != nil {
 		opts = e.GetCtx().PlanOptions()
 	}
-	// Context contributes the TUI pin selection; Input contributes the CLI
-	// --target flags. Both are terraform -target values and neither can speak
-	// for the other, so the plan covers the union.
-	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
+	mode := e.nextMode()
+	opts.Targets = e.targetsIn(mode)
 	e.targeted = len(opts.Targets) > 0
-	opts.PlanFile = e.allocPlanFile(e.input.Mode)
+	opts.PlanFile = e.allocPlanFile(mode)
 	opts.Destroy, opts.Refresh = e.ran.Destroy, e.ran.Refresh
 	opts.Replace = e.input.Replace
 	opts.Reread = reread
@@ -349,7 +353,7 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	}
 
 	lw, ch := frames.NewLineWriter()
-	sf := frames.NewStreamFrame("terraform plan"+e.ran.suffix(), ch, cancel).WithElapsed(e.timer.FormatElapsed)
+	sf := frames.NewStreamFrame(e.ran.runTitle(), ch, cancel).WithElapsed(e.timer.FormatElapsed)
 	e.lastStream = sf
 	e.streamCh = ch
 	e.stack.Clear()
@@ -498,7 +502,7 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	if summary != nil {
 		// A failed plan is incomplete too, but not because of targets.
 		e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
-		if summary.Preseeded {
+		if e.loaded = summary.Preseeded; e.loaded {
 			e.ran = Mode{}
 		}
 		e.list.SetItems(summary.Changes, sectionStops(summary))
@@ -648,14 +652,15 @@ func (e *Plugin) View(width, height int) string {
 		return e.list.OpenFilterLine(width) + sdk.StyleFaintItalic.Render("Ready to plan.")
 
 	case sdk.StatusLoading:
-		return sdk.StyleFaintItalic.Render("Running terraform plan" + e.ran.suffix() + "... " + e.timer.FormatElapsed())
+		return sdk.StyleFaintItalic.Render("Running " + e.ran.runTitle() + "... " + e.timer.FormatElapsed())
 
 	case sdk.StatusError:
+		content, actions := sdk.StyleError.Render("Error: "+e.errMsg), e.modeChips()
 		if e.lockInfo != nil {
-			actions := []ui.ActionChip{{Key: "u", Label: "force-unlock"}}
-			return e.modeHeading() + sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
+			content = sdk.FormatLockInfo(e.lockInfo)
+			actions = append([]ui.ActionChip{{Key: "u", Label: "force-unlock"}}, actions...)
 		}
-		return e.modeHeading() + sdk.StyleError.Render("Error: "+e.errMsg)
+		return e.modeHeading() + content + ui.RenderActionsBar(actions, width)
 
 	case sdk.StatusDone:
 		return ui.ClipHeight(e.renderResults(width, height), height)
@@ -693,6 +698,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 			ui.ActionChip{Key: "A", Label: "auto-apply"},
 		)
 	}
+	chips = append(chips, e.modeChips()...)
 	if e.PinnedCount() > 0 {
 		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
 	}
@@ -718,7 +724,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			content += "\n" + e.renderOverallRisk()
 		}
-		return content
+		return content + ui.RenderActionsBar(e.modeChips(), width)
 	}
 
 	filterLine := e.list.FilterLine(width)
@@ -999,7 +1005,8 @@ func plainActionSymbol(action sdk.Action) string {
 // new request on that plan applies it. Plan owns all planning (CONTEXT.md,
 // ADR-0019). On a current plan the request only shows the changes the list hides,
 // if any: apply runs all of them, and its confirmation lists only those it destroys
-// or replaces, at most 10. A plan that cannot be applied is refused before any of that.
+// or replaces, at most 10. The confirmation of a destroy plan cannot be skipped. A plan
+// that cannot be applied is refused before any of that.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
@@ -1062,7 +1069,7 @@ func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
 			return nil
 		}
 		path := e.planFile.Path()
-		req := e.applyRequest(path, autoApprove)
+		req := e.applyRequest(path, autoApprove && !e.ran.Destroy)
 		e.replanned = false
 		return func() tea.Msg { return req }
 	}
