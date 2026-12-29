@@ -152,10 +152,9 @@ A view asks before it applies a plan, changes the state, deletes a workspace or 
 
 - In Plan and State, a question about one resource names it. A question about several gives their number and lists every
   address in place of the view.
-- Apply's confirmation has [a list of its own](../plugins/apply.md#confirmation): only what is destroyed or replaced, and
-  not always every address.
+- Apply's confirmation has [a list of its own](../plugins/apply.md#confirmation): only what is destroyed or replaced.
 - A long address in a list continues on the next row, and the row before it ends in `↵`.
-- A character that you could not see, or could take for a space, shows as its code: a tab is `\x{9}`.
+- A character that you could not see, or could take for a space, shows as its code: a tab is `\t`.
 
 ### A terminal too small for the question
 

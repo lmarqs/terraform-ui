@@ -66,8 +66,7 @@ A plugin gets risk only by asking the app for an assessment. The app then:
 
 1. finds and compiles the policy of the directory and workspace. A broken policy ends here, before terraform runs;
 2. runs `terraform plan`, unless the plugin gave a plan;
-3. evaluates the policy once for each change, and checks each result;
-4. reads the policy again, and reports `source_changed` if it differs.
+3. evaluates the policy once for each change, and checks each result.
 
 It announces the result as an event, unless the plan was invalidated or the Context changed meanwhile.
 
