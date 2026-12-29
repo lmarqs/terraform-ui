@@ -253,7 +253,7 @@ nobody asked for costs resources, can fail unseen and shows data of unknown age.
 | `sdk.StatusError` | The operation failed | [The error](#errors) |
 
 Opening an idle view loads it, and `Ctrl+r` loads a finished or failed one again. When an event drops the data, such as a
-plan invalidation, a workspace switch or, in Outputs, a pin change, the view goes idle and the next entry loads it. `Esc`
+plan invalidation or a workspace switch, the view goes idle and the next entry loads it. `Esc`
 back to an idle view is an entry too; for Plan it runs `terraform plan`. These load again without an entry:
 
 - The view on the screen, except Plan, when a change, an apply or an unlock drops its data. State first shows the error of a
@@ -303,7 +303,6 @@ What the user sees is in [Leave a view while it works](../reference/keys.md#leav
 - A view that draws its own question implements `IsConfirming() bool`, and a frame around one that can ask, such as a
   `StreamFrame`, forwards it. The App then ignores `y` until the terminal shows the question whole.
 - Show each operand with `sdk.EscapeOperand`, and give terraform the operand itself.
-- Wrap a question about the pins in `FollowPins`, which closes it when the pins change.
 
 ### Accepted limits on fast input
 

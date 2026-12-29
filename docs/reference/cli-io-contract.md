@@ -123,7 +123,7 @@ the Terraform error on stderr. An error of a risk policy has [a code](#errors-of
 | `tfui -dry-run` | Recorded commands, one per line, on exit | TUI (alt-screen) | 0/1 |
 | `tfui -dry-run -json` | Recorded commands as a JSON array, on exit | TUI (alt-screen) | 0/1 |
 | `tfui -dry-run` (stderr not a terminal) | — | `no TTY on stderr` error | 1 |
-| `tfui -target addr` | (alt-screen), with `addr` pinned | — | 0/1 |
+| `tfui -target addr` | (alt-screen), where every plan has the target `addr` | — | 0/1 |
 | `tfui -target addr -dry-run` | Recorded commands on exit; a plan carries `-target=addr` | TUI (alt-screen) | 0/1 |
 | `tfui -target module.x` (a module path) | — | `is a module path` error | 1 |
 | `tfui -ci` | (alt-screen) | — | 0/1 |

@@ -118,17 +118,9 @@ Remove 3 resources from state? (y/n)
 
 ### Batch actions
 
-Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. Plan [shares these pins](../reference/keys.md#pins).
+Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. When the action succeeds, the pins go. They are [not targets for Plan](../reference/keys.md#pins).
 
-**What the pins select.** A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance. Those rows show as pinned, and `Space` on any of them drops that pin.
-
-**Moving a pin that matches no listed resource** does nothing and says so, because `state mv` moves every instance of an address without its instance key.
-
-### How a batch delete runs
-
-- **One call covers a resource and its instances.** After the address of a resource without a key, delete makes no call for its instances: terraform already removed them and would fail to find one again.
-- **Some pins are left out.** `state rm` removes every instance of an address without its instance key, so delete skips an unlisted pin without one, such as `aws_instance.web`. It keeps one that names a single instance, such as `aws_instance.web[0]`. The question starts with the pins it skips and still asks about the other resources.
-- **The first error stops it.** If it had already removed some, the result says how many above the error, as in "1 of 2 removed".
+A batch delete is one `terraform state rm` with every pinned address.
 
 Whenever a delete, from the palette or with `d`, removes something, or a move succeeds, the plan is marked stale: Plan re-plans the next time you open it.
 

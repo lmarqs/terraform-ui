@@ -70,16 +70,20 @@ Some places take fewer of these keys:
 
 ### Pins
 
-A pin marks a resource for a [targeted plan and apply](../plugins/plan.md) and for the actions under `!`.
+A pin marks a resource. Plan and State each have their own pins:
+
+| | What the pins are for | What removes them all |
+|---|---|---|
+| Plan | [Targets of the replan](../plugins/plan.md#targeted-plans), and the actions under `!` | An apply that ends, also with an error |
+| State | The [actions under `!`](../plugins/state.md#batch-actions) | A batch action that succeeds |
+
+`Ctrl+u`, and changing the directory or the workspace, also remove them.
 
 - A letter such as `d` or `t` acts on the selected row only, whatever is pinned. Only `!` acts on the pins.
 - `Space` on a module pins every resource in it, collapsed or not. With a filter, it pins those that match.
 - A module shows `[*]` when all its resources are pinned and `[-]` when some are. `Space` on `[-]` pins the rest.
 - Pins stay when you go Home or open another view.
-- Plan and State share the pins, so a resource pinned in State is a target when you plan.
-- A finished plan unpins the resources it does not change, unless [the plan failed](../plugins/plan.md#a-loaded-plan-that-failed). An apply that ends, also with an error, removes every pin, and
-  so does changing the directory or the workspace.
-- If you change the pins while a plan or an apply runs, its end leaves them as they are.
+- If you change the pins in Plan while an apply runs, its end leaves them as they are.
 
 ## Filter a list
 
@@ -109,6 +113,7 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 - Opening a view that is still open below, by its key or a command, goes back to it and closes the views above it.
 - Going back this way to a view that failed, or to a plan that a change of state or configuration made outdated, runs it
   again; Plan also reads the risk policy again. `Esc` does neither. Changed pins do not make a plan outdated: press `Ctrl+r` to plan with them.
+
 ## Leave a view while it works
 
 - **What terraform runs for a view goes on** when you leave it, with `Esc`, with `q` or for another view. The exception is
@@ -121,7 +126,7 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 - **`q` and `:q` do not quit tfui** during a plan, an apply or another change; the bottom line says what runs. `:q!` and
   `Ctrl+C` quit, and [stop terraform](#stop-terraform-with-ctrlc).
 - **A plan that runs only for Risk, Phantom Changes or Blast Radius** is the exception: `q` quits during it, and a change of
-  the pins, the directory or the workspace stops it, because its result is then of no use.
+  the pins in Plan, the directory or the workspace stops it, because its result is then of no use.
 
 ## Stop terraform with Ctrl+C
 
@@ -151,11 +156,6 @@ A view asks before it applies a plan, changes the state, deletes a workspace or 
   not always every address.
 - A long address in a list continues on the next row, and the row before it ends in `↵`.
 - A character that you could not see, or could take for a space, shows as its code: a tab is `\x{9}`.
-
-### When a question closes by itself
-
-A question about the pins closes, and changes nothing, when the pins change, such as when a finished plan unpins a
-resource. The bottom line gives the reason.
 
 ### A terminal too small for the question
 

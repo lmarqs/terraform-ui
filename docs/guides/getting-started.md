@@ -57,8 +57,8 @@ tfui opens on Home: one row per screen, each with the key that opens it. Press a
 2. Each change carries a risk badge: critical, high, medium or low. [Risk analysis](../plugins/risk.md)
    gives the rules.
 3. Move to a change and press `Enter` to read its attribute diff. `Esc` returns to the list.
-4. Press `Space` on a change to pin it: a replan targets only the pinned resources. `tfui -target <address>` starts
-   with that address pinned.
+4. Press `Space` on a change to pin it: a replan targets only the pinned resources. With
+   `tfui -target <address>`, every plan has that target.
 5. Press `q` to return to Home, and `q` again to quit.
 
 Every screen and its keys are in the [feature list](../features/index.md).

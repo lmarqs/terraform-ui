@@ -131,7 +131,7 @@ _Avoid_: store, buffer, data layer
 ## Relationships
 
 - A **Project** contains one or more **Members**
-- A **Pin** is a resource address; it belongs to the current **Context** and ends with it
+- A **Pin** is a resource address; it ends with the current **Context**
 - A module row is not a **Pin** target; it resolves to the resource addresses beneath it, and one gesture toggles them as a group
 - The **Scroll Gutter** spans content rows only (not the actions bar)
 
@@ -144,7 +144,7 @@ Context ──→ Plan ──→ Apply
 ```
 
 - **Context** is owned by the app. Plugins are downstream consumers — they read from it, never write to it.
-- **Plugins derive state** from Context (pins, plan file, filtered views). When Context changes, all derived state is invalidated — full reset.
+- **Plugins derive state** from Context (the pins of Plan, plan file, filtered views). When Context changes, all derived state is invalidated — full reset.
 - **Invalidation flows upstream**: a state-mutating operation (state rm, taint) signals "plan is stale" — it never modifies the parent's state directly.
 
 Why: [Apply runs the plan the user reviewed](docs/decisions/apply-runs-the-reviewed-plan.md).
