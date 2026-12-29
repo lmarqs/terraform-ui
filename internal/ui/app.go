@@ -181,7 +181,6 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 	}
 	app.nav = navigation.New(navigation.Config{
 		Registry:  registry,
-		Cancel:    app.cancelPlugin,
 		Verb:      verb,
 		IsRequest: func(msg tea.Msg) bool { _, ok := msg.(tfuiplan.ApplyRequestMsg); return ok },
 	})
@@ -286,10 +285,6 @@ type workspaceLoadedMsg struct {
 	workspace sdk.Workspace
 	err       error
 }
-
-// UserRequest returns the request that msg carries for the view that made it, or msg
-// itself if it is none. A program's message filter sees the message that carries it.
-func UserRequest(msg tea.Msg) tea.Msg { return navigation.UserRequest(msg) }
 
 // --- Async commands ---
 
@@ -943,11 +938,10 @@ func (a App) navOf(p sdk.Plugin) plugin.NavBehavior {
 
 func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	if b, ok := p.(sdk.Busy); ok && b.Busy() {
-		// Opening p closes the views above it, which would cancel another run.
 		if !a.requireIdleBut(p, "navigate:"+p.ID()) {
 			return nil
 		}
-		return a.returnToRun(p)
+		return a.follow(a.nav.Open(p))
 	}
 	// Busy-guard: a plugin switch may run terraform on Activate (plan, state,
 	// apply via the menu, etc). While ANY plugin is Busy() the dir lock is
@@ -959,18 +953,6 @@ func (a *App) navigateTo(p sdk.Plugin) tea.Cmd {
 	return a.follow(a.nav.Open(p))
 }
 
-// returnToRun shows the work p has running. It never activates p, which could start
-// terraform again.
-func (a *App) returnToRun(p sdk.Plugin) tea.Cmd {
-	if p != a.nav.Active() { // opening the active view would cancel its work
-		a.nav.Open(p)
-	}
-	if s, ok := p.(runShower); ok {
-		s.ShowRun()
-	}
-	return a.follow(navigation.Change{View: p, Entry: navigation.Tick})
-}
-
 // follow does what a change of view leaves to the App.
 func (a *App) follow(c navigation.Change) tea.Cmd {
 	if !a.inMemberPicker() {
@@ -979,10 +961,14 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 	if c.Quits {
 		return a.quit()
 	}
-	switch {
-	case c.Entry == navigation.Stay:
+	if c.Entry == navigation.Stay {
 		return nil
-	case c.Entry == navigation.Tick || hasStatus(c.View, sdk.StatusLoading):
+	}
+	if s, ok := c.View.(sdk.RunShower); ok && isBusy(c.View) {
+		s.ShowRun()
+	}
+	switch {
+	case c.Entry == navigation.Tick || isBusy(c.View) || hasStatus(c.View, sdk.StatusLoading):
 		return restartClock
 	case a.holder.unseen[c.View.ID()] && !hasStatus(c.View, sdk.StatusIdle):
 		return nil // the user has yet to see how its run ended
@@ -1070,13 +1056,6 @@ func startupPinsFrom(targets []string) sdk.Pins {
 		return nil
 	}
 	return sdk.Pins(nil).Toggle(targets...)
-}
-
-// cancelPlugin cancels p's operation.
-func (a App) cancelPlugin(p sdk.Plugin) {
-	if c, ok := p.(sdk.Cancellable); ok {
-		c.Cancel()
-	}
 }
 
 // pruneStalePins unpins the addresses summary no longer changes, so the pins
@@ -1206,7 +1185,7 @@ type builtinCommand struct {
 
 var builtinCommands = []builtinCommand{
 	{"q", (*App).cmdQuit},
-	{"q!", (*App).cmdForceQuit},
+	{"q!", (*App).quit}, // the end of the session interrupts terraform and waits for it
 }
 
 // requireIdle refuses an action, which reason names, while a plugin's terraform holds the
@@ -1245,13 +1224,6 @@ func (a *App) busyPluginBut(own sdk.Plugin) sdk.Plugin {
 func (a *App) cmdQuit() tea.Cmd {
 	if !a.requireIdle("quit") {
 		return nil
-	}
-	return a.quit()
-}
-
-func (a *App) cmdForceQuit() tea.Cmd {
-	for _, p := range a.registry.All() {
-		a.cancelPlugin(p)
 	}
 	return a.quit()
 }
@@ -1384,11 +1356,6 @@ func (a *App) openTaint(id string, input tfuitaint.Input) tea.Cmd {
 // invalidating is a plugin that waits for the PlanInvalidatedEvent of its own change.
 type invalidating interface {
 	Invalidating() bool
-}
-
-// runShower is a plugin whose running log can be closed while the run goes on.
-type runShower interface {
-	ShowRun()
 }
 
 func isBusy(p sdk.Plugin) bool {

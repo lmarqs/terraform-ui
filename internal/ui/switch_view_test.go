@@ -567,18 +567,18 @@ func TestSwitchView_GivenPinsAndAHostPlanTheUserLeft_WhenItEnds_ShouldKeepThePin
 	}
 }
 
-func TestSwitchView_GivenAHostPlanTheUserLeft_WhenACancelledOneEnds_ShouldNotReportARefusal(t *testing.T) {
+func TestSwitchView_GivenAHostPlanTheUserLeft_WhenAnEarlierOneEnds_ShouldNotReportARefusal(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("state")
 	d.pin(web)
-	cancelled := d.key('R')
+	earlier := d.key('R')
 	d.expect(t, "risk")
 	d.drain(d.press(tea.KeyEsc))
 	running := d.key('P')
 	d.drain(d.key('q'))
 	d.key('j')
 
-	d.follow(cancelled)
+	d.follow(earlier)
 
 	if d.app.commandError != "" {
 		t.Errorf("commandError = %q for a key the user did not press", d.app.commandError)
@@ -719,31 +719,32 @@ func TestSwitchView_GivenAValidationUnderRisk_WhenTheContextSwitchesBeforeItEnds
 	}
 }
 
-func TestSwitchView_GivenAValidationUnderRisk_WhenTheUserLeavesRiskAndReturns_ShouldValidateAgain(t *testing.T) {
+func TestSwitchView_GivenAValidationUnderRisk_WhenTheUserLeavesRiskAndReturns_ShouldShowItsDiagnosticsAndValidateOnce(t *testing.T) {
 	for exit, leave := range map[string]func(d *appDriver){
 		"q":      func(d *appDriver) { d.key('q') },
 		"C":      func(d *appDriver) { d.key('C') },
 		":state": func(d *appDriver) { d.open("state") },
 	} {
 		t.Run(exit, func(t *testing.T) {
-			svc := listService()
+			svc, runs := listService(), 0
 			svc.ValidateFn = func(ctx context.Context) ([]sdk.Diagnostic, error) {
+				runs++
 				return []sdk.Diagnostic{{Severity: "error", Summary: "Missing argument"}}, ctx.Err()
 			}
 			d := newRoutedApp(t, svc, "")
 			d.visit("plan") // Risk reuses this plan, so it holds no lock
-			abandoned := d.open("validate")
+			validation := d.open("validate")
 			d.key('R')
 			d.expect(t, "risk")
 
 			leave(d)
 			entry := d.open("validate")
-			d.follow(abandoned)
+			d.follow(validation)
 			d.drain(entry)
 
 			d.expect(t, "validate")
-			if screen := d.screen(); !strings.Contains(screen, "Missing argument") {
-				t.Errorf("screen =\n%s\nwant the diagnostics of a new run", screen)
+			if screen := d.screen(); runs != 1 || !strings.Contains(screen, "Missing argument") {
+				t.Errorf("terraform validated %d times, screen =\n%s\nwant once and its diagnostics", runs, screen)
 			}
 		})
 	}

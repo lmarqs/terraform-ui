@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/internal/config"
 	"github.com/lmarqs/terraform-ui/internal/editor"
+	"github.com/lmarqs/terraform-ui/internal/navigation"
 	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -1630,20 +1631,6 @@ func (m *mockKeyCapturerPlugin) Update(msg tea.Msg) (plugin.Plugin, tea.Cmd) {
 	m.lastKeyMsg = msg
 	return m, nil
 }
-
-type mockCancellablePlugin struct {
-	mockPlugin
-	cancelled bool
-}
-
-func (m *mockCancellablePlugin) Cancel() { m.cancelled = true }
-
-type mockBusyCancellablePlugin struct {
-	mockCancellablePlugin
-	busy bool
-}
-
-func (m *mockBusyCancellablePlugin) Busy() bool { return m.busy }
 
 // --- Helper functions ---
 
@@ -4463,39 +4450,6 @@ func TestApp_HandleKey_WhenStandaloneQKeyBusy_ShouldStillQuit(t *testing.T) {
 	}
 }
 
-// --- Tests for navigateTo with active plugin ---
-
-func TestApp_NavigateTo_WhenActivePluginNotBusy_ShouldCancel(t *testing.T) {
-	cfg := config.Config{
-		Dir:       "/test/dir",
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := &sdktest.MockService{}
-	registry := plugin.NewRegistry()
-	registry.RegisterFactory("plan", func(_ terraform.Service) plugin.Plugin {
-		return &mockCancellablePlugin{
-			mockPlugin: mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"},
-		}
-	}, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
-	registry.RegisterFactory("state", func(_ terraform.Service) plugin.Plugin {
-		return &mockPlugin{id: "state", name: "State", viewOutput: "state view"}
-	}, plugin.PluginMeta{Keybinding: "s", MenuVisible: true})
-	registry.Build(nil, nil)
-
-	app := NewApp(cfg, svc, registry, nil)
-
-	planPlugin, _ := app.registry.ByID("plan")
-	app.show(planPlugin)
-
-	statePlugin, _ := app.registry.ByID("state")
-	app.navigateTo(statePlugin)
-
-	cancellable := planPlugin.(*mockCancellablePlugin)
-	if !cancellable.cancelled {
-		t.Error("navigateTo should cancel non-busy active plugin")
-	}
-}
-
 // --- Tests for viewStandalone ---
 
 func TestApp_View_WhenStandalone_ShouldRenderStandaloneView(t *testing.T) {
@@ -4807,65 +4761,6 @@ func TestApp_View_WhenStandaloneNarrowWidth_ShouldForceMinGap(t *testing.T) {
 	}
 }
 
-// --- Tests for DeactivateMsg with Cancellable plugin ---
-
-func TestApp_DeactivateMsg_WhenCancellablePlugin_ShouldCallCancel(t *testing.T) {
-	cancellable := &mockCancellablePlugin{
-		mockPlugin: mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"},
-	}
-
-	app := setupTestApp()
-	app.show(cancellable)
-
-	app.Update(sdk.DeactivateMsg{})
-
-	if !cancellable.cancelled {
-		t.Error("DeactivateMsg should call Cancel on cancellable plugin")
-	}
-}
-
-// --- Tests for q with busy plugin at app level ---
-
-func TestApp_HandleKey_WhenQWithBusyPlugin_ShouldNotCancel(t *testing.T) {
-	busyCancellable := &mockBusyCancellablePlugin{
-		mockCancellablePlugin: mockCancellablePlugin{mockPlugin: mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"}},
-		busy:                  true,
-	}
-
-	app := setupTestApp()
-	app.show(busyCancellable)
-
-	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	updated := model.(App)
-
-	if busyCancellable.cancelled {
-		t.Error("q with busy plugin should not call Cancel")
-	}
-	if updated.nav.Active() != nil {
-		t.Error("q should still go home even with busy plugin")
-	}
-}
-
-func TestApp_HandleKey_WhenQWithNonBusyCancellable_ShouldCancel(t *testing.T) {
-	cancellable := &mockBusyCancellablePlugin{
-		mockCancellablePlugin: mockCancellablePlugin{mockPlugin: mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"}},
-		busy:                  false,
-	}
-
-	app := setupTestApp()
-	app.show(cancellable)
-
-	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	updated := model.(App)
-
-	if !cancellable.cancelled {
-		t.Error("q with non-busy cancellable plugin should call Cancel")
-	}
-	if updated.nav.Active() != nil {
-		t.Error("q should go home")
-	}
-}
-
 // Helper to write test files
 func writeTestFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
@@ -5125,32 +5020,6 @@ func TestApp_ExecuteCommand_WhenPluginCmdWithBusyPlugin_ShouldReject(t *testing.
 	}
 	if app.commandError == "" {
 		t.Fatal(":state must set commandError when blocked")
-	}
-}
-
-func TestApp_CmdForceQuit_WhenBusyCancellablePlugin_ShouldCancel(t *testing.T) {
-	cfg := config.Config{
-		Dir:       "/test/dir",
-		Terraform: config.TerraformConfig{Bin: "terraform"},
-	}
-	svc := newMockService("default", nil)
-	cancellable := &mockBusyCancellablePlugin{
-		mockCancellablePlugin: mockCancellablePlugin{mockPlugin: mockPlugin{id: "plan", name: "Plan", viewOutput: "plan view"}},
-		busy:                  true,
-	}
-	registry := plugin.NewRegistry()
-	registry.RegisterFactory("plan", func(_ terraform.Service) plugin.Plugin {
-		return cancellable
-	}, plugin.PluginMeta{Keybinding: "p", MenuVisible: true})
-	registry.Build(nil, nil)
-
-	app := NewApp(cfg, svc, registry, nil)
-	cmd := app.cmdForceQuit()
-	if cmd == nil {
-		t.Fatal("cmdForceQuit should return tea.Quit")
-	}
-	if !cancellable.cancelled {
-		t.Error("cmdForceQuit should call Cancel on every cancellable plugin")
 	}
 }
 
@@ -5918,7 +5787,7 @@ func firstResult(cmd tea.Cmd) tea.Msg {
 
 // requested returns the request a view made, without the origin the App ties it to.
 func requested(msg tea.Msg) tea.Msg {
-	return UserRequest(msg)
+	return navigation.UserRequest(msg)
 }
 
 // appDriver sends messages to an App and keeps the model it returns.
