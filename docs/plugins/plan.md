@@ -1,8 +1,6 @@
 ---
 layout: default
-parent: Features
 title: Terraform Plan Viewer — Tree Navigation
-id: plan
 key: p
 seo:
   description: Navigate terraform plan changes as an expandable tree with inline risk badges, attribute diffs, and targeted apply.

@@ -1,7 +1,6 @@
 ---
 layout: default
 title: "Terraform Plan Changes Grouped by Risk Level"
-id: risk
 key: R
 seo:
   description: "Group Terraform plan changes by risk level, critical, high, medium, low or none, with an overall assessment and the reason behind each classification."

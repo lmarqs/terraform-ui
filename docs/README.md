@@ -38,7 +38,7 @@ record; the same goes for the glossary. How the code works belongs to the page t
 | `description` | What the page is, in one sentence that opens with a verb, such as "Lists every flag" |
 | `audience` | Who opens the page, and what they know |
 | `seo.description` | What search engines show in place of `description` |
-| `id`, `key`, `category`, `default_enabled` | On a plugin's page: its ID, key on Home, kind, and whether it is on by default |
+| `key`, `category`, `default_enabled` | On a plugin's page: its key on Home, kind, and whether it is on by default |
 
 ## Sidebar, links and redirects
 

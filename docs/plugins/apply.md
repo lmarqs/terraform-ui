@@ -1,8 +1,6 @@
 ---
 layout: default
-parent: Features
 title: "Terraform Apply with Context and Pinned Resources"
-id: apply
 key: a
 seo:
   description: "Apply Terraform changes from a terminal UI: review the plan, confirm, target pinned resources, and track elapsed time."

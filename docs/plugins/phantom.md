@@ -1,8 +1,6 @@
 ---
 layout: default
-parent: Features
 title: "Terraform Phantom Changes: Diffs That Look the Same"
-id: phantom
 key: P
 seo:
   description: "Find Terraform plan updates whose values differ only in list order or in null against absent fields, and see the reason for each one."

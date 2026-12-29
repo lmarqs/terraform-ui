@@ -1,8 +1,6 @@
 ---
 layout: default
 title: "Terraform UI Features: Plan Review, State Browser, Risk"
-nav_order: 3
-has_children: true
 seo:
   description: "Features of tfui, a terminal UI for Terraform, OpenTofu and Terragrunt: review a plan by risk, apply it, browse state and outputs, and switch workspaces."
 description: "Lists every feature with the key that opens it."

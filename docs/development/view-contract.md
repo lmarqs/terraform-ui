@@ -1,8 +1,6 @@
 ---
 layout: default
 title: View Contract
-parent: Development
-nav_order: 3
 seo:
   description: "What a tfui view must do in code: loading, streaming, cancellation, errors, questions, pickers, scrolling and rendering cost."
 description: "Sets the rules a view's code follows: what View() returns, loading and errors, questions, pickers, scrolling and cost."

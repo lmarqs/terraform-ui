@@ -1,8 +1,6 @@
 ---
 layout: default
-parent: Features
 title: "Terraform Force Unlock for Stale State Locks"
-id: forceunlock
 key: "—"
 category: utility
 default_enabled: true

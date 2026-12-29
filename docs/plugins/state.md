@@ -1,8 +1,6 @@
 ---
 layout: default
-parent: Features
 title: Terraform State Browser — Interactive Explorer
-id: state
 key: s
 seo:
   description: Browse, search, and inspect terraform state resources interactively. Taint, untaint, move, and delete with safety prompts instead of raw CLI.

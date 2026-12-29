@@ -1,7 +1,6 @@
 ---
 layout: default
 title: "Terraform Taint and Untaint: Force or Cancel Recreation"
-id: taint
 key: "—"
 category: action
 default_enabled: true

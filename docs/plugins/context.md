@@ -1,7 +1,6 @@
 ---
 layout: default
 title: "Switch Terraform Project, Directory and Workspace"
-id: context
 key: C
 seo:
   description: "See which directory and workspace terraform runs in, and switch either of them, in a Terraform project with several root modules."
