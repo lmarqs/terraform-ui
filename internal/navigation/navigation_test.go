@@ -631,3 +631,13 @@ func TestBelow_GivenACallerThatChangesIt_ShouldKeepTheReturnPath(t *testing.T) {
 
 	f.expect(t, f.picker, "menu")
 }
+
+func TestLastFrameClosed_GivenAResultScreenThatStillWorks_ShouldLeaveIt(t *testing.T) {
+	f := newFixture("")
+	f.path(f.menu, f.result)
+	f.result.busy = true
+
+	f.LastFrameClosed()
+
+	f.expect(t, f.menu)
+}

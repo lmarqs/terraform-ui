@@ -52,7 +52,7 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		if f.status == sdk.StatusLoading {
 			next, cmd := f.stream.Update(msg)
 			if next == nil {
-				return nil, cmd // Esc closed the log, which ends just before its result arrives
+				return nil, cmd
 			}
 			return f, cmd
 		}

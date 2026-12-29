@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"testing"
 
@@ -137,43 +136,6 @@ func escRuns() map[string]escRun {
 	return runs
 }
 
-func stackDepth(p sdk.Plugin) int {
-	if s, ok := p.(sdk.Stackable); ok {
-		return s.Stack().Depth()
-	}
-	return 0
-}
-
-func offersEsc(a App) bool {
-	return slices.ContainsFunc(a.pluginHints(), func(h sdk.KeyHint) bool { return h.Key == "Esc" })
-}
-
-func TestEsc_GivenAViewThatRunsTerraform_WhenPressed_ShouldKeepTheViewAndTheRun(t *testing.T) {
-	for name, tc := range escRuns() {
-		t.Run(name, func(t *testing.T) {
-			d, run := tc.begin(t)
-			view := d.app.nav.Active()
-			depth := stackDepth(view)
-			if offersEsc(d.app) {
-				t.Errorf("hints = %v, want no Esc", d.app.pluginHints())
-			}
-
-			d.drain(d.press(tea.KeyEsc))
-
-			d.expect(t, tc.id)
-			if d.app.quitting || d.app.commandError != "" {
-				t.Errorf("quitting = %t, commandError = %q; want nothing to happen", d.app.quitting, d.app.commandError)
-			}
-			if got := stackDepth(view); got != depth || !isBusy(view) || run.Err() != nil {
-				t.Errorf("stack depth = %d, busy = %t, run = %v; want depth %d and the run to go on", got, isBusy(view), run.Err(), depth)
-			}
-			if offersEsc(d.app) {
-				t.Errorf("hints after Esc = %v, want no Esc", d.app.pluginHints())
-			}
-		})
-	}
-}
-
 func TestCtrlC_GivenAStandaloneViewThatRunsTerraform_WhenPressed_ShouldStopItOrQuit(t *testing.T) {
 	for name, tc := range escRuns() {
 		if tc.verb == "" {
@@ -187,31 +149,6 @@ func TestCtrlC_GivenAStandaloneViewThatRunsTerraform_WhenPressed_ShouldStopItOrQ
 
 			if quit == logged || (run.Err() != nil) != logged {
 				t.Errorf("log on screen = %t, quit = %t, run = %v; want the run cancelled under its log, else the quit", logged, quit, run.Err())
-			}
-		})
-	}
-}
-
-func TestEsc_GivenAForceUnlockThatEndsAsItIsPressed_ShouldNotOpenPlan(t *testing.T) {
-	for name, deliver := range map[string]func(d *appDriver, esc, events tea.Cmd){
-		"before the unlock's events": func(d *appDriver, esc, events tea.Cmd) { d.drain(esc); d.drain(events) },
-		"after the unlock's events":  func(d *appDriver, esc, events tea.Cmd) { d.drain(events); d.drain(esc) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := listService()
-			d := newRoutedApp(t, svc, "")
-			d.visit("plan")
-			d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
-			d.visit("forceunlock")
-			unlocked := firstResult(d.key('y'))
-
-			esc := d.press(tea.KeyEsc)
-			events := d.send(unlocked)
-			deliver(d, esc, events)
-
-			d.expect(t, "forceunlock")
-			if len(svc.ForceUnlockCalls) != 1 || len(svc.PlanCalls) != 1 {
-				t.Errorf("%d unlocks and %d plans, want 1 and only the first plan", len(svc.ForceUnlockCalls), len(svc.PlanCalls))
 			}
 		})
 	}
@@ -233,5 +170,54 @@ func TestEsc_GivenTheQuitQuestionOverARunningApply_ShouldCloseOnlyTheQuestion(t 
 	}
 	if !isBusy(d.app.nav.Active()) {
 		t.Error("apply is no longer busy")
+	}
+}
+
+// The log, the view and what the view covers each take an Esc of their own.
+func TestEsc_GivenAViewThatRunsTerraform_WhenPressed_ShouldLeaveItAndLetTheRunGoOn(t *testing.T) {
+	for name, tc := range escRuns() {
+		t.Run(name, func(t *testing.T) {
+			d, run := tc.begin(t)
+			view := d.app.nav.Active()
+
+			for range 3 {
+				d.drain(d.press(tea.KeyEsc))
+			}
+
+			if d.expect(t, tc.verb); d.app.quitting { // a standalone view has nowhere to go
+				t.Error("Esc quit tfui")
+			}
+			if !isBusy(view) || run.Err() != nil {
+				t.Errorf("busy = %t, run = %v; want the run to go on", isBusy(view), run.Err())
+			}
+		})
+	}
+}
+
+func TestEsc_GivenAForceUnlockThatEndsAsItIsPressed_ShouldGoBackToPlan(t *testing.T) {
+	for name, tc := range map[string]struct {
+		deliver func(d *appDriver, esc, events tea.Cmd)
+		plans   int
+	}{
+		"before the unlock's events": {func(d *appDriver, esc, events tea.Cmd) { d.drain(esc); d.drain(events) }, 1},
+		"after the unlock's events":  {func(d *appDriver, esc, events tea.Cmd) { d.drain(events); d.drain(esc) }, 2}, // as Esc after an unlock does
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
+			d.visit("forceunlock")
+			unlocked := firstResult(d.key('y'))
+
+			esc := d.press(tea.KeyEsc)
+			events := d.send(unlocked)
+			tc.deliver(d, esc, events)
+
+			d.expect(t, "plan")
+			if len(svc.ForceUnlockCalls) != 1 || len(svc.PlanCalls) != tc.plans {
+				t.Errorf("%d unlocks and %d plans, want 1 and %d", len(svc.ForceUnlockCalls), len(svc.PlanCalls), tc.plans)
+			}
+		})
 	}
 }

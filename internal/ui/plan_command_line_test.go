@@ -73,17 +73,6 @@ func TestPlanCommandLine_GivenAFailedPlan_WhenRefreshed_ShouldPlanWithItAgain(t 
 	assertCommandLinePlan(t, d, svc, 2)
 }
 
-func TestPlanCommandLine_GivenACancelledPlan_WhenRefreshed_ShouldPlanWithItAgain(t *testing.T) {
-	svc := listService()
-	d, _ := newCommandLinePlanApp(t, svc)
-	plan, _ := d.app.registry.ByID("plan")
-	plan.(*tfuiplan.Plugin).Cancel()
-
-	d.drain(d.press(tea.KeyCtrlR))
-
-	assertCommandLinePlan(t, d, svc, 1)
-}
-
 func TestPlanCommandLine_GivenAPinnedResource_WhenRefreshed_ShouldKeepTheLockFlags(t *testing.T) {
 	svc := listService()
 	d, first := newCommandLinePlanApp(t, svc)

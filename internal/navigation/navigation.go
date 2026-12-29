@@ -105,7 +105,8 @@ func (n *Navigation) Deactivate() Change {
 // LastFrameClosed ends the active view after the user closed its last frame, unless
 // that uncovered the view's own result.
 func (n *Navigation) LastFrameClosed() Change {
-	if _, ok := n.active.(sdk.ResultScreen); ok {
+	busy, ok := n.active.(sdk.Busy)
+	if _, hasResult := n.active.(sdk.ResultScreen); hasResult && (!ok || !busy.Busy()) {
 		return Change{View: n.active}
 	}
 	n.cancelUnlessBusy()

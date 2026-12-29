@@ -167,14 +167,9 @@ func (f *StreamFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 
 	case tea.KeyMsg:
-		if f.done {
-			if msg.String() == "esc" {
-				return nil, nil
-			}
-			f.handleScroll(msg)
-			return f, nil
-		}
 		switch msg.String() {
+		case "esc":
+			return nil, nil
 		case "ctrl+c":
 			if !f.sigintSent {
 				f.sigintSent = true

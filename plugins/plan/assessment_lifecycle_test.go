@@ -74,28 +74,6 @@ func TestActivate_GivenMissingAssessmentRow_ShouldShowInputIncompleteOnInspectio
 	}
 }
 
-func TestCancel_GivenRunningPlan_ShouldTerminateAndRejectLateSuccess(t *testing.T) {
-	svc := &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
-		return &sdk.PlanSummary{ToUpdate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.cancelled"}, Action: sdk.ActionUpdate}}}, nil
-	}}
-	h := sdktest.NewDeps(svc)
-	p := New(svc).(*Plugin)
-	p.Init(h.Deps)
-	defer p.Shutdown()
-	pending := p.Activate(Input{})
-	p.Cancel()
-	if p.Busy() {
-		t.Fatal("cancelled Plan remains busy; headless session cannot terminate")
-	}
-	drainAssessmentPlan(t, p, pending, nil)
-	if view := p.View(100, 30); strings.Contains(view, "aws_instance.cancelled") {
-		t.Fatalf("cancelled Plan accepted late success: %q", view)
-	}
-	if p.Status() != sdk.StatusError || p.ExitCode() != 1 {
-		t.Fatalf("cancelled Plan status=%v exit=%d; want terminal failure", p.Status(), p.ExitCode())
-	}
-}
-
 func TestActivate_GivenCachedPlanReassessment_ShouldHideOldRiskUntilCurrentResult(t *testing.T) {
 	high := sdk.RiskHigh
 	summary := &sdk.PlanSummary{ToUpdate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.reviewed"}, Action: sdk.ActionUpdate}}}

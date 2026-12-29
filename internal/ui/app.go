@@ -748,16 +748,16 @@ func (a App) traceKey() keyTrace {
 	return trace
 }
 
-// escIgnored reports whether Esc has nothing to close but a view that runs terraform.
-// Only q leaves that view, and only ctrl+c stops the run.
+// escIgnored reports whether Esc would quit a standalone run while terraform changes
+// something. As q does, it then stays.
 func (a App) escIgnored() bool {
 	active := a.nav.Active()
-	// Not isBusy: once terraform has ended, a key may leave the view.
-	if b, ok := active.(sdk.Busy); !ok || !b.Busy() {
+	if a.standalone == nil || active == nil || a.viewAsks() || a.busyPlugin() == nil {
 		return false
 	}
 	s, ok := active.(sdk.Stackable)
-	return !a.viewAsks() && (!ok || s.Stack().Depth() <= 1)
+	quits := active.ID() == a.standalone.PluginID || len(a.nav.Below()) == 0
+	return quits && (!ok || s.Stack().Depth() <= 1)
 }
 
 func showsLog(p sdk.Plugin) bool {

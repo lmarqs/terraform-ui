@@ -131,19 +131,6 @@ func requireInitRan(t *testing.T, p *Plugin, svc *sdktest.MockService, cmd tea.C
 	}
 }
 
-func TestPlugin_WhenCancelWithFn_ShouldCallAndClear(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	called := false
-	p.cancelFn = func() { called = true }
-	p.Cancel()
-	if !called {
-		t.Error("Cancel() should call cancelFn")
-	}
-	if p.cancelFn != nil {
-		t.Error("Cancel() should clear cancelFn")
-	}
-}
-
 func upgrading() Input {
 	yes := true
 	return Input{Upgrade: &yes}
@@ -600,7 +587,6 @@ func TestResultFrame_WhenInitIsRunning_ShouldScrollItsLogOnMovementKeysOnly(t *t
 		{"pgup", tea.KeyMsg{Type: tea.KeyPgUp}, "line 12"},
 		{"home", tea.KeyMsg{Type: tea.KeyHome}, "line 00"},
 		{"ctrl+c", tea.KeyMsg{Type: tea.KeyCtrlC}, "line 16"},
-		{"esc", tea.KeyMsg{Type: tea.KeyEsc}, "line 16"},
 		{"enter", tea.KeyMsg{Type: tea.KeyEnter}, "line 16"},
 		{"another letter", tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")}, "line 16"},
 	}

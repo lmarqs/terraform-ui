@@ -2,6 +2,7 @@ package plan
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,12 +50,12 @@ func TestRunPlan_GivenATypedPlanFile_ShouldPlanToItEachTimeAndNeverDeleteIt(t *t
 	}
 }
 
-func TestRefresh_GivenACancelledCommandLinePlan_ShouldPlanWithItAgain(t *testing.T) {
+func TestRefresh_GivenAFailedCommandLinePlan_ShouldPlanWithItAgain(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	h.Ctx.Typed = sdk.TypedFlags{"-target=aws_instance.web"}
 	p.Activate(Input{})
-	p.Cancel()
+	p.Update(PlanResultMsg{Err: errors.New("boom")})
 
 	p.Refresh()().(tea.BatchMsg)[0]()
 
