@@ -229,7 +229,6 @@ func TestHandleContextChanged_WhenEvaluating_ShouldDropTheResultAndAcceptInput(t
 func TestHandleContextChanged_GivenOnlyThePinsChanged_WhenEvaluating_ShouldKeepTheSession(t *testing.T) {
 	for name, reason := range map[string]sdk.ContextChangeReason{
 		"pins changed": sdk.ContextPinsChanged,
-		"pins pruned":  sdk.ContextPinsPruned,
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTestPlugin()

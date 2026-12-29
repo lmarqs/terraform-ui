@@ -9,8 +9,7 @@ type Input struct {
 	Addr string
 	// ID is the cloud provider identifier the resource maps to (terraform's
 	// second positional argument).
-	ID       string
-	FromPins bool
+	ID string
 	// JSON signals the caller wants JSON-shaped stdout. Import has no stdout
 	// content today; the field exists for symmetry with other plugins.
 	JSON bool

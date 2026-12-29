@@ -20,10 +20,6 @@ type InputRequest struct {
 	// Lines are shown whole above the question, in place of the view, and scroll. Nil
 	// keeps the view.
 	Lines []string
-	// Closed returns why the question cannot stand, or "" while it can. The App calls
-	// it when it opens the prompt, after each resize and after each Context change, and
-	// drops a request that is closed. Nil keeps the question open.
-	Closed func() string
 }
 
 // InputConfirm creates a bool confirmation InputRequest.

@@ -13,7 +13,7 @@ import (
 	tfuirisk "github.com/lmarqs/terraform-ui/plugins/risk"
 )
 
-// newReassessmentApp opens pluginID on a reviewed plan that changes prunedPin,
+// newReassessmentApp opens pluginID on a reviewed plan that changes unchangedPin,
 // which is pinned, and returns the App and the view's unanswered policy-only request.
 func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	t.Helper()
@@ -24,13 +24,10 @@ func newReassessmentApp(t *testing.T, pluginID string) (App, tea.Cmd) {
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
 	begin(app)
-	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
-	deliver(&app, sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("earlier-plan", prunedPin, "aws_db_instance.database")})
+	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{unchangedPin}})
+	deliver(&app, sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("earlier-plan", unchangedPin, "aws_db_instance.database")})
 	model, request := app.Update(sdk.NavigateMsg{PluginID: pluginID})
 	app = model.(App)
-	if !app.holder.current.Pins.Contains(prunedPin) {
-		t.Fatal("setup: the reviewed plan unpinned an address it changes")
-	}
 	if statusOf(t, app) != sdk.StatusLoading {
 		t.Fatalf("setup: status=%v, want a pending policy-only assessment", statusOf(t, app))
 	}
@@ -46,9 +43,7 @@ func reviewedPlanOf(planID string, addresses ...string) *sdk.PlanSummary {
 	return summary
 }
 
-// The completed plan's own unpin resets the views before the completion reaches
-// them, so a view that was loading must not be left on its idle prompt.
-func TestPlanCompletedEvent_GivenLoadingViewAndPrunedPin_ShouldAssessTheCompletedPlan(t *testing.T) {
+func TestPlanCompletedEvent_GivenLoadingView_ShouldAssessTheCompletedPlan(t *testing.T) {
 	for _, tc := range []struct{ pluginID, want string }{
 		{"risk", "Total: 1 changes"},
 		{"blastradius", "1 total change(s)"},
@@ -59,9 +54,6 @@ func TestPlanCompletedEvent_GivenLoadingViewAndPrunedPin_ShouldAssessTheComplete
 			model, completed := app.Update(sdk.PlanCompletedEvent{Context: app.holder.current, Request: issueRun(&app), Summary: reviewedPlanOf("completed-plan", "aws_db_instance.database")})
 			app = model.(App)
 
-			if app.holder.current.Pins.HasAny() {
-				t.Fatalf("pins = %v, want the address the plan no longer changes unpinned", app.holder.current.Pins)
-			}
 			view := func() string { return ansi.Strip(app.ActivePlugin().View(120, 40)) }
 			if statusOf(t, app) != sdk.StatusLoading {
 				t.Fatalf("status=%v view=%q; want a policy-only assessment of the completed plan", statusOf(t, app), view())
@@ -83,7 +75,7 @@ func TestPinToggle_GivenLoadingView_ShouldResetItToIdle(t *testing.T) {
 		t.Run(pluginID, func(t *testing.T) {
 			app, _ := newReassessmentApp(t, pluginID)
 
-			deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
+			deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{unchangedPin}})
 
 			if statusOf(t, app) != sdk.StatusIdle {
 				t.Fatalf("status = %v, want idle after the user's own pin change", statusOf(t, app))

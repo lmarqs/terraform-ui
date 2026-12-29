@@ -84,18 +84,15 @@ func TestApplyRequestMsg_GivenPlanMadeStaleAfterA_ShouldNotStartApply(t *testing
 	}
 }
 
-// The App's unpin of an address the replan no longer changes is the plan's own
-// Context change, so the new plan stays current: a on the stale plan only shows it,
-// and a on the new plan applies its file, whichever message lands first.
-func TestApplyRequestMsg_GivenAReplanThatPrunesAPin_ShouldShowThePlanAndApplyItOnTheNextA(t *testing.T) {
+// a on the stale plan only shows the new plan, and a on the new plan applies its file,
+// whichever message lands first.
+func TestApplyRequestMsg_GivenAReplan_ShouldShowThePlanAndApplyItOnTheNextA(t *testing.T) {
 	for _, reversed := range []bool{false, true} {
 		name := map[bool]string{false: "completion first", true: "completion last"}[reversed]
 		t.Run(name, func(t *testing.T) {
 			summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}}}
-			app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", prunedPin}, summary)
-			// Hold the completion so the plan keeps both pins until the replan.
-			_, rest := splitCompletion(t, msgs)
-			deliver(&app, rest...)
+			app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", unchangedPin}, summary)
+			deliver(&app, msgs...)
 			deliver(&app, sdk.PlanInvalidatedEvent{})
 			model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
 			app = model.(App)
@@ -114,9 +111,6 @@ func TestApplyRequestMsg_GivenAReplanThatPrunesAPin_ShouldShowThePlanAndApplyItO
 
 			deliver(&app, replanned...)
 
-			if app.holder.current.Pins.Contains(prunedPin) {
-				t.Fatalf("setup: the replan kept the pin it no longer changes: %v", app.holder.current.Pins)
-			}
 			if applyStarted(&app) {
 				t.Fatal("the first a started Apply on a plan the user has not seen")
 			}
@@ -133,136 +127,12 @@ func TestApplyRequestMsg_GivenAReplanThatPrunesAPin_ShouldShowThePlanAndApplyItO
 	}
 }
 
-// The App's unpin of an address the completed plan no longer changes leaves that
-// plan current: a and A apply the plan file the user reviewed.
-func TestApplyRequestMsg_GivenPlanWhoseCompletionPrunedAPin_ShouldApplyTheReviewedPlanFile(t *testing.T) {
-	for _, key := range []rune{'a', 'A'} {
-		t.Run(string(key), func(t *testing.T) {
-			app, completion := newPrunedPlanApp(t)
-			plan := app.ActivePlugin().(*tfuiplan.Plugin)
-
-			model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}})
-			app = model.(App)
-
-			if plan.Busy() {
-				t.Fatalf("%q replanned after the plan's own prune, want the reviewed plan applied", key)
-			}
-			var req *tfuiplan.ApplyRequestMsg
-			for _, msg := range flatten(cmd) {
-				if msg, ok := requested(msg).(tfuiplan.ApplyRequestMsg); ok {
-					req = &msg
-				}
-			}
-			if req == nil {
-				t.Fatalf("%q produced no apply request", key)
-			}
-			if req.PlanFile != completion.PlanFile {
-				t.Fatalf("apply request plan file = %q, want the reviewed %q", req.PlanFile, completion.PlanFile)
-			}
-			deliver(&app, *req)
-			if !applyStarted(&app) {
-				t.Fatal("Apply did not start")
-			}
-		})
-	}
-}
-
-// A pin the user makes after the prune changes what a plan would target, so the
-// reviewed plan is stale and A replans.
-func TestApplyRequestMsg_GivenUserPinAfterPrune_ShouldReplanInsteadOfApplying(t *testing.T) {
-	app, _ := newPrunedPlanApp(t)
-	plan := app.ActivePlugin().(*tfuiplan.Plugin)
-	deliver(&app, sdk.PinToggleRequestMsg{Addresses: []string{prunedPin}})
-
-	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
-	app = model.(App)
-
-	if !plan.Busy() {
-		t.Fatal("A did not replan after the user's pin change")
-	}
-	for _, msg := range flatten(cmd) {
-		if req, ok := requested(msg).(tfuiplan.ApplyRequestMsg); ok {
-			t.Fatalf("A requested apply of a stale plan: %+v", req)
-		}
-	}
-}
-
-func TestHome_GivenAPlanWhoseEveryPinWasPruned_WhenPlanReopens_ShouldKeepThePlan(t *testing.T) {
-	app := newFullyPrunedPlanApp(t)
-	plan := app.ActivePlugin().(*tfuiplan.Plugin)
-
-	reopenPlanFromHome(t, &app)
-
-	if plan.Busy() || !app.review.Targeted() {
-		t.Fatalf("Busy() = %t, Targeted() = %t; want the targeted plan kept", plan.Busy(), app.review.Targeted())
-	}
-}
-
-func TestPinClear_GivenAPlanWhoseEveryPinWasPruned_WhenPlanReopens_ShouldReplanEverything(t *testing.T) {
-	app := newFullyPrunedPlanApp(t)
-	plan := app.ActivePlugin().(*tfuiplan.Plugin)
-
-	model, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
-	app = model.(App)
-	deliver(&app, flatten(cmd)...)
-	reopenPlanFromHome(t, &app)
-
-	if !plan.Busy() || app.review.Targeted() || app.holder.current.Pins.HasAny() {
-		t.Fatalf("Busy() = %t, Targeted() = %t, pins = %v; want a plan of everything", plan.Busy(), app.review.Targeted(), app.holder.current.Pins)
-	}
-}
-
-func TestPinClear_GivenNewPlanAfterFullPrune_ShouldKeepThePlan(t *testing.T) {
-	app := newFullyPrunedPlanApp(t)
-	plan := app.ActivePlugin().(*tfuiplan.Plugin)
-	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	app = model.(App)
-	if !plan.Busy() {
-		t.Fatal("setup: ctrl+r did not replan")
-	}
-	model, cmd := app.Update(tfuiplan.PlanResultMsg{Summary: &sdk.PlanSummary{
-		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}},
-	}})
-	app = model.(App)
-	deliver(&app, flatten(cmd)...)
-
-	deliver(&app, sdk.PinClearRequestMsg{})
-	reopenPlanFromHome(t, &app)
-
-	if plan.Busy() {
-		t.Fatal("Plan replanned a plan that already covers the whole Context")
-	}
-}
-
-// The user has no pin to clear, so a clear that arrives while Plan runs must not
-// report that it was refused.
-func TestPinClear_GivenEveryPinPrunedAndPlanBusy_ShouldBeSilent(t *testing.T) {
-	app := newFullyPrunedPlanApp(t)
-	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
-	app = model.(App)
-	if !app.ActivePlugin().(*tfuiplan.Plugin).Busy() {
-		t.Fatal("setup: ctrl+r did not replan")
-	}
-
-	deliver(&app, sdk.PinClearRequestMsg{})
-
-	if app.commandError != "" {
-		t.Fatalf("clear with nothing pinned reported %q", app.commandError)
-	}
-}
-
 func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldKeepThePlan(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		app  func(*testing.T) App
-	}{
-		{"every pin pruned", newFullyPrunedPlanApp},
-		{"one pin left", func(t *testing.T) App { app, _ := newPrunedPlanApp(t); return app }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			app := tc.app(t)
+	for name, pins := range map[string][]string{"no pin": nil, "a pin that the plan leaves unchanged": {unchangedPin}} {
+		t.Run(name, func(t *testing.T) {
+			app, msgs := newReviewedPlanApp(t, pins, changes("aws_s3_bucket.logs"))
+			deliver(&app, msgs...)
 			plan := app.ActivePlugin().(*tfuiplan.Plugin)
-			pins := app.holder.current.Pins
 
 			model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
 			model, _ = model.(App).Update(sdk.NavigateMsg{PluginID: "plan"})
@@ -278,65 +148,15 @@ func TestGoHome_GivenReopenBeforeItsCmdIsDelivered_ShouldKeepThePlan(t *testing.
 	}
 }
 
-// Targeting an unchanged resource also plans its changing dependency. A applies
-// the whole plan file, so the prune of the unchanged pin must not leave that
-// dependency hidden behind the pinned-only view.
-func TestPrune_GivenPinnedOnlyView_ShouldShowEveryChangeAppliedByA(t *testing.T) {
-	const dependency = "aws_iam_role.dependency"
-	change := func(address string) sdk.PlanChange {
-		return sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionUpdate}
-	}
-	for _, tc := range []struct {
-		name string
-		kept []string
-	}{
-		{"every pin pruned", nil},
-		{"one pin left", []string{"aws_s3_bucket.logs"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			pins := append([]string{prunedPin}, tc.kept...)
-			before := &sdk.PlanSummary{}
-			for _, pin := range pins {
-				before.Changes = append(before.Changes, change(pin))
-			}
-			app, msgs := newReviewedPlanApp(t, pins, before)
-			deliver(&app, msgs...)
-			for _, key := range []tea.KeyType{tea.KeyCtrlP, tea.KeyCtrlR} {
-				model, _ := app.Update(tea.KeyMsg{Type: key})
-				app = model.(App)
-			}
-			after := &sdk.PlanSummary{Changes: []sdk.PlanChange{change(dependency)}}
-			for _, pin := range tc.kept {
-				after.Changes = append(after.Changes, change(pin))
-			}
-
-			model, cmd := app.Update(tfuiplan.PlanResultMsg{Summary: after})
-			app = model.(App)
-			deliver(&app, flatten(cmd)...)
-
-			if app.holder.current.Pins.Contains(prunedPin) {
-				t.Fatalf("setup: the replan kept the pin it does not change: %v", app.holder.current.Pins)
-			}
-			view := app.ActivePlugin().View(120, 40)
-			for _, c := range after.Changes {
-				if !strings.Contains(view, c.Resource.Address) {
-					t.Errorf("%s is hidden, and A would apply it:\n%s", c.Resource.Address, view)
-				}
-			}
-			press(t, &app, 'A')
-		})
-	}
-}
-
-// The pinned-only view reopened after a prune hides what the plan changes beyond
-// the pins left; the plan stays current, so A must show that before applying it.
-func TestApplyRequestMsg_GivenPinnedOnlyViewReopenedAfterPrune_ShouldShowHiddenChangeThenApplyTheReviewedPlanFile(t *testing.T) {
+// The pinned-only view hides what the plan changes beyond the pins, so A must show that
+// before applying it.
+func TestApplyRequestMsg_GivenPinnedOnlyView_ShouldShowHiddenChangeThenApplyTheReviewedPlanFile(t *testing.T) {
 	const dependency = "aws_iam_role.dependency"
 	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{
 		{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate},
 		{Resource: sdk.Resource{Address: dependency}, Action: sdk.ActionUpdate},
 	}}
-	app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", prunedPin}, summary)
+	app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", unchangedPin}, summary)
 	completion, _ := splitCompletion(t, msgs)
 	deliver(&app, msgs...)
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
@@ -365,8 +185,8 @@ func TestApplyRequestMsg_GivenPinnedOnlyViewReopenedAfterPrune_ShouldShowHiddenC
 	}
 }
 
-// A filter kept with Esc hides a deletion the saved plan makes. The plan stays
-// current after a prune, so A must show the deletion before applying it.
+// A filter kept with Esc hides a deletion the saved plan makes, so A must show it before
+// applying it.
 func TestApplyRequestMsg_GivenAFilterHidesADeletion_ShouldShowItThenApplyTheReviewedPlanFile(t *testing.T) {
 	const deletion = "aws_iam_role.dependency"
 	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{
@@ -378,8 +198,8 @@ func TestApplyRequestMsg_GivenAFilterHidesADeletion_ShouldShowItThenApplyTheRevi
 		pins []string
 		keys string
 	}{
-		{"action filter after a prune", []string{"aws_s3_bucket.logs", prunedPin}, "/~"},
-		{"address filter after a prune", []string{"aws_s3_bucket.logs", prunedPin}, "/bucket"},
+		{"action filter with pins", []string{"aws_s3_bucket.logs", unchangedPin}, "/~"},
+		{"address filter with pins", []string{"aws_s3_bucket.logs", unchangedPin}, "/bucket"},
 		{"action filter without pins", nil, "/~"},
 		{"address filter without pins", nil, "/bucket"},
 	} {
@@ -419,16 +239,15 @@ func TestApplyRequestMsg_GivenAFilterHidesADeletion_ShouldShowItThenApplyTheRevi
 	}
 }
 
-func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReopenItWithThePinsItChanges(t *testing.T) {
+func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReopenItWithThePins(t *testing.T) {
 	const kept = "aws_s3_bucket.logs"
 	for _, tc := range []struct {
 		name string
 		pins []string
-		want sdk.Pins
 	}{
-		{"every pin pruned", []string{prunedPin}, nil},
-		{"one pin left", []string{kept, prunedPin}, sdk.Pins{kept}},
-		{"nothing to prune", []string{kept}, sdk.Pins{kept}},
+		{"a pin the plan leaves unchanged", []string{unchangedPin}},
+		{"both", []string{kept, unchangedPin}},
+		{"a pin the plan changes", []string{kept}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := newMockService("default", nil)
@@ -461,49 +280,9 @@ func TestGoHome_GivenThePlanCompletesAfterLeaving_ShouldReopenItWithThePinsItCha
 			if app.ActivePlugin() != sdk.Plugin(plan) || plan.Busy() {
 				t.Fatal("want Plan reopened on the plan that completed")
 			}
-			if got := app.holder.current.Pins; !slices.Equal(got, tc.want) {
-				t.Errorf("pins = %v, want %v", got, tc.want)
+			if got := app.holder.current.Pins; !slices.Equal(got, tc.pins) {
+				t.Errorf("pins = %v, want %v", got, tc.pins)
 			}
 		})
 	}
-}
-
-// newFullyPrunedPlanApp returns the App on a reviewed plan whose completion
-// unpinned every pin.
-func newFullyPrunedPlanApp(t *testing.T) App {
-	t.Helper()
-	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}}}
-	app, msgs := newReviewedPlanApp(t, []string{prunedPin}, summary)
-	deliver(&app, msgs...)
-	if app.holder.current.Pins.HasAny() {
-		t.Fatalf("setup: pins survived the plan: %v", app.holder.current.Pins)
-	}
-	return app
-}
-
-func reopenPlanFromHome(t *testing.T, app *App) {
-	t.Helper()
-	deliver(app, sdk.DeactivateMsg{})
-	if app.ActivePlugin() != nil {
-		t.Fatalf("setup: active plugin = %q, want home", app.ActivePlugin().ID())
-	}
-	model, _ := app.Update(sdk.NavigateMsg{PluginID: "plan"})
-	*app = model.(App)
-}
-
-// newPrunedPlanApp returns the App on a reviewed plan whose completion unpinned
-// an address it does not change, with that completion.
-func newPrunedPlanApp(t *testing.T) (App, sdk.PlanCompletedEvent) {
-	t.Helper()
-	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_s3_bucket.logs"}, Action: sdk.ActionUpdate}}}
-	app, msgs := newReviewedPlanApp(t, []string{"aws_s3_bucket.logs", prunedPin}, summary)
-	completion, _ := splitCompletion(t, msgs)
-	deliver(&app, msgs...)
-	if app.holder.current.Pins.Contains(prunedPin) {
-		t.Fatalf("setup: the plan kept the pin it does not change: %v", app.holder.current.Pins)
-	}
-	if completion.PlanFile == "" {
-		t.Fatal("setup: the plan has no plan file")
-	}
-	return app, completion
 }

@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
@@ -51,30 +50,6 @@ func TestBatchAction_Confirm(t *testing.T) {
 	}
 }
 
-func TestConfirmSkipped(t *testing.T) {
-	for count, want := range map[int]string{
-		0: "",
-		2: "Kept: aws_x.w[0]\nKept: aws_x.w[1]",
-		5: "Kept: aws_x.w[0]\nKept: aws_x.w[1]\nKept: and 3 more",
-	} {
-		if got := sdk.ConfirmSkipped("Kept", addresses(count)); got != want {
-			t.Errorf("ConfirmSkipped(%d pins) = %q, want %q", count, got, want)
-		}
-	}
-}
-
-func TestConfirmSkipped_GivenALongAddress_ShouldCutItsMiddle(t *testing.T) {
-	for _, key := range []string{strings.Repeat("k", 1600), strings.Repeat("界", 800)} {
-		got := sdk.ConfirmSkipped("Kept", []string{`module.app["` + key + `"].aws_x.web[7]`})
-		if !strings.HasPrefix(got, `Kept: module.app["`) || !strings.HasSuffix(got, `"].aws_x.web[7]`) || !strings.Contains(got, "…") {
-			t.Errorf("cut address = %q, want its start and end around …", got)
-		}
-		if width := ansi.StringWidth(strings.TrimPrefix(got, "Kept: ")); width > 110 {
-			t.Errorf("cut address takes %d cells, want at most 110", width)
-		}
-	}
-}
-
 func TestEscapeOperand_ShouldShowWhatDrawsAsNothingOrAsASpace(t *testing.T) {
 	for operand, want := range map[string]string{
 		`a.b["x \"y\" ↵ 界"]`: `a.b["x \"y\" ↵ 界"]`,
@@ -113,12 +88,6 @@ func TestEscapeOperand_GivenTwoOperands_ShouldNeverShowThemAlike(t *testing.T) {
 		}
 	}
 	visit("", 5)
-}
-
-func TestConfirmSkipped_GivenATab_ShouldShowItEscaped(t *testing.T) {
-	if got, want := sdk.ConfirmSkipped("Kept", []string{"a\tb"}), `Kept: a\x{9}b`; got != want {
-		t.Errorf("ConfirmSkipped = %q, want %q", got, want)
-	}
 }
 
 // blankGlyphs have a glyph of their own that is empty, which no Unicode property says.

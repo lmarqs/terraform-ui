@@ -8,12 +8,6 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
-)
-
-const (
-	maxSkippedNames = 2
-	cutWidth        = 110
 )
 
 // BatchAction words the messages of an action on several resources.
@@ -57,37 +51,6 @@ func indented(addresses []string) []string {
 		lines[i] = "  " + address
 	}
 	return lines
-}
-
-// ConfirmSkipped names the first few pins that the confirmed action leaves out,
-// one line each with the reason, and counts the rest. It is empty without pins.
-func ConfirmSkipped(reason string, pins []string) string {
-	var lines []string
-	for _, pin := range pins[:min(len(pins), maxSkippedNames)] {
-		lines = append(lines, reason+": "+cutAddress(EscapeOperand(pin)))
-	}
-	if rest := len(pins) - maxSkippedNames; rest > 0 {
-		lines = append(lines, fmt.Sprintf("%s: and %d more", reason, rest))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// cutAddress cuts the middle out of a long address: its end holds the resource
-// name and the instance key, which tell it from its siblings.
-func cutAddress(address string) string {
-	if ansi.StringWidth(address) <= cutWidth {
-		return address
-	}
-	half := (cutWidth - 1) / 2
-	runes := []rune(address)
-	start := len(runes)
-	for width := 0; ; start-- {
-		width += ansi.StringWidth(string(runes[start-1]))
-		if width > half {
-			break
-		}
-	}
-	return ansi.Truncate(address, half, "") + "…" + string(runes[start:])
 }
 
 // blankGlyphs draw an empty cell, or nothing, although their Unicode properties are those

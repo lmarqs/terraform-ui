@@ -14,7 +14,6 @@ type Review struct {
 	issued    sdk.AssessmentID
 	floor     sdk.AssessmentID // the first run issued after the last invalidation
 	completed sdk.AssessmentID
-	ranIn     *sdk.Context // of the reviewed plan, nil without a current one
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -34,30 +33,21 @@ func (r *Review) Issue() (sdk.AssessmentID, context.Context) {
 	return r.issued, r.ctx
 }
 
-// Invalidate ends every run issued so far, because the configuration or state
-// changed, or because terraform applied the plan, whatever the result.
+// Invalidate ends every run issued so far, because the configuration, the state or the
+// Context changed, or because terraform applied the plan, whatever the result.
 func (r *Review) Invalidate() {
 	r.floor = r.issued + 1
-	r.ranIn = nil
 	r.cancel()
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 }
 
-// ContextReplaced invalidates, unless the replacement is the unpin a completed
-// plan causes, which leaves the plans that ran before it current.
-func (r *Review) ContextReplaced(reason sdk.ContextChangeReason) {
-	if reason != sdk.ContextPinsPruned {
-		r.Invalidate()
-	}
-}
-
-// Complete makes run, planned in ranIn, the reviewed plan. It returns false and
+// Complete makes run the reviewed plan. It returns false and
 // changes nothing when run is not Current.
-func (r *Review) Complete(run sdk.AssessmentID, ranIn *sdk.Context) bool {
+func (r *Review) Complete(run sdk.AssessmentID) bool {
 	if !r.Current(run) {
 		return false
 	}
-	r.completed, r.ranIn = run, ranIn
+	r.completed = run
 	return true
 }
 
@@ -65,10 +55,4 @@ func (r *Review) Complete(run sdk.AssessmentID, ranIn *sdk.Context) bool {
 // and no newer run completed. A run is current from the moment it is issued.
 func (r *Review) Current(run sdk.AssessmentID) bool {
 	return run >= r.floor && run >= r.completed
-}
-
-// Targeted reports whether the reviewed plan is current and ran with pins, even
-// if its own unpin has removed them all since.
-func (r *Review) Targeted() bool {
-	return r.ranIn != nil && r.ranIn.Pins.HasAny()
 }

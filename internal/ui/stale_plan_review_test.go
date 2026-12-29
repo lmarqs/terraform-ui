@@ -22,7 +22,7 @@ const (
 
 var staleBySources = map[string]func(d *appDriver){
 	"invalidation":           func(d *appDriver) { d.deliver(sdk.PlanInvalidatedEvent{}) },
-	"pin the replan unpins":  func(d *appDriver) { d.deliver(sdk.PinToggleRequestMsg{Addresses: []string{web, prunedPin}}) },
+	"unchanged pin":          func(d *appDriver) { d.deliver(sdk.PinToggleRequestMsg{Addresses: []string{web, unchangedPin}}) },
 	"pin the replan targets": func(d *appDriver) { d.deliver(sdk.PinToggleRequestMsg{Addresses: []string{web}}) },
 }
 

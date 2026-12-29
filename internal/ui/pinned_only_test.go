@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // pinRoutes are the ways the last pin goes. They run on a pinned-only list that
@@ -18,9 +17,6 @@ var pinRoutes = []struct {
 }{
 	{"unpin", true, func(d *appDriver) { d.follow(d.press(tea.KeySpace)) }},
 	{"unpin all", false, func(d *appDriver) { d.follow(d.press(tea.KeyCtrlU)) }},
-	{"prune", true, func(d *appDriver) {
-		d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: changes("aws_s3_bucket.data"), Request: issueRun(&d.app)})
-	}},
 	{"context switch", true, func(d *appDriver) { d.switchContext(d.app.svc) }},
 }
 

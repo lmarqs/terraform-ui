@@ -451,10 +451,10 @@ func TestUpdate_GivenListLoading_WhenContextSwitched_ShouldDropTheOldList(t *tes
 var mutations = map[string]func(p *Plugin) tea.Cmd{
 	"remove": func(p *Plugin) tea.Cmd { return answer(p.requestDelete("aws_instance.web"), "y") },
 	"batch remove": func(p *Plugin) tea.Cmd {
-		return answer(p.batchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}, nil), "y")
+		return answer(p.requestBatchDelete([]string{"aws_instance.web", "aws_s3_bucket.data"}), "y")
 	},
 	"move": func(p *Plugin) tea.Cmd {
-		return answer(answer(p.requestMove("aws_instance.web", false), "aws_instance.new"), "y")
+		return answer(answer(p.requestMove("aws_instance.web"), "aws_instance.new"), "y")
 	},
 }
 
@@ -723,7 +723,7 @@ func TestEsc_GivenASubViewWhileAMutationRuns_ShouldCloseOnlyTheSubView(t *testin
 	views := map[string]func(p *Plugin){
 		"filter":  func(p *Plugin) { p.Update(keyMsg("/")) },
 		"details": func(p *Plugin) { p.stack.Push(&detailFrame{plugin: p}) },
-		"palette": func(p *Plugin) { p.stack.Push(p.buildActionFrame("aws_instance.web", true)) },
+		"palette": func(p *Plugin) { p.stack.Push(p.buildActionFrame([]string{"aws_instance.web"})) },
 	}
 	for name := range mutations {
 		for viewName, open := range views {

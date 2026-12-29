@@ -7,9 +7,6 @@ type Input struct {
 	// Addrs lists the resource addresses. Each one is passed individually to
 	// terraform's `taint` or `untaint` command.
 	Addrs []string
-	// Batch marks an action on the pins of the full TUI: its confirmation closes when
-	// they change.
-	Batch bool
 	// JSON signals the caller wants JSON-shaped stdout. Neither verb has stdout
 	// content today; the field exists for symmetry with other plugins.
 	JSON bool

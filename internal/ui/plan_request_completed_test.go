@@ -12,15 +12,13 @@ import (
 
 // Plan frees its directory before it publishes PlanCompletedEvent, so Phantom
 // can open in between and start a host plan that the event makes needless.
-func TestPlanCompleted_GivenPhantomsHostPlanRunning_ShouldStopItAndPruneWithoutAnError(t *testing.T) {
-	const stale = "aws_db_instance.database"
+func TestPlanCompleted_GivenPhantomsHostPlanRunning_ShouldStopItWithoutAnError(t *testing.T) {
 	svc, started := blockingPlanService()
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("phantom", phantom.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
 	app := NewApp(config.Config{Dir: t.TempDir()}, svc, registry, nil)
 	begin(app)
-	app.holder.current = app.holder.current.WithPins(sdk.Pins{stale})
 	model, cmd := app.Update(sdk.NavigateMsg{PluginID: "phantom"})
 	app = model.(App)
 	opened := app.ActivePlugin().(*phantom.Plugin)
@@ -40,6 +38,6 @@ func TestPlanCompleted_GivenPhantomsHostPlanRunning_ShouldStopItAndPruneWithoutA
 		t.Error("the completed plan left Phantom's own terraform plan running")
 	}
 	if app.commandError != "" {
-		t.Errorf("commandError = %q; the user took no action, so the prune must not report one", app.commandError)
+		t.Errorf("commandError = %q; the user took no action", app.commandError)
 	}
 }

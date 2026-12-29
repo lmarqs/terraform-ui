@@ -23,7 +23,6 @@ type inputPrompt struct {
 	prompt   string
 	answer   string
 	callback func(string) tea.Cmd
-	closedFn func() string
 	lines    *scrolledLines
 }
 
@@ -34,19 +33,10 @@ func (p *inputPrompt) open(req sdk.InputRequest) {
 		prompt:   req.Prompt,
 		answer:   req.Default,
 		callback: req.Callback,
-		closedFn: req.Closed,
 	}
 	if len(req.Lines) > 0 {
 		p.lines = newScrolledLines(req.Lines)
 	}
-}
-
-// closed returns why the question cannot stand, or "" while it can.
-func (p *inputPrompt) closed() string {
-	if p.closedFn == nil {
-		return ""
-	}
-	return p.closedFn()
 }
 
 func (p *inputPrompt) isOpen() bool {

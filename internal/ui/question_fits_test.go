@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -166,23 +165,6 @@ func TestSingleQuestion_ShouldBeAskedOnlyWhereItShowsWhole(t *testing.T) {
 	}
 }
 
-func TestQuestionLines_GivenSkippedPinsAboveTheQuestion_ShouldStillLeaveARowForTheLines(t *testing.T) {
-	listed := instances("terraform_data.web", 5)
-	for height, fits := range map[int]bool{8: true, 7: false} {
-		t.Run(fmt.Sprint(height), func(t *testing.T) {
-			s := openStateListing(t, smallScreen, listed, append(slices.Clone(listed), "terraform_data.gone")...)
-			s.resize(80, height)
-			s.press("!d")
-			if !fits {
-				assertRefusedAsTooSmall(t, s)
-				return
-			}
-			assertAsks(t, s, "d", listed)
-			assertPasses(t, s, listed)
-		})
-	}
-}
-
 func TestTextPrompt_GivenATinyTerminal_ShouldStayOpenAndTakeTheTyping(t *testing.T) {
 	s := askInView("state", pressing("m"))(t, tea.WindowSizeMsg{Width: 5, Height: 1})
 	s.press("y")
@@ -211,18 +193,6 @@ func TestQuestion_GivenNoTerminalSizeYet_ShouldWaitForItToDecide(t *testing.T) {
 			assertAsks(t, s, "t", addresses)
 			assertPasses(t, s, addresses)
 		})
-	}
-}
-
-func TestQuestion_GivenItsOwnReasonToClose_ShouldGiveThatOneFirst(t *testing.T) {
-	s := askInView("state", pressing(""))(t, tea.WindowSizeMsg{Width: 5, Height: 1})
-	request := sdk.InputConfirm("Remove it?", func() tea.Cmd { return nil })
-	request.Closed = func() string { return "it is gone" }
-
-	s.send(sdk.RequestInputMsg{Request: request})
-
-	if want := "Question closed, nothing changed: it is gone"; s.app.commandError != want {
-		t.Errorf("message = %q, want %q", s.app.commandError, want)
 	}
 }
 

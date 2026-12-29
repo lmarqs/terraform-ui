@@ -5833,35 +5833,6 @@ func TestApp_GivenFilterOpen_WhenRemovalSucceeds_ShouldKeepTheFilterOverTheNewLi
 	}
 }
 
-func TestApp_GivenFilterOpenInPinnedOnly_WhenPlanPrunesPins_ShouldKeepTheFilter(t *testing.T) {
-	for _, standalone := range []bool{false, true} {
-		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
-			tc := filterPluginCases[0]
-			app, plan := newOpenFilterApp(t, tc.id, tc.factory, tc.loaded, standalone)
-			d := &appDriver{app}
-			d.press(tea.KeyEsc)
-			d.send(d.app.replaceContext(d.app.holder.current.TogglePins("aws_instance.old"), sdk.ContextPinsChanged)())
-			d.press(tea.KeyCtrlP)
-			result := tc.loaded.(tfuiplan.PlanResultMsg)
-			d.send(result)
-			d.key('/')
-			d.key('w')
-
-			d.send(sdk.PlanCompletedEvent{Context: d.app.holder.current, Summary: result.Summary, Request: issueRun(&d.app)})
-
-			if d.app.holder.current.Pins.HasAny() {
-				t.Fatal("setup: the completion pruned no pin")
-			}
-			assertTyping(t, d, plan, "w")
-			if view := plan.View(80, 20); !strings.Contains(view, "aws_instance.web") || strings.Contains(view, "[pinned]") {
-				t.Errorf("view = %q, want the change that matches, outside the pinned-only view", view)
-			}
-			d.key('q')
-			assertTyping(t, d, plan, "wq")
-		})
-	}
-}
-
 // Only the error of the load a view waits for may take the filter away.
 func TestApp_GivenFilterOpen_WhenEventsResetTheView_ShouldKeepTheFilter(t *testing.T) {
 	events := map[string]func(d *appDriver) tea.Cmd{

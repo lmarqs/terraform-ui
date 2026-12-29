@@ -192,42 +192,6 @@ func TestActionFrame_View(t *testing.T) {
 	}
 }
 
-func TestCloseActions_WhenThePaletteIsOnTop_ShouldPopIt(t *testing.T) {
-	var stack sdk.Stack
-	root := NewActionFrame("root", nil)
-	other := NewStreamFrame("", nil, nil)
-	stack.Push(other)
-	stack.Push(root)
-
-	CloseActions(&stack)
-
-	if stack.Depth() != 1 || stack.Peek() != sdk.Frame(other) {
-		t.Errorf("depth = %d, top = %v; want only the frame under the palette", stack.Depth(), stack.Peek())
-	}
-}
-
-func TestCloseActions_WhenAnotherFrameIsOnTop_ShouldKeepTheStack(t *testing.T) {
-	var stack sdk.Stack
-	stack.Push(NewActionFrame("under", nil))
-	stack.Push(NewStreamFrame("", nil, nil))
-
-	CloseActions(&stack)
-
-	if stack.Depth() != 2 {
-		t.Errorf("depth = %d, want 2", stack.Depth())
-	}
-}
-
-func TestCloseActions_WhenTheStackIsEmpty_ShouldDoNothing(t *testing.T) {
-	var stack sdk.Stack
-
-	CloseActions(&stack)
-
-	if !stack.IsEmpty() {
-		t.Error("stack should stay empty")
-	}
-}
-
 func TestActionFrame_View_GivenLessHeight_ShouldKeepTheActionsLongest(t *testing.T) {
 	f := NewActionFrame("3 pinned", []Action{{Key: "d", Label: "delete"}, {Key: "m", Label: "move", Disabled: true}})
 	for height, want := range map[int]struct{ rows, blanks, borders, titles int }{

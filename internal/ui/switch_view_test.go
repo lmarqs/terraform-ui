@@ -145,22 +145,16 @@ func TestSwitchView_GivenAPinnedView_WhenEscPressed_ShouldReturnToItWithThePin(t
 	}
 }
 
-func TestSwitchView_GivenAPlanThatPrunedAPin_WhenTheUserReturns_ShouldKeepThePlanCurrent(t *testing.T) {
+func TestSwitchView_GivenATargetedPlan_WhenTheUserReturns_ShouldKeepThePlanCurrent(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
 	d.visit("plan")
 	d.pin(web, "aws_instance.gone")
 	d.drain(d.press(tea.KeyCtrlR))
-	if !d.app.review.Targeted() || d.app.holder.current.Pins.Contains("aws_instance.gone") {
-		t.Fatal("setup: the plan pruned no pin")
-	}
 
 	d.drain(d.key('R'))
 	d.drain(d.press(tea.KeyEsc))
 
 	d.expect(t, "plan")
-	if !d.app.review.Targeted() {
-		t.Error("returning ended the pruned scope")
-	}
 	d.drain(d.key('a'))
 	d.expect(t, "apply")
 }

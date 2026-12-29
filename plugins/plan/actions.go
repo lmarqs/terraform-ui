@@ -2,31 +2,11 @@ package plan
 
 import (
 	"fmt"
-	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
-
-// actionTargets returns the addresses to act on: the changes the pins select
-// and then the pins that select none, which terraform answers for, or the
-// cursor's change when nothing is pinned.
-func (e *Plugin) actionTargets() []string {
-	if e.HasPins() {
-		var changes []sdk.PlanChange
-		if e.summary != nil {
-			changes = e.summary.Changes
-		}
-		selected, unlisted := e.ResolvePins(changedAddresses(changes))
-		return slices.Concat(selected, unlisted)
-	}
-	change := e.SelectedChange()
-	if change != nil {
-		return []string{change.Resource.Address}
-	}
-	return nil
-}
 
 func changedAddresses(changes []sdk.PlanChange) []string {
 	addresses := make([]string, len(changes))
@@ -60,14 +40,11 @@ func counted(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
-	targets := e.actionTargets()
-
-	title := ""
-	if batch && len(targets) > 1 {
-		title = fmt.Sprintf("%d pinned resources", len(targets))
-	} else if len(targets) > 0 {
-		title = targets[0]
+// buildActionFrame creates the action palette for the pinned addresses.
+func (e *Plugin) buildActionFrame(pins []string) *frames.ActionFrame {
+	title := pins[0]
+	if len(pins) > 1 {
+		title = fmt.Sprintf("%d pinned resources", len(pins))
 	}
 
 	var actions []frames.Action
@@ -87,14 +64,14 @@ func (e *Plugin) buildActionFrame(batch bool) *frames.ActionFrame {
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: targets, Batch: true} }
+				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: pins} }
 			},
 		},
 		frames.Action{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: targets, Batch: true} }
+				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: pins} }
 			},
 		},
 	)

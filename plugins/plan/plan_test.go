@@ -929,59 +929,6 @@ func TestHandleContextChanged_WhenOnlyPinsChangeWithPinnedOnly_ShouldRefilter(t 
 	}
 }
 
-// The App's unpin of addresses the plan no longer changes leaves the plan and its
-// assessment current, held or pending, and shows every change of that plan.
-func TestHandleContextChanged_GivenPrunedPinsWithPinnedOnly_ShouldStayCurrentAndShowEveryChange(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		held *sdk.PolicyAssessment
-	}{
-		{"held assessment", &sdk.PolicyAssessment{Status: sdk.AssessmentComplete}},
-		{"pending assessment", nil},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, h := newTestPluginWithHarness(&sdktest.MockService{})
-			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
-				Changes: []sdk.PlanChange{
-					{Resource: sdk.Resource{Address: "aws_s3_bucket.a"}, Action: sdk.ActionCreate},
-					{Resource: sdk.Resource{Address: "aws_s3_bucket.b"}, Action: sdk.ActionCreate},
-				},
-				ToCreate: 2,
-			}})
-			h.Ctx.Pins = []string{"aws_s3_bucket.a", "aws_s3_bucket.unchanged"}
-			pressList(p, tea.KeyCtrlP)
-			p.list.SetFilter("bucket.a")
-			if len(p.list.Shown()) != 1 {
-				t.Fatalf("precondition: the filtered pinned-only view should show 1 row, got %d", len(p.list.Shown()))
-			}
-			if tc.held != nil {
-				p.setAssessment(tc.held)
-			}
-			p.assessing = tc.held == nil
-
-			h.Ctx.Pins = []string{"aws_s3_bucket.a"}
-			p.HandleContextChanged(sdk.ContextChangedEvent{
-				Prev:   &sdk.Context{Pins: []string{"aws_s3_bucket.a", "aws_s3_bucket.unchanged"}},
-				Next:   &sdk.Context{Pins: []string{"aws_s3_bucket.a"}},
-				Reason: sdk.ContextPinsPruned,
-			})
-
-			if p.assessment != tc.held {
-				t.Errorf("assessment = %v after the plan's own prune, want %v", p.assessment, tc.held)
-			}
-			if p.assessing != (tc.held == nil) {
-				t.Errorf("assessing = %v after the plan's own prune, want %v", p.assessing, tc.held == nil)
-			}
-			if p.list.PinnedOnly() || p.list.Filter() != "" || len(p.list.Shown()) != 2 {
-				t.Errorf("pinnedOnly=%v filter=%q rows=%v, want every change without a filter", p.list.PinnedOnly(), p.list.Filter(), p.list.Shown())
-			}
-			if findApplyRequest(p.requestApply()) == nil {
-				t.Error("no apply request after the plan's own prune, want the plan current")
-			}
-		})
-	}
-}
-
 var typedTarget = sdk.TypedFlags{"-target=aws_s3_bucket.a"}
 
 // Pins the plan ran with can be gone from the screen, so a plan with targets
@@ -996,7 +943,7 @@ func TestView_GivenPlanWithChanges_ShouldLabelATargetedRun(t *testing.T) {
 		filter string
 		want   bool
 	}{
-		{"every pin pruned", []string{"aws_s3_bucket.gone"}, nil, nil, "", true},
+		{"pins cleared", []string{"aws_s3_bucket.gone"}, nil, nil, "", true},
 		{"pin left", []string{"aws_s3_bucket.a"}, nil, []string{"aws_s3_bucket.a"}, "", true},
 		{"-target flag", nil, typedTarget, nil, "", true},
 		{"filter hides every change", []string{"aws_s3_bucket.gone"}, nil, nil, "nomatch", true},
@@ -1021,8 +968,7 @@ func TestView_GivenPlanWithChanges_ShouldLabelATargetedRun(t *testing.T) {
 	}
 }
 
-// A targeted plan says nothing about the resources outside its targets, and the
-// App unpins the targets of a clean one, so the view must carry the scope.
+// A targeted plan says nothing about the resources outside its targets.
 func TestView_GivenCleanTargetedPlan_ShouldNotClaimTheInfrastructureIsUpToDate(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -1039,7 +985,7 @@ func TestView_GivenCleanTargetedPlan_ShouldNotClaimTheInfrastructureIsUpToDate(t
 			p.Activate(Input{})
 			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
 			h.Ctx.Pins = nil
-			p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx, Reason: sdk.ContextPinsPruned})
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx, Reason: sdk.ContextPinsChanged})
 
 			view := p.View(120, 40)
 
