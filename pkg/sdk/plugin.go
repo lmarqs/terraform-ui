@@ -151,7 +151,7 @@ type Statusable interface {
 // leave on disk when the program ends (e.g., plan removes its temp plan file,
 // which holds variable values in plaintext). The session calls Shutdown once
 // on every registered plugin after the BubbleTea program or macro driver
-// stops, when Session.Run or the verb run returns, before the process exits.
+// stops, before a verb writes its output and before the process exits.
 // On a SIGINT, a SIGTERM or a TUI quit, Shutdown runs after every terraform
 // process has exited. A forced exit (a second signal, or a signal while tfui
 // waits for terraform) skips the wait and still runs Shutdown. A signal after

@@ -44,7 +44,7 @@ func TestUpdatePlanResultSuccess(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, h := newTestPluginWithHarness(svc)
 	p.status = sdk.StatusLoading
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+	p.planFile = sdk.NewUserPlanFile("/tmp/tfui-test.tfplan")
 	h.Ctx.Pins = []string{"aws_s3_bucket.unchanged"}
 	planned := h.Ctx
 
@@ -620,26 +620,6 @@ func TestReset_GivenAJSONPlanWithChanges_ShouldExitZero(t *testing.T) {
 	}
 }
 
-func TestReset_GivenStalePlanFile_ShouldRemoveItFromDisk(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-
-	planPath := filepath.Join(t.TempDir(), "stale.tfplan")
-	if err := os.WriteFile(planPath, []byte("plan-bytes"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	p.planFile = sdk.NewTempPlanFile(planPath)
-
-	p.reset()
-
-	if p.planFile.Path() != "" {
-		t.Errorf("after reset planFile = %q, want zero", p.planFile.Path())
-	}
-	if _, err := os.Stat(planPath); !os.IsNotExist(err) {
-		t.Errorf("plan file still exists at %q after reset; err=%v", planPath, err)
-	}
-}
-
 func TestPlugin_WhenPlanResultNilSummary_ShouldNotEmitPlanCompletedEvent(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
@@ -687,7 +667,7 @@ func TestPlugin_WhenStaleReplanFails_ShouldNotEmitApplyRequest(t *testing.T) {
 		},
 	}
 	p, h := newTestPluginWithHarness(svc)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
+	p.planFile = sdk.NewUserPlanFile("/tmp/tfui-stale.tfplan")
 	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}},
 	}})
@@ -744,7 +724,7 @@ func TestPlugin_WhenStaleReplanIsCancelled_ShouldIgnoreItsResult(t *testing.T) {
 // newStalePlugin returns Plan on a finished plan with a change that went stale.
 func newStalePlugin() *Plugin {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
+	p.planFile = sdk.NewUserPlanFile("/tmp/tfui-stale.tfplan")
 	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}},
 	}})
@@ -1140,25 +1120,6 @@ func drainActivate(t *testing.T, p *Plugin, input Input) *Plugin {
 	return updated
 }
 
-// A saved plan holds variable values in plaintext, so the temp plan file a run
-// wrote must not outlive the program.
-func TestShutdown_GivenATempPlanFile_ShouldRemoveItFromDisk(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.Activate(Input{JSON: true})
-	planPath := p.planFile.Path()
-	if err := os.WriteFile(planPath, []byte("plan-bytes"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	sdk.Plugin(p).(sdk.Shutdowner).Shutdown()
-
-	if _, err := os.Stat(planPath); !os.IsNotExist(err) {
-		t.Errorf("plan file still exists at %q after Shutdown; err=%v", planPath, err)
-	}
-}
-
 func TestShutdown_GivenAUserPlanFile_ShouldKeepIt(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	planPath := filepath.Join(t.TempDir(), "user.tfplan")
@@ -1174,49 +1135,21 @@ func TestShutdown_GivenAUserPlanFile_ShouldKeepIt(t *testing.T) {
 	}
 }
 
-// Each re-plan allocates a new plan file; the superseded temp file holds
-// variable values in plaintext and must not linger in $TMPDIR (issue #95).
-func TestActivate_GivenAPriorPlanFile_WhenReplanning_ShouldRemoveOnlySupersededTempFile(t *testing.T) {
-	tests := []struct {
-		name          string
-		prior         func(path string) sdk.PlanFile
-		wantPriorGone bool
-	}{
-		{"temp plan file is removed", sdk.NewTempPlanFile, true},
-		{"user plan file is kept", sdk.NewUserPlanFile, false},
+func TestActivate_GivenAUserPlanFile_WhenReplanning_ShouldKeepIt(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	userPath := filepath.Join(t.TempDir(), "user.tfplan")
+	if err := os.WriteFile(userPath, []byte("plan-bytes"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("TMPDIR", t.TempDir())
-			svc := &sdktest.MockService{
-				PlanFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-					if err := os.WriteFile(opts.PlanFile, []byte("plan-bytes"), 0o600); err != nil {
-						return nil, err
-					}
-					return &sdk.PlanSummary{}, nil
-				},
-			}
-			p := newTestPlugin(svc)
-			priorPath := filepath.Join(t.TempDir(), "prior.tfplan")
-			if err := os.WriteFile(priorPath, []byte("plan-bytes"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			p.planFile = tt.prior(priorPath)
+	p.planFile = sdk.NewUserPlanFile(userPath)
 
-			p = drainActivate(t, p, Input{})
+	p = drainActivate(t, p, Input{})
 
-			newPath := p.planFile.Path()
-			if newPath == priorPath {
-				t.Fatalf("re-plan reused plan file path %q, want a new one", newPath)
-			}
-			_, priorErr := os.Stat(priorPath)
-			if gone := os.IsNotExist(priorErr); gone != tt.wantPriorGone {
-				t.Errorf("prior plan file removed = %v, want %v (err=%v)", gone, tt.wantPriorGone, priorErr)
-			}
-			if _, err := os.Stat(newPath); err != nil {
-				t.Errorf("new plan file missing after re-plan; err=%v", err)
-			}
-		})
+	if p.planFile.Path() == userPath {
+		t.Errorf("re-plan writes over the user's plan file %q", userPath)
+	}
+	if _, err := os.Stat(userPath); err != nil {
+		t.Errorf("re-plan removed the user's plan file: %v", err)
 	}
 }
 
@@ -1304,7 +1237,7 @@ func TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying(t 
 					},
 				}
 				p, h := newTestPluginWithHarness(svc)
-				p.planFile = sdk.NewTempPlanFile("/tmp/tfui-stale.tfplan")
+				p.planFile = sdk.NewUserPlanFile("/tmp/tfui-stale.tfplan")
 				p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
 				h.InvalidatePlan()
 

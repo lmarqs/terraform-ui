@@ -54,7 +54,7 @@ type interruptGuard struct {
 // newInterruptGuard builds a guard. runs may be a no-op tracker (macro runs);
 // signals is the channel signal.Notify feeds; ownProcessGroup is
 // exec.TerraformHasOwnProcessGroup; terminalHeld is editor.HoldsTerminal;
-// shutdown is registry.Shutdown; exit is os.Exit in production.
+// shutdown is App.Shutdown; exit is os.Exit in production.
 func newInterruptGuard(runs terraformRuns, signals <-chan os.Signal, ownProcessGroup bool,
 	terminalHeld func() bool, stderr io.Writer, shutdown func(), exit func(int)) *interruptGuard {
 	return &interruptGuard{

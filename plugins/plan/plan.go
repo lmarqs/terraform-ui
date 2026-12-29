@@ -3,11 +3,8 @@ package plan
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -331,7 +328,8 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	// for the other, so the plan covers the union.
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	e.targeted = len(opts.Targets) > 0
-	opts.PlanFile = e.allocPlanFile()
+	fileErr := e.allocPlanFile()
+	opts.PlanFile = e.planFile.Path()
 	opts.Refresh = e.input.Refresh
 	opts.Replace = e.input.Replace
 	opts.Reread = reread
@@ -339,6 +337,9 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	if e.input.JSON {
 		e.showList()
 		return func() tea.Msg {
+			if fileErr != nil {
+				return planJSONMsg{Err: fileErr, run: ctx}
+			}
 			summary, data, err := svc.PlanJSON(ctx, opts)
 			return planJSONMsg{Summary: summary, Data: data, Err: err, run: ctx}
 		}
@@ -353,8 +354,11 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	opts.Writer = lw
 
 	return func() tea.Msg {
+		defer lw.Close()
+		if fileErr != nil {
+			return PlanResultMsg{Err: fileErr, run: ctx}
+		}
 		summary, err := svc.Plan(ctx, opts)
-		lw.Close()
 		return PlanResultMsg{Summary: summary, Err: err, run: ctx}
 	}
 }
@@ -388,11 +392,10 @@ func (e *Plugin) Shutdown() {
 // allocPlanFile reserves a unique path for the plan artifact and stores it on
 // the plugin so PlanCompletedEvent can hand it off to apply. The plan it
 // supersedes can no longer be applied, so its temp file is removed.
-func (e *Plugin) allocPlanFile() string {
+func (e *Plugin) allocPlanFile() (err error) {
 	e.planFile.Cleanup()
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("tfui-%d-%d.tfplan", os.Getpid(), time.Now().UnixNano()))
-	e.planFile = sdk.NewTempPlanFile(path)
-	return path
+	e.planFile, err = sdk.NewTempPlanFile()
+	return err
 }
 
 // Update processes messages and returns the updated plugin.
