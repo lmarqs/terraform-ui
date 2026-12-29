@@ -606,29 +606,33 @@ func TestPins_GivenAPinMadeDuringOrAfterAPlan_WhenPlanIsUsed_ShouldKeepItAndAppl
 	}
 }
 
-func TestHeader_GivenALockThatARunHeld_WhenTheRunEnds_ShouldClearIt(t *testing.T) {
-	for _, tc := range terraformRuns {
-		for name, err := range map[string]error{"succeeds": nil, "fails": errors.New("quota exceeded"), "is locked out": errors.New(lockRefusal)} {
-			t.Run(tc.id+"/"+tc.key+"/"+name, func(t *testing.T) {
-				svc := listService()
-				call := &heldCall{started: make(chan context.Context, 8), release: make(chan struct{}), err: err}
-				tc.hold(svc, call)
-				d := &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
-				view, _ := d.app.registry.ByID(tc.id)
-				d.launch(tc.start(d.appDriver))
-				<-call.started
-				d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}}) // from a plan beside it
-				close(call.release)
+func TestHeader_GivenALockThatWasMet_WhenAnotherRunEnds_ShouldClearIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		start func(d *appDriver) tea.Cmd
+		fail  bool
+	}{
+		"a plan":                   {start: func(d *appDriver) tea.Cmd { return d.open("plan") }},
+		"a change":                 {start: fromState('t')},
+		"an apply":                 {start: func(d *appDriver) tea.Cmd { d.visit("plan"); d.drain(d.key('a')); return d.key('y') }},
+		"an apply without success": {start: func(d *appDriver) tea.Cmd { d.visit("plan"); d.drain(d.key('a')); return d.key('y') }, fail: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			if tc.fail {
+				svc.ApplyFn = func(context.Context, sdk.ApplyOptions) error { return errors.New("quota exceeded") }
+			}
+			d := newRoutedApp(t, svc, "")
+			run := tc.start(d)
+			d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1", Who: "a@b"}})
+			if !strings.Contains(d.screen(), "locked") {
+				t.Fatalf("setup: screen =\n%s\nwant the lock in the header", d.screen())
+			}
 
-				for isBusy(view) {
-					d.waitFor(t, "end of the run", func(tea.Msg) bool { return true })
-				}
+			d.drain(run)
 
-				kept := tc.id == "init" || name == "is locked out"
-				if got := d.app.lockInfo != nil; got != kept {
-					t.Errorf("lock in the header = %t, want %t", got, kept)
-				}
-			})
-		}
+			if strings.Contains(d.screen(), "locked") {
+				t.Errorf("screen =\n%s\nwant no lock in the header", d.screen())
+			}
+		})
 	}
 }

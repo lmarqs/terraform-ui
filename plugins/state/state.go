@@ -42,9 +42,6 @@ type stateChangedMsg struct {
 // Changed implements sdk.ChangeResult.
 func (m stateChangedMsg) Changed() bool { return m.err == nil || m.partial != "" }
 
-// Ended implements sdk.RunResult.
-func (m stateChangedMsg) Ended() (string, error) { return "state", m.err }
-
 // cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
 type cliTaintDoneMsg struct {

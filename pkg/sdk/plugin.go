@@ -89,12 +89,6 @@ type ChangeResult interface {
 	Changed() bool
 }
 
-// RunResult is the message that ends the operation of a Busy plugin.
-type RunResult interface {
-	// Ended returns the ID of the plugin, and why the operation failed.
-	Ended() (pluginID string, err error)
-}
-
 // RunShower is an optional interface for a plugin whose running log the user can close
 // while the run goes on. ShowRun puts it on top again.
 type RunShower interface {

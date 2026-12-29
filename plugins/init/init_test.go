@@ -688,11 +688,3 @@ func TestResultFrame_WhenSuccess_ShouldStay(t *testing.T) {
 		t.Errorf("status = %v, want Done", rf.status)
 	}
 }
-
-func TestInitResultMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
-	failure := errors.New("failed")
-
-	if id, err := (InitResultMsg{Err: failure}).Ended(); id != "init" || !errors.Is(err, failure) {
-		t.Errorf("Ended() = %q, %v; want init and the error", id, err)
-	}
-}

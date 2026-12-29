@@ -1551,11 +1551,3 @@ func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
 		}
 	}
 }
-
-func TestApplyResultMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
-	failure := errors.New("failed")
-
-	if id, err := (ApplyResultMsg{Err: failure}).Ended(); id != "apply" || !errors.Is(err, failure) {
-		t.Errorf("Ended() = %q, %v; want apply and the error", id, err)
-	}
-}

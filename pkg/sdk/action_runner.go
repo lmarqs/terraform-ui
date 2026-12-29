@@ -61,9 +61,6 @@ type actionResultMsg struct {
 // Changed implements ChangeResult: a batch that fails midway changed something, too.
 func (m actionResultMsg) Changed() bool { return m.err == nil || len(m.done) > 0 }
 
-// Ended implements RunResult.
-func (m actionResultMsg) Ended() (string, error) { return m.name, m.err }
-
 // ActionRunner is the deep, embeddable capability providing the action-mode
 // lifecycle: the execute-and-report phase a plugin enters after gathering input.
 // It owns the execution, the elapsed timer, the Idle→Loading→

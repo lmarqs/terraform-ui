@@ -798,14 +798,6 @@ func TestChange_GivenATerraformError_ShouldFollowOnlyWhenTheWorkspaceChanged(t *
 	}
 }
 
-func TestWorkspaceDeleteMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
-	failure := errors.New("failed")
-
-	if id, err := (WorkspaceDeleteMsg{Err: failure}).Ended(); id != "workspace" || !errors.Is(err, failure) {
-		t.Errorf("Ended() = %q, %v; want workspace and the error", id, err)
-	}
-}
-
 func TestSwitching_GivenAChange_ShouldLeaveOutADelete(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Init(sdktest.NewDeps(&sdktest.MockService{}).Deps)

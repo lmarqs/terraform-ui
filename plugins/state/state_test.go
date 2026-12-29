@@ -1005,11 +1005,3 @@ func TestUpdate_WhenStateListSuccess_ShouldSetDoneWithResources(t *testing.T) {
 		t.Error("Ready() = false after success, want true")
 	}
 }
-
-func TestStateChangedMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
-	failure := errors.New("failed")
-
-	if id, err := (stateChangedMsg{err: failure}).Ended(); id != "state" || !errors.Is(err, failure) {
-		t.Errorf("Ended() = %q, %v; want state and the error", id, err)
-	}
-}

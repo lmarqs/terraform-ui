@@ -24,9 +24,6 @@ type WorkspaceDeleteMsg struct {
 	run uint64 // the operation that ended
 }
 
-// Ended implements sdk.RunResult.
-func (m WorkspaceDeleteMsg) Ended() (string, error) { return "workspace", m.Err }
-
 // WorkspaceSwitchMsg is sent when workspace switch completes.
 type WorkspaceSwitchMsg struct {
 	Name    string

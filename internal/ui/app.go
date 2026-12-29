@@ -416,6 +416,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !a.review.Complete(msg.Request, msg.Context) {
 			return a, nil
 		}
+		a.clearLock()
 		a.risk.CancelPlans()
 		// The unpin is the plan's own Context change: it lands before the
 		// completion, so plugins that reset on it keep the plan.
@@ -443,8 +444,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.bus.Dispatch(msg)
 
 	case sdk.LockClearedEvent:
-		a.lockInfo = nil
-		a.header = a.header.WithLockInfo(nil)
+		a.clearLock()
 		return a, a.bus.Dispatch(msg)
 
 	case sdk.StateRefreshedEvent:
@@ -575,15 +575,14 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if change, ok := msg.(sdk.ChangeResult); ok && change.Changed() {
+		a.clearLock()
 		cmds = append(cmds, a.invalidatePlan())
-	}
-	if result, ok := msg.(sdk.RunResult); ok {
-		a.unlocked(result)
 	}
 	// Even a failed apply uses up the plan and its pins, unless the user has changed them
 	// since. Both end here: a key that is already queued would come before a message, and
 	// apply the plan again or plan with the same pins.
 	if _, ok := msg.(tfuiapply.ApplyResultMsg); ok {
+		a.clearLock()
 		if a.holder.applying == a.holder.current {
 			cmds = append(cmds, a.clearPins())
 		}
@@ -592,13 +591,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, tea.Batch(cmds...)
 }
 
-// unlocked takes the lock off the header when result shows that terraform held it: a plan
-// beside this operation can have found it locked.
-func (a *App) unlocked(result sdk.RunResult) {
-	id, err := result.Ended()
-	if id == "init" || err != nil && sdk.ParseLockError(err.Error()) != nil {
-		return
-	}
+// clearLock takes the note about a lock that a plan met off the header.
+func (a *App) clearLock() {
 	a.lockInfo = nil
 	a.header = a.header.WithLockInfo(nil)
 }

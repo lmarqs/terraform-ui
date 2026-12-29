@@ -253,11 +253,3 @@ func TestOutputPort_GivenALoadedPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *
 		})
 	}
 }
-
-func TestPlanJSONMsg_Ended_ShouldNameThePluginAndTheError(t *testing.T) {
-	failure := errors.New("failed")
-
-	if id, err := (planJSONMsg{Err: failure}).Ended(); id != "plan" || !errors.Is(err, failure) {
-		t.Errorf("Ended() = %q, %v; want plan and the error", id, err)
-	}
-}
