@@ -33,11 +33,6 @@ defaults:
     values:
       sitemap: false
   - scope:
-      path: redirects
-    values:
-      layout: redirect
-      sitemap: false
-  - scope:
       path: development
     values:
       sitemap: false
