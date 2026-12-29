@@ -1,3 +1,10 @@
+## [2.7.3](https://github.com/lmarqs/terraform-ui/compare/v2.7.2...v2.7.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **exec:** pass terraform only the flags you chose, and let TF_WORKSPACE work ([#310](https://github.com/lmarqs/terraform-ui/issues/310)) ([38557c1](https://github.com/lmarqs/terraform-ui/commit/38557c1deaacf4480b3775768e664d873621948d)), closes [#269](https://github.com/lmarqs/terraform-ui/issues/269)
+
 ## [2.7.2](https://github.com/lmarqs/terraform-ui/compare/v2.7.1...v2.7.2) (2026-12-29)
 
 
