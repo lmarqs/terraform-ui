@@ -32,30 +32,57 @@ func TestPreseedSources_Empty_WhenStateSet_ShouldReturnFalse(t *testing.T) {
 	}
 }
 
-// fileFlags reads the value of each flag that takes a file.
-var fileFlags = map[string]func(value string) error{
-	"-macro": func(value string) error {
-		_, err := MacroSpec{TapeURI: value}.LoadTape()
-		return err
+// fileFlags reads the value of each flag that takes a file, and returns a part of what it loaded.
+var fileFlags = map[string]func(value string) (string, error){
+	"-macro": func(value string) (string, error) {
+		commands, err := MacroSpec{TapeURI: value}.LoadTape()
+		if err != nil || len(commands) != 1 {
+			return "", err
+		}
+		return strings.Join(commands[0].Args, " "), nil
 	},
-	"-plan":  func(value string) error { return PreseedSources{Plan: value}.Seed(terraform.NewServiceCache()) },
-	"-state": func(value string) error { return PreseedSources{State: value}.Seed(terraform.NewServiceCache()) },
+	"-plan": func(value string) (string, error) {
+		cache := terraform.NewServiceCache()
+		err := PreseedSources{Plan: value}.Seed(cache)
+		if plan, ok := cache.GetPlan(); ok && len(plan.Changes) == 1 {
+			return plan.Changes[0].Resource.Address, err
+		}
+		return "", err
+	},
+	"-state": func(value string) (string, error) {
+		cache := terraform.NewServiceCache()
+		err := PreseedSources{State: value}.Seed(cache)
+		if resources, ok := cache.GetResources(); ok && len(resources) == 1 {
+			return resources[0].Address, err
+		}
+		return "", err
+	},
 }
 
 func TestFileFlags_ShouldReadTheSameValues(t *testing.T) {
-	content := map[string]string{"-macro": "key p\n", "-plan": minimalPlanJSON, "-state": minimalStateJSON}
-	for flag, read := range fileFlags {
+	for flag, tc := range map[string]struct{ content, loaded string }{
+		"-macro": {"key p\n", "p"},
+		"-plan":  {minimalPlanJSON, "null_resource.test"},
+		"-state": {minimalStateJSON, "null_resource.test"},
+	} {
 		t.Run(flag, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Chdir(dir)
 			file := filepath.Join(dir, "input")
-			if err := os.WriteFile(file, []byte(content[flag]), 0o600); err != nil {
+			if err := os.WriteFile(file, []byte(tc.content), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			for _, value := range []string{"input", "./input", file, "file://" + file, "file://input", "-"} {
-				stdinFrom(t, file)
-				if err := read(value); err != nil {
-					t.Errorf("%s %s: %v", flag, value, err)
+			for value, stdin := range map[string]string{
+				"input":          os.DevNull,
+				"./input":        os.DevNull,
+				file:             os.DevNull,
+				"file://" + file: os.DevNull,
+				"file://input":   os.DevNull,
+				"-":              file,
+			} {
+				stdinFrom(t, stdin)
+				if loaded, err := fileFlags[flag](value); err != nil || loaded != tc.loaded {
+					t.Errorf("%s %s loaded %q, %v; want %q", flag, value, loaded, err, tc.loaded)
 				}
 			}
 		})
@@ -68,7 +95,7 @@ func TestFileFlags_GivenNoSuchFile_ShouldGiveTheErrorOfTheSystemWithThePath(t *t
 			t.Run(flag+" "+value, func(t *testing.T) {
 				t.Chdir(t.TempDir())
 				want := "open " + value + ": no such file or directory"
-				if err := read(value); err == nil || !strings.HasSuffix(err.Error(), want) {
+				if _, err := read(value); err == nil || !strings.HasSuffix(err.Error(), want) {
 					t.Errorf("error = %v, want %q", err, want)
 				}
 			})
@@ -81,7 +108,7 @@ func TestFileFlags_GivenNothingToRead_ShouldFail(t *testing.T) {
 		for value, want := range map[string]string{"-": "stdin is empty", "file://": "no such file or directory"} {
 			t.Run(flag+" "+value, func(t *testing.T) {
 				stdinFrom(t, os.DevNull)
-				if err := read(value); err == nil || !strings.Contains(err.Error(), want) {
+				if _, err := read(value); err == nil || !strings.Contains(err.Error(), want) {
 					t.Errorf("error = %v, want %q", err, want)
 				}
 			})

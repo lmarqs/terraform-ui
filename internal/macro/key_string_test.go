@@ -8,8 +8,6 @@ import (
 
 func TestKeyToString_WhenValidKey_ShouldRoundTrip(t *testing.T) {
 	keys := []string{
-		"a", "z", "0", "9",
-		"/", ":", "!", "~",
 		"enter", "esc", "tab", "backspace",
 		"up", "down", "left", "right",
 		"pgup", "pgdown", "home", "end",

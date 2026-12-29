@@ -73,7 +73,7 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 	default:
 		if msg.Type == tea.KeyRunes && !msg.Alt {
 			for _, r := range msg.Runes {
-				if !unicode.IsControl(r) { // a pasted line ends with a line break
+				if p.accepts(r) {
 					p.answer += string(r)
 				}
 			}
@@ -92,6 +92,12 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// accepts reports whether r can be part of the answer. A pasted line ends with a line
+// break, which is not.
+func (p *inputPrompt) accepts(r rune) bool {
+	return p.mode != sdk.InputRequestBool && !unicode.IsControl(r)
 }
 
 func (p *inputPrompt) rows(width int) []string {
