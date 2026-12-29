@@ -9,7 +9,7 @@ import (
 )
 
 // terraformPlan is the parsed `terraform show -json <planfile>` output that
-// `tfui plan -json` passes through verbatim (ADR-0006).
+// `tfui plan -json` passes through verbatim.
 type terraformPlan struct {
 	FormatVersion   string                    `json:"format_version"`
 	ResourceChanges []terraformResourceChange `json:"resource_changes"`
@@ -448,7 +448,7 @@ func TestPlan_AgentMode_JSONStructure(t *testing.T) {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 
-	// terraform show -json top-level keys (ADR-0006 passthrough)
+	// terraform show -json top-level keys
 	expectedFields := map[string]string{
 		"format_version":   "string",
 		"resource_changes": "array",

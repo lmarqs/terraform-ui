@@ -160,7 +160,7 @@ func (s *ExecService) newTerraform() (*terraformCLI, error) {
 
 // Plan runs terraform plan and returns the parsed changes.
 func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-	// A plan seeded with -plan is the session's plan (ADR-0005), as seeded
+	// A plan seeded with -plan is the session's plan, as seeded
 	// state is in loadState.
 	if plan, ok, err := s.cache.SeededPlan(opts.Reread); ok {
 		return plan, err

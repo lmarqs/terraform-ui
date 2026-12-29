@@ -150,8 +150,7 @@ func TestApply_CreateFixture_AgentMode(t *testing.T) {
 		t.Fatalf("plan failed: %v", err)
 	}
 
-	// Per the ADR-0021 output-port contract: apply does not implement
-	// StdoutEmitter. The machine signal that apply succeeded is exit code 0
+	// Apply does not implement StdoutEmitter. The machine signal that apply succeeded is exit code 0
 	// (carried by ExitCoder); the outcome summary goes to stderr.
 	// `--json` is handed to the plugin via Input.JSON; apply ignores it today.
 	_, stderr, err := runTfui("apply", "-project", dir, "-json", "-auto-approve")

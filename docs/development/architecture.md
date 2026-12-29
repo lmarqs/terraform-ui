@@ -25,7 +25,7 @@ risk policies work as they do in [Risk policy architecture](risk-policy-design.m
 plugins/*  ───→  pkg/sdk  ←───  internal/*
 ```
 
-Plugins import `pkg/sdk`, never `internal/` or each other ([ADR-0001](../adr/0001-sdk-isolation-boundary.md));
+Plugins import `pkg/sdk`, never `internal/` or each other ([why](../decisions/plugins-as-use-cases.md));
 `mise run check:lint` enforces it. `internal/` implements the SDK's interfaces, and `cmd/tfui` wires everything.
 
 | Part | Where |
@@ -45,7 +45,7 @@ Plugins import `pkg/sdk`, never `internal/` or each other ([ADR-0001](../adr/000
 
 A plugin implements `sdk.Plugin` and any optional interface of `pkg/sdk/plugin.go`, which the app detects by type
 assertion. One that a command can start is a use case with two ports
-([ADR-0021](../adr/0021-plugins-as-use-cases.md)): a typed `Input` that the command fills from its flags, and
+([why](../decisions/plugins-as-use-cases.md)): a typed `Input` that the command fills from its flags, and
 `StdoutEmitter`, `StderrEmitter` and `ExitCoder` for what it returns.
 
 ### PluginDeps and Context
@@ -63,7 +63,7 @@ resource under it.
 ### Event Bus
 
 Plugins talk through the typed events of `pkg/sdk/events.go`, each with its handler interface
-([ADR-0003](../adr/0003-typed-event-bus.md)). What a plugin asks of the app is a message instead, such as
+([why](../decisions/events-between-plugins.md)). What a plugin asks of the app is a message instead, such as
 `NavigateMsg` or `ContextSwitchRequestMsg`.
 
 ### Risk assessment
@@ -112,7 +112,7 @@ the rest on.
 ## Terraform Integration
 
 `sdk.Service` has two implementations, chosen once at startup, and plugins cannot tell which one runs
-([ADR-0002](../adr/0002-dual-runtime-strategy.md)):
+([why](../decisions/plugins-as-use-cases.md)):
 
 - **`ExecService`** runs terraform or tofu, one command at a time per directory. It uses terraform-exec except where that
   library lacks a flag or a command: `init`, `workspace new` and `delete`, `console`, and the commands whose `-json` output
@@ -120,7 +120,7 @@ the rest on.
 - **`MacroService`** records each change as a command and runs nothing. After the tape, tfui prints the commands.
 
 Both read through `ServiceCache`, which `-plan` and `-state` fill at startup
-([ADR-0005](../adr/0005-cache-preseeding.md)). `internal/source` turns the value of those flags into bytes.
+([why](../decisions/plugins-as-use-cases.md)). `internal/source` turns the value of those flags into bytes.
 
 A new `Service` method is implemented on both and on `sdktest.MockService`, and gets a row in
 `internal/terraform/exec/service_settings_test.go` that says which settings its command has a flag for.
@@ -130,7 +130,7 @@ A new `Service` method is implemented on both and on `sdktest.MockService`, and 
 A command fills a plugin's `Input` and calls `Session.RunPlugin`; bare `tfui` calls `Session.Run`, the same pipeline with
 the full app. `workspace` and `force-unlock` run terraform without a plugin. Whether a run is interactive or headless, and
 whether it runs or records terraform, are independent
-([ADR-0006](../adr/0006-orthogonal-income-outcome.md)).
+([why](../decisions/plugins-as-use-cases.md)).
 
 At startup the session chooses the directory, loads its settings, asks terraform for the workspace, builds the Context, and
 only then starts the command or the member picker.

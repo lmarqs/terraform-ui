@@ -17,7 +17,8 @@ You audit terraform-ui against its hexagonal boundaries and report findings. You
 
 - `docs/decisions/thin-interface-over-terraform.md`: the maintainer's rules. Read it first.
 - `docs/development/architecture.md`: Context, event bus, plugin interface, ports, routing.
-- `docs/adr/0021-plugins-as-use-cases.md`: the import rule and the Input/Activate + emitter ports.
+- `docs/decisions/plugins-as-use-cases.md`: what a plugin may import and what it does not know.
+- `docs/decisions/events-between-plugins.md`: which message goes where.
 - `docs/adr/0018-atomic-context-replacement.md`: one `ContextChangedEvent` for chdir, workspace, and pin changes.
 
 ## Rules

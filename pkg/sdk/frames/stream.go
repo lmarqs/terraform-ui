@@ -76,7 +76,8 @@ func (w *LineWriter) Close() {
 }
 
 // WaitForLine returns a Cmd that blocks until one line arrives on ch or the channel closes.
-// On close it emits StreamDoneMsg; otherwise StreamLineMsg.
+// On close it emits StreamDoneMsg; otherwise StreamLineMsg. ch must not be nil: the Cmd would never return, and the
+// macro driver runs one Cmd at a time.
 func WaitForLine(ch <-chan string) tea.Cmd {
 	return func() tea.Msg {
 		line, ok := <-ch

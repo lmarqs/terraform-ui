@@ -88,7 +88,7 @@ func TestCLI_PlanJSONValid(t *testing.T) {
 		t.Fatalf("expected valid JSON output, got error: %v\noutput: %q", err, stdout)
 	}
 
-	// Plan -json passes through `terraform show -json` output (ADR-0006).
+	// Plan -json passes through `terraform show -json` output.
 	requiredFields := []string{"format_version", "resource_changes", "planned_values"}
 	for _, field := range requiredFields {
 		if _, ok := result[field]; !ok {

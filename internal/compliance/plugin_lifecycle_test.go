@@ -1,7 +1,7 @@
 // Package compliance enforces the plugin lifecycle contract across all plugins.
 //
 // These tests verify structural guarantees that the message routing system
-// (ADR-0012) depends on. A failure here means a plugin violates the contract
+// depends on. A failure here means a plugin violates the contract
 // and will cause bugs under real navigation (stuck loading, lost results,
 // tick explosions).
 //
@@ -102,7 +102,7 @@ func TestAllPlugins_WhenEventHandlerCalled_ShouldReturnNilCmd(t *testing.T) {
 				next := &sdk.Context{Workspace: "default"}
 				cmd := h.HandleContextChanged(sdk.ContextChangedEvent{Next: next})
 				if cmd != nil {
-					t.Errorf("returned non-nil cmd — event handlers must not start async operations (ADR-0012)")
+					t.Errorf("returned non-nil cmd — event handlers must not start async operations")
 				}
 			})
 		}
@@ -110,7 +110,7 @@ func TestAllPlugins_WhenEventHandlerCalled_ShouldReturnNilCmd(t *testing.T) {
 			t.Run(id+"/HandlePlanCompleted", func(t *testing.T) {
 				cmd := h.HandlePlanCompleted(sdk.PlanCompletedEvent{ResourceCount: 5})
 				if cmd != nil {
-					t.Errorf("returned non-nil cmd — event handlers must not start async operations (ADR-0012)")
+					t.Errorf("returned non-nil cmd — event handlers must not start async operations")
 				}
 			})
 		}
@@ -118,7 +118,7 @@ func TestAllPlugins_WhenEventHandlerCalled_ShouldReturnNilCmd(t *testing.T) {
 			t.Run(id+"/HandlePlanInvalidated", func(t *testing.T) {
 				cmd := h.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 				if cmd != nil {
-					t.Errorf("returned non-nil cmd — event handlers must not start async operations (ADR-0012)")
+					t.Errorf("returned non-nil cmd — event handlers must not start async operations")
 				}
 			})
 		}
@@ -126,7 +126,7 @@ func TestAllPlugins_WhenEventHandlerCalled_ShouldReturnNilCmd(t *testing.T) {
 			t.Run(id+"/HandleLockDetected", func(t *testing.T) {
 				cmd := h.HandleLockDetected(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "x"}})
 				if cmd != nil {
-					t.Errorf("returned non-nil cmd — event handlers must not start async operations (ADR-0012)")
+					t.Errorf("returned non-nil cmd — event handlers must not start async operations")
 				}
 			})
 		}
@@ -134,7 +134,7 @@ func TestAllPlugins_WhenEventHandlerCalled_ShouldReturnNilCmd(t *testing.T) {
 			t.Run(id+"/HandleLockCleared", func(t *testing.T) {
 				cmd := h.HandleLockCleared(sdk.LockClearedEvent{})
 				if cmd != nil {
-					t.Errorf("returned non-nil cmd — event handlers must not start async operations (ADR-0012)")
+					t.Errorf("returned non-nil cmd — event handlers must not start async operations")
 				}
 			})
 		}
@@ -142,7 +142,7 @@ func TestAllPlugins_WhenEventHandlerCalled_ShouldReturnNilCmd(t *testing.T) {
 			t.Run(id+"/HandleStateRefreshed", func(t *testing.T) {
 				cmd := h.HandleStateRefreshed(sdk.StateRefreshedEvent{})
 				if cmd != nil {
-					t.Errorf("returned non-nil cmd — event handlers must not start async operations (ADR-0012)")
+					t.Errorf("returned non-nil cmd — event handlers must not start async operations")
 				}
 			})
 		}

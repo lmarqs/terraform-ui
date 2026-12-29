@@ -1,0 +1,42 @@
+---
+layout: default
+title: Plugins talk through events, and every result reaches every plugin
+seo:
+  description: Why tfui's plugins never call each other, and why a result goes to every plugin instead of the one on screen
+description: "Records why plugins talk through typed events, and why a result is delivered to every plugin."
+audience: "Contributors, people or agents, adding an event or work that a plugin starts. Know terraform; need no knowledge of the code"
+---
+
+# Plugins talk through events, and every result reaches every plugin
+
+A plugin is one feature of tfui, such as Plan or State. Plugins never call each other: they send messages through the
+app, the part of tfui that runs them.
+
+## What we decided
+
+| Message | Example | Who receives it |
+|---|---|---|
+| Event: something happened | A plan completed | Every plugin that handles it |
+| Result: the answer to a plugin's work | The list State asked for | Every plugin; the others ignore it |
+| Request: do something | Open Apply with this plan | The app |
+| Timer tick: redraws a running clock | | The plugin on the screen |
+
+Each event is a Go type of its own, and one file lists them all. An event says what changed; what is true now, such as the
+chosen directory, a plugin reads from the app.
+
+## Why
+
+- **A result must reach the plugin that asked.** Results once went only to the plugin on the screen. When a user opened
+  another view during a plan, the result was lost and Plan stayed loading forever.
+- **Plugins come and go without changing each other.** Plan announces a plan without knowing who uses it.
+- **Ticks would multiply.** Each tick starts the next, so several clocks would feed each other without end.
+
+## What it costs
+
+- Every plugin must ignore results that are not its own.
+- A new event needs code in several places.
+
+## What we rejected
+
+- **Events named by text**, such as `"plan.completed"`. The compiler would miss a misspelled name.
+- **Addressing each result to its plugin.** More code wherever work starts, for no visible gain.

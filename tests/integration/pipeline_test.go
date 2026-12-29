@@ -26,7 +26,7 @@ func TestPipeline_Plan(t *testing.T) {
 		t.Fatalf("expected valid JSON, got: %v\noutput: %q", err, stdout)
 	}
 
-	// `plan -json` passes through `terraform show -json` (ADR-0006).
+	// `plan -json` passes through `terraform show -json`.
 	if _, ok := result["format_version"]; !ok {
 		t.Errorf("expected 'format_version' field in terraform JSON output")
 	}

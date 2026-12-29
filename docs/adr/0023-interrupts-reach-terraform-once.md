@@ -82,7 +82,7 @@ The full analysis, with the measurements, requirements and every option weighed,
   exit codes in the CLI I/O contract and stay distinct from terraform's failure code 1, so a script can tell a cancelled
   run from a failed one.
 - Plugin cleanup (ADR-0020) runs after terraform has exited, so the plan file an interrupted plan writes is removed.
-- Signal handling lives in `cmd/tfui` and the tracker in `internal/terraform/exec`; no plugin changes (ADR-0021).
+- Signal handling lives in `cmd/tfui` and the tracker in `internal/terraform/exec`; no plugin changes ([why](../decisions/plugins-as-use-cases.md)).
 
 ## Considered Options
 

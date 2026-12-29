@@ -23,7 +23,7 @@ holds the rules a contributor follows when writing a command, each with its reas
   stdout never carries ANSI sequences ([why TUI on stderr](cli-io-contract.md#why-tui-on-stderr)).
 - **A plugin produces its output through the emitter interfaces (`StdoutEmitter`, `StderrEmitter`, `ExitCoder`) and
   never asks which mode it runs in.** The mode is chosen in `cmd/tfui/`; a plugin that branched on it would couple the
-  core to its adapters ([ADR-0006](../adr/0006-orthogonal-income-outcome.md)). `-json` reaches the plugin as
+  core to its adapters ([why](../decisions/plugins-as-use-cases.md)). `-json` reaches the plugin as
   `Input.JSON` at `Activate` time, and the plugin decides what `Stdout()` returns.
 - **A piped stdout keeps the TUI.** The user wants the review and the piped output at once
   ([why `-ci` instead of detecting a pipe](cli-io-contract.md#why--ci-instead-of-auto-detecting-stdout-pipe)).
