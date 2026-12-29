@@ -1,23 +1,36 @@
 package sdk
 
-import "os"
+import (
+	"os"
+	"path/filepath"
+)
+
+// TempPlanFolderPrefix starts the name of every folder NewTempPlanFile makes in
+// the system's temp folder.
+const TempPlanFolderPrefix = "tfui-plan-"
 
 // PlanFile represents a reference to a terraform plan file on disk.
 // It distinguishes between temporary plan files (owned by tfui, cleaned up
 // automatically) and user-provided plan files (never deleted).
 type PlanFile struct {
-	path string
-	temp bool
+	path   string
+	folder string // the folder tfui made for the file, empty for the user's
 }
 
-// NewTempPlanFile creates a PlanFile that will be removed on Cleanup.
-func NewTempPlanFile(path string) PlanFile {
-	return PlanFile{path: path, temp: true}
+// NewTempPlanFile makes a folder for a plan file, which Cleanup removes with
+// all it holds. Terraform makes a plan file readable by every user, so only this
+// one can read the folder.
+func NewTempPlanFile() (PlanFile, error) {
+	folder, err := os.MkdirTemp("", TempPlanFolderPrefix+"*")
+	if err != nil {
+		return PlanFile{}, err
+	}
+	return PlanFile{path: filepath.Join(folder, "plan.tfplan"), folder: folder}, nil
 }
 
 // NewUserPlanFile creates a PlanFile that is never removed on Cleanup.
 func NewUserPlanFile(path string) PlanFile {
-	return PlanFile{path: path, temp: false}
+	return PlanFile{path: path}
 }
 
 // Path returns the filesystem path to the plan file.
@@ -25,12 +38,10 @@ func (f PlanFile) Path() string {
 	return f.path
 }
 
-// Cleanup removes the plan file if it is a temporary file.
+// Cleanup removes a temporary plan file and its folder.
 // For user-provided files this is a no-op. Safe to call on a zero-value PlanFile.
 func (f PlanFile) Cleanup() {
-	if f.temp && f.path != "" {
-		_ = os.Remove(f.path)
-	}
+	_ = os.RemoveAll(f.folder)
 }
 
 // IsZero reports whether this is an uninitialized PlanFile.

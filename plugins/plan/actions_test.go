@@ -18,7 +18,7 @@ func newPlanPluginWithChanges(changes []sdk.PlanChange) (*Plugin, *sdktest.Plugi
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+	p.planFile = sdk.NewUserPlanFile("/tmp/tfui-test.tfplan")
 	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: changes}})
 	p.assessing, p.pending = false, 0 // no test here answers the request, which takes a row of the view until then
 	return p, h
@@ -470,7 +470,7 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	oneOfEach := newSectionsPlugin(twoChanges()[:1], []string{"one"}, sdk.ActionInvocation{Address: "action.a.b"})
 	invocationsOnly := newSectionsPlugin(nil, nil, sdk.ActionInvocation{Address: "action.a.b"}, sdk.ActionInvocation{Address: "action.a.c"})
 	for _, plugin := range []*Plugin{oneOutput, outputsOnly, oneOfEach, invocationsOnly} {
-		plugin.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+		plugin.planFile = sdk.NewUserPlanFile("/tmp/tfui-test.tfplan")
 	}
 	for _, tc := range []struct {
 		name   string

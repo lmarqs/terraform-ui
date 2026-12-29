@@ -6,8 +6,6 @@ package riskassess
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -222,13 +220,13 @@ func hostPlan(ctx context.Context, current *sdk.Context) (*sdk.PlanSummary, erro
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "tfui-plan-*")
+	file, err := sdk.NewTempPlanFile()
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	defer file.Cleanup()
 	opts := current.PlanOptions()
-	opts.PlanFile = filepath.Join(dir, "plan.tfplan")
+	opts.PlanFile = file.Path()
 	summary, err := current.Service.Plan(ctx, opts)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

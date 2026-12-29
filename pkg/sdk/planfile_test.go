@@ -1,6 +1,7 @@
 package sdk_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,40 +9,40 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-func TestNewTempPlanFile(t *testing.T) {
-	t.Run("Path returns the provided path", func(t *testing.T) {
-		f := sdk.NewTempPlanFile("/tmp/plan.out")
-		if f.Path() != "/tmp/plan.out" {
-			t.Errorf("Path() = %q, want %q", f.Path(), "/tmp/plan.out")
-		}
-	})
+func TestNewTempPlanFile_WhenCleanedUp_ShouldLeaveNoFolder(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMPDIR", temp)
 
-	t.Run("IsZero returns false", func(t *testing.T) {
-		f := sdk.NewTempPlanFile("/tmp/plan.out")
-		if f.IsZero() {
-			t.Error("IsZero() = true, want false")
-		}
-	})
+	f, err := sdk.NewTempPlanFile()
+	if err != nil || f.IsZero() {
+		t.Fatalf("NewTempPlanFile() = %q, %v; want a path", f.Path(), err)
+	}
+	if err := os.WriteFile(f.Path(), []byte("plan data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Dir(f.Path()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o700 {
+		t.Errorf("folder mode = %o, want 700", mode)
+	}
 
-	t.Run("Cleanup removes the file", func(t *testing.T) {
-		tmp := t.TempDir()
-		path := filepath.Join(tmp, "plan.out")
-		if err := os.WriteFile(path, []byte("plan data"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	f.Cleanup()
 
-		f := sdk.NewTempPlanFile(path)
-		f.Cleanup()
+	if left, err := os.ReadDir(temp); err != nil || len(left) != 0 {
+		t.Errorf("temp folder holds %v after Cleanup (%v), want nothing", left, err)
+	}
+}
 
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("file still exists after Cleanup, err = %v", err)
-		}
-	})
+func TestNewTempPlanFile_WhenTheFolderCannotBeMade_ShouldReturnTheError(t *testing.T) {
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
 
-	t.Run("Cleanup on non-existent file does not panic", func(t *testing.T) {
-		f := sdk.NewTempPlanFile("/tmp/does-not-exist-ever-12345.out")
-		f.Cleanup() // must not panic
-	})
+	f, err := sdk.NewTempPlanFile()
+
+	if !errors.Is(err, os.ErrNotExist) || !f.IsZero() {
+		t.Errorf("NewTempPlanFile() = %q, %v; want no path and that the folder is missing", f.Path(), err)
+	}
 }
 
 func TestNewUserPlanFile(t *testing.T) {

@@ -3,11 +3,8 @@ package plan
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -81,7 +78,6 @@ type Plugin struct {
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
-	planDir       string              // folder of tfui's own that holds planFile; empty when there is none
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
@@ -217,7 +213,7 @@ func (e *Plugin) reset() {
 	e.assessment = nil
 	e.rows = nil
 	e.assessing = false
-	e.removePlanFile()
+	e.planFile.Cleanup()
 	e.planFile = sdk.PlanFile{}
 	e.reviewed = 0
 	e.status = sdk.StatusIdle
@@ -333,7 +329,8 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	// for the other, so the plan covers the union.
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	e.targeted = len(opts.Targets) > 0
-	opts.PlanFile = e.allocPlanFile()
+	fileErr := e.allocPlanFile()
+	opts.PlanFile = e.planFile.Path()
 	opts.Refresh = e.input.Refresh
 	opts.Replace = e.input.Replace
 	opts.Reread = reread
@@ -341,6 +338,9 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	if e.input.JSON {
 		e.showList()
 		return func() tea.Msg {
+			if fileErr != nil {
+				return planJSONMsg{Err: fileErr, run: ctx}
+			}
 			summary, data, err := svc.PlanJSON(ctx, opts)
 			return planJSONMsg{Summary: summary, Data: data, Err: err, run: ctx}
 		}
@@ -355,8 +355,11 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	opts.Writer = lw
 
 	return func() tea.Msg {
+		defer lw.Close()
+		if fileErr != nil {
+			return PlanResultMsg{Err: fileErr, run: ctx}
+		}
 		summary, err := svc.Plan(ctx, opts)
-		lw.Close()
 		return PlanResultMsg{Summary: summary, Err: err, run: ctx}
 	}
 }
@@ -384,34 +387,16 @@ func mergeTargets(pinned, cli []string) []string {
 // in plaintext and must not outlive the program.
 func (e *Plugin) Shutdown() {
 	e.cancelInflight()
-	e.removePlanFile()
-}
-
-func (e *Plugin) removePlanFile() {
 	e.planFile.Cleanup()
-	_ = os.RemoveAll(e.planDir)
-	e.planDir = ""
 }
 
 // allocPlanFile reserves a unique path for the plan artifact and stores it on
 // the plugin so PlanCompletedEvent can hand it off to apply. The plan it
 // supersedes can no longer be applied, so its temp file is removed.
-//
-// Terraform makes the file readable by every user, so it goes in a folder that
-// only this one can read. A recorded command gets no folder: a shell may run it
-// after tfui has ended and removed its own.
-func (e *Plugin) allocPlanFile() string {
-	e.removePlanFile()
-	name := filepath.Join(os.TempDir(), fmt.Sprintf("tfui-%d-%d", os.Getpid(), time.Now().UnixNano()))
-	path := name + ".tfplan"
-	if _, records := e.Svc.(sdk.CommandRecorder); !records {
-		// Without the folder, terraform reports that it cannot write the file.
-		_ = os.Mkdir(name, 0o700)
-		e.planDir = name
-		path = filepath.Join(name, "plan.tfplan")
-	}
-	e.planFile = sdk.NewTempPlanFile(path)
-	return path
+func (e *Plugin) allocPlanFile() (err error) {
+	e.planFile.Cleanup()
+	e.planFile, err = sdk.NewTempPlanFile()
+	return err
 }
 
 // Update processes messages and returns the updated plugin.

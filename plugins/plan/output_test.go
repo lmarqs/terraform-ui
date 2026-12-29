@@ -171,7 +171,7 @@ func TestPlugin_WhenPinnedCountWithPins_ShouldReturnCount(t *testing.T) {
 
 func TestPlugin_WhenRequestAutoApply_ShouldEmitApplyRequestMsgWithAutoApprove(t *testing.T) {
 	p, _ := newPlanPluginWithChanges([]sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}})
-	p.planFile = sdk.NewTempPlanFile("/tmp/auto.tfplan")
+	p.planFile = sdk.NewUserPlanFile("/tmp/auto.tfplan")
 	cmd := p.requestAutoApply()
 	if cmd == nil {
 		t.Fatal("requestAutoApply() = nil")
@@ -508,7 +508,7 @@ func TestListFrame_WhenBigTPressedDone_ShouldEmitUntaintRequest(t *testing.T) {
 
 func TestListFrame_WhenBigAPressed_ShouldRequestAutoApply(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
-	p.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
+	p.planFile = sdk.NewUserPlanFile("/tmp/tfui-test.tfplan")
 	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{
 		Changes: []sdk.PlanChange{
 			{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},

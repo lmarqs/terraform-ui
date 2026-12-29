@@ -2,7 +2,10 @@ package terraform
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -109,7 +112,7 @@ func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.P
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 	var args []string
 	if opts.PlanFile != "" {
-		args = []string{opts.PlanFile}
+		args = []string{recordedPlanFile(opts.PlanFile)}
 	}
 	r.record("apply", args, buildApplyFlags(opts))
 	return r.applyErr
@@ -276,10 +279,20 @@ func (r *MacroService) WithSettings(settings sdk.TerraformSettings) sdk.Service 
 	return &next
 }
 
+// recordedPlanFile moves a temporary plan file of tfui's own out of its folder,
+// because a shell can run the recorded commands after tfui has removed that folder.
+func recordedPlanFile(path string) string {
+	folder := filepath.Dir(path)
+	if filepath.Dir(folder) == filepath.Clean(os.TempDir()) && strings.HasPrefix(filepath.Base(folder), sdk.TempPlanFolderPrefix) {
+		return folder + ".tfplan"
+	}
+	return path
+}
+
 func buildPlanFlags(opts sdk.PlanOptions) []string {
 	var flags []string
 	if opts.PlanFile != "" {
-		flags = append(flags, "-out="+opts.PlanFile)
+		flags = append(flags, "-out="+recordedPlanFile(opts.PlanFile))
 	}
 	for _, t := range opts.Targets {
 		flags = append(flags, "-target="+t)

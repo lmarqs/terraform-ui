@@ -2,8 +2,11 @@ package plan
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -42,12 +45,12 @@ func TestPlanFile_WhileTerraformRuns_ShouldBeInAFolderOnlyTheUserCanRead(t *test
 
 func TestPlanFile_WhenItsPlanEnds_ShouldBeRemovedWithItsFolder(t *testing.T) {
 	for name, tc := range map[string]struct {
-		end  func(*Plugin)
-		want int
+		end         func(*Plugin)
+		wantAnother bool
 	}{
-		"shutdown": {func(p *Plugin) { p.Shutdown() }, 0},
-		"reset":    {func(p *Plugin) { p.reset() }, 0},
-		"replan":   {func(p *Plugin) { p.Refresh() }, 1}, // the folder of the new plan
+		"shutdown": {end: (*Plugin).Shutdown},
+		"reset":    {end: (*Plugin).reset},
+		"replan":   {end: func(p *Plugin) { p.Refresh() }, wantAnother: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			temp := t.TempDir()
@@ -58,33 +61,44 @@ func TestPlanFile_WhenItsPlanEnds_ShouldBeRemovedWithItsFolder(t *testing.T) {
 				},
 			})
 			p = drainActivate(t, p, Input{})
+			first := filepath.Dir(p.planFile.Path())
+			if _, err := os.Stat(p.planFile.Path()); err != nil {
+				t.Fatal(err)
+			}
 
 			tc.end(p)
 
-			left, err := os.ReadDir(temp)
+			if _, err := os.Stat(first); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the plan's folder %s is still there: %v", first, err)
+			}
+			left, err := filepath.Glob(filepath.Join(temp, "*"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(left) != tc.want {
-				t.Errorf("temp folder holds %v, want %d entries", left, tc.want)
+			var want []string
+			if tc.wantAnother {
+				want = []string{filepath.Dir(p.planFile.Path())}
+			}
+			if !slices.Equal(left, want) {
+				t.Errorf("temp folder holds %v, want %v", left, want)
 			}
 		})
 	}
 }
 
-type recordingService struct{ sdktest.MockService }
+func TestPlanFile_WhenItsFolderCannotBeMade_ShouldFailThePlanWithoutRunningTerraform(t *testing.T) {
+	for _, input := range []Input{{}, {JSON: true}} {
+		t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+		svc := &sdktest.MockService{}
+		p := newTestPlugin(svc)
 
-func (*recordingService) Commands() []sdk.Command { return nil }
+		p = drainActivate(t, p, input)
 
-// The user can pipe the recorded commands to a shell, which runs them after tfui ended.
-func TestPlanFile_GivenARecordingSession_ShouldBeWritableAfterShutdown(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
-	p := newTestPlugin(&recordingService{})
-	p = drainActivate(t, p, Input{})
-
-	p.Shutdown()
-
-	if err := os.WriteFile(p.planFile.Path(), []byte("plan-bytes"), 0o600); err != nil {
-		t.Errorf("terraform could not write the recorded plan file: %v", err)
+		if p.status != sdk.StatusError || !strings.Contains(p.errMsg, "missing") {
+			t.Errorf("%+v: status = %v, error = %q; want an error that names the folder", input, p.status, p.errMsg)
+		}
+		if len(svc.PlanCalls)+len(svc.PlanJSONCalls) != 0 {
+			t.Errorf("%+v: terraform ran without a plan file", input)
+		}
 	}
 }
