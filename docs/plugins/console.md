@@ -24,8 +24,7 @@ Press `~` on Home, type a terraform expression and press `Enter`. tfui shows its
 | `Ctrl+u` | Clears the input |
 | `Esc` | Goes Home, and stops an evaluation that still runs |
 
-tfui starts terraform for each expression, so every answer takes as long as terraform needs to start. An expression sees
-the state of the current workspace, and the var-files and variables of
+An expression sees the state of the current workspace, and the var-files and variables of
 [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting).
 
 Terraform locks the state while it evaluates. If you leave during an evaluation and terraform does not stop within 10

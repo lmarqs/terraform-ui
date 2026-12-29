@@ -27,7 +27,7 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 
 ## In tfui
 
-Press `a` in Plan after reviewing the changes. Opened from Home, Apply has no reviewed plan and stays idle until Plan hands it one. Plan hands it none for [a plan loaded with `-plan`](plan.md#a-plan-loaded-with--plan).
+Press `a` in Plan after reviewing the changes. Opened from Home, Apply has no reviewed plan and stays idle until Plan hands it one.
 
 Apply runs every change in the plan and shows terraform's log with the elapsed time. To apply only some resources, see [Targeting](#targeting).
 
@@ -44,13 +44,9 @@ Destroys or replaces:
 ```
 
 - The counts, the `[targeted]` mark and the risk are those of the Plan view.
-- The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`. Plan's list names them.
-- The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends, and stays so.
+- The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`.
+- The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends.
 - `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
-- An address longer than a row continues on the next one, and the row before ends in `↵`.
-- Leaving the confirmation, with `n`, `Esc`, `q` or by opening another view, ends the request. Press `a` in Plan to ask again.
-
-While another operation runs, such as a replan, Apply does not open and the status bar says which one.
 
 ### Confirmation on a short terminal
 
@@ -61,13 +57,11 @@ The confirmation cannot scroll, so on a short terminal it leaves out, in this or
 3. the counts row, with its `[targeted]` mark
 4. the number
 
-The question, the risk and `[y]es / [n]o` always stay. Where they need it, they take the whole terminal, without the header, the frame and the hints. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
-
-The number also replaces the list when an address has a single character wider than a row.
+The question, the risk and `[y]es / [n]o` always stay. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
 
 ### Result
 
-A successful apply shows `Apply complete. Resources: …` with terraform's counts, or only `Apply complete.` when terraform printed none, and the duration. When terraform invoked any provider actions, their count follows, as in `Actions: 4 invoked.` After a failure the counts are resources only.
+A successful apply shows `Apply complete. Resources: …` with terraform's counts, or only `Apply complete.` when terraform printed none, and the duration.
 
 After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan marked stale without running terraform, and `a` or `A` there makes a new plan to review; a standalone `tfui apply` quits on `Esc`. A failed `tfui apply -auto-approve` can be retried with `Ctrl+r`.
 
@@ -87,20 +81,16 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 | `Esc` | Back to Plan; quits a standalone `tfui apply`; does nothing [while terraform applies](../reference/keys.md#leave-a-view-while-it-works) | Done, Error |
 | `q` | Back to Home, where a running apply goes on; quits a standalone `tfui apply`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the apply runs | Always |
 
-While a log follows new lines, any upward movement stops it, and `G` or `End` resumes it.
-
 ## Targeting
 
 **In tfui:** pin resources with `Space` in Plan. Press `a`, and Plan makes a new plan with the pins as terraform targets and applies nothing yet. Press `a` again to open its confirmation, or `A` to apply it without one.
 
-**On the command line:** `-target` limits the plan, and without it the plan covers every resource.
+**On the command line:** `-target` limits the plan.
 
 - `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
-- `tfui apply -auto-approve -target X` plans and applies in one run, with no saved plan to review.
-- `tfui apply` has no `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`; the flags last for the later plans of that session too, until you switch to another member or workspace.
+- `tfui apply -auto-approve -target X` plans and applies in one run.
+- `tfui apply` has no `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`.
 - Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
-
-Either way, terraform also plans what the targets depend on.
 
 ## Moving between screens
 
@@ -135,8 +125,7 @@ tfui apply -project ./infra -target aws_instance.web
 tfui apply -project ./infra -chdir modules/networking
 ```
 
-Without `-auto-approve`, `tfui apply` opens Plan first; press `a` there to hand the reviewed plan to Apply.
-`tfui apply` [refuses a plan loaded with `-plan`](../reference/cli-reference.md#tfui-apply), with `-auto-approve` too.
+`tfui apply` [refuses a plan loaded with `-plan`](../reference/cli-reference.md#tfui-apply).
 
 ### Output Examples
 
@@ -152,7 +141,7 @@ When terraform invoked any provider actions, their count follows:
 Apply complete. Resources: 1 added, 0 changed, 0 destroyed. Actions: 4 invoked.
 ```
 
-The counts are terraform's own, so you can check an apply against the approved plan. Terraform prints none for a failed run, so the outcome reports the resources that did finish, without a count of actions:
+Terraform prints no counts for a failed run, so the outcome reports the resources that did finish, without a count of actions:
 
 ```text
 Error: creating local_file: ...

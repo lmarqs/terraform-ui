@@ -21,8 +21,7 @@ same time. The lock error says who took the lock and when.
 
 ## In tfui
 
-Press `u` on the lock error in State or Plan. tfui asks whether to remove that lock, and `y` removes it. `Esc` then goes
-back to where you started.
+Press `u` on the lock error in State or Plan. tfui asks whether to remove that lock, and `y` removes it.
 
 To remove a lock that tfui has not run into, type `:forceunlock` and enter its ID.
 
@@ -35,5 +34,4 @@ tfui force-unlock <lock-id>          # terraform asks; only "yes" removes the lo
 tfui force-unlock -force <lock-id>   # removes the lock without asking
 ```
 
-Terraform reads the answer from stdin. A script or CI job uses `-force`: with nothing to read, terraform keeps the lock
-and exits 1.
+A script or CI job uses `-force`: with nothing to read, terraform keeps the lock and exits 1.

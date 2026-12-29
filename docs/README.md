@@ -6,8 +6,7 @@ The map of tfui's documentation: which page a fact goes on, and how to preview a
 
 - **Write only what a reader cannot find elsewhere.** Each fact has one home, and other pages link it. That home
   can be a code comment, a test or `mise tasks`.
-- **Say what is true now.** A page for users describes what the program does today. History is in Git; plans and
-  progress are in issues.
+- **Say what is true now.** History is in Git; plans and progress are in issues.
 
 ## Which page a fact goes on
 

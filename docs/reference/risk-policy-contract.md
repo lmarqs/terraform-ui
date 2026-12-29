@@ -190,11 +190,9 @@ workspace "dev-*" {
 - **The value is a local path**, absolute or relative to the directory of the `tfui.hcl` that holds it. tfui takes it as
   written: no URL, variable or pattern.
 - **A file** must end in `.rego`, but not in `_test.rego`.
-- **For a directory,** tfui loads the `.rego` files directly in it, without `_test.rego` files. It ignores
-  subdirectories and other files. `import` finds only what is in the loaded files.
+- **For a directory,** tfui loads the `.rego` files directly in it, without `_test.rego` files. `import` finds only what is in the loaded files.
 
-tfui reads the policy again for every assessment. A `risk_policy` with an invalid value is an error, also when a member
-or workspace replaces it.
+tfui reads the policy again for every assessment. A `risk_policy` with an invalid value is an error.
 
 ## Error codes
 

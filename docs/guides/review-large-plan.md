@@ -17,9 +17,8 @@ reviewed. You need tfui [installed](getting-started.md) and a project where `ter
 
 ## 1. Open the plan
 
-Run `tfui` in the project and press `p`. tfui runs `terraform plan` and lists the changes. Press `Ctrl+t` to group them
-by module, as a tree. Press `/` and type `-` to keep only deletes, or `-/+` to keep only replacements. All keys are in
-[Plan](../plugins/plan.md).
+Run `tfui` in the project and press `p`. Press `Ctrl+t` to group the changes by module, as a tree. Press
+`/` and type `-` to keep only deletes, or `-/+` to keep only replacements. All keys are in [Plan](../plugins/plan.md).
 
 To review a plan that CI or a teammate produced, convert it to JSON and open that:
 
@@ -53,4 +52,4 @@ This step needs a plan tfui made. If you opened a JSON plan, run `tfui` without 
 `Esc` to return to the plan. Press `Space` on each change you are ready to apply, then `a`. tfui plans again
 with only those resources as targets and shows that plan. Review it, then press `a` again to confirm the apply. [Apply](../plugins/apply.md#targeting) covers targeting.
 
-A targeted apply leaves the rest of the plan pending. Finish with a full plan, so nothing is forgotten.
+A targeted apply leaves the rest of the plan pending. Finish with a full plan.

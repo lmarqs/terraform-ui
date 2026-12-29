@@ -9,12 +9,10 @@ audience: "People and agents about to change tfui for the first time. Know Go an
 
 # Contributing
 
-Fork tfui, set it up with mise, make a change with its test, and open a pull request to `main`. This page takes you through
-those steps, then covers issues, the roadmap and how agents share work.
+Fork tfui, set it up with mise, make a change with its test, and open a pull request to `main`.
 
-Read [tfui is a thin interface over terraform](../decisions/thin-interface-over-terraform.md) before you write code. tfui
-passes what the user asks on to terraform and shows the answer, so a change that refuses, checks or guards something
-terraform already handles is not merged.
+Read [tfui is a thin interface over terraform](../decisions/thin-interface-over-terraform.md) before you write code. A
+change that refuses, checks or guards something terraform already handles is not merged.
 
 ## Set up
 
@@ -67,8 +65,7 @@ project of your own, use `mise run dev --project <directory>`.
 ## Check it and open a pull request
 
 1. Run the Done check in
-   [`AGENTS.md`](https://github.com/lmarqs/terraform-ui/blob/main/AGENTS.md#quick-reference). A change is done when it
-   passes.
+   [`AGENTS.md`](https://github.com/lmarqs/terraform-ui/blob/main/AGENTS.md#quick-reference).
 2. Commit with a [conventional commit](https://www.conventionalcommits.org/) message, such as
    `fix(state): keep the cursor after a refresh`. On `main`, `feat:` and `fix:` commits
    [release a new version](releasing.md), and their messages become its release notes.

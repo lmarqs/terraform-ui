@@ -52,7 +52,7 @@ cp "$dir/tfui.rb" Casks/tfui.rb
 git commit -m "chore(brew): update terraform-ui cask to v<version>" Casks/tfui.rb
 ```
 
-Push the branch and open a pull request. A `chore:` commit releases no new version.
+Push the branch and open a pull request.
 
 If there is no such artifact, edit `Casks/tfui.rb` instead of copying it: set `version`, and take each of the four
 `sha256` values from `terraform-ui_<version>_checksums.txt` on the GitHub release.

@@ -70,8 +70,6 @@ and press `R` again to see the new levels.
 | `risk unavailable:` and a code | The policy or the plan has an error. [What each code means](../reference/risk-policy-contract.md#error-codes) |
 | `Plan failed` | You loaded a plan that failed, so changes may be missing. Those it has keep their level, but the plan has none |
 
-[Plan](plan.md) and [Blast Radius](blastradius.md) show the same levels.
-
 ## Fail a pipeline on a level
 
 ```bash

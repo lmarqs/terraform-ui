@@ -24,8 +24,8 @@ terraform needs one for the address.
 3. Type the ID of the existing resource, such as `i-0123456789abcdef0`, and press `Enter`.
 4. Press `y` to import.
 
-Then `p` opens Plan, which plans again and shows how the resource differs from your configuration. `Esc` goes back to
-State. After an error, `Ctrl+r` tries again.
+Then `p` opens Plan, which plans again and shows how the resource differs from your configuration. After an error,
+`Ctrl+r` tries again.
 
 ## On the command line
 

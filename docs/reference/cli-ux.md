@@ -11,8 +11,7 @@ audience: "Contributors adding or changing a CLI command"
 
 A command parses its flags into its plugin's `Input` and lets the plugin produce the output; the plugin runs the same
 code standalone and headless. The modes, channels and exit codes a caller relies on are the
-[CLI I/O contract](cli-io-contract.md); every command and flag is in the [CLI reference](cli-reference.md). This page
-holds the rules a contributor follows when writing a command, each with its reason.
+[CLI I/O contract](cli-io-contract.md); every command and flag is in the [CLI reference](cli-reference.md).
 
 ## 1. Output channels
 
@@ -38,9 +37,6 @@ holds the rules a contributor follows when writing a command, each with its reas
   not.
 - **A tfui-only flag takes a name terraform has not claimed and is registered with a double dash.** A name terraform
   owns would change meaning for terraform users ([why](../decisions/thin-interface-over-terraform.md)).
-- **A tfui-only flag combines validly with every other flag.** A flag whose meaning depends on another flag's absence
-  hides a dependency between axes ([why](../decisions/thin-interface-over-terraform.md)).
-
 ## 3. Exit codes
 
 - **Exit 2 comes only from the plan plugin's `ExitCode()`.** Scripts read 2 as "plan has changes", as with terraform's
@@ -49,7 +45,7 @@ holds the rules a contributor follows when writing a command, each with its reas
   threshold; it is a result, not a failure, and never replaces exit 2 ([contract](cli-io-contract.md#exit-codes)).
 - **Every other failure exits 1.** A plugin's `ExitCode()` returns 1 on failure; a cobra error exits 1 through
   `SilenceUsage: true` and `os.Exit(1)` in `main.go`.
-- **A signal exits 130, 143 or 129.** SIGINT exits 130, SIGTERM 143 and SIGHUP 129, replacing the plugin's code, so
+- **SIGINT exits 130, SIGTERM 143 and SIGHUP 129**, replacing the plugin's code, so
   a script tells a cancelled run from a failed one; a quit that cuts terraform off exits 130 too ([contract](cli-io-contract.md#interrupts)).
 
 ## 4. Error messages
@@ -63,8 +59,7 @@ holds the rules a contributor follows when writing a command, each with its reas
 ## 5. Headless runs
 
 - **A confirmation is skipped headless only when the command's arguments declare the intent.** The action verbs
-  (`taint`, `untaint`, `import`) set `Input.AutoConfirm` from `SilentStderr() || macro.Active()`, as terraform's own
-  commands never prompt; nothing could answer the prompt, and the run would block until the driver timed out.
+  (`taint`, `untaint`, `import`) set `Input.AutoConfirm` from `SilentStderr() || macro.Active()`; nothing could answer the prompt, and the run would block until the driver timed out.
 - **A command that would change infrastructure without a review fails headless unless the user opted out of the
   review**, as `terraform apply` does without `-auto-approve` ([`tfui apply`](cli-reference.md#tfui-apply)). Applying
   unconfirmed is the one failure a user cannot take back.
@@ -74,12 +69,6 @@ holds the rules a contributor follows when writing a command, each with its reas
 
 ## 6. Imperative commands
 
-Workspace operations, force-unlock and `tfui state VERB` run with no TUI. They are one-shot operations: the operation is the entire
-interaction, so a TUI would add nothing. Workspace operations and `force-unlock -force` print a status message to stderr.
+Workspace operations, force-unlock and `tfui state VERB` run with no TUI. They are one-shot operations, so a TUI would add nothing. Workspace operations and `force-unlock -force` print a status message to stderr.
 For `tfui state VERB` and `force-unlock` without `-force`, terraform asks and prints for itself: it gets tfui's stdin, stdout and stderr, and
 tfui exits with its code.
-
-```bash
-tfui workspace select prod     # switches, prints status to stderr
-tfui force-unlock -force abc123  # unlocks, prints status to stderr
-```

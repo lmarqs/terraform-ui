@@ -28,15 +28,13 @@ The [keys that work in every view](../reference/keys.md) move through the fields
 
 In a project with several members, tfui asks for one when it starts. To switch later:
 
-1. Press `C`, move to Chdir and press `Enter`. tfui lists the members, each with its
-   whole path.
-2. Move to a member and press `Enter`, or press `Esc` to stay where you are.
+1. Press `C`, move to Chdir and press `Enter`. tfui lists the members.
+2. Move to a member and press `Enter`.
 
-tfui returns to Context and uses the workspace that terraform has selected in the new directory. Each view loads again
-for that directory when you open it.
+tfui returns to Context and uses the workspace that terraform has selected in the new directory.
 
-The members are the `member` blocks of the [project's `tfui.hcl`](../guides/configuration.md#the-root-file). With a
-single member there is nothing to pick, and without a `tfui.hcl` you cannot select Chdir.
+The members are the `member` blocks of the [project's `tfui.hcl`](../guides/configuration.md#the-root-file). Without a
+`tfui.hcl` you cannot select Chdir.
 
 ## On the command line
 

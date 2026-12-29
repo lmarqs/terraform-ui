@@ -10,8 +10,8 @@ audience: "Contributors before a change that crosses packages"
 # Architecture
 
 tfui is a [Bubble Tea](https://github.com/charmbracelet/bubbletea) app in which every feature is a plugin that depends
-only on a public SDK, and one command builder: whatever the user does ends in a terraform command. This page says how
-the parts fit and which decision is behind each. The code comments hold the detail of each part.
+only on a public SDK, and one command builder: whatever the user does ends in a terraform command. The code
+comments hold the detail of each part.
 
 The rules for a view are in [Views](views.md), and how to test in [Testing](testing.md).
 
@@ -75,9 +75,8 @@ A plugin gets risk only from `PluginDeps.RequestAssessment`. `internal/riskasses
 
 The app then sends a `RiskAssessedEvent`, unless the plan was invalidated or the Context changed meanwhile.
 
-A plugin that needs a plan and no risk, as Phantom does, calls `RequestPlan`, which reads no policy, so a broken policy
-cannot stop it. Both return an ID at once: keep the event that carries the ID of your pending request and ignore the
-others.
+A plugin that needs a plan and no risk, as Phantom does, calls `RequestPlan`, which reads no policy. Both return
+an ID at once: keep the event that carries the ID of your pending request and ignore the others.
 
 What must hold when you change any of this:
 
@@ -133,13 +132,10 @@ the rest on.
 `sdk.Service` has two implementations, chosen once at startup, and plugins cannot tell which one runs
 ([why](../decisions/plugins-as-use-cases.md)):
 
-- **`ExecService`** runs terraform or tofu, one command at a time per directory. `plan` and `apply` start through the
-  library terraform-exec, `console` and `force-unlock` without `-force` on their own, and every other command through
-  `runArgs`.
+- **`ExecService`** runs terraform or tofu, one command at a time per directory.
 - **`MacroService`** records each change as a command and runs nothing. After the tape, tfui prints the commands.
 
-`internal/terraform/commands.go` builds the commands that change the state or the workspace, for both. A run adds
-`-no-color`, and `-input=false` for `import`.
+`internal/terraform/commands.go` builds the commands that change the state or the workspace, for both.
 
 Both services read through `ServiceCache`, which `-plan` and `-state` fill at startup
 ([why](../decisions/plugins-as-use-cases.md)).
@@ -162,9 +158,7 @@ only then starts the command or the member picker.
 `config.Load` is the only way from `tfui.hcl` to a Context. Settings combine three levels: root defaults, member, and the
 overrides of the workspace. The `terraform`, `member` and `plugin` blocks take effect only at startup.
 
-`internal/config/place.go` alone turns a path from a flag or `tfui.hcl` into a directory; nothing else joins paths to it. A
-switch of directory or workspace drops the pins and the flags of the command line, such as `-var-file`
-([why](../decisions/context-replaced-whole.md)).
+`internal/config/place.go` alone turns a path from a flag or `tfui.hcl` into a directory; nothing else joins paths to it.
 
 ## Macro Engine (`internal/macro/`)
 

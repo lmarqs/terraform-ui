@@ -35,8 +35,7 @@ Measured on the landing page's demo plan ({{ ba.changes }} changes: {{ ba.add }}
 | `tfui plan` (headless) | {{ ba.agent_tokens }} | {{ ba.agent_lines }} | {{ ba.agent_bytes }} |
 
 **{{ ba.before_tokens | divided_by: ba.agent_tokens }}× fewer tokens, {{ ba.before_lines | divided_by: ba.agent_lines }}× fewer lines**.
-tfui prints one line per changed resource or output, whatever the number of attributes. In a clone of tfui,
-`mise run demo:before-after` regenerates these numbers.
+In a clone of tfui, `mise run demo:before-after` regenerates these numbers.
 
 ## Tell your agent to use it
 
@@ -63,6 +62,6 @@ The [I/O contract](../reference/cli-io-contract.md#headless-mode) has the output
 
 ## Commands that change something
 
-Nobody is asked first when an agent runs `tfui taint`, `tfui import` or `tfui state rm`: they change the state at once,
-as terraform's own commands do. `tfui apply` applies only with `-auto-approve`. If your agent may only read, say so in
+Nobody is asked first when an agent runs `tfui taint`, `tfui import` or `tfui state rm`: they change the state at once.
+`tfui apply` applies only with `-auto-approve`. If your agent may only read, say so in
 its instructions.

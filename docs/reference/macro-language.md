@@ -13,7 +13,7 @@ A tape is a text file of one command per line (`key`, `wait`, `assert`, `screens
 
 ## Invocation
 
-No TTY is required: macro mode drives the BubbleTea model directly.
+No TTY is required.
 
 ```bash
 # Run tape against a plan file
@@ -35,7 +35,7 @@ printf 'wait ready; key p; assert view aws_instance' | tfui -plan ./plan.json -m
 terraform show -json tfplan.out | tfui -plan - -macro ./tests/verify-plan.tape
 ```
 
-When `-plan`/`-state` are provided, the app renders pre-loaded data. Without them, reads return empty data and, in a project with several members, the app starts at the chdir picker (for testing project-level flows like chdir selection). In both cases, terraform never runs.
+Without `-plan` and `-state`, reads return empty data and, in a project with several members, the app starts at the chdir picker.
 
 ## Recording (`-record`)
 
@@ -63,21 +63,7 @@ recording/
 
 Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-The tape holds text that you paste into a prompt or a filter as one `key` for each character. It leaves out a paste
-anywhere else, which does nothing in the session either.
-
-The tape also leaves out these keys, pressed while terraform runs:
-
-- A key that tfui refuses at once, such as, on Home, `q` or the key of another view. The `Enter` of a refused `:` command
-  is written as `key esc`, which closes the command line.
-- `Esc` on a view that runs terraform, where it [does nothing](keys.md#leave-a-view-while-it-works).
-- A key that only closed, opened, scrolled or cancelled from the log of the running command.
-
-It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
-
-tfui refuses some requests only after it has taken the key, and that key is in the tape. This holds for `Space`,
-which pins, in State while a removal or a move runs. In the replay nothing refuses it: a resource that the session did
-not pin is then pinned, which changes the targets of the commands that follow.
+The tape never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
 
 **A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A
 replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view.
@@ -113,16 +99,15 @@ tfui -plan ./plan.json -state ./state.json -macro ./taint.tape
 # terraform -chdir=/work/project taint aws_instance.web
 ```
 
-Every recorded command carries `-chdir=<dir>` right after the binary, where `<dir>` is the directory terraform
-runs in: the `-chdir` member, else the [`basedir`](cli-reference.md#global-flags), else the `-project` directory.
+Every recorded command carries `-chdir=<dir>`, [the directory terraform runs in](cli-reference.md#tfui-no-command).
 
 ## Safety
 
-Macro mode never runs the terraform binary. Plan, apply, state rm, taint, import and the other operations are recorded and printed to stdout; the user chooses whether to execute them by piping to `sh`.
+Macro mode never runs the terraform binary.
 
 A recorded apply is of the plan that the recorded `terraform plan` makes, not of the one loaded with `-plan`. With a loaded plan, `tfui plan` therefore [refuses to record `-refresh` and `-replace`](cli-reference.md#tfui-plan).
 
-What a view reads (the plan, the list of resources, their details) comes from the `-plan`/`-state` data; without it the view is empty, and the workspace reads as `default`. A command without a view, such as [`tfui state list`](cli-reference.md#tfui-state), reads nothing: its terraform command is printed. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
+What a view reads (the plan, the list of resources, their details) comes from the `-plan`/`-state` data; without it the view is empty, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
 
 They also carry the values of `-var` and of the `var` blocks in `tfui.hcl`, so the printed commands, and a file you save them to, hold them in plain text. Terraform also writes its command line to its own log when `TF_LOG` is set. Set a secret in the environment as `TF_VAR_<name>` instead. Terraform before 1.10 and OpenTofu before 1.11 refuse variables with a saved plan: there, remove `-var` and `-var-file` from the recorded `apply` of a plan file.
 
@@ -357,4 +342,3 @@ func TestPlanView(t *testing.T) {
 ## Limitations
 
 - No loops, conditionals, or variables (use Go tests for complex logic)
-- Every `wait` times out after 5 seconds
