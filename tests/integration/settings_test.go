@@ -4,9 +4,11 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -103,4 +105,58 @@ func TestApply_GivenAnEphemeralVariableSetAtPlan_ShouldApplyThePlanFile(t *testi
 	}
 
 	assertStateEquals(t, dir, []string{"terraform_data.web"})
+}
+
+func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"tfui.hcl": "var \"size\" {\n  value = \"small\"\n}\nvar \"zone\" {\n  value = \"a\"\n}\n",
+		"main.tf": "variable \"size\" {}\nvariable \"zone\" {}\nvariable \"expr\" {}\nvariable \"list\" {\n  type = list(string)\n}\n" +
+			"output \"size\" {\n  value = var.size\n}\noutput \"zone\" {\n  value = var.zone\n}\n" +
+			"output \"expr\" {\n  value = var.expr\n}\noutput \"list\" {\n  value = var.list\n}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	initInDir(t, dir)
+
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-json",
+		"-var", "size=large", "-var", "expr=a=b", "-var", `list=["a"]`, "-parallelism", "2")
+
+	if err != nil && !isExitCode(err, 2) {
+		t.Fatalf("plan failed: %v\nstdout: %q\nstderr: %q", err, stdout, stderr)
+	}
+	var plan struct {
+		PlannedValues struct {
+			Outputs map[string]struct{ Value any }
+		} `json:"planned_values"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &plan); err != nil {
+		t.Fatalf("stdout is no plan JSON: %v\n%s", err, stdout)
+	}
+	for output, want := range map[string]any{
+		"size": "large", // -var beats tfui.hcl
+		"zone": "a",
+		"expr": "a=b",
+		"list": []any{"a"},
+	} {
+		if got := plan.PlannedValues.Outputs[output].Value; !reflect.DeepEqual(got, want) {
+			t.Errorf("output %s = %v, want %v", output, got, want)
+		}
+	}
+}
+
+func TestPlan_GivenANegativeParallelism_ShouldShowTheErrorOfTerraform(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("output \"a\" {\n  value = 1\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initInDir(t, dir)
+
+	_, stderr, err := runTfui("plan", "-project", dir, "-ci", "-parallelism=-1")
+
+	if !isExitCode(err, 1) || !strings.Contains(stderr, "parallelism") {
+		t.Errorf("plan ended with %v and stderr %q, want exit 1 and terraform's error", err, stderr)
+	}
 }

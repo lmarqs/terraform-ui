@@ -84,7 +84,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Create a new workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			flags := config.LockFlags{Lock: lockModeFrom(cmd, newLock), LockTimeout: sdk.LockTimeout(newLockTimeout)}
+			flags := config.CommandFlags{Lock: lockModeFrom(cmd, newLock), LockTimeout: sdk.LockTimeout(newLockTimeout)}
 			svc, err := configuredService(session, "workspace", flags)
 			if err != nil {
 				return err
@@ -105,7 +105,7 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 		Short: "Delete a workspace",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			flags := config.LockFlags{Lock: lockModeFrom(cmd, deleteLock), LockTimeout: sdk.LockTimeout(deleteLockTimeout)}
+			flags := config.CommandFlags{Lock: lockModeFrom(cmd, deleteLock), LockTimeout: sdk.LockTimeout(deleteLockTimeout)}
 			svc, err := configuredService(session, "workspace", flags)
 			if err != nil {
 				return err

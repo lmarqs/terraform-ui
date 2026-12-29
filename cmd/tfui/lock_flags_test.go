@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,13 +21,13 @@ func TestLockFlags_WhenParsed_ShouldReachTheConfig(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
-		want config.LockFlags
+		want config.CommandFlags
 	}{
 		{name: "no lock flag stays unspecified"},
-		{name: "explicit false disables", args: []string{"--lock=false"}, want: config.LockFlags{Lock: sdk.LockDisabled}},
-		{name: "explicit true enables", args: []string{"--lock=true"}, want: config.LockFlags{Lock: sdk.LockEnabled}},
-		{name: "bare flag enables", args: []string{"--lock"}, want: config.LockFlags{Lock: sdk.LockEnabled}},
-		{name: "timeout alone", args: []string{"--lock-timeout=30s"}, want: config.LockFlags{LockTimeout: "30s"}},
+		{name: "explicit false disables", args: []string{"--lock=false"}, want: config.CommandFlags{Lock: sdk.LockDisabled}},
+		{name: "explicit true enables", args: []string{"--lock=true"}, want: config.CommandFlags{Lock: sdk.LockEnabled}},
+		{name: "bare flag enables", args: []string{"--lock"}, want: config.CommandFlags{Lock: sdk.LockEnabled}},
+		{name: "timeout alone", args: []string{"--lock-timeout=30s"}, want: config.CommandFlags{LockTimeout: "30s"}},
 	}
 	for verb, build := range map[string]func(*Session) *cobra.Command{"plan": buildPlanCommand, "apply": buildApplyCommand} {
 		for _, tt := range tests {
@@ -40,8 +41,8 @@ func TestLockFlags_WhenParsed_ShouldReachTheConfig(t *testing.T) {
 				if err := c.Execute(); err == nil || !strings.Contains(err.Error(), "missing.tape") {
 					t.Fatalf("Execute() error = %v, want the missing tape", err)
 				}
-				if got := session.cfg.LockFlags; got != tt.want {
-					t.Errorf("LockFlags = %+v, want %+v", got, tt.want)
+				if got := session.cfg.CommandFlags; !reflect.DeepEqual(got, tt.want) {
+					t.Errorf("CommandFlags = %+v, want %+v", got, tt.want)
 				}
 			})
 		}

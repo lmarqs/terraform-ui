@@ -20,13 +20,17 @@ func buildApplyCommand(s *Session) *cobra.Command {
 	var input apply.Input
 	var lock bool
 	var lockTimeout string
+	var variables variableFlags
 	c := &cobra.Command{
 		Use:   "apply",
 		Short: "Run terraform apply (with plan file or directly with targets)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			input.JSON = s.JSONStdout()
-			s.cfg.LockFlags = config.LockFlags{Lock: lockModeFrom(cmd, lock), LockTimeout: sdk.LockTimeout(lockTimeout)}
+			s.cfg.CommandFlags = config.CommandFlags{Lock: lockModeFrom(cmd, lock), LockTimeout: sdk.LockTimeout(lockTimeout)}
+			if err := variables.addTo(&s.cfg.CommandFlags); err != nil {
+				return err
+			}
 			if err := requireApplyConfirmable(s, input.AutoApprove); err != nil {
 				return err
 			}
@@ -43,6 +47,7 @@ func buildApplyCommand(s *Session) *cobra.Command {
 	}
 	c.Flags().BoolVar(&input.AutoApprove, "auto-approve", false, "Skip confirmation prompt")
 	c.Flags().StringArrayVar(&input.Targets, "target", nil, "Resource target, repeatable and taken verbatim (plans+applies in one shot)")
+	bindVariableFlags(c, &variables)
 	bindLockFlags(c, &lock, &lockTimeout)
 	return c
 }

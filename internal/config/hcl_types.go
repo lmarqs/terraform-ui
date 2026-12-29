@@ -1,6 +1,11 @@
 package config
 
-import "github.com/lmarqs/terraform-ui/pkg/sdk"
+import (
+	"cmp"
+	"maps"
+
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
+)
 
 type RootTerraformConfig struct {
 	Bin string
@@ -109,11 +114,17 @@ func (r *ResolvedConfig) LockTimeout() string     { return r.lockTimeout }
 
 // TerraformSettings returns the settings terraform runs with: flags, where set, over
 // what tfui.hcl resolved.
-func (r *ResolvedConfig) TerraformSettings(flags LockFlags) sdk.TerraformSettings {
+func (r *ResolvedConfig) TerraformSettings(flags CommandFlags) sdk.TerraformSettings {
+	vars := maps.Clone(r.vars)
+	if vars == nil {
+		vars = maps.Clone(flags.Vars)
+	} else {
+		maps.Copy(vars, flags.Vars)
+	}
 	return sdk.TerraformSettings{
 		VarFiles:    r.varFiles,
-		Vars:        r.vars,
-		Parallelism: r.parallelism,
+		Vars:        vars,
+		Parallelism: cmp.Or(flags.Parallelism, r.parallelism),
 		Lock:        flags.Lock.Or(sdk.LockModeFromPtr(r.lock)),
 		LockTimeout: flags.LockTimeout.Or(sdk.LockTimeout(r.lockTimeout)),
 	}

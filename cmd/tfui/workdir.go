@@ -42,7 +42,7 @@ func imperativeService(session *Session, pluginID string) (*directService, error
 
 // configuredService is imperativeService for a command that has a flag for a setting. Its
 // settings are flags over those tfui.hcl gives the workspace that is selected now.
-func configuredService(session *Session, pluginID string, flags config.LockFlags) (*directService, error) {
+func configuredService(session *Session, pluginID string, flags config.CommandFlags) (*directService, error) {
 	svc, settings, err := checkedService(session, pluginID)
 	if err != nil {
 		return nil, err

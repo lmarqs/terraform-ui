@@ -60,3 +60,11 @@ func TestMacroService_WorkspaceDelete_GivenForce_ShouldRecordIt(t *testing.T) {
 		t.Errorf("recorded %q, want %q", got, want)
 	}
 }
+
+func TestSettingFlags_GivenANegativeParallelism_ShouldLeaveItForTerraformToReject(t *testing.T) {
+	got := SettingFlags("plan", sdk.TerraformSettings{Parallelism: -1})
+
+	if want := []string{"-parallelism=-1"}; !slices.Equal(got, want) {
+		t.Errorf("SettingFlags() = %q, want %q", got, want)
+	}
+}

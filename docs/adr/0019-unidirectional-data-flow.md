@@ -23,7 +23,7 @@ The target-leak bug forced the choice. Apply kept its own target list, pushed to
 ## Consequences
 
 - The rule governs every path that reviews a plan before applying it: the TUI and the interactive `tfui apply`, which enters the same chain at the plan plugin. Targets are baked into the plan file at plan time; apply consumes only the plan artifact and never passes `-target` to terraform. Terraform ignores `-target` on a saved plan and applies the whole plan, so a target passed at apply time would do nothing while appearing to scope the run.
-- `-lock` and `-lock-timeout` belong to the Context the command starts in, over its `tfui.hcl` settings. Every command of that Context that has a lock flag gets them from its service, apply and taint included, so the hand-over from Plan to Apply carries the plan file and no settings.
+- `-lock`, `-lock-timeout`, `-var` and `-parallelism` belong to the Context the command starts in, over its `tfui.hcl` settings. Every command of that Context that has the flag gets them from its service, apply and taint included, so the hand-over from Plan to Apply carries the plan file and no settings.
 - `tfui apply -auto-approve` has no review step. It invokes terraform's native plan-and-apply-in-one-shot mode, so no intermediate plan artifact exists and `-target` goes to the apply.
 - A plan's targets are its pins and its `-target` flags. No setting supplies a default: terraform documents `-target` for exceptional use, and a teammate would take the partial plan for the whole one.
 - A verb's command line holds for its session and ends when the Context switches, since its addresses mean nothing in another one. The `-json` output format stays.
