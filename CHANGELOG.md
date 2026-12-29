@@ -1,3 +1,10 @@
+## [2.12.1](https://github.com/lmarqs/terraform-ui/compare/v2.12.0...v2.12.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cli:** change the state file that you name with -state in taint, untaint, import and workspace new ([#335](https://github.com/lmarqs/terraform-ui/issues/335)) ([5319de0](https://github.com/lmarqs/terraform-ui/commit/5319de0ddb04fa4fb193cd6a0eed6e2245cbbfdc))
+
 # [2.12.0](https://github.com/lmarqs/terraform-ui/compare/v2.11.0...v2.12.0) (2026-12-29)
 
 
