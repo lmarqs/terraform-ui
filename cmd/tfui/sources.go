@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
@@ -19,6 +20,14 @@ type PreseedSources struct {
 // Empty reports whether no pre-seed sources are configured.
 func (p PreseedSources) Empty() bool {
 	return p.Plan == "" && p.State == ""
+}
+
+// planPath returns value, of -plan, as terraform finds it from the directory it runs in.
+func planPath(value string) (string, error) {
+	if value == "" || value == "-" {
+		return value, nil
+	}
+	return filepath.Abs(strings.TrimPrefix(value, "file://"))
 }
 
 // Seed loads the plan and the state into cache.

@@ -210,9 +210,7 @@ func TestApply_NoChanges_Succeeds(t *testing.T) {
 	}
 }
 
-// TestApply_GivenPlanJSONAndAutoApprove_ShouldRefuseAndWriteNoState: a
-// plan JSON has no plan file, so nothing can apply the plan that was given.
-func TestApply_GivenPlanJSONAndAutoApprove_ShouldRefuseAndWriteNoState(t *testing.T) {
+func TestApply_GivenPlanJSONAndAutoApprove_ShouldShowTheErrorOfTerraformAndWriteNoState(t *testing.T) {
 	dir := copyFixture(t, "apply-create")
 	if _, code := terraformIn(t, dir, "plan", "-input=false", "-out=tfplan"); code != 0 {
 		t.Fatalf("terraform plan = %d, want 0", code)
@@ -231,8 +229,8 @@ func TestApply_GivenPlanJSONAndAutoApprove_ShouldRefuseAndWriteNoState(t *testin
 	if !isExitCode(err, 1) {
 		t.Errorf("err = %v, want exit 1\nstdout: %q\nstderr: %q", err, stdout, stderr)
 	}
-	if !strings.Contains(stderr, "Nothing applied: a JSON plan cannot be applied") {
-		t.Errorf("stderr = %q, want the refusal", stderr)
+	if !strings.Contains(stderr, `Failed to load "`+planFile+`" as a plan file`) {
+		t.Errorf("stderr = %q, want the error of terraform", stderr)
 	}
 	assertFileNotExists(t, filepath.Join(dir, "terraform.tfstate"))
 }

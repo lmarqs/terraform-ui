@@ -167,18 +167,19 @@ func TestPlanEffects_GivenSensitiveValues_ShouldShowNone(t *testing.T) {
 	}
 }
 
-func TestPlanEffects_GivenAnEmptyPlan_ShouldSayNoChangesAndApplyNothing(t *testing.T) {
+func TestPlanEffects_GivenAnEmptyPlan_ShouldSayNoChangesAndApplyItAfterTheConfirmation(t *testing.T) {
 	s := openEffectsPlan(t, effectsDoc(nil))
+	if screen := s.screen(); !strings.Contains(screen, noChangesVerdict) || strings.Contains(screen, "Outputs") {
+		t.Fatalf("want %q:\n%s", noChangesVerdict, screen)
+	}
 
-	for _, keys := range []string{"", "a", "y", "A"} {
-		s.press(keys)
-		if screen := s.screen(); !strings.Contains(screen, noChangesVerdict) || strings.Contains(screen, "Outputs") {
-			t.Fatalf("after %q: want %q:\n%s", keys, noChangesVerdict, screen)
-		}
+	s.press("a")
+
+	if screen := s.screen(); !strings.Contains(screen, "Plan: no changes") || len(s.svc.ApplyCalls) != 0 {
+		t.Fatalf("a does not ask first:\n%s", screen)
 	}
-	if len(s.svc.ApplyCalls) != 0 {
-		t.Errorf("applies = %d, want none", len(s.svc.ApplyCalls))
-	}
+	s.press("y")
+	s.assertAppliesReviewedPlan(t)
 }
 
 func TestPlanEffects_GivenAHiddenForget_ShouldShowItBeforeApplying(t *testing.T) {

@@ -43,14 +43,14 @@ func TestSettingFlags_GivenALockThatIsEnabled_ShouldSaySo(t *testing.T) {
 }
 
 // terraform reads what follows the plan file as more positional arguments.
-func TestMacroService_Apply_GivenAPlanFile_ShouldRecordItAfterEveryFlagWithoutTheExtraArgs(t *testing.T) {
+func TestMacroService_Apply_GivenAPlanFile_ShouldRecordItAfterEveryFlagAndExtraArg(t *testing.T) {
 	svc := newRecorder()
 
 	_ = svc.WithSettings(allSettings).Apply(context.Background(), sdk.ApplyOptions{
 		PlanFile: "/tmp/x.tfplan", AutoApprove: true, ExtraArgs: []string{"-compact-warnings"},
 	})
 
-	want := []string{"terraform apply -var-file=b.tfvars -var-file=a.tfvars -var a=1 -var b=2 -var c=3 -parallelism=5 -lock=false -lock-timeout=9s -auto-approve /tmp/x.tfplan"}
+	want := []string{"terraform apply -var-file=b.tfvars -var-file=a.tfvars -var a=1 -var b=2 -var c=3 -parallelism=5 -lock=false -lock-timeout=9s -auto-approve -compact-warnings /tmp/x.tfplan"}
 	if got := recorded(svc); !slices.Equal(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)
 	}

@@ -83,10 +83,13 @@ func (r *MacroService) planCommand(opts sdk.PlanOptions) sdk.Command {
 
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
 	r.record(r.planCommand(opts))
-	if plan, ok, err := r.cache.SeededPlan(opts.Reread); ok {
-		return plan, err
+	plan, ok, err := r.cache.SeededPlan(opts.Reread)
+	if err != nil || !ok {
+		return &sdk.PlanSummary{}, err
 	}
-	return &sdk.PlanSummary{}, nil
+	recorded := *plan
+	recorded.AppliedFile = "" // in a shell, apply takes what the recorded plan writes
+	return &recorded, nil
 }
 
 // PlanJSON records `terraform plan ... -json` with the request's options.

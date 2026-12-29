@@ -93,14 +93,6 @@ func (s *ExecService) SeededPlan() *sdk.PlanSummary {
 	return plan
 }
 
-// ApplyRefusal refuses a seeded plan: it is JSON, with no plan file to apply.
-func (s *ExecService) ApplyRefusal() string {
-	if s.cache.PlanSeeded() {
-		return "a JSON plan cannot be applied"
-	}
-	return ""
-}
-
 // Runs returns the tracker shared by this service and every WithDir copy.
 func (s *ExecService) Runs() *Runs { return s.runs }
 

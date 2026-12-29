@@ -194,52 +194,35 @@ func TestApplyRequest_GivenTheListShowsEveryChange_ShouldApplyAtOnce(t *testing.
 
 // The palette opens on any plan that has pins and does not run, for taint and untaint. It offers
 // apply only where the list keys apply.
-func TestBuildActionFrame_GivenAPlanTheListCannotApply_ShouldOfferOnlyTaintAndUntaint(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		setup func(*testing.T) *Plugin
-	}{
-		{"clean plan", func(*testing.T) *Plugin {
-			p, h := newPlanPluginWithChanges(nil)
-			h.Ctx.Pins = []string{"aws_instance.a", "aws_instance.b"}
-			return p
-		}},
-		{"failed plan", func(t *testing.T) *Plugin {
-			p, _ := newPartlyHiddenPlan(t, false)
-			p.Update(PlanResultMsg{Err: errors.New("boom")})
-			return p
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := tc.setup(t)
-			for _, key := range "aA" {
-				pressKeys(p, "!")
-				if id := p.stack.Peek().ID(); id != "actions" {
-					t.Fatalf("setup: frame %q is open, want the palette", id)
-				}
-				if view := p.View(100, 20); strings.Contains(view, "apply") {
-					t.Fatalf("the palette offers an apply:\n%s", view)
-				}
-				if cmd := pressKeys(p, string(key)); cmd != nil || p.stack.Peek().ID() != "actions" {
-					t.Fatalf("%q acted on the palette, want it ignored", key)
-				}
-				p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
-			}
+func TestBuildActionFrame_GivenAFailedRun_ShouldOfferOnlyTaintAndUntaint(t *testing.T) {
+	p, _ := newPartlyHiddenPlan(t, false)
+	p.Update(PlanResultMsg{Err: errors.New("boom")})
+	for _, key := range "aA" {
+		pressKeys(p, "!")
+		if id := p.stack.Peek().ID(); id != "actions" {
+			t.Fatalf("setup: frame %q is open, want the palette", id)
+		}
+		if view := p.View(100, 20); strings.Contains(view, "apply") {
+			t.Fatalf("the palette offers an apply:\n%s", view)
+		}
+		if cmd := pressKeys(p, string(key)); cmd != nil || p.stack.Peek().ID() != "actions" {
+			t.Fatalf("%q acted on the palette, want it ignored", key)
+		}
+		p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	}
 
-			for _, key := range "tT" {
-				pressKeys(p, "!")
-				cmd := pressKeys(p, string(key))
-				if cmd == nil {
-					t.Fatalf("%q returned nothing, want a request for the pins", key)
-				}
-				switch msg := cmd().(type) {
-				case sdk.TaintRequestMsg:
-				case sdk.UntaintRequestMsg:
-				default:
-					t.Fatalf("%q returned %T, want taint or untaint", key, msg)
-				}
-			}
-		})
+	for _, key := range "tT" {
+		pressKeys(p, "!")
+		cmd := pressKeys(p, string(key))
+		if cmd == nil {
+			t.Fatalf("%q returned nothing, want a request for the pins", key)
+		}
+		switch msg := cmd().(type) {
+		case sdk.TaintRequestMsg:
+		case sdk.UntaintRequestMsg:
+		default:
+			t.Fatalf("%q returned %T, want taint or untaint", key, msg)
+		}
 	}
 }
 

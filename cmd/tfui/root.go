@@ -67,6 +67,10 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			if err := rejectSharedStdin(macroSpec.TapeURI, sources.Plan, sources.State); err != nil {
 				return err
 			}
+			var err error
+			if sources.Plan, err = planPath(sources.Plan); err != nil {
+				return err
+			}
 			cfg.CommandFlags = typed
 			cfg.ExtraArgs = extraArgs
 			cfg.PreloadedData = !sources.Empty()

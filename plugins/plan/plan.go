@@ -22,10 +22,6 @@ type Input struct {
 	JSON bool
 }
 
-const (
-	erroredRefusal = "terraform cannot apply a plan that failed"
-)
-
 // PlanResultMsg is sent when the plan operation completes.
 type PlanResultMsg struct {
 	Summary *sdk.PlanSummary
@@ -444,6 +440,10 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	e.assessment = nil
 	e.rows = nil
 	if summary != nil {
+		if summary.AppliedFile != "" {
+			e.planFile.Cleanup()
+			e.planFile = sdk.NewUserPlanFile(summary.AppliedFile)
+		}
 		// A failed plan is incomplete too, but not because of targets.
 		e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
 		e.list.SetItems(summary.Changes, sectionStops(summary))
@@ -617,7 +617,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 			ui.ActionChip{Key: "T", Label: "untaint"},
 		)
 	}
-	if e.applyRefusal() == "" {
+	if !e.input.JSON {
 		chips = append(chips,
 			ui.ActionChip{Key: "a", Label: "apply"},
 			ui.ActionChip{Key: "A", Label: "auto-apply"},
@@ -732,8 +732,7 @@ func (e *Plugin) renderDetail(width, height int) string {
 }
 
 // reviewNotice tells the user who asked to apply a stale plan that nothing ran. The
-// replan can return the same plan, as a macro or dry run does with one loaded with
-// -plan.
+// replan can return the same plan, as it does with one loaded with -plan.
 func (e *Plugin) reviewNotice() string {
 	if !e.replanned || !e.canApplySavedPlan() {
 		return ""
@@ -906,25 +905,13 @@ func plainActionSymbol(action sdk.Action) string {
 // new request on that plan applies it. Plan owns all planning
 // (CONTEXT.md). On a current plan the request only shows the changes the list hides,
 // if any: apply runs all of them, and its confirmation lists only those it destroys
-// or replaces, at most 10. A plan that cannot be applied is refused before any of that.
+// or replaces, at most 10.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }
 
 func (e *Plugin) requestAutoApply() tea.Cmd {
 	return e.applyOrReplan(true)
-}
-
-// offersApply reports whether the user can ask to apply: the latest run finished
-// and its plan has changes.
-func (e *Plugin) offersApply() bool {
-	return e.status == sdk.StatusDone && e.summary != nil && !e.summary.Empty()
-}
-
-// answersApply reports whether a and A do something: a finished plan without changes
-// has nothing to apply, but still says when it could not be applied anyway.
-func (e *Plugin) answersApply() bool {
-	return e.offersApply() || e.status == sdk.StatusDone && e.applyRefusal() != ""
 }
 
 // canApplySavedPlan reports whether an apply request runs the saved plan file
@@ -943,24 +930,11 @@ func (e *Plugin) holdsStalePlan() bool {
 	return e.outdated || !e.input.JSON && e.reviewed != 0 && !e.canApplySavedPlan()
 }
 
-// applyRefusal says why the plan on the screen cannot be applied, and is empty when
-// it can be.
-func (e *Plugin) applyRefusal() string {
-	if e.errored() {
-		return erroredRefusal
-	}
-	if reason := sdk.ApplyRefusal(e.Svc); reason != "" {
-		return reason
-	}
-	if e.input.JSON {
-		return "plan -json only prints the plan"
-	}
-	return ""
-}
-
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
-	if reason := e.applyRefusal(); reason != "" {
-		return func() tea.Msg { return sdk.ActionRefusedMsg{Reason: "Nothing applied: " + reason} }
+	if e.input.JSON {
+		return func() tea.Msg {
+			return sdk.ActionRefusedMsg{Reason: "Nothing applied: plan -json only prints the plan"}
+		}
 	}
 	if e.canApplySavedPlan() {
 		if e.listHidesChanges() {

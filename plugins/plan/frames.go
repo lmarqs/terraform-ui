@@ -34,11 +34,11 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, cmd
 		}
 	case "a":
-		if f.plugin.answersApply() {
+		if f.plugin.status == sdk.StatusDone {
 			return f, f.plugin.requestApply()
 		}
 	case "A":
-		if f.plugin.answersApply() {
+		if f.plugin.status == sdk.StatusDone {
 			return f, f.plugin.requestAutoApply()
 		}
 	case "t":
