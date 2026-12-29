@@ -8,6 +8,5 @@ type ApplyOptions struct {
 	PlanFile    string
 	Targets     []string
 	AutoApprove bool
-	ExtraArgs   []string
 	Writer      io.Writer
 }

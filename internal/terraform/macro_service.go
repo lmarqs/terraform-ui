@@ -299,7 +299,6 @@ func buildPlanFlags(opts sdk.PlanOptions) []string {
 		flags = append(flags, "-refresh=true")
 	case sdk.RefreshDefault:
 	}
-	flags = append(flags, opts.ExtraArgs...)
 	return flags
 }
 
@@ -311,6 +310,5 @@ func buildApplyFlags(opts sdk.ApplyOptions) []string {
 	if opts.AutoApprove {
 		flags = append(flags, "-auto-approve")
 	}
-	flags = append(flags, opts.ExtraArgs...)
 	return flags
 }

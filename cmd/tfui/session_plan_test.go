@@ -316,7 +316,7 @@ func TestPlanCommand_GivenInvalidRootRiskPolicy_ShouldStartAndReviewPlanWithUnav
 					t.Fatal(err)
 				}
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildPlanCommand(session))
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}

@@ -512,7 +512,7 @@ func TestRunApply_WhenServiceFails_ShouldReturnErrorMsg(t *testing.T) {
 	}
 }
 
-func TestRunApply_ShouldPassTheExtraArgsAndThePlanFile(t *testing.T) {
+func TestRunApply_GivenPinsAndAPlanFile_ShouldPassThePlanFileAndNoTargets(t *testing.T) {
 	var got sdk.ApplyOptions
 	svc := &sdktest.MockService{
 		ApplyFn: func(_ context.Context, opts sdk.ApplyOptions) error {
@@ -522,15 +522,15 @@ func TestRunApply_ShouldPassTheExtraArgsAndThePlanFile(t *testing.T) {
 	}
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
-	h.Ctx.ExtraArgs = []string{"-no-color"}
+	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
 	p.Init(h.Deps)
 	p.planFile = "/tmp/x.tfplan"
 
 	cmd := p.runApply()
 	collectApplyResult(t, cmd)
 
-	if len(got.ExtraArgs) != 1 || got.ExtraArgs[0] != "-no-color" {
-		t.Errorf("ExtraArgs = %v, want [-no-color]", got.ExtraArgs)
+	if len(got.Targets) != 0 {
+		t.Errorf("Targets = %v, want none", got.Targets)
 	}
 	if got.PlanFile != "/tmp/x.tfplan" {
 		t.Errorf("PlanFile = %q, want /tmp/x.tfplan", got.PlanFile)

@@ -985,9 +985,9 @@ func (a *App) clearPins() tea.Cmd {
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the
-// app's config + the supplied place/workspace. It populates ALL six
+// app's config + the supplied place/workspace. It populates ALL five
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
-// lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
+// lock-timeout) from config.Resolve — NOT just var-files/vars.
 // The command line's flags end here: they belong to the Context the session started
 // in (ADR-0019).
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
@@ -1000,7 +1000,6 @@ func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.C
 		WorkingDir: place.Dir,
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
-		ExtraArgs:  a.cfg.ExtraArgs,
 	}, config.CommandFlags{})
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", place.Name,
@@ -1026,7 +1025,6 @@ func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 		WorkingDir: a.start.place.Dir,
 		Workspace:  workspace,
 		Service:    a.start.svc,
-		ExtraArgs:  a.cfg.ExtraArgs,
 		Pins:       a.startupPins.Clone(),
 	}, a.cfg.CommandFlags)
 }

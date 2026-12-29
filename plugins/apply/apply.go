@@ -236,9 +236,6 @@ func (e *Plugin) runApply() tea.Cmd {
 
 	svc := e.Svc
 	var opts sdk.ApplyOptions
-	if e.GetCtx != nil {
-		opts = e.GetCtx().ApplyOptions()
-	}
 	e.appliedPlanFile = e.planFile != ""
 	if e.appliedPlanFile {
 		opts.PlanFile = e.planFile

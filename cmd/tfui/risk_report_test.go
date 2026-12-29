@@ -21,7 +21,7 @@ func runSeededRiskCommand(t *testing.T, plan, configuration, policy string, args
 			t.Fatal(err)
 		}
 	}
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	root.AddCommand(buildRiskCommand(session))
 	var stdout, stderr bytes.Buffer
 	session.effects = Effects{Stdout: &stdout, Stderr: &stderr}

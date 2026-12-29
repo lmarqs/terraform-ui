@@ -19,7 +19,6 @@ type Config struct {
 	Logger        LoggerConfig
 	Plugins       map[string]PluginConfig
 	Overrides     map[string]string
-	ExtraArgs     []string
 	// Pins are the root -target addresses the TUI session starts with pinned.
 	Pins []string
 	// CommandFlags hold for the Context the session starts in (ADR-0019).

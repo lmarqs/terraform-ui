@@ -383,8 +383,8 @@ These terraform flags take their value as the next argument when it is not joine
 argument: `json`, `lock`, `destroy`, `refresh-only`, `compact-warnings`, `upgrade`, `reconfigure`, `force-copy`,
 `backend`.
 
-Everything after `--` is passed through to terraform: under `-macro` or `-dry-run` it is appended to the recorded
-`terraform plan` and `terraform apply` commands. A live run does not forward it and says so on stderr.
+An argument after `--` fails with exit code 1, before terraform or the TUI starts: tfui passes no raw arguments to
+terraform. Use the flags of the command, such as [those of `plan`](#tfui-plan).
 
 ### Terraform's log
 

@@ -2,7 +2,7 @@ package sdk
 
 // Context is the immutable snapshot of the complete terraform operating
 // environment: project + chdir + workspace + resolved execution parameters
-// (var-files, vars, parallelism, lock, lock-timeout, extra-args, pins,
+// (var-files, vars, parallelism, lock, lock-timeout, pins,
 // scoped Service). The app owns one Context at a time and replaces
 // it atomically on chdir, workspace, or pin changes — never patches it.
 //
@@ -32,15 +32,12 @@ type Context struct {
 	// without targets, such as a destroy plan, still covers them.
 	PrunedPins Pins
 
-	// ExtraArgs is the CLI passthrough (-- args) carried into terraform.
-	ExtraArgs []string
-
 	// TerraformSettings are the resolved settings of this Context. Set them with
 	// WithSettings, which binds Service to them.
 	TerraformSettings
 }
 
-// PlanOptions builds a PlanOptions from the Context's pins and extra arguments.
+// PlanOptions builds a PlanOptions from the Context's pins.
 // Its settings reach terraform through Service. The caller may override individual
 // fields (Writer, PlanFile, Replace, Destroy, Refresh) on the returned struct
 // before passing to Service.
@@ -49,22 +46,8 @@ func (c *Context) PlanOptions() PlanOptions {
 		return PlanOptions{}
 	}
 	return PlanOptions{
-		Targets:   []string(c.Pins),
-		ExtraArgs: c.ExtraArgs,
+		Targets: []string(c.Pins),
 	}
-}
-
-// ApplyOptions builds an ApplyOptions from the Context's extra arguments. Its
-// settings reach terraform through Service.
-// Apply receives the plan file separately from the plan plugin — it is not
-// a Context concern (ADR-0019). Targets do not appear here: apply runs
-// `terraform apply <planfile>` and any targeting was already baked into
-// the plan that produced the file.
-func (c *Context) ApplyOptions() ApplyOptions {
-	if c == nil {
-		return ApplyOptions{}
-	}
-	return ApplyOptions{ExtraArgs: c.ExtraArgs}
 }
 
 // WithPins returns a fresh Context snapshot with the supplied pins and no

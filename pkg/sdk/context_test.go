@@ -5,35 +5,15 @@ import (
 	"testing"
 )
 
-func TestContext_PlanOptions_ShouldHoldThePinsAndTheExtraArgs(t *testing.T) {
+func TestContext_PlanOptions_ShouldHoldThePins(t *testing.T) {
 	ctx := &Context{
-		Pins:      []string{"aws_instance.web"},
-		ExtraArgs: []string{"-no-color"},
+		Pins: []string{"aws_instance.web"},
 	}
 
 	opts := ctx.PlanOptions()
 
 	if !reflect.DeepEqual(opts.Targets, []string{"aws_instance.web"}) {
 		t.Errorf("Targets = %v, want [aws_instance.web]", opts.Targets)
-	}
-	if !reflect.DeepEqual(opts.ExtraArgs, []string{"-no-color"}) {
-		t.Errorf("ExtraArgs = %v, want [-no-color]", opts.ExtraArgs)
-	}
-}
-
-func TestContext_ApplyOptions_ShouldHoldTheExtraArgsAndNoTargets(t *testing.T) {
-	ctx := &Context{
-		Pins:      []string{"aws_instance.web"},
-		ExtraArgs: []string{"-compact-warnings"},
-	}
-
-	opts := ctx.ApplyOptions()
-
-	if len(opts.Targets) != 0 {
-		t.Errorf("Targets = %v, want none", opts.Targets)
-	}
-	if !reflect.DeepEqual(opts.ExtraArgs, []string{"-compact-warnings"}) {
-		t.Errorf("ExtraArgs = %v, want [-compact-warnings]", opts.ExtraArgs)
 	}
 }
 
@@ -117,14 +97,6 @@ func TestContext_PlanOptions_GivenNilReceiver_ShouldReturnZeroValue(t *testing.T
 	}
 }
 
-func TestContext_ApplyOptions_GivenNilReceiver_ShouldReturnZeroValue(t *testing.T) {
-	var ctx *Context
-	opts := ctx.ApplyOptions()
-	if !reflect.DeepEqual(opts, ApplyOptions{}) {
-		t.Errorf("nil receiver ApplyOptions = %+v, want zero ApplyOptions", opts)
-	}
-}
-
 func TestContextChangedEvent_OnlyPinsChanged_ShouldReportTrueWhenReasonIsPins(t *testing.T) {
 	prev := &Context{WorkingDir: "/p", Workspace: NewWorkspace("ws"), Pins: []string{"a"}}
 	next := &Context{WorkingDir: "/p", Workspace: NewWorkspace("ws"), Pins: []string{"a", "b"}}
@@ -199,7 +171,6 @@ func TestContext_WithSettings_ShouldSetThemAndBindTheServiceInAFreshSnapshot(t *
 		WorkingDir:        "/p",
 		Service:           svc,
 		Pins:              Pins{"aws_instance.web"},
-		ExtraArgs:         []string{"-no-color"},
 		TerraformSettings: TerraformSettings{VarFiles: []string{"old.tfvars"}, Vars: map[string]string{"old": "1"}, Parallelism: 2, Lock: LockEnabled, LockTimeout: "1s"},
 	}
 	before := *original
@@ -218,8 +189,8 @@ func TestContext_WithSettings_ShouldSetThemAndBindTheServiceInAFreshSnapshot(t *
 	if next.Service == original.Service {
 		t.Error("the new Context has the unbound service")
 	}
-	if next.WorkingDir != "/p" || !reflect.DeepEqual(next.Pins, original.Pins) || !reflect.DeepEqual(next.ExtraArgs, original.ExtraArgs) {
-		t.Errorf("next = %+v, want the receiver's directory, pins and extra args", next)
+	if next.WorkingDir != "/p" || !reflect.DeepEqual(next.Pins, original.Pins) {
+		t.Errorf("next = %+v, want the receiver's directory and pins", next)
 	}
 }
 

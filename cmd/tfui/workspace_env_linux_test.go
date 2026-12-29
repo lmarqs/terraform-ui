@@ -16,7 +16,7 @@ import (
 
 // buildFullRoot is the root command that main runs.
 func buildFullRoot() (*cobra.Command, *Session) {
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	addCommands(root, session)
 	return root, session
 }

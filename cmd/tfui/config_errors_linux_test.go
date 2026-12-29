@@ -164,7 +164,7 @@ func TestRoot_GivenConfigNobodyReads_ShouldStopBeforeTerraform(t *testing.T) {
 // start; drawn is what it draws there.
 func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code int, message, stdout, drawn string) {
 	t.Helper()
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	addVerbs(root, session)
 	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
 	var out, errOut bytes.Buffer
@@ -386,7 +386,7 @@ func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingTh
 	} {
 		t.Run(broken.name, func(t *testing.T) {
 			s := newMemberProject(t, "member \"good\" {}\nmember \"m\" {}\n", map[string]string{"good": "", "m": broken.content})
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.SetArgs([]string{"--project", s.dir, "--terraform-bin", s.bin})
 			controller, terminal, screen := useTerminal(t)
 			session.effects = Effects{Stdout: terminal, Stderr: terminal}
@@ -446,7 +446,7 @@ func TestRoot_GivenALoneMemberThatBreaksUnderAView_ShouldRunNothingWhenItIsPicke
 					t.Fatal(err)
 				}
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.SetArgs([]string{"--project", s.dir, "--terraform-bin", s.bin})
 			controller, terminal, screen := useTerminal(t)
 			session.effects = Effects{Stdout: terminal, Stderr: terminal}

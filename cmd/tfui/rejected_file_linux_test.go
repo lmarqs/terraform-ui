@@ -17,7 +17,7 @@ func executeBeside(t *testing.T, s seededApply, content string, args ...string) 
 	t.Helper()
 	writeProjectConfig(t, s, content)
 	t.Chdir(s.dir) // shell completion parses no -project
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	addVerbs(root, session)
 	root.AddCommand(buildScaffoldCommand(session))
 	root.SetArgs(args)
@@ -101,7 +101,7 @@ func TestScaffold_GivenARejectedFile_ShouldAskBeforeItReplacesIt(t *testing.T) {
 	}{{"confirmed", "y", true}, {"aborted", "q", false}} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newMemberProject(t, rejectedRoot, nil)
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildScaffoldCommand(session))
 			root.SetArgs([]string{"--project", s.dir, "scaffold", "--force"})
 			controller, _, screen := useTerminal(t)

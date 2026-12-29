@@ -257,7 +257,7 @@ func TestNormalizeArgs_WhenAlreadyDoubleDash_ShouldPassThrough(t *testing.T) {
 	}
 }
 
-func TestNormalizeArgs_WhenPassthroughSeparator_ShouldStopNormalization(t *testing.T) {
+func TestNormalizeArgs_WhenSeparator_ShouldStopNormalization(t *testing.T) {
 	tests := []struct {
 		name  string
 		input []string

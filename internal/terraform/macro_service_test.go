@@ -358,12 +358,11 @@ func TestMacroService_PlanFlagsAllBranches(t *testing.T) {
 		LockTimeout: sdk.LockTimeout("10s"),
 	}
 	opts := sdk.PlanOptions{
-		PlanFile:  "/tmp/plan.out",
-		Targets:   []string{"aws_instance.web"},
-		Replace:   []string{"aws_instance.old"},
-		Destroy:   true,
-		Refresh:   sdk.RefreshEnabled,
-		ExtraArgs: []string{"-input=false"},
+		PlanFile: "/tmp/plan.out",
+		Targets:  []string{"aws_instance.web"},
+		Replace:  []string{"aws_instance.old"},
+		Destroy:  true,
+		Refresh:  sdk.RefreshEnabled,
 	}
 	svc.WithSettings(settings).Plan(ctx, opts)
 
@@ -380,7 +379,6 @@ func TestMacroService_PlanFlagsAllBranches(t *testing.T) {
 		"-parallelism=5",
 		"-lock=true",
 		"-lock-timeout=10s",
-		"-input=false",
 	} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("plan flags missing %q in %q", want, cmd)
@@ -445,7 +443,6 @@ func TestMacroService_ApplyFlagsAllBranches(t *testing.T) {
 	opts := sdk.ApplyOptions{
 		Targets:     []string{"aws_instance.web"},
 		AutoApprove: true,
-		ExtraArgs:   []string{"-input=false"},
 	}
 	svc.WithSettings(settings).Apply(ctx, opts)
 
@@ -458,7 +455,6 @@ func TestMacroService_ApplyFlagsAllBranches(t *testing.T) {
 		"-parallelism=8",
 		"-lock=true",
 		"-lock-timeout=30s",
-		"-input=false",
 	} {
 		if !strings.Contains(cmd, want) {
 			t.Errorf("apply flags missing %q in %q", want, cmd)

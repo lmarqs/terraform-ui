@@ -224,7 +224,7 @@ esac
 		}
 	}
 	t.Cleanup(func() { logging.Init(false, "", "", "", "") })
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	addCommands(root, session)
 	var stdout, stderr bytes.Buffer
 	session.effects = Effects{Stdout: &stdout, Stderr: &stderr}

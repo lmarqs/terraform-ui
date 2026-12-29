@@ -299,19 +299,6 @@ func TestPlanOptions_WhenLockTimeoutEmpty_ShouldNotEmitLockTimeoutFlag(t *testin
 	}
 }
 
-func TestPlanOptions_WhenExtraArgsProvided_ShouldAppendRaw(t *testing.T) {
-	svc := newRecorder()
-	opts := sdk.PlanOptions{ExtraArgs: []string{"-compact-warnings", "-no-color"}}
-	_, _ = svc.Plan(context.Background(), opts)
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	if cmds[0].String() != "terraform plan -compact-warnings -no-color" {
-		t.Errorf("got %q, want %q", cmds[0].String(), "terraform plan -compact-warnings -no-color")
-	}
-}
-
 func TestPlanOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T) {
 	svc := newRecorder()
 	settings := sdk.TerraformSettings{
@@ -322,10 +309,9 @@ func TestPlanOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T) 
 		LockTimeout: "10s",
 	}
 	opts := sdk.PlanOptions{
-		Targets:   []string{"aws_instance.web"},
-		Replace:   []string{"aws_instance.old"},
-		Destroy:   true,
-		ExtraArgs: []string{"-no-color"},
+		Targets: []string{"aws_instance.web"},
+		Replace: []string{"aws_instance.old"},
+		Destroy: true,
 	}
 	_, _ = svc.WithSettings(settings).Plan(context.Background(), opts)
 	cmds := svc.Commands()
@@ -344,7 +330,6 @@ func TestPlanOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T) 
 		"-parallelism=2",
 		"-lock=false",
 		"-lock-timeout=10s",
-		"-no-color",
 	}
 	for _, part := range requiredParts {
 		if !strings.Contains(cmdStr, part) {
@@ -449,19 +434,6 @@ func TestApplyOptions_WhenLockTimeoutSet_ShouldEmitLockTimeoutFlag(t *testing.T)
 	}
 }
 
-func TestApplyOptions_WhenExtraArgsProvided_ShouldAppendRaw(t *testing.T) {
-	svc := newRecorder()
-	opts := sdk.ApplyOptions{ExtraArgs: []string{"-no-color", "-input=false"}}
-	_ = svc.Apply(context.Background(), opts)
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	if cmds[0].String() != "terraform apply -no-color -input=false" {
-		t.Errorf("got %q, want %q", cmds[0].String(), "terraform apply -no-color -input=false")
-	}
-}
-
 func TestApplyOptions_WhenTargetsProvided_ShouldEmitTargetFlags(t *testing.T) {
 	svc := newRecorder()
 	opts := sdk.ApplyOptions{Targets: []string{"aws_instance.web", "aws_s3_bucket.data"}}
@@ -503,8 +475,7 @@ func TestApplyOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T)
 		LockTimeout: "5s",
 	}
 	opts := sdk.ApplyOptions{
-		PlanFile:  "/tmp/foo.tfplan",
-		ExtraArgs: []string{"-no-color"},
+		PlanFile: "/tmp/foo.tfplan",
 	}
 	_ = svc.WithSettings(settings).Apply(context.Background(), opts)
 	cmds := svc.Commands()
@@ -521,7 +492,6 @@ func TestApplyOptions_WhenAllFieldsCombined_ShouldEmitCorrectOrder(t *testing.T)
 		"-parallelism=3",
 		"-lock=false",
 		"-lock-timeout=5s",
-		"-no-color",
 	}
 	for _, part := range requiredParts {
 		if !strings.Contains(cmdStr, part) {

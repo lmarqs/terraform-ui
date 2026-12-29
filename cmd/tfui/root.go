@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func buildRoot() (*cobra.Command, *Session, *[]string) {
+func buildRoot() (*cobra.Command, *Session) {
 	var cfg config.Config
 	var configOverrides []string
 	var sources PreseedSources
@@ -21,7 +21,6 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	var jsonStdout bool
 	var dryRun bool
 	var targets []string
-	var extraArgs []string
 
 	session := &Session{effects: DefaultEffects()}
 
@@ -60,7 +59,6 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			binary := cfg.TerraformBinary()
 			logging.Init(macroSpec.RecordDir != "", version, cfg.Dir, binary, macroSpec.RecordDir)
 
-			cfg.ExtraArgs = extraArgs
 			if err := rejectModuleTargets(targets); err != nil {
 				return err
 			}
@@ -74,7 +72,6 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			session.jsonStdout = jsonStdout
 			session.dryRun = dryRun
 			session.silentStderr = session.resolveSilentStderr()
-			session.effects.WriteStderr([]byte(passthroughWarning(extraArgs, session.recordsCommands())))
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -97,7 +94,7 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	// StringArrayVar, like plan's -target: a slice flag would split an address on commas.
 	rootCmd.Flags().StringArrayVar(&targets, "target", nil, "Start with this resource address pinned (repeatable, taken verbatim)")
 
-	return rootCmd, session, &extraArgs
+	return rootCmd, session
 }
 
 // settingsWithout returns what cmd runs with when the project's tfui.hcl was rejected, or

@@ -274,32 +274,21 @@ esac
 	}
 }
 
-// TestCompat_ExtraArgsPassthrough verifies that the TUI functions normally when
-// ExtraArgs would be configured. The tape asserts the plan view loads correctly.
-// Once ExtraArgs CLI support (-- separator) is implemented, this test should
-// also verify stdout contains the extra flags.
-func TestCompat_ExtraArgsPassthrough(t *testing.T) {
-	projectRoot := findProjectRoot()
-	planFixture := filepath.Join(projectRoot, "tests", "fixtures", "plan.json")
-	tapeFile := filepath.Join(projectRoot, "tests", "fixtures", "tapes", "compat", "extra_args_passthrough.tape")
-
-	stdout, stderr, err := runTfui("-plan", planFixture, "-macro", tapeFile)
-	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			t.Fatalf("macro failed with exit %d\nstderr: %s\nstdout: %s", ee.ExitCode(), stderr, stdout)
-		}
-		t.Fatalf("unexpected error: %v", err)
+func TestCompat_GivenArgumentsAfterTheSeparator_ShouldFailBeforeTerraformRuns(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "ran")
+	binary := filepath.Join(t.TempDir(), "terraform")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\n: > '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
 
-	// Plan command recorded
-	if !strings.Contains(stdout, recorded(t, "", "plan")) {
-		t.Errorf("expected %q in stdout, got: %q", recorded(t, "", "plan"), stdout)
-	}
+	stdout, stderr, err := runTfui("plan", "-terraform-bin", binary, "--", "-var=token=hunter2")
 
-	// TODO: Once -- passthrough is implemented, verify:
-	// if !strings.Contains(stdout, "-no-color") {
-	//     t.Errorf("expected '-no-color' in plan command from ExtraArgs, got: %q", stdout)
-	// }
+	if want := "Error: unexpected argument after --: -var; see tfui plan --help\n"; !isExitCode(err, 1) || stdout != "" || stderr != want {
+		t.Errorf("error %v with stdout %q and stderr %q, want exit 1 with %q", err, stdout, stderr, want)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("terraform ran")
+	}
 }
 
 // TestCompat_WorkspaceDisplay verifies that the workspace plugin is navigable

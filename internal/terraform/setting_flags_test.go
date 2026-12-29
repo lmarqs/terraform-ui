@@ -42,10 +42,10 @@ func TestMacroService_Apply_GivenAPlanFile_ShouldRecordItAfterEveryFlag(t *testi
 	svc := newRecorder()
 
 	_ = svc.WithSettings(allSettings).Apply(context.Background(), sdk.ApplyOptions{
-		PlanFile: "/tmp/x.tfplan", AutoApprove: true, ExtraArgs: []string{"-compact-warnings"},
+		PlanFile: "/tmp/x.tfplan", AutoApprove: true,
 	})
 
-	want := []string{"terraform apply -var-file=b.tfvars -var-file=a.tfvars -var a=1 -var b=2 -var c=3 -parallelism=5 -lock=false -lock-timeout=9s -auto-approve -compact-warnings /tmp/x.tfplan"}
+	want := []string{"terraform apply -var-file=b.tfvars -var-file=a.tfvars -var a=1 -var b=2 -var c=3 -parallelism=5 -lock=false -lock-timeout=9s -auto-approve /tmp/x.tfplan"}
 	if got := recorded(svc); !slices.Equal(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)
 	}

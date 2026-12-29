@@ -79,7 +79,7 @@ func TestRunPlugin_GivenLegacyRiskSetting_ShouldStopBeforePlan(t *testing.T) {
 }
 
 func TestRiskThresholdFlag_GivenRoot_ShouldScopeItToRiskCommandOnly(t *testing.T) {
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	risk := buildRiskCommand(session)
 	root.AddCommand(risk)
 	if risk.LocalNonPersistentFlags().Lookup("risk-threshold") == nil {
@@ -100,7 +100,7 @@ func TestRiskThresholdFlag_GivenRetiredName_ShouldRejectItAsUnknown(t *testing.T
 			if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("# retired flag\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildPlanCommand(session), buildRiskCommand(session))
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
@@ -119,7 +119,7 @@ func TestRiskThresholdFlag_GivenPlanCommand_ShouldRejectItAsUnknown(t *testing.T
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("# plan scope\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	root.AddCommand(buildPlanCommand(session), buildRiskCommand(session))
 	var stdout, stderr bytes.Buffer
 	session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
@@ -148,7 +148,7 @@ func TestRiskThresholdFlag_GivenEitherDashStyle_ShouldCompareAndExitLikeTheOldFl
 					t.Fatal(err)
 				}
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildRiskCommand(session))
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
@@ -167,7 +167,7 @@ func TestRiskThresholdFlag_GivenEitherDashStyle_ShouldCompareAndExitLikeTheOldFl
 }
 
 func TestRiskCommand_GivenHelp_ShouldListRiskThresholdValuesWithDefaultOnce(t *testing.T) {
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	root.AddCommand(buildRiskCommand(session))
 	var out bytes.Buffer
 	root.SetOut(&out)
@@ -215,7 +215,7 @@ func TestRiskCommand_GivenSeededPlan_ShouldEmitRequestedFormatAndThresholdExit(t
 					t.Fatal(err)
 				}
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildRiskCommand(session))
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
@@ -294,7 +294,7 @@ func TestRiskCommand_GivenAssessmentFailure_ShouldLeaveStdoutEmpty(t *testing.T)
 					t.Fatal(err)
 				}
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildRiskCommand(session))
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
@@ -327,7 +327,7 @@ default classification := {"level":"low","reasons":[{"code":"default","message":
 					t.Fatal(err)
 				}
 			}
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			root.AddCommand(buildRiskCommand(session))
 			var stdout, stderr bytes.Buffer
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}

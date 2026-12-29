@@ -86,21 +86,3 @@ func extractFlagName(s string) (name string, hasEquals bool) {
 	}
 	return s, false
 }
-
-func splitPassthrough(args []string) (before, after []string) {
-	for i, arg := range args {
-		if arg == "--" {
-			return args[:i], args[i+1:]
-		}
-	}
-	return args, nil
-}
-
-// passthroughWarning tells a live run that its `--` arguments go nowhere: only
-// MacroService records them, and ExecService has no way to forward them.
-func passthroughWarning(extraArgs []string, recording bool) string {
-	if len(extraArgs) == 0 || recording {
-		return ""
-	}
-	return "warning: ignoring arguments after --: " + strings.Join(extraArgs, " ") + "; only a -macro or -dry-run run records them\n"
-}

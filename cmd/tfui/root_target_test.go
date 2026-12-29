@@ -24,7 +24,7 @@ func TestRootTarget_GivenRepeatedFlags_ShouldStartTheSessionWithThosePins(t *tes
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			var stderr bytes.Buffer
 			session.effects = Effects{Stdout: &bytes.Buffer{}, Stderr: &stderr}
 			root.RunE = func(*cobra.Command, []string) error { return nil }
@@ -40,7 +40,7 @@ func TestRootTarget_GivenRepeatedFlags_ShouldStartTheSessionWithThosePins(t *tes
 }
 
 func TestRootTarget_GivenPlanAndApply_ShouldStayLocalToEachCommand(t *testing.T) {
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	plan := buildPlanCommand(session)
 	root.AddCommand(plan)
 	if root.LocalNonPersistentFlags().Lookup("target") == nil {
@@ -55,7 +55,7 @@ func TestRootTarget_GivenPlanAndApply_ShouldStayLocalToEachCommand(t *testing.T)
 }
 
 func TestRootTarget_GivenPlanSubcommand_ShouldLeaveTheSessionPinsEmpty(t *testing.T) {
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	plan := buildPlanCommand(session)
 	plan.RunE = func(*cobra.Command, []string) error { return nil }
 	root.AddCommand(plan)
@@ -94,7 +94,7 @@ func TestRootTarget_GivenAModulePath_ShouldRejectItAndPointAtPlanTarget(t *testi
 		{target: "not a [ traversal"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
-			root, session, _ := buildRoot()
+			root, session := buildRoot()
 			session.effects = Effects{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
 			root.RunE = func(*cobra.Command, []string) error { return nil }
 			root.SetArgs(normalizeArgs([]string{"--project", t.TempDir(), "-target", "aws_s3_bucket.ok", "-target", tc.target}))

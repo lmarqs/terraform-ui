@@ -122,7 +122,7 @@ func TestApplyCommand_GivenSeededPlanThatDoesNotLoad_ShouldKeepTheLoadError(t *t
 // stderr is no terminal, so the run is headless with and without -ci.
 func runSeededApplyCLI(t *testing.T, s seededApply, args ...string) (code int, message, stdout string) {
 	t.Helper()
-	root, session, _ := buildRoot()
+	root, session := buildRoot()
 	root.AddCommand(buildApplyCommand(session))
 	var out, errOut bytes.Buffer
 	session.effects = Effects{Stdout: &out, Stderr: &errOut}
