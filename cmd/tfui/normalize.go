@@ -27,7 +27,11 @@ var knownValueFlags = map[string]bool{
 // what follows `--`. The arguments of a terraform state verb go behind a `--` of their own,
 // where root leaves them alone.
 func commandLine(root *cobra.Command, args []string) (parsed, extra []string) {
-	if own, verb := splitStateVerb(root, args); len(verb) > 0 {
+	own, verb, complete := splitStateVerb(root, args)
+	switch {
+	case !complete: // a `--` would become the value that the last flag lacks
+		return append([]string{"state"}, normalizeArgs(own)...), nil
+	case len(verb) > 0:
 		return slices.Concat([]string{"state"}, normalizeArgs(own), []string{"--"}, verb), nil
 	}
 	args, extra = splitPassthrough(args)
@@ -37,12 +41,13 @@ func commandLine(root *cobra.Command, args []string) (parsed, extra []string) {
 // splitStateVerb takes the global flags of tfui out of `state VERB ARGS...`. verb is the
 // rest from VERB on, in the order typed, and empty when args is another command. Behind
 // VERB, -state is terraform's: it names the file to change in place of the real state.
-func splitStateVerb(root *cobra.Command, args []string) (own, verb []string) {
+// complete is false when args is a state command whose last flag in own lacks its value.
+func splitStateVerb(root *cobra.Command, args []string) (own, verb []string, complete bool) {
 	inState := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if len(verb) > 0 && arg == "--" {
-			return own, append(verb, args[i:]...)
+			return own, append(verb, args[i:]...), true
 		}
 		if arg == "-" || !strings.HasPrefix(arg, "-") {
 			switch {
@@ -53,7 +58,7 @@ func splitStateVerb(root *cobra.Command, args []string) (own, verb []string) {
 			case !inState && arg == "state":
 				inState = true
 			default:
-				return nil, nil
+				return nil, nil, true
 			}
 			continue
 		}
@@ -62,17 +67,21 @@ func splitStateVerb(root *cobra.Command, args []string) (own, verb []string) {
 		switch {
 		case flag != nil && (len(verb) == 0 || name != "state"):
 			own = append(own, arg)
-			if !hasValue && flag.NoOptDefVal == "" && i+1 < len(args) {
-				i++
-				own = append(own, args[i])
+			if hasValue || flag.NoOptDefVal != "" {
+				continue
 			}
+			i++
+			if i == len(args) || args[i] == "--" {
+				return own, verb, !inState
+			}
+			own = append(own, args[i])
 		case len(verb) > 0:
 			verb = append(verb, arg)
 		default:
-			return nil, nil
+			return nil, nil, true
 		}
 	}
-	return own, verb
+	return own, verb, true
 }
 
 func normalizeArgs(args []string) []string {

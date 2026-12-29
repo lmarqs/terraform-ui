@@ -86,6 +86,31 @@ func TestState_GivenAVerb_ShouldLeaveTheTerminalAndTheExitCodeToTerraform(t *tes
 	}
 }
 
+func TestState_GivenAFlagOfTfuiWithoutItsValue_ShouldStopBeforeTerraform(t *testing.T) {
+	for args, flag := range map[string]string{
+		"state rm a.b -record":           "--record",
+		"state rm -dry-run a.b -plan":    "--plan",
+		"state -ci rm a.b --chdir":       "--chdir",
+		"state rm a.b -record -- -force": "--record",
+		"state -record":                  "--record",
+		"state -macro -- rm a.b":         "--macro",
+	} {
+		t.Run(args, func(t *testing.T) {
+			s := newSeededApply(t, sessionPlanJSON)
+			t.Chdir(s.dir)
+
+			code, message, stdout, _ := runRoot(t, s, false, strings.Fields(args)...)
+
+			if want := "Error: flag needs an argument: " + flag + "\n"; code != 1 || message != want || stdout != "" {
+				t.Errorf("exit %d stderr %q stdout %q, want exit 1 and %q", code, message, stdout, want)
+			}
+			if got := s.calls(t); got != "" {
+				t.Errorf("terraform ran %q", got)
+			}
+		})
+	}
+}
+
 func TestState_GivenAVerbAndLockSettings_ShouldPutThemBeforeTheFlagsOfTheUser(t *testing.T) {
 	for args, want := range map[string]string{
 		"state rm -lock=true a":      "state rm -lock=false -lock-timeout=7s -lock=true a",
