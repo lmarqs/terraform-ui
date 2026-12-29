@@ -58,9 +58,6 @@ func TestPlugin_Lifecycle(t *testing.T) {
 
 func TestPlugin_OptionalInterfaces(t *testing.T) {
 	p := New(&sdktest.MockService{})
-	if _, ok := p.(sdk.Cancellable); !ok {
-		t.Error("import must implement sdk.Cancellable (promoted from ActionRunner)")
-	}
 	if _, ok := p.(sdk.Busy); !ok {
 		t.Error("import must implement sdk.Busy (promoted from ActionRunner)")
 	}

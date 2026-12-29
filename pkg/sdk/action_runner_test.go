@@ -133,10 +133,7 @@ func TestActionRunner_WhenStarted_ShouldRunAndComplete(t *testing.T) {
 
 	result := runResult(t, cmd)
 	if gotCtx == nil {
-		t.Error("spec.Run must receive a non-nil context (cancellable, not Background)")
-	}
-	if gotCtx.Done() == nil {
-		t.Error("spec.Run context must be cancellable (Done() channel non-nil)")
+		t.Error("spec.Run must receive a non-nil context")
 	}
 
 	handled, eventCmd := a.Update(result)
@@ -224,32 +221,6 @@ func TestActionRunner_WhenUnknownMsg_ShouldNotHandle(t *testing.T) {
 	if handled, cmd := a.Update(struct{}{}); handled || cmd != nil {
 		t.Errorf("unknown msg: handled=%v cmd=%v, want false/nil", handled, cmd)
 	}
-}
-
-func TestActionRunner_Cancel_ShouldCancelContext(t *testing.T) {
-	var capturedCtx context.Context
-	a := newRunner(taintLikeSpec(func(ctx context.Context) ([]string, error) {
-		capturedCtx = ctx
-		return nil, nil
-	}))
-
-	// Draining the batch runs the work func, which captures the context.
-	// Start stores the cancel func; it is not cleared until Cancel runs.
-	runResult(t, a.Start())
-	if capturedCtx == nil {
-		t.Fatal("spec.Run did not receive a context")
-	}
-
-	a.Cancel()
-	select {
-	case <-capturedCtx.Done():
-		// cancelled as expected
-	default:
-		t.Error("Cancel() did not cancel the in-flight context")
-	}
-
-	// Cancel again with no in-flight op must be a no-op (not panic).
-	a.Cancel()
 }
 
 func TestActionRunner_StandardKeys(t *testing.T) {
@@ -685,12 +656,12 @@ func TestActionRunner_ExitCode_ShouldReflectFailure(t *testing.T) {
 }
 
 func TestActionRunner_GivenARunInProgress_WhenAnotherRunnerEnds_ShouldStayBusy(t *testing.T) {
-	spec := ActionSpec{Run: func(context.Context) ([]string, error) { return nil, nil }}
+	run := func(context.Context) ([]string, error) { return nil, nil }
 	var other, runner ActionRunner
 	other.InitRunner(nil)
-	other.Arm(spec)
+	other.Arm(ActionSpec{Name: "import", Run: run})
 	runner.InitRunner(nil)
-	runner.Arm(spec)
+	runner.Arm(ActionSpec{Name: "taint", Run: run})
 	runner.Start()
 
 	handled, cmd := runner.Update(runResult(t, other.Start()))
@@ -707,7 +678,7 @@ func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAndEmitSucce
 	a := newRunner(spec)
 	a.Start()
 
-	_, cmd := a.Update(actionResultMsg{done: []string{"web[0]"}, err: refusal, run: a.run})
+	_, cmd := a.Update(actionResultMsg{done: []string{"web[0]"}, err: refusal, name: "taint"})
 
 	if cmd == nil {
 		t.Fatal("a partial failure emitted no event")
@@ -726,7 +697,7 @@ func TestActionRunner_WhenRunFailsAfterSomeAddresses_ShouldCountThemAndEmitSucce
 	}
 
 	a.Start()
-	_, cmd = a.Update(actionResultMsg{err: refusal, run: a.run})
+	_, cmd = a.Update(actionResultMsg{err: refusal, name: "taint"})
 
 	if cmd != nil {
 		t.Error("a retry that changed nothing emitted an event")

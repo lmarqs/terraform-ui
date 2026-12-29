@@ -15,10 +15,10 @@ import (
 // import, forceunlock). The plugin builds one in Activate, arms the runner with
 // it, and the runner owns everything that happens afterwards.
 type ActionSpec struct {
-	// Name identifies the action (e.g. "taint"). Used to tag result log
-	// lines: "<Name>.success" / "<Name>.error".
+	// Name identifies the action (e.g. "taint") among the plugins. Also used to
+	// tag result log lines: "<Name>.success" / "<Name>.error".
 	Name string
-	// Run performs the terraform mutation against the supplied cancellable
+	// Run performs the terraform mutation against the supplied
 	// context and returns the addresses that completed. It may loop (taint over
 	// many addresses, accumulating partial success) or call once (import,
 	// force-unlock) — the runner does not care which. A retry calls it again: a
@@ -53,14 +53,14 @@ type ActionSpec struct {
 
 // actionResultMsg carries the outcome of ActionSpec.Run back into Update.
 type actionResultMsg struct {
+	name string // the App sends every runner the message
 	done []string
 	err  error
-	run  context.Context // the run that ended; the App sends every runner the message
 }
 
 // ActionRunner is the deep, embeddable capability providing the action-mode
 // lifecycle: the execute-and-report phase a plugin enters after gathering input.
-// It owns the cancellable execution, the elapsed timer, the Idle→Loading→
+// It owns the execution, the elapsed timer, the Idle→Loading→
 // Done/Error status machine, result handling, retry, and success-event emission
 // — so each plugin only supplies an ActionSpec and its own input prelude
 // (confirm / form / manual entry). A plugin composes it to gain the mode.
@@ -72,18 +72,15 @@ type actionResultMsg struct {
 //	    sdk.ActionRunner
 //	}
 //
-// Busy(), Ready() and Cancel() are promoted, so the plugin satisfies sdk.Busy
-// and sdk.Cancellable for free.
+// Busy() and Ready() are promoted, so the plugin satisfies sdk.Busy for free.
 type ActionRunner struct {
-	log      *slog.Logger
-	timer    ui.Timer
-	status   Status
-	spec     ActionSpec
-	done     []string
-	errMsg   string
-	partial  string // PartialResult of a failed run
-	cancelFn context.CancelFunc
-	run      context.Context // the run whose result the runner awaits
+	log     *slog.Logger
+	timer   ui.Timer
+	status  Status
+	spec    ActionSpec
+	done    []string
+	errMsg  string
+	partial string // PartialResult of a failed run
 }
 
 // InitRunner wires the logger. Embedders call it from Init after InitBase.
@@ -102,13 +99,9 @@ func (a *ActionRunner) Arm(spec ActionSpec) {
 	a.Reset()
 }
 
-// Start begins executing the armed spec: it cancels any prior run, opens a
-// fresh cancellable context, enters Loading, and returns a command batch that
-// runs the work and ticks the timer. Re-invoking it is how retry works.
+// Start begins executing the armed spec: it enters Loading, and returns a command
+// batch that runs the work and ticks the timer. Re-invoking it is how retry works.
 func (a *ActionRunner) Start() tea.Cmd {
-	a.Cancel()
-	ctx, cancel := context.WithCancel(context.Background())
-	a.cancelFn, a.run = cancel, ctx
 	a.status = StatusLoading
 	a.done = nil
 	a.errMsg = ""
@@ -117,14 +110,14 @@ func (a *ActionRunner) Start() tea.Cmd {
 	log := a.log
 	return tea.Batch(
 		func() tea.Msg {
-			done, err := spec.Run(ctx)
+			done, err := spec.Run(context.Background())
 			if err != nil {
 				// The text can quote what the user typed; the plugin shows it.
 				log.Debug(spec.Name + ".error")
 			} else {
 				log.Debug(spec.Name+".success", "count", len(done))
 			}
-			return actionResultMsg{done: done, err: err, run: ctx}
+			return actionResultMsg{name: spec.Name, done: done, err: err}
 		},
 		a.timer.Start(),
 	)
@@ -138,7 +131,7 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 	case ui.TimerTickMsg:
 		return true, a.timer.Tick()
 	case actionResultMsg:
-		if m.run != a.run {
+		if m.name != a.spec.Name {
 			return true, nil
 		}
 		a.timer.Stop()
@@ -188,33 +181,19 @@ func (a *ActionRunner) successCmd() tea.Cmd {
 // retry from Error, `esc` → deactivate. Plugins with bespoke key maps
 // (forceunlock) ignore this and handle keys themselves.
 func (a *ActionRunner) StandardKeys(key tea.KeyMsg) tea.Cmd {
-	switch a.status {
-	case StatusDone:
-		switch key.String() {
-		case "p":
-			if a.spec.OfferPlan {
-				return func() tea.Msg { return NavigateMsg{PluginID: "plan"} }
-			}
-		case "esc":
-			return deactivate()
+	switch key.String() {
+	case "esc":
+		return func() tea.Msg { return DeactivateMsg{} }
+	case "p":
+		if a.status == StatusDone && a.spec.OfferPlan {
+			return func() tea.Msg { return NavigateMsg{PluginID: "plan"} }
 		}
-	case StatusError:
-		switch key.String() {
-		case "ctrl+r":
+	case "ctrl+r":
+		if a.status == StatusError {
 			return a.Start()
-		case "esc":
-			return deactivate()
-		}
-	case StatusIdle:
-		if key.String() == "esc" {
-			return deactivate()
 		}
 	}
 	return nil
-}
-
-func deactivate() tea.Cmd {
-	return func() tea.Msg { return DeactivateMsg{} }
 }
 
 // View renders the standard Idle/Loading/Done/Error states from the spec.
@@ -248,14 +227,6 @@ func (a *ActionRunner) Hints() []KeyHint {
 		return (HintSetRetry | HintSetBack).Hints()
 	default:
 		return HintSetBack.Hints()
-	}
-}
-
-// Cancel aborts any in-flight run. Promoted to satisfy sdk.Cancellable.
-func (a *ActionRunner) Cancel() {
-	if a.cancelFn != nil {
-		a.cancelFn()
-		a.cancelFn = nil
 	}
 }
 

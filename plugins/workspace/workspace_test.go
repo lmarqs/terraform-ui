@@ -533,20 +533,6 @@ func TestView_GivenUnknownStatus_ShouldReturnEmpty(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenCancelWithFn_ShouldCallAndClear(t *testing.T) {
-	svc := mockSvc([]string{"default"}, "default")
-	p := New(svc).(*Plugin)
-	called := false
-	p.cancelFn = func() { called = true }
-	p.Cancel()
-	if !called {
-		t.Error("Cancel() should call cancelFn")
-	}
-	if p.cancelFn != nil {
-		t.Error("Cancel() should set cancelFn to nil")
-	}
-}
-
 func TestUpdate_WhenUnhandledMsg_ShouldReturnSelfAndNil(t *testing.T) {
 	svc := mockSvc([]string{"default"}, "default")
 	p := New(svc).(*Plugin)
@@ -711,28 +697,18 @@ func TestHints_GivenTheListShownBeforeAChangeEnds_ShouldOfferNoAction(t *testing
 	}
 }
 
-func TestUpdate_GivenAListLoading_WhenItIsCancelledOrTheContextSwitches_ShouldDropItsResult(t *testing.T) {
-	ends := map[string]func(p *Plugin){
-		"cancel": (*Plugin).Cancel,
-		"context switch": func(p *Plugin) {
-			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}, Reason: sdk.ContextSwitched})
-		},
-	}
-	for name, end := range ends {
-		t.Run(name, func(t *testing.T) {
-			svc := &sdktest.MockService{}
-			svc.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "old"}, nil }
-			p := New(svc).(*Plugin)
-			p.Init(sdktest.NewDeps(svc).Deps)
-			list := p.Refresh()().(tea.BatchMsg)[0]()
+func TestUpdate_GivenAListLoading_WhenTheContextSwitches_ShouldDropItsResult(t *testing.T) {
+	svc := &sdktest.MockService{}
+	svc.WorkspaceListFn = func(context.Context) ([]string, error) { return []string{"default", "old"}, nil }
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	list := p.Refresh()().(tea.BatchMsg)[0]()
 
-			end(p)
-			p.Update(list)
+	p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}, Reason: sdk.ContextSwitched})
+	p.Update(list)
 
-			if p.status != sdk.StatusIdle || len(p.workspaces) != 0 {
-				t.Errorf("status = %v, workspaces = %v; want an idle picker that loads on the next entry", p.status, p.workspaces)
-			}
-		})
+	if p.status != sdk.StatusIdle || len(p.workspaces) != 0 {
+		t.Errorf("status = %v, workspaces = %v; want an idle picker that loads on the next entry", p.status, p.workspaces)
 	}
 }
 

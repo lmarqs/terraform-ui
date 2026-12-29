@@ -101,12 +101,9 @@ func TestPlugin_Lifecycle(t *testing.T) {
 	})
 }
 
-func TestPlugin_ImplementsCancellableAndBusy(t *testing.T) {
+func TestPlugin_ImplementsBusy(t *testing.T) {
 	forEachVerb(t, func(t *testing.T, v verbCase) {
 		p := v.newPlugin(&sdktest.MockService{})
-		if _, ok := p.(sdk.Cancellable); !ok {
-			t.Errorf("%s must implement sdk.Cancellable (promoted from ActionRunner)", v.id)
-		}
 		if _, ok := p.(sdk.Busy); !ok {
 			t.Errorf("%s must implement sdk.Busy (promoted from ActionRunner)", v.id)
 		}
