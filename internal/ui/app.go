@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -58,6 +59,7 @@ type contextHolder struct {
 	settings *config.Settings // what the next Context is built from
 	reading  *workspaceRead   // not nil until terraform names the workspace of the next Context
 	failure  error            // why the session cannot start in its member
+	unseen   map[string]bool  // the views whose run ended while another view was on the screen
 }
 
 // workspaceRead asks terraform for the workspace selected in place, whose settings the
@@ -160,7 +162,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 		cfg:           cfg,
 		svc:           svc,
 		registry:      registry,
-		holder:        &contextHolder{settings: settings},
+		holder:        &contextHolder{settings: settings, unseen: map[string]bool{}},
 		review:        review,
 		risk:          riskassess.New(cfg, review),
 		bus:           bus,
@@ -311,12 +313,23 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	before := a.nav.Active()
 	wasBusy, hadPushes := isBusy(before), framePushes(before)
+	busy := slices.DeleteFunc(slices.Clone(a.registry.All()), func(p sdk.Plugin) bool { return !isBusy(p) })
+	unseen := a.holder.unseen // a switch of the Context replaces it
 	model, cmd := a.update(msg)
 	app := model.(App)
-	if left, ok := before.(sdk.Leaver); ok && before != app.nav.Active() {
+	active := app.nav.Active()
+	for _, p := range busy {
+		if !isBusy(p) {
+			unseen[p.ID()] = true
+		}
+	}
+	if active != nil {
+		delete(a.holder.unseen, active.ID())
+	}
+	if left, ok := before.(sdk.Leaver); ok && before != active {
 		left.Leave()
 	}
-	if !wasBusy && isBusy(app.nav.Active()) || framePushes(app.nav.Active()) != hadPushes {
+	if !wasBusy && isBusy(active) || framePushes(active) != hadPushes {
 		app.nav.Supersede()
 	}
 	if app.input.isOpen() {
@@ -966,18 +979,17 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 	if c.Quits {
 		return a.quit()
 	}
-	switch c.Entry {
-	case navigation.Activate:
-		if isLoading(c.View) {
-			return restartClock
-		}
-		return a.activate(c.View)
-	case navigation.Reopen:
-		return c.View.(sdk.Reopener).Reopen()
-	case navigation.Tick:
+	switch {
+	case c.Entry == navigation.Stay:
+		return nil
+	case c.Entry == navigation.Tick || hasStatus(c.View, sdk.StatusLoading):
 		return restartClock
+	case a.holder.unseen[c.View.ID()] && !hasStatus(c.View, sdk.StatusIdle):
+		return nil // the user has yet to see how its run ended
+	case c.Entry == navigation.Reopen:
+		return c.View.(sdk.Reopener).Reopen()
 	}
-	return nil
+	return a.activate(c.View)
 }
 
 func (a *App) inMemberPicker() bool {
@@ -1120,6 +1132,7 @@ func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) 
 	if reason == sdk.ContextSwitched {
 		// What was asked before names resources of the old directory or workspace.
 		a.input.close()
+		a.holder.unseen = map[string]bool{}
 		a.nav.ContextSwitched()
 	}
 	logging.Logger().Debug("context.replaced",
@@ -1386,9 +1399,9 @@ func isBusy(p sdk.Plugin) bool {
 	return ok && b.Busy()
 }
 
-func isLoading(p sdk.Plugin) bool {
+func hasStatus(p sdk.Plugin, status sdk.Status) bool {
 	s, ok := p.(sdk.Statusable)
-	return ok && s.Status() == sdk.StatusLoading
+	return ok && s.Status() == status
 }
 
 // restartClock starts the clock of a view that shows its work again: the last tick went

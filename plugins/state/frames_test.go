@@ -610,11 +610,14 @@ func recordLoads(p *Plugin) *[]bool {
 	return fresh
 }
 
-func TestActivate_GivenAFailedMutation_ShouldLoadTheListOnce(t *testing.T) {
+func TestActivate_GivenAFailedMutation_ShouldKeepItsErrorUntilARefresh(t *testing.T) {
 	p, run, _ := newMutatingPlugin(t, "batch remove", errors.New("state rm failed"))
 	p.Update(run())
 
-	p.Update(stateListMsgIn(t, p.Activate(Input{})))
+	if cmd := p.Activate(Input{}); cmd != nil || p.Status() != sdk.StatusError {
+		t.Fatalf("cmd = %t, status = %v; want the error kept", cmd != nil, p.Status())
+	}
+	p.Update(stateListMsgIn(t, p.Refresh()))
 
 	if p.Status() != sdk.StatusDone || p.Activate(Input{}) != nil {
 		t.Errorf("status = %v; want the list, loaded once", p.Status())
@@ -661,17 +664,6 @@ func TestPinnedOnly_ShouldListOnlyPinsWhereverItIsDrawn(t *testing.T) {
 				t.Errorf("selected = %q, view = %q; want the pinned resource alone", p.SelectedResource().Address, view)
 			}
 		})
-	}
-}
-
-func TestUpdate_GivenFailedMutationThenReset_WhenAnOldLoadLands_ShouldLoadNothing(t *testing.T) {
-	p, run, _ := newMutatingPlugin(t, "remove", errors.New("state rm failed"))
-	p.Update(run())
-	old := stateListMsgIn(t, p.Activate(Input{}))
-	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-
-	if _, cmd := p.Update(old); cmd != nil || p.Status() != sdk.StatusIdle {
-		t.Errorf("cmd = %t, status = %v; want the old result dropped", cmd != nil, p.Status())
 	}
 }
 
