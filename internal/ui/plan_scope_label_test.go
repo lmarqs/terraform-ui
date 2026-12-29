@@ -18,14 +18,14 @@ import (
 
 const cleanPlanJSON = `{"format_version": "1.0", "terraform_version": "1.5.0", "planned_values": {}, "resource_changes": []}`
 
-// planScreen opens Plan with the root -target pin on svc, then refreshes it, and
+// planScreen opens Plan with a root -target on svc, then refreshes it, and
 // returns both screens.
 func planScreen(t *testing.T, dir string, svc sdk.Service) (opened, refreshed string) {
 	t.Helper()
 	registry := plugin.NewRegistry()
 	registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
 	registry.Build(svc, nil)
-	app := NewApp(config.Config{Dir: dir, PreloadedData: true, Pins: []string{"null_resource.a"}}, svc, registry, nil)
+	app := NewApp(config.Config{Dir: dir, PreloadedData: true, CommandFlags: sdk.TypedFlags{"-target=null_resource.a"}}, svc, registry, nil)
 	drainPolicyAppCommand(&app, app.Init())
 	model, cmd := app.Update(sdk.NavigateMsg{PluginID: "plan"})
 	app = model.(App)
@@ -88,8 +88,7 @@ func TestPlanScope_GivenRootTarget_ShouldNameTheTargetsOnlyWhenTheyMadeThePlan(t
 			if !strings.Contains(opened, tc.want) || strings.Contains(opened, tc.absent) {
 				t.Errorf("opened Plan: want %q and not %q:\n%s", tc.want, tc.absent, opened)
 			}
-			// A clean targeted run unpins its target, so its refresh covers everything.
-			if tc.seed != nil && (!strings.Contains(refreshed, tc.want) || strings.Contains(refreshed, tc.absent)) {
+			if !strings.Contains(refreshed, tc.want) || strings.Contains(refreshed, tc.absent) {
 				t.Errorf("refreshed Plan: want %q and not %q:\n%s", tc.want, tc.absent, refreshed)
 			}
 		})

@@ -136,27 +136,28 @@ func TestContextSettings_GivenTypedFlags_ShouldHoldThemUntilTheContextSwitches(t
 	}
 }
 
-func TestExtraArgs_ShouldEndWhenTheContextSwitches(t *testing.T) {
+func TestCommandLine_ShouldEndWhenTheContextSwitches(t *testing.T) {
+	typed := sdk.TypedFlags{"-target=module.net"}
 	extra := []string{"-compact-warnings"}
 	pick := sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"}
 	for name, tc := range map[string]struct {
 		chdir string
 		steps []tea.Msg
-		want  []string
+		kept  bool
 	}{
-		"at startup":                       {"m", nil, extra},
-		"a pin":                            {"m", []tea.Msg{sdk.PinToggleRequestMsg{Addresses: []string{web}}}, extra},
-		"another member":                   {"m", []tea.Msg{pick}, nil},
-		"another workspace":                {"m", []tea.Msg{sdk.ContextSwitchRequestMsg{Chdir: "m", Workspace: "staging"}}, nil},
-		"the startup pick":                 {"", []tea.Msg{pick}, extra},
-		"the startup pick, then a pin":     {"", []tea.Msg{pick, sdk.PinToggleRequestMsg{Addresses: []string{web}}}, extra},
-		"the startup pick, then a switch":  {"", []tea.Msg{pick, sdk.ContextSwitchRequestMsg{Chdir: "m"}}, nil},
-		"a pick after leaving the startup": {"", []tea.Msg{tea.KeyMsg{Type: tea.KeyEsc}, pick}, nil},
+		"at startup":                       {"m", nil, true},
+		"a pin":                            {"m", []tea.Msg{sdk.PinToggleRequestMsg{Addresses: []string{web}}}, true},
+		"another member":                   {"m", []tea.Msg{pick}, false},
+		"another workspace":                {"m", []tea.Msg{sdk.ContextSwitchRequestMsg{Chdir: "m", Workspace: "staging"}}, false},
+		"the startup pick":                 {"", []tea.Msg{pick}, true},
+		"the startup pick, then a pin":     {"", []tea.Msg{pick, sdk.PinToggleRequestMsg{Addresses: []string{web}}}, true},
+		"the startup pick, then a switch":  {"", []tea.Msg{pick, sdk.ContextSwitchRequestMsg{Chdir: "m"}}, false},
+		"a pick after leaving the startup": {"", []tea.Msg{tea.KeyMsg{Type: tea.KeyEsc}, pick}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMemberApp(t, memberRun{
 				files: map[string]string{"tfui.hcl": goodRoot, "m/tfui.hcl": "", "other/tfui.hcl": ""},
-				cfg:   config.Config{Chdir: tc.chdir, ExtraArgs: extra},
+				cfg:   config.Config{Chdir: tc.chdir, ExtraArgs: extra, CommandFlags: typed},
 			})
 			m.begin()
 
@@ -164,8 +165,9 @@ func TestExtraArgs_ShouldEndWhenTheContextSwitches(t *testing.T) {
 				m.send(step)
 			}
 
-			if got := m.app.holder.current.ExtraArgs; !slices.Equal(got, tc.want) {
-				t.Errorf("ExtraArgs = %q, want %q", got, tc.want)
+			got := m.app.holder.current
+			if args, flags := slices.Equal(got.ExtraArgs, extra), slices.Equal(got.Typed, typed); args != tc.kept || flags != tc.kept {
+				t.Errorf("ExtraArgs = %q, Typed = %q; want kept = %t", got.ExtraArgs, got.Typed, tc.kept)
 			}
 		})
 	}

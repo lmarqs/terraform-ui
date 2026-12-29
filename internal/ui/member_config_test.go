@@ -229,7 +229,7 @@ func TestContextSwitch_GivenAMemberFileThatDoesNotLoad_ShouldStayOnTheCurrentCon
 }
 
 func TestContextSwitch_GivenARefusedStartupPick_ShouldCarryTheTargetsIntoTheNextPick(t *testing.T) {
-	m := newMemberApp(t, memberRun{files: threeMembers(unterminated), cfg: config.Config{Pins: []string{"aws_instance.web"}}})
+	m := newMemberApp(t, memberRun{files: threeMembers(unterminated), cfg: config.Config{CommandFlags: sdk.TypedFlags{"-target=aws_instance.web"}}})
 	m.begin()
 	m.press("j")
 	m.enter()
@@ -240,8 +240,8 @@ func TestContextSwitch_GivenARefusedStartupPick_ShouldCarryTheTargetsIntoTheNext
 	m.press("j")
 	m.enter()
 
-	if got := m.app.holder.current; got.Chdir != "other" || !slices.Equal(got.Pins, sdk.Pins{"aws_instance.web"}) {
-		t.Errorf("Context = %+v, want the member with the -target pins", got)
+	if got := m.app.holder.current; got.Chdir != "other" || !slices.Equal(got.PlanOptions().Targets, []string{"aws_instance.web"}) {
+		t.Errorf("Context = %+v, want the member with the -target", got)
 	}
 }
 

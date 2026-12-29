@@ -93,6 +93,10 @@ func (d *appDriver) typeKeys(keys string) {
 	}
 }
 
+func (s *stateActionsApp) pin(addresses ...string) {
+	s.send(sdk.PinToggleRequestMsg{Addresses: addresses})
+}
+
 func (d *appDriver) pin(addresses ...string) {
 	d.send(sdk.PinToggleRequestMsg{Addresses: addresses})
 }
