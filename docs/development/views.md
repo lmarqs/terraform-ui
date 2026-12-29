@@ -137,7 +137,6 @@ Workspaces.
   `sdk.KeyHint` only for a key that the set lacks.
 - **It offers only keys that work now**: no `Enter` without a row, no `x` without a sensitive value, no `^p` without a pin.
   With pins and a closed filter, `^p` takes the place of `Space` in a list, so that `q` fits in 80 columns.
-  `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks what it does.
 - A list, details or a log does not hint the movement keys; the gutter teaches them. A form hints `↑↓ navigate`, and
   Console `↑↓ history` and `PgUp/PgDn scroll`, because the arrows do something else there.
 - An alias is never hinted, only its primary key.
@@ -282,8 +281,7 @@ cancelling a read only discards its result. Console is the exception: a killed e
 | Runs an operation of its own, so it reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint, import, force-unlock, a workspace change | Nothing: it neither leaves nor stops the run |
 | Waits for something it reads: the lists of State, Outputs and Workspaces, a Console evaluation, and the request of Risk, Phantom or Blast Radius | Leaves, and cancels the request |
 
-- `App.escIgnored` applies the first row, so a plugin does not check for it. Risk, Phantom and Blast Radius are `Busy` while
-  the host plans for them; the App tells them apart because they take a finished plan (`sdk.PlanCompletedHandler`).
+- The App applies the first row, so a plugin does not check for it.
 - A view that is left during a read drops a result that still arrives. A view that an analysis view covers is not left.
 - Terraform gets [one interrupt](../decisions/interrupts-reach-terraform-once.md), whatever the user presses. `StreamFrame`
   handles `Ctrl+C`, and its `Quits` tells the App which keys quit.
@@ -327,7 +325,7 @@ cancelling another.
 ## Lists and scrolling
 
 In a view that scrolls, the plugin decides which rows exist and where the cursor is, and `ui.ContentPanel`
-(`pkg/sdk/ui/content_panel.go`) formats them: it cuts, wraps, pans, marks the cursor row and draws the gutter.
+formats them: it cuts, wraps, pans, marks the cursor row and draws the gutter.
 
 | To draw | Call | To move |
 |---|---|---|
@@ -351,7 +349,6 @@ Ask the panel where a key leads, because only the panel knows how many lines a w
 
 ## Speed
 
-- A row's cost must not depend on the rows around it, since a list builds every row each frame. The tree stores each row's
-  connectors when it flattens, for this reason. Check a change with
+- A row's cost must not depend on the rows around it, since a list builds every row each frame. Check a change with
   `go test -run x -bench RenderRows ./pkg/sdk/ui/tree/`.
 - The filter runs on every keystroke, with no debounce.

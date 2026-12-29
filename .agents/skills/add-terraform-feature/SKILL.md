@@ -7,6 +7,8 @@ description: Add a new terraform operation to the Service (interface, implementa
 ## Add a new terraform operation
 
 Plugins reach terraform only through `sdk.Service`. A new operation touches the interface and every implementation.
+The pages come first, in a pull request of their own; the settings it takes are in the table of
+`docs/guides/configuration.md`.
 
 Steps:
 1. The `test-writer` agent writes the failing test first.
@@ -17,7 +19,7 @@ Steps:
    touches nothing, a read serves the cache.
 5. If `terraform <command> -help` lists `-var`, `-var-file`, `-parallelism`, `-lock` or `-lock-timeout`, add the command to
    `internal/terraform/setting_flags.go` and pass `settingOptions` to terraform-exec; where terraform-exec lacks the
-   option, run the command with `runArgs`. Add the command to the table in `docs/guides/configuration.md`.
+   option, run the command with `runArgs`.
 6. Give every new method a row in `serviceCalls` in `internal/terraform/exec/service_settings_test.go`, with no flags
    when its command takes none, and one in `workspace_env_test.go` beside it: a test fails without the row. List every
    new command in `tests/integration/settings_test.go`.

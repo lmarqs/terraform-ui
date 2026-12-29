@@ -9,6 +9,8 @@ description: Add a new CLI subcommand (cobra)
 A subcommand is a thin cobra wrapper that parses flags into a plugin's typed `Input` and runs that plugin through the
 session. The plugin owns the behavior; the command owns only parsing. Load `tfui-cli-ux` first for the I/O contract.
 
+The command stands in `docs/reference/cli-reference.md` first, in a pull request of its own.
+
 Steps:
 1. Give the plugin an `Input` DTO in `plugins/<id>/input.go` and an `Activate(Input) tea.Cmd` method, as
    `plugins/taint/` does. The `test-writer` agent writes the failing test first.
@@ -18,7 +20,8 @@ Steps:
    - `input.JSON = s.JSONStdout()` for the root-persistent `--json`
    - `input.AutoConfirm = s.SilentStderr() || s.macro.Active()` for an action that confirms in the TUI
 4. Register it in the `rootCmd.AddCommand(...)` list in `cmd/tfui/main.go`.
-5. Add `cmd/tfui/<id>_command_test.go` and document the command in `docs/reference/cli-reference.md`.
+5. Add `cmd/tfui/<id>_command_test.go`. A flag of terraform that takes a separate value also goes in `knownValueFlags` in
+   `cmd/tfui/normalize.go`; a boolean flag does not.
 6. Run `mise run check:build && mise run test:unit ./cmd/...`.
 
 Key patterns:

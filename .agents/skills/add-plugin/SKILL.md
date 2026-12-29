@@ -6,8 +6,10 @@ description: Add a plugin (a feature with its own view), or a frame (a sub-view)
 
 # Add a plugin
 
-1. Read `docs/decisions/thin-interface-over-terraform.md`, and pick a free key in `docs/development/views.md`, Assigned
-   and free keys.
+1. Read `docs/decisions/thin-interface-over-terraform.md`. The pages come first, in a pull request of their own, and the
+   plugin follows them: its page `docs/plugins/<id>.md`, shaped like `docs/plugins/validate.md`, with an entry in
+   `docs/_data/nav.yml`; a free key in `docs/development/views.md`, Assigned and free keys; and its ID in
+   `docs/guides/configuration.md`, Turn a feature off. Check them with `mise run docs:build && mise run docs:check`.
 2. Copy `plugins/version` to `plugins/<id>`. It shows the whole shape: `sdk.PluginBase`, `Init(deps *sdk.PluginDeps)`, a
    typed `Input` with `Activate`, and the output ports. Its `Configure` receives the tfui version from
    `cmd/tfui/registry.go`: return nil in yours. If yours reads the member, add `HandleContextChanged` and call
@@ -17,9 +19,7 @@ description: Add a plugin (a feature with its own view), or a frame (a sub-view)
    A list starts from `pkg/sdk/browser`, as `plugins/state` does.
 4. Register it in `newRegistry` in `cmd/tfui/registry.go`, with its key and `MenuVisible` in `plugin.PluginMeta`.
 5. For a command, use the `add-command` skill.
-6. Document it in `docs/plugins/<id>.md`, shaped like `docs/plugins/validate.md`, and add it to `docs/_data/nav.yml`.
-   Add its ID to the list in `docs/guides/configuration.md`, Turn a feature off.
-7. Run the Done check of `AGENTS.md`, then `mise run docs:build && mise run docs:check`.
+6. Run the Done check of `AGENTS.md`.
 
 # Add a frame
 

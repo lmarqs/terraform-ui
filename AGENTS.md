@@ -54,7 +54,8 @@ a check fails again after a fix, a command is refused, or a decision is left ope
   calls `Init()`, as `plugins/version/version_test.go` does; integration tests in `tests/integration/`.
 - Settings: `tfui.hcl` per project ([configuration](docs/guides/configuration.md)).
 - Decisions: `docs/decisions/`; the glossary is `CONTEXT.md`.
-- Other documentation: [docs/README.md](docs/README.md).
+- Other documentation: [docs/README.md](docs/README.md) says what goes into the docs and on which page. The docs change
+  before the code, in a pull request of their own; an implementation leaves them alone.
 - A procedure an agent repeats: a skill in `.agents/skills/`.
 - A trap in one area: `.agents/memory/`, listed under Deep dive.
 
