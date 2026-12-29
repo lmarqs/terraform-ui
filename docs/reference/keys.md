@@ -120,6 +120,8 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
   ends, and whether it failed.
 - **`q` and `:q` do not quit tfui** during a plan, an apply or another change; the bottom line says what runs. `:q!` and
   `Ctrl+C` quit, and [stop terraform](#stop-terraform-with-ctrlc).
+- **A plan that runs only for Risk, Phantom Changes or Blast Radius** is the exception: `q` quits during it, and a change of
+  the pins, the directory or the workspace stops it, because its result is then of no use.
 
 ## Stop terraform with Ctrl+C
 
