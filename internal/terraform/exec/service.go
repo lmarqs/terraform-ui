@@ -385,6 +385,7 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string, opts sdk.F
 			}
 			cmd := exec.CommandContext(ctx, binary, append([]string{command.Verb}, command.Args...)...)
 			cmd.Dir = s.workingDir
+			cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 			return cmd.Run()
 		})

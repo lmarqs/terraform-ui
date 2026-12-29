@@ -24,12 +24,14 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			name, err := svc.Workspace(context.Background())
-			if err != nil {
-				return fmt.Errorf("workspace show failed: %w", err)
-			}
-			fmt.Println(name)
-			return nil
+			var name string
+			return svc.run("workspace show", func(ctx context.Context) (err error) {
+				name, err = svc.Workspace(ctx)
+				return err
+			}, func() error {
+				fmt.Println(name)
+				return nil
+			})
 		},
 	}
 
@@ -42,22 +44,24 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			workspaces, err := svc.WorkspaceList(context.Background())
-			if err != nil {
-				return fmt.Errorf("workspace list failed: %w", err)
-			}
-			current, err := svc.Workspace(context.Background())
-			if err != nil {
-				return fmt.Errorf("workspace list failed: %w", err)
-			}
-			for _, ws := range workspaces {
-				if ws == current {
-					fmt.Printf("* %s\n", ws)
-				} else {
-					fmt.Printf("  %s\n", ws)
+			var workspaces []string
+			var current string
+			return svc.run("workspace list", func(ctx context.Context) (err error) {
+				if workspaces, err = svc.WorkspaceList(ctx); err != nil {
+					return err
 				}
-			}
-			return nil
+				current, err = svc.Workspace(ctx)
+				return err
+			}, func() error {
+				for _, ws := range workspaces {
+					if ws == current {
+						fmt.Printf("* %s\n", ws)
+					} else {
+						fmt.Printf("  %s\n", ws)
+					}
+				}
+				return nil
+			})
 		},
 	}
 
@@ -70,10 +74,11 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := svc.WorkspaceSelect(context.Background(), args[0]); err != nil {
-				return fmt.Errorf("workspace select failed: %w", err)
-			}
-			return svc.report("Switched to workspace %q.\n", args[0])
+			return svc.run("workspace select", func(ctx context.Context) error {
+				return svc.WorkspaceSelect(ctx, args[0])
+			}, func() error {
+				return svc.report("Switched to workspace %q.\n", args[0])
+			})
 		},
 	}
 
@@ -89,10 +94,11 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := svc.WorkspaceNew(context.Background(), args[0]); err != nil {
-				return fmt.Errorf("workspace new failed: %w", err)
-			}
-			return svc.report("Created and switched to workspace %q!\n", args[0])
+			return svc.run("workspace new", func(ctx context.Context) error {
+				return svc.WorkspaceNew(ctx, args[0])
+			}, func() error {
+				return svc.report("Created and switched to workspace %q!\n", args[0])
+			})
 		},
 	}
 	bindLockFlags(newCmd, &newLock, &newLockTimeout)
@@ -111,10 +117,11 @@ func buildWorkspaceCommand(session *Session) *cobra.Command {
 				return err
 			}
 			opts := sdk.WorkspaceDeleteOptions{Force: deleteForce}
-			if err := svc.WorkspaceDelete(context.Background(), args[0], opts); err != nil {
-				return fmt.Errorf("workspace delete failed: %w", err)
-			}
-			return svc.report("Deleted workspace %q!\n", args[0])
+			return svc.run("workspace delete", func(ctx context.Context) error {
+				return svc.WorkspaceDelete(ctx, args[0], opts)
+			}, func() error {
+				return svc.report("Deleted workspace %q!\n", args[0])
+			})
 		},
 	}
 	deleteCmd.Flags().BoolVar(&deleteForce, "force", false, "Force deletion of a non-empty workspace")
