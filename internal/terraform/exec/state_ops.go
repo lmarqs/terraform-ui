@@ -18,8 +18,8 @@ func (s *ExecService) StateList(ctx context.Context, opts ...sdk.StateListOption
 	if cfg.ShouldSkipCache() {
 		s.cache.InvalidateState()
 	}
-	if resources, ok := s.cache.GetResources(); ok {
-		return resources, nil
+	if resources, _, ok, err := s.cache.State(); ok {
+		return resources, err
 	}
 	resources, _, err := s.fetchState(ctx)
 	return resources, err

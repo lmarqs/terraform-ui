@@ -285,7 +285,7 @@ func TestParseRawState(t *testing.T) {
 			wantAddresses: []string{"module.vpc.aws_vpc.main"},
 		},
 		{
-			name: "data sources excluded",
+			name: "data sources",
 			input: `{
 				"version": 4,
 				"resources": [
@@ -305,8 +305,8 @@ func TestParseRawState(t *testing.T) {
 					}
 				]
 			}`,
-			wantResources: 1,
-			wantAddresses: []string{"aws_instance.web"},
+			wantResources: 2,
+			wantAddresses: []string{"data.aws_ami.latest", "aws_instance.web"},
 		},
 		{
 			name:          "empty state with no resources",
@@ -449,7 +449,7 @@ func TestBuildAddress(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := buildAddress(tt.module, tt.resType, tt.resName, tt.indexKey)
+			got := buildAddress(tt.module, "managed", tt.resType, tt.resName, tt.indexKey)
 			if got != tt.want {
 				t.Errorf("buildAddress() = %q, want %q", got, tt.want)
 			}

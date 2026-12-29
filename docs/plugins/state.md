@@ -108,7 +108,7 @@ The details are JSON, so a `"` or `\` in a value shows with a backslash before i
 
 A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk, and when a removal or move starts.
 
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in the `input` of a `terraform_data`.
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in an object whose only keys are `type` and `value`.
 
 ### Delete a resource with its instances
 

@@ -422,7 +422,7 @@ terraform state pull | tfui state -state - -ci # addresses from piped state
 tfui -plan ./plan.json -macro ./review.tape    # macro over a pre-seeded plan
 ```
 
-A file is re-read when a mutation invalidates the data, and `^r` in Plan re-reads the `-plan` file (a read or parse error shows in place); stdin is read once, so with `-plan -` Plan shows no `^r`.
+A file is re-read when a mutation invalidates the data. `^r` also re-reads it: the `-plan` file in Plan, the `-state` file in State. When the file cannot be read or parsed, the view shows that error, and the next `^r` tries the same file again. Stdin is read once, so with `-plan -` Plan shows no `^r`.
 
 ### File arguments
 
