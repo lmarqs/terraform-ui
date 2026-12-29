@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 )
 
 type Manifest struct {
@@ -38,17 +39,10 @@ type Recorder struct {
 	writeErr error
 }
 
-// keyGate is a model that drops some keys. A replay runs at another pace, so a dropped key
-// in the tape could act there.
-type keyGate interface {
-	AcceptsKey(msg tea.KeyMsg) bool
-}
-
-// keyReplayer is a model that knows, after it handled a key, which key does the same in a
-// replay, where every command has ended before the next key. ok is false when none does.
-// For a paste, key holds the text that was taken, which the tape types one key at a time.
-type keyReplayer interface {
-	ReplayKey(pressed tea.KeyMsg) (key tea.KeyMsg, ok bool)
+// textTaker is a model that says which part of a pasted text it takes. The tape types that
+// part one key at a time, and the rest could act as keys.
+type textTaker interface {
+	TakenText(pasted []rune) []rune
 }
 
 func NewRecorder(inner tea.Model, dir string, width, height int) *Recorder {
@@ -74,23 +68,19 @@ func (r *Recorder) Init() tea.Cmd {
 }
 
 func (r *Recorder) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	key, recorded := msg.(tea.KeyMsg)
-	if gate, ok := r.inner.(keyGate); ok && recorded {
-		recorded = gate.AcceptsKey(key)
-	}
-	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		r.recordResize(size)
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		if taker, ok := r.inner.(textTaker); ok && frames.IsTextInput(msg) {
+			msg.Runes = taker.TakenText(msg.Runes)
+		}
+		r.recordKey(msg)
+	case tea.WindowSizeMsg:
+		r.recordResize(msg)
 	}
 
 	var cmd tea.Cmd
 	if r.inner != nil {
 		r.inner, cmd = r.inner.Update(msg)
-	}
-	if replayer, ok := r.inner.(keyReplayer); ok && recorded {
-		key, recorded = replayer.ReplayKey(key)
-	}
-	if recorded {
-		r.recordKey(key)
 	}
 	if r.inner != nil {
 		r.CaptureView(r.inner.View())

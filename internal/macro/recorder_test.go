@@ -6,9 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -558,57 +560,22 @@ func TestRecorder_WhenRecordingOverAnExistingRecording_ShouldMakeItsFilesPrivate
 	}
 }
 
-// pickyModel accepts only one key.
-type pickyModel struct {
-	recorderTestModel
-	accepts string
+// takingModel takes the letters of a paste.
+type takingModel struct{ recorderTestModel }
+
+func (m takingModel) Update(tea.Msg) (tea.Model, tea.Cmd) { return m, nil }
+
+func (takingModel) TakenText(pasted []rune) []rune {
+	return slices.DeleteFunc(slices.Clone(pasted), func(r rune) bool { return !unicode.IsLetter(r) })
 }
 
-func (m pickyModel) AcceptsKey(msg tea.KeyMsg) bool { return msg.String() == m.accepts }
-
-func TestRecorder_GivenAModelThatDropsKeys_ShouldRecordOnlyTheAcceptedOnes(t *testing.T) {
+func TestRecorder_GivenKeysAndAPaste_ShouldRecordEveryKeyAndTheTextThatWasTaken(t *testing.T) {
 	dir := t.TempDir()
-	rec := NewRecorder(pickyModel{accepts: "q"}, dir, 80, 24)
+	rec := NewRecorder(takingModel{}, dir, 80, 24)
 
-	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
-	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
-
-	if err := rec.Finalize(); err != nil {
-		t.Fatal(err)
-	}
-	tape, err := os.ReadFile(filepath.Join(dir, "recording.tape"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(tape) != "key q\n" {
-		t.Errorf("tape = %q, want only the accepted key", tape)
-	}
-}
-
-// busyModel refuses s, and closes its command line on enter as esc would.
-type busyModel struct {
-	recorderTestModel
-	updated bool
-}
-
-func (m busyModel) Update(tea.Msg) (tea.Model, tea.Cmd) {
-	m.updated = true
-	return m, nil
-}
-
-func (m busyModel) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
-	if pressed.Type == tea.KeyEnter {
-		return tea.KeyMsg{Type: tea.KeyEsc}, m.updated
-	}
-	return pressed, m.updated && pressed.String() != "s"
-}
-
-func TestRecorder_GivenAModelThatRefusedKeys_ShouldRecordWhatTheKeysDid(t *testing.T) {
-	dir := t.TempDir()
-	rec := NewRecorder(busyModel{}, dir, 80, 24)
-
-	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("p")})
-	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("/")})
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a[b\n"), Paste: true})
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1"), Paste: true})
 	rec.Update(tea.KeyMsg{Type: tea.KeyEnter})
 
 	if err := rec.Finalize(); err != nil {
@@ -618,8 +585,8 @@ func TestRecorder_GivenAModelThatRefusedKeys_ShouldRecordWhatTheKeysDid(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(tape) != "key p\nkey esc\n" {
-		t.Errorf("tape = %q, want the key that acted and what the refused enter did", tape)
+	if want := "key /\nkey a\nkey b\nkey enter\n"; string(tape) != want {
+		t.Errorf("tape = %q, want %q", tape, want)
 	}
 }
 
