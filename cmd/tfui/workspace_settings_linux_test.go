@@ -79,7 +79,7 @@ func TestDirectCommands_GivenNoFlagForASetting_ShouldNotAskForTheWorkspace(t *te
 		want []string
 	}{
 		{"workspace show", []string{"workspace show -no-color"}},
-		{"workspace list", []string{"workspace list -no-color", "workspace show -no-color"}}, // to mark the selected one
+		{"workspace list", []string{"workspace list -no-color"}},
 		{"workspace select prod", []string{"workspace select -no-color prod"}},
 		{"force-unlock --force id", []string{"force-unlock -no-color -force=true id"}},
 	} {

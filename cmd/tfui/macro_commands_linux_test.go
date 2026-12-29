@@ -40,10 +40,10 @@ var macroCommands = map[string][]struct {
 	},
 	"tfui version": {{args: "version"}, {args: "version --json"}},
 	"tfui workspace show": {
-		{"workspace show", "default\n"},
+		{"workspace show", "terraform -chdir=<dir> workspace show\n"},
 	},
 	"tfui workspace list": {
-		{"workspace list", "* default\n"},
+		{"workspace list", "terraform -chdir=<dir> workspace list\n"},
 	},
 	"tfui workspace select": {
 		{"workspace select dev", "terraform -chdir=<dir> workspace select dev\n"},
