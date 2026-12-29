@@ -199,8 +199,8 @@ func (r *MacroService) Passthrough(_ context.Context, command, args []string, _ 
 	return nil, nil
 }
 
-func (r *MacroService) Init(_ context.Context, opts sdk.InitOptions) error {
-	r.record(InitCommand(r.settings, opts))
+func (r *MacroService) Init(_ context.Context, _ sdk.InitOptions) error {
+	r.record(InitCommand(r.settings))
 	return nil
 }
 

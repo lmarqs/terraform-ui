@@ -165,6 +165,7 @@ func TestTerraformFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 	notInTfui := map[string][]string{
 		"plan":             {"destroy", "detailed-exitcode", "input", "no-color", "refresh-only", "state"},
 		"apply":            {"destroy", "input", "no-color", "refresh-only", "state"},
+		"init":             {"input", "json", "no-color"},
 		"import":           {"config", "input", "no-color", "state"},
 		"taint":            {"state"},
 		"untaint":          {"state"},

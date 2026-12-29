@@ -65,19 +65,21 @@ func TestSettingFlags_GivenANegativeParallelism_ShouldLeaveItForTerraformToRejec
 }
 
 func TestMacroService_GivenTypedFlags_ShouldRecordEachOnTheCommandThatHasIt(t *testing.T) {
-	typed := sdk.TypedFlags{"-var=a=1", "-target=a.b", "-lock", "-backup=b"}
+	typed := sdk.TypedFlags{"-var=a=1", "-target=a.b", "-lock", "-backup=b", "-upgrade=false"}
 	svc := newRecorder().WithSettings(sdk.TerraformSettings{Parallelism: "5", Typed: typed}).(*MacroService)
 
 	_, _ = svc.Plan(context.Background(), sdk.PlanOptions{PlanFile: "p"})
 	_ = svc.Apply(context.Background(), sdk.ApplyOptions{PlanFile: "p"})
 	_ = svc.Apply(context.Background(), sdk.ApplyOptions{AutoApprove: true})
 	_ = svc.Taint(context.Background(), "a.b")
+	_ = svc.Init(context.Background(), sdk.InitOptions{})
 
 	want := []string{
 		"terraform plan -parallelism=5 -out=p -var=a=1 -target=a.b -lock",
 		"terraform apply -parallelism=5 -var=a=1 -lock -backup=b p",
 		"terraform apply -parallelism=5 -auto-approve -var=a=1 -target=a.b -lock -backup=b",
 		"terraform taint -lock -backup=b a.b",
+		"terraform init -lock -upgrade=false",
 	}
 	if got := recorded(svc); !slices.Equal(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)

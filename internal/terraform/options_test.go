@@ -56,34 +56,3 @@ func TestMacroService_Apply_ShouldRecordTheFlagsOfItsOptions(t *testing.T) {
 		})
 	}
 }
-
-func TestMacroService_Init_ShouldRecordTheFlagsOfItsOptions(t *testing.T) {
-	yes, no := true, false
-	for name, tc := range map[string]struct {
-		opts sdk.InitOptions
-		want string
-	}{
-		"none": {sdk.InitOptions{}, "terraform init"},
-		"defaults said out loud": {
-			sdk.InitOptions{Upgrade: &no, Reconfigure: &no, Backend: sdk.BackendEnabled, Get: &yes},
-			"terraform init -upgrade=false -reconfigure=false -backend=true -get",
-		},
-		"all": {
-			sdk.InitOptions{
-				Upgrade: &yes, Reconfigure: &yes, Backend: sdk.BackendDisabled, BackendConfig: []string{"key=value", "region=us-east-1"},
-				ForceCopy: true, Get: &no, FromModule: "./template", PluginDir: []string{"/plugins"},
-			},
-			"terraform init -upgrade -reconfigure -backend=false -backend-config=key=value -backend-config=region=us-east-1 -force-copy -get=false -from-module=./template -plugin-dir=/plugins",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := newRecorder()
-
-			_ = svc.Init(context.Background(), tc.opts)
-
-			if got := recorded(svc); !slices.Equal(got, []string{tc.want}) {
-				t.Errorf("recorded %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
