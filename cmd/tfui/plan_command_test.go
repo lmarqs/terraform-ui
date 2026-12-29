@@ -1,9 +1,11 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/config"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	"github.com/spf13/cobra"
 )
@@ -62,6 +64,50 @@ func assertStrings(t *testing.T, label string, got, want []string) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("%s = %q, want %q", label, got, want)
+		}
+	}
+}
+
+func TestPlanCommand_GivenRefreshFalse_ShouldTellItFromNotGiven(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want sdk.RefreshMode
+	}{
+		{nil, sdk.RefreshDefault},
+		{[]string{"--refresh=false"}, sdk.RefreshDisabled},
+		{[]string{"--refresh=true"}, sdk.RefreshEnabled},
+		{[]string{"--refresh"}, sdk.RefreshEnabled},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			var refresh bool
+			c := &cobra.Command{Use: "x", RunE: func(*cobra.Command, []string) error { return nil }}
+			bindRefreshFlag(c, &refresh)
+			c.SetArgs(tc.args)
+			if err := c.Execute(); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := refreshModeFrom(c, refresh); got != tc.want {
+				t.Errorf("refreshModeFrom() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestPlanCommand_GivenAReplaceWithQuotesAndCommas_ShouldBindVerbatim(t *testing.T) {
+	c := buildPlanCommand(&Session{})
+	if err := c.ParseFlags([]string{`--replace=module.a["x,y"].b.c`, "--replace=d.e"}); err != nil {
+		t.Fatal(err)
+	}
+
+	assertStrings(t, "--replace", mustStringArray(c, "replace"), []string{`module.a["x,y"].b.c`, "d.e"})
+}
+
+func TestApplyCommand_ShouldTakeNoModeFlags(t *testing.T) {
+	c := buildApplyCommand(&Session{})
+	for _, name := range []string{"refresh", "replace"} {
+		if c.Flags().Lookup(name) != nil {
+			t.Errorf("tfui apply has --%s", name)
 		}
 	}
 }

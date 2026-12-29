@@ -25,6 +25,7 @@ Review a `terraform plan` as a tree with a risk badge on each change. Filter it,
 | See what will change | Press `p` | `tfui plan -ci` |
 | Get plan as JSON | — | `tfui plan -json` |
 | Plan specific resources | Press `p`, pin resources | `tfui plan -target X` |
+| Plan to replace a resource | — | `tfui plan -replace X` |
 | Plan then apply | `p` → review → `a` → `y` | `tfui apply` |
 
 ## In tfui
@@ -151,7 +152,7 @@ A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
 
-A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
+A plan loaded with `-plan` ignores those targets, but the plan command that a macro or `tfui -dry-run` records has them, so its apply covers no more than you asked for. The loaded plan shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
 
@@ -250,6 +251,9 @@ tfui plan -project ./infra -json
 
 # Targeted: plan only specific resources
 tfui plan -project ./infra -target aws_instance.web -target aws_s3_bucket.old
+
+# Replace: plan to replace one resource
+tfui plan -project ./infra -replace aws_instance.web
 
 # With chdir
 tfui plan -project ./infra -chdir modules/networking

@@ -24,6 +24,9 @@ type Input struct {
 	// Targets bind to the cmd-side --target flag. When non-empty, the plugin
 	// scopes the plan to these resources via PlanOptions.Targets.
 	Targets []string
+	// Refresh and Replace bind to the cmd-side -refresh and -replace flags.
+	Refresh sdk.RefreshMode
+	Replace []string
 	// JSON, when true, returns the raw bytes from `terraform show -json
 	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
 	JSON bool
@@ -330,6 +333,8 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	e.targeted = len(opts.Targets) > 0
 	opts.PlanFile = e.allocPlanFile()
+	opts.Refresh = e.input.Refresh
+	opts.Replace = e.input.Replace
 	opts.Reread = reread
 
 	if e.input.JSON {

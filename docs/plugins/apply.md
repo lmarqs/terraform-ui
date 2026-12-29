@@ -99,6 +99,7 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 
 - `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
 - `tfui apply -auto-approve -target X` plans and applies in one run, with no saved plan to review.
+- `tfui apply` has no `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`; the flags last for the later plans of that session too, until you switch to another member or workspace.
 - Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
 
 Either way, terraform also plans what the targets depend on.

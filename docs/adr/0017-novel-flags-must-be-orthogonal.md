@@ -27,6 +27,8 @@ The incident that forced the rule: a `-interactive` flag was proposed for form-c
 - The UX need behind `-interactive` (guided form vs auto-run) is handled by the activation path, not a flag. The TUI menu activates the plugin with a zero `Input`, which shows the form for configuration; a CLI command fills `Input` from its flags, and a plugin given flag values auto-submits (flags = declared intent). `plugins/init` works this way.
 - Plugins are invocation-agnostic (ADR-0006). The activation path distinction is architectural, not flag-driven.
 
+- One exception, for safety: `tfui plan` refuses `-plan` with `-refresh` or `-replace` while it records commands. The commands plan again, and tfui cannot tell whether the loaded plan was made with the flag, so both recording and dropping it could apply something that nobody saw.
+
 ## Considered Options
 
 ### A `-interactive` flag
