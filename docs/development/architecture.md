@@ -45,13 +45,13 @@ A plugin implements `sdk.Plugin` and any optional interface of the SDK. One that
 ### PluginDeps and Context
 
 `Init` receives `sdk.PluginDeps`, which does not change while tfui runs. Everything that shapes a terraform command is in
-`sdk.Context` instead: directory, workspace, pins, settings and a `Service` bound to them. The app replaces the Context
-whole on every change ([why](../decisions/context-replaced-whole.md)), so a plugin reads it at the start of each
+`sdk.Context` instead: directory, workspace, the pins of Plan, settings and a `Service` bound to them. The app replaces
+the Context whole on every change ([why](../decisions/context-replaced-whole.md)), so a plugin reads it at the start of each
 operation, keeps no copy, and reacts through `ContextChangedHandler`.
 
-Pins are the user's selection; targets are terraform's `-target` flags. Only the Context turns one into the
-other. Apply gets no targets, because terraform ignores `-target` on a saved plan and applies all of it
-([why](../decisions/apply-runs-the-reviewed-plan.md)). Pins are always resource addresses: pinning a module row pins every
+Pins are the user's selection in one view; targets are terraform's `-target` flags. Only the Context turns the pins of
+Plan into targets. State keeps its own pins, which shape no plan. Apply gets no targets, because terraform ignores
+`-target` on a saved plan and applies all of it ([why](../decisions/apply-runs-the-reviewed-plan.md)). Pins are always resource addresses: pinning a module row pins every
 resource under it.
 
 ### Event Bus
@@ -154,11 +154,10 @@ A driver runs the app without a terminal, for tapes, headless commands and tests
 
 This flow crosses most of the parts above:
 
-1. Plan runs `terraform plan` with the pins as targets and saves a plan file. The app unpins what the plan no longer
-   changes; the plan stays current.
-2. `internal/planreview` calls a plan current until the state or configuration changes, the Context changes other than by
-   that unpin, or a newer plan completes. Plan asks it each time and keeps no answer.
+1. Plan runs `terraform plan` with the pins as targets and saves a plan file.
+2. `internal/planreview` calls a plan current until the state or configuration changes, the Context changes, or a newer
+   plan completes. Plan asks it each time and keeps no answer.
 3. `a` or `A` on a plan that is not current plans again and applies nothing. On a current one it sends the plan file to
    Apply, and the app drops the request if the plan stopped being current on the way.
-4. Apply asks, unless the key was `A`, and applies the file. Whether that succeeds or fails, the app clears the pins and
-   ends the plan, because terraform may have changed something.
+4. Apply asks, unless the key was `A`, and applies the file. Whether that succeeds or fails, the app clears the pins of
+   Plan and ends the plan, because terraform may have changed something.

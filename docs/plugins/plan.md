@@ -22,7 +22,7 @@ Review a `terraform plan` as a list, or as a tree with `Ctrl+t`, with a risk bad
 |---|---|---|
 | See what will change | Press `p` | `tfui plan -ci` |
 | Get plan as JSON | — | `tfui plan -json` |
-| Plan specific resources | Press `p`, pin resources | `tfui plan -target X` |
+| Plan specific resources | Press `p`, pin resources, press `Ctrl+r` | `tfui plan -target X` |
 | Plan to replace a resource | — | `tfui plan -replace X` |
 | Plan then apply | `p` → review → `a` → `y` | `tfui apply` |
 
@@ -83,7 +83,7 @@ The [Risk](risk.md) details show the same diffs, where sensitive values always s
 
 An attribute that terraform marks sensitive shows as `(sensitive)`. In the details, `x` reveals the first one and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it.
 
-A revealed value is hidden again when you close the details or another view opens.
+A revealed value is hidden again when you close the details.
 
 ### What `a` and `A` do
 
@@ -103,7 +103,7 @@ A plan is stale after:
 - something invalidates it, such as an apply, even a failed or cancelled one
 - a replan fails or is cancelled
 
-An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown. When a plan finishes, tfui unpins the resources it does not change, unless the [plan failed](#a-loaded-plan-that-failed). The unpin leaves the plan current.
+An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown.
 
 On a stale plan, `a` and `A` plan again, and the list shows the result with this line under its summary:
 
@@ -133,25 +133,20 @@ On the command line, `tfui plan` writes the tree view without its `Risk:` line, 
 
 ### Targeted plans
 
+Pin resources with `Space`, then replan with `Ctrl+r` or `a`: terraform plans only them. Pins stay until an apply or until you
+remove them, also those of resources that the replan does not change.
+
 A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead.
 
 A plan loaded with `-plan` ignores those targets, but the plan command that a macro or `tfui -dry-run` records has them. The loaded plan shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too.
 
-Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
-
-### Pins without an instance key
-
-A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it, and stays while any of them changes:
-
-- Those instances show as pinned, and `Ctrl+p` lists them.
-- `Space` on any of them drops the pin for all of them.
-- Taint and untaint from the `!` palette act on the ones the plan changes.
+Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan.
 
 ### Batch taint and untaint
 
-The `!` palette asks about every pinned resource at once. The [rules for questions](../reference/keys.md#answer-a-question) say what it lists and when it closes by itself.
+The `!` palette asks about every pinned resource at once. The [rules for questions](../reference/keys.md#answer-a-question) say what it lists.
 
 ### Forgets, moves, imports and outputs
 

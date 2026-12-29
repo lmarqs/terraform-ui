@@ -47,7 +47,7 @@ func newTestPlugin(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
 ```
 
 The harness records what the plugin asks of the app, such as `h.PinRequests`, and does not carry it out: to simulate a
-pin, set `h.Ctx.Pins`. The comments in `pkg/sdk/sdktest/testdeps.go` describe every field.
+pin in Plan, set `h.Ctx.Pins`. The comments in `pkg/sdk/sdktest/testdeps.go` describe every field.
 
 `sdktest.MockService` stands in for terraform. Set only the functions that your test needs; the others return zero
 values:

@@ -34,13 +34,13 @@ tfui -project ./infra         # Full TUI rooted at ./infra
 tfui -plan ./plan.json        # Full TUI with a pre-seeded plan (see Pre-seeded data)
 tfui -state ./terraform.tfstate  # Full TUI with pre-loaded state
 tfui -dry-run                  # Full TUI that records terraform commands instead of running them
-tfui -target aws_instance.web  # Full TUI with aws_instance.web already pinned
+tfui -target aws_instance.web  # Full TUI, where every plan has this target
 ```
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `-dry-run` | `false` | Record terraform commands instead of running them; print them to stdout on exit |
-| `-target` | | Start with this resource address pinned (repeatable, taken verbatim) |
+| `-target` | | Target of every plan of the session, as in [`tfui plan`](#tfui-plan) |
 
 `-dry-run` runs the same interactive TUI, but no terraform command
 runs and no state changes. The TUI renders on stderr, so stderr must
@@ -64,24 +64,6 @@ tfui -dry-run -record ./session/                      # frames, tape and command
 
 `-dry-run` belongs to `tfui` with no command; a subcommand rejects it as an unknown flag, except
 [`tfui state VERB`](#tfui-state), where it is the flag of terraform.
-
-`-target` on `tfui` with no command pins each address, so the session starts with that selection and you add or
-remove pins as usual. A pin is not a target until you plan: opening Plan runs `terraform plan -target=<address>`
-for each pin, and apply runs the plan file that plan produced.
-
-With `-plan`, the pins mark their rows but do not narrow Plan while [the loaded plan](#pre-seeded-data--plan--state)
-answers it: Plan shows every change in the file.
-
-Each value is a resource address, as
-you would pin in the TUI: a resource instance (`aws_instance.web[0]`) or a resource (`aws_instance.web`, all its
-instances). A module path (`module.networking`) is not a pin, so tfui exits 1 and points you at `tfui plan -target`,
-which takes module scopes.
-
-The pins go to the member picked at startup: the directory you name, the one you pick in the Chdir screen, or a lone
-member.
-
-The command on the line decides the meaning of `-target`: with no command it pins (`tfui -target X`); with `plan` or
-`apply` it is that command's terraform target (`tfui plan -target X`), wherever it sits on the line.
 
 ### `tfui plan`
 
