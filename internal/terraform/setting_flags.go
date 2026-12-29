@@ -46,7 +46,7 @@ func SettingFlags(command string, settings sdk.TerraformSettings) []string {
 			flags = append(flags, "-var", name+"="+settings.Vars[name])
 		}
 	}
-	if takes&parallelism != 0 && settings.Parallelism > 0 {
+	if takes&parallelism != 0 && settings.Parallelism != 0 {
 		flags = append(flags, "-parallelism="+strconv.Itoa(settings.Parallelism))
 	}
 	if takes&locking != 0 {

@@ -107,6 +107,8 @@ tfui plan -target=aws_instance.web  # Targeted plan
 tfui plan -target=a -target=b        # Repeat the flag per address
 tfui plan -lock=false               # Skip state locking for this run
 tfui plan -lock-timeout=30s         # Retry a held lock for 30s
+tfui plan -var 'region=eu-west-1'   # Set a variable; repeat the flag per variable
+tfui plan -parallelism=5            # At most 5 concurrent operations
 ```
 
 `-target` is repeatable and each value reaches terraform verbatim, so quoted
@@ -116,7 +118,20 @@ comma-separated form — a comma is part of an address, not a separator.
 Every plan of the session, replans included, keeps `-target` and adds the pins to the targets. `-lock` and
 `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for every command of the session that
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
-untaint you start from them. A Context switch (another member or workspace) ends all three flags.
+untaint you start from them.
+
+`-var` and `-parallelism` go over the settings of `tfui.hcl` in every plan and apply of the session:
+
+- `-var name=value` overrides the `var` of that name. The value is everything after the first `=`, taken verbatim, so
+  `-var 'x=a=b'` and `-var 'x=["a"]'` work as typed.
+- `-parallelism` overrides `parallelism`. `0` counts as not given, so the setting of `tfui.hcl` stays.
+
+Do not put a secret in `-var`: a macro or dry run prints the value in its commands, terraform writes its command line to
+its own log when `TF_LOG` is set, and other users of the machine can see it in the process list. Set
+`TF_VAR_<name>` in the environment instead. tfui keeps the value out of its own errors, frames and `session.log`.
+
+A Context switch (another member or workspace) ends all these flags. A plan
+[loaded with `-plan`](#pre-seeded-data--plan--state) ignores `-var` and `-parallelism`, as it does `-target`.
 
 ### `tfui risk`
 
@@ -149,11 +164,14 @@ tfui apply -target=aws_instance.web # Plan view scoped to this address, then app
 tfui apply -target=a -target=b      # Repeat the flag per address
 tfui apply -lock=false              # Skip state locking for this run
 tfui apply -lock-timeout=30s        # Retry a held lock for 30s
+tfui apply -var 'region=eu-west-1'  # Set a variable; repeat the flag per variable
+tfui apply -parallelism=5           # At most 5 concurrent operations
 ```
 
 `-lock` and `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for the
 [commands that take them](../guides/configuration.md#which-commands-get-each-setting), the plans and the apply alike.
-Omitting them keeps what `tfui.hcl` says. They and `-target` last as long as those of [`tfui plan`](#tfui-plan) do.
+Omitting them keeps what `tfui.hcl` says. `-var` and `-parallelism` work as in [`tfui plan`](#tfui-plan), with or
+without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved

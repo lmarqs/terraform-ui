@@ -22,16 +22,19 @@ type Config struct {
 	ExtraArgs     []string
 	// Pins are the root -target addresses the TUI session starts with pinned.
 	Pins []string
-	// LockFlags hold for the Context the session starts in (ADR-0019).
-	LockFlags LockFlags
+	// CommandFlags hold for the Context the session starts in (ADR-0019).
+	CommandFlags CommandFlags
 	// Recording is set when -macro or -record is given.
 	Recording bool
 }
 
-// LockFlags are the state-locking flags of a command line. A zero field was not given.
-type LockFlags struct {
+// CommandFlags are the flags of a command line that go over settings of tfui.hcl. A zero
+// field was not given.
+type CommandFlags struct {
 	Lock        sdk.LockMode
 	LockTimeout sdk.LockTimeout
+	Vars        map[string]string
+	Parallelism int
 }
 
 type LoggerConfig struct {
