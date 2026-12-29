@@ -13,7 +13,7 @@ tfui is a [Bubble Tea](https://github.com/charmbracelet/bubbletea) app in which 
 only on a public SDK, and one command builder: whatever the user does ends in a terraform command. This page says how
 the parts fit and which decision is behind each. The code comments hold the detail of each part.
 
-How a view behaves in code is in the [view contract](view-contract.md), and how to test in [Testing](testing.md).
+The rules for a view are in [Views](views.md), and how to test in [Testing](testing.md).
 
 ## Dependency Direction
 
