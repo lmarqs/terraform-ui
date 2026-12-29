@@ -27,7 +27,7 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 
 ## In tfui
 
-Press `a` in Plan after reviewing the changes. Opened from Home, Apply has no reviewed plan and stays idle until Plan hands it one.
+Press `a` in Plan after reviewing the changes. Opened from Home, Apply shows the last apply of the session, or asks you to plan first when there was none.
 
 Apply runs every change in the plan and shows terraform's log with the elapsed time. To apply only some resources, see [Targeting](#targeting).
 

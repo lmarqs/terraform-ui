@@ -256,8 +256,9 @@ Opening an idle view loads it, and `Ctrl+r` loads a finished or failed one again
 plan invalidation, a workspace switch or, in Outputs, a pin change, the view goes idle and the next entry loads it. `Esc`
 back to an idle view is an entry too; for Plan it runs `terraform plan`. These load again without an entry:
 
-- State and Outputs with the filter open, and an open analysis view after a plan invalidation.
-- State after its own removal or move, even if the user left, unless it shows the error of that change.
+- The view on the screen, except Plan, when a change, an apply or an unlock drops its data. State first shows the error of a
+  change that failed.
+- State and Outputs with the filter open.
 - Workspaces after it created or deleted one.
 
 ### Loading
