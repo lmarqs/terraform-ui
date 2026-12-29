@@ -100,21 +100,14 @@ func TestRequestApply_GivenAReplanWithoutASummary_ShouldPlanAgain(t *testing.T) 
 }
 
 func TestActivate_GivenAReplanThatGaveNoPlan_ShouldPlanAgain(t *testing.T) {
-	for name, end := range map[string]func(p *Plugin){
-		"failed":    func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) },
-		"cancelled": (*Plugin).Cancel,
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, _, _ := deletionPlan(t)
-			p.Refresh()
-			end(p)
+	p, _, _ := deletionPlan(t)
+	p.Refresh()
+	p.Update(PlanResultMsg{Err: errors.New("boom")})
 
-			p.Activate(Input{})
+	p.Activate(Input{})
 
-			if !p.Busy() {
-				t.Error("Busy = false after Activate, want a replan")
-			}
-		})
+	if !p.Busy() {
+		t.Error("Busy = false after Activate, want a replan")
 	}
 }
 

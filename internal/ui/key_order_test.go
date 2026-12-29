@@ -169,7 +169,7 @@ func TestKeyOrder_GivenAPickerChangeRunning_WhenAPlanIsAsked_ShouldRefuseUntilIt
 					running := start(d)
 
 					d.drain(d.press(tea.KeyEsc))
-					d.expect(t, "workspace")
+					d.expect(t, "")
 					d.drain(openPlan(d))
 
 					if *plans != 0 || !strings.Contains(d.app.commandError, "workspace is running") {

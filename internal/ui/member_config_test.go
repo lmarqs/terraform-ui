@@ -593,7 +593,7 @@ func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatLoads_ShouldGoBackToI
 	}
 }
 
-func TestContextSwitch_GivenARefusedLoneMemberWhileRiskIsPending_ShouldSayThatItWasNotAssessed(t *testing.T) {
+func TestContextSwitch_GivenARefusedLoneMemberWhileRiskIsPending_ShouldStillShowTheRisk(t *testing.T) {
 	m, breakFile := newLoneMemberApp(t, true)
 	assessed := m.openPlanHoldingAssessment(t)
 	calls := m.terraformCalls()
@@ -605,12 +605,12 @@ func TestContextSwitch_GivenARefusedLoneMemberWhileRiskIsPending_ShouldSayThatIt
 	if got := activeID(m.app); got != "plan" {
 		t.Fatalf("on %s, want plan", got)
 	}
-	assertFitsShowing(t, m, "Risk not assessed yet")
+	assertFitsShowing(t, m, "risk unavailable: input_incomplete")
 	m.press("a")
 	if got := activeID(m.app); got != "apply" {
 		t.Fatalf("on %s, want the apply confirmation", got)
 	}
-	assertFitsShowing(t, m, "Risk not assessed yet")
+	assertFitsShowing(t, m, "risk unavailable: input_incomplete")
 	if got := m.terraformCalls() + len(m.svc.ApplyCalls); got != calls {
 		t.Errorf("the refused switch and the confirmation made %d terraform calls", got-calls)
 	}

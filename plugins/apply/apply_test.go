@@ -1041,25 +1041,6 @@ func TestRunApply_WhenRerun_ShouldDropThePreviousTally(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenCancelWithNilCancelFn_ShouldNotPanic(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	p.cancelFn = nil
-	p.Cancel()
-}
-
-func TestPlugin_WhenCancelWithCancelFn_ShouldCallIt(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	called := false
-	p.cancelFn = func() { called = true }
-	p.Cancel()
-	if !called {
-		t.Error("Cancel() should call cancelFn")
-	}
-	if p.cancelFn != nil {
-		t.Error("Cancel() should set cancelFn to nil")
-	}
-}
-
 func TestPlugin_WhenAutoApply_ShouldEnterLoadingAndStartTimer(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := New(svc).(*Plugin)
@@ -1275,10 +1256,9 @@ func TestUpdate_WhenTheLogOfAFailedApplyEndsDuringTheRetry_ShouldKeepTheRunningL
 	}
 
 	p.Update(frames.WaitForLine(oldCh)())
-	p.Update(tea.KeyMsg{Type: tea.KeyEsc})
 
-	if p.stack.Peek() != p.lastStream {
-		t.Error("the end of the first run's log closed the log of the retry")
+	if p.lastStream.Quits(tea.KeyMsg{Type: tea.KeyCtrlC}) {
+		t.Error("the end of the first run's log ended the log of the retry")
 	}
 }
 
@@ -1507,7 +1487,7 @@ func TestApplyPlan_GivenThePreviousLogOpen_ShouldShowTheConfirmationAndTakeItsKe
 
 // Plan can delete the plan file once the confirmation closes, so nothing of the
 // request may stay. A result that ended a run stays on screen.
-func TestCancel_GivenEachStatus_ShouldDropOnlyAnUnansweredRequest(t *testing.T) {
+func TestLeave_GivenEachStatus_ShouldDropOnlyAnUnansweredRequest(t *testing.T) {
 	input := Input{Plan: planDeleting(1, "r"), Risk: "Overall risk: HIGH", Targeted: true}
 	tests := []struct {
 		name     string
@@ -1535,7 +1515,7 @@ func TestCancel_GivenEachStatus_ShouldDropOnlyAnUnansweredRequest(t *testing.T) 
 			tt.arrange(t, p)
 			log, view := p.lastStream, p.View(80, 24)
 
-			p.Cancel()
+			p.Leave()
 
 			if p.Status() != tt.want || p.planFile != tt.planFile {
 				t.Errorf("Status() = %v, planFile = %q; want %v, %q", p.Status(), p.planFile, tt.want, tt.planFile)
@@ -1547,8 +1527,27 @@ func TestCancel_GivenEachStatus_ShouldDropOnlyAnUnansweredRequest(t *testing.T) 
 				return
 			}
 			if p.lastStream != log || p.View(80, 24) != view {
-				t.Errorf("Cancel changed the view from\n%s\nto\n%s", view, p.View(80, 24))
+				t.Errorf("Leave changed the view from\n%s\nto\n%s", view, p.View(80, 24))
 			}
 		})
+	}
+}
+
+func TestShowRun_GivenTheLogClosed_ShouldPutItBackOnce(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
+	p.ApplyPlan("/tmp/reviewed.tfplan", Input{})
+	p.Confirm()
+	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if p.stack.Peek() == p.lastStream || !p.Busy() {
+		t.Fatal("setup: Esc did not close the log of the running apply")
+	}
+
+	for range 2 {
+		p.ShowRun()
+		if p.stack.Peek() != p.lastStream || p.stack.Depth() != 1 {
+			t.Fatalf("%d frames with %q on top, want the log alone", p.stack.Depth(), p.stack.Peek().ID())
+		}
 	}
 }

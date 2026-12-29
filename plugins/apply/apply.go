@@ -49,7 +49,6 @@ type Plugin struct {
 	// failed plan-file run offers no retry: with the plan file spent, a retry
 	// would apply everything unreviewed.
 	appliedPlanFile bool
-	cancelFn        context.CancelFunc
 	stack           *sdk.Stack
 	lastStream      *frames.StreamFrame
 	// counts is terraform's own post-apply tally, read off the output stream.
@@ -148,6 +147,9 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		e.confirmed = false
 		e.status = sdk.StatusIdle
 		e.errMsg = ""
+		e.timer.Stop()
+		e.stack.Reset()
+		e.lastStream = nil
 	})
 }
 
@@ -184,15 +186,17 @@ func (e *Plugin) AutoApply() tea.Cmd {
 	return tea.Batch(e.runApply(), e.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation and an unanswered
-// confirmation. A result on screen stays.
-func (e *Plugin) Cancel() {
+// Leave implements sdk.Leaver: an unanswered confirmation ends with the look at it.
+func (e *Plugin) Leave() {
 	if e.status == StatusConfirming {
 		e.Abort()
 	}
-	if e.cancelFn != nil {
-		e.cancelFn()
-		e.cancelFn = nil
+}
+
+// ShowRun puts the log of the running apply on top, where the user may have closed it.
+func (e *Plugin) ShowRun() {
+	if e.stack.Peek() != e.lastStream {
+		e.stack.Push(e.lastStream)
 	}
 }
 
@@ -204,9 +208,8 @@ func (e *Plugin) Confirm() tea.Cmd {
 	return tea.Batch(e.runApply(), e.timer.Start())
 }
 
-// Abort drops the request being confirmed without cancelling in-flight
-// operations. Plan can delete its plan file from then on, so only a new request
-// may open the confirmation again.
+// Abort drops the request being confirmed. Plan can delete its plan file from then on, so
+// only a new request may open the confirmation again.
 func (e *Plugin) Abort() {
 	e.status = sdk.StatusIdle
 	e.confirmed = false
@@ -215,11 +218,9 @@ func (e *Plugin) Abort() {
 }
 
 func (e *Plugin) runApply() tea.Cmd {
-	e.Cancel()
 	e.counts = nil
 	e.applied = sdk.ApplyCounts{}
 	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
 
 	lw, ch := frames.NewLineWriter()
 	sf := frames.NewStreamFrame("terraform apply", ch, cancel).WithElapsed(e.timer.FormatElapsed)
@@ -242,6 +243,7 @@ func (e *Plugin) runApply() tea.Cmd {
 	start := time.Now()
 	return tea.Batch(
 		func() tea.Msg {
+			defer cancel()
 			err := svc.Apply(ctx, opts)
 			lw.Close()
 			return ApplyResultMsg{

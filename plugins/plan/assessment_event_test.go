@@ -98,48 +98,6 @@ func TestActivate_GivenFinishedPlan_ShouldNeverShowRunningPlanWhileReassessing(t
 	}
 }
 
-// TestCancel_GivenReassessmentPending_ShouldKeepPlanDoneAndReuseItOnNextEntry
-// models the App during a reassessment: no Terraform runs, so Plan is not Busy
-// and Esc (app.go Esc handling), DeactivateMsg and :q! all cancel it.
-func TestCancel_GivenReassessmentPending_ShouldKeepPlanDoneAndReuseItOnNextEntry(t *testing.T) {
-	summary := moduleSummary()
-	p, svc, _ := newAssessedPlugin(t, summary, allHigh(summary))
-	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-	pending := p.Activate(Input{})
-	if p.Busy() {
-		t.Fatal("Plan is Busy during a reassessment; Esc would leave it pending instead of cancelling it")
-	}
-
-	p.Cancel()
-
-	if p.Status() != sdk.StatusDone || p.ExitCode() != 2 {
-		t.Fatalf("leaving during reassessment: status=%v exit=%d; want the good plan to stay Done", p.Status(), p.ExitCode())
-	}
-	if view := ansi.Strip(p.View(120, 40)); strings.Contains(view, "cancelled") || !strings.Contains(view, "aws_s3_bucket.logs") {
-		t.Fatalf("leaving during reassessment view = %q; want the reviewed rows", view)
-	}
-	drainAssessmentPlan(t, p, pending, nil)
-	next := p.Activate(Input{})
-	if view := ansi.Strip(p.View(120, 40)); strings.Contains(view, "Running terraform plan") {
-		t.Fatalf("next entry view = %q; want no running plan", view)
-	}
-	drainAssessmentPlan(t, p, next, nil)
-	if len(svc.PlanCalls) != 1 {
-		t.Fatalf("next entry after leaving planned %d times; want 1", len(svc.PlanCalls))
-	}
-}
-
-func TestCancel_GivenReassessmentPending_ShouldReleasePendingAssessment(t *testing.T) {
-	summary := moduleSummary()
-	p, _, _ := newAssessedPlugin(t, summary, allHigh(summary))
-	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-	p.Activate(Input{})
-	p.Cancel()
-	if p.Busy() || !p.Ready() {
-		t.Fatalf("after Cancel busy=%v ready=%v; DeactivateMsg and :q! must release the pending assessment", p.Busy(), p.Ready())
-	}
-}
-
 func TestHandlePlanInvalidated_GivenIdleOrError_ShouldNotMarkPlanDone(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -149,11 +107,6 @@ func TestHandlePlanInvalidated_GivenIdleOrError_ShouldNotMarkPlanDone(t *testing
 		{"failed replan", func(t *testing.T, p *Plugin) {
 			drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
 			drainAssessmentPlan(t, p, p.Refresh(), nil)
-		}},
-		{"cancelled replan", func(t *testing.T, p *Plugin) {
-			drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-			p.Refresh()
-			p.Cancel()
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -298,31 +251,5 @@ func TestView_GivenPlanDoneAndAssessmentPending_ShouldShowRiskAssessmentInProgre
 				t.Fatalf("view after the assessment arrived = %q; want no %q", view, indicator)
 			}
 		})
-	}
-}
-
-func TestCancel_GivenAssessmentPending_ShouldSayThatRiskWasNotAssessedUntilTheNextEntry(t *testing.T) {
-	const notAssessed = "Risk not assessed yet"
-	summary := moduleSummary()
-	p, svc, _ := newAssessedPlugin(t, summary, allHigh(summary))
-	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-	p.Activate(Input{})
-
-	p.Cancel()
-
-	if view := ansi.Strip(p.View(120, 40)); !strings.Contains(view, notAssessed) {
-		t.Errorf("view = %q, want %q", view, notAssessed)
-	}
-	if risk := ansi.Strip(p.applyRequest("saved.tfplan", false).Risk); risk != notAssessed {
-		t.Errorf("the confirmation's risk = %q, want %q", risk, notAssessed)
-	}
-
-	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-
-	if view := ansi.Strip(p.View(120, 40)); strings.Contains(view, notAssessed) || !strings.Contains(view, "HIGH") {
-		t.Errorf("view after the next entry = %q, want the risk", view)
-	}
-	if got := len(svc.PlanCalls); got != 1 {
-		t.Errorf("terraform planned %d times, want once", got)
 	}
 }

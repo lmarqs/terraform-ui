@@ -5964,35 +5964,6 @@ func newRemovingApp(t *testing.T, standalone bool, err error) (d *appDriver, sta
 	return d, state, end, removal
 }
 
-func TestApp_GivenRemovalRunning_WhenEscPressed_ShouldOnlyCloseSubViews(t *testing.T) {
-	for _, standalone := range []bool{false, true} {
-		for name, open := range map[string]rune{"list": 0, "filter": '/'} {
-			t.Run(fmt.Sprintf("%s/standalone=%t", name, standalone), func(t *testing.T) {
-				d, state, end, removal := newRemovingApp(t, standalone, nil)
-				msg := firstResult(end)
-				if open != 0 {
-					d.key(open)
-					if d.press(tea.KeyEsc) != nil || state.Stack().Depth() != 1 {
-						t.Fatalf("Esc left %d frames, want the sub-view closed", state.Stack().Depth())
-					}
-				}
-
-				if cmd := d.press(tea.KeyEsc); cmd != nil {
-					t.Errorf("Esc on the list returned %#v, want nothing", cmd())
-				}
-
-				if (*removal).Err() != nil || !state.Busy() || d.app.nav.Active() == nil || d.app.nav.Active().ID() != "state" {
-					t.Fatalf("removal context = %v, Busy() = %t, active = %v; want State open and the removal running", (*removal).Err(), state.Busy(), d.app.nav.Active())
-				}
-				d.send(msg)
-				if cmd := d.press(tea.KeyEsc); cmd == nil {
-					t.Error("Esc does nothing after the removal ended")
-				}
-			})
-		}
-	}
-}
-
 func TestApp_GivenRemovalRunning_WhenQPressed_ShouldLetItFinish(t *testing.T) {
 	for _, standalone := range []bool{false, true} {
 		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
@@ -6192,5 +6163,35 @@ func (a *App) show(active sdk.Plugin, below ...sdk.Plugin) {
 	a.nav.Start(path[0])
 	for _, p := range path[1:] {
 		a.nav.Step(p)
+	}
+}
+
+func TestApp_GivenRemovalRunning_WhenEscPressed_ShouldLeaveOrStayWithoutStoppingIt(t *testing.T) {
+	for _, standalone := range []bool{false, true} {
+		for name, open := range map[string]rune{"list": 0, "filter": '/'} {
+			t.Run(fmt.Sprintf("%s/standalone=%t", name, standalone), func(t *testing.T) {
+				d, state, end, removal := newRemovingApp(t, standalone, nil)
+				msg := firstResult(end)
+				if open != 0 {
+					d.key(open)
+					if d.press(tea.KeyEsc) != nil || state.Stack().Depth() != 1 {
+						t.Fatalf("Esc left %d frames, want the sub-view closed", state.Stack().Depth())
+					}
+				}
+
+				d.drain(d.press(tea.KeyEsc))
+
+				if open := d.app.nav.Active() != nil; (*removal).Err() != nil || !state.Busy() || open != standalone {
+					t.Fatalf("removal context = %v, Busy() = %t, State open = %t; want the removal running, and State open only as a command", (*removal).Err(), state.Busy(), open)
+				}
+				d.drain(d.send(msg))
+				if state.Busy() {
+					t.Error("the result did not reach State")
+				}
+				if standalone && d.press(tea.KeyEsc) == nil {
+					t.Error("Esc does nothing after the removal ended")
+				}
+			})
+		}
 	}
 }

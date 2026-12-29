@@ -124,7 +124,6 @@ func TestRecord_GivenKeysWhileTerraformRuns_ShouldReplayToTheSameView(t *testing
 		"the view opened again":           {start: "p", during: "q q p", tape: "p q p", view: "plan"},
 		"the view opened again, then q q": {start: "p", during: "q q p q q", tape: "p q p q"},
 		"the view asked for over the log": {start: "p", during: ": p l a n enter", tape: "p : p l a n enter", view: "plan"},
-		"Esc on the view that runs":       {start: "p", during: "q esc", tape: "p", view: "plan"},
 		"a log that q leaves for Home":    {start: "p a y", during: "q", tape: "p a y q"},
 	} {
 		t.Run(name, func(t *testing.T) {

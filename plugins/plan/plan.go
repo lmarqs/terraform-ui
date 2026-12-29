@@ -30,8 +30,8 @@ const (
 type PlanResultMsg struct {
 	Summary *sdk.PlanSummary
 	Err     error
-	// run identifies the plan run, so a late result of a run the plugin
-	// cancelled or superseded is dropped.
+	// run identifies the plan run, so a late result of a run that a reset ended is
+	// dropped.
 	run context.Context
 }
 
@@ -64,12 +64,12 @@ type Plugin struct {
 	planCurrent   func(run sdk.AssessmentID) bool
 	pending       sdk.AssessmentID
 	lockInfo      *sdk.StateLock
-	outdated      bool // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; Reopen reads it, and Activate in JSON mode
-	cancelFn      context.CancelFunc
+	outdated      bool                // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; Reopen reads it, and Activate in JSON mode
 	run           context.Context     // the plan run whose result the plugin awaits
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
+	dropped       []sdk.PlanFile      // what runs still write whose result a reset dropped
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
@@ -143,7 +143,9 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
-	e.reset()
+	if !e.Busy() {
+		e.reset()
+	}
 	return nil
 }
 
@@ -173,15 +175,16 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
 func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	if e.status == sdk.StatusDone {
+	switch e.status {
+	case sdk.StatusDone:
 		// Keep results visible; Activate() will re-plan on next entry. The host
 		// drops results requested before the invalidation.
 		e.assessing = false
 		e.setAssessment(nil)
 		e.outdated = true
-		return nil
+	case sdk.StatusLoading:
+		e.outdated = true // terraform may have read the state before it changed
 	}
-	e.reset()
 	return nil
 }
 
@@ -199,12 +202,17 @@ func (e *Plugin) Reopen() tea.Cmd {
 // typing in: closing it would hand the next key to the App. Removes any stale
 // plan artifact from disk so subsequent runs start clean.
 func (e *Plugin) reset() {
-	e.cancelInflight()
+	if e.run != nil && e.Busy() { // terraform still writes the file and reads it
+		e.dropped = append(e.dropped, e.planFile)
+		context.AfterFunc(e.run, e.planFile.Cleanup)
+	} else {
+		e.planFile.Cleanup()
+	}
+	e.planFile = sdk.PlanFile{}
+	e.run = nil
 	e.assessment = nil
 	e.rows = nil
 	e.assessing = false
-	e.planFile.Cleanup()
-	e.planFile = sdk.PlanFile{}
 	e.reviewed = 0
 	e.status = sdk.StatusIdle
 	e.outdated = false
@@ -259,18 +267,6 @@ func (e *Plugin) refreshable() bool {
 	return !ok || !snapshot.PlanSnapshot()
 }
 
-// Cancel aborts any in-flight terraform operation.
-func (e *Plugin) Cancel() {
-	e.cancelInflight()
-	e.assessing = false
-	if e.status == sdk.StatusLoading {
-		e.timer.Stop()
-		e.status = sdk.StatusError
-		e.errMsg = "cancelled"
-		e.showList()
-	}
-}
-
 // showList leaves the list frame as the only frame. Stack.Clear keeps the root,
 // which is already a list frame, so pushing another would take two q presses to leave Plan.
 func (e *Plugin) showList() {
@@ -278,19 +274,10 @@ func (e *Plugin) showList() {
 	e.stack.Push(&listFrame{plugin: e})
 }
 
-// cancelInflight aborts the current terraform plan goroutine and leaves the
-// plugin's status alone, unlike Cancel.
-func (e *Plugin) cancelInflight() {
-	e.run = nil
-	if e.cancelFn != nil {
-		e.cancelFn()
-		e.cancelFn = nil
-	}
-}
-
-// ShowRun puts the log of the running plan on top, where `q` may have closed it.
+// ShowRun puts the log of the running plan on top, where the user may have closed it. A
+// -json plan has none.
 func (e *Plugin) ShowRun() {
-	if e.stack.Peek() == e.lastStream {
+	if e.input.JSON || e.stack.Peek() == e.lastStream {
 		return
 	}
 	e.stack.Clear()
@@ -298,12 +285,11 @@ func (e *Plugin) ShowRun() {
 }
 
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
-	e.cancelInflight()
 	e.reviewed = 0
 	e.jsonBytes = nil
 	e.outdated, e.replanned = false, false
 	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn, e.run = cancel, ctx
+	e.run = ctx
 
 	svc := e.Svc
 	var opts sdk.PlanOptions
@@ -318,6 +304,7 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	if e.input.JSON {
 		e.showList()
 		return func() tea.Msg {
+			defer cancel()
 			if fileErr != nil {
 				return planJSONMsg{Err: fileErr, run: ctx}
 			}
@@ -335,6 +322,7 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	opts.Writer = lw
 
 	return func() tea.Msg {
+		defer cancel()
 		defer lw.Close()
 		if fileErr != nil {
 			return PlanResultMsg{Err: fileErr, run: ctx}
@@ -347,8 +335,10 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 // Shutdown implements sdk.Shutdowner: the temp plan file holds variable values
 // in plaintext and must not outlive the program.
 func (e *Plugin) Shutdown() {
-	e.cancelInflight()
 	e.planFile.Cleanup()
+	for _, file := range e.dropped {
+		file.Cleanup()
+	}
 }
 
 // allocPlanFile stores the path for the plan artifact, the user's own or else a
@@ -426,7 +416,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			cmds := []tea.Cmd{}
 			planFilePath := e.planFile.Path()
 			assess := e.requestAssessment()
-			if msg.Summary != nil {
+			if msg.Summary != nil && !e.outdated {
 				// Plan is busy for the whole run, so no Context change lands
 				// before its result: the active Context is the one it planned.
 				planned := e.GetCtx()
@@ -444,7 +434,10 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 					},
 				)
 			}
-			cmds = append(cmds, assess, func() tea.Msg { return sdk.StateRefreshedEvent{} })
+			cmds = append(cmds, assess)
+			if !e.outdated {
+				cmds = append(cmds, func() tea.Msg { return sdk.StateRefreshedEvent{} })
+			}
 
 			return e, tea.Batch(cmds...)
 		}
@@ -966,10 +959,10 @@ func (e *Plugin) canApplySavedPlan() bool {
 // replaces. It is false while a run replaces that plan. In JSON mode the App does
 // not know the plan, so only an invalidation makes it stale.
 func (e *Plugin) holdsStalePlan() bool {
-	if e.input.JSON {
-		return e.outdated
+	if e.status != sdk.StatusDone {
+		return false
 	}
-	return e.reviewed != 0 && !e.planCurrent(e.reviewed)
+	return e.outdated || !e.input.JSON && e.reviewed != 0 && !e.planCurrent(e.reviewed)
 }
 
 // applyRefusal says why the plan on the screen cannot be applied, and is empty when

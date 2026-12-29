@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -483,5 +484,60 @@ func TestReopen_GivenAnInitThatEndedElsewhere_WhenTheWorkspaceChangedSince_Shoul
 	d.expect(t, "init")
 	if screen := d.screen(); !strings.Contains(strings.ToLower(screen), "upgrade") {
 		t.Errorf("screen =\n%s\nwant the form", screen)
+	}
+}
+
+func TestPlan_GivenAReplanDuringAnApply_WhenTheApplyEnds_ShouldFinishItsPlanButNotApplyIt(t *testing.T) {
+	for name, wantErr := range map[string]error{"succeeds": nil, "fails": errors.New("quota exceeded")} {
+		t.Run(name, func(t *testing.T) {
+			svc := listService()
+			apply := &heldCall{started: make(chan context.Context, 1), release: make(chan struct{})}
+			svc.ApplyFn = func(ctx context.Context, _ sdk.ApplyOptions) error { return apply.run(ctx) }
+			d := &liveDriver{newRoutedApp(t, svc, ""), make(chan tea.Msg, 64)}
+			d.visit("plan")
+			d.drain(d.key('a'))
+			d.launch(d.key('y'))
+			d.drain(d.press(tea.KeyEsc))
+			d.expect(t, "plan")
+			planning := svc.PlanFn
+			var written string
+			svc.PlanFn = func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				if err := os.WriteFile(opts.PlanFile, []byte("plan"), 0o600); err != nil {
+					return nil, err
+				}
+				written = opts.PlanFile
+				if wantErr != nil {
+					return nil, wantErr
+				}
+				return planning(ctx, opts)
+			}
+			replan := d.press(tea.KeyCtrlR)
+			close(apply.release)
+			view, _ := d.app.registry.ByID("apply")
+			for isBusy(view) {
+				d.waitFor(t, "end of the apply", func(tea.Msg) bool { return true })
+			}
+
+			d.drain(replan)
+
+			screen := d.screen()
+			if wantErr != nil {
+				if !strings.Contains(screen, wantErr.Error()) {
+					t.Errorf("screen =\n%s\nwant terraform's error", screen)
+				}
+				return
+			}
+			if !strings.Contains(screen, web) {
+				t.Errorf("screen =\n%s\nwant the plan", screen)
+			}
+			if _, err := os.Stat(written); err != nil {
+				t.Errorf("the plan file is gone: %v", err)
+			}
+			d.key('a')
+			d.expect(t, "plan")
+			if plan, _ := d.app.registry.ByID("plan"); !isBusy(plan) {
+				t.Error("a offered the plan that the apply overtook")
+			}
+		})
 	}
 }

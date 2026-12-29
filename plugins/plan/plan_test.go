@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -441,22 +442,37 @@ func TestPlugin_WhenPlanInvalidated_WhileDone_ShouldKeepTheResultsUntilThePlanRu
 	}
 }
 
-func TestPlugin_WhenPlanInvalidated_WhileNotDone_ShouldResetState(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := newTestPlugin(svc)
-	p.status = sdk.StatusLoading
-	p.errMsg = "something"
+func TestHandlePlanInvalidated_GivenARunningPlan_ShouldShowItsResultButNotOfferItToApply(t *testing.T) {
+	summary := &sdk.PlanSummary{ToCreate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate}}}
+	p, svc, _ := newAssessedPlugin(t, summary, allHigh(summary))
+	result := p.Activate(Input{})().(tea.BatchMsg)[0]()
 
-	cmd := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	if run := p.run; p.Activate(Input{}) != nil && p.run != run || !p.Busy() {
+		t.Fatal("the invalidation dropped the running plan")
+	}
+	_, next := p.Update(result)
 
-	if cmd != nil {
-		t.Error("HandlePlanInvalidated() cmd != nil, want nil")
+	if view := p.View(120, 40); p.Status() != sdk.StatusDone || !strings.Contains(view, "aws_instance.web") {
+		t.Fatalf("status = %v, view = %q; want the plan", p.Status(), view)
 	}
-	if p.status != sdk.StatusIdle {
-		t.Errorf("status = %v, want Idle", p.status)
+	var completed []sdk.PlanCompletedEvent
+	if drainAssessmentPlan(t, p, next, &completed); len(completed) != 0 {
+		t.Error("published the plan that a change overtook")
 	}
-	if p.errMsg != "" {
-		t.Errorf("errMsg = %q, want empty", p.errMsg)
+	if p.requestApply(); !p.Busy() || len(svc.ApplyCalls) != 0 {
+		t.Error("an apply request did not plan again")
+	}
+}
+
+func TestHandlePlanInvalidated_GivenAFailedPlan_ShouldKeepItsError(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Update(PlanResultMsg{Err: errors.New("quota exceeded")})
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if view := p.View(80, 24); !strings.Contains(view, "quota exceeded") {
+		t.Errorf("view = %q, want the error", view)
 	}
 }
 
@@ -498,10 +514,7 @@ func jsonMsgFrom(t *testing.T, cmd tea.Cmd) planJSONMsg {
 	return planJSONMsg{}
 }
 
-// TestUpdate_GivenCancelledJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt
-// verifies that a planJSONMsg from a run Cancel() aborted leaves the plugin
-// state as Cancel() left it.
-func TestUpdate_GivenCancelledJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t *testing.T) {
+func TestUpdate_GivenAResetJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t *testing.T) {
 	svc := &sdktest.MockService{
 		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
 			return &sdk.PlanSummary{}, []byte(`{"format_version":"1.2","resource_changes":[]}`), nil
@@ -510,19 +523,19 @@ func TestUpdate_GivenCancelledJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t 
 	p := newTestPlugin(svc)
 	stale := jsonMsgFrom(t, p.Activate(Input{JSON: true}))
 
-	p.Cancel()
+	p.reset()
 	wantStatus, wantJSON, wantErr := p.status, p.jsonBytes, p.errMsg
 
 	p.Update(stale)
 
 	if p.status != wantStatus {
-		t.Errorf("status = %v, want %v (late result of a cancelled run must be ignored)", p.status, wantStatus)
+		t.Errorf("status = %v, want %v (late result of a run that a reset ended must be ignored)", p.status, wantStatus)
 	}
 	if string(p.jsonBytes) != string(wantJSON) {
-		t.Errorf("jsonBytes = %q, want %q (late result of a cancelled run must be ignored)", p.jsonBytes, wantJSON)
+		t.Errorf("jsonBytes = %q, want %q (late result of a run that a reset ended must be ignored)", p.jsonBytes, wantJSON)
 	}
 	if p.errMsg != wantErr {
-		t.Errorf("errMsg = %q, want %q (late result of a cancelled run must be ignored)", p.errMsg, wantErr)
+		t.Errorf("errMsg = %q, want %q (late result of a run that a reset ended must be ignored)", p.errMsg, wantErr)
 	}
 }
 
@@ -703,24 +716,6 @@ func TestPlugin_WhenStaleReplanReturnsNoChanges_ShouldNotEmitApplyRequest(t *tes
 	}
 }
 
-func TestPlugin_WhenStaleReplanIsCancelled_ShouldIgnoreItsResult(t *testing.T) {
-	p := newStalePlugin()
-	p.requestApply()
-	late := PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{
-		{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
-	}}, run: p.run}
-
-	p.Cancel()
-	_, cmd := p.Update(late)
-
-	if cmd != nil {
-		t.Error("the cancelled replan's result returned a cmd, want nil")
-	}
-	if view := p.View(80, 24); !strings.Contains(view, "cancelled") {
-		t.Errorf("View after the cancel should say so, got: %q", view)
-	}
-}
-
 // newStalePlugin returns Plan on a finished plan with a change that went stale.
 func newStalePlugin() *Plugin {
 	p, h := newTestPluginWithHarness(&sdktest.MockService{})
@@ -830,21 +825,20 @@ func TestUpdate_GivenPlanError_ShouldPreserveLastStreamForLKey(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenTheLogOfACancelledPlanEndsDuringTheNext_ShouldKeepTheRunningLogOpen(t *testing.T) {
+func TestUpdate_WhenTheLogOfAnEarlierPlanEndsDuringTheNext_ShouldKeepTheRunningLogOpen(t *testing.T) {
 	p := newTestPlugin(&sdktest.MockService{})
 	p.Activate(Input{})
-	cancelled := p.streamCh
-	p.Cancel()
+	earlier := p.streamCh
+	p.reset()
 	p.Activate(Input{})
-	if p.streamCh == cancelled {
+	if p.streamCh == earlier {
 		t.Fatal("setup: the next plan did not open its own log")
 	}
 
-	p.Update(frames.StreamLineMsg{Stream: cancelled, Line: "Interrupt received."})
-	p.Update(frames.StreamDoneMsg{Stream: cancelled})
-	p.stack.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	p.Update(frames.StreamLineMsg{Stream: earlier, Line: "Interrupt received."})
+	p.Update(frames.StreamDoneMsg{Stream: earlier})
 
-	if p.stack.Peek() != p.lastStream || len(p.lastStream.Lines()) != 0 {
+	if p.lastStream.Quits(tea.KeyMsg{Type: tea.KeyCtrlC}) || p.stack.Peek() != p.lastStream || len(p.lastStream.Lines()) != 0 {
 		t.Errorf("top frame = %q with %q; want the running log untouched", p.stack.Peek().ID(), p.lastStream.Lines())
 	}
 }
@@ -1176,10 +1170,6 @@ func TestPlugin_WhenRunSettles_ShouldKeepASingleListFrame(t *testing.T) {
 			step: func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) },
 		},
 		{
-			name: "plan cancelled",
-			step: func(p *Plugin) { p.Cancel() },
-		},
-		{
 			name: "json run started",
 			json: true,
 			step: func(*Plugin) {},
@@ -1220,7 +1210,7 @@ func TestPlugin_WhenRunSettles_ShouldKeepASingleListFrame(t *testing.T) {
 }
 
 // TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying
-// guards #176: a failed or cancelled replan leaves planFile pointing at a path
+// guards #176: a failed replan leaves planFile pointing at a path
 // terraform never wrote, so the next apply request must plan again rather than
 // hand that path to Apply.
 func TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying(t *testing.T) {
@@ -1229,7 +1219,6 @@ func TestPlugin_WhenStaleReplanEndsWithoutAPlan_ShouldReplanInsteadOfApplying(t 
 		end  func(p *Plugin)
 	}{
 		{name: "error", end: func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }},
-		{name: "cancel", end: func(p *Plugin) { p.Cancel() }},
 	}
 	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}
 	for _, tt := range tests {
@@ -1593,20 +1582,6 @@ func TestCountable(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenCancelWithCancelFn_ShouldCallCancel(t *testing.T) {
-	p := newTestPlugin(&sdktest.MockService{})
-	called := false
-	p.cancelFn = func() { called = true }
-
-	p.Cancel()
-	if !called {
-		t.Error("Cancel() should call cancelFn")
-	}
-	if p.cancelFn != nil {
-		t.Error("Cancel() should nil out cancelFn")
-	}
-}
-
 func TestUpdatePlanResultError(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p := newTestPlugin(svc)
@@ -1657,5 +1632,72 @@ func TestActivate_GivenPlanRuns_ShouldPassPlanFileToService(t *testing.T) {
 	}
 	if !strings.Contains(got.PlanFile, "tfui") || !strings.HasSuffix(got.PlanFile, ".tfplan") {
 		t.Errorf("PlanOptions.PlanFile = %q, want path containing 'tfui' and ending in '.tfplan'", got.PlanFile)
+	}
+}
+
+func TestUpdate_GivenAResetRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Activate(Input{})
+	late := PlanResultMsg{Summary: &sdk.PlanSummary{ToUpdate: 1}, run: p.run}
+	p.reset()
+
+	if _, cmd := p.Update(late); cmd != nil || p.Status() != sdk.StatusIdle {
+		t.Errorf("cmd = %t, status = %v; want the old result dropped", cmd != nil, p.Status())
+	}
+}
+
+func TestHandleContextChanged_GivenARunningPlan_ShouldDropItsResultAndKeepItsFolderUntilItEnds(t *testing.T) {
+	for name, quits := range map[string]bool{"terraform ends": false, "tfui quits first": true} {
+		t.Run(name, func(t *testing.T) {
+			started, release := make(chan string), make(chan struct{})
+			p, h := newTestPluginWithHarness(&sdktest.MockService{PlanFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				started <- opts.PlanFile
+				<-release
+				return &sdk.PlanSummary{}, os.WriteFile(opts.PlanFile, []byte("plan"), 0o600)
+			}})
+			run := p.Activate(Input{})().(tea.BatchMsg)[0]
+			result := make(chan tea.Msg, 1)
+			go func() { result <- run() }()
+			folder := filepath.Dir(<-started)
+			gone := func() bool { _, err := os.Stat(folder); return errors.Is(err, os.ErrNotExist) }
+
+			next := *h.Ctx
+			next.Workspace = sdk.NewWorkspace("next")
+			p.HandleContextChanged(sdk.ContextChangedEvent{Prev: h.Ctx, Next: &next, Reason: sdk.ContextSwitched})
+
+			if gone() {
+				t.Error("the folder is gone while terraform writes to it")
+			}
+			if quits {
+				p.Shutdown()
+				if !gone() {
+					t.Error("the folder outlives tfui")
+				}
+			}
+			close(release)
+			late := (<-result).(PlanResultMsg)
+			if !quits && late.Err != nil {
+				t.Errorf("terraform failed: %v", late.Err)
+			}
+			for deadline := time.Now().Add(2 * time.Second); !gone(); time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the folder is still there after the run")
+				}
+			}
+			if p.Update(late); p.Status() != sdk.StatusIdle {
+				t.Errorf("status = %v, want the result dropped", p.Status())
+			}
+		})
+	}
+}
+
+func TestHandleLockCleared_GivenARunningPlan_ShouldLetItGoOn(t *testing.T) {
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Activate(Input{})
+
+	p.HandleLockCleared(sdk.LockClearedEvent{})
+
+	if !p.Busy() {
+		t.Error("the plan was dropped")
 	}
 }

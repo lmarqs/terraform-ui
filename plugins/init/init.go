@@ -35,7 +35,6 @@ type Plugin struct {
 	pluginDir      []string
 	backendConfigs []string
 	typed          Input // the flags of the command line
-	cancelFn       context.CancelFunc
 
 	running bool         // an init runs whose result the plugin awaits
 	result  *resultFrame // shows the latest init, also after `q` closed it
@@ -79,12 +78,11 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if !p.HandleContextChangedDefault(ev) {
-		return nil
-	}
-	p.stack.Reset()
-	p.result = nil
-	return nil
+	return p.ReactToContext(ev, nil, func() {
+		p.stack.Reset()
+		p.timer.Stop()
+		p.result, p.running = nil, false
+	})
 }
 
 // Activate stores the typed input and returns the initial command.
@@ -152,7 +150,7 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	return p, nil
 }
 
-// ShowRun puts the log or the result of the latest init on top, where `q` may have
+// ShowRun puts the log or the result of the latest init on top, where the user may have
 // closed it.
 func (p *Plugin) ShowRun() {
 	if p.stack.Peek() != p.result {
@@ -244,8 +242,7 @@ func editText(label, current string, set func(string)) tea.Cmd {
 	}
 }
 
-// run starts init with the form's values, or returns to the log of the init that
-// runs. Busy reports it before the next key, so no other terraform starts beside it.
+// run starts init with the form's values, or returns to the log of the init that runs.
 func (p *Plugin) run() tea.Cmd {
 	if p.Busy() {
 		p.ShowRun()
@@ -255,24 +252,15 @@ func (p *Plugin) run() tea.Cmd {
 	p.stack.Push(p.buildForm())
 	lw, ch := sdkframes.NewLineWriter()
 	p.ch = ch
-	sf := sdkframes.NewStreamFrame("terraform init", ch, p.Cancel).WithElapsed(p.timer.FormatElapsed)
+	ctx, cancel := context.WithCancel(context.Background())
+	sf := sdkframes.NewStreamFrame("terraform init", ch, cancel).WithElapsed(p.timer.FormatElapsed)
 	p.result = newResultFrame(&p.timer, sf)
 	p.stack.Push(p.result)
-	return p.submit(lw)
+	return p.submit(ctx, lw)
 }
 
-// Cancel aborts any in-flight terraform operation.
-func (p *Plugin) Cancel() {
-	if p.cancelFn != nil {
-		p.cancelFn()
-		p.cancelFn = nil
-	}
-}
-
-func (p *Plugin) submit(lw *sdkframes.LineWriter) tea.Cmd {
-	p.Cancel()
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancelFn, p.running = cancel, true
+func (p *Plugin) submit(ctx context.Context, lw *sdkframes.LineWriter) tea.Cmd {
+	p.running = true
 	svc := p.Svc
 	opts := sdk.InitOptions{
 		Upgrade:       chosen(p.upgrade, false, p.typed.Upgrade),

@@ -255,7 +255,6 @@ func TestPlanPalette_GivenNoListOnTheScreen_ShouldRequestEveryPin(t *testing.T) 
 	}{
 		{"no plan yet", func(p *Plugin) { p.reset() }},
 		{"failed plan", func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) }},
-		{"cancelled plan", func(p *Plugin) { p.Refresh(); p.Cancel() }},
 	} {
 		t.Run(screen.name, func(t *testing.T) {
 			p, h := newPlanPluginWithChanges(changes)

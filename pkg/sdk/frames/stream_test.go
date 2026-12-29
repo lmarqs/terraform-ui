@@ -149,13 +149,13 @@ func TestStreamFrame_EscPopsWhenDone(t *testing.T) {
 	}
 }
 
-func TestStreamFrame_EscIgnoredWhenRunning(t *testing.T) {
+func TestStreamFrame_EscClosesARunningLog(t *testing.T) {
 	_, ch := NewLineWriter()
 	sf := NewStreamFrame("test", ch, nil)
 
 	next, _ := sf.Update(keyMsg("esc"))
-	if next == nil {
-		t.Fatal("esc while running should NOT pop frame")
+	if next != nil {
+		t.Fatal("Esc kept the log of a running command open")
 	}
 }
 
