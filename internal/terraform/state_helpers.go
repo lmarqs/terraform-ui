@@ -76,12 +76,11 @@ func searchableValues(found []sdk.ResourceValue, path string, value, mask any) [
 }
 
 // ShowResourceJSON renders a single resource from parsed state as indented,
-// sensitive-redacted JSON; reveal names the one sensitive attribute that keeps its
-// value. Both Service adapters route Show through this one function so the exec
-// path and the recorded-command (macro) path can never diverge — previously each
-// hand-rolled the display struct and the macro copy silently dropped the Tainted
+// sensitive-redacted JSON. Both Service adapters route Show through this one function
+// so the exec path and the recorded-command (macro) path can never diverge — previously
+// each hand-rolled the display struct and the macro copy silently dropped the Tainted
 // field (#46).
-func ShowResourceJSON(state *tfjson.State, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
+func ShowResourceJSON(state *tfjson.State, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	if state == nil || state.Values == nil {
 		return sdk.ResourceDetail{}, fmt.Errorf("no state available")
 	}
@@ -101,29 +100,36 @@ func ShowResourceJSON(state *tfjson.State, key sdk.InstanceKey, reveal string) (
 	slices.Sort(sensitive)
 
 	redacted := RedactSensitiveValues(resource.AttributeValues, mask)
-	if reveal != "" && slices.Contains(sensitive, reveal) {
-		redacted[reveal] = resource.AttributeValues[reveal]
-	}
+	return sdk.ResourceDetail{
+		Text:      resourceJSON(resource, redacted),
+		Sensitive: sensitive,
+		Reveal: func(name string) string {
+			values := maps.Clone(redacted)
+			values[name] = resource.AttributeValues[name]
+			return resourceJSON(resource, values)
+		},
+	}, nil
+}
 
-	display := struct {
-		Address      string                 `json:"address"`
-		Type         string                 `json:"type"`
-		Name         string                 `json:"name"`
-		ProviderName string                 `json:"provider_name"`
-		Tainted      bool                   `json:"tainted,omitempty"`
-		Values       map[string]interface{} `json:"values"`
+// resourceJSON renders resource with values in place of its own.
+func resourceJSON(resource *tfjson.StateResource, values map[string]any) string {
+	// The struct holds only strings and a map[string]any produced by json.Unmarshal
+	// (JSON-safe types).
+	return sdk.DisplayJSON(struct {
+		Address      string         `json:"address"`
+		Type         string         `json:"type"`
+		Name         string         `json:"name"`
+		ProviderName string         `json:"provider_name"`
+		Tainted      bool           `json:"tainted,omitempty"`
+		Values       map[string]any `json:"values"`
 	}{
 		Address:      resource.Address,
 		Type:         resource.Type,
 		Name:         resource.Name,
 		ProviderName: resource.ProviderName,
 		Tainted:      resource.Tainted,
-		Values:       redacted,
-	}
-
-	// The struct holds only strings and a map[string]interface{} produced by
-	// json.Unmarshal (JSON-safe types).
-	return sdk.ResourceDetail{Text: sdk.DisplayJSON(display), Sensitive: sensitive}, nil
+		Values:       values,
+	})
 }
 
 // FindResourceInState searches for the object of key in the state module tree.

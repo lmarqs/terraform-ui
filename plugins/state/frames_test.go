@@ -400,11 +400,11 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 		for _, err := range []error{nil, context.Canceled} {
 			t.Run(fmt.Sprintf("%s/err=%v", tt.name, err), func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey, string) (sdk.ResourceDetail, error) {
+				p.Svc = &sdktest.MockService{ShowFn: func(context.Context, sdk.InstanceKey) (sdk.ResourceDetail, error) {
 					return sdk.ResourceDetail{Text: "old detail"}, err
 				}}
 				p.InspectSelected()
-				late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
+				late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"})
 				tt.supersede(p)
 
 				p.Update(late())
@@ -426,7 +426,7 @@ func confirm(t *testing.T, request tea.Cmd) {
 
 func TestActivate_GivenDetailsArrivedAfterInvalidation_ShouldReload(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
+	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"})
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 	p.Update(late())
 
@@ -654,7 +654,7 @@ func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
 	p.Svc = &sdktest.MockService{}
 	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
 	p.InspectSelected()
-	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"}, "")
+	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"})
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
 	p.Update(late())
 	if cursor, total := p.CursorPosition(); cursor != 0 || total != 0 {

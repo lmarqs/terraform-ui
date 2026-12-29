@@ -2,8 +2,6 @@ package ui
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -96,13 +94,11 @@ func TestReveal_WhenPlanIsLeft_ShouldHideTheValue(t *testing.T) {
 }
 
 // showSecret answers Show with one sensitive attribute, "password".
-func showSecret(ctx context.Context, _ sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
-	value := `"(sensitive)"`
-	if reveal == "password" {
-		value = secretValue
-	}
-	text := "{\n  \"values\": {\n    \"password\": " + value + "\n  }\n}"
-	return sdk.ResourceDetail{Text: text, Sensitive: []string{"password"}}, ctx.Err()
+func showSecret(ctx context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
+	text := func(password string) string { return "{\n  \"values\": {\n    \"password\": " + password + "\n  }\n}" }
+	return sdk.ResourceDetail{
+		Text: text(`"(sensitive)"`), Sensitive: []string{"password"}, Reveal: func(string) string { return text(secretValue) },
+	}, ctx.Err()
 }
 
 // newRevealedStateApp returns an App on State's details with a secret on screen.
@@ -122,59 +118,21 @@ func newRevealedStateApp(t *testing.T) *appDriver {
 
 func TestRevealInState_WhenAnotherViewOpens_ShouldHideTheValue(t *testing.T) {
 	for key, analysis := range analysisViews {
-		for _, waiting := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/waiting=%t", analysis, waiting), func(t *testing.T) {
-				d := newRevealedStateApp(t)
-				state := d.app.nav.Active()
-				var answer tea.Cmd
-				if waiting {
-					d.key('x')
-					answer = d.key('x')
-				}
-
-				opened := d.key(key)
-				d.expect(t, analysis)
-				if view := state.View(120, 30); strings.Contains(view, secretValue) {
-					t.Errorf("the covered view shows the value:\n%s", view)
-				}
-				d.drain(answer)
-				d.drain(opened)
-				d.drain(d.press(tea.KeyEsc))
-
-				d.expect(t, "state")
-				if screen := d.screen(); strings.Contains(screen, secretValue) || !strings.Contains(screen, `"password": "(sensitive)"`) || strings.Contains(screen, "Revealing") {
-					t.Errorf("screen =\n%s\nwant the details with the value hidden", screen)
-				}
-			})
-		}
-	}
-}
-
-func TestRevealInState_GivenAFailure_WhenAnotherViewOpens_ShouldNotRepeatTheReason(t *testing.T) {
-	for key, analysis := range analysisViews {
 		t.Run(analysis, func(t *testing.T) {
-			svc := listService()
-			svc.ShowFn = func(ctx context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
-				if reveal != "" {
-					return sdk.ResourceDetail{}, errors.New("refused")
-				}
-				return showSecret(ctx, key, reveal)
-			}
-			d := newRoutedApp(t, svc, "")
-			d.visit("state")
-			d.openDetails(t, web)
-			d.drain(d.key('x'))
-			if !strings.Contains(d.screen(), "Cannot reveal password: refused") {
-				t.Fatalf("setup: the reason is not on screen:\n%s", d.screen())
-			}
+			d := newRevealedStateApp(t)
+			state := d.app.nav.Active()
 
-			d.drain(d.key(key))
+			opened := d.key(key)
 			d.expect(t, analysis)
+			if view := state.View(120, 30); strings.Contains(view, secretValue) {
+				t.Errorf("the covered view shows the value:\n%s", view)
+			}
+			d.drain(opened)
 			d.drain(d.press(tea.KeyEsc))
 
 			d.expect(t, "state")
-			if screen := d.screen(); strings.Contains(screen, "Cannot reveal") || !strings.Contains(screen, `"password": "(sensitive)"`) {
-				t.Errorf("screen =\n%s\nwant the details without the old reason", screen)
+			if screen := d.screen(); strings.Contains(screen, secretValue) || !strings.Contains(screen, `"password": "(sensitive)"`) {
+				t.Errorf("screen =\n%s\nwant the details with the value hidden", screen)
 			}
 		})
 	}

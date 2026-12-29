@@ -39,8 +39,7 @@ func (d *Detail) Open(address, text string) {
 }
 
 // SetText replaces the text and keeps the scroll. The text may hold the value of
-// Revealed and of no other sensitive attribute, so check Revealed before setting a text
-// that took time to load.
+// Revealed and of no other sensitive attribute.
 func (d *Detail) SetText(text string) {
 	d.lines = strings.Split(text, "\n")
 	if d.revealed == "" {

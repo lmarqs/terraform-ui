@@ -3,6 +3,7 @@ package state
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // listFrame is the root frame for the state plugin's resource list.
@@ -101,7 +102,7 @@ func needsRows(key string) bool {
 // a module row.
 func runsTerraform(key string) bool {
 	switch key {
-	case "ctrl+r", "d", "m", "t", "T", "n", "x", "!":
+	case "ctrl+r", "d", "m", "t", "T", "n", "!":
 		return true
 	}
 	return false
@@ -129,12 +130,13 @@ func (e *Plugin) withheldHints() sdk.HintSet {
 	if !e.mutating {
 		return 0
 	}
-	return sdk.HintSetInspect | sdk.HintSetReveal | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
+	return sdk.HintSetInspect | sdk.HintSetRefresh | sdk.HintSetPin | sdk.HintSetClearPins
 }
 
 // detailFrame handles key routing for the resource detail/inspect view.
 type detailFrame struct {
 	plugin *Plugin
+	reveal func(name string) string // as in sdk.ResourceDetail
 }
 
 func (f *detailFrame) ID() string { return "inspect" }
@@ -145,7 +147,6 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, nil
 	}
 
-	f.plugin.revealErr = ""
 	if f.plugin.mutating && runsTerraform(keyMsg.String()) {
 		return f, nil
 	}
@@ -153,7 +154,6 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	address := f.plugin.detail.Address()
 	switch keyMsg.String() {
 	case "esc":
-		f.plugin.stopReveal()
 		f.plugin.detail.Close()
 		return nil, nil
 	case "d":
@@ -169,11 +169,24 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "n":
 		return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: address} }
 	case "x":
-		return f, f.plugin.revealNext()
+		f.revealNext()
+		return f, nil
 	default:
 		cmd, _ := f.plugin.detail.HandleKey(keyMsg)
 		return f, cmd
 	}
+}
+
+// revealNext hides the revealed attribute and shows the value of the next one.
+func (f *detailFrame) revealNext() {
+	detail := f.plugin.detail
+	name := detail.RevealNext()
+	if name == "" {
+		return
+	}
+	f.plugin.Log.Debug("state.reveal", "address", detail.Address(), "attribute", name)
+	detail.SetText(ui.VisibleText(f.reveal(name)))
+	detail.ScrollToPrefix(topLevelKey(name))
 }
 
 func (f *detailFrame) View(width, height int) string {

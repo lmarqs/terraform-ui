@@ -27,6 +27,26 @@ func (f *mockFrame) Hints() []KeyHint {
 	return []KeyHint{{Key: "x", Description: f.id}}
 }
 
+func TestStack_WhenAFrameCloses_ShouldNotHoldIt(t *testing.T) {
+	for name, closeTop := range map[string]func(s *Stack){
+		"Pop":               func(s *Stack) { s.Pop() },
+		"Clear":             func(s *Stack) { s.Clear() },
+		"nil from its keys": func(s *Stack) { s.Update(nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := NewStack()
+			s.Push(&mockFrame{id: "list"})
+			s.Push(&mockFrame{id: "details", returnNil: true})
+
+			closeTop(s)
+
+			if held := s.frames[:2]; held[0] == nil || held[1] != nil {
+				t.Errorf("frames = %v, want the list alone", held)
+			}
+		})
+	}
+}
+
 func TestStack_PushPop(t *testing.T) {
 	s := NewStack()
 

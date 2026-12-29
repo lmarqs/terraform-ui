@@ -32,4 +32,7 @@ type ResourceDetail struct {
 	Text string
 	// Sensitive names the top-level attributes that hold a sensitive value, sorted.
 	Sensitive []string
+	// Reveal returns Text with the value of one name of Sensitive. It is a function so
+	// that printing a ResourceDetail prints no hidden value.
+	Reveal func(name string) string
 }

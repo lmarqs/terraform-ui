@@ -415,7 +415,7 @@ func TestLoadState_GivenARawStateWithSensitiveAttributes_ShouldHideThem(t *testi
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"}, "")
+			got, err := ShowResourceJSON(state, sdk.InstanceKey{Address: "a.b"})
 			if err != nil {
 				t.Fatal(err)
 			}

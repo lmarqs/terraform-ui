@@ -109,11 +109,11 @@ func (r *MacroService) StateList(_ context.Context, opts ...sdk.StateListOption)
 	return []sdk.Resource{}, nil
 }
 
-func (r *MacroService) Show(_ context.Context, key sdk.InstanceKey, reveal string) (sdk.ResourceDetail, error) {
+func (r *MacroService) Show(_ context.Context, key sdk.InstanceKey) (sdk.ResourceDetail, error) {
 	if _, state, ok, err := r.cache.State(); err != nil {
 		return sdk.ResourceDetail{}, err
 	} else if ok {
-		return ShowResourceJSON(state, key, reveal)
+		return ShowResourceJSON(state, key)
 	}
 	return sdk.ResourceDetail{Text: "{}"}, nil
 }

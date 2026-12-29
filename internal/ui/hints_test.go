@@ -492,9 +492,8 @@ func stateStates() []hintState {
 
 func TestState_GivenAnyState_ShouldHintOnlyWorkingKeys(t *testing.T) {
 	// Not in stateStates, for the reason that planStates lacks them.
-	revealing := hintState{name: "details while a value loads", open: func(d *appDriver) { openSecretStateDetails(d); d.key('x') }}
-	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretStateDetails(d); d.follow(d.key('x')) }}
-	checkHints(t, stateView, append(stateStates(), revealing, revealed))
+	revealed := hintState{name: "details with a revealed value", open: func(d *appDriver) { openSecretStateDetails(d); d.key('x') }}
+	checkHints(t, stateView, append(stateStates(), revealed))
 }
 
 // State's details take m and n without a hint, so checkHints does not press them.

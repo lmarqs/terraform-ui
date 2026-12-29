@@ -53,7 +53,7 @@ func TestLoadState_GivenARawStateWithATaintedResource_ShouldShowItTainted(t *tes
 		t.Fatal(err)
 	}
 	for i, want := range []bool{true, false} {
-		detail, err := ShowResourceJSON(state, resources[i].InstanceKey(), "")
+		detail, err := ShowResourceJSON(state, resources[i].InstanceKey())
 		if err != nil {
 			t.Fatal(err)
 		}

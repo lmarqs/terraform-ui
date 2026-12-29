@@ -4,6 +4,7 @@ package integration
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
@@ -32,15 +33,18 @@ func TestStateFile_StatePullShowsWhatShowJSONShows(t *testing.T) {
 		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("resource %d of state pull = %+v\nof show -json = %+v", i, got[i], want[i])
 		}
-		hidden, err := terraform.ShowResourceJSON(wantState, want[i].InstanceKey(), "")
+		wantDetail, err := terraform.ShowResourceJSON(wantState, want[i].InstanceKey())
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, reveal := range append([]string{""}, hidden.Sensitive...) {
-			wantDetail, _ := terraform.ShowResourceJSON(wantState, want[i].InstanceKey(), reveal)
-			gotDetail, err := terraform.ShowResourceJSON(gotState, want[i].InstanceKey(), reveal)
-			if err != nil || !reflect.DeepEqual(gotDetail, wantDetail) {
-				t.Errorf("%s revealing %q: state pull shows %+v, %v\nshow -json shows %+v", want[i].Address, reveal, gotDetail, err, wantDetail)
+		gotDetail, err := terraform.ShowResourceJSON(gotState, want[i].InstanceKey())
+		if err != nil || gotDetail.Text != wantDetail.Text || !slices.Equal(gotDetail.Sensitive, wantDetail.Sensitive) {
+			t.Errorf("%s: state pull shows %+v, %v\nshow -json shows %+v", want[i].Address, gotDetail, err, wantDetail)
+			continue
+		}
+		for _, name := range wantDetail.Sensitive {
+			if got, want := gotDetail.Reveal(name), wantDetail.Reveal(name); got != want {
+				t.Errorf("%s of state pull = %s\nof show -json = %s", name, got, want)
 			}
 		}
 	}

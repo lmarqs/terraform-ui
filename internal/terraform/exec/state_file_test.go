@@ -53,7 +53,7 @@ func TestExecService_GivenAStateFileThatBreaks_ShouldReportItsErrorAndNotAskTerr
 					t.Fatalf("StateList() = %v, %v; want no resource and %q", got, err, tc.wantError)
 				}
 			}
-			if _, err := svc.Show(ctx, sdk.InstanceKey{Address: "a.file"}, ""); err == nil || !strings.Contains(err.Error(), tc.wantError) {
+			if _, err := svc.Show(ctx, sdk.InstanceKey{Address: "a.file"}); err == nil || !strings.Contains(err.Error(), tc.wantError) {
 				t.Errorf("Show() error = %v, want %q", err, tc.wantError)
 			}
 

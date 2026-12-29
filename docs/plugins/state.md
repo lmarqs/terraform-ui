@@ -66,7 +66,7 @@ When terraform cannot show a resource, the list stays, and one line in it gives 
 
 While a removal or move runs, the first line says what is running and for how long, and:
 
-- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n`, `x` and `!`.
+- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
 - Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
 - `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
 
@@ -102,7 +102,7 @@ When terraform replaces a resource with `create_before_destroy` and cannot destr
 
 In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
 
-`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it. While terraform reads the value, the title says `Revealing password... 4s`, and `Esc` closes the details without waiting. When terraform cannot read it, the line below the title says why.
+`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it.
 
 The details are JSON, so a `"` or `\` in a value shows with a backslash before it, and a line break shows as `\n`.
 

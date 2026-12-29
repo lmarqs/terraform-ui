@@ -36,7 +36,7 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 		"console":    func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err },
 		"state list": func(ctx context.Context, s sdk.Service) error { _, err := s.StateList(ctx); return err },
 		"state show": func(ctx context.Context, s sdk.Service) error {
-			_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"}, "")
+			_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"})
 			return err
 		},
 		"state rm":         func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") },
