@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
 )
 
@@ -21,23 +24,19 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 				return err
 			}
 
-			if !force && svc.recorder == nil && hasTTY() {
-				fmt.Fprintf(os.Stderr, "Terraform state has been locked. Force-unlock will remove the lock.\n")
-				fmt.Fprintf(os.Stderr, "This may cause data corruption if another operation is in progress.\n\n")
-				fmt.Fprintf(os.Stderr, "  Lock ID: %s\n\n", lockID)
-				fmt.Fprintf(os.Stderr, "Do you want to continue? (y/n): ")
-				var answer string
-				_, _ = fmt.Scanln(&answer)
-				if answer != "y" && answer != "yes" {
-					return fmt.Errorf("force-unlock cancelled")
-				}
-			}
-
-			if svc.recorder == nil {
+			if force && svc.recorder == nil {
 				fmt.Fprintf(os.Stderr, "Removing lock %s...\n", lockID)
 			}
-			if err := svc.ForceUnlock(context.Background(), lockID); err != nil {
+			err = svc.ForceUnlock(context.Background(), lockID, sdk.ForceUnlockOptions{Force: force})
+			var exit *exec.ExitError
+			if !force && errors.As(err, &exit) {
+				return &exitError{exit.ExitCode()}
+			}
+			if err != nil {
 				return fmt.Errorf("force-unlock failed: %w", err)
+			}
+			if !force && svc.recorder == nil {
+				return nil // terraform has said so
 			}
 			return svc.report("Lock %s removed successfully.\n", lockID)
 		},

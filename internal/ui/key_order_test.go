@@ -405,7 +405,10 @@ func TestKeyOrder_GivenForceUnlockConfirmed_WhenAPlanIsAskedFirst_ShouldRefuseIt
 		t.Run(name, func(t *testing.T) {
 			svc := listService()
 			plans, unlocks := planCounter(svc), 0
-			svc.ForceUnlockFn = func(context.Context, string) error { unlocks++; return errors.New("not locked") }
+			svc.ForceUnlockFn = func(context.Context, string, sdk.ForceUnlockOptions) error {
+				unlocks++
+				return errors.New("not locked")
+			}
 			d := newRoutedApp(t, svc, "")
 			d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
 			d.visit("forceunlock")

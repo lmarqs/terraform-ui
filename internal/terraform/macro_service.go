@@ -247,8 +247,12 @@ func (r *MacroService) VersionJSON(_ context.Context) ([]byte, error) {
 	return []byte("{}"), nil
 }
 
-func (r *MacroService) ForceUnlock(_ context.Context, lockID string) error {
-	r.record("force-unlock", nil, []string{"-force", lockID})
+func (r *MacroService) ForceUnlock(_ context.Context, lockID string, opts sdk.ForceUnlockOptions) error {
+	var flags []string
+	if opts.Force {
+		flags = append(flags, "-force")
+	}
+	r.record("force-unlock", nil, append(flags, lockID))
 	return nil
 }
 

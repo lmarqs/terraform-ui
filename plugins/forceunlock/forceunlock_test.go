@@ -25,7 +25,10 @@ func requireUnlocks(t *testing.T, p *Plugin, svc *sdktest.MockService, cmd tea.C
 		t.Error("Busy() = false before the command ran, so another plugin could start terraform")
 	}
 	var unlocked []string
-	svc.ForceUnlockFn = func(_ context.Context, id string) error {
+	svc.ForceUnlockFn = func(_ context.Context, id string, opts sdk.ForceUnlockOptions) error {
+		if !opts.Force {
+			t.Error("Force = false, so terraform would ask behind the TUI")
+		}
 		unlocked = append(unlocked, id)
 		return nil
 	}
@@ -216,7 +219,7 @@ func TestSpecAndRun(t *testing.T) {
 	})
 
 	t.Run("Run surfaces unlock errors", func(t *testing.T) {
-		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string) error {
+		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
 			return errors.New("denied")
 		}}
 		p, _ := newTestPlugin(svc)
@@ -260,7 +263,7 @@ func TestDriveToDone_ClearsLockAndEmitsEvents(t *testing.T) {
 }
 
 func TestDriveToError_SetsMessage(t *testing.T) {
-	svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string) error {
+	svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
 		return errors.New("denied")
 	}}
 	p, _ := newTestPlugin(svc)
@@ -295,7 +298,7 @@ func TestKeys(t *testing.T) {
 	})
 
 	t.Run("ctrl+r in error re-activates", func(t *testing.T) {
-		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string) error {
+		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
 			return errors.New("x")
 		}}
 		p, _ := newTestPlugin(svc)
@@ -354,7 +357,7 @@ func TestView(t *testing.T) {
 	})
 
 	t.Run("error", func(t *testing.T) {
-		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string) error {
+		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
 			return errors.New("boom")
 		}}
 		p, _ := newTestPlugin(svc)
@@ -374,7 +377,7 @@ func TestHints(t *testing.T) {
 	})
 
 	t.Run("error offers retry", func(t *testing.T) {
-		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string) error {
+		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
 			return errors.New("x")
 		}}
 		p, _ := newTestPlugin(svc)
@@ -492,7 +495,7 @@ func TestInvalidating_GivenAnUnlock_WhenItsEventsArriveInAnyOrder_ShouldWaitForB
 }
 
 func TestInvalidating_GivenAFailedUnlock_WhenItEnds_ShouldNotWait(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{ForceUnlockFn: func(context.Context, string) error {
+	p, _ := newTestPlugin(&sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
 		return errors.New("denied")
 	}})
 

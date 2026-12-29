@@ -262,7 +262,9 @@ func (s *nopService) Output(_ context.Context) (map[string]sdk.OutputValue, erro
 	return nil, nil
 }
 func (s *nopService) Init(_ context.Context, _ sdk.InitOptions) error { return nil }
-func (s *nopService) ForceUnlock(_ context.Context, _ string) error   { return nil }
+func (s *nopService) ForceUnlock(_ context.Context, _ string, _ sdk.ForceUnlockOptions) error {
+	return nil
+}
 func (s *nopService) Console(_ context.Context, _ string) (string, error) {
 	return "", nil
 }

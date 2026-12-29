@@ -25,13 +25,15 @@ var terraformCLICalls = map[string]func(context.Context, *ExecService) error{
 		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
 		return err
 	},
-	"apply":            func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
-	"state":            func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
-	"validate":         func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
-	"output":           func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
-	"init":             func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
-	"version":          func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
-	"force-unlock":     func(ctx context.Context, s *ExecService) error { return s.ForceUnlock(ctx, "id") },
+	"apply":    func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
+	"state":    func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
+	"validate": func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },
+	"output":   func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
+	"init":     func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
+	"version":  func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
+	"force-unlock": func(ctx context.Context, s *ExecService) error {
+		return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
+	},
 	"state rm":         func(ctx context.Context, s *ExecService) error { return s.StateRm(ctx, "a.b") },
 	"state mv":         func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", "a.c") },
 	"import":           func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a.b", "id") },

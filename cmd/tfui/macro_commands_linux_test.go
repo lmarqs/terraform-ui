@@ -48,7 +48,7 @@ var macroCommands = map[string][]struct {
 	},
 	"tfui force-unlock": {
 		{"force-unlock --force id", "terraform -chdir=<dir> force-unlock -force id\n"},
-		{"force-unlock id", "terraform -chdir=<dir> force-unlock -force id\n"},
+		{"force-unlock id", "terraform -chdir=<dir> force-unlock id\n"},
 	},
 	"tfui scaffold":              {{args: "scaffold --yes --force"}},
 	"tfui help":                  {{args: "help"}},
@@ -157,7 +157,7 @@ func TestMacro_GivenForceUnlockOnATerminal_ShouldNotAskFirst(t *testing.T) {
 
 	code, message := exitStatus(root.Execute())
 
-	if want := s.bin + " -chdir=" + s.dir + " force-unlock -force id\n"; code != 0 || stdout.String() != want {
+	if want := s.bin + " -chdir=" + s.dir + " force-unlock id\n"; code != 0 || stdout.String() != want {
 		t.Errorf("exit %d stderr %q stdout %q, want %q", code, message, stdout.String(), want)
 	}
 	if got := s.calls(t); got != "" {

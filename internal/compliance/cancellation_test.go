@@ -311,7 +311,7 @@ func (s *contextSpyService) Init(ctx context.Context, _ sdk.InitOptions) error {
 	s.recordCtx(ctx)
 	return nil
 }
-func (s *contextSpyService) ForceUnlock(ctx context.Context, _ string) error {
+func (s *contextSpyService) ForceUnlock(ctx context.Context, _ string, _ sdk.ForceUnlockOptions) error {
 	s.recordCtx(ctx)
 	return nil
 }

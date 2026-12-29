@@ -147,7 +147,7 @@ var terraformRuns = []terraformRun{
 		return d.key('y')
 	}, "Importing " + web},
 	{"forceunlock", ":forceunlock", func(svc *sdktest.MockService, h *heldCall) {
-		svc.ForceUnlockFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+		svc.ForceUnlockFn = func(ctx context.Context, _ string, _ sdk.ForceUnlockOptions) error { return h.run(ctx) }
 	}, func(d *appDriver) tea.Cmd {
 		d.send(sdk.LockDetectedEvent{Lock: &sdk.StateLock{ID: "lock-1"}})
 		d.visit("forceunlock")

@@ -73,7 +73,9 @@ var serviceCalls = map[string]serviceCall{
 	"ValidateJSON": {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err }, nil},
 	"Version":      {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err }, nil},
 	"VersionJSON":  {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err }, nil},
-	"ForceUnlock":  {"force-unlock", func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "id") }, nil},
+	"ForceUnlock": {"force-unlock", func(ctx context.Context, s sdk.Service) error {
+		return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
+	}, nil},
 	"WithDir":      {},
 	"WithSettings": {},
 }

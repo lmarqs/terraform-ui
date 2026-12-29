@@ -103,7 +103,7 @@ func (p *Plugin) spec(lockID string) sdk.ActionSpec {
 	return sdk.ActionSpec{
 		Name: "forceunlock",
 		Run: func(ctx context.Context) ([]string, error) {
-			if err := svc.ForceUnlock(ctx, lockID); err != nil {
+			if err := svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: true}); err != nil {
 				return nil, err
 			}
 			return []string{lockID}, nil

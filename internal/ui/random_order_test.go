@@ -543,8 +543,10 @@ func (s *session) service(dir string) *sdktest.MockService {
 		ImportFn: func(ctx context.Context, address, _ string) error {
 			return s.terraform(ctx, "import", dir, address)
 		},
-		ForceUnlockFn: func(ctx context.Context, lockID string) error { return s.terraform(ctx, "unlock", dir, lockID) },
-		WorkspaceFn:   func(ctx context.Context) (string, error) { return s.selected[dir], ctx.Err() },
+		ForceUnlockFn: func(ctx context.Context, lockID string, _ sdk.ForceUnlockOptions) error {
+			return s.terraform(ctx, "unlock", dir, lockID)
+		},
+		WorkspaceFn: func(ctx context.Context) (string, error) { return s.selected[dir], ctx.Err() },
 		WorkspaceListFn: func(ctx context.Context) ([]string, error) {
 			return []string{"default", dir + "_staging"}, ctx.Err()
 		},

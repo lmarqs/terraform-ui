@@ -90,7 +90,7 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("Init() = %v, want nil", err)
 	}
 
-	if err := m.ForceUnlock(ctx, "lock-id"); err != nil {
+	if err := m.ForceUnlock(ctx, "lock-id", sdk.ForceUnlockOptions{Force: true}); err != nil {
 		t.Errorf("ForceUnlock() = %v, want nil", err)
 	}
 
@@ -182,7 +182,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		ValidateFn:        func(_ context.Context) ([]sdk.Diagnostic, error) { return nil, e },
 		OutputFn:          func(_ context.Context) (map[string]sdk.OutputValue, error) { return nil, e },
 		InitFn:            func(_ context.Context, _ sdk.InitOptions) error { return e },
-		ForceUnlockFn:     func(_ context.Context, _ string) error { return e },
+		ForceUnlockFn:     func(_ context.Context, _ string, _ sdk.ForceUnlockOptions) error { return e },
 		VersionFn:         func(_ context.Context) (*sdk.VersionInfo, error) { return nil, e },
 		ConsoleFn:         func(_ context.Context, expr string) (string, error) { return expr + "!", e },
 	}
@@ -233,7 +233,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if err := m.Init(ctx, sdk.InitOptions{}); err != e {
 		t.Errorf("Init() = %v, want %v", err, e)
 	}
-	if err := m.ForceUnlock(ctx, "x"); err != e {
+	if err := m.ForceUnlock(ctx, "x", sdk.ForceUnlockOptions{Force: true}); err != e {
 		t.Errorf("ForceUnlock() = %v, want %v", err, e)
 	}
 	if _, err := m.Version(ctx); err != e {
@@ -281,7 +281,7 @@ func TestMockService_ShouldTrackCalls(t *testing.T) {
 		t.Errorf("WorkspaceCalls = %d, want 2", m.WorkspaceCalls)
 	}
 
-	m.ForceUnlock(ctx, "lock-1")
+	m.ForceUnlock(ctx, "lock-1", sdk.ForceUnlockOptions{Force: true})
 	if len(m.ForceUnlockCalls) != 1 || m.ForceUnlockCalls[0] != "lock-1" {
 		t.Errorf("ForceUnlockCalls = %v, want [lock-1]", m.ForceUnlockCalls)
 	}

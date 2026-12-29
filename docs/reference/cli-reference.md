@@ -329,11 +329,12 @@ they change nothing and exit 1 with `terraform does not say which workspace is s
 
 ### `tfui force-unlock`
 
-Remove a terraform state lock (imperative, no TUI).
+Remove a terraform state lock (imperative, no TUI). Without `-force`, terraform asks first; when it cannot, it keeps the
+lock and exits 1.
 
 ```bash
-tfui force-unlock <lock-id>          # interactive confirmation
-tfui force-unlock -force <lock-id>  # skip confirmation (CI/scripts)
+tfui force-unlock <lock-id>          # terraform asks
+tfui force-unlock -force <lock-id>  # does not ask (CI/scripts)
 tfui force-unlock -chdir modules/vpc <lock-id>  # unlock a member's state
 ```
 

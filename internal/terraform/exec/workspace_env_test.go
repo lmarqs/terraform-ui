@@ -92,8 +92,10 @@ func TestService_GivenTFWorkspace_ShouldStartNoCommand(t *testing.T) {
 			_, err := s.OutputJSON(ctx)
 			return err
 		},
-		"Init":        func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
-		"ForceUnlock": func(ctx context.Context, s sdk.Service) error { return s.ForceUnlock(ctx, "lock-id") },
+		"Init": func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) },
+		"ForceUnlock": func(ctx context.Context, s sdk.Service) error {
+			return s.ForceUnlock(ctx, "lock-id", sdk.ForceUnlockOptions{Force: true})
+		},
 		"Console": func(ctx context.Context, s sdk.Service) error {
 			_, err := s.Console(ctx, "1 + 1")
 			return err
