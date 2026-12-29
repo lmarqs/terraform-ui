@@ -85,6 +85,41 @@ func TestPlan_GivenRefreshOnly_WhenApplied_ShouldForgetTheDeletedFile(t *testing
 	tui.quit()
 }
 
+func TestPlan_GivenADestroyFromTheModeKey_WhenApplied_ShouldDestroyOnlyTheTargetThenPlanNormally(t *testing.T) {
+	dir := copyFixture(t, "dependency-chain")
+	applyInDir(t, dir)
+	kept := []string{"local_file.backup", "local_file.database", "local_file.independent"}
+	all := append([]string{"local_file.app_config", "local_file.web_server"}, kept...)
+	assertStateEquals(t, dir, all)
+
+	tui := startTUI(t, "plan", "-project", dir, "-target", "local_file.app_config")
+	tui.await("No changes to the targeted resources.", "plan mode")
+	tui.press("c")
+	tui.await("Plan mode", "covers 1 target", "refresh-only")
+	tui.press("d")
+	// web_server depends on the target.
+	tui.await("- local_file.app_config", "- local_file.web_server", "Plan: 2 to destroy [targeted] [destroy]", "plan mode")
+
+	tui.press("A")
+	tui.await("This is a destroy plan. Are you sure you want to apply it?", "[y]es")
+	assertStateEquals(t, dir, all)
+	assertFileExists(t, filepath.Join(dir, "out", "app_config.txt"))
+
+	tui.press("y")
+	tui.await("Apply complete.")
+	assertStateEquals(t, dir, kept)
+	assertFileNotExists(t, filepath.Join(dir, "out", "app_config.txt"))
+	assertFileExists(t, filepath.Join(dir, "out", "database.txt"))
+
+	// Leaving the result plans again in the same session.
+	tui.press("\x1b")
+	next := tui.await("+ local_file.app_config", "Plan: 1 to add [targeted]", "auto-apply")
+	if strings.Contains(next, "[destroy]") {
+		t.Errorf("the plan after the apply is still a destroy plan:\n%s", next)
+	}
+	assertStateEquals(t, dir, kept)
+}
+
 func assertTargetedToAlpha(t *testing.T, step, shown string) {
 	t.Helper()
 	if !strings.Contains(shown, "[targeted]") {
