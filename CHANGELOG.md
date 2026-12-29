@@ -1,3 +1,10 @@
+## [2.12.2](https://github.com/lmarqs/terraform-ui/compare/v2.12.1...v2.12.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **cli:** print terraform's own answer in workspace show and list, and record both commands ([#336](https://github.com/lmarqs/terraform-ui/issues/336)) ([013cfe6](https://github.com/lmarqs/terraform-ui/commit/013cfe6c7adde2f1ac7592bb4a00bbe958ffb2a6))
+
 ## [2.12.1](https://github.com/lmarqs/terraform-ui/compare/v2.12.0...v2.12.1) (2026-12-29)
 
 
