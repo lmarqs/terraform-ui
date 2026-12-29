@@ -105,7 +105,7 @@ tfui plan -ci                      # No TUI: tree view to stdout immediately
 tfui plan -ci -json                # No TUI: JSON to stdout immediately
 tfui plan -target=aws_instance.web  # Targeted plan
 tfui plan -target=a -target=b        # Repeat the flag per address
-tfui plan -destroy                  # Plan to destroy everything, or only the targets
+tfui plan -destroy                  # Plan to destroy everything, or the targets and what depends on them
 tfui plan -refresh-only             # Plan only to bring the state up to date with the real objects
 tfui plan -refresh=false            # Plan without refreshing the state first
 tfui plan -replace=aws_instance.web # Plan to replace this resource; repeat the flag per address
@@ -125,9 +125,8 @@ comma-separated form — a comma is part of an address, not a separator.
 
 - `-replace` is repeatable and taken verbatim, like `-target`.
 - `-destroy=false` and `-refresh-only=false` count as not given.
-- `-refresh-only` with `-refresh=false` exits 1 with `incompatible refresh options`, before terraform runs, also with
-  `-plan`.
-  Terraform itself refuses `-destroy` with `-refresh-only`, and `-replace` with either.
+- `-refresh-only` with `-refresh=false` exits 1 with `incompatible refresh options`, before terraform runs. Terraform
+  itself refuses `-destroy` with `-refresh-only`, and `-replace` with either.
 
 Every plan of the session, replans included, keeps these four flags and `-target`, and adds the pins to the targets. So
 after you apply a plan made with `-replace`, the next plan replaces the resource again. `-lock` and
@@ -143,13 +142,21 @@ untaint you start from them.
   one from [the directory it runs in](../guides/configuration.md#name-the-directory), not from yours.
 - `-parallelism` overrides `parallelism`. `0` counts as not given, so the setting of `tfui.hcl` stays.
 
+Do not put a secret in `-var`: a macro or dry run prints the value in its commands, terraform writes its command line to
+its own log when `TF_LOG` is set, and other users of the machine can see it in the process list. Set
+`TF_VAR_<name>` in the environment instead. tfui keeps the value out of its own errors, frames and `session.log`.
+
 Unlike in terraform, the order on the command line does not matter between the two variable flags: `-var` and the `var`
 settings override every var-file. When the member and workspace that the run starts in have `var` settings, `-var-file`
 warns on stderr, before the TUI opens: `warning: var settings in tfui.hcl override -var-file; use -var to override them`.
 
 A Context switch (another member or workspace) ends all these flags. A plan
 [loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-destroy`,
-`-refresh-only`, `-refresh` and `-replace`, as it does `-target`.
+`-refresh-only`, `-refresh` and `-replace`, as it does `-target`. With such a plan, the commands that a macro records
+leave out `-destroy`, `-refresh-only`, `-refresh` and `-replace`, and have the others.
+
+tfui refuses `-destroy` and `-refresh-only` in `TF_CLI_ARGS`, `TF_CLI_ARGS_plan` and `TF_CLI_ARGS_apply`, because
+[it could not label such a plan](../plugins/plan.md#destroy-and-refresh-only-plans).
 
 ### `tfui risk`
 

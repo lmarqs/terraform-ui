@@ -65,7 +65,12 @@ type MockService struct {
 
 	// Settings are those of the last WithSettings call.
 	Settings sdk.TerraformSettings
+
+	// LoadedPlan says that PlanFn serves a plan loaded with -plan.
+	LoadedPlan bool
 }
+
+func (m *MockService) HoldsLoadedPlan() bool { return m.LoadedPlan }
 
 func (m *MockService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
 	m.PlanCalls = append(m.PlanCalls, opts)

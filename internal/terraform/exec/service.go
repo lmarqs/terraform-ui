@@ -103,9 +103,12 @@ func (s *ExecService) SeededPlan() *sdk.PlanSummary {
 	return plan
 }
 
+// HoldsLoadedPlan reports whether the plan comes from -plan.
+func (s *ExecService) HoldsLoadedPlan() bool { return s.cache.PlanSeeded() }
+
 // ApplyRefusal refuses a seeded plan: it is JSON, with no plan file to apply.
 func (s *ExecService) ApplyRefusal() string {
-	if s.cache.PlanSeeded() {
+	if s.HoldsLoadedPlan() {
 		return "a JSON plan cannot be applied"
 	}
 	return ""
@@ -165,6 +168,9 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 	if plan, ok, err := s.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
 	}
+	if err := terraform.CheckModeVariables("plan"); err != nil {
+		return nil, err
+	}
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
@@ -221,6 +227,11 @@ func terraformExecChecksVersion(opts sdk.PlanOptions) bool {
 
 // Apply runs terraform apply. All options are passed through to terraform as-is.
 func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
+	if opts.PlanFile == "" { // a saved plan has its mode in it, and terraform keeps to that
+		if err := terraform.CheckModeVariables("apply"); err != nil {
+			return err
+		}
+	}
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
@@ -555,6 +566,9 @@ func buildTfexecPlanOptions(opts sdk.PlanOptions, settings sdk.TerraformSettings
 func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
 	if summary, data, ok, err := s.cache.SeededPlanJSON(opts.Reread); ok {
 		return summary, data, err
+	}
+	if err := terraform.CheckModeVariables("plan"); err != nil {
+		return nil, nil, err
 	}
 	ctx, done := s.runs.Track(ctx)
 	defer done()

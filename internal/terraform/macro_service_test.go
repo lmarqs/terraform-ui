@@ -1051,6 +1051,9 @@ func TestMacroService_SeededPlan_ShouldReturnOnlyALoadedPlan(t *testing.T) {
 	if commands := service.Commands(); len(commands) != 0 {
 		t.Errorf("SeededPlan() recorded %v, want no command", commands)
 	}
+	if !service.HoldsLoadedPlan() || NewMacroService("terraform", nil, "").HoldsLoadedPlan() {
+		t.Error("HoldsLoadedPlan() does not follow the seeded plan")
+	}
 	if plan := NewMacroService("terraform", nil, "").SeededPlan(); plan != nil {
 		t.Errorf("SeededPlan() = %+v, want nil without a loaded plan", plan)
 	}

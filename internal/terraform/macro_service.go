@@ -13,6 +13,14 @@ const defaultBinary = "terraform"
 type commandStore struct {
 	mu       sync.Mutex
 	commands []sdk.Command
+	refusal  error
+}
+
+func (s *commandStore) refuse(err error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refusal = err
+	return err
 }
 
 func (s *commandStore) append(cmd sdk.Command) {
@@ -66,6 +74,23 @@ func (r *MacroService) Commands() []sdk.Command {
 	return r.store.all()
 }
 
+// Refusal says why an operation was not recorded. The commands recorded beside it are
+// then not what the user asked for.
+func (r *MacroService) Refusal() error {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+	return r.store.refusal
+}
+
+// checkModeVariables refuses what the recorded command would do in a shell that has the
+// same environment.
+func (r *MacroService) checkModeVariables(verb string) error {
+	if err := CheckModeVariables(verb); err != nil {
+		return r.store.refuse(err)
+	}
+	return nil
+}
+
 // record adds a command with the settings it has a flag for, ahead of flags.
 func (r *MacroService) record(verb string, args, flags []string) {
 	r.store.append(sdk.Command{
@@ -83,6 +108,9 @@ func (r *MacroService) record(verb string, args, flags []string) {
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (r *MacroService) PlanSnapshot() bool { return r.cache.PlanSnapshot() }
 
+// HoldsLoadedPlan reports whether the plan comes from -plan.
+func (r *MacroService) HoldsLoadedPlan() bool { return r.cache.PlanSeeded() }
+
 // SeededPlan returns the plan loaded with -plan, or nil.
 func (r *MacroService) SeededPlan() *sdk.PlanSummary {
 	plan, _ := r.cache.GetPlan()
@@ -90,6 +118,9 @@ func (r *MacroService) SeededPlan() *sdk.PlanSummary {
 }
 
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+	if err := r.checkModeVariables("plan"); err != nil {
+		return nil, err
+	}
 	r.record("plan", nil, buildPlanFlags(opts))
 	if plan, ok, err := r.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
@@ -101,6 +132,9 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 // MacroService never executes terraform; an empty plan with placeholder JSON bytes
 // is returned.
 func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+	if err := r.checkModeVariables("plan"); err != nil {
+		return nil, nil, err
+	}
 	flags := append(buildPlanFlags(opts), "-json")
 	r.record("plan", nil, flags)
 	return &sdk.PlanSummary{}, []byte("{}"), nil
@@ -110,6 +144,8 @@ func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 	var args []string
 	if opts.PlanFile != "" {
 		args = []string{opts.PlanFile}
+	} else if err := r.checkModeVariables("apply"); err != nil {
+		return err
 	}
 	r.record("apply", args, buildApplyFlags(opts))
 	return r.applyErr

@@ -369,3 +369,9 @@ func TestMockService_JSONVariants_ShouldTrackCalls(t *testing.T) {
 		t.Errorf("VersionJSONCalls = %d, want 1", m.VersionJSONCalls)
 	}
 }
+
+func TestMockService_LoadedPlan_ShouldMakeItALoadedPlanHolder(t *testing.T) {
+	if sdk.HoldsLoadedPlan(&MockService{}) || !sdk.HoldsLoadedPlan(&MockService{LoadedPlan: true}) {
+		t.Error("HoldsLoadedPlan() does not follow LoadedPlan")
+	}
+}

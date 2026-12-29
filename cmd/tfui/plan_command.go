@@ -28,7 +28,7 @@ func buildPlanCommand(s *Session) *cobra.Command {
 				return err
 			}
 			mode, err := refreshModeFrom(cmd, refresh, refreshOnly)
-			if err != nil {
+			if err != nil && s.sources.Plan == "" { // a loaded plan ignores both flags
 				return err
 			}
 			input.Mode.Refresh = mode
@@ -43,7 +43,7 @@ func buildPlanCommand(s *Session) *cobra.Command {
 	// way terraform's own -target works.
 	c.Flags().StringArrayVar(&input.Targets, "target", nil, "Resource target for plan (repeatable, taken verbatim)")
 	c.Flags().StringArrayVar(&input.Replace, "replace", nil, "Plan to replace this resource instance (repeatable, taken verbatim)")
-	c.Flags().BoolVar(&input.Mode.Destroy, "destroy", false, "Plan to destroy every resource, or only the targets")
+	c.Flags().BoolVar(&input.Mode.Destroy, "destroy", false, "Plan to destroy every resource, or the targets and what depends on them")
 	bindRefreshFlags(c, &refresh, &refreshOnly)
 	bindVariableFlags(c, &variables)
 	bindLockFlags(c, &lock, &lockTimeout)

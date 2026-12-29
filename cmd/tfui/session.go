@@ -218,6 +218,9 @@ func (s *Session) emitRecorded(recorder *terraform.MacroService) error {
 	if recorder == nil {
 		return nil
 	}
+	if err := recorder.Refusal(); err != nil {
+		return err
+	}
 	s.effects.WriteRecordedCommands(recorder.Commands(), s.jsonStdout)
 	return nil
 }
@@ -353,8 +356,7 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 	}
 
 	if recorder != nil && sig == nil {
-		s.effects.WriteRecordedCommands(recorder.Commands(), s.jsonStdout)
-		return nil
+		return s.emitRecorded(recorder)
 	}
 	return s.pumpOutputPort(registry, pluginID, entryID, sig)
 }

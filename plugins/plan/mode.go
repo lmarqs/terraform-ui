@@ -59,10 +59,15 @@ func (e *Plugin) runHeading() string {
 	return ""
 }
 
-// readsLoadedPlan reports whether a run reads the plan loaded with -plan. A Service that
-// records commands does not say so before the first result.
-func (e *Plugin) readsLoadedPlan() bool {
-	return e.loaded || sdk.ApplyRefusal(e.Svc) != ""
+// flags are those of the command. A plan loaded with -plan ignores all but the targets,
+// also in the commands that a macro or dry run records: an apply there must not do what
+// the plan on screen does not show. Targets only narrow it, and without them the
+// recorded apply would cover more than the user asked for.
+func (e *Plugin) flags() Input {
+	if sdk.HoldsLoadedPlan(e.Svc) {
+		return Input{Targets: e.input.Targets}
+	}
+	return e.input
 }
 
 // endUntargetedDestroy ends a destroy mode chosen with the key once a pin change leaves
@@ -74,15 +79,12 @@ func (e *Plugin) endUntargetedDestroy() {
 }
 
 // nextMode is the mode of the next run: the one chosen with the key, until the plan is
-// invalidated or endUntargetedDestroy ends it, else that of the flags. A plan loaded with -plan has none of them.
+// invalidated or endUntargetedDestroy ends it, else that of the flags.
 func (e *Plugin) nextMode() Mode {
-	switch {
-	case sdk.ApplyRefusal(e.Svc) != "":
-		return Mode{}
-	case e.keyMode != nil:
+	if e.keyMode != nil {
 		return *e.keyMode
 	}
-	return e.input.Mode
+	return e.flags().Mode
 }
 
 // targetsIn are what a plan in mode covers; none means every resource. The Context's
@@ -105,7 +107,7 @@ func (e *Plugin) targetsIn(mode Mode) []string {
 // screen, or failed to.
 func (e *Plugin) offersModes() bool {
 	ended := e.status == sdk.StatusDone || e.status == sdk.StatusError
-	return ended && !e.input.JSON && !e.readsLoadedPlan()
+	return ended && !e.input.JSON && !sdk.HoldsLoadedPlan(e.Svc)
 }
 
 func (e *Plugin) modeChips() []ui.ActionChip {
@@ -137,10 +139,14 @@ func (e *Plugin) buildModeFrame() *frames.ActionFrame {
 
 // modeScope says what the next plan covers: a normal one its targets, the others theirs.
 func modeScope(normal, others []string) string {
-	if slices.Equal(normal, others) {
-		return "covers " + scope(normal)
+	text := "covers " + scope(normal)
+	if !slices.Equal(normal, others) {
+		text = "destroy and refresh-only cover " + scope(others) + ",\nnormal " + scope(normal)
 	}
-	return "destroy and refresh-only cover " + scope(others) + ",\nnormal " + scope(normal)
+	if len(others) > 0 {
+		text += "\n(destroy also takes what depends on them)"
+	}
+	return text
 }
 
 func scope(targets []string) string {

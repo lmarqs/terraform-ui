@@ -84,7 +84,6 @@ type Plugin struct {
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
 	ran           Mode                // the mode of the run that planFile belongs to; the input's is that of the next run
 	keyMode       *Mode               // chosen with the key, over the flags' mode in input; nil without a choice
-	loaded        bool                // a run in this Context showed a plan loaded with -plan, so a failed one tried to read it
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
@@ -186,7 +185,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		e.reset()
 		// The flags' addresses mean the Context they were given for.
 		e.input = Input{JSON: e.input.JSON}
-		e.keyMode, e.loaded = nil, false
+		e.keyMode = nil
 	})
 }
 
@@ -339,10 +338,10 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	}
 	mode := e.nextMode()
 	opts.Targets = e.targetsIn(mode)
-	e.targeted = len(opts.Targets) > 0 && !e.readsLoadedPlan()
+	e.targeted = len(opts.Targets) > 0 && !sdk.HoldsLoadedPlan(svc)
 	opts.PlanFile = e.allocPlanFile(mode)
 	opts.Destroy, opts.Refresh = e.ran.Destroy, e.ran.Refresh
-	opts.Replace = e.input.Replace
+	opts.Replace = e.flags().Replace
 	opts.Reread = reread
 
 	if e.input.JSON {
@@ -503,9 +502,6 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	if summary != nil {
 		// A failed plan is incomplete too, but not because of targets.
 		e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
-		if e.loaded = summary.Preseeded; e.loaded {
-			e.ran = Mode{}
-		}
 		e.list.SetItems(summary.Changes, sectionStops(summary))
 	} else {
 		e.list.SetItems(nil, 0)

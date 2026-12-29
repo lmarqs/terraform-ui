@@ -22,6 +22,7 @@ var (
 func modeService(summary *sdk.PlanSummary) (*sdktest.MockService, *[]sdk.PlanOptions) {
 	var calls []sdk.PlanOptions
 	return &sdktest.MockService{
+		LoadedPlan: summary != nil && summary.Preseeded,
 		PlanFn: func(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
 			calls = append(calls, opts)
 			return summary, nil
@@ -589,11 +590,11 @@ func TestModeFrame_ShouldSayWhatTheNextPlanCovers(t *testing.T) {
 		normal, rest []string
 	}{
 		"nothing":               {says: "covers every resource"},
-		"a pin":                 {pins: sdk.Pins{"a.b"}, says: "covers 1 target", normal: []string{"a.b"}, rest: []string{"a.b"}},
-		"a pin and a flag":      {pins: sdk.Pins{"a.b"}, flags: []string{"c.d", "a.b"}, says: "covers 2 targets", normal: []string{"a.b", "c.d"}, rest: []string{"a.b", "c.d"}},
-		"pruned":                {pruned: sdk.Pins{"a.b"}, says: "destroy and refresh-only cover 1 target,\nnormal every resource", rest: []string{"a.b"}},
-		"pruned, some pin left": {pins: sdk.Pins{"a.b"}, pruned: sdk.Pins{"c.d"}, says: "covers 1 target", normal: []string{"a.b"}, rest: []string{"a.b"}},
-		"pruned and a flag":     {pruned: sdk.Pins{"a.b"}, flags: []string{"c.d"}, says: "destroy and refresh-only cover 2 targets,\nnormal 1 target", normal: []string{"c.d"}, rest: []string{"a.b", "c.d"}},
+		"a pin":                 {pins: sdk.Pins{"a.b"}, says: "covers 1 target\n(destroy also takes what depends on them)", normal: []string{"a.b"}, rest: []string{"a.b"}},
+		"a pin and a flag":      {pins: sdk.Pins{"a.b"}, flags: []string{"c.d", "a.b"}, says: "covers 2 targets\n(destroy also takes what depends on them)", normal: []string{"a.b", "c.d"}, rest: []string{"a.b", "c.d"}},
+		"pruned":                {pruned: sdk.Pins{"a.b"}, says: "destroy and refresh-only cover 1 target,\nnormal every resource\n(destroy also takes what depends on them)", rest: []string{"a.b"}},
+		"pruned, some pin left": {pins: sdk.Pins{"a.b"}, pruned: sdk.Pins{"c.d"}, says: "covers 1 target\n(destroy also takes what depends on them)", normal: []string{"a.b"}, rest: []string{"a.b"}},
+		"pruned and a flag":     {pruned: sdk.Pins{"a.b"}, flags: []string{"c.d"}, says: "destroy and refresh-only cover 2 targets,\nnormal 1 target\n(destroy also takes what depends on them)", normal: []string{"c.d"}, rest: []string{"a.b", "c.d"}},
 	} {
 		for key, want := range map[string][]string{"n": tc.normal, "d": tc.rest, "r": tc.rest} {
 			t.Run(name+"/"+key, func(t *testing.T) {

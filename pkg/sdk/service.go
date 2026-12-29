@@ -152,6 +152,18 @@ type PlanSnapshotter interface {
 	PlanSnapshot() bool
 }
 
+// LoadedPlanHolder is implemented by a Service that can hold a plan loaded with -plan,
+// which it then serves instead of planning.
+type LoadedPlanHolder interface {
+	HoldsLoadedPlan() bool
+}
+
+// HoldsLoadedPlan is false when svc is not a LoadedPlanHolder.
+func HoldsLoadedPlan(svc Service) bool {
+	holder, ok := svc.(LoadedPlanHolder)
+	return ok && holder.HoldsLoadedPlan()
+}
+
 // ApplyRefuser is implemented by a Service whose plan may have no file that can
 // be applied, such as one seeded with -plan.
 type ApplyRefuser interface {

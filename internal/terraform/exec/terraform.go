@@ -13,15 +13,18 @@ import (
 	"sync"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
+	"github.com/lmarqs/terraform-ui/internal/terraform"
 )
 
 // CheckEnv returns an error when the environment holds a variable that tfui cannot
 // honor. terraform-exec removes TF_WORKSPACE, and the commands started without
-// terraform-exec inherit it, so one session would work in two workspaces.
+// terraform-exec inherit it, so one session would work in two workspaces. A planning mode
+// in TF_CLI_ARGS makes terraform refuse every other command, with an error that does not
+// name the variable.
 func CheckEnv() error {
 	workspace := os.Getenv("TF_WORKSPACE")
 	if workspace == "" {
-		return nil
+		return terraform.CheckModeVariable("TF_CLI_ARGS")
 	}
 	return fmt.Errorf("TF_WORKSPACE is set to %q, which tfui cannot pass on to every terraform command\n\n"+
 		"Unset it and choose the workspace with `terraform workspace select`", workspace)

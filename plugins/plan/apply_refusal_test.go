@@ -20,7 +20,8 @@ const (
 // refusingService is a Service whose plan cannot be applied, as `-plan` seeds it.
 type refusingService struct{ *sdktest.MockService }
 
-func (refusingService) ApplyRefusal() string { return applyRefusalReason }
+func (refusingService) ApplyRefusal() string  { return applyRefusalReason }
+func (refusingService) HoldsLoadedPlan() bool { return true }
 
 // newRefusedPlan plans summary on a refusingService, with every change but
 // refusedHidden pinned.

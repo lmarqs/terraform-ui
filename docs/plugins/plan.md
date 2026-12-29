@@ -155,22 +155,24 @@ A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
 A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a normal plan without targets says the infrastructure is up to date.
 
-A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
+A plan loaded with `-plan` ignores those targets, but the plan command that a macro or a dry run records has them, so its apply covers no more than you asked for. The loaded plan shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
 
 ### Destroy and refresh-only plans
 
-A destroy plan destroys every resource, or only the pins and `-target` addresses. A refresh-only plan only updates the state. Ask for one in either way:
+A destroy plan destroys every resource, or the pins and `-target` addresses together with every resource that depends on them. A refresh-only plan only updates the state. Ask for one in either way:
 
-- **In Plan,** press `c`, then `d` for destroy, `r` for refresh-only or `n` for normal. Plan runs again at once and applies nothing. Above the choices, the box says what the next plan covers: every resource, or how many targets. `Esc` or `q` closes it and changes nothing.
+- **In Plan,** press `c`, then `d` for destroy, `r` for refresh-only or `n` for normal. Plan runs again at once and applies nothing. Above the choices, the box says what the next plan covers: every resource, or how many targets, with a reminder that a destroy also takes what depends on them. `Esc` or `q` closes it and changes nothing.
 - **On the command line,** run `tfui plan -destroy` or `tfui plan -refresh-only`.
 
 Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `[targeted]`, and after its message when it has no changes. A destroy plan with nothing to destroy says "No changes. No objects need to be destroyed." The log and the message of a running plan name the mode too, and a failed, cancelled or locked run shows it above the error, also following `[targeted]`. The label is that of the plan on the screen, which `a` and `A` apply, and [Apply's confirmation](apply.md#confirmation) repeats it.
 
 `A` opens the confirmation for a destroy plan, as `a` does, so the actions bar and the `!` palette do not offer `auto-apply` there. Leaving the confirmation keeps the plan.
 
-A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`.
+A plan loaded with `-plan` ignores the flags, shows no such label and has no `c`. The commands that a macro or a dry run records for it leave the flags out too.
+
+The label comes from tfui's own flags and `c`. So tfui refuses to plan, and to apply without a saved plan, while the environment variable `TF_CLI_ARGS` or the one of that command (`TF_CLI_ARGS_plan`, `TF_CLI_ARGS_apply`) holds `-destroy` or `-refresh-only`, and names the variable. With `TF_CLI_ARGS`, a live run does not start at all. A macro or a dry run then prints no command and exits 1. `-target` and `-replace` in those variables take effect, and the plan lists what they change. tfui does not name them: the box of `c` does not count such a target, and `[targeted]` shows only with Terraform 1.8 or later, which marks the plan as incomplete.
 
 [Risk](risk.md), [Blast Radius](blastradius.md) and [Phantom Changes](phantom.md) show the plan on the screen, whatever its mode. A plan that they make themselves is a normal one.
 

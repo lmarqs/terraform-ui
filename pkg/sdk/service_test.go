@@ -31,6 +31,31 @@ type refusingApplyService struct{ Service }
 
 func (refusingApplyService) ApplyRefusal() string { return "no plan file" }
 
+type loadedPlanService struct {
+	Service
+	loaded bool
+}
+
+func (s loadedPlanService) HoldsLoadedPlan() bool { return s.loaded }
+
+func TestHoldsLoadedPlan(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		svc  Service
+		want bool
+	}{
+		{"without the interface", applyService{}, false},
+		{"without a loaded plan", loadedPlanService{}, false},
+		{"with a loaded plan", loadedPlanService{loaded: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := HoldsLoadedPlan(tc.svc); got != tc.want {
+				t.Errorf("HoldsLoadedPlan() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestApplyRefusal(t *testing.T) {
 	tests := []struct {
 		name string

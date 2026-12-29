@@ -13,6 +13,7 @@ require (
 	github.com/junegunn/fzf v0.72.0
 	github.com/mattn/go-isatty v0.0.20
 	github.com/mattn/go-runewidth v0.0.19
+	github.com/mattn/go-shellwords v1.0.12
 	github.com/open-policy-agent/opa v1.19.1
 	github.com/rivo/uniseg v0.4.7
 	github.com/spf13/cobra v1.10.2
