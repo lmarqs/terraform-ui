@@ -99,7 +99,7 @@ If the plan goes stale after `a` or `A` but before Apply starts, Apply does not 
 
 A plan is stale after:
 
-- you change the pins
+- you change the pins, also while the plan runs
 - something invalidates it, such as an apply, even a failed or cancelled one
 - a replan fails or is cancelled
 
