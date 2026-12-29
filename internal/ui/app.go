@@ -981,8 +981,8 @@ func (a *App) clearPins() tea.Cmd {
 // app's config + the supplied place/workspace. It populates ALL six
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
 // lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
-// The command line's lock flags end here: they belong to the Context the session
-// started in (ADR-0019).
+// The command line's flags end here: they belong to the Context the session started
+// in (ADR-0019).
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
 // selection (Pins defaults to nil). The caller adds startupPins for the startup
@@ -994,7 +994,7 @@ func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.C
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
 		ExtraArgs:  a.cfg.ExtraArgs,
-	}, config.LockFlags{})
+	}, config.CommandFlags{})
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", place.Name,
 		"var_files", len(next.VarFiles),
@@ -1005,13 +1005,13 @@ func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.C
 
 // withResolvedConfig returns next with the tfui.hcl settings of its workspace, and
 // flags over them.
-func (a *App) withResolvedConfig(next *sdk.Context, flags config.LockFlags) *sdk.Context {
+func (a *App) withResolvedConfig(next *sdk.Context, flags config.CommandFlags) *sdk.Context {
 	resolved := a.holder.settings.Resolve(next.Workspace.String())
 	return next.WithSettings(resolved.TerraformSettings(flags))
 }
 
 // startupContext is the Context the session starts in, in workspace, with that
-// workspace's tfui.hcl settings and the command line's lock flags over them. Its
+// workspace's tfui.hcl settings and the command line's flags over them. Its
 // service keeps the pre-seeded cache.
 func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 	return a.withResolvedConfig(&sdk.Context{
@@ -1021,7 +1021,7 @@ func (a *App) startupContext(workspace sdk.Workspace) *sdk.Context {
 		Service:    a.start.svc,
 		ExtraArgs:  a.cfg.ExtraArgs,
 		Pins:       a.startupPins.Clone(),
-	}, a.cfg.LockFlags)
+	}, a.cfg.CommandFlags)
 }
 
 // startupPinsFrom pins each -target address once, in the order given.

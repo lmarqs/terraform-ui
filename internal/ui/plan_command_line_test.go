@@ -22,7 +22,7 @@ var commandLine = tfuiplan.Input{Targets: []string{web}}
 func newCommandLinePlanApp(t *testing.T, svc *sdktest.MockService) (*appDriver, tea.Cmd) {
 	t.Helper()
 	d := newRoutedApp(t, svc, "plan")
-	d.app.cfg.LockFlags = sessionLock
+	d.app.cfg.CommandFlags = sessionLock
 	logSettings(svc)
 	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
 		return p.(*tfuiplan.Plugin).Activate(commandLine)
@@ -161,7 +161,7 @@ func TestPlanCommandLine_GivenAnAnalysisViewOverAnInvalidatedPlan_WhenPlanIsAske
 		t.Run(analysis, func(t *testing.T) {
 			svc := listService()
 			d := newRoutedApp(t, svc, "")
-			d.app.cfg.LockFlags = sessionLock
+			d.app.cfg.CommandFlags = sessionLock
 			logSettings(svc)
 			d.drain(d.app.bus.Dispatch(d.app.replaceContext(d.app.startupContext(sdk.WorkspaceDefault), sdk.ContextSwitched)()))
 			d.visit("plan")

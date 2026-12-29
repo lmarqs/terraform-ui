@@ -178,8 +178,11 @@ needs a restart.
 root defaults → member top level → matching workspace block → CLI flags
 ```
 
-- **Var-files** stack in that order, all of them passed to terraform.
-- **Variables** merge by name; a later level wins.
+- **Var-files** stack in that order, all of them passed to terraform. Those of the `-var-file` flag come last.
+- **Variables** merge by name; a later level wins, the `-var` flag over all. Terraform gets them after the var-files, so
+  a `var` setting also overrides `-var-file`, about which
+  [`tfui plan` and `tfui apply` warn](../reference/cli-reference.md#tfui-plan).
+- **`parallelism`** comes from the root `defaults`; the `-parallelism` flag overrides it.
 - **`lock`** comes from the root `defaults`, and `lock_timeout` from the matching workspace block or else the root
   `defaults`. The `-lock` and `-lock-timeout` flags override them:
   - those of [`tfui plan`](../reference/cli-reference.md#tfui-plan) and
@@ -187,6 +190,9 @@ root defaults → member top level → matching workspace block → CLI flags
     included;
   - those of [`tfui workspace new` and `delete`](../reference/cli-reference.md#tfui-workspace) for that command. Without
     a flag, these two use the settings of the selected workspace, not of the one they create or delete.
+
+`-var`, `-var-file` and `-parallelism` belong to `tfui plan` and `tfui apply`. Like the lock flags of those two, they end
+at a member or workspace switch.
 
 ### Which commands get each setting
 

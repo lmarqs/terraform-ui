@@ -18,7 +18,7 @@ func settingOptions[O any](settings sdk.TerraformSettings) []O {
 	for _, name := range slices.Sorted(maps.Keys(settings.Vars)) {
 		set = append(set, tfexec.Var(name+"="+settings.Vars[name]))
 	}
-	if settings.Parallelism > 0 {
+	if settings.Parallelism != 0 {
 		set = append(set, tfexec.Parallelism(settings.Parallelism))
 	}
 	switch settings.Lock {
