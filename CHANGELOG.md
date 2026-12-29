@@ -1,3 +1,10 @@
+## [2.12.3](https://github.com/lmarqs/terraform-ui/compare/v2.12.2...v2.12.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **init:** pass a switch that you change in the form on with its value ([#337](https://github.com/lmarqs/terraform-ui/issues/337)) ([f152504](https://github.com/lmarqs/terraform-ui/commit/f152504af121ea82e05c95223fdb5868c216ef12))
+
 ## [2.12.2](https://github.com/lmarqs/terraform-ui/compare/v2.12.1...v2.12.2) (2026-12-29)
 
 
