@@ -79,11 +79,8 @@ func (e *Plugin) Elapsed() time.Duration { return e.timer.Elapsed() }
 func (e *Plugin) IsConfirming() bool     { return e.status == StatusConfirming }
 func (e *Plugin) Busy() bool             { return e.status == sdk.StatusLoading }
 
-// ResultFailed implements sdk.ResultScreen. An apply that did not start leaves Plan as it
-// was, too.
-func (e *Plugin) ResultFailed() bool {
-	return e.status == sdk.StatusError || e.status == sdk.StatusIdle
-}
+// ResultFailed implements sdk.ResultScreen.
+func (e *Plugin) ResultFailed() bool { return e.status == sdk.StatusError }
 
 // ApplyPlan stages the plan file the plan plugin handed over and activates
 // apply with input. Called by the app when routing ApplyRequestMsg from plan.
@@ -140,11 +137,11 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleContextChanged implements sdk.ContextChangedHandler. A chdir or
 // workspace switch invalidates any staged plan file, since it referenced the
-// previous context's resources. New pins end a confirmation, but not an apply that runs.
+// previous context's resources. Pure pin toggles are no-ops — apply has no
+// targets to refresh.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if ev.Reason == sdk.ContextPinsChanged {
-		return e.dropConfirmation()
-	}
+	// onPins is nil: a pure pin toggle is a no-op — apply has no targets to
+	// refresh (it consumes the saved plan file).
 	return e.ReactToContext(ev, nil, func() {
 		e.planFile = ""
 		e.confirmed = false
@@ -154,20 +151,6 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 		e.stack.Reset()
 		e.lastStream = nil
 	})
-}
-
-// HandlePlanInvalidated implements sdk.PlanInvalidatedHandler.
-func (e *Plugin) HandlePlanInvalidated(sdk.PlanInvalidatedEvent) tea.Cmd {
-	return e.dropConfirmation()
-}
-
-// dropConfirmation returns to Plan when the plan being confirmed goes stale.
-func (e *Plugin) dropConfirmation() tea.Cmd {
-	if e.status != StatusConfirming {
-		return nil
-	}
-	e.Abort()
-	return func() tea.Msg { return sdk.DeactivateMsg{} }
 }
 
 // Activate is the input port: cmd/tfui parses CLI flags into Input and hands

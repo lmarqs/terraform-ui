@@ -593,27 +593,3 @@ func TestPins_GivenAPinMadeDuringOrAfterAPlan_WhenPlanIsUsed_ShouldKeepItAndAppl
 		}
 	}
 }
-
-func TestApplyConfirmation_WhenThePlanGoesStale_ShouldReturnToItAndApplyNothing(t *testing.T) {
-	for name, event := range map[string]tea.Msg{
-		"a pin":                 sdk.PinToggleRequestMsg{Addresses: []string{otherAddress}},
-		"a change of the state": sdk.PlanInvalidatedEvent{},
-	} {
-		t.Run(name, func(t *testing.T) {
-			svc := listService()
-			d := newRoutedApp(t, svc, "")
-			d.visit("plan")
-			d.drain(d.key('a'))
-			d.expect(t, "apply")
-
-			left := d.send(event)
-			d.drain(d.key('y'))
-			d.drain(left)
-
-			d.expect(t, "plan")
-			if len(svc.ApplyCalls) != 0 || len(svc.PlanCalls) != 1 || !strings.Contains(d.screen(), web) {
-				t.Errorf("%d applies, %d plans, screen =\n%s\nwant only the stale plan", len(svc.ApplyCalls), len(svc.PlanCalls), d.screen())
-			}
-		})
-	}
-}
