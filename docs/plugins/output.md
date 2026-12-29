@@ -12,8 +12,8 @@ audience: "Users who need an output value of the current workspace, such as an e
 
 # Outputs
 
-Press `o` on Home to read the output values of the current workspace, or run `tfui output -ci` in a script. Both hide
-sensitive values; `-json` includes them.
+Press `o` on Home to read the output values of the current workspace. In a script, run `tfui output -raw <name>` for one
+value or `tfui output -ci` for all of them. The view and `-ci` hide sensitive values; a name or `-json` shows them.
 
 ![Outputs]({{ site.baseurl }}/assets/demo/output.gif)
 
@@ -31,8 +31,16 @@ again. The other [keys](../reference/keys.md) work as in every view.
 ## On the command line
 
 ```bash
-tfui output -ci                                 # one "name = value" for each output
-tfui output -ci -json | jq -r .endpoint.value   # the value of the output "endpoint"
+tfui output -raw endpoint    # the value of the output "endpoint", as plain text
+tfui output -json subnets    # the value of the output "subnets", as JSON
+tfui output -ci              # one "name = value" for each output
+tfui output -ci -json        # every output, as JSON
 ```
 
-`-json` prints the JSON of `terraform output -json`, **sensitive values included**.
+With a name, tfui opens no screen, and the answer and the exit code are those of `terraform output`. `-raw` takes a
+string, a number or a boolean; use `-json` for a list, a map or an object.
+
+A name that does not exist is an error. In a state without any output, terraform only warns, on stdout and with exit
+code 0; with `-json` it is an error there too.
+
+A name and `-json` print **sensitive values too**, as terraform does.

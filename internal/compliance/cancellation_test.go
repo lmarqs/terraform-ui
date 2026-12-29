@@ -331,6 +331,10 @@ func (s *contextSpyService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	s.recordCtx(ctx)
 	return nil, nil
 }
+func (s *contextSpyService) OutputNamed(ctx context.Context, _ []string, _ sdk.OutputOptions) ([]byte, error) {
+	s.recordCtx(ctx)
+	return nil, nil
+}
 func (s *contextSpyService) OutputJSON(ctx context.Context) ([]byte, error) {
 	s.recordCtx(ctx)
 	return nil, nil

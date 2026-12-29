@@ -105,7 +105,15 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 		"terraform force-unlock abc-123":          func(s *MacroService) error { return s.ForceUnlock(ctx, "abc-123", sdk.ForceUnlockOptions{}) },
 		"terraform validate -json":                func(s *MacroService) error { return placeholder(s.ValidateJSON(ctx)) },
 		"terraform output -json":                  func(s *MacroService) error { return placeholder(s.OutputJSON(ctx)) },
-		"terraform version -json":                 func(s *MacroService) error { return placeholder(s.VersionJSON(ctx)) },
+		"terraform output -raw url": func(s *MacroService) error {
+			_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+			return err
+		},
+		"terraform output -json url": func(s *MacroService) error {
+			_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{JSON: true})
+			return err
+		},
+		"terraform version -json": func(s *MacroService) error { return placeholder(s.VersionJSON(ctx)) },
 	} {
 		t.Run(want, func(t *testing.T) {
 			cache := NewServiceCache()

@@ -258,13 +258,24 @@ tfui validate -ci -json            # No TUI: JSON diagnostics to stdout
 
 ### `tfui output`
 
-Show terraform outputs. Opens the output plugin TUI.
+Show terraform outputs. Without a name, it opens the output plugin TUI. With a name, it prints that value and opens no
+TUI, in a terminal too.
 
 ```bash
 tfui output                         # TUI: browse outputs interactively
 tfui output -ci                    # No TUI: name = value pairs to stdout
 tfui output -ci -json              # No TUI: JSON to stdout
+tfui output url                    # the value of "url", as terraform writes it
+tfui output -raw url               # the value alone, without quotes or a newline at its end
+tfui output -json url              # the value as JSON
 ```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-raw` | `false` | Print the string, number or boolean of one output as plain text |
+
+With a name or `-raw`, stdout and the exit code are those of `terraform output` with the same name and flags, and
+terraform's error is on stderr. **A sensitive value is printed**, as terraform does.
 
 ### `tfui init`
 
@@ -427,7 +438,7 @@ Every recorded command carries `-chdir=<dir>`, as [`tfui` with `-dry-run`](#tfui
 Console records `terraform console </dev/null`, with its var-file and variable flags but without the expression, which
 can hold a secret. Piped to `sh`, that command evaluates nothing, and the `</dev/null` keeps it from reading the commands after it as expressions.
 
-`-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly with the macro service (recording commands without execution). [`workspace`](#tfui-workspace) and [`force-unlock`](#tfui-force-unlock) have no screen: they record their command without playing the tape, and say so on stderr.
+`-macro` works on both the root command and subcommands. On root, it drives the full TUI headlessly for multi-plugin recording. On subcommands, it drives the standalone plugin headlessly with the macro service (recording commands without execution). [`workspace`](#tfui-workspace), [`force-unlock`](#tfui-force-unlock) and [`output` with a name](#tfui-output) have no screen: they record their command without playing the tape, and say so on stderr.
 
 ```bash
 tfui -macro ./deploy.tape -plan ./plan.json            # inspect commands
@@ -494,7 +505,6 @@ others have another form in tfui:
 | `plan` | `-destroy`, `-refresh-only`, `-out`, `-generate-config-out` and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
 | `apply` | `-destroy`, `-refresh`, `-replace`, and a plan file as argument |
 | `init` | `-migrate-state`, `-force-copy`, `-get`, `-lockfile`, and `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
-| `output` | `-raw`, and the name of one output as argument: `tfui output` prints them all |
 | `import` | `-var`, `-var-file`, `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
 | `workspace` | `select -or-create`, and `new -state`, which copies a state into the new workspace. `tfui workspace new` takes `-state` as [tfui's own flag](#global-flags) and copies nothing |
 

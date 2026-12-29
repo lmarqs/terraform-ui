@@ -26,8 +26,13 @@ var macroCommands = map[string][]struct {
 	"tfui import":   {{args: "import terraform_data.a id"}},
 	"tfui init":     {{args: "init"}, {args: "init --upgrade"}},
 	"tfui validate": {{args: "validate"}, {args: "validate --json"}},
-	"tfui output":   {{args: "output"}, {args: "output --json"}},
-	"tfui version":  {{args: "version"}, {args: "version --json"}},
+	"tfui output": {
+		{args: "output"}, {args: "output --json"},
+		{"output url", "terraform -chdir=<dir> output url\n"},
+		{"output --raw url", "terraform -chdir=<dir> output -raw url\n"},
+		{"output --json url", "[\n  \"terraform -chdir=<dir> output -json url\"\n]\n\n"},
+	},
+	"tfui version": {{args: "version"}, {args: "version --json"}},
 	"tfui workspace show": {
 		{"workspace show", "default\n"},
 	},

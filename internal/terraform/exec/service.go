@@ -540,6 +540,17 @@ func (s *ExecService) OutputJSON(ctx context.Context) ([]byte, error) {
 	return s.runJSON(ctx, "output", "-json", "-no-color")
 }
 
+// OutputNamed runs `terraform output` with names and returns its stdout.
+func (s *ExecService) OutputNamed(ctx context.Context, names []string, opts sdk.OutputOptions) ([]byte, error) {
+	command := terraform.OutputCommand(s.settings, names, opts)
+	var printed []byte
+	err := s.exclusively(ctx, command.Verb, func(ctx context.Context) (err error) {
+		printed, err = s.runArgs(ctx, nil, slices.Concat([]string{command.Verb, "-no-color"}, command.Flags, command.Args)...)
+		return err
+	})
+	return printed, err
+}
+
 // VersionJSON runs `terraform version -json` and returns the raw bytes.
 func (s *ExecService) VersionJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)

@@ -31,9 +31,13 @@ var callsThatWait = map[string]func(context.Context, *ExecService) error{
 	"output":        func(ctx context.Context, s *ExecService) error { _, err := s.Output(ctx); return err },
 	"validate json": func(ctx context.Context, s *ExecService) error { _, err := s.ValidateJSON(ctx); return err },
 	"output json":   func(ctx context.Context, s *ExecService) error { _, err := s.OutputJSON(ctx); return err },
-	"version json":  func(ctx context.Context, s *ExecService) error { _, err := s.VersionJSON(ctx); return err },
-	"init":          func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
-	"version":       func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
+	"output named": func(ctx context.Context, s *ExecService) error {
+		_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+		return err
+	},
+	"version json": func(ctx context.Context, s *ExecService) error { _, err := s.VersionJSON(ctx); return err },
+	"init":         func(ctx context.Context, s *ExecService) error { return s.Init(ctx, sdk.InitOptions{}) },
+	"version":      func(ctx context.Context, s *ExecService) error { _, err := s.Version(ctx); return err },
 	"force-unlock": func(ctx context.Context, s *ExecService) error {
 		return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
 	},
