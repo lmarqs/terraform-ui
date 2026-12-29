@@ -2410,3 +2410,59 @@ func TestStdout_GivenAPhantomChange_ShouldMarkItAfterTheAddress(t *testing.T) {
 	}}
 	assertStdout(t, p, "~ module.a[\"x y\"].aws_s3_bucket.logs (phantom)\n~ aws_iam_role.app\n\nPlan: 0 to add, 2 to change, 0 to destroy.\n")
 }
+
+func TestStdout_GivenDrift(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		addresses []string
+		want      string
+	}{
+		{"one", []string{"local_file.a"}, "Changed outside Terraform:\n- local_file.a\n\nRefresh only: 1 object changed outside Terraform.\n"},
+		{"two", []string{"local_file.a", "local_file.b"}, "Changed outside Terraform:\n- local_file.a\n- local_file.b\n\nRefresh only: 2 objects changed outside Terraform.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newDriftPlugin(tc.addresses...)
+
+			assertStdout(t, p, tc.want)
+			if code := p.ExitCode(); code != 2 {
+				t.Errorf("ExitCode() = %d, want 2", code)
+			}
+		})
+	}
+}
+
+func TestStdout_GivenDriftAndJSON_ShouldPassTheDocumentThroughAndExitTwo(t *testing.T) {
+	const document = `{"format_version":"1.2","resource_drift":[]}`
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Activate(Input{JSON: true, Mode: refreshOnlyMode})
+	p.Update(planJSONMsg{Data: []byte(document), Summary: &sdk.PlanSummary{Drift: []sdk.DriftChange{{Address: "local_file.a", Action: sdk.ActionDelete}}}})
+
+	assertStdout(t, p, document)
+	if code := p.ExitCode(); code != 2 {
+		t.Errorf("ExitCode() = %d, want 2", code)
+	}
+}
+
+func TestStdout_GivenARefreshOnlyPlanWithoutDrift_ShouldSaySo(t *testing.T) {
+	outputs := []sdk.OutputChange{{Name: "one", Action: sdk.ActionUpdate}}
+	for _, tc := range []struct {
+		name    string
+		summary sdk.PlanSummary
+		want    string
+		code    int
+	}{
+		{"clean", sdk.PlanSummary{}, "Refresh only: 0 objects changed outside Terraform.\n", 0},
+		{"an output", sdk.PlanSummary{Outputs: outputs}, "Refresh only: 0 objects changed outside Terraform.\n", 2},
+		{"loaded, so of an unknown mode", sdk.PlanSummary{Preseeded: true}, "\nPlan: 0 to add, 0 to change, 0 to destroy.\n", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _ := modeService(&tc.summary)
+			p := drainActivate(t, newTestPlugin(svc), Input{Mode: refreshOnlyMode})
+
+			assertStdout(t, p, tc.want)
+			if code := p.ExitCode(); code != tc.code {
+				t.Errorf("ExitCode() = %d, want %d", code, tc.code)
+			}
+		})
+	}
+}

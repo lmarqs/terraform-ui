@@ -224,3 +224,43 @@ output "token" {
 		}
 	}
 }
+
+// refreshOnlyDir holds the state of a file that was deleted outside terraform.
+func refreshOnlyDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeMain(t, dir, `terraform {
+  required_providers {
+    local = {
+      source  = "hashicorp/local"
+      version = "~> 2.5"
+    }
+  }
+}
+resource "local_file" "a" {
+  filename = "${path.module}/a.txt"
+  content  = "hello"
+}
+`)
+	initInDir(t, dir)
+	applyInDir(t, dir)
+	if err := os.Remove(filepath.Join(dir, "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestPlan_GivenRefreshOnly_ShouldReportADeletedFile(t *testing.T) {
+	dir := refreshOnlyDir(t)
+	const want = "Changed outside Terraform:\n- local_file.a\n\nRefresh only: 1 object changed outside Terraform.\n"
+
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-refresh-only", "-ci")
+	if !isExitCode(err, 2) || stdout != want {
+		t.Errorf("tfui plan -refresh-only = %q, %v; want %q and exit code 2\nstderr: %s", stdout, err, want, stderr)
+	}
+
+	stdout, stderr, err = runTfui("plan", "-project", dir, "-refresh-only", "-ci", "-json")
+	if !isExitCode(err, 2) || !strings.Contains(stdout, `"resource_drift":[{"address":"local_file.a"`) {
+		t.Errorf("tfui plan -refresh-only -json = %q, %v; want terraform's document and exit code 2\nstderr: %s", stdout, err, stderr)
+	}
+}

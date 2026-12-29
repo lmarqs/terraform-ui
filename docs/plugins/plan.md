@@ -168,6 +168,25 @@ Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `
 
 A plan loaded with `-plan` ignores these flags and shows no such label.
 
+### What a refresh-only plan records
+
+A refresh-only plan lists the objects that changed outside Terraform, each as the marker of its action and its address, with no value:
+
+```text
+Changed outside Terraform:
+  - local_file.a
+
+Plan: 1 changed outside Terraform [refresh-only]
+```
+
+`-` marks an object that no longer exists, and `~.` one that a `moved` block gave this address. Applying the plan with `a` or `A` updates the state to match and changes no object. So these rows carry no risk, and Apply's confirmation counts them but does not name them under `Destroys or replaces:`.
+
+The rows come first, before the outputs that change. The cursor reaches them, but they cannot be pinned, tainted, untainted, edited or inspected. A resource you had pinned stays pinned when the plan lists it here.
+
+Without such an object and without a change to an output, the plan says "No changes outside Terraform.", or "No changes outside Terraform to the targeted resources. Other resources may have changed." when it is targeted.
+
+A refresh-only plan loaded with `-plan` lists the same rows. When it has none, tfui cannot tell its mode and shows the message of a normal plan. A normal plan does not list what changed outside Terraform.
+
 ### Pins without an instance key
 
 A pin that names a resource without its instance key (`aws_instance.web`) selects every instance of it, and stays while any of them changes:
@@ -296,13 +315,22 @@ Risk: critical
 
 Replacements count under "change". The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
 
+A [refresh-only plan](#what-a-refresh-only-plan-records) lists what changed outside Terraform instead:
+
+```text
+Changed outside Terraform:
+- local_file.a
+
+Refresh only: 1 object changed outside Terraform.
+```
+
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged. Risk and phantom analysis are not in it.
 
 In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a risk assessment, and prints the document when you quit. It applies nothing: `a` and `A` say `Nothing applied: plan -json only prints the plan`, the actions bar leaves both out, and the `!` palette of a plan with changes shows the reason instead of them. With `-plan`, the reason is that of [a loaded plan](#a-plan-loaded-with--plan).
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes; forgets, output changes, action invocations, and moves and imports with no other change count, although the tree view on stdout does not list them.
+Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes; objects that a refresh-only plan records count, and so do forgets, output changes, action invocations, and moves and imports with no other change, although the tree view on stdout does not list those.
 
 ## Related
 

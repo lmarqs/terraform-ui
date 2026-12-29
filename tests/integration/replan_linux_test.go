@@ -65,6 +65,26 @@ func TestPlan_GivenATargetAndATaint_ShouldReplanAndApplyOnlyTheTarget(t *testing
 	tui.quit()
 }
 
+func TestPlan_GivenRefreshOnly_WhenApplied_ShouldForgetTheDeletedFile(t *testing.T) {
+	dir := refreshOnlyDir(t)
+
+	tui := startTUI(t, "plan", "-project", dir, "-refresh-only")
+	tui.await("Changed outside Terraform:", "- local_file.a", "auto-apply")
+	tui.press("a")
+	confirmation := tui.await("[y]es")
+	if !strings.Contains(confirmation, "Plan: 1 changed outside Terraform [refresh-only]") || strings.Contains(confirmation, "Destroys or replaces:") {
+		t.Errorf("want the drift counted and nothing destroyed:\n%s", confirmation)
+	}
+	tui.press("y")
+	tui.await("Apply complete.")
+	assertStateEquals(t, dir, nil)
+	assertFileNotExists(t, filepath.Join(dir, "a.txt"))
+
+	tui.press("\x1b")
+	tui.await("No changes outside Terraform. [refresh-only]")
+	tui.quit()
+}
+
 func assertTargetedToAlpha(t *testing.T, step, shown string) {
 	t.Helper()
 	if !strings.Contains(shown, "[targeted]") {

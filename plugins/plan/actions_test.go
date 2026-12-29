@@ -469,7 +469,10 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 	outputsOnly := newOutputsPlugin(nil, "one", "two")
 	oneOfEach := newSectionsPlugin(twoChanges()[:1], []string{"one"}, sdk.ActionInvocation{Address: "action.a.b"})
 	invocationsOnly := newSectionsPlugin(nil, nil, sdk.ActionInvocation{Address: "action.a.b"}, sdk.ActionInvocation{Address: "action.a.c"})
-	for _, plugin := range []*Plugin{oneOutput, outputsOnly, oneOfEach, invocationsOnly} {
+	oneDrift := newDriftPlugin("local_file.a")
+	driftAndOutput := newDriftPlugin("local_file.a", "local_file.b")
+	driftAndOutput.summary.Outputs = []sdk.OutputChange{{Name: "one", Action: sdk.ActionUpdate}}
+	for _, plugin := range []*Plugin{oneOutput, outputsOnly, oneOfEach, invocationsOnly, oneDrift, driftAndOutput} {
 		plugin.planFile = sdk.NewTempPlanFile("/tmp/tfui-test.tfplan")
 	}
 	for _, tc := range []struct {
@@ -481,6 +484,8 @@ func TestBuildActionFrame_Title_ShouldSayWhatAnApplyCovers(t *testing.T) {
 		{"outputs only", outputsOnly, []string{"apply runs the whole plan: 0 changes, 2 output changes"}},
 		{"one of each", oneOfEach, []string{"apply runs the whole plan: 1 change, 1 output change, 1 action to invoke"}},
 		{"invocations only", invocationsOnly, []string{"apply runs the whole plan: 0 changes, 2 actions to invoke"}},
+		{"one drift", oneDrift, []string{"apply runs the whole plan: 0 changes, 1 change outside Terraform to record "}},
+		{"drift and an output", driftAndOutput, []string{"apply runs the whole plan: 0 changes, 2 changes outside Terraform to record, 1 output change"}},
 		{"current plan", current, []string{"2 pinned resources", "apply runs the whole plan: 3 changes"}},
 		{"single change", single, []string{"aws_instance.a", "apply runs the whole plan: 1 change "}},
 		{"stale plan", stale, []string{"2 pinned resources", "apply plans again first"}},

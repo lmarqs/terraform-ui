@@ -35,3 +35,15 @@ func TestApp_WhenAPlanCompletes_ShouldUnpinWhatItLeavesUnchangedUnlessItFailed(t
 		})
 	}
 }
+
+func TestApp_WhenARefreshOnlyPlanCompletes_ShouldKeepThePinsOfWhatItRecords(t *testing.T) {
+	const drifted = "local_file.a"
+	summary := &sdk.PlanSummary{Drift: []sdk.DriftChange{{Address: drifted, Action: sdk.ActionDelete}}}
+	app, msgs := newReviewedPlanApp(t, []string{drifted, prunedPin}, summary)
+
+	deliver(&app, msgs...)
+
+	if pins := app.holder.current.Pins; !pins.Contains(drifted) || pins.Contains(prunedPin) {
+		t.Errorf("pins = %v, want only %s", pins, drifted)
+	}
+}

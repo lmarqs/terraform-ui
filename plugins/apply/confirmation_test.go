@@ -181,3 +181,13 @@ func TestConfirmation_GivenACancelledRequest_ShouldShowOnlyTheModeOfTheNext(t *t
 		})
 	}
 }
+
+func TestConfirmation_GivenDrift_ShouldCountItAndDestroyNothing(t *testing.T) {
+	plan := &sdk.PlanSummary{Drift: []sdk.DriftChange{{Address: "local_file.a", Action: sdk.ActionDelete}}}
+
+	rows := confirmationRows(Input{Plan: plan, ModeLabel: "refresh-only"}, 78, 18)
+
+	if want := []string{question, "Plan: 1 changed outside Terraform [refresh-only]", "", answers}; !slices.Equal(rows, want) {
+		t.Errorf("confirmation =\n%s\nwant\n%s", strings.Join(rows, "\n"), strings.Join(want, "\n"))
+	}
+}

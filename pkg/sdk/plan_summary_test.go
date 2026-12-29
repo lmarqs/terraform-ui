@@ -78,6 +78,20 @@ func TestPlanSummary_SummaryLine_GivenActionInvocations_ShouldCountThemAfterTheO
 	}
 }
 
+func TestPlanSummary_SummaryLine_GivenDrift_ShouldCountItBeforeTheOutputs(t *testing.T) {
+	drift := []DriftChange{{Address: "a.b", Action: ActionDelete}, {Address: "a.c", Action: ActionUpdate}}
+	for want, summary := range map[string]PlanSummary{
+		"Plan: 1 changed outside Terraform": {Drift: drift[:1]},
+		"Plan: 2 changed outside Terraform, 1 output to change": {
+			Drift: drift, Outputs: []OutputChange{{Name: "a", Action: ActionCreate}},
+		},
+	} {
+		if got := ansi.Strip(summary.SummaryLine()); got != want {
+			t.Errorf("SummaryLine() = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestPlanSummary_Mutations_GivenEffects_ShouldLeaveOutForgetMoveAndImport(t *testing.T) {
 	s := &PlanSummary{}
 	for _, action := range []Action{ActionForget, ActionCreate, ActionMove, ActionUpdate, ActionImport, ActionDelete} {
@@ -102,6 +116,7 @@ func TestPlanSummary_Empty_GivenChangesOrOutputs_ShouldReportThem(t *testing.T) 
 		{"nothing", PlanSummary{ToRead: 1}, true},
 		{"a change", PlanSummary{Changes: []PlanChange{{Action: ActionForget}}}, false},
 		{"an output", PlanSummary{Outputs: []OutputChange{{Name: "a", Action: ActionCreate}}}, false},
+		{"drift", PlanSummary{Drift: []DriftChange{{Address: "a.b", Action: ActionDelete}}}, false},
 		{"an action invocation", PlanSummary{Invocations: []ActionInvocation{{Address: "action.a.b"}}}, false},
 	}
 	for _, tt := range tests {

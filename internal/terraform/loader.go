@@ -35,6 +35,11 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 
 	summary := ParsePlan(plan)
 	summary.PolicyEvidence = evidence
+	// A normal plan has drift too, but its resource_changes already answer it. A
+	// refresh-only plan has no such key.
+	if _, planned := doc["resource_changes"]; !planned {
+		summary.Drift = parseDrift(plan.ResourceDrift)
+	}
 	// tfjson.Plan has no field for it.
 	summary.Errored, _ = doc["errored"].(bool)
 

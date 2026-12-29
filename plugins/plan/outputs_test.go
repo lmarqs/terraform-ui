@@ -367,3 +367,91 @@ func TestPlugin_View_GivenAShortPane_WhenTheCursorIsBackOnTheFirstOfASection_Sho
 		}
 	}
 }
+
+func newDriftPlugin(addresses ...string) *Plugin {
+	summary := &sdk.PlanSummary{}
+	for _, address := range addresses {
+		summary.Drift = append(summary.Drift, sdk.DriftChange{Address: address, Action: sdk.ActionDelete})
+	}
+	p := newTestPlugin(&sdktest.MockService{})
+	p.Update(PlanResultMsg{Summary: summary})
+	return p
+}
+
+func TestPlanView_GivenDrift_ShouldListItInItsOwnSection(t *testing.T) {
+	p := newDriftPlugin("local_file.a")
+
+	view := trimmedView(p, 80, 20)
+
+	for _, want := range []string{"Changed outside Terraform:\n  - local_file.a\n", "Plan: 1 changed outside Terraform\n", "a apply", "A auto-apply"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("View() is missing %q:\n%s", want, view)
+		}
+	}
+	for _, not := range []string{"No changes", "taint", "edit", "Overall risk"} {
+		if strings.Contains(view, not) {
+			t.Errorf("View() has %q:\n%s", not, view)
+		}
+	}
+	assertCursor(t, p, "start", 1, 1, "")
+}
+
+func TestPlanView_GivenDriftAndOutputs_ShouldPutTheDriftFirst(t *testing.T) {
+	p := newDriftPlugin("local_file.a", "local_file.b")
+	p.summary.Outputs = []sdk.OutputChange{{Name: "one", Action: sdk.ActionUpdate}}
+	p.showPlan(p.summary)
+
+	view := trimmedView(p, 80, 20)
+
+	if want := "Changed outside Terraform:\n  - local_file.a\n  - local_file.b\n\nChanges to Outputs:\n  ~ one\n"; !strings.Contains(view, want) {
+		t.Errorf("View() is missing %q:\n%s", want, view)
+	}
+	pressKeys(p, "G")
+	assertCursor(t, p, "G", 3, 3, "")
+}
+
+func TestPlanView_GivenMoreDriftThanRows_ShouldReachEveryRowAndTheHeading(t *testing.T) {
+	addresses := make([]string, 12)
+	for i := range addresses {
+		addresses[i] = fmt.Sprintf("local_file.n%02d", i)
+	}
+	p := newDriftPlugin(addresses...)
+	p.View(80, 12)
+
+	pressKeys(p, "G")
+	if view := ansi.Strip(p.View(80, 12)); !strings.Contains(view, "local_file.n11") || strings.Contains(view, driftHeading) {
+		t.Fatalf("want the last row and the heading scrolled away:\n%s", view)
+	}
+	pressKeys(p, "g")
+
+	if view := ansi.Strip(p.View(80, 12)); !strings.Contains(view, driftHeading) || !strings.Contains(view, "local_file.n00") {
+		t.Errorf("want the heading over the first row:\n%s", view)
+	}
+}
+
+func TestPlanView_GivenDriftAndAKeyForARow_ShouldActOnNothing(t *testing.T) {
+	p := newDriftPlugin("local_file.a")
+	before := p.View(80, 20)
+
+	for _, key := range []string{"e", "t", "T", " ", "i", "/"} {
+		if cmd := pressKeys(p, key); cmd != nil {
+			t.Errorf("%q returned %#v", key, cmd())
+		}
+		if after := p.View(80, 20); after != before {
+			t.Errorf("%q did something:\n%s", key, after)
+		}
+	}
+}
+
+func TestPlan_GivenDriftWithAnEscapeCharacter_ShouldPrintItEscaped(t *testing.T) {
+	p := newDriftPlugin("local_file.a[\"\x1b[2J\"]")
+	const escaped = `- local_file.a["\x1b[2J"]`
+
+	stdout, _ := p.Stdout()
+
+	for where, text := range map[string]string{"View()": p.View(80, 20), "Stdout()": string(stdout)} {
+		if !strings.Contains(ansi.Strip(text), escaped) || strings.Contains(text, "\x1b[2J") {
+			t.Errorf("%s should print %q: %q", where, escaped, text)
+		}
+	}
+}

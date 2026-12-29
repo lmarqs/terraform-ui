@@ -2,6 +2,7 @@ package terraform
 
 import (
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -287,5 +288,54 @@ func TestLoadPlan_GivenTheErroredField_ShouldSayWhetherThePlanFailed(t *testing.
 				t.Errorf("Errored = %t, want %t", summary.Errored, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoadPlan_GivenARefreshOnlyPlan_ShouldListTheDrift(t *testing.T) {
+	document, err := os.ReadFile("../../tests/fixtures/refresh-only-plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	summary, err := LoadPlan(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []sdk.DriftChange{{Address: "local_file.a", Action: sdk.ActionDelete}}; !reflect.DeepEqual(summary.Drift, want) {
+		t.Errorf("Drift = %+v, want %+v", summary.Drift, want)
+	}
+	if len(summary.Changes) != 0 || summary.ToDelete != 0 || summary.Empty() {
+		t.Errorf("changes = %+v, ToDelete = %d, Empty() = %v; want no changes in a non-empty plan", summary.Changes, summary.ToDelete, summary.Empty())
+	}
+}
+
+func TestLoadPlan_GivenDriftBesideResourceChanges_ShouldNotListIt(t *testing.T) {
+	drifted := effectsResource("", `{"actions":["delete"],"before":{"input":"a"},"after":null,"after_unknown":{}}`)
+	for name, changes := range map[string]string{
+		"a change": effectsResource("", `{"actions":["create"],"before":null,"after":{"input":"a"},"after_unknown":{}}`),
+		"none":     "",
+	} {
+		summary, err := LoadPlan([]byte(`{"format_version":"1.2","resource_drift":[` + drifted + `],"resource_changes":[` + changes + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(summary.Drift) != 0 {
+			t.Errorf("%s: Drift = %+v, want none in a normal plan", name, summary.Drift)
+		}
+	}
+}
+
+func TestLoadPlan_GivenDriftWithoutAnAction_ShouldListOnlyAMove(t *testing.T) {
+	const same = `{"actions":["no-op"],"before":{"input":"a"},"after":{"input":"a"},"after_unknown":{}}`
+	moved := effectsResource(`"previous_address":"terraform_data.old",`, same)
+
+	summary, err := LoadPlan([]byte(`{"format_version":"1.2","resource_drift":[null,` + effectsResource("", same) + `,` + moved + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []sdk.DriftChange{{Address: "terraform_data.web", Action: sdk.ActionMove}}; !reflect.DeepEqual(summary.Drift, want) {
+		t.Errorf("Drift = %+v, want %+v", summary.Drift, want)
 	}
 }

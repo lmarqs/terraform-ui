@@ -172,7 +172,7 @@ resolution applies to commands only.
 |------|---------|-------|
 | `0` | Success / no changes | All commands |
 | `1` | Error / validation failure | All commands |
-| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports, output changes and action invocations count | `plan` command only |
+| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports, output changes, action invocations and what a refresh-only plan records count | `plan` command only |
 | `3` | Complete assessment meets the selected threshold | `risk` command only; see [Risk command v1](#risk-command-v1) |
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |
@@ -269,6 +269,24 @@ and the exit code.
 
 The tree view and its counts list only create, update, delete and replace. Forgets, output changes, action invocations, and
 moves and imports with no other change are left out of it and still count for exit code 2.
+
+### Refresh-only plan
+
+`tfui plan -refresh-only` writes the objects that changed outside Terraform, and no `Plan:` or `Risk:` line:
+
+```
+Changed outside Terraform:
+- local_file.a
+
+Refresh only: 1 object changed outside Terraform.
+```
+
+Each object counts for exit code 2. The symbols are those above, and `~.` for an object that only moved to this address.
+Without such an object, stdout is only the last line, `Refresh only: 0 objects changed outside Terraform.`, and the exit
+code is 0, or 2 when an output changes.
+
+A refresh-only plan loaded with `-plan` writes the same when it has such an object. When it has none, its JSON does not
+tell its mode, so tfui writes the `Plan:` line of a normal plan. `-json` writes terraform's own document in every case.
 
 ## Pipe Scenarios
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -67,4 +68,26 @@ func assertAppliedPlan(t *testing.T, svc *sdktest.MockService, destroy bool) {
 	if len(svc.ApplyCalls) != 1 || svc.ApplyCalls[0].PlanFile != latest.PlanFile || latest.Destroy != destroy {
 		t.Errorf("applies = %+v, want the file of the latest plan %+v with destroy %t", svc.ApplyCalls, latest, destroy)
 	}
+}
+
+func TestApplyConfirmation_GivenARefreshOnlyPlanWithDrift_ShouldApplyItAndNameNothingDestroyed(t *testing.T) {
+	svc := listService()
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return &sdk.PlanSummary{Drift: []sdk.DriftChange{{Address: "local_file.a", Action: sdk.ActionDelete}}}, nil
+	}
+	d := newRoutedApp(t, svc, "plan")
+	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
+		return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{Mode: tfuiplan.Mode{Refresh: sdk.RefreshOnly}})
+	}
+	d.drain(d.send(workspaceLoaded(d.app, sdk.WorkspaceDefault)))
+
+	d.drain(d.key('a'))
+
+	assertConfirms(t, d, false)
+	screen := d.screen()
+	if !strings.Contains(screen, "Plan: 1 changed outside Terraform [refresh-only]") || strings.Contains(screen, "Destroys or replaces:") {
+		t.Errorf("want the drift counted and nothing destroyed:\n%s", screen)
+	}
+	d.drain(d.key('y'))
+	assertAppliedPlan(t, svc, false)
 }

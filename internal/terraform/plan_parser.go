@@ -22,20 +22,9 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 	}
 
 	for _, rc := range plan.ResourceChanges {
-		if rc == nil || rc.Change == nil {
-			continue
-		}
-
-		action := mapActions(rc.Change.Actions)
+		action := resourceAction(rc)
 		if action == ActionNoOp {
-			switch {
-			case rc.PreviousAddress != "":
-				action = ActionMove
-			case rc.Change.Importing != nil:
-				action = ActionImport
-			default:
-				continue
-			}
+			continue
 		}
 		if action == ActionRead {
 			summary.ToRead++
@@ -84,6 +73,34 @@ func ParsePlan(plan *tfjson.Plan) *PlanSummary {
 	summary.Incomplete = plan.Complete != nil && !*plan.Complete
 
 	return summary
+}
+
+// resourceAction is the action of rc, where a no-op that moves or imports the resource
+// counts as that.
+func resourceAction(rc *tfjson.ResourceChange) Action {
+	if rc == nil || rc.Change == nil {
+		return ActionNoOp
+	}
+	action := mapActions(rc.Change.Actions)
+	switch {
+	case action != ActionNoOp:
+		return action
+	case rc.PreviousAddress != "":
+		return ActionMove
+	case rc.Change.Importing != nil:
+		return ActionImport
+	}
+	return ActionNoOp
+}
+
+func parseDrift(resources []*tfjson.ResourceChange) []sdk.DriftChange {
+	var drift []sdk.DriftChange
+	for _, rc := range resources {
+		if action := resourceAction(rc); action != ActionNoOp {
+			drift = append(drift, sdk.DriftChange{Address: rc.Address, Action: action})
+		}
+	}
+	return drift
 }
 
 // importID is what a resource is imported from, as text to show.

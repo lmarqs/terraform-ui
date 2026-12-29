@@ -7,12 +7,18 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
+const driftHeading = "Changed outside Terraform:"
+
 type section struct {
 	heading string
 	rows    []string
 }
 
 func (e *Plugin) sections() []section {
+	drift := section{heading: driftHeading}
+	for _, change := range e.summary.Drift {
+		drift.rows = append(drift.rows, "  "+sdk.ActionSymbol(change.Action)+" "+sdk.Printable(change.Address))
+	}
 	outputs := section{heading: "Changes to Outputs:"}
 	for _, output := range e.summary.Outputs {
 		outputs.rows = append(outputs.rows, "  "+sdk.ActionSymbol(output.Action)+" "+output.Name)
@@ -25,11 +31,11 @@ func (e *Plugin) sections() []section {
 		}
 		invocations.rows = append(invocations.rows, row)
 	}
-	return slices.DeleteFunc([]section{outputs, invocations}, func(s section) bool { return len(s.rows) == 0 })
+	return slices.DeleteFunc([]section{drift, outputs, invocations}, func(s section) bool { return len(s.rows) == 0 })
 }
 
 func sectionStops(summary *sdk.PlanSummary) int {
-	return len(summary.Outputs) + len(summary.Invocations)
+	return len(summary.Drift) + len(summary.Outputs) + len(summary.Invocations)
 }
 
 func appendSectionRows(rows []string, sections []section) []string {

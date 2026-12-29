@@ -129,8 +129,10 @@ func TestPlanView_GivenNoChanges_ShouldSayWhatTheModeLookedFor(t *testing.T) {
 	}{
 		"destroy":           {Input{Mode: destroyMode}, "No changes. No objects need to be destroyed. [destroy]"},
 		"destroy, targeted": {Input{Mode: destroyMode, Targets: []string{"a.b"}}, "No changes to the targeted resources. Other resources may have changes. [destroy]"},
-		"refresh-only":      {Input{Mode: refreshOnlyMode}, "No changes. Infrastructure is up-to-date. [refresh-only]"},
-		"normal":            {Input{}, "No changes. Infrastructure is up-to-date."},
+		"refresh-only":      {Input{Mode: refreshOnlyMode}, "No changes outside Terraform. [refresh-only]"},
+		"refresh-only, targeted": {Input{Mode: refreshOnlyMode, Targets: []string{"a.b"}},
+			"No changes outside Terraform to the targeted resources. Other resources may have changed. [refresh-only]"},
+		"normal": {Input{}, "No changes. Infrastructure is up-to-date."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, _ := modeService(&sdk.PlanSummary{})

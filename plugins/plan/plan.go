@@ -705,6 +705,10 @@ func (e *Plugin) renderResults(width, height int) string {
 		switch {
 		case e.errored():
 			content = renderErroredNotice()
+		case e.targeted && e.ran.Refresh == sdk.RefreshOnly:
+			content = sdk.StyleSuccess.Render("No changes outside Terraform to the targeted resources. Other resources may have changed.")
+		case e.ran.Refresh == sdk.RefreshOnly:
+			content = sdk.StyleSuccess.Render("No changes outside Terraform.")
 		case e.targeted:
 			content = sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
 		case e.ran.Destroy:
@@ -894,13 +898,17 @@ func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg
 // JSON mode is a passthrough: returns the raw `terraform show -json`
 // bytes captured during the plan run. The schema is terraform's, not
 // tfui's. Human-readable mode renders a brief tree summary derived
-// from the parsed PlanSummary.
+// from the parsed PlanSummary, or the drift that a refresh-only plan records.
 func (e *Plugin) Stdout() ([]byte, error) {
 	if e.input.JSON {
 		return e.jsonBytes, nil
 	}
 	if e.summary == nil {
 		return nil, nil
+	}
+
+	if len(e.summary.Drift) > 0 || e.ran.Refresh == sdk.RefreshOnly {
+		return driftReport(e.summary.Drift), nil
 	}
 
 	var b strings.Builder
@@ -919,6 +927,19 @@ func (e *Plugin) Stdout() ([]byte, error) {
 		fmt.Fprintf(&b, "Risk: %s\n", risk)
 	}
 	return []byte(b.String()), nil
+}
+
+func driftReport(drift []sdk.DriftChange) []byte {
+	var b strings.Builder
+	if len(drift) > 0 {
+		b.WriteString(driftHeading + "\n")
+		for _, change := range drift {
+			fmt.Fprintf(&b, "%s %s\n", plainActionSymbol(change.Action), sdk.Printable(change.Address))
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "Refresh only: %s changed outside Terraform.\n", counted(len(drift), "object"))
+	return []byte(b.String())
 }
 
 // Stderr says that a loaded plan had failed and reports policy availability

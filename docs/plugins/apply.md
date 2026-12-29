@@ -48,7 +48,7 @@ Destroys or replaces:
 
 - For [a destroy plan](plan.md#destroy-and-refresh-only-plans), the first line is `This is a destroy plan. Are you sure you want to apply it?`
 - The counts, the `[targeted]`, `[destroy]` and `[refresh-only]` marks and the risk are those of the Plan view.
-- The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`. Plan's list names them.
+- The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`. Plan's list names them. For [a refresh-only plan](plan.md#what-a-refresh-only-plan-records) they count what changed outside Terraform, as in `Plan: 1 changed outside Terraform [refresh-only]`.
 - The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends, and stays so.
 - `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
 - An address longer than a row continues on the next one, and the row before ends in `↵`.

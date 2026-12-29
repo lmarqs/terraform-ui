@@ -15,6 +15,13 @@ type OutputChange struct {
 	Action Action
 }
 
+// DriftChange is an object that changed outside terraform, as a refresh-only plan
+// records it in the state. It carries no value: an attribute may be sensitive.
+type DriftChange struct {
+	Address string
+	Action  Action
+}
+
 // ActionInvocation is a provider action that applying the plan invokes.
 type ActionInvocation struct {
 	Address string
@@ -34,8 +41,11 @@ type PlanSummary struct {
 	ToForget       int
 	ToMove         int
 	ToImport       int
-	Outputs        []OutputChange
-	Invocations    []ActionInvocation
+	// Drift is what a refresh-only plan records. It stays apart from Changes because
+	// applying it changes only the state.
+	Drift       []DriftChange
+	Outputs     []OutputChange
+	Invocations []ActionInvocation
 	// Preseeded marks a plan loaded with -plan instead of made by terraform for
 	// the request, so the request's options, such as its targets, say nothing
 	// about what it covers.
@@ -71,6 +81,9 @@ func (s *PlanSummary) SummaryLine() string {
 	}
 	if s.ToForget > 0 {
 		parts = append(parts, StyleUpdate.Render(fmt.Sprintf("%d to forget", s.ToForget)))
+	}
+	if drift := len(s.Drift); drift > 0 {
+		parts = append(parts, StyleKey.Render(fmt.Sprintf("%d changed outside Terraform", drift)))
 	}
 	switch outputs := len(s.Outputs); {
 	case outputs == 1:
@@ -128,7 +141,7 @@ func (s *PlanSummary) Mutations() []PlanChange {
 	return mutations
 }
 
-// Empty reports that applying the plan changes and invokes nothing.
+// Empty reports that applying the plan changes, records and invokes nothing.
 func (s *PlanSummary) Empty() bool {
-	return len(s.Changes) == 0 && len(s.Outputs) == 0 && len(s.Invocations) == 0
+	return len(s.Changes) == 0 && len(s.Drift) == 0 && len(s.Outputs) == 0 && len(s.Invocations) == 0
 }

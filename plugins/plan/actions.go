@@ -44,6 +44,9 @@ func (e *Plugin) applyScope() string {
 	}
 	_, total := e.Count()
 	scope := "apply runs the whole plan: " + counted(total, "change")
+	if drift := len(e.summary.Drift); drift > 0 {
+		scope += ", " + counted(drift, "change") + " outside Terraform to record"
+	}
 	if outputs := len(e.summary.Outputs); outputs > 0 {
 		scope += ", " + counted(outputs, "output change")
 	}

@@ -1044,7 +1044,7 @@ func (a App) cancelPlugin(p sdk.Plugin) {
 	a.risk.Cancel(p.ID())
 }
 
-// pruneStalePins unpins the addresses summary no longer changes, so the pins
+// pruneStalePins unpins the addresses summary neither changes nor records as drift, so the pins
 // stay within the plan the user reviews. While a plugin is busy it leaves them
 // without an error, since the user asked for nothing; the next plan prunes them.
 // A failed plan prunes none: it may only have left an address out.
@@ -1053,9 +1053,12 @@ func (a *App) pruneStalePins(summary *sdk.PlanSummary) tea.Cmd {
 	if !current.Pins.HasAny() || summary.Errored {
 		return nil
 	}
-	changed := make([]string, len(summary.Changes))
-	for i, c := range summary.Changes {
-		changed[i] = c.Resource.Address
+	changed := make([]string, 0, len(summary.Changes)+len(summary.Drift))
+	for _, c := range summary.Changes {
+		changed = append(changed, c.Resource.Address)
+	}
+	for _, d := range summary.Drift {
+		changed = append(changed, d.Address)
 	}
 	_, stale := current.Pins.Resolve(changed)
 	if len(stale) == 0 || a.busyPlugin() != nil {
