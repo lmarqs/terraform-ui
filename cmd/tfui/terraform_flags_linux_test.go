@@ -17,7 +17,7 @@ var typedFlags = []string{
 }
 
 const typedText = `-var=size=a=b -var-file=x,y.tfvars -var=size= -target=module.a["x,y"].b.c -replace=d.e -lock=false ` +
-	`-refresh=maybe -lock-timeout=nonsense -parallelism=0 -lock -compact-warnings -var=novalue`
+	`-refresh=maybe -lock-timeout=nonsense -parallelism=0 -lock=true -compact-warnings=true -var=novalue`
 
 const tempPlanFile = `-out=\S+/plan\.tfplan`
 
@@ -51,7 +51,9 @@ func TestTypedFlags_ShouldReachTerraformAsTypedAfterTheSettings(t *testing.T) {
 	}{
 		{[]string{"plan"}, "plan", file + " " + tempPlanFile + " " + flags},
 		{[]string{"plan", "-out=x.tfplan"}, "plan", file + " -out=x.tfplan " + flags},
-		{[]string{"apply", "-auto-approve"}, "apply", file + " -auto-approve " + flags},
+		{[]string{"apply", "-auto-approve"}, "apply", file + " -auto-approve=true " + flags},
+		{[]string{"apply", "-auto-approve=true|false"}, "apply", file + ` -auto-approve=true\|false ` + flags},
+		{[]string{"plan", "--var-file", "-example.tfvars"}, "plan", file + " " + tempPlanFile + " -var-file=-example.tfvars " + flags},
 		{[]string{"apply", "-auto-approve=maybe", "-backup=-"}, "apply", file + " -auto-approve=maybe -backup=- " + flags},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

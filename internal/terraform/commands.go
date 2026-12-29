@@ -10,10 +10,11 @@ import (
 // The functions below build the commands that need the same arguments for running and for
 // recording. They leave the binary and the directory to the caller.
 
-// PlanCommand and ApplyCommand add only what no typed flag in settings says already.
+// PlanCommand and ApplyCommand add only what no typed flag in settings says already, nor,
+// for the plan file, an extra argument.
 func PlanCommand(settings sdk.TerraformSettings, opts sdk.PlanOptions) sdk.Command {
 	var flags []string
-	if opts.PlanFile != "" && len(settings.Typed.Values("out")) == 0 {
+	if opts.PlanFile != "" && len(settings.Typed.Values("out"))+len(sdk.TypedFlags(opts.ExtraArgs).Values("out")) == 0 {
 		flags = append(flags, "-out="+opts.PlanFile)
 	}
 	typed := settings.Typed.Values("target")

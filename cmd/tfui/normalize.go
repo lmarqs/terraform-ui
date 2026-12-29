@@ -94,28 +94,22 @@ func normalizeArgs(args []string) []string {
 			break
 		}
 
-		if arg == "-" || !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--") {
+		if arg == "-" || !strings.HasPrefix(arg, "-") {
 			out = append(out, arg)
 			continue
 		}
 
-		name, hasEquals := extractFlagName(arg[1:])
+		name, hasEquals := extractFlagName(strings.TrimPrefix(arg[1:], "-"))
 
-		if knownValueFlags[name] || terraform.TakesValue(name) {
-			out = append(out, "-"+arg)
-			if !hasEquals && i+1 < len(args) {
-				i++
-				out = append(out, args[i])
-			}
-			continue
+		if len(name) > 1 && !strings.HasPrefix(arg, "--") {
+			arg = "-" + arg
 		}
-
-		if len(name) > 1 {
-			out = append(out, "-"+arg)
-			continue
-		}
-
 		out = append(out, arg)
+
+		if (knownValueFlags[name] || terraform.TakesValue(name)) && !hasEquals && i+1 < len(args) {
+			i++
+			out = append(out, args[i])
+		}
 	}
 
 	return out

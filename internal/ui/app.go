@@ -93,9 +93,11 @@ type App struct {
 	width       int
 	height      int
 
-	// startupPins are the root -target pins that the pending startup member pick
-	// carries into its Context, nil once no such pick is pending.
+	// startupPins are the root -target pins, and startupArgs the arguments after --,
+	// that the pending startup member pick carries into its Context, nil once no such
+	// pick is pending.
 	startupPins sdk.Pins
+	startupArgs []string
 
 	header        components.Header
 	contentBorder components.ContentBorder
@@ -168,6 +170,7 @@ func NewApp(cfg config.Config, svc sdk.Service, registry *plugin.Registry, load 
 		standalone:    sc,
 		start:         start,
 		startupPins:   startupPinsFrom(cfg.Pins),
+		startupArgs:   cfg.ExtraArgs,
 		header:        header,
 		contentBorder: components.NewContentBorder(),
 		commandBar:    components.NewCommandBar(),
@@ -628,7 +631,7 @@ func (a *App) startWork(pins sdk.Pins) tea.Cmd {
 		if !ok || a.start.chosen {
 			return nil
 		}
-		a.startupPins = pins
+		a.startupPins, a.startupArgs = pins, a.cfg.ExtraArgs
 		return a.navigateTo(picker)
 	}
 	p, ok := a.registry.ByID(a.standalone.entryID())
@@ -962,7 +965,7 @@ func (a *App) returnToRun(p sdk.Plugin) tea.Cmd {
 // follow does what a change of view leaves to the App.
 func (a *App) follow(c navigation.Change) tea.Cmd {
 	if !a.inMemberPicker() {
-		a.startupPins = nil
+		a.startupPins, a.startupArgs = nil, nil
 	}
 	if c.Quits {
 		return a.quit()
@@ -1004,11 +1007,12 @@ func (a *App) clearPins() tea.Cmd {
 }
 
 // rebuildContext constructs a fresh, immutable Context snapshot from the
-// app's config + the supplied place/workspace. It populates ALL six
+// app's config + the supplied place/workspace. It populates ALL five
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
-// lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
-// The command line's flags end here: they belong to the Context the session
-// started in.
+// lock-timeout) from config.Resolve — NOT just var-files/vars.
+// The command line's flags and the arguments after -- end here: they belong to
+// the Context the session started in. Only the startup member pick keeps the
+// arguments.
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
 // selection (Pins defaults to nil). The caller adds startupPins for the startup
@@ -1019,7 +1023,7 @@ func (a *App) rebuildContext(place config.Place, workspace sdk.Workspace) *sdk.C
 		WorkingDir: place.Dir,
 		Workspace:  workspace,
 		Service:    a.svc.WithDir(place.Dir),
-		ExtraArgs:  a.cfg.ExtraArgs,
+		ExtraArgs:  a.startupArgs,
 	}, nil)
 	logging.Logger().Debug("context.rebuilt",
 		"chdir", place.Name,
@@ -1114,7 +1118,7 @@ func (a *App) viewAwaitingPlan() sdk.Plugin {
 func (a *App) replaceContext(next *sdk.Context, reason sdk.ContextChangeReason) tea.Cmd {
 	prev := a.holder.current
 	a.holder.current = next
-	a.startupPins = nil
+	a.startupPins, a.startupArgs = nil, nil
 	a.fitInput()
 	a.review.ContextReplaced(reason)
 	if reason == sdk.ContextSwitched {

@@ -6,10 +6,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// noValue is what a switch typed without a value gets from cobra, whose help shows it as
-// --lock[=true|false].
-const noValue = "true|false"
-
 // typedFlag adds a flag of terraform to typed. It takes any value: terraform checks it.
 type typedFlag struct {
 	name       string
@@ -18,11 +14,7 @@ type typedFlag struct {
 }
 
 func (f typedFlag) Set(value string) error {
-	text := "-" + f.name
-	if f.takesValue || value != noValue {
-		text += "=" + value
-	}
-	*f.typed = append(*f.typed, text)
+	*f.typed = append(*f.typed, "-"+f.name+"="+value)
 	return nil
 }
 
@@ -42,7 +34,7 @@ func bindTerraformFlags(c *cobra.Command, command string) *sdk.TypedFlags {
 	for name, takesValue := range terraform.Flags(command) {
 		flag := c.Flags().VarPF(typedFlag{name: name, takesValue: takesValue, typed: typed}, name, "", "See terraform "+command+" -help")
 		if !takesValue {
-			flag.NoOptDefVal = noValue
+			flag.NoOptDefVal = "true"
 		}
 	}
 	return typed

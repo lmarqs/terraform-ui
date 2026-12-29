@@ -35,9 +35,9 @@ type Context struct {
 	TerraformSettings
 }
 
-// PlanOptions builds a PlanOptions from the Context's pins and extra arguments, and from
-// the targets and the plan file of its typed flags. Its settings reach terraform through
-// Service. The caller sets Writer, and PlanFile when it is empty.
+// PlanOptions builds a PlanOptions from the Context's pins and extra arguments, from the
+// targets of its typed flags, and from the last plan file that either names. Its settings
+// reach terraform through Service. The caller sets Writer, and PlanFile when it is empty.
 func (c *Context) PlanOptions() PlanOptions {
 	if c == nil {
 		return PlanOptions{}
@@ -46,7 +46,7 @@ func (c *Context) PlanOptions() PlanOptions {
 	if targets := c.Typed.Values("target"); len(targets) > 0 {
 		opts.Targets = append(c.Pins.Without(targets), targets...)
 	}
-	if files := c.Typed.Values("out"); len(files) > 0 {
+	if files := append(c.Typed.Values("out"), TypedFlags(c.ExtraArgs).Values("out")...); len(files) > 0 {
 		opts.PlanFile = files[len(files)-1]
 	}
 	return opts

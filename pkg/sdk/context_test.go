@@ -37,6 +37,24 @@ func TestContext_PlanOptions_GivenTypedFlags_ShouldHoldTheirTargetsAfterThePinsA
 	}
 }
 
+func TestContext_PlanOptions_GivenAPlanFileInTheExtraArgs_ShouldHoldTheLast(t *testing.T) {
+	for name, extra := range map[string][]string{
+		"-out=FILE":    {"-out=new"},
+		"--out=FILE":   {"--out=new"},
+		"-out FILE":    {"-lock", "-out", "new"},
+		"--out FILE":   {"--out", "new", "-lock"},
+		"the last one": {"-out", "x", "--out=new"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := &Context{ExtraArgs: extra, TerraformSettings: TerraformSettings{Typed: TypedFlags{"-out=old"}}}
+
+			if got := ctx.PlanOptions().PlanFile; got != "new" {
+				t.Errorf("PlanFile = %q, want new", got)
+			}
+		})
+	}
+}
+
 func TestContext_ApplyOptions_ShouldHoldTheExtraArgs(t *testing.T) {
 	ctx := &Context{
 		ExtraArgs: []string{"-compact-warnings"},

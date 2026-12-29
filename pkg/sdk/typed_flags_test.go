@@ -11,8 +11,8 @@ func TestTypedFlags_ShouldFindFlagsByTheirWholeName(t *testing.T) {
 	if got, want := typed.Values("var"), []string{"a=1", "b="}; !slices.Equal(got, want) {
 		t.Errorf("Values(var) = %q, want %q", got, want)
 	}
-	if got, want := typed.Values("lock"), []string{""}; !slices.Equal(got, want) {
-		t.Errorf("Values(lock) = %q, want %q", got, want)
+	if got := (TypedFlags{"-var=a=1", "-out"}).Values("out"); got != nil {
+		t.Errorf("Values(out) = %q for a flag that lacks its value, want none", got)
 	}
 
 	kept := typed.Keep(func(name string) bool { return name != "var" })

@@ -249,6 +249,30 @@ func TestPlanApply_GivenAWrongValue_ShouldShowTheErrorOfTerraform(t *testing.T) 
 	}
 }
 
+func TestPlan_GivenOutAfterTheDashes_ShouldShowThePlanInThatFile(t *testing.T) {
+	dir := newOutputProject(t)
+	if _, code := terraformIn(t, dir, "plan", "-input=false", "-var=a=older", "-out=old"); code != 0 {
+		t.Fatalf("terraform plan ended with %d", code)
+	}
+	for _, args := range [][]string{
+		{"-out=old", "--", "-out=new"},
+		{"-out=old", "--", "--out", "new"},
+		{"--", "-out", "new"},
+		{"--", "--out=new"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci", "-json", "-var=a=newer"}, args...)...)
+
+			if !isExitCode(err, 2) || !strings.Contains(stdout, `"newer"`) || strings.Contains(stdout, `"older"`) {
+				t.Errorf("ended with %v, want exit 2 and the plan in new\nstdout: %s\nstderr: %s", err, stdout, stderr)
+			}
+			if shown, _ := terraformIn(t, dir, "show", "-json", "new"); !strings.Contains(shown, `"newer"`) {
+				t.Errorf("new does not hold the plan: %s", shown)
+			}
+		})
+	}
+}
+
 func TestPlan_GivenOut_ShouldLeaveAPlanThatTerraformApplies(t *testing.T) {
 	dir := newOutputProject(t)
 

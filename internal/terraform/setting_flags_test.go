@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -80,6 +81,21 @@ func TestMacroService_GivenTypedFlags_ShouldRecordEachOnTheCommandThatHasIt(t *t
 	}
 	if got := recorded(svc); !slices.Equal(got, want) {
 		t.Errorf("recorded %q, want %q", got, want)
+	}
+}
+
+func TestMacroService_Plan_GivenAPlanFileInTheExtraArgs_ShouldRecordNoneOfItsOwn(t *testing.T) {
+	for _, extra := range [][]string{{"-out=new"}, {"-out", "new"}, {"--out=new"}, {"--out", "new"}} {
+		text := strings.Join(extra, " ")
+		t.Run(text, func(t *testing.T) {
+			svc := newRecorder()
+
+			_, _ = svc.Plan(context.Background(), sdk.PlanOptions{PlanFile: "new", ExtraArgs: extra})
+
+			if got, want := recorded(svc), []string{"terraform plan " + text}; !slices.Equal(got, want) {
+				t.Errorf("recorded %q, want %q", got, want)
+			}
+		})
 	}
 }
 

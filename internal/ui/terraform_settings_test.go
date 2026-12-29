@@ -136,6 +136,41 @@ func TestContextSettings_GivenTypedFlags_ShouldHoldThemUntilTheContextSwitches(t
 	}
 }
 
+func TestExtraArgs_ShouldEndWhenTheContextSwitches(t *testing.T) {
+	extra := []string{"-compact-warnings"}
+	pick := sdk.ContextSwitchRequestMsg{Chdir: "other", Closes: "chdir"}
+	for name, tc := range map[string]struct {
+		chdir string
+		steps []tea.Msg
+		want  []string
+	}{
+		"at startup":                       {"m", nil, extra},
+		"a pin":                            {"m", []tea.Msg{sdk.PinToggleRequestMsg{Addresses: []string{web}}}, extra},
+		"another member":                   {"m", []tea.Msg{pick}, nil},
+		"another workspace":                {"m", []tea.Msg{sdk.ContextSwitchRequestMsg{Chdir: "m", Workspace: "staging"}}, nil},
+		"the startup pick":                 {"", []tea.Msg{pick}, extra},
+		"the startup pick, then a pin":     {"", []tea.Msg{pick, sdk.PinToggleRequestMsg{Addresses: []string{web}}}, extra},
+		"the startup pick, then a switch":  {"", []tea.Msg{pick, sdk.ContextSwitchRequestMsg{Chdir: "m"}}, nil},
+		"a pick after leaving the startup": {"", []tea.Msg{tea.KeyMsg{Type: tea.KeyEsc}, pick}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMemberApp(t, memberRun{
+				files: map[string]string{"tfui.hcl": goodRoot, "m/tfui.hcl": "", "other/tfui.hcl": ""},
+				cfg:   config.Config{Chdir: tc.chdir, ExtraArgs: extra},
+			})
+			m.begin()
+
+			for _, step := range tc.steps {
+				m.send(step)
+			}
+
+			if got := m.app.holder.current.ExtraArgs; !slices.Equal(got, tc.want) {
+				t.Errorf("ExtraArgs = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func planVerb(input tfuiplan.Input) *StandaloneConfig {
 	return &StandaloneConfig{PluginID: "plan", Activate: func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(input) }}
 }
