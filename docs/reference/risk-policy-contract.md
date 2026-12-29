@@ -1,7 +1,6 @@
 ---
 layout: default
 title: Risk policy contract
-parent: Reference
 description: "Specifies first-version risk policy input, results, source lifecycle, reporting and consumer compatibility."
 audience: "Policy authors and contributors implementing the first-version risk interface"
 ---

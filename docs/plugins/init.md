@@ -81,5 +81,5 @@ Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
 ## Related
 
-- [Scaffold](../guides/scaffold.md) — generate `tfui.hcl` config
+- [Configuration](../guides/configuration.md#generate-the-file-with-scaffold) — generate a `tfui.hcl` with `tfui scaffold`
 - [Validate](validate.md) — validate configuration after init

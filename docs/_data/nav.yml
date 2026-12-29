@@ -10,8 +10,6 @@
       path: guides/review-large-plan.md
     - title: Configuration
       path: guides/configuration.md
-    - title: Scaffold a project
-      path: guides/scaffold.md
     - title: Author a risk policy
       path: guides/risk-policy-authoring.md
 - section: Features
@@ -46,16 +44,11 @@
       icon: download
       opens: "n in State"
       summary: "Bring existing infrastructure into the state."
-    - title: Taint
+    - title: Taint and untaint
       path: plugins/taint.md
       icon: wrench
-      opens: "t in State or Plan"
-      summary: "Have the next apply recreate a resource."
-    - title: Untaint
-      path: plugins/untaint.md
-      icon: x
-      opens: "T in State or Plan"
-      summary: "Take the taint mark off again."
+      opens: "t or T in State or Plan"
+      summary: "Have the next apply replace a resource, or cancel that."
     - title: Force unlock
       path: plugins/forceunlock.md
       icon: lock
@@ -78,16 +71,11 @@
       path: plugins/context.md
       group: "Set up, check and switch workspaces"
       icon: map
-      summary: "Where tfui is working, and how to change it."
+      summary: "Where terraform runs, and how to switch directory."
     - title: Workspaces
       path: plugins/workspace.md
       icon: layers
       summary: "Switch, create and delete workspaces."
-    - title: Project members
-      path: plugins/chdir.md
-      icon: folder-tree
-      opens: "from Context"
-      summary: "Pick the directory terraform runs in."
     - title: Init
       path: plugins/init.md
       icon: package
@@ -96,11 +84,6 @@
       path: plugins/validate.md
       icon: check
       summary: "Errors and warnings with file and line."
-    - title: Version
-      path: plugins/version.md
-      icon: tag
-      opens: ":version"
-      summary: "The tfui and terraform in use."
     - title: AI coding agents
       path: features/ai-agents.md
       group: More

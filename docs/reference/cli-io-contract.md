@@ -1,8 +1,6 @@
 ---
 layout: default
 title: "tfui CLI Output: stdout, stderr and Headless Mode"
-parent: Reference
-nav_order: 2
 seo:
   description: "How tfui splits its output: the interactive TUI on stderr, structured output on stdout on exit, and -ci or CI=1 for headless runs that compose in pipes."
 description: "Specifies what tfui reads from stdin and writes to stdout and stderr in each mode, with exit codes."

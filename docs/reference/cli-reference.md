@@ -1,8 +1,6 @@
 ---
 layout: default
 title: CLI Reference — tfui Commands and Flags
-parent: Reference
-nav_order: 1
 seo:
   description: Complete command-line reference for tfui. All commands, flags, environment variables, and exit codes.
 description: "Lists every tfui command and flag, with the environment variables and exit codes that change its behavior."
@@ -295,13 +293,16 @@ Init locks the state as [`tfui.hcl` says](../guides/configuration.md#which-comma
 
 ### `tfui version`
 
-Show version information. Opens the version plugin TUI.
+Show the version of tfui and of the terraform it runs, with the platform and the provider versions of the directory.
+In tfui, type `:version`.
 
 ```bash
 tfui version                        # TUI: shows version info
 tfui version -ci                   # No TUI: version text to stdout
-tfui version -ci -json             # No TUI: version JSON to stdout
+tfui version -ci -json             # No TUI: version JSON to stdout, as terraform version -json gives it
 ```
+
+The JSON does not hold the version of tfui.
 
 ### `tfui workspace`
 
@@ -341,15 +342,19 @@ tfui force-unlock -chdir modules/vpc <lock-id>  # unlock a member's state
 
 ### `tfui scaffold`
 
-Generate a `tfui.hcl` configuration file by detecting terraform project patterns.
+Write a `tfui.hcl` that lists the [Terraform directories it finds](../guides/configuration.md#generate-the-file-with-scaffold),
+and print it.
 
 ```bash
-tfui scaffold              # interactive wizard
-tfui scaffold -yes        # non-interactive (accept defaults)
-tfui scaffold -force      # overwrite existing
+tfui scaffold              # asks what to include
+tfui scaffold -yes        # includes everything it finds
+tfui scaffold -force      # replaces an existing tfui.hcl
 ```
 
-The flags, their limits and the exit codes are in [Scaffold](../guides/scaffold.md#flags-and-exit-codes).
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-yes` | `false` | Write the file without asking, as a run without a terminal does |
+| `-force` | `false` | Replace an existing `tfui.hcl`; without it, scaffold exits 1 |
 
 ## Global Flags
 

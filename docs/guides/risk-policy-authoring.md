@@ -1,7 +1,6 @@
 ---
 layout: default
 title: Write a Custom Terraform Risk Policy in Rego
-parent: Guides
 description: "Shows how to copy, test and select a complete local risk policy with isolated resource fixtures."
 audience: "Policy authors who know Rego and want to customize tfui classifications"
 ---

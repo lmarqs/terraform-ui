@@ -1,72 +1,46 @@
 ---
 layout: default
-parent: Features
-title: "Terraform Taint: Force Resource Recreation"
+title: "Terraform Taint and Untaint: Force or Cancel Recreation"
 id: taint
 key: "—"
 category: action
 default_enabled: true
 seo:
-  description: "Mark Terraform resources for recreation on the next apply from tfui. The Taint screen mirrors terraform taint and returns to where you started when done."
-description: "Describes how Taint marks resources for recreation on the next apply."
-audience: "Users who need a resource replaced on the next apply"
+  description: "Mark Terraform resources so that the next apply replaces them, or take the mark off again, one at a time or several at once."
+description: "Describes how to taint resources so that the next apply replaces them, and how to untaint them."
+audience: "Users who want the next apply to replace a resource, or who tainted one and changed their mind"
 ---
 
-# Taint
+# Taint and untaint
 
-Mark resources so the next apply recreates them, like `terraform taint`, one at a time or in a batch.
+Taint a resource to have the next apply replace it, as with `terraform taint`. Untaint it to take the mark off again.
+Both change only the state.
 
 ![Taint]({{ site.baseurl }}/assets/demo/taint.gif)
 
-## What you can do
-
-| To | In tfui | On the command line |
-|---|---|---|
-| Taint a resource | From state/plan: `t` → `y` | `tfui taint <address>` |
-| Batch taint | Pin multiple → `!` → `t` → `y` | `tfui taint <addr1> <addr2>` |
-
 ## In tfui
 
-Taint has no key on Home. Press `t` in State or Plan to taint the resource under the cursor, or press `!` → `t` to taint every pinned resource; a pin without its instance key covers each listed instance.
+Start from State or Plan:
 
-When it finishes or you cancel, `Esc` returns you to the screen you came from.
+| Key | What it does |
+|-----|--------------|
+| `t` | Taints the selected resource |
+| `T` | Untaints the selected resource |
+| `!`, then `t` or `T` | Taints or untaints every [pinned](../reference/keys.md#pins) resource |
 
-### Keys
+tfui asks first. After `y`, it runs terraform for one resource after the other and stops at the first error. `Ctrl+r`
+then continues with the resource that failed.
 
-| Key | Action | When |
-|-----|--------|------|
-| `y` / `Y` | Confirm taint | Confirming |
-| `n` / `N` / `Esc` | Cancel | Confirming |
-| [Movement keys](../reference/keys.md#move-around) | Scroll the addresses of a batch | Confirming |
-| `p` | Navigate to plan (not offered by standalone `tfui taint`, which has no Plan) | Done |
-| `Ctrl+r` | Retry, continuing with the address that failed | Error |
-| `Esc` | Back to the screen you came from; does nothing [while terraform runs](../reference/keys.md#leave-a-view-while-it-works) | Idle, Done, Error |
-
-## How it runs
-
-```
-Idle → Confirming → Loading → Done/Error
-```
-
-1. tfui asks "Taint \<address\>? (will recreate on next apply)", or "Taint 30 resources? (will recreate on next apply)" for a batch. A batch lists every address whole, in the order terraform gets them. A question about the pins [closes and changes nothing](../reference/keys.md#when-a-question-closes-by-itself) when they change, and so does any question that [does not fit the terminal](../reference/keys.md#a-terminal-too-small-for-the-question).
-2. On `y`, it runs `terraform taint` for each address in turn and stops at the first error. The lock settings are those of [`tfui.hcl`](../guides/configuration.md#which-commands-get-each-setting), or of [the plan session](../reference/cli-reference.md#tfui-plan) it started from.
-3. When it finishes, the plan is marked stale: Plan re-plans the next time you open it. `Esc` returns you to where you started; `p` opens Plan instead.
-
-After an error, `Ctrl+r` continues with the address that failed. If earlier addresses were already changed, the result says how many above the error, as in "1 of 2 tainted", and the plan is marked stale.
+When it is done, `p` opens Plan, which plans again and shows what the next apply does. `Esc` goes back to where you
+started. State marks a tainted resource with `[tainted]`.
 
 ## On the command line
 
 ```bash
-tfui taint <address>           # Taint single resource
-tfui taint <addr1> <addr2>     # Batch taint
+tfui taint aws_instance.web
+tfui taint 'aws_instance.web[0]' aws_instance.db
+tfui untaint aws_instance.web
 ```
 
-With a terminal attached, tfui asks for confirmation; a [headless run](../reference/cli-io-contract.md#mode-resolution) taints without asking.
-
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
-
-## Related
-
-- [Untaint](untaint.md) — reverse a taint operation
-- [State Browser](state.md) — browse resources and taint from context
-- [Plan](plan.md) — see the effect of tainting (forced replacement)
+In a terminal, these commands ask first. A [headless run](../reference/cli-io-contract.md#mode-resolution), such as one
+with `-ci`, does not.

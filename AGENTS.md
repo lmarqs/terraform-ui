@@ -89,5 +89,5 @@ The `tfui-conventions` and `tfui-ci` skills hold the conventions and the CI pipe
 
 - Choosing what to test, and at which level: `docs/development/testing.md`
 - Filing or labelling an issue: `docs/development/index.md`, Issues and labels
-- A feature's behavior: its page in `docs/plugins/`, one per plugin
+- A feature's behavior: its page in `docs/plugins/`
 - Demo fixtures, tapes or GIFs: `demo/README.md`

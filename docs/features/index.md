@@ -27,26 +27,10 @@ how to open its screen.
 ## More
 
 - [AI coding agents](ai-agents.md): the headless output agents and CI get, with no flag to set
+- [Version](../reference/cli-reference.md#tfui-version): the tfui and terraform in use, with `:version`
 - [Compare Terraform TUIs](comparison.md): tfui beside TFTUI, Terraprism and SayYoungMan/tfui, and when to choose each
 
 ## Turn a feature off
 
-Every feature is on by default. To turn one off, add a `plugin` block with its ID under `defaults` in the project's root
-`tfui.hcl`:
-
-```hcl
-defaults {
-  plugin "phantom" {
-    enabled = false
-  }
-  plugin "blastradius" {
-    enabled = false
-  }
-}
-```
-
-| Feature | ID |
-|---|---|
-{% for f in features.pages %}{% if f.summary %}{% assign target = site.pages | where: "path", f.path | first %}| {{ f.title }} | `{{ target.id }}` |
-{% endif %}{% endfor %}
-Only [Risk analysis](../plugins/risk.md#configuration) has settings of its own.
+Every feature is on by default. [Configuration](../guides/configuration.md#turn-a-feature-off) says how to turn one off
+and lists the IDs.

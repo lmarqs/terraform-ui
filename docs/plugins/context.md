@@ -1,106 +1,50 @@
 ---
 layout: default
-parent: Features
 title: "Switch Terraform Project, Directory and Workspace"
 id: context
 key: C
 seo:
-  description: "See and change the working context in tfui: the Terraform project directory, the member directory and the workspace. Every screen reloads with fresh data."
-description: "Describes how Context shows and switches project, chdir and workspace."
-audience: "Users who want to see or switch the project member and workspace tfui runs against"
+  description: "See which directory and workspace terraform runs in, and switch either of them, in a Terraform project with several root modules."
+description: "Describes how Context shows where terraform runs, and how to switch directory or workspace."
+audience: "Users of a project with several root modules or workspaces who want terraform to run in another one"
 category: navigation
 default_enabled: true
 ---
 
 # Context
 
-See where tfui is working, the project, directory and workspace, and change it from one screen.
+Press `C` to see which directory and workspace terraform runs in, and to switch either of them.
 
 ![Context]({{ site.baseurl }}/assets/demo/context.gif)
 
-## What you can do
+| Field | What it shows | What `Enter` does |
+|-------|---------------|-------------------|
+| Project | The project root, where `tfui.hcl` is | Nothing; choose the project with `-project` when you start tfui |
+| Chdir | The directory terraform runs in | Lets you [pick another one](#switch-directory) |
+| Workspace | The workspace terraform has selected in that directory | Opens [Workspaces](workspace.md) |
 
-| To | In tfui | On the command line |
-|---|---|---|
-| Select chdir | `C` → Chdir → select | `-chdir <member>` flag |
-| Set workspace | `C` → Workspace → select | `tfui workspace select <name>` |
-| View current context | `C` (dashboard) | Implicit from flags |
+The [keys that work in every view](../reference/keys.md) move through the fields and lists.
 
-## In tfui
+## Switch directory
 
-Press `C` from any screen or type `:context` to open the Context dashboard.
+In a project with several members, tfui asks for one when it starts. To switch later:
 
-Changing the context invalidates what every screen holds: each reloads for the new one.
+1. Press `C`, move to Chdir and press `Enter`. tfui lists the members.
+2. Move to a member and press `Enter`, or press `Esc` to stay where you are.
 
-### Keys
+tfui returns to Context and uses the workspace that terraform has selected in the new directory. Each view loads again
+for that directory when you open it.
 
-| Key | Action | When |
-|-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Navigate between fields | Dashboard |
-| `Enter` | Open picker for selected field | Dashboard |
-| `Esc` / `q` | Back to Home | Always |
-
-### Fields
-
-| Field | Selectable | Action |
-|-------|-----------|--------|
-| Project | No | Displays the project root directory (read-only) |
-| Chdir | Only when the project has a `tfui.hcl` | Opens the chdir picker |
-| Workspace | Yes | Opens the workspace picker |
-
-## Members
-
-Members are declared as top-level `member "path" {}` blocks in the project's root `tfui.hcl`, one block per path; each label is used as written. A `tfui.hcl` without `member` blocks has one member, the project root (`.`), and selecting Chdir switches to it without showing a list. Without a `tfui.hcl`, the Chdir field is not selectable.
-
-```hcl
-# tfui.hcl
-member "modules/vpc" {}
-member "envs/prod" {}
-member "stacks/networking" {}
-```
-
-The [configuration guide](../guides/configuration.md) covers the rest of `tfui.hcl`.
-
-### When a member's tfui.hcl does not load
-
-tfui does not switch to a member when its `tfui.hcl` or the root one has
-[an error](../guides/configuration.md#what-stops-tfui), and runs nothing there. The bottom bar shows the error, and the directory, workspace, settings and pins stay as they were. The
-picker stays open so that you can pick another member; with a single member there is no list, so you return to the
-screen you came from. If that screen was still loading, you land on Home instead.
-
-The same holds for the member you are in: tfui reads both files again before it switches to or creates a workspace. If one
-has an error, terraform does not run and you stay on the workspace you were on, with the settings already loaded.
-
-### Which workspace a member opens on
-
-tfui asks terraform which workspace is selected in the member's directory, at startup and after each pick, and applies
-the [settings of that workspace](../guides/configuration.md#workspace-matching). Until terraform answers, the bottom bar
-shows "Reading the selected workspace…", no other terraform command starts, and no key does anything except `Ctrl+C`,
-which quits. When terraform cannot name the workspace after a pick, tfui shows the error and stays where it was. A
-later pick takes the place of one that still waits, even when tfui refuses the later one.
-
-## Moving between screens
-
-```
-C (from any screen) → Context
-  ├── Enter on Chdir → Chdir picker → select → chdir and workspace switch → back here
-  ├── Enter on Workspace → Workspace picker
-  │     ├── Enter → workspace switches → back here
-  │     └── s → workspace switches → stays in the picker
-  └── Esc / q → Home
-```
+The members are the `member` blocks of the [project's `tfui.hcl`](../guides/configuration.md#the-root-file). With a
+single member there is nothing to pick, and without a `tfui.hcl` you cannot select Chdir.
 
 ## On the command line
 
-Has no command of its own. Context is set via flags:
+Name the directory with [`-chdir`](../guides/configuration.md#name-the-directory), and switch the workspace with
+[`tfui workspace select`](../reference/cli-reference.md#tfui-workspace):
 
 ```bash
-tfui plan -project ./infra -chdir modules/networking
+tfui -chdir envs/prod
+tfui plan -project ./infra -chdir envs/prod
+tfui workspace select staging -chdir envs/prod
 ```
-
-## Related
-
-- [Workspaces](workspace.md) — manage workspace within the active chdir
-- [Project members](chdir.md) — internal picker for member selection
-- [State Browser](state.md) — browse state for the active chdir
-- [Plan](plan.md) — plan runs against the active chdir directory

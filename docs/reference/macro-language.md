@@ -1,8 +1,6 @@
 ---
 layout: default
 title: Macro Language
-parent: Reference
-nav_order: 3
 seo:
   description: "Script and test the tfui terminal UI with tape files: commands to press keys, wait, assert content and capture screenshots, replayed headlessly."
 description: "Specifies the tape language macros are written in, and how to record and replay them."

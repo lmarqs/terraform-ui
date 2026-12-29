@@ -1,8 +1,6 @@
 ---
 layout: default
 title: How to Review a Large Terraform Plan
-parent: Guides — Getting Started with Terraform UI
-nav_order: 4
 seo:
   description: "Review a Terraform plan with many changes: start with the riskiest resources, read the phantom changes, check each module's impact, then apply a subset."
 description: "Guides a user through reviewing a plan with many changes, from the riskiest change to a partial apply."

@@ -1,8 +1,6 @@
 ---
 layout: default
 title: Install tfui — Terraform TUI Quick Start
-parent: Guides — Getting Started with Terraform UI
-nav_order: 1
 seo:
   description: Install terraform-ui via Homebrew, go install, mise or a release binary, then review your first terraform plan in it.
 description: "Guides a new user through installing tfui and reviewing a first plan."
@@ -88,7 +86,7 @@ the exit code. The [CLI I/O contract](../reference/cli-io-contract.md) lists wha
 ## Projects with several root modules
 
 When one repository holds several root modules, list them in a `tfui.hcl` at the repository root. `tfui scaffold`
-writes it for you ([Scaffold](scaffold.md)); written by hand, it is one `member` block per directory:
+[writes it for you](configuration.md#generate-the-file-with-scaffold); written by hand, it is one `member` block per directory:
 
 ```hcl
 member "envs/prod" {}

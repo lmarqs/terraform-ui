@@ -174,7 +174,7 @@ Home ──s──→ State (list)
 
 ### State Mutations
 
-**These commands run at once, without asking.** For a question first, use the view, or [`tfui taint`](taint.md#on-the-command-line) and [`tfui untaint`](untaint.md#on-the-command-line).
+**These commands run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
 
 ```bash
 # Remove resource from state (does NOT destroy infrastructure)

@@ -1,8 +1,6 @@
 ---
 layout: default
 title: Keys
-parent: Reference
-nav_order: 5
 seo:
   description: "The tfui keys that work the same on every screen: moving, filtering, pinning, going back, stopping terraform and answering a confirmation."
 description: "Lists the keys that work the same in every view, and what filters, questions and Ctrl+C do with them."

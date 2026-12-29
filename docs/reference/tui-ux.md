@@ -1,8 +1,6 @@
 ---
 layout: default
 title: TUI UX Guidelines
-parent: Reference
-nav_order: 6
 seo:
   description: "Design rules for the tfui terminal UI: screen layout, visual patterns, colors, where a key hint goes, and a table of assigned and free keys."
 description: "Sets the rules for how a TUI view looks and which key an action takes: layout, colors, hints, key layers and free keys."

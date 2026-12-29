@@ -17,7 +17,8 @@ description: Add a plugin (a feature with its own view), or a frame (a sub-view)
    A list starts from `pkg/sdk/browser`, as `plugins/state` does.
 4. Register it in `newRegistry` in `cmd/tfui/registry.go`, with its key and `MenuVisible` in `plugin.PluginMeta`.
 5. For a command, use the `add-command` skill.
-6. Document it in `docs/plugins/<id>.md`, shaped like `docs/plugins/version.md`, and add it to `docs/_data/nav.yml`.
+6. Document it in `docs/plugins/<id>.md`, shaped like `docs/plugins/validate.md`, and add it to `docs/_data/nav.yml`.
+   Add its ID to the list in `docs/guides/configuration.md`, Turn a feature off.
 7. Run the Done check of `AGENTS.md`, then `mise run docs:build && mise run docs:check`.
 
 # Add a frame

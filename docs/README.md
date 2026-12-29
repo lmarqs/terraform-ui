@@ -14,7 +14,7 @@ The map of tfui's documentation: which page a fact goes on, and how to preview a
 | Fact | Goes in |
 |---|---|
 | A choice that someone would otherwise argue again | `decisions/`, one record per choice |
-| What a feature does for its user: its keys, rules, flags and settings | `plugins/`, one page per plugin |
+| What a feature does for its user: its keys, rules, flags and settings | `plugins/`, one page per feature |
 | What a user gets that no single plugin owns | `features/` |
 | What a script, an agent, a tape or a risk policy depends on, and the keys that work the same in every view | `reference/` |
 | A rule for every new view or command | `reference/tui-ux.md`, `reference/cli-ux.md`, `development/view-contract.md` |
