@@ -98,19 +98,15 @@ func (f *listFrame) View(width, height int) string {
 }
 
 func (f *listFrame) Hints() []sdk.KeyHint {
-	withheld := f.plugin.withheldHints()
 	switch f.plugin.status {
 	case sdk.StatusIdle:
 		return []sdk.KeyHint{{Key: "Enter", Description: "plan"}, sdk.HintQuit}
 	case sdk.StatusLoading:
 		return (sdk.HintSetQuit).Hints()
 	case sdk.StatusError:
-		return ((sdk.HintSetRetry | sdk.HintSetQuit) &^ withheld).Hints()
+		return ((sdk.HintSetRetry | sdk.HintSetQuit) &^ f.plugin.withheldHints()).Hints()
 	case sdk.StatusDone:
 		hints := f.plugin.list.Hints()
-		if _, total := f.plugin.Count(); total == 0 {
-			hints = ((sdk.HintSetRefresh | sdk.HintSetQuit) &^ withheld).Hints()
-		}
 		if f.plugin.lastStream != nil {
 			hints = append(hints, sdk.KeyHint{Key: "l", Description: "log"})
 		}

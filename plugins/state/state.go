@@ -458,29 +458,17 @@ func (e *Plugin) CursorPosition() (int, int) {
 	return pos + 1, count
 }
 
-// listActions are the actions of the list. An open filter has none: it takes their
-// keys as text.
-func (e *Plugin) listActions() []ui.ActionChip {
-	if e.Filtering() {
-		return nil
-	}
-	chips := e.detailActions()
-	if e.PinnedCount() > 0 {
-		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
-	}
-	return chips
-}
-
 func (e *Plugin) renderResources(width, height int) string {
 	filterLine := e.list.FilterLine(width)
-	rows, bar := sdk.StyleFaintItalic.Render("No resources found."), ""
+	rows, actions := sdk.StyleFaintItalic.Render("No resources found."), e.list.Actions()
 	if len(e.list.Shown()) > 0 {
 		if filterLine != "" {
 			height -= 2
 		}
 		rows = e.list.Window(e.list.Rows(), nil, width, ui.HeightBudget(height, ui.ActionsBarHeight))
-		bar = ui.RenderActionsBar(e.listActions(), width)
+		actions = e.list.Actions(e.detailActions()...)
 	}
+	bar := ui.RenderActionsBar(actions, width)
 	if e.inspectErr != "" {
 		filterLine, bar = e.showInspectErr(filterLine, bar, width)
 	}

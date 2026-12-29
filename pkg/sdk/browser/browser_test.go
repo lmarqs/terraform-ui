@@ -497,14 +497,14 @@ func TestHints_GivenView_ShouldNameTheKeysThatAct(t *testing.T) {
 		{name: "tree without modules", items: numbered(1), keys: []string{"ctrl+t"},
 			want: "Enter inspect, / filter, Space pin, ^t flat, ^r refresh, q quit"},
 		{name: "extra stop", items: modules, extra: 1, keys: []string{"G"}, want: "/ filter, ^t tree, ^r refresh, q quit"},
-		{name: "no items", want: "/ filter, ^t tree, ^r refresh, q quit"},
+		{name: "no items", want: "^r refresh, q quit"},
 		{name: "pins", items: modules, pins: []string{"disk.root"},
 			want: "Enter inspect, / filter, ^t tree, ^p pinned, ^r refresh, ^u unpin all, q quit"},
 		{name: "pinned-only view", items: modules, pins: []string{"disk.root"}, keys: []string{"ctrl+p"},
 			want: "Enter inspect, / filter, ^t tree, ^p all, ^r refresh, ^u unpin all, q quit"},
 		{name: "pinned-only view without a row", items: modules, pins: []string{"disk.gone"}, keys: []string{"ctrl+p"},
 			want: "/ filter, ^t tree, ^p all, ^r refresh, ^u unpin all, q quit"},
-		{name: "pins, no items", pins: []string{"disk.gone"}, want: "/ filter, ^t tree, ^r refresh, ^u unpin all, q quit"},
+		{name: "pins, no items", pins: []string{"disk.gone"}, want: "^r refresh, ^u unpin all, q quit"},
 		{name: "pins, pin changes withheld", items: modules, pins: []string{"disk.root"}, withheld: sdk.HintSetPin | sdk.HintSetClearPins,
 			want: "Enter inspect, / filter, ^t tree, ^p pinned, ^r refresh, q quit"},
 		{name: "withheld", items: modules, withheld: sdk.HintSetInspect | sdk.HintSetRefresh,
@@ -533,6 +533,33 @@ func TestHints_GivenView_ShouldNameTheKeysThatAct(t *testing.T) {
 			}
 
 			assertEqual(t, "hints", hintKeys(hints), tt.want)
+		})
+	}
+}
+
+func TestActions_GivenPins_ShouldAddTheBatchUnlessTheFilterIsOpen(t *testing.T) {
+	edit, batch := ui.ActionChip{Key: "e", Label: "edit"}, ui.ActionChip{Key: "!", Label: "batch"}
+	for _, tt := range []struct {
+		name  string
+		items []disk
+		pins  []string
+		keys  []string
+		row   []ui.ActionChip
+		want  []ui.ActionChip
+	}{
+		{name: "no pins", items: modules, row: []ui.ActionChip{edit}, want: []ui.ActionChip{edit}},
+		{name: "pins", items: modules, pins: []string{"disk.root"}, row: []ui.ActionChip{edit}, want: []ui.ActionChip{edit, batch}},
+		{name: "pins, no items", pins: []string{"disk.gone"}, want: []ui.ActionChip{batch}},
+		{name: "open filter", items: modules, pins: []string{"disk.root"}, keys: []string{"/"}, row: []ui.ActionChip{edit}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHost(tt.items, 0)
+			h.pin(tt.pins...)
+			h.press(tt.keys...)
+
+			if got := h.Actions(tt.row...); !slices.Equal(got, tt.want) {
+				t.Errorf("actions = %v, want %v", got, tt.want)
+			}
 		})
 	}
 }

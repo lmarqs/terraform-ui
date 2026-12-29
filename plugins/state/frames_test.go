@@ -555,7 +555,7 @@ func TestActions_GivenMutationRunning_ShouldOfferThemAll(t *testing.T) {
 	p, _, _ := newMutatingPlugin(t, "remove", nil)
 	p.pins.Toggle("aws_instance.web")
 
-	if got := len(p.listActions()); got != 5 {
+	if got := len(p.list.Actions(p.detailActions()...)); got != 5 {
 		t.Errorf("the list offers %d actions, want delete, edit, taint, untaint and batch", got)
 	}
 }
