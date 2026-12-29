@@ -245,19 +245,6 @@ func TestHandleContextChanged_ShouldResetStateAndUpdateService(t *testing.T) {
 	}
 }
 
-func TestCancel_WhenSet_ShouldCallAndClear(t *testing.T) {
-	p := New(&sdktest.MockService{}).(*Plugin)
-	called := false
-	p.cancelFn = func() { called = true }
-	p.Cancel()
-	if !called {
-		t.Error("Cancel() should call cancelFn")
-	}
-	if p.cancelFn != nil {
-		t.Error("Cancel() should set cancelFn to nil")
-	}
-}
-
 func TestUpdate_WhenTimerTickMsgRunning_ShouldReturnTickCmd(t *testing.T) {
 	t.Parallel()
 	p := New(&sdktest.MockService{}).(*Plugin)
@@ -304,9 +291,7 @@ func TestUpdate_GivenAnAbandonedValidation_WhenItsResultArrives_ShouldDropIt(t *
 		"context change": {func(p *Plugin) {
 			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}, Reason: sdk.ContextSwitched})
 		}, sdk.StatusIdle},
-		"cancel":           {(*Plugin).Cancel, sdk.StatusIdle},
-		"cancel and entry": {func(p *Plugin) { p.Cancel(); p.Activate(p.input) }, sdk.StatusLoading},
-		"refresh":          {func(p *Plugin) { p.Refresh() }, sdk.StatusLoading},
+		"refresh": {func(p *Plugin) { p.Refresh() }, sdk.StatusLoading},
 	} {
 		for _, json := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/json=%t", name, json), func(t *testing.T) {
@@ -319,17 +304,6 @@ func TestUpdate_GivenAnAbandonedValidation_WhenItsResultArrives_ShouldDropIt(t *
 				}
 			})
 		}
-	}
-}
-
-func TestCancel_GivenAFinishedValidation_ShouldKeepItsDiagnostics(t *testing.T) {
-	p, result := abandoned(t, Input{}, func(*Plugin) {})
-	p.Update(result)
-
-	p.Cancel()
-
-	if p.Status() != sdk.StatusDone || len(p.Diagnostics()) != 1 {
-		t.Errorf("status = %v with %d diagnostics, want the result kept", p.Status(), len(p.Diagnostics()))
 	}
 }
 

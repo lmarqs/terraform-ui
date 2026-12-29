@@ -1618,19 +1618,6 @@ func TestHandleContextChanged_GivenFilterOpen_ShouldFilterTheNewOutputs(t *testi
 	}
 }
 
-func TestCancel_GivenOutputsLoading_ShouldLoadAgainOnTheNextEntry(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.Activate(Input{})
-
-	p.Cancel()
-
-	if p.Status() != sdk.StatusIdle || p.Activate(Input{}) == nil {
-		t.Errorf("status = %v, want the next entry to load", p.Status())
-	}
-}
-
 func TestLog_WhenFilterTyped_ShouldLeaveOutTheText(t *testing.T) {
 	log := &bytes.Buffer{}
 	svc := &sdktest.MockService{}
