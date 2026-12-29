@@ -496,3 +496,27 @@ func TestPlan_AgentMode_JSONStructure(t *testing.T) {
 		}
 	}
 }
+
+func TestPlan_GivenDestroy_ShouldPlanEveryResourceForDeletion(t *testing.T) {
+	dir := copyFixture(t, "multi-resource")
+	applyInDir(t, dir)
+
+	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-destroy")
+
+	if !isExitCode(err, 2) {
+		t.Fatalf("plan ended with %v, want exit 2\nstdout: %q\nstderr: %q", err, stdout, stderr)
+	}
+	changes, counts, _ := strings.Cut(stdout, "\n\n")
+	lines := strings.Split(changes, "\n")
+	if len(lines) != 5 {
+		t.Errorf("%d changes, want the 5 resources:\n%s", len(lines), stdout)
+	}
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "- ") {
+			t.Errorf("line %q is no deletion", line)
+		}
+	}
+	if want := "Plan: 0 to add, 0 to change, 5 to destroy."; !strings.Contains(counts, want) {
+		t.Errorf("stdout lacks %q:\n%s", want, stdout)
+	}
+}

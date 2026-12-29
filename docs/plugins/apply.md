@@ -25,6 +25,7 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 | Apply all changes | `p` → `a` → `y` | `tfui apply` → `a` → `y` |
 | Apply specific resources | `p` → pin X → `a` → review → `a` → `y` | `tfui apply -target X` → `a` → `y` |
 | Apply without review or confirmation | `p` → `A` | `tfui apply -auto-approve` |
+| Destroy everything | — | `tfui plan -destroy` → `a` → `y` |
 | Check apply result | Success/error screen | Exit code + stderr outcome |
 
 ## In tfui
@@ -45,7 +46,8 @@ Destroys or replaces:
 [y]es / [n]o
 ```
 
-- The counts, the `[targeted]` mark and the risk are those of the Plan view.
+- For [a destroy plan](plan.md#destroy-and-refresh-only-plans), the first line is `This is a destroy plan. Are you sure you want to apply it?`
+- The counts, the `[targeted]`, `[destroy]` and `[refresh-only]` marks and the risk are those of the Plan view.
 - The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`. Plan's list names them.
 - The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends, and stays so.
 - `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
@@ -60,10 +62,10 @@ The confirmation cannot scroll, so on a short terminal it leaves out, in this or
 
 1. the blank row
 2. the list of addresses, which becomes its number, as in `Destroys or replaces: 2`
-3. the counts row, with its `[targeted]` mark
+3. the counts row, with its marks
 4. the number
 
-The question, the risk and `[y]es / [n]o` always stay. Where they need it, they take the whole terminal, without the header, the frame and the hints. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
+The question, which names a destroy plan, the risk and `[y]es / [n]o` always stay. Where they need it, they take the whole terminal, without the header, the frame and the hints. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
 
 The number also replaces the list when an address has a single character wider than a row.
 
@@ -99,6 +101,7 @@ While a log follows new lines, any upward movement stops it, and `G` or `End` re
 
 - `tfui apply -target X` opens Plan with that target. `a`, then `y`, applies the plan it shows.
 - `tfui apply -auto-approve -target X` plans and applies in one run, with no saved plan to review.
+- `tfui apply` has no `-destroy`, `-refresh-only`, `-refresh` or `-replace`. Run [`tfui plan`](../reference/cli-reference.md#tfui-plan) with them and press `a`; they last for the later plans of that session too, until you switch to another member or workspace.
 - Apply never reads a plan that an earlier `tfui plan` saved, so `tfui plan -target X && tfui apply` plans every pending change.
 
 Either way, terraform also plans what the targets depend on.

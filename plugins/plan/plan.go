@@ -24,6 +24,10 @@ type Input struct {
 	// Targets bind to the cmd-side --target flag. When non-empty, the plugin
 	// scopes the plan to these resources via PlanOptions.Targets.
 	Targets []string
+	// Mode and Replace bind to the cmd-side -destroy, -refresh-only, -refresh and
+	// -replace flags.
+	Mode    Mode
+	Replace []string
 	// JSON, when true, returns the raw bytes from `terraform show -json
 	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
 	JSON bool
@@ -78,6 +82,7 @@ type Plugin struct {
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
 	planFile      sdk.PlanFile        // plan artifact produced by the most recent run
+	ran           Mode                // the mode of the run that planFile belongs to; the input's is that of the next run
 	targeted      bool                // the latest plan is targeted, which the pins may not show
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
@@ -215,6 +220,7 @@ func (e *Plugin) reset() {
 	e.assessing = false
 	e.planFile.Cleanup()
 	e.planFile = sdk.PlanFile{}
+	e.ran = Mode{}
 	e.reviewed = 0
 	e.status = sdk.StatusIdle
 	e.outdated = false
@@ -329,7 +335,9 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	// for the other, so the plan covers the union.
 	opts.Targets = mergeTargets(opts.Targets, e.input.Targets)
 	e.targeted = len(opts.Targets) > 0
-	opts.PlanFile = e.allocPlanFile()
+	opts.PlanFile = e.allocPlanFile(e.input.Mode)
+	opts.Destroy, opts.Refresh = e.ran.Destroy, e.ran.Refresh
+	opts.Replace = e.input.Replace
 	opts.Reread = reread
 
 	if e.input.JSON {
@@ -341,7 +349,7 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	}
 
 	lw, ch := frames.NewLineWriter()
-	sf := frames.NewStreamFrame("terraform plan", ch, cancel).WithElapsed(e.timer.FormatElapsed)
+	sf := frames.NewStreamFrame("terraform plan"+e.ran.suffix(), ch, cancel).WithElapsed(e.timer.FormatElapsed)
 	e.lastStream = sf
 	e.streamCh = ch
 	e.stack.Clear()
@@ -383,11 +391,13 @@ func (e *Plugin) Shutdown() {
 
 // allocPlanFile reserves a unique path for the plan artifact and stores it on
 // the plugin so PlanCompletedEvent can hand it off to apply. The plan it
-// supersedes can no longer be applied, so its temp file is removed.
-func (e *Plugin) allocPlanFile() string {
+// supersedes can no longer be applied, so its temp file is removed. The mode of the
+// run is set here too, so that it never describes another run's file.
+func (e *Plugin) allocPlanFile(mode Mode) string {
 	e.planFile.Cleanup()
 	path := filepath.Join(os.TempDir(), fmt.Sprintf("tfui-%d-%d.tfplan", os.Getpid(), time.Now().UnixNano()))
 	e.planFile = sdk.NewTempPlanFile(path)
+	e.ran = mode
 	return path
 }
 
@@ -488,6 +498,9 @@ func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
 	if summary != nil {
 		// A failed plan is incomplete too, but not because of targets.
 		e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
+		if summary.Preseeded {
+			e.ran = Mode{}
+		}
 		e.list.SetItems(summary.Changes, sectionStops(summary))
 	} else {
 		e.list.SetItems(nil, 0)
@@ -635,14 +648,14 @@ func (e *Plugin) View(width, height int) string {
 		return e.list.OpenFilterLine(width) + sdk.StyleFaintItalic.Render("Ready to plan.")
 
 	case sdk.StatusLoading:
-		return sdk.StyleFaintItalic.Render("Running terraform plan... " + e.timer.FormatElapsed())
+		return sdk.StyleFaintItalic.Render("Running terraform plan" + e.ran.suffix() + "... " + e.timer.FormatElapsed())
 
 	case sdk.StatusError:
 		if e.lockInfo != nil {
 			actions := []ui.ActionChip{{Key: "u", Label: "force-unlock"}}
-			return sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
+			return e.modeHeading() + sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
 		}
-		return sdk.StyleError.Render("Error: " + e.errMsg)
+		return e.modeHeading() + sdk.StyleError.Render("Error: "+e.errMsg)
 
 	case sdk.StatusDone:
 		return ui.ClipHeight(e.renderResults(width, height), height)
@@ -694,7 +707,10 @@ func (e *Plugin) renderResults(width, height int) string {
 			content = renderErroredNotice()
 		case e.targeted:
 			content = sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
+		case e.ran.Destroy:
+			content = sdk.StyleSuccess.Render("No changes. No objects need to be destroyed.")
 		}
+		content += e.modeLabel()
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			content += "\n" + e.renderOverallRisk()
 		}
@@ -705,7 +721,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	header := e.paneHeader(filterLine, width, height)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
 	if noMatches && sectionStops(e.summary) == 0 {
-		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
+		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel() + e.modeLabel()
 		if e.errored() {
 			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), nil, 0).render(noChanges)
 		}
@@ -723,7 +739,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	rows = appendSectionRows(rows, sections)
 
 	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
-	summary, notice := e.summary.SummaryLine()+e.targetedLabel(), e.reviewNotice()
+	summary, notice := e.summary.SummaryLine()+e.targetedLabel()+e.modeLabel(), e.reviewNotice()
 	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
 	keep := 0
 	if notice != "" {
@@ -842,6 +858,8 @@ func (e *Plugin) renderOverallRisk() string {
 // plan's own unpin, a plan invalidation or a newer plan completion causes.
 // Plan, Risk and Targeted are what the confirmation shows of the reviewed plan:
 // its summary, its risk as one rendered line and whether it covers only its targets.
+// Destroy and ModeLabel are the mode that PlanFile was planned in, also for the
+// confirmation.
 type ApplyRequestMsg struct {
 	PlanFile    string
 	Request     sdk.AssessmentID
@@ -849,6 +867,8 @@ type ApplyRequestMsg struct {
 	Plan        *sdk.PlanSummary
 	Risk        string
 	Targeted    bool
+	Destroy     bool
+	ModeLabel   string
 }
 
 func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg {
@@ -864,6 +884,8 @@ func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg
 		Plan:        e.summary,
 		Risk:        risk,
 		Targeted:    e.targeted,
+		Destroy:     e.ran.Destroy,
+		ModeLabel:   e.ran.Label(),
 	}
 }
 

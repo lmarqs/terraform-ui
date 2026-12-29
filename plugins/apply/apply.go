@@ -378,7 +378,11 @@ func (e *Plugin) View(width, height int) string {
 // renderConfirmation takes more rows than height where the question, the risk and the
 // answer keys do, so that the App can tell that they do not fit.
 func (e *Plugin) renderConfirmation(width, height int) string {
-	header := sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?")
+	question := "Are you sure you want to apply these changes?"
+	if e.input.Destroy {
+		question = "This is a destroy plan. Are you sure you want to apply it?"
+	}
+	header := sdk.StyleRiskHigh.Render(question)
 	prompt := sdk.StyleKey.Render("[y]es") + " / " + sdk.StyleFaint.Render("[n]o")
 	if e.input.Plan == nil {
 		detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
@@ -388,6 +392,9 @@ func (e *Plugin) renderConfirmation(width, height int) string {
 	summary := e.input.Plan.SummaryLine()
 	if e.input.Targeted {
 		summary += " " + sdk.StyleUpdate.Render("[targeted]")
+	}
+	if e.input.ModeLabel != "" {
+		summary += " " + sdk.StyleUpdate.Render("["+e.input.ModeLabel+"]")
 	}
 	return strings.Join(slices.Concat(
 		wrapRows(width, header),

@@ -25,6 +25,9 @@ Review a `terraform plan` as a tree with a risk badge on each change. Filter it,
 | See what will change | Press `p` | `tfui plan -ci` |
 | Get plan as JSON | — | `tfui plan -json` |
 | Plan specific resources | Press `p`, pin resources | `tfui plan -target X` |
+| Plan to destroy | — | `tfui plan -destroy` |
+| Plan to update only the state | — | `tfui plan -refresh-only` |
+| Plan to replace a resource | — | `tfui plan -replace X` |
 | Plan then apply | `p` → review → `a` → `y` | `tfui apply` |
 
 ## In tfui
@@ -149,11 +152,21 @@ A plan that terraform makes for tfui and that fails shows terraform's error inst
 
 A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
 
-A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a run without targets says the infrastructure is up to date.
+A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary, also when tfui has since unpinned those targets. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead; a normal plan without targets says the infrastructure is up to date.
 
 A plan loaded with `-plan` ignores those targets. It shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too. A plan written by Terraform before 1.8 has no such field and shows neither.
 
 Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan. So when a finished plan unpins the resources it does not change, Plan leaves the pinned-only view and shows every change.
+
+### Destroy and refresh-only plans
+
+`tfui plan -destroy` plans to destroy every resource, or only the pins and `-target` addresses. `tfui plan -refresh-only` plans only to update the state.
+
+Such a plan shows `[destroy]` or `[refresh-only]` after its summary, following `[targeted]`, and after its message when it has no changes. A destroy plan with nothing to destroy says "No changes. No objects need to be destroyed." The log and the message of a running plan name the mode too, and a failed or cancelled run shows it above the error. The label is that of the plan on the screen, which `a` and `A` apply, and [Apply's confirmation](apply.md#confirmation) repeats it.
+
+`-destroy`, `-refresh-only`, `-refresh` and `-replace` last for every plan of the session, until you switch to another member or workspace. That includes the plans after an apply: with `-replace`, the next plan replaces the resource again. To plan without them, quit and run `tfui plan`.
+
+A plan loaded with `-plan` ignores these flags and shows no such label.
 
 ### Pins without an instance key
 
@@ -250,6 +263,15 @@ tfui plan -project ./infra -json
 
 # Targeted: plan only specific resources
 tfui plan -project ./infra -target aws_instance.web -target aws_s3_bucket.old
+
+# Destroy: plan to destroy everything
+tfui plan -project ./infra -destroy
+
+# Refresh-only: plan to update the state, not the infrastructure
+tfui plan -project ./infra -refresh-only
+
+# Replace: plan to replace one resource
+tfui plan -project ./infra -replace aws_instance.web
 
 # With chdir
 tfui plan -project ./infra -chdir modules/networking

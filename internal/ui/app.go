@@ -519,6 +519,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				Plan:        msg.Plan,
 				Risk:        msg.Risk,
 				Targeted:    msg.Targeted,
+				Destroy:     msg.Destroy,
+				ModeLabel:   msg.ModeLabel,
 			})
 		}
 		return a, nil

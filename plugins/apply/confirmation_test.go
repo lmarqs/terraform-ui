@@ -119,3 +119,65 @@ func TestApplyPlan_GivenMoreRowsThanTheView_ShouldKeepTheQuestionCountsAndAnswer
 		})
 	}
 }
+
+const destroyQuestion = "This is a destroy plan. Are you sure you want to apply it?"
+
+func TestConfirmation_GivenADestroyPlan_ShouldSaySo(t *testing.T) {
+	plan := planDeleting(1, "r")
+	for name, tc := range map[string]struct {
+		input Input
+		want  []string
+	}{
+		"destroy":           {Input{Plan: plan, Destroy: true, ModeLabel: "destroy"}, []string{destroyQuestion, "Plan: 1 to destroy [destroy]"}},
+		"destroy, targeted": {Input{Plan: plan, Targeted: true, Destroy: true, ModeLabel: "destroy"}, []string{destroyQuestion, "Plan: 1 to destroy [targeted] [destroy]"}},
+		"refresh-only":      {Input{Plan: plan, ModeLabel: "refresh-only"}, []string{question, "Plan: 1 to destroy [refresh-only]"}},
+		"no summary":        {Input{Destroy: true, ModeLabel: "destroy"}, []string{destroyQuestion}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if rows := confirmationRows(tc.input, 78, 18); !slices.Equal(rows[:len(tc.want)], tc.want) {
+				t.Errorf("confirmation =\n%s\nwant it to start with\n%s", strings.Join(rows, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}
+
+func TestConfirmation_GivenADestroyPlanInAnyPane_ShouldKeepTheSentence(t *testing.T) {
+	input := Input{Plan: planDeleting(12, "r"), Risk: "Overall risk: HIGH", Targeted: true, Destroy: true, ModeLabel: "destroy"}
+	for _, width := range []int{78, 20} {
+		for height := range 25 {
+			text := strings.Join(confirmationRows(input, width, height), "\n")
+			// A narrow pane breaks the sentence anywhere.
+			if squashed := strings.Join(strings.Fields(text), ""); !strings.HasPrefix(squashed, strings.ReplaceAll(destroyQuestion, " ", "")) {
+				t.Errorf("%dx%d: confirmation starts otherwise:\n%s", width, height, text)
+			}
+		}
+	}
+}
+
+func TestConfirmation_GivenACancelledRequest_ShouldShowOnlyTheModeOfTheNext(t *testing.T) {
+	destroy := Input{Plan: planDeleting(1, "d"), Destroy: true, ModeLabel: "destroy"}
+	normal := Input{Plan: planDeleting(1, "n")}
+	for name, tc := range map[string]struct {
+		first, second Input
+		want          string
+	}{
+		"destroy, then normal": {destroy, normal, question},
+		"normal, then destroy": {normal, destroy, destroyQuestion},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := New(&sdktest.MockService{}).(*Plugin)
+			p.ApplyPlan("/tmp/first.tfplan", tc.first)
+			p.Abort()
+			if view := ansi.Strip(p.View(78, 18)); strings.Contains(view, "destroy") {
+				t.Errorf("the cancelled request still shows:\n%s", view)
+			}
+
+			p.ApplyPlan("/tmp/second.tfplan", tc.second)
+
+			view := ansi.Strip(p.View(78, 18))
+			if !strings.HasPrefix(view, tc.want+"\n") || strings.Contains(view, "[destroy]") != tc.second.Destroy {
+				t.Errorf("confirmation is not that of the second plan:\n%s", view)
+			}
+		})
+	}
+}

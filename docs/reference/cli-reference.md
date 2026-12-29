@@ -105,6 +105,10 @@ tfui plan -ci                      # No TUI: tree view to stdout immediately
 tfui plan -ci -json                # No TUI: JSON to stdout immediately
 tfui plan -target=aws_instance.web  # Targeted plan
 tfui plan -target=a -target=b        # Repeat the flag per address
+tfui plan -destroy                  # Plan to destroy everything, or only the targets
+tfui plan -refresh-only             # Plan only to bring the state up to date with the real objects
+tfui plan -refresh=false            # Plan without refreshing the state first
+tfui plan -replace=aws_instance.web # Plan to replace this resource; repeat the flag per address
 tfui plan -lock=false               # Skip state locking for this run
 tfui plan -lock-timeout=30s         # Retry a held lock for 30s
 tfui plan -var 'region=eu-west-1'   # Set a variable; repeat the flag per variable
@@ -116,7 +120,16 @@ tfui plan -parallelism=5            # At most 5 concurrent operations
 index keys work as typed: `-target='module.a["x y"]'`. There is no
 comma-separated form — a comma is part of an address, not a separator.
 
-Every plan of the session, replans included, keeps `-target` and adds the pins to the targets. `-lock` and
+`-destroy`, `-refresh-only`, `-refresh` and `-replace` work as in terraform, and Plan
+[marks a destroy or refresh-only plan](../plugins/plan.md#destroy-and-refresh-only-plans):
+
+- `-replace` is repeatable and taken verbatim, like `-target`.
+- `-destroy=false` and `-refresh-only=false` count as not given.
+- `-refresh-only` with `-refresh=false` exits 1 with `incompatible refresh options`, before terraform runs.
+  Terraform itself refuses `-destroy` with `-refresh-only`, and `-replace` with either.
+
+Every plan of the session, replans included, keeps these four flags and `-target`, and adds the pins to the targets. So
+after you apply a plan made with `-replace`, the next plan replaces the resource again. `-lock` and
 `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for every command of the session that
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
 untaint you start from them.
@@ -134,7 +147,8 @@ settings override every var-file. When the member and workspace that the run sta
 warns on stderr, before the TUI opens: `warning: var settings in tfui.hcl override -var-file; use -var to override them`.
 
 A Context switch (another member or workspace) ends all these flags. A plan
-[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags and `-parallelism`, as it does `-target`.
+[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-destroy`,
+`-refresh-only`, `-refresh` and `-replace`, as it does `-target`.
 
 ### `tfui risk`
 
@@ -176,6 +190,7 @@ tfui apply -parallelism=5           # At most 5 concurrent operations
 [commands that take them](../guides/configuration.md#which-commands-get-each-setting), the plans and the apply alike.
 Omitting them keeps what `tfui.hcl` says. `-var`, `-var-file` and `-parallelism` work as in [`tfui plan`](#tfui-plan),
 with or without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
+`tfui apply` has no `-destroy`, `-refresh-only`, `-refresh` or `-replace`: run `tfui plan` with them and press `a`.
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved

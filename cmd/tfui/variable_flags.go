@@ -24,7 +24,8 @@ func bindVariableFlags(c *cobra.Command, f *variableFlags) {
 	c.Flags().IntVar(&f.parallelism, "parallelism", 0, "Limit the number of concurrent operations; 0 keeps the configured limit")
 }
 
-// addTo puts the flags in flags. Its error never holds a value, which can be a secret.
+// addTo puts the flags in flags. Its error names at most what stands before the
+// first "=", because the value after it can be a secret.
 func (f variableFlags) addTo(flags *config.CommandFlags) error {
 	for _, typed := range f.vars {
 		name, value, found := strings.Cut(typed, "=")

@@ -22,4 +22,8 @@ type Input struct {
 	Risk string
 	// Targeted marks a plan that covers only its targets.
 	Targeted bool
+	// Destroy marks a plan made with -destroy.
+	Destroy bool
+	// ModeLabel names the mode of a plan that is not a normal one, such as "destroy".
+	ModeLabel string
 }
