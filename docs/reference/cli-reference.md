@@ -126,9 +126,10 @@ untaint you start from them.
   `-var 'x=a=b'` and `-var 'x=["a"]'` work as typed.
 - `-parallelism` overrides `parallelism`. `0` counts as not given, so the setting of `tfui.hcl` stays.
 
-Do not put a secret in `-var`: a macro or dry run prints the value in its commands, terraform writes its command line to
-its own log when `TF_LOG` is set, and other users of the machine can see it in the process list. Set
-`TF_VAR_<name>` in the environment instead. tfui keeps the value out of its own errors, frames and `session.log`.
+Do not put a secret in `-var`: a macro prints the value in its commands, terraform writes its command line to its own log
+when `TF_LOG` is set, and other users of the machine can see it in the process list. Set `TF_VAR_<name>` in the
+environment instead, and declare the variable `sensitive`. Otherwise terraform's plan shows the value wherever a resource
+or an output uses it, and so do tfui's screen and the frames that `-record` saves, however you pass it.
 
 A Context switch (another member or workspace) ends all these flags. A plan
 [loaded with `-plan`](#pre-seeded-data--plan--state) ignores `-var` and `-parallelism`, as it does `-target`.

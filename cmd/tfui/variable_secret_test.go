@@ -17,8 +17,9 @@ import (
 )
 
 // A macro prints the value in its commands on stdout, for a shell to run. Nothing else
-// that tfui writes may hold it, unless terraform's own output does.
-func TestVarFlag_ShouldKeepItsValueOutOfFramesLogsAndErrors(t *testing.T) {
+// that tfui itself writes in these headless runs may hold it. The frames of a live session
+// can: they show terraform's plan, which has the value unless the variable is sensitive.
+func TestVarFlag_ShouldKeepItsValueOutOfErrorsHeadlessFramesAndTheSessionLog(t *testing.T) {
 	const (
 		canary  = "hunter2-canary"
 		failing = "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\ncase $1 in plan|apply) echo 'Error: no credentials' >&2; exit 1;; workspace) echo default;; version) echo '{\"terraform_version\":\"1.14.0\",\"platform\":\"linux_amd64\",\"provider_selections\":{}}';; esac\n"
