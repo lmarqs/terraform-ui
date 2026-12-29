@@ -610,12 +610,7 @@ func (e *Plugin) CursorPosition() (int, int) {
 	return pos + 1, count
 }
 
-// listActions are the actions of the list. An open filter has none: it takes their
-// keys as text.
 func (e *Plugin) listActions() []ui.ActionChip {
-	if e.Filtering() {
-		return nil
-	}
 	var chips []ui.ActionChip
 	if e.SelectedChange() != nil {
 		chips = append(chips,
@@ -630,10 +625,7 @@ func (e *Plugin) listActions() []ui.ActionChip {
 			ui.ActionChip{Key: "A", Label: "auto-apply"},
 		)
 	}
-	if e.PinnedCount() > 0 {
-		chips = append(chips, ui.ActionChip{Key: "!", Label: "batch"})
-	}
-	return chips
+	return e.list.Actions(chips...)
 }
 
 func (e *Plugin) renderResults(width, height int) string {
@@ -648,7 +640,7 @@ func (e *Plugin) renderResults(width, height int) string {
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			content += "\n" + e.renderOverallRisk()
 		}
-		return content
+		return content + ui.RenderActionsBar(e.list.Actions(), width)
 	}
 
 	filterLine := e.list.FilterLine(width)
@@ -657,12 +649,12 @@ func (e *Plugin) renderResults(width, height int) string {
 	if noMatches && sectionStops(e.summary) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.targetedLabel()
 		if e.errored() {
-			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), nil, 0).render(noChanges)
+			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), barRows(e.list.Actions(), width), 0).render(noChanges)
 		}
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
 		}
-		return filterLine + noChanges
+		return filterLine + noChanges + ui.RenderActionsBar(e.list.Actions(), width)
 	}
 
 	rows := e.list.Rows()

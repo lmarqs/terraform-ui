@@ -388,9 +388,25 @@ func (b *Browser[T]) clearPins() tea.Cmd {
 	return b.Pins.Clear()
 }
 
+// Actions returns the actions of a loaded list: those the plugin offers, and the batch,
+// which acts on the pins and so needs no row. An open filter has none: it takes their
+// keys as text.
+func (b *Browser[T]) Actions(offered ...ui.ActionChip) []ui.ActionChip {
+	if b.Filtering() {
+		return nil
+	}
+	if b.Pins.Pinned().HasAny() {
+		offered = append(offered, ui.ActionChip{Key: "!", Label: "batch"})
+	}
+	return offered
+}
+
 // Hints returns the hints of a loaded list.
 func (b *Browser[T]) Hints() []sdk.KeyHint {
-	set := b.rowHints() | sdk.HintSetFilter | sdk.HintSetTree | sdk.HintSetRefresh | sdk.HintSetQuit
+	set := b.rowHints() | sdk.HintSetRefresh | sdk.HintSetQuit
+	if len(b.items) > 0 {
+		set |= sdk.HintSetFilter | sdk.HintSetTree
+	}
 	if b.Pins.Pinned().HasAny() {
 		set |= sdk.HintSetClearPins
 	}

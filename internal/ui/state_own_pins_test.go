@@ -224,3 +224,60 @@ func TestStatePins_GivenARowThatIsGone_WhenTheOthersAreDeleted_ShouldPassEveryPi
 	}
 	d.expectStatePins(t, false)
 }
+
+func TestPins_GivenAnEmptyList_ShouldOfferWhatWorksOnThem(t *testing.T) {
+	for id, empty := range map[string]string{"plan": "No changes to the targeted resources.", "state": "No resources found."} {
+		t.Run(id, func(t *testing.T) {
+			planned, listed := changes(web), resources(web)
+			svc := &sdktest.MockService{
+				PlanFn:      func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return planned, nil },
+				StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) { return listed, nil },
+			}
+			d := newRoutedApp(t, svc, "")
+			d.visit(id)
+			d.typed(" ")
+			planned, listed = &sdk.PlanSummary{}, nil
+
+			d.drain(d.press(tea.KeyCtrlR))
+
+			screen := d.screen()
+			for _, want := range []string{empty, "! batch", "^u unpin all"} {
+				if !strings.Contains(screen, want) {
+					t.Errorf("screen lacks %q:\n%s", want, screen)
+				}
+			}
+			for _, key := range []string{"e edit", "a apply", "/ filter"} {
+				if strings.Contains(screen, key) {
+					t.Errorf("screen offers %q, which needs a row:\n%s", key, screen)
+				}
+			}
+
+			d.drain(d.press(tea.KeyCtrlU))
+
+			if screen := d.screen(); strings.Contains(screen, "! batch") || strings.Contains(screen, "^u") || strings.Contains(screen, "⌖") {
+				t.Errorf("want nothing about pins once they are gone:\n%s", screen)
+			}
+		})
+	}
+}
+
+func TestPins_GivenAPlanWithoutAPinnedRow_WhenOnlyPinsShow_ShouldOfferTheBatch(t *testing.T) {
+	for name, errored := range map[string]bool{"complete": false, "failed": true} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				summary := changes(web)
+				summary.Errored = errored
+				return summary, nil
+			}}
+			d := newRoutedApp(t, svc, "")
+			d.visit("plan")
+			d.pinPlan(bucket)
+
+			d.drain(d.press(tea.KeyCtrlP))
+
+			if screen := d.screen(); !strings.Contains(screen, "No matching changes.") || !strings.Contains(screen, "! batch") {
+				t.Errorf("screen =\n%s\nwant the empty list and the batch", screen)
+			}
+		})
+	}
+}

@@ -1662,3 +1662,12 @@ func TestHandleContextChanged_GivenARunningPlan_WhenThePinsChange_ShouldShowItBu
 		t.Errorf("status = %v, %d completions; want the plan shown and not reviewed", p.Status(), len(completed))
 	}
 }
+
+func TestPinnedCount_GivenPinsInTheContext_ShouldCountThem(t *testing.T) {
+	p, h := newTestPluginWithHarness(&sdktest.MockService{})
+	h.Ctx.Pins = sdk.Pins{"aws_s3_bucket.a", "aws_s3_bucket.b"}
+
+	if got := p.PinnedCount(); got != 2 {
+		t.Errorf("PinnedCount() = %d, want 2", got)
+	}
+}
