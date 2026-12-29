@@ -202,12 +202,14 @@ func TestUpdate_WhenUnknownMsg_ShouldReturnSelf(t *testing.T) {
 }
 
 func TestHandleContextChanged_ShouldResetStateAndUpdateService(t *testing.T) {
-	svc := &sdktest.MockService{
-		ValidateFn: func(_ context.Context) ([]sdk.Diagnostic, error) {
-			return []sdk.Diagnostic{{Severity: "error", Summary: "old error"}}, nil
-		},
+	finds := func(summary string) *sdktest.MockService {
+		return &sdktest.MockService{ValidateFn: func(context.Context) ([]sdk.Diagnostic, error) {
+			return []sdk.Diagnostic{{Severity: "error", Summary: summary}}, nil
+		}}
 	}
+	svc := finds("old")
 	p := New(svc).(*Plugin)
+	p.Init(sdktest.NewDeps(svc).Deps)
 	p.status = sdk.StatusDone
 	p.diagnostics = []sdk.Diagnostic{{Severity: "error", Summary: "old"}}
 	p.errMsg = "old error"
@@ -215,7 +217,7 @@ func TestHandleContextChanged_ShouldResetStateAndUpdateService(t *testing.T) {
 	p.expander.Toggle(0)
 
 	cmd := p.HandleContextChanged(sdk.ContextChangedEvent{
-		Next: &sdk.Context{WorkingDir: "/project/modules/vpc", Service: svc},
+		Next: &sdk.Context{WorkingDir: "/project/modules/vpc", Service: finds("new")},
 	})
 
 	if cmd != nil {
@@ -235,6 +237,11 @@ func TestHandleContextChanged_ShouldResetStateAndUpdateService(t *testing.T) {
 	}
 	if p.IsExpanded(0) {
 		t.Error("expanded[0] = true, want false after reset")
+	}
+
+	p.Update(p.Activate(Input{})().(tea.BatchMsg)[0]())
+	if got := p.Diagnostics(); len(got) != 1 || got[0].Summary != "new" {
+		t.Errorf("diagnostics = %v, want those of the new service", got)
 	}
 }
 
@@ -432,16 +439,15 @@ func TestKeys_GivenNoRow_ShouldDoNothing(t *testing.T) {
 				if _, cmd := p.Update(key); cmd != nil {
 					t.Errorf("%s returned a command", key)
 				}
-			}
-
-			if got := drawn(p.View(80, 24)); got != tc.view {
-				t.Errorf("View() = %q, want %q", got, tc.view)
-			}
-			if p.Selected() != 0 {
-				t.Errorf("selected = %d, want 0", p.Selected())
-			}
-			if got, want := p.Hints(), tc.hints.Hints(); !slices.Equal(got, want) {
-				t.Errorf("Hints() = %v, want %v", got, want)
+				if got := drawn(p.View(80, 24)); got != tc.view {
+					t.Errorf("after %s: View() = %q, want %q", key, got, tc.view)
+				}
+				if p.Selected() != 0 {
+					t.Errorf("after %s: selected = %d, want 0", key, p.Selected())
+				}
+				if got, want := p.Hints(), tc.hints.Hints(); !slices.Equal(got, want) {
+					t.Errorf("after %s: Hints() = %v, want %v", key, got, want)
+				}
 			}
 		})
 	}

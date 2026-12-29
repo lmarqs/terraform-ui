@@ -80,6 +80,24 @@ func TestView_GivenMoreModulesThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutte
 	}
 }
 
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := doneWith(t, numberedModules(3))
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
+}
+
 func TestView_GivenExpandedLastModule_ShouldShowItsChangesBelowIt(t *testing.T) {
 	p := doneWith(t, numberedModules(30))
 	p.View(80, 16)

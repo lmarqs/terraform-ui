@@ -248,7 +248,7 @@ func TestUpdate_GivenSwitchSuccess_WithPopBack_ShouldEmitContextSwitchRequest(t 
 	}
 }
 
-func TestUpdate_GivenCreateSuccess_BatchContainsCreatedEvent(t *testing.T) {
+func TestUpdate_GivenCreateSuccess_BatchContainsContextSwitchRequestMsg(t *testing.T) {
 	svc := mockSvc([]string{"default", "new-ws"}, "new-ws")
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
@@ -439,8 +439,13 @@ func TestFrame_GivenAKeyThatLeaves_ShouldEmitDeactivateMsg(t *testing.T) {
 }
 
 func TestFrame_GivenAMoveKey_ShouldMoveTheCursor(t *testing.T) {
-	for key, want := range map[string]int{"j": 2, "down": 2, "k": 0, "up": 0} {
-		msg := map[string]tea.KeyMsg{"down": {Type: tea.KeyDown}, "up": {Type: tea.KeyUp}}[key]
+	for key, want := range map[string]int{
+		"j": 2, "down": 2, "pgdown": 2, "end": 2, "G": 2, "k": 0, "up": 0, "pgup": 0, "home": 0, "g": 0,
+	} {
+		msg := map[string]tea.KeyMsg{
+			"down": {Type: tea.KeyDown}, "pgdown": {Type: tea.KeyPgDown}, "end": {Type: tea.KeyEnd},
+			"up": {Type: tea.KeyUp}, "pgup": {Type: tea.KeyPgUp}, "home": {Type: tea.KeyHome},
+		}[key]
 		if msg.Type == 0 {
 			msg = press(rune(key[0]))
 		}
@@ -475,11 +480,13 @@ func TestHints_ShouldOfferWhatTheKeysDoNow(t *testing.T) {
 		sdk.StatusError:   sdk.HintSetRetry | sdk.HintSetQuit,
 		sdk.StatusDone:    sdk.HintSetSelect | sdk.HintSetRefresh | sdk.HintSetQuit,
 	} {
-		p := listed(t, &sdktest.MockService{}, "default", 1)
-		p.status = status
+		for row, current := range []string{"staging", "default"} {
+			p := listed(t, &sdktest.MockService{}, current, row)
+			p.status = status
 
-		if got := p.stack.Hints(); !slices.Equal(got, want.Hints()) {
-			t.Errorf("status %v: Hints() = %v, want %v", status, got, want.Hints())
+			if got := p.stack.Hints(); !slices.Equal(got, want.Hints()) {
+				t.Errorf("status %v, row %d: Hints() = %v, want %v", status, row, got, want.Hints())
+			}
 		}
 	}
 }
@@ -494,6 +501,14 @@ func TestView_GivenMoreWorkspacesThanFit_ShouldShowTheSelectedOne(t *testing.T) 
 
 	if view := p.stack.Peek().View(80, 10); !strings.Contains(view, "ws-40") || strings.Contains(view, "ws-00") {
 		t.Errorf("View() =\n%s\nwant the rows at ws-40", view)
+	}
+}
+
+func TestView_GivenNoListYet_ShouldSayItLoads(t *testing.T) {
+	p := New(&sdktest.MockService{}).(*Plugin)
+
+	if view := p.View(80, 24); !strings.Contains(view, "Loading workspaces...") {
+		t.Errorf("View() = %q, want the list loading", view)
 	}
 }
 

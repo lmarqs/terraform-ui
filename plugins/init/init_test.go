@@ -314,11 +314,13 @@ func TestResultFrame_WhenLeaveKeyInDone_ShouldDeactivate(t *testing.T) {
 
 func TestResultFrame_GivenInitEnded_WhenAnotherKey_ShouldStay(t *testing.T) {
 	for _, status := range []sdk.Status{sdk.StatusError, sdk.StatusDone} {
-		rf := newTestResultFrame(&ui.Timer{})
-		rf.status = status
+		for _, key := range []rune{'j', 'x'} {
+			rf := newTestResultFrame(&ui.Timer{})
+			rf.status = status
 
-		if frame, cmd := rf.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}}); frame != rf || cmd != nil {
-			t.Errorf("status %v: stays = %t, command = %t; want only the result", status, frame == rf, cmd != nil)
+			if frame, cmd := rf.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{key}}); frame != rf || cmd != nil {
+				t.Errorf("status %v, %c: stays = %t, command = %t; want only the result", status, key, frame == rf, cmd != nil)
+			}
 		}
 	}
 }

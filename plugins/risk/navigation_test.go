@@ -112,6 +112,28 @@ func TestView_GivenWrapOnAndShiftGInNarrowView_ShouldKeepTheLastMutationVisibleA
 	}
 }
 
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := newAnalyzedPlugin(t, &sdk.PlanSummary{Changes: []sdk.PlanChange{
+				{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate},
+				{Resource: sdk.Resource{Address: "b"}, Action: sdk.ActionCreate},
+				{Resource: sdk.Resource{Address: "c"}, Action: sdk.ActionCreate},
+			}})
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
+}
+
 func TestView_GivenTheFirstMutationSelectedAgain_ShouldShowItsGroupHeading(t *testing.T) {
 	const count, heading = 20, "--- LOW (20) ---"
 	up := tea.KeyMsg{Type: tea.KeyUp}

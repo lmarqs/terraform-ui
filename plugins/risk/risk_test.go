@@ -110,19 +110,18 @@ func TestKeys_GivenNoRow_ShouldDoNothing(t *testing.T) {
 				if _, cmd := p.Update(key); cmd != nil {
 					t.Errorf("%s returned a command", key)
 				}
-			}
-
-			if p.Stack().Peek().ID() != "list" {
-				t.Error("enter without a mutation should stay on the list")
-			}
-			if got := p.Stack().View(80, 18); got != before {
-				t.Errorf("View() = %q, want %q", got, before)
-			}
-			if pos, total := p.CursorPosition(); pos != 0 || total != 0 || p.Selected() != 0 {
-				t.Errorf("CursorPosition() = (%d, %d), selected = %d, want none", pos, total, p.Selected())
-			}
-			if got, want := p.Hints(), tc.hints.Hints(); !slices.Equal(got, want) {
-				t.Errorf("Hints() = %v, want %v", got, want)
+				if top := p.Stack().Peek().ID(); top != "list" {
+					t.Errorf("after %s: top frame = %q, want the list", key, top)
+				}
+				if got := p.Stack().View(80, 18); got != before {
+					t.Errorf("after %s: View() = %q, want %q", key, got, before)
+				}
+				if pos, total := p.CursorPosition(); pos != 0 || total != 0 || p.Selected() != 0 {
+					t.Errorf("after %s: CursorPosition() = (%d, %d), selected = %d, want none", key, pos, total, p.Selected())
+				}
+				if got, want := p.Hints(), tc.hints.Hints(); !slices.Equal(got, want) {
+					t.Errorf("after %s: Hints() = %v, want %v", key, got, want)
+				}
 			}
 		})
 	}

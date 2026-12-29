@@ -79,6 +79,24 @@ func TestView_GivenMorePhantomsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutt
 	}
 }
 
+func TestMoveKeys_ShouldMoveTheSelection(t *testing.T) {
+	typed := func(key string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)} }
+	for want, keys := range map[int][]tea.KeyMsg{
+		0: {{Type: tea.KeyUp}, {Type: tea.KeyPgUp}, {Type: tea.KeyHome}, typed("k"), typed("g")},
+		2: {{Type: tea.KeyDown}, {Type: tea.KeyPgDown}, {Type: tea.KeyEnd}, typed("j"), typed("G")},
+	} {
+		for _, key := range keys {
+			p := doneWith(t, numberedPhantoms(3))
+			p.View(80, 24)
+			p.Update(tea.KeyMsg{Type: tea.KeyDown})
+
+			if p.Update(key); p.Selected() != want {
+				t.Errorf("after %s: Selected() = %d, want %d", key, p.Selected(), want)
+			}
+		}
+	}
+}
+
 func TestView_GivenExpandedLastPhantom_ShouldShowItsDetailsBelowIt(t *testing.T) {
 	p := doneWith(t, numberedPhantoms(30))
 	p.View(80, 16)
@@ -238,5 +256,23 @@ func TestView_GivenLongOldValueAndShortNew_ShouldShowTheNewValueWithoutAKeyPress
 
 	if !strings.Contains(view, "short-new-value") {
 		t.Fatalf("a long old value should not hide the new value:\n%s", view)
+	}
+}
+
+func TestView_GivenLongOldAndNewValuesAndWrap_ShouldShowBothInFullAtDefaultWidth(t *testing.T) {
+	oldValue := strings.Repeat("o", 100) + "-oldend"
+	newValue := strings.Repeat("n", 100) + "-newend"
+	phantoms := numberedPhantoms(1)
+	phantoms[0].AttributeDiffs = []sdk.AttributeDiff{{Key: "policy", OldValue: oldValue, NewValue: newValue}}
+	p := doneWith(t, phantoms)
+	p.Update(keyEnter)
+
+	p.Update(keyWrap)
+	view := strings.ReplaceAll(ansi.Strip(p.View(80, 24)), "\n", "")
+
+	for _, want := range []string{oldValue, newValue} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("wrap on should show %q in full:\n%s", want, view)
+		}
 	}
 }

@@ -93,16 +93,15 @@ func TestKeys_GivenNoRow_ShouldDoNothing(t *testing.T) {
 				if _, cmd := p.Update(key); cmd != nil {
 					t.Errorf("%s returned a command", key)
 				}
-			}
-
-			if got := drawn(p.View(80, 24)); got != tc.view {
-				t.Errorf("View() = %q, want %q", got, tc.view)
-			}
-			if pos, total := p.CursorPosition(); pos != 0 || total != 0 || p.Selected() != 0 {
-				t.Errorf("CursorPosition() = (%d, %d), selected = %d, want none", pos, total, p.Selected())
-			}
-			if got, want := p.Hints(), sdk.HintSetQuit.Hints(); !slices.Equal(got, want) {
-				t.Errorf("Hints() = %v, want %v", got, want)
+				if got := drawn(p.View(80, 24)); got != tc.view {
+					t.Errorf("after %s: View() = %q, want %q", key, got, tc.view)
+				}
+				if pos, total := p.CursorPosition(); pos != 0 || total != 0 || p.Selected() != 0 {
+					t.Errorf("after %s: CursorPosition() = (%d, %d), selected = %d, want none", key, pos, total, p.Selected())
+				}
+				if got, want := p.Hints(), sdk.HintSetQuit.Hints(); !slices.Equal(got, want) {
+					t.Errorf("after %s: Hints() = %v, want %v", key, got, want)
+				}
 			}
 		})
 	}
