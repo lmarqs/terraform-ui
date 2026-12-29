@@ -342,7 +342,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // change of the pins, it is nothing that the user asked for there, so the view loads again.
 func dropsData(msg tea.Msg) bool {
 	switch msg.(type) {
-	case sdk.PlanInvalidatedEvent, sdk.PlanCompletedEvent, sdk.LockClearedEvent, tfuiapply.ApplyResultMsg:
+	case sdk.PlanInvalidatedEvent, sdk.PlanCompletedEvent, sdk.LockClearedEvent, sdk.ChangeResult, tfuiapply.ApplyResultMsg:
 		return true
 	}
 	return false
@@ -575,6 +575,9 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	}
+	if change, ok := msg.(sdk.ChangeResult); ok && change.Changed() {
+		cmds = append(cmds, a.invalidatePlan())
 	}
 	// Even a failed apply uses up the plan and its pins. Both end here, once Apply is
 	// no longer busy: a key that is already queued would come before a message, and

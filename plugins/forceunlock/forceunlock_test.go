@@ -186,14 +186,11 @@ func TestSpecAndRun(t *testing.T) {
 		if spec.Name != "forceunlock" {
 			t.Errorf("Name = %q", spec.Name)
 		}
-		if len(spec.OnSuccess) != 2 {
-			t.Fatalf("OnSuccess len = %d, want 2", len(spec.OnSuccess))
+		if len(spec.OnSuccess) != 1 {
+			t.Fatalf("OnSuccess len = %d, want 1", len(spec.OnSuccess))
 		}
 		if _, ok := spec.OnSuccess[0].(sdk.LockClearedEvent); !ok {
 			t.Errorf("OnSuccess[0] = %T, want LockClearedEvent", spec.OnSuccess[0])
-		}
-		if _, ok := spec.OnSuccess[1].(sdk.PlanInvalidatedEvent); !ok {
-			t.Errorf("OnSuccess[1] = %T, want PlanInvalidatedEvent", spec.OnSuccess[1])
 		}
 	})
 
@@ -233,20 +230,10 @@ func TestDriveToDone_ClearsLockAndEmitsEvents(t *testing.T) {
 		t.Error("lockInfo should be cleared on success")
 	}
 	if eventCmd == nil {
-		t.Fatal("success should emit events")
+		t.Fatal("success should emit an event")
 	}
-	batch := eventCmd().(tea.BatchMsg)
-	var cleared, invalidated bool
-	for _, sub := range batch {
-		switch sub().(type) {
-		case sdk.LockClearedEvent:
-			cleared = true
-		case sdk.PlanInvalidatedEvent:
-			invalidated = true
-		}
-	}
-	if !cleared || !invalidated {
-		t.Errorf("events: cleared=%v invalidated=%v, want both", cleared, invalidated)
+	if msg := eventCmd(); msg != (sdk.LockClearedEvent{}) {
+		t.Errorf("event = %#v, want LockClearedEvent", msg)
 	}
 	if len(svc.ForceUnlockCalls) != 1 || svc.ForceUnlockCalls[0] != "lock-123" {
 		t.Errorf("ForceUnlockCalls = %v", svc.ForceUnlockCalls)

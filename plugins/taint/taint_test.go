@@ -292,11 +292,8 @@ func TestPlugin_Spec(t *testing.T) {
 			if spec.ErrorLabel != v.errorLabel {
 				t.Errorf("ErrorLabel = %q", spec.ErrorLabel)
 			}
-			if len(spec.OnSuccess) != 1 {
-				t.Fatalf("OnSuccess len = %d, want 1", len(spec.OnSuccess))
-			}
-			if _, ok := spec.OnSuccess[0].(sdk.PlanInvalidatedEvent); !ok {
-				t.Errorf("OnSuccess[0] = %T, want PlanInvalidatedEvent", spec.OnSuccess[0])
+			if len(spec.OnSuccess) != 0 {
+				t.Errorf("OnSuccess = %v, want none: the App invalidates the plan", spec.OnSuccess)
 			}
 		})
 

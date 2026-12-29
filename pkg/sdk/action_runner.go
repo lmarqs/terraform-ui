@@ -26,8 +26,8 @@ type ActionSpec struct {
 	// those too.
 	Run func(ctx context.Context) ([]string, error)
 	// OnSuccess lists the events emitted when Run succeeds, also when it fails
-	// after some addresses completed (e.g. PlanInvalidatedEvent,
-	// StateRefreshedEvent).
+	// after some addresses completed (e.g. LockClearedEvent).
+	// The App invalidates the plans itself (see ChangeResult).
 	OnSuccess []tea.Msg
 	// Operands is how many addresses a Run that loops works through, and Changed
 	// what it does to each, e.g. "tainted". They word a partial failure; a Run
@@ -57,6 +57,9 @@ type actionResultMsg struct {
 	done []string
 	err  error
 }
+
+// Changed implements ChangeResult: a batch that fails midway changed something, too.
+func (m actionResultMsg) Changed() bool { return m.err == nil || len(m.done) > 0 }
 
 // ActionRunner is the deep, embeddable capability providing the action-mode
 // lifecycle: the execute-and-report phase a plugin enters after gathering input.
@@ -140,13 +143,13 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 			a.status = StatusError
 			a.errMsg = m.err.Error()
 			a.partial = PartialResult(len(m.done), a.spec.Operands, a.spec.Changed)
-			if len(m.done) > 0 {
-				return true, a.successCmd()
-			}
-			return true, nil
+		} else {
+			a.status = StatusDone
 		}
-		a.status = StatusDone
-		return true, a.successCmd()
+		if m.Changed() {
+			return true, a.successCmd()
+		}
+		return true, nil
 	}
 	return false, nil
 }

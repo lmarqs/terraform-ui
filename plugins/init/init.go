@@ -17,6 +17,9 @@ type InitResultMsg struct {
 	Duration time.Duration
 }
 
+// Changed implements sdk.ChangeResult.
+func (m InitResultMsg) Changed() bool { return m.Err == nil }
+
 // Plugin implements the terraform init feature.
 type Plugin struct {
 	sdk.PluginBase

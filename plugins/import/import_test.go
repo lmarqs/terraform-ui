@@ -255,14 +255,8 @@ func TestPlugin_Spec(t *testing.T) {
 		if spec.Name != "import" || spec.ErrorLabel != "Import failed" || spec.OfferPlan {
 			t.Errorf("spec metadata = %+v, want no plan shortcut unless Input.OfferPlan is set", spec)
 		}
-		if len(spec.OnSuccess) != 2 {
-			t.Fatalf("OnSuccess len = %d, want 2", len(spec.OnSuccess))
-		}
-		if _, ok := spec.OnSuccess[0].(sdk.StateRefreshedEvent); !ok {
-			t.Errorf("OnSuccess[0] = %T, want StateRefreshedEvent", spec.OnSuccess[0])
-		}
-		if _, ok := spec.OnSuccess[1].(sdk.PlanInvalidatedEvent); !ok {
-			t.Errorf("OnSuccess[1] = %T, want PlanInvalidatedEvent", spec.OnSuccess[1])
+		if len(spec.OnSuccess) != 0 {
+			t.Errorf("OnSuccess = %v, want none: the App invalidates the plan", spec.OnSuccess)
 		}
 		if spec.Running() != "Importing aws_instance.web" {
 			t.Errorf("Running() = %q", spec.Running())
@@ -309,24 +303,8 @@ func TestPlugin_DriveToDone_EmitsEvents(t *testing.T) {
 	if !p.Ready() {
 		t.Fatalf("status = %v, want Done", p.Status())
 	}
-	if eventCmd == nil {
-		t.Fatal("success should emit events")
-	}
-	batch, ok := eventCmd().(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("events = %T, want batch", eventCmd())
-	}
-	var refreshed, invalidated bool
-	for _, sub := range batch {
-		switch sub().(type) {
-		case sdk.StateRefreshedEvent:
-			refreshed = true
-		case sdk.PlanInvalidatedEvent:
-			invalidated = true
-		}
-	}
-	if !refreshed || !invalidated {
-		t.Errorf("events: refreshed=%v invalidated=%v, want both", refreshed, invalidated)
+	if eventCmd != nil {
+		t.Errorf("event = %#v, want none: the App invalidates the plan", eventCmd())
 	}
 }
 

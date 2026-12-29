@@ -108,7 +108,6 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			}
 			return []string{address}, nil
 		},
-		OnSuccess:  []tea.Msg{sdk.StateRefreshedEvent{}, sdk.PlanInvalidatedEvent{}},
 		Running:    func() string { return "Importing " + address },
 		Done:       func([]string) string { return fmt.Sprintf("✓ Imported %s as %s", id, address) },
 		ErrorLabel: "Import failed",

@@ -62,18 +62,12 @@ func TestActivate_WhenEmptyInput_ShouldWaitAtTheForm(t *testing.T) {
 	}
 }
 
-func TestUpdate_WhenInitSucceeds_ShouldShowOnlyTheResultAndInvalidateThePlan(t *testing.T) {
+func TestUpdate_WhenInitSucceeds_ShouldShowOnlyTheResult(t *testing.T) {
 	p := New(&sdktest.MockService{}).(*Plugin)
 	p.Activate(Input{Run: true})
 
-	_, cmd := p.Update(InitResultMsg{})
+	p.Update(InitResultMsg{})
 
-	if cmd == nil {
-		t.Fatal("success returned no command")
-	}
-	if msg := cmd(); msg != (sdk.PlanInvalidatedEvent{}) {
-		t.Errorf("message = %#v, want PlanInvalidatedEvent", msg)
-	}
 	// With the form still beneath, the App's q would go back to it instead of home.
 	if p.stack.Depth() != 1 || p.stack.Peek().ID() != "result" {
 		t.Errorf("top frame = %q of %d, want only the result", p.stack.Peek().ID(), p.stack.Depth())
@@ -674,22 +668,23 @@ func TestResultFrame_GivenTheLogEndedBeforeItsResult_WhenEscPressed_ShouldCloseT
 	}
 }
 
-func TestResultFrame_WhenSuccess_ShouldInvalidatePlanButStay(t *testing.T) {
+func TestInitResultMsg_Changed_ShouldTellWhetherInitSucceeded(t *testing.T) {
+	if !(InitResultMsg{}).Changed() || (InitResultMsg{Err: errors.New("failed")}).Changed() {
+		t.Error("want a plan to be outdated only by an init that succeeded")
+	}
+}
+
+func TestResultFrame_WhenSuccess_ShouldStay(t *testing.T) {
 	var timer ui.Timer
 	rf := newTestResultFrame(&timer)
 	frame, cmd := rf.Update(InitResultMsg{Err: nil, Duration: time.Second})
-	if cmd == nil {
-		t.Fatal("success should return cmd")
+	if cmd != nil {
+		t.Errorf("message = %#v, want none: the App invalidates the plan", cmd())
 	}
 	if frame != rf {
 		t.Error("success should stay on the result frame (not pop)")
 	}
 	if rf.status != sdk.StatusDone {
 		t.Errorf("status = %v, want Done", rf.status)
-	}
-	// Success emits PlanInvalidatedEvent but does NOT auto-deactivate — the
-	// success message stays on screen until the user leaves.
-	if _, ok := cmd().(sdk.PlanInvalidatedEvent); !ok {
-		t.Errorf("cmd() = %T, want sdk.PlanInvalidatedEvent", cmd())
 	}
 }

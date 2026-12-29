@@ -2,8 +2,8 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"maps"
-	"slices"
 	"strings"
 	"testing"
 
@@ -34,29 +34,15 @@ func importFromState(d *appDriver) (end tea.Cmd) {
 	return d.key('y')
 }
 
-// endChangeAndHoldEvents ends the run and keeps back the events that the App has
-// yet to handle: the invalidation, and the cleared lock of a force-unlock.
-func endChangeAndHoldEvents(t *testing.T, d *appDriver, end tea.Cmd) (invalidated, cleared []tea.Msg) {
-	t.Helper()
+// endChange hands the App the change's result, and keeps back what follows from it.
+func endChange(d *appDriver, end tea.Cmd) (followUps []tea.Msg) {
 	for _, result := range results(end) {
-		for _, msg := range results(d.send(result)) {
-			switch msg.(type) {
-			case sdk.PlanInvalidatedEvent:
-				invalidated = append(invalidated, msg)
-			case sdk.LockClearedEvent:
-				cleared = append(cleared, msg)
-			default:
-				d.deliver(msg)
-			}
-		}
+		followUps = append(followUps, results(d.send(result))...)
 	}
-	if len(invalidated) != 1 {
-		t.Fatalf("%d invalidations queued, want 1", len(invalidated))
-	}
-	return invalidated, cleared
+	return followUps
 }
 
-func TestApp_GivenAnEndedChangeWhoseEventsAreQueued_WhenPlanIsOpened_ShouldNotApplyTheOldPlan(t *testing.T) {
+func TestApp_GivenAnEndedChange_WhenApplyIsPressedInPlanBeforeAnyEvent_ShouldNotApplyTheOldPlan(t *testing.T) {
 	changes := maps.Clone(endedChanges)
 	for key, change := range changesFromState {
 		changes["state "+key] = func(d *appDriver) tea.Cmd {
@@ -64,38 +50,88 @@ func TestApp_GivenAnEndedChangeWhoseEventsAreQueued_WhenPlanIsOpened_ShouldNotAp
 			return change(d)
 		}
 	}
+	changes["taint in plan"] = func(d *appDriver) tea.Cmd {
+		d.follow(d.follow(d.key('t')))
+		return d.key('y')
+	}
+	changes["a batch that fails midway"] = func(d *appDriver) tea.Cmd {
+		d.drain(d.send(sdk.TaintRequestMsg{Addresses: []string{web, "aws_instance.locked"}}))
+		return d.key('y')
+	}
 	for name, change := range changes {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel() // each first clock tick takes a second
-			d := newRoutedApp(t, listService(), "")
-			d.visit("plan")
-			invalidated, cleared := endChangeAndHoldEvents(t, d, change(d))
-			opened := d.open("plan")
-			d.deliver(slices.Concat(cleared, invalidated)...)
-			d.drain(opened)
-			d.expect(t, "plan")
+		for _, keys := range []string{"ay", "A"} {
+			t.Run(name+"/"+keys, func(t *testing.T) {
+				t.Parallel() // each first clock tick takes a second
+				svc := listService()
+				svc.TaintFn = func(_ context.Context, address string) error {
+					if address == "aws_instance.locked" {
+						return errors.New("refused")
+					}
+					return nil
+				}
+				plans := planCounter(svc)
+				d := newRoutedApp(t, svc, "")
+				d.visit("plan")
+				before := *plans
+				followUps := endChange(d, change(d))
+				var opened tea.Cmd
+				if name == "taint in plan" {
+					opened = d.press(tea.KeyEsc)
+				} else {
+					opened = d.open("plan")
+				}
 
-			d.drain(d.key('a'))
+				for _, key := range keys {
+					d.drain(d.key(key))
+				}
+				d.deliver(followUps...)
+				d.drain(opened)
 
-			d.expect(t, "plan") // and not the confirmation of Apply
-		})
+				d.expect(t, "plan")
+				if applied := len(svc.ApplyCalls); applied != 0 {
+					t.Errorf("applied %d times the plan from before the change", applied)
+				}
+				if ran := *plans - before; ran != 1 {
+					t.Errorf("%d more plans ran, want 1", ran)
+				}
+			})
+		}
 	}
 }
 
-func TestApp_GivenAnEndedChangeOverState_WhenEscPressedBeforeItsEvents_ShouldLoadTheListOnceTheyArrive(t *testing.T) {
+func TestApp_GivenAnEndedImportOverState_WhenEscIsPressedBeforeAnyEvent_ShouldLoadTheList(t *testing.T) {
 	svc := listService()
 	d := newRoutedApp(t, svc, "")
 	d.visit("state")
-	invalidated, _ := endChangeAndHoldEvents(t, d, importFromState(d))
-	d.drain(d.press(tea.KeyEsc))
-	d.expect(t, "state")
+	endChange(d, importFromState(d))
 	svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
 		return resources("aws_instance.imported"), nil
 	}
 
-	d.deliver(invalidated...)
+	d.drain(d.press(tea.KeyEsc))
 
+	d.expect(t, "state")
 	if screen := d.screen(); !strings.Contains(screen, "aws_instance.imported") {
 		t.Errorf("screen =\n%s\nwant the list from after the import", screen)
+	}
+}
+
+func TestState_GivenAnUnlock_WhenItEnds_ShouldLoadTheListOnce(t *testing.T) {
+	svc := listService()
+	d := newRoutedApp(t, svc, "")
+	d.visit("state")
+	loads, list := 0, svc.StateListFn
+	svc.StateListFn = func(ctx context.Context, opts ...sdk.StateListOption) ([]sdk.Resource, error) {
+		loads++
+		return list(ctx, opts...)
+	}
+	followUps := endChange(d, endedChanges["forceunlock"](d))
+	d.visit("state")
+
+	d.deliver(followUps...)
+
+	d.expect(t, "state")
+	if loads != 1 {
+		t.Errorf("State loaded %d times, want once", loads)
 	}
 }

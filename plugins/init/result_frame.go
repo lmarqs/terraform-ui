@@ -46,7 +46,7 @@ func (f *resultFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, nil
 		}
 		f.status = sdk.StatusDone
-		return f, func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
+		return f, nil
 
 	case tea.KeyMsg:
 		if f.status == sdk.StatusLoading {

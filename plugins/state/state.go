@@ -39,6 +39,9 @@ type stateChangedMsg struct {
 	partial string // the sdk.PartialResult of a removal that failed midway
 }
 
+// Changed implements sdk.ChangeResult.
+func (m stateChangedMsg) Changed() bool { return m.err == nil || m.partial != "" }
+
 // cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
 type cliTaintDoneMsg struct {
@@ -129,6 +132,9 @@ func (e *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
 // HandleLockCleared implements sdk.LockClearedHandler.
 func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	e.lockInfo = nil
+	if e.status != sdk.StatusError {
+		return nil
+	}
 	return e.invalidate()
 }
 
@@ -289,15 +295,11 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		if len(e.changes) == 0 {
 			e.changing.Stop()
 		}
-		var failed, changed tea.Cmd
-		if msg.err != nil {
-			failed = e.fail(msg.err, msg.partial)
-			e.changeFailed = true
+		if msg.err == nil {
+			return e, nil
 		}
-		if msg.err == nil || msg.partial != "" {
-			changed = func() tea.Msg { return sdk.PlanInvalidatedEvent{} }
-		}
-		return e, tea.Batch(failed, changed)
+		e.changeFailed = true
+		return e, e.fail(msg.err, msg.partial)
 
 	case cliTaintDoneMsg:
 		e.tainting = false

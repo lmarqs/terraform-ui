@@ -101,7 +101,7 @@ func (p *Plugin) spec(lockID string) sdk.ActionSpec {
 			}
 			return []string{lockID}, nil
 		},
-		OnSuccess: []tea.Msg{sdk.LockClearedEvent{}, sdk.PlanInvalidatedEvent{}},
+		OnSuccess: []tea.Msg{sdk.LockClearedEvent{}},
 	}
 }
 

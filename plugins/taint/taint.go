@@ -123,7 +123,6 @@ func (p *Plugin) spec() sdk.ActionSpec {
 			}
 			return done, nil
 		},
-		OnSuccess:  []tea.Msg{sdk.PlanInvalidatedEvent{}},
 		Operands:   len(addrs),
 		Changed:    v.action.Changed,
 		Idle:       "Waiting for confirmation...",
@@ -150,8 +149,6 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	}
 	return p, nil
 }
-
-func (p *Plugin) Hints() []sdk.KeyHint { return p.ActionRunner.Hints() }
 
 func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }
 

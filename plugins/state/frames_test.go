@@ -386,7 +386,6 @@ func TestUpdate_GivenDetailsLoading_WhenSuperseded_ShouldDropThem(t *testing.T) 
 		want      sdk.Status
 	}{
 		{"plan invalidated", func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }, sdk.StatusIdle},
-		{"lock cleared", func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) }, sdk.StatusIdle},
 		{"context switched", func(p *Plugin) {
 			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{WorkingDir: "/new"}, Reason: sdk.ContextSwitched})
 		}, sdk.StatusIdle},
@@ -578,7 +577,7 @@ func TestMutation_GivenALoadBesideIt_WhenItEnds_ShouldShowTheResult(t *testing.T
 				during := stateListMsgIn(t, p.Refresh())
 				fresh := recordLoads(p)
 
-				_, cmd := p.Update(end)
+				p.Update(end)
 
 				if err != nil {
 					p.Update(during)
@@ -587,7 +586,7 @@ func TestMutation_GivenALoadBesideIt_WhenItEnds_ShouldShowTheResult(t *testing.T
 					}
 					return
 				}
-				if !emits[sdk.PlanInvalidatedEvent](cmd) {
+				if change, ok := end.(sdk.ChangeResult); !ok || !change.Changed() {
 					t.Fatal("Plan would keep the plan made before the change")
 				}
 				p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
