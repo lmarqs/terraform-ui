@@ -29,12 +29,8 @@ code standalone and headless. The modes, channels and exit codes a caller relies
 
 - **`-json` changes the format and `-ci` the mode; neither depends on the other.** `tfui plan -ci -json` is headless
   with JSON output, and every pairing stays valid ([why](../decisions/thin-interface-over-terraform.md)).
-- **A terraform flag keeps terraform's name and works with one dash or two.** Terraform users type `-target`; cobra
-  parses `--target`, so `normalizeArgs()` (`cmd/tfui/normalize.go`) double-dashes multi-letter flags before cobra
-  sees them.
-- **A terraform flag that takes a separate value goes in `knownValueFlags`; a boolean flag needs no entry.** The
-  normalizer must know whether the next argument belongs to the flag: `-target X` consumes `X`, `-lock false` must
-  not.
+- **A terraform flag keeps terraform's name and works with one dash or two.** Terraform users type `-target`; terraform
+  also accepts `--target`.
 - **A tfui-only flag takes a name terraform has not claimed and is registered with a double dash.** A name terraform
   owns would change meaning for terraform users ([why](../decisions/thin-interface-over-terraform.md)).
 ## 3. Exit codes
@@ -43,23 +39,22 @@ code standalone and headless. The modes, channels and exit codes a caller relies
   `-detailed-exitcode`; a second source would make it ambiguous.
 - **Exit 3 comes only from `tfui risk`.** It means the assessment completed and met the explicitly selected risk
   threshold; it is a result, not a failure, and never replaces exit 2 ([contract](cli-io-contract.md#exit-codes)).
-- **Every other failure exits 1.** A plugin's `ExitCode()` returns 1 on failure; a cobra error exits 1 through
-  `SilenceUsage: true` and `os.Exit(1)` in `main.go`.
+- **Every other failure exits 1.**
 - **SIGINT exits 130, SIGTERM 143 and SIGHUP 129**, replacing the plugin's code, so
   a script tells a cancelled run from a failed one; a quit that cuts terraform off exits 130 too ([contract](cli-io-contract.md#interrupts)).
 
 ## 4. Error messages
 
-- Errors go to stderr through cobra's error handling or `fmt.Errorf`.
+- Errors go to stderr.
 - Error messages start lowercase, because a wrapped error continues another sentence (Go convention).
-- Wrap errors with the step that failed, `fmt.Errorf("plan failed: %w", err)`, so the user sees where it broke.
+- An error names the step that failed, as in `plan failed: …`, so the user sees where it broke.
 - An actionable hint follows the error after `\n\nhint:`, so the error line stays terraform's or Go's own.
 - No "Press X to Y" in CLI output: a headless run has no keys to press.
 
 ## 5. Headless runs
 
 - **A confirmation is skipped headless only when the command's arguments declare the intent.** The action verbs
-  (`taint`, `untaint`, `import`) set `Input.AutoConfirm` from `SilentStderr() || macro.Active()`; nothing could answer the prompt, and the run would block until the driver timed out.
+  (`taint`, `untaint`, `import`) do, and nothing could answer a prompt.
 - **A command that would change infrastructure without a review fails headless unless the user opted out of the
   review**, as `terraform apply` does without `-auto-approve` ([`tfui apply`](cli-reference.md#tfui-apply)). Applying
   unconfirmed is the one failure a user cannot take back.

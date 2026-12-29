@@ -2,6 +2,24 @@
 
 The map of tfui's documentation: which page a fact goes on, and how to preview and check the site.
 
+## What goes into the docs
+
+The docs hold **features** and the **foundation** they stand on: decisions, architecture and the rules for views, commands
+and tests. The code follows them.
+
+**The docs never describe the implementation.** The test: could someone rewrite the code, with the same behavior and the
+same design, and make the sentence untrue? Then it belongs in the code.
+
+| In the docs | In the code |
+|---|---|
+| What a user, a script or a plugin author can rely on | How a function does it, and which one |
+| Which parts there are, what each answers for, and which may depend on which | Which file, library or call does the work |
+| A rule that every view, command or test follows | The test that checks the rule |
+| Why we chose it | Why a line looks odd: a comment beside it |
+
+**The docs change before the code.** A pull request that implements a page leaves the docs alone. If the page is wrong or
+misses something, change the page first, in its own pull request.
+
 ## Before you write
 
 - **Write only what a reader cannot find elsewhere.** Each fact has one home, and other pages link it. That home
@@ -19,7 +37,7 @@ The map of tfui's documentation: which page a fact goes on, and how to preview a
 | A rule for every view | `development/views.md` |
 | A rule for every command | `reference/cli-ux.md` |
 | A rule for tests | `development/testing.md` |
-| How the parts of the code fit together | `development/architecture.md` |
+| Which parts tfui has, what each answers for, and which may depend on which | `development/architecture.md` |
 | A step on the way to a working setup, and the `tfui.hcl` settings that no plugin owns | `guides/` |
 | How to contribute, and how to repair a release | `development/index.md`, `development/releasing.md` |
 | What a word means | [`CONTEXT.md`](../CONTEXT.md) |
@@ -28,7 +46,7 @@ A record says, in this order, what we decided, why, what it costs, and what we r
 
 A record has a name that says what was decided, and no number. When the decision changes, edit the record. It tells no
 story: neither what tfui did before, nor how far the code has come. Where the code differs, an issue says so, not the
-record; the same goes for the glossary. How the code works belongs to the page that owns it. [The list](decisions/index.md).
+record; the same goes for the glossary. [The list](decisions/index.md).
 
 ## Front matter
 
