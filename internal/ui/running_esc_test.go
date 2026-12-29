@@ -195,12 +195,9 @@ func TestEsc_GivenAViewThatRunsTerraform_WhenPressed_ShouldLeaveItAndLetTheRunGo
 }
 
 func TestEsc_GivenAForceUnlockThatEndsAsItIsPressed_ShouldGoBackToPlan(t *testing.T) {
-	for name, tc := range map[string]struct {
-		deliver func(d *appDriver, esc, events tea.Cmd)
-		plans   int
-	}{
-		"before the unlock's events": {func(d *appDriver, esc, events tea.Cmd) { d.drain(esc); d.drain(events) }, 1},
-		"after the unlock's events":  {func(d *appDriver, esc, events tea.Cmd) { d.drain(events); d.drain(esc) }, 2}, // as Esc after an unlock does
+	for name, deliver := range map[string]func(d *appDriver, esc, events tea.Cmd){
+		"before the unlock's events": func(d *appDriver, esc, events tea.Cmd) { d.drain(esc); d.drain(events) },
+		"after the unlock's events":  func(d *appDriver, esc, events tea.Cmd) { d.drain(events); d.drain(esc) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := listService()
@@ -212,11 +209,11 @@ func TestEsc_GivenAForceUnlockThatEndsAsItIsPressed_ShouldGoBackToPlan(t *testin
 
 			esc := d.press(tea.KeyEsc)
 			events := d.send(unlocked)
-			tc.deliver(d, esc, events)
+			deliver(d, esc, events)
 
 			d.expect(t, "plan")
-			if len(svc.ForceUnlockCalls) != 1 || len(svc.PlanCalls) != tc.plans {
-				t.Errorf("%d unlocks and %d plans, want 1 and %d", len(svc.ForceUnlockCalls), len(svc.PlanCalls), tc.plans)
+			if len(svc.ForceUnlockCalls) != 1 || len(svc.PlanCalls) != 2 {
+				t.Errorf("%d unlocks and %d plans, want 1 and 2", len(svc.ForceUnlockCalls), len(svc.PlanCalls))
 			}
 		})
 	}

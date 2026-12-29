@@ -231,7 +231,7 @@ func TestPlanCompletedEvent_GivenPins_ShouldUnpinOnlyAddressesThePlanNoLongerCha
 	}{
 		{"every pin still planned", sdk.Pins{"kept"}, false, sdk.Pins{"kept"}},
 		{"a pin no longer planned", sdk.Pins{"kept", "gone"}, false, sdk.Pins{"kept"}},
-		{"a pin no longer planned while terraform runs", sdk.Pins{"kept", "gone"}, true, sdk.Pins{"kept", "gone"}},
+		{"a pin no longer planned while terraform runs", sdk.Pins{"kept", "gone"}, true, sdk.Pins{"kept"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

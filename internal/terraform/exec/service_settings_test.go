@@ -60,7 +60,7 @@ var serviceCalls = map[string]serviceCall{
 		return s.WorkspaceNew(ctx, "dev")
 	}, lockFlags},
 	"WorkspaceDelete": {"workspace delete", func(ctx context.Context, s sdk.Service) error {
-		return s.WorkspaceDelete(ctx, "dev", sdk.WorkspaceDeleteOptions{Force: true})
+		return s.WorkspaceDelete(ctx, "dev")
 	}, lockFlags},
 	"Workspace":       {"workspace show", func(ctx context.Context, s sdk.Service) error { _, err := s.Workspace(ctx); return err }, nil},
 	"WorkspaceList":   {"workspace list", func(ctx context.Context, s sdk.Service) error { _, err := s.WorkspaceList(ctx); return err }, nil},
@@ -262,7 +262,6 @@ const settingsAtTheirDefaults = "-parallelism=10 -lock=true -lock-timeout=0s"
 // chose must win, also when it equals terraform's default.
 func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *testing.T) {
 	atDefaults := sdk.TerraformSettings{Parallelism: "10", Lock: sdk.LockEnabled, LockTimeout: "0s"}
-	yes, no := true, false
 	plan := func(opts sdk.PlanOptions) func(sdk.Service) error {
 		return func(s sdk.Service) error { _, err := s.Plan(context.Background(), opts); return err }
 	}
@@ -306,13 +305,9 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 		},
 		"apply with default settings": {atDefaults, apply(sdk.ApplyOptions{PlanFile: "p"}), "apply -no-color -input=false " + settingsAtTheirDefaults + " p"},
 		"init":                        {run: init(sdk.InitOptions{}), want: "init -no-color -input=false"},
-		"init with defaults typed": {
-			run:  init(sdk.InitOptions{Upgrade: &no, Reconfigure: &no, Backend: sdk.BackendEnabled, Get: &yes}),
-			want: "init -no-color -input=false -upgrade=false -reconfigure=false -backend=true -get",
-		},
-		"init with others": {
-			run:  init(sdk.InitOptions{Upgrade: &yes, Reconfigure: &yes, Backend: sdk.BackendDisabled, Get: &no}),
-			want: "init -no-color -input=false -upgrade -reconfigure -backend=false -get=false",
+		"init with typed flags": {
+			sdk.TerraformSettings{Typed: sdk.TypedFlags{"-upgrade=false", "-target=a.b", "--", "-new"}}, init(sdk.InitOptions{}),
+			"init -no-color -input=false -upgrade=false -new",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -333,13 +328,13 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 var reads = map[string]string{
 	"StateList":     "show -json -no-color",
 	"Show":          "show -json -no-color",
-	"Output":        "output -json -no-color",
-	"OutputJSON":    "output -json -no-color",
+	"Output":        "output -no-color -json",
+	"OutputJSON":    "output -no-color -json",
 	"Passthrough":   "output -no-color -raw url",
-	"Validate":      "validate -json -no-color",
-	"ValidateJSON":  "validate -json -no-color",
-	"Version":       "version -json -no-color",
-	"VersionJSON":   "version -json -no-color",
+	"Validate":      "validate -no-color -json",
+	"ValidateJSON":  "validate -no-color -json",
+	"Version":       "version -no-color -json",
+	"VersionJSON":   "version -no-color -json",
 	"Workspace":     "workspace show -no-color",
 	"WorkspaceList": "workspace list -no-color",
 }
@@ -370,7 +365,7 @@ var changes = map[string]string{
 	"StateMove":       "state mv -no-color SETTINGS a.b a.c",
 	"WorkspaceSelect": "workspace select -no-color dev",
 	"WorkspaceNew":    "workspace new -no-color SETTINGS dev",
-	"WorkspaceDelete": "workspace delete -no-color SETTINGS -force dev",
+	"WorkspaceDelete": "workspace delete -no-color SETTINGS dev",
 	"ForceUnlock":     "force-unlock -no-color -force id",
 }
 

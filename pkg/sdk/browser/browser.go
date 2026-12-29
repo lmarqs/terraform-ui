@@ -24,7 +24,7 @@ type Options[T any] struct {
 	Inspect  func() tea.Cmd                    // runs on Enter, except on a module row
 	Match    func(filter string) func(T) bool  // optional: a non-nil result replaces the fuzzy match for that filter text
 	Values   func(T) []sdk.ResourceValue       // optional: what a filter also searches, besides the address
-	Withheld func() sdk.HintSet                // the hints of keys that do nothing now
+	Withheld func() sdk.HintSet                // the hints of keys that do nothing now; nil without any
 }
 
 // Browser is a list of resources with a filter, a tree mode and a pinned-only view.
@@ -401,7 +401,10 @@ func (b *Browser[T]) Hints() []sdk.KeyHint {
 }
 
 func (b *Browser[T]) hints(set sdk.HintSet) []sdk.KeyHint {
-	return (set &^ b.Withheld()).Hints(sdk.HintSetOpts{TreeMode: b.treeMode, PinnedFilter: b.pinnedOnly})
+	if b.Withheld != nil {
+		set &^= b.Withheld()
+	}
+	return set.Hints(sdk.HintSetOpts{TreeMode: b.treeMode, PinnedFilter: b.pinnedOnly})
 }
 
 func (b *Browser[T]) pinnedOnlyHint() sdk.HintSet {

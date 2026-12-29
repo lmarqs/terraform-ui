@@ -10,12 +10,9 @@ import (
 
 // knownValueFlags are the flags that take a value beside those terraform.TakesValue knows.
 var knownValueFlags = map[string]bool{
-	"chdir":          true,
-	"workspace":      true,
-	"input":          true,
-	"backend-config": true,
-	"plugin-dir":     true,
-	"get":            true,
+	"chdir":     true,
+	"workspace": true,
+	"input":     true,
 }
 
 // commandLine turns the arguments of tfui into those that root parses, and returns apart
@@ -130,13 +127,4 @@ func splitPassthrough(args []string) (before, after []string) {
 		}
 	}
 	return args, nil
-}
-
-// passthroughWarning tells a live run of verb that its `--` arguments go nowhere. The root
-// command, whose name is verb too, plans with them.
-func passthroughWarning(verb string, extraArgs []string, recording bool) string {
-	if len(extraArgs) == 0 || recording || verb == "tfui" || verb == "plan" || verb == "apply" {
-		return ""
-	}
-	return "warning: ignoring arguments after --: " + strings.Join(extraArgs, " ") + "; only a -macro or -dry-run run records them\n"
 }

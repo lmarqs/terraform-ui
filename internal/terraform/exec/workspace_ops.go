@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
-	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // Workspace returns the current workspace name. A blank answer is an error: the settings
@@ -16,8 +15,6 @@ import (
 func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	stdout, err := s.runArgs(ctx, nil, "workspace", "show", "-no-color")
 	if err != nil {
 		return "", fmt.Errorf("getting current workspace: %w", err)
@@ -34,8 +31,6 @@ func (s *ExecService) Workspace(ctx context.Context) (string, error) {
 func (s *ExecService) WorkspaceList(ctx context.Context) ([]string, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	stdout, err := s.runArgs(ctx, nil, "workspace", "list", "-no-color")
 	if err != nil {
 		return nil, fmt.Errorf("listing workspaces: %w", err)
@@ -69,8 +64,8 @@ func (s *ExecService) WorkspaceNew(ctx context.Context, name string) error {
 }
 
 // WorkspaceDelete deletes the specified workspace.
-func (s *ExecService) WorkspaceDelete(ctx context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
-	if err := s.change(ctx, terraform.WorkspaceDeleteCommand(s.settings, name, opts)); err != nil {
+func (s *ExecService) WorkspaceDelete(ctx context.Context, name string) error {
+	if err := s.change(ctx, terraform.WorkspaceDeleteCommand(s.settings, name)); err != nil {
 		return fmt.Errorf("deleting workspace %q: %w", name, err)
 	}
 	return nil

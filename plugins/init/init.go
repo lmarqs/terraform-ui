@@ -2,6 +2,7 @@ package init
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ type InitResultMsg struct {
 	Duration time.Duration
 }
 
+// Changed implements sdk.ChangeResult.
+func (m InitResultMsg) Changed() bool { return m.Err == nil }
+
 // Plugin implements the terraform init feature.
 type Plugin struct {
 	sdk.PluginBase
@@ -24,17 +28,8 @@ type Plugin struct {
 	stack *sdk.Stack
 	ch    <-chan string // the output of the latest init
 
-	// Form state (preserved across runs for re-fill). Each field maps to a
-	// terraform init flag.
-	upgrade        bool
-	reconfigure    bool
-	backend        bool
-	get            bool
-	forceCopy      bool
-	fromModule     string
-	pluginDir      []string
-	backendConfigs []string
-	typed          Input // the flags of the command line
+	// flags are those typed on the command line, with the changes made in the form.
+	flags sdk.TypedFlags
 
 	running bool         // an init runs whose result the plugin awaits
 	result  *resultFrame // shows the latest init, also after `q` closed it
@@ -42,8 +37,6 @@ type Plugin struct {
 	// The last finished run, which the output port reports whatever is on screen.
 	finished bool
 	failure  error
-
-	invalidating bool // a successful init's PlanInvalidatedEvent is still queued
 }
 
 // New creates a new init plugin.
@@ -51,8 +44,6 @@ func New(svc sdk.Service) sdk.Plugin {
 	p := &Plugin{
 		PluginBase: sdk.NewPluginBase("init", "Init", "Initialize terraform working directory"),
 		stack:      sdk.NewStack(),
-		backend:    true,
-		get:        true,
 	}
 	p.Svc = svc
 	return p
@@ -61,13 +52,6 @@ func New(svc sdk.Service) sdk.Plugin {
 func (p *Plugin) Ready() bool       { return true }
 func (p *Plugin) Busy() bool        { return p.running }
 func (p *Plugin) Stack() *sdk.Stack { return p.stack }
-
-func (p *Plugin) Invalidating() bool { return p.invalidating }
-
-func (p *Plugin) HandlePlanInvalidated(_ sdk.PlanInvalidatedEvent) tea.Cmd {
-	p.invalidating = false
-	return nil
-}
 
 func (p *Plugin) Configure(_ map[string]interface{}) error { return nil }
 
@@ -85,37 +69,19 @@ func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	})
 }
 
-// Activate stores the typed input and returns the initial command.
+// Activate opens the form with the typed flags, and starts init when input says so.
 func (p *Plugin) Activate(input Input) tea.Cmd {
 	if p.Busy() {
 		return nil
 	}
-	p.resetState()
 	p.result = nil
-	p.typed = input
-	p.upgrade = input.Upgrade != nil && *input.Upgrade
-	p.reconfigure = input.Reconfigure != nil && *input.Reconfigure
-	if input.Backend != nil {
-		p.backend = *input.Backend
-	}
-	p.backendConfigs = input.BackendConfig
+	p.flags = p.GetCtx().Typed
 	p.stack.Reset()
 	p.stack.Push(p.buildForm())
-	if input.Run || p.upgrade || p.reconfigure || input.Backend != nil || len(input.BackendConfig) > 0 {
+	if input.Run {
 		return p.run()
 	}
 	return nil
-}
-
-func (p *Plugin) resetState() {
-	p.upgrade = false
-	p.reconfigure = false
-	p.backend = true
-	p.get = true
-	p.forceCopy = false
-	p.fromModule = ""
-	p.pluginDir = nil
-	p.backendConfigs = nil
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
@@ -142,7 +108,6 @@ func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			// only Clear() back to the form instead of deactivating init to home.
 			// The error path keeps the form beneath so Esc/Enter returns to it.
 			p.stack.Reset()
-			p.invalidating = true // the result frame emits PlanInvalidatedEvent
 		}
 		p.ShowRun()
 		return p, cmd
@@ -168,14 +133,14 @@ func (p *Plugin) buildForm() *sdkframes.FormFrame {
 		OnSubmit:   p.run,
 		SubmitHint: "run",
 		Fields: []sdkframes.FormField{
-			toggleField("upgrade", &p.upgrade),
-			toggleField("reconfigure", &p.reconfigure),
-			toggleField("backend", &p.backend),
-			toggleField("get", &p.get),
-			toggleField("force-copy", &p.forceCopy),
-			textField("from-module", &p.fromModule),
-			listField("plugin-dir", &p.pluginDir),
-			listField("backend-config", &p.backendConfigs),
+			p.toggleField("upgrade", false),
+			p.toggleField("reconfigure", false),
+			p.toggleField("backend", true),
+			p.toggleField("get", true),
+			p.toggleField("force-copy", false),
+			p.valueField("from-module", func(text string) []string { return []string{text} }),
+			p.valueField("plugin-dir", strings.Fields),
+			p.valueField("backend-config", strings.Fields),
 			{
 				Label:      "",
 				Value:      func() string { return "Run terraform init" },
@@ -188,57 +153,58 @@ func (p *Plugin) buildForm() *sdkframes.FormFrame {
 	})
 }
 
-// toggleField builds a checkbox form field bound to a boolean. Space flips it.
-func toggleField(label string, v *bool) sdkframes.FormField {
+// values returns those of the flag name that the form shows.
+func (p *Plugin) values(name string) []string {
+	flags, _ := p.flags.Split()
+	return flags.Values(name)
+}
+
+// toggleField is a checkbox for a switch of terraform init. Once Space flipped it,
+// terraform gets its value, also the default, which TF_CLI_ARGS_init can change.
+func (p *Plugin) toggleField(name string, byDefault bool) sdkframes.FormField {
+	isOn := func() bool {
+		if values := p.values(name); len(values) > 0 {
+			if on, err := strconv.ParseBool(values[len(values)-1]); err == nil {
+				return on
+			}
+		}
+		return byDefault
+	}
 	return sdkframes.FormField{
-		Label:      label,
-		Value:      func() string { return checkbox(*v) },
+		Label:      name,
+		Value:      func() string { return checkbox(isOn()) },
 		Selectable: true,
-		OnSpace:    func() tea.Cmd { *v = !*v; return nil },
 		SpaceHint:  "toggle",
-	}
-}
-
-// textField builds a form field whose value is edited via a text prompt (Space).
-func textField(label string, v *string) sdkframes.FormField {
-	return sdkframes.FormField{
-		Label:      label,
-		Value:      func() string { return display(*v) },
-		Selectable: true,
-		OnSpace:    func() tea.Cmd { return editText(label, *v, func(s string) { *v = s }) },
-		SpaceHint:  "edit",
-	}
-}
-
-// listField builds a form field that edits a space-separated string slice (Space).
-func listField(label string, v *[]string) sdkframes.FormField {
-	return sdkframes.FormField{
-		Label:      label,
-		Value:      func() string { return display(strings.Join(*v, " ")) },
-		Selectable: true,
-		SpaceHint:  "edit",
 		OnSpace: func() tea.Cmd {
-			return editText(label, strings.Join(*v, " "), func(s string) {
-				if fields := strings.Fields(s); len(fields) > 0 {
-					*v = fields
-				} else {
-					*v = nil
-				}
-			})
+			p.flags = p.flags.With(name, strconv.FormatBool(!isOn()))
+			return nil
 		},
 	}
 }
 
-// editText returns a command that opens a text input prompt and stores the
-// result via set.
-func editText(label, current string, set func(string)) tea.Cmd {
-	return func() tea.Msg {
-		return sdk.RequestInputMsg{
-			Request: sdk.InputText(label+":", current, func(value string) tea.Cmd {
-				set(value)
-				return nil
-			}),
-		}
+// valueField is a text for the values of a flag of terraform init, which split takes from
+// it. Space edits it.
+func (p *Plugin) valueField(name string, split func(string) []string) sdkframes.FormField {
+	current := func() string { return strings.Join(p.values(name), " ") }
+	return sdkframes.FormField{
+		Label:      name,
+		Value:      func() string { return display(current()) },
+		Selectable: true,
+		SpaceHint:  "edit",
+		OnSpace: func() tea.Cmd {
+			return func() tea.Msg {
+				return sdk.RequestInputMsg{Request: sdk.InputText(name+":", current(), func(text string) tea.Cmd {
+					switch text {
+					case current(): // as it was, also a value with a space in it
+					case "":
+						p.flags = p.flags.With(name)
+					default:
+						p.flags = p.flags.With(name, split(text)...)
+					}
+					return nil
+				})}
+			}
+		},
 	}
 }
 
@@ -261,42 +227,20 @@ func (p *Plugin) run() tea.Cmd {
 
 func (p *Plugin) submit(ctx context.Context, lw *sdkframes.LineWriter) tea.Cmd {
 	p.running = true
-	svc := p.Svc
-	opts := sdk.InitOptions{
-		Upgrade:       chosen(p.upgrade, false, p.typed.Upgrade),
-		Reconfigure:   chosen(p.reconfigure, false, p.typed.Reconfigure),
-		BackendConfig: p.backendConfigs,
-		ForceCopy:     p.forceCopy,
-		Get:           chosen(p.get, true, nil),
-		FromModule:    p.fromModule,
-		PluginDir:     p.pluginDir,
-		Writer:        lw,
-	}
-	if !p.backend {
-		opts.Backend = sdk.BackendDisabled
-	} else if p.typed.Backend != nil {
-		opts.Backend = sdk.BackendEnabled
-	}
+	settings := p.GetCtx().TerraformSettings
+	settings.Typed = p.flags
+	svc := p.GetCtx().WithSettings(settings).Service
 
 	start := time.Now()
 	return tea.Batch(
 		func() tea.Msg {
-			err := svc.Init(ctx, opts)
+			err := svc.Init(ctx, sdk.InitOptions{Writer: lw})
 			lw.Close()
 			return InitResultMsg{Err: err, Duration: time.Since(start)}
 		},
 		p.timer.Start(),
 		sdkframes.WaitForLine(p.ch),
 	)
-}
-
-// chosen returns the value of an option for terraform, and nil when it is terraform's
-// default and no flag was typed.
-func chosen(value, byDefault bool, typed *bool) *bool {
-	if value == byDefault && typed == nil {
-		return nil
-	}
-	return &value
 }
 
 // display renders a form value, falling back to "(none)" when empty.

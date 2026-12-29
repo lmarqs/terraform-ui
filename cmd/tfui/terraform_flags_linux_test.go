@@ -81,14 +81,97 @@ func TestApplyCommand_GivenTypedFlagsAndAReview_ShouldGiveEachCommandItsOwn(t *t
 	assertRan(t, s, "apply", "apply -no-color -input=false "+fileText+` -var=size=big -backup=b -auto-approve=false -lock=false \S+/plan\.tfplan`)
 }
 
-func TestExtraArgs_GivenAnotherCommand_ShouldWarnAndNotReachTerraform(t *testing.T) {
+// otherCommands are the commands beside plan and apply that pass their flags on, each with
+// what terraform gets for them.
+var otherCommands = []struct{ args, verb, want string }{
+	{"import -var size=big -ignore-remote-version -lock=false a.b id -- -new", "import",
+		"-var-file=base.tfvars -var size=small " + lockText + " -var=size=big -ignore-remote-version=true -lock=false -new a.b id"},
+	{"taint -allow-missing -lock=maybe -state-out x a.b -- -new x", "taint", lockText + " -allow-missing=true -lock=maybe -state-out=x -new x a.b"},
+	{"untaint -backup=- -allow-missing a.b -- -new", "untaint", lockText + " -backup=- -allow-missing=true -new a.b"},
+	{"import -state=f a.b id", "import", "-var-file=base.tfvars -var size=small " + lockText + " -state=f a.b id"},
+	{"taint -state f a.b", "taint", lockText + " -state=f a.b"},
+	{"untaint --state=f a.b", "untaint", lockText + " -state=f a.b"},
+	{"workspace new -state f qa", "workspace new", lockText + " -state=f qa"},
+	{"state taint a.b -- -new", "taint", lockText + " -new a.b"},
+	{"validate -json -no-tests -test-directory t -- -new", "validate", "-json -no-tests=true -test-directory=t -new"},
+	{"output -json -- -new", "output", "-json -new"},
+	{"output -json -- url", "output", "-json url"},
+	{"output -raw url -- -new", "output", "-raw=true url -new"},
+	{"workspace show -- -new", "workspace show", "-new"},
+	{"workspace list -- -new", "workspace list", "-new"},
+	{"workspace select -or-create qa -- -new", "workspace select", "-or-create=true -new qa"},
+	{"workspace new -lock-timeout 9s qa -- -state=f", "workspace new", lockText + " -lock-timeout=9s -state=f qa"},
+	{"workspace delete -force -lock=false qa -- -new", "workspace delete", lockText + " -force=true -lock=false -new qa"},
+	{"init -upgrade=false -get -migrate-state -backend-config a=b -lock=false -- -new", "init",
+		lockText + " -upgrade=false -get=true -migrate-state=true -backend-config=a=b -lock=false -new"},
+	{"init -- -new", "init", lockText + " -new"},
+	{"force-unlock -force id -- -new", "force-unlock", "-force=true -new id"},
+}
+
+const lockText = "-lock=true -lock-timeout=1s"
+
+func TestOtherCommands_ShouldPassTheirFlagsAndTheArgumentsAfterTheDashesOn(t *testing.T) {
+	for _, tc := range otherCommands {
+		t.Run(tc.args, func(t *testing.T) {
+			s := newTypedFlagsProject(t)
+
+			_, message, _, _ := runRoot(t, s, false, append([]string{"-ci", "-chdir", "m"}, strings.Fields(tc.args)...)...)
+
+			ran := callsOf(t, s, tc.verb)
+			if len(ran) == 0 {
+				t.Fatalf("terraform %s did not run: %s", tc.verb, message)
+			}
+			got := strings.NewReplacer(" -no-color", "", " -input=false", "").Replace(ran[len(ran)-1])
+			if want := filepath.Join(s.dir, "m") + " " + tc.verb + " " + tc.want; got != want {
+				t.Errorf("terraform ran\n%s\nwant\n%s", got, want)
+			}
+			if strings.Contains(message, "warning:") {
+				t.Errorf("stderr = %q, want no warning", message)
+			}
+		})
+		t.Run("recorded: "+tc.args, func(t *testing.T) {
+			s := newTypedFlagsProject(t)
+
+			code, message, stdout, _ := runRoot(t, s, false, append([]string{"-chdir", "m", "-macro", writeTempTape(t, "sleep 50ms\n")}, strings.Fields(tc.args)...)...)
+
+			if want := tc.verb + " " + tc.want; code != 0 || !strings.Contains(stdout, want) {
+				t.Errorf("exit %d stderr %q, recorded %q, want %q", code, message, stdout, want)
+			}
+		})
+	}
+}
+
+func TestInit_GivenAnyOfItsFlagsOnATerminal_ShouldStartAtOnce(t *testing.T) {
+	for _, args := range []string{"-upgrade=false", "-migrate-state", "-lock=true", "-- -new"} {
+		t.Run(args, func(t *testing.T) {
+			s := newTypedFlagsProject(t)
+			r := startTUI(t, s, append([]string{"init", "-chdir", "m"}, strings.Fields(args)...)...)
+
+			waitFor(t, r.screen, "Terraform initialized successfully")
+			r.quit()
+		})
+	}
+}
+
+func TestForceUnlock_GivenForceTurnedOff_ShouldLetTerraformAsk(t *testing.T) {
+	s := newSeededApply(t, sessionPlanJSON)
+	answerForceUnlock(t, s, "3")
+
+	code, message, stdout, _ := runRoot(t, s, false, "force-unlock", "-force=false", "id")
+
+	if code != 3 || message != "" || stdout != "sure? " {
+		t.Errorf("exit %d message %q stdout %q, want terraform's question and exit code", code, message, stdout)
+	}
+}
+
+func TestExtraArgs_GivenRisk_ShouldReachItsPlan(t *testing.T) {
 	s := newTypedFlagsProject(t)
 
 	_, message, _, _ := runRoot(t, s, false, "risk", "-ci", "-chdir", "m", "--", "-new")
 
-	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+` -out=\S+`)
-	if want := "warning: ignoring arguments after --: -new; only a -macro or -dry-run run records them\n"; strings.Count(message, want) != 1 {
-		t.Errorf("stderr = %q, want one %q", message, want)
+	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+` -out=\S+ -new`)
+	if message != "" {
+		t.Errorf("stderr = %q, want nothing", message)
 	}
 }
 
@@ -102,9 +185,11 @@ func TestExtraArgs_GivenNoCommand_ShouldReachItsPlans(t *testing.T) {
 	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile+" -new")
 }
 
-func TestPlanApplyCommands_GivenAFlagThatTfuiDoesNotHave_ShouldReportItWithoutTerraform(t *testing.T) {
+func TestCommands_GivenAFlagThatTfuiDoesNotHave_ShouldReportItWithoutTerraform(t *testing.T) {
 	for _, args := range []string{
 		"plan -destroy", "plan -refresh-only", "plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
+		"init -no-color", "init -input=false", "import -input=false a.b id", "validate -no-color", "output -no-color",
+		"workspace select -lock=false qa", "taint -force a.b",
 		"apply -auto-approve -destroy", "apply -auto-approve -refresh-only", "apply -auto-approve -out=x",
 	} {
 		t.Run(args, func(t *testing.T) {

@@ -18,7 +18,7 @@ type MockService struct {
 	WorkspaceListFn   func(ctx context.Context) ([]string, error)
 	WorkspaceSelectFn func(ctx context.Context, name string) error
 	WorkspaceNewFn    func(ctx context.Context, name string) error
-	WorkspaceDeleteFn func(ctx context.Context, name string, opts sdk.WorkspaceDeleteOptions) error
+	WorkspaceDeleteFn func(ctx context.Context, name string) error
 	StateRmFn         func(ctx context.Context, address string) error
 	StateMoveFn       func(ctx context.Context, source, dest string) error
 	ImportFn          func(ctx context.Context, address, id string) error
@@ -132,10 +132,10 @@ func (m *MockService) WorkspaceNew(ctx context.Context, name string) error {
 	return nil
 }
 
-func (m *MockService) WorkspaceDelete(ctx context.Context, name string, opts sdk.WorkspaceDeleteOptions) error {
+func (m *MockService) WorkspaceDelete(ctx context.Context, name string) error {
 	m.WorkspaceDeleteCalls = append(m.WorkspaceDeleteCalls, name)
 	if m.WorkspaceDeleteFn != nil {
-		return m.WorkspaceDeleteFn(ctx, name, opts)
+		return m.WorkspaceDeleteFn(ctx, name)
 	}
 	return nil
 }

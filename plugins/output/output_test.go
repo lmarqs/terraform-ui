@@ -1747,3 +1747,23 @@ func TestStdout_GivenJSONMode_ShouldReturnTheServiceBytesUnchanged(t *testing.T)
 		t.Errorf("Stdout() = %q, want %q", data, want)
 	}
 }
+
+func TestHandlePlanInvalidated_ShouldReadTheOutputsAgainOnlyForAFilterBeingTyped(t *testing.T) {
+	for name, filtering := range map[string]bool{"the list": false, "a filter being typed": true} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := New(svc).(*Plugin)
+			p.Init(sdktest.NewDeps(svc).Deps)
+			p.Update(OutputResultMsg{Outputs: map[string]sdk.OutputValue{"fruit": {Type: "string", Value: "apple"}}})
+			if filtering {
+				p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+			}
+
+			cmd := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+			if (cmd != nil) != filtering || len(p.outputs) != 0 {
+				t.Errorf("command = %t, outputs = %v; want the old values gone, and a read = %t", cmd != nil, p.outputs, filtering)
+			}
+		})
+	}
+}

@@ -81,7 +81,7 @@ type Service interface {
 	WorkspaceNew(ctx context.Context, name string) error
 
 	// WorkspaceDelete deletes the specified terraform workspace.
-	WorkspaceDelete(ctx context.Context, name string, opts WorkspaceDeleteOptions) error
+	WorkspaceDelete(ctx context.Context, name string) error
 
 	// StateRm removes a resource from terraform state by address.
 	StateRm(ctx context.Context, address string) error

@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,5 +131,34 @@ func TestApp_GivenVersionLoads_WhenTheUserLeavesAndReturns_ShouldAskTerraformOnc
 
 	if screen := d.screen(); asked != 1 || !strings.Contains(screen, "1.13.5") {
 		t.Errorf("terraform ran %d times, screen =\n%s\nwant once and its version", asked, screen)
+	}
+}
+
+func TestState_GivenTwoRemovalsThatEndTogether_WhenTheirEventsArrive_ShouldLoadTheListAfterBoth(t *testing.T) {
+	addresses := []string{"aws_instance.a", "aws_instance.b", "aws_instance.c"}
+	svc := listService()
+	svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+		return resources(addresses...), nil
+	}
+	svc.StateRmFn = func(_ context.Context, address string) error {
+		addresses = slices.DeleteFunc(addresses, func(a string) bool { return a == address })
+		return nil
+	}
+	d := newRoutedApp(t, svc, "")
+	first := fromState('d')(d)
+	d.key('j')
+	d.drain(d.key('d'))
+	second := d.key('y')
+
+	_, event1 := d.app.Update(firstResult(first))
+	_, event2 := d.app.Update(firstResult(second))
+	load1 := d.send(event1())
+	load2 := d.send(event2())
+	d.drain(load1)
+	d.drain(load2)
+
+	screen := d.screen()
+	if strings.Contains(screen, "aws_instance.a") || strings.Contains(screen, "aws_instance.b") || !strings.Contains(screen, "aws_instance.c") {
+		t.Errorf("screen =\n%s\nwant only the resource that is left", screen)
 	}
 }

@@ -53,7 +53,7 @@ var callsThatWait = map[string]func(context.Context, *ExecService) error{
 		return s.WorkspaceNew(ctx, "dev")
 	},
 	"workspace delete": func(ctx context.Context, s *ExecService) error {
-		return s.WorkspaceDelete(ctx, "dev", sdk.WorkspaceDeleteOptions{})
+		return s.WorkspaceDelete(ctx, "dev")
 	},
 }
 

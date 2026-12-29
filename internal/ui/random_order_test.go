@@ -562,7 +562,7 @@ func (s *session) service(dir string) *sdktest.MockService {
 			}
 			return err
 		},
-		WorkspaceDeleteFn: func(ctx context.Context, name string, _ sdk.WorkspaceDeleteOptions) error {
+		WorkspaceDeleteFn: func(ctx context.Context, name string) error {
 			return s.terraform(ctx, "ws delete", dir, name)
 		},
 	}

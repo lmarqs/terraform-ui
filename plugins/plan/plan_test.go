@@ -1701,3 +1701,18 @@ func TestHandleLockCleared_GivenARunningPlan_ShouldLetItGoOn(t *testing.T) {
 		t.Error("the plan was dropped")
 	}
 }
+
+func TestHandleContextChanged_GivenARunningPlan_WhenThePinsChange_ShouldShowItButNotApplyIt(t *testing.T) {
+	summary := &sdk.PlanSummary{ToCreate: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_instance.web"}, Action: sdk.ActionCreate}}}
+	p, _, h := newAssessedPlugin(t, summary, allHigh(summary))
+	result := p.Activate(Input{})().(tea.BatchMsg)[0]()
+
+	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: h.Ctx, Next: h.Ctx.WithPins(sdk.Pins{"aws_instance.web"}), Reason: sdk.ContextPinsChanged})
+	_, next := p.Update(result)
+
+	var completed []sdk.PlanCompletedEvent
+	drainAssessmentPlan(t, p, next, &completed)
+	if p.Status() != sdk.StatusDone || len(completed) != 0 {
+		t.Errorf("status = %v, %d completions; want the plan shown and not reviewed", p.Status(), len(completed))
+	}
+}

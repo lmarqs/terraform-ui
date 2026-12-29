@@ -407,7 +407,7 @@ func TestApplyConfirmation_WhenTheRiskArrivesLate_ShouldNotChange(t *testing.T) 
 	})
 }
 
-func TestApplyRequestMsg_GivenAPluginIsBusy_ShouldOpenNothing(t *testing.T) {
+func TestApplyRequestMsg_GivenWorkThatStillRuns_ShouldOpenNoConfirmation(t *testing.T) {
 	forEachLayout(t, func(t *testing.T, standalone bool) {
 		t.Run("Plan replans", func(t *testing.T) {
 			d, _ := newConfirmApp(t, standalone)
@@ -419,8 +419,6 @@ func TestApplyRequestMsg_GivenAPluginIsBusy_ShouldOpenNothing(t *testing.T) {
 			if view := ansi.Strip(d.app.View()); strings.Contains(view, "Are you sure") {
 				t.Errorf("a late request opened a confirmation:\n%s", view)
 			}
-			d.send(requested(late))
-			assertBlockedApply(t, d, "plan")
 		})
 		t.Run("an apply runs", func(t *testing.T) {
 			d, _ := newConfirmApp(t, standalone)
@@ -430,26 +428,15 @@ func TestApplyRequestMsg_GivenAPluginIsBusy_ShouldOpenNothing(t *testing.T) {
 
 			d.send(request)
 
-			assertBlockedApply(t, d, "apply")
+			if p := d.app.ActivePlugin(); p == nil || p.ID() != "apply" || !isBusy(p) {
+				t.Fatalf("active plugin = %v, want the apply still running", p)
+			}
+			view := ansi.Strip(d.app.View())
+			if strings.Contains(view, "Are you sure") || !strings.Contains(view, "Nothing started: this apply still runs") {
+				t.Errorf("view =\n%s\nwant the running apply, and that no other started", view)
+			}
 		})
 	})
-}
-
-// assertBlockedApply checks that the App still shows the busy plugin's run and
-// says why it opened no confirmation.
-func assertBlockedApply(t *testing.T, d *appDriver, busy string) {
-	t.Helper()
-	p := d.app.ActivePlugin()
-	if p == nil || p.ID() != busy || !p.(sdk.Busy).Busy() {
-		t.Fatalf("active plugin = %v, want %s still running", p, busy)
-	}
-	view := ansi.Strip(d.app.View())
-	if strings.Contains(view, "Are you sure") {
-		t.Errorf("a confirmation opened while %s runs:\n%s", busy, view)
-	}
-	if want := "(blocked: apply)"; !strings.Contains(view, want) {
-		t.Errorf("view should show %q:\n%s", want, view)
-	}
 }
 
 // Leaving the confirmation ends the request: Plan can replace the plan it showed,

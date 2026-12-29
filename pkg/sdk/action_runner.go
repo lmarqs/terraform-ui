@@ -25,10 +25,6 @@ type ActionSpec struct {
 	// Run that loops continues after the addresses it completed and returns
 	// those too.
 	Run func(ctx context.Context) ([]string, error)
-	// OnSuccess lists the events emitted when Run succeeds, also when it fails
-	// after some addresses completed (e.g. PlanInvalidatedEvent,
-	// StateRefreshedEvent).
-	OnSuccess []tea.Msg
 	// Operands is how many addresses a Run that loops works through, and Changed
 	// what it does to each, e.g. "tainted". They word a partial failure; a Run
 	// that never returns completed addresses with an error may omit them.
@@ -57,6 +53,9 @@ type actionResultMsg struct {
 	done []string
 	err  error
 }
+
+// Changed implements ChangeResult: a batch that fails midway changed something, too.
+func (m actionResultMsg) Changed() bool { return m.err == nil || len(m.done) > 0 }
 
 // ActionRunner is the deep, embeddable capability providing the action-mode
 // lifecycle: the execute-and-report phase a plugin enters after gathering input.
@@ -140,13 +139,10 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 			a.status = StatusError
 			a.errMsg = m.err.Error()
 			a.partial = PartialResult(len(m.done), a.spec.Operands, a.spec.Changed)
-			if len(m.done) > 0 {
-				return true, a.successCmd()
-			}
-			return true, nil
+		} else {
+			a.status = StatusDone
 		}
-		a.status = StatusDone
-		return true, a.successCmd()
+		return true, nil
 	}
 	return false, nil
 }
@@ -159,21 +155,6 @@ func PartialResult(done, operands int, changed string) string {
 		return ""
 	}
 	return fmt.Sprintf("%d of %d %s\n", done, operands, changed)
-}
-
-func (a *ActionRunner) successCmd() tea.Cmd {
-	if len(a.spec.OnSuccess) == 0 {
-		return nil
-	}
-	cmds := make([]tea.Cmd, len(a.spec.OnSuccess))
-	for i := range a.spec.OnSuccess {
-		ev := a.spec.OnSuccess[i]
-		cmds[i] = func() tea.Msg { return ev }
-	}
-	if len(cmds) == 1 {
-		return cmds[0]
-	}
-	return tea.Batch(cmds...)
 }
 
 // StandardKeys handles the key bindings shared by the standard-shaped verbs

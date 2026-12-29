@@ -186,15 +186,6 @@ func TestSpecAndRun(t *testing.T) {
 		if spec.Name != "forceunlock" {
 			t.Errorf("Name = %q", spec.Name)
 		}
-		if len(spec.OnSuccess) != 2 {
-			t.Fatalf("OnSuccess len = %d, want 2", len(spec.OnSuccess))
-		}
-		if _, ok := spec.OnSuccess[0].(sdk.LockClearedEvent); !ok {
-			t.Errorf("OnSuccess[0] = %T, want LockClearedEvent", spec.OnSuccess[0])
-		}
-		if _, ok := spec.OnSuccess[1].(sdk.PlanInvalidatedEvent); !ok {
-			t.Errorf("OnSuccess[1] = %T, want PlanInvalidatedEvent", spec.OnSuccess[1])
-		}
 	})
 
 	t.Run("Run unlocks the given lock id", func(t *testing.T) {
@@ -229,24 +220,8 @@ func TestDriveToDone_ClearsLockAndEmitsEvents(t *testing.T) {
 	if !p.Ready() {
 		t.Fatalf("status = %v, want Done", p.Status())
 	}
-	if p.lockInfo != nil {
-		t.Error("lockInfo should be cleared on success")
-	}
-	if eventCmd == nil {
-		t.Fatal("success should emit events")
-	}
-	batch := eventCmd().(tea.BatchMsg)
-	var cleared, invalidated bool
-	for _, sub := range batch {
-		switch sub().(type) {
-		case sdk.LockClearedEvent:
-			cleared = true
-		case sdk.PlanInvalidatedEvent:
-			invalidated = true
-		}
-	}
-	if !cleared || !invalidated {
-		t.Errorf("events: cleared=%v invalidated=%v, want both", cleared, invalidated)
+	if eventCmd != nil {
+		t.Error("the App sends the events")
 	}
 	if len(svc.ForceUnlockCalls) != 1 || svc.ForceUnlockCalls[0] != "lock-123" {
 		t.Errorf("ForceUnlockCalls = %v", svc.ForceUnlockCalls)
@@ -451,48 +426,11 @@ func TestHandleContextChanged(t *testing.T) {
 	})
 }
 
-func TestInvalidating_GivenAnUnlock_WhenItsEventsArriveInAnyOrder_ShouldWaitForBoth(t *testing.T) {
-	cleared := func(p *Plugin) { p.HandleLockCleared(sdk.LockClearedEvent{}) }
-	invalidated := func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }
-	for name, events := range map[string][]func(*Plugin){
-		"cleared first":     {cleared, invalidated},
-		"invalidated first": {invalidated, cleared},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, _ := newTestPlugin(&sdktest.MockService{})
-			if p.Invalidating() {
-				t.Fatal("Invalidating() = true before the unlock")
-			}
+func TestHints_GivenARunningUnlock_ShouldOfferOnlyQ(t *testing.T) {
+	p, _ := newTestPlugin(&sdktest.MockService{})
+	p.start("lock-1")
 
-			driveToTerminal(t, p, "lock-1")
-
-			if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
-				t.Error("Esc should do nothing while invalidating")
-			}
-			if hints := p.Hints(); len(hints) != 1 || hints[0].Key != "q" {
-				t.Errorf("hints = %v, want only q", hints)
-			}
-			for _, handle := range events {
-				if !p.Invalidating() {
-					t.Fatal("Invalidating() = false before both events")
-				}
-				handle(p)
-			}
-			if p.Invalidating() {
-				t.Error("Invalidating() = true after both events")
-			}
-		})
-	}
-}
-
-func TestInvalidating_GivenAFailedUnlock_WhenItEnds_ShouldNotWait(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
-		return errors.New("denied")
-	}})
-
-	driveToTerminal(t, p, "lock-1")
-
-	if p.Invalidating() {
-		t.Error("Invalidating() = true after a run that changed nothing")
+	if hints := p.Hints(); !p.Busy() || len(hints) != 1 || hints[0].Key != "q" {
+		t.Errorf("Busy() = %t, hints = %v; want only q", p.Busy(), hints)
 	}
 }

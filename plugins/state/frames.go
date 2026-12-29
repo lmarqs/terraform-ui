@@ -34,6 +34,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		}
 	case "u":
 		if f.plugin.status == sdk.StatusError && f.plugin.lockInfo != nil {
+			f.plugin.changeFailed = false // the user has read it
 			return f, func() tea.Msg { return sdk.NavigateMsg{PluginID: "forceunlock"} }
 		}
 	case "d":
@@ -111,14 +112,6 @@ func (f *listFrame) Hints() []sdk.KeyHint {
 	}
 }
 
-// withheldHints are the hints of the keys that the App refuses while a change runs.
-func (e *Plugin) withheldHints() sdk.HintSet {
-	if !e.Busy() {
-		return 0
-	}
-	return sdk.HintSetPin | sdk.HintSetClearPins
-}
-
 // detailFrame handles key routing for the resource detail/inspect view.
 type detailFrame struct {
 	plugin *Plugin
@@ -176,5 +169,5 @@ func (f *detailFrame) View(width, height int) string {
 }
 
 func (f *detailFrame) Hints() []sdk.KeyHint {
-	return f.plugin.detail.Hints(f.plugin.withheldHints())
+	return f.plugin.detail.Hints()
 }

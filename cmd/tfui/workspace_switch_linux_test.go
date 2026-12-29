@@ -271,18 +271,6 @@ func TestRoot_GivenAWorkspaceThatTerraformCannotName_ShouldRunOnlyWhatReadsTheGi
 	}
 }
 
-func TestWorkspaceCommand_GivenABlankName_ShouldFail(t *testing.T) {
-	for _, verb := range []string{"show", "list"} {
-		s, _, _ := newUnnamedWorkspaceProject(t, "printed no name")
-
-		code, message, stdout, _ := runRoot(t, s, false, "workspace", verb, "--chdir", "m")
-
-		if code != 1 || !strings.Contains(message, "printed no name") || strings.TrimSpace(stdout) != "" {
-			t.Errorf("%s: exit %d message %q stdout %q, want exit 1 and no name", verb, code, message, stdout)
-		}
-	}
-}
-
 func TestRoot_GivenAProjectRootThatBreaksWhileItIsOpen_ShouldNotSelectAWorkspace(t *testing.T) {
 	s := newWorkspaceProject(t, prodMember, nil, nil)
 	r := startTUI(t, s)

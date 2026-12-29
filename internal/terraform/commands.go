@@ -42,41 +42,8 @@ func ApplyCommand(settings sdk.TerraformSettings, opts sdk.ApplyOptions) sdk.Com
 	return newCommand("apply", settings, flags, opts.PlanFile)
 }
 
-func InitCommand(settings sdk.TerraformSettings, opts sdk.InitOptions) sdk.Command {
-	flags := slices.Concat(switchFlag("-upgrade", opts.Upgrade), switchFlag("-reconfigure", opts.Reconfigure))
-	switch opts.Backend {
-	case sdk.BackendEnabled:
-		flags = append(flags, "-backend=true")
-	case sdk.BackendDisabled:
-		flags = append(flags, "-backend=false")
-	case sdk.BackendDefault:
-	}
-	for _, bc := range opts.BackendConfig {
-		flags = append(flags, "-backend-config="+bc)
-	}
-	if opts.ForceCopy {
-		flags = append(flags, "-force-copy")
-	}
-	flags = append(flags, switchFlag("-get", opts.Get)...)
-	if opts.FromModule != "" {
-		flags = append(flags, "-from-module="+opts.FromModule)
-	}
-	for _, dir := range opts.PluginDir {
-		flags = append(flags, "-plugin-dir="+dir)
-	}
-	return newCommand("init", settings, flags)
-}
-
-// switchFlag returns nothing for a value that nobody chose.
-func switchFlag(name string, value *bool) []string {
-	switch {
-	case value == nil:
-		return nil
-	case *value:
-		return []string{name}
-	default:
-		return []string{name + "=false"}
-	}
+func InitCommand(settings sdk.TerraformSettings) sdk.Command {
+	return newCommand("init", settings, nil)
 }
 
 func ImportCommand(settings sdk.TerraformSettings, address, id string) sdk.Command {
@@ -107,8 +74,13 @@ func WorkspaceNewCommand(settings sdk.TerraformSettings, name string) sdk.Comman
 	return newCommand("workspace new", settings, nil, workspaceName(name)...)
 }
 
-func WorkspaceDeleteCommand(settings sdk.TerraformSettings, name string, opts sdk.WorkspaceDeleteOptions) sdk.Command {
-	return newCommand("workspace delete", settings, forceFlag(opts.Force), workspaceName(name)...)
+func WorkspaceDeleteCommand(settings sdk.TerraformSettings, name string) sdk.Command {
+	return newCommand("workspace delete", settings, nil, workspaceName(name)...)
+}
+
+// JSONCommand is a command that only reads, such as "validate", with its answer in JSON.
+func JSONCommand(settings sdk.TerraformSettings, verb string) sdk.Command {
+	return newCommand(verb, settings, []string{"-json"})
 }
 
 // workspaceName returns the arguments that make terraform read name as a name, also when
@@ -121,7 +93,11 @@ func workspaceName(name string) []string {
 }
 
 func ForceUnlockCommand(settings sdk.TerraformSettings, lockID string, opts sdk.ForceUnlockOptions) sdk.Command {
-	return newCommand("force-unlock", settings, forceFlag(opts.Force), lockID)
+	var flags []string
+	if opts.Force && len(settings.Typed.Values("force")) == 0 {
+		flags = []string{"-force"}
+	}
+	return newCommand("force-unlock", settings, flags, lockID)
 }
 
 // PassthroughCommand puts the settings that command has a flag for ahead of args, in which
@@ -132,16 +108,10 @@ func PassthroughCommand(settings sdk.TerraformSettings, command, args []string) 
 	return sdk.Command{Verb: command[0], Args: slices.Concat(command[1:], flags, args)}
 }
 
-func forceFlag(force bool) []string {
-	if force {
-		return []string{"-force"}
-	}
-	return nil
-}
-
 // newCommand puts flags between the settings of tfui.hcl and the typed flags, each where
 // verb has the flag. Terraform stops at a typed flag with a wrong value and takes what
 // follows for more errors.
 func newCommand(verb string, settings sdk.TerraformSettings, flags []string, args ...string) sdk.Command {
-	return sdk.Command{Verb: verb, Flags: slices.Concat(SettingFlags(verb, settings), flags, settings.Typed.Keep(flagsOf[verb].has)), Args: args}
+	typed, after := settings.Typed.Split()
+	return sdk.Command{Verb: verb, Flags: slices.Concat(SettingFlags(verb, settings), flags, typed.Keep(flagsOf[verb].has), after), Args: args}
 }

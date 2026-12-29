@@ -255,15 +255,6 @@ func TestPlugin_Spec(t *testing.T) {
 		if spec.Name != "import" || spec.ErrorLabel != "Import failed" || spec.OfferPlan {
 			t.Errorf("spec metadata = %+v, want no plan shortcut unless Input.OfferPlan is set", spec)
 		}
-		if len(spec.OnSuccess) != 2 {
-			t.Fatalf("OnSuccess len = %d, want 2", len(spec.OnSuccess))
-		}
-		if _, ok := spec.OnSuccess[0].(sdk.StateRefreshedEvent); !ok {
-			t.Errorf("OnSuccess[0] = %T, want StateRefreshedEvent", spec.OnSuccess[0])
-		}
-		if _, ok := spec.OnSuccess[1].(sdk.PlanInvalidatedEvent); !ok {
-			t.Errorf("OnSuccess[1] = %T, want PlanInvalidatedEvent", spec.OnSuccess[1])
-		}
 		if spec.Running() != "Importing aws_instance.web" {
 			t.Errorf("Running() = %q", spec.Running())
 		}
@@ -309,24 +300,8 @@ func TestPlugin_DriveToDone_EmitsEvents(t *testing.T) {
 	if !p.Ready() {
 		t.Fatalf("status = %v, want Done", p.Status())
 	}
-	if eventCmd == nil {
-		t.Fatal("success should emit events")
-	}
-	batch, ok := eventCmd().(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("events = %T, want batch", eventCmd())
-	}
-	var refreshed, invalidated bool
-	for _, sub := range batch {
-		switch sub().(type) {
-		case sdk.StateRefreshedEvent:
-			refreshed = true
-		case sdk.PlanInvalidatedEvent:
-			invalidated = true
-		}
-	}
-	if !refreshed || !invalidated {
-		t.Errorf("events: refreshed=%v invalidated=%v, want both", refreshed, invalidated)
+	if eventCmd != nil {
+		t.Errorf("event = %#v, want none: the App invalidates the plan", eventCmd())
 	}
 }
 
@@ -402,7 +377,6 @@ func TestPlugin_Hints(t *testing.T) {
 		p, _ := newTestPlugin(svc)
 		p.address, p.id = "a", "b"
 		driveToTerminal(t, p)
-		p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 		hints := p.Hints()
 		if len(hints) != 1 || hints[0].Description != "quit" {
 			t.Errorf("done hints = %+v, want [{q quit}]", hints)
@@ -415,7 +389,6 @@ func TestPlugin_Hints(t *testing.T) {
 		p.input.OfferPlan = true
 		p.address, p.id = "a", "b"
 		driveToTerminal(t, p)
-		p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
 		hints := p.Hints()
 		if len(hints) != 2 || hints[0].Key != "p" {
 			t.Errorf("done hints = %+v, want [{p plan} {Esc cancel}]", hints)
@@ -503,43 +476,5 @@ func TestPlugin_GivenAnImportOfARow_ShouldKeepItsQuestionThroughPinChanges(t *te
 
 	if confirm := confirmationAfterEditingTheAddress(t, p, Input{Addr: "aws_instance.web"}); confirm.Closed != nil {
 		t.Error("the question of a row import must not follow the pins")
-	}
-}
-
-func TestInvalidating_GivenARunThatImported_WhenItEnds_ShouldWaitForTheInvalidation(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{})
-	p.input = Input{OfferPlan: true}
-	if p.Invalidating() {
-		t.Fatal("Invalidating() = true before the run")
-	}
-
-	driveToTerminal(t, p)
-
-	if !p.Invalidating() || p.Busy() {
-		t.Errorf("Invalidating() = %t, Busy() = %t; want only the wait", p.Invalidating(), p.Busy())
-	}
-	if _, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
-		t.Error("Esc should do nothing while invalidating")
-	}
-	if hints := p.Hints(); len(hints) != 1 || hints[0].Key != "q" {
-		t.Errorf("hints = %v, want only q", hints)
-	}
-
-	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-
-	if p.Invalidating() {
-		t.Error("Invalidating() = true after the event")
-	}
-}
-
-func TestInvalidating_GivenAFailedImport_WhenItEnds_ShouldNotWait(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{ImportFn: func(context.Context, string, string) error {
-		return errors.New("no such resource")
-	}})
-
-	driveToTerminal(t, p)
-
-	if p.Invalidating() {
-		t.Error("Invalidating() = true after a run that changed nothing")
 	}
 }

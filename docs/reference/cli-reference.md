@@ -253,14 +253,7 @@ tfui init -backend-config=path.hcl  # Start at once with -backend-config=path.hc
 tfui init -ci                       # Headless: start at once, no TUI
 ```
 
-**Flags:**
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `-upgrade` | `false` | Upgrade modules and plugins |
-| `-reconfigure` | `false` | Reconfigure backend |
-| `-backend` | `true` | Configure backend (`-backend=false` to skip) |
-| `-backend-config` | — | Backend configuration values (repeatable) |
+It takes the [flags of `terraform init`](#flag-syntax).
 
 Init locks the state as [`tfui.hcl` says](../guides/configuration.md#which-commands-get-each-setting).
 
@@ -291,14 +284,9 @@ tfui workspace delete <name>           # delete workspace
 tfui workspace delete <name> -force    # delete non-empty workspace
 ```
 
-| Flag | Applies to | Description |
-|------|-----------|-------------|
-| `-lock` | `new`, `delete` | Whether to lock the state; overrides `lock` from `tfui.hcl` |
-| `-lock-timeout` | `new`, `delete` | How long to retry a held lock, such as `30s`; overrides `lock_timeout` from `tfui.hcl` |
-| `-force` | `delete` | Force deletion of a non-empty workspace |
-
-`new` and `delete` use the
-[lock settings](../guides/configuration.md#which-commands-get-each-setting) of the selected workspace.
+Each takes the [flags of its terraform command](#flag-syntax). `new` and `delete` use the
+[lock settings](../guides/configuration.md#which-commands-get-each-setting) of the selected workspace, unless you pass
+`-lock` or `-lock-timeout`.
 
 ### `tfui force-unlock`
 
@@ -367,6 +355,10 @@ pre-seeded plan answers Plan and Risk acquisition, instead of terraform. The
 loaded data belongs to the directory the session starts in, `-chdir` included,
 until you pick a directory in the Chdir screen or switch the workspace, after
 which terraform runs.
+
+With `taint`, `untaint`, `import`, `workspace new` and [`state VERB`](#tfui-state), `-state=FILE` is terraform's own flag: the
+command works on that state file.
+
 tfui [does not apply such a plan](../plugins/plan.md#a-plan-loaded-with--plan). `tfui plan -json` returns the original Terraform show JSON bytes.
 
 ```bash
@@ -447,6 +439,6 @@ workspace as tfui.
 
 | Command | Flags of terraform that tfui does not have |
 |---------|--------------------------------------------|
-| Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-state` and `-config` are [tfui's own flags](#global-flags) |
+| Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-config` and, in commands that [load data](#pre-seeded-data--plan--state), `-state` are [tfui's own flags](#global-flags) |
 | `plan` | `-destroy`, `-refresh-only`, and `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |
 | `apply` | `-destroy`, `-refresh-only`, and a plan file as argument |
