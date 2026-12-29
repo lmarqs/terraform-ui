@@ -380,7 +380,7 @@ func mergeTargets(pinned, cli []string) []string {
 }
 
 // Shutdown implements sdk.Shutdowner: the temp plan file holds variable values
-// in plaintext and must not outlive the program (ADR-0020).
+// in plaintext and must not outlive the program.
 func (e *Plugin) Shutdown() {
 	e.cancelInflight()
 	e.planFile.Cleanup()
@@ -958,8 +958,8 @@ func plainActionSymbol(action sdk.Action) string {
 
 // requestApply emits ApplyRequestMsg directly when the reviewed plan is current.
 // Otherwise it replans and shows the new plan, which the user has not reviewed; a
-// new request on that plan applies it. Plan owns all planning (CONTEXT.md,
-// ADR-0019). On a current plan the request only shows the changes the list hides,
+// new request on that plan applies it. Plan owns all planning
+// (CONTEXT.md). On a current plan the request only shows the changes the list hides,
 // if any: apply runs all of them, and its confirmation lists only those it destroys
 // or replaces, at most 10. A plan that cannot be applied is refused before any of that.
 func (e *Plugin) requestApply() tea.Cmd {

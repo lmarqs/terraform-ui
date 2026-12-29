@@ -19,7 +19,7 @@ You audit terraform-ui against its hexagonal boundaries and report findings. You
 - `docs/development/architecture.md`: Context, event bus, plugin interface, ports, routing.
 - `docs/decisions/plugins-as-use-cases.md`: what a plugin may import and what it does not know.
 - `docs/decisions/events-between-plugins.md`: which message goes where.
-- `docs/adr/0018-atomic-context-replacement.md`: one `ContextChangedEvent` for chdir, workspace, and pin changes.
+- `docs/decisions/context-replaced-whole.md`: what is in the Context, and when the app replaces it.
 
 ## Rules
 

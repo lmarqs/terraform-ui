@@ -276,7 +276,7 @@ key y
 
 ```bash
 # Outputs: the plan run on entry, terraform plan -out=<tmp>.tfplan -target=aws_instance.web,
-# then terraform apply <tmp>.tfplan (targets go on plan, never on apply: ADR-0019)
+# then terraform apply <tmp>.tfplan (targets go on plan, never on apply)
 tfui -plan ./plan.json -state ./state.json -macro ./apply-targeted.tape | sh
 ```
 

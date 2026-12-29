@@ -177,7 +177,7 @@ func mustStringArray(c *cobra.Command, name string) []string {
 
 // TestPlanInputForApply covers the interactive `tfui apply` handoff: plan
 // produces the plan file apply consumes, so --target and the lock flags go to
-// plan (ADR-0019).
+// plan.
 func TestPlanInputForApply(t *testing.T) {
 	tests := []struct {
 		name        string

@@ -1,5 +1,5 @@
 // Package apply runs terraform apply in two modes:
-//   - Plan-file mode: consumes the plan artifact the plan plugin hands over (ADR-0019),
+//   - Plan-file mode: consumes the plan artifact the plan plugin hands over,
 //     after the user reviewed its diff, and asks for confirmation. Both the TUI and the
 //     interactive `tfui apply` reach apply this way.
 //   - One-shot mode (`tfui apply --auto-approve`): terraform plans and applies in one
@@ -145,11 +145,11 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleContextChanged implements sdk.ContextChangedHandler. A chdir or
 // workspace switch invalidates any staged plan file, since it referenced the
-// previous context's resources (the safety bug ADR-0018 fixes). Pure pin
-// toggles are no-ops — apply has no targets to refresh.
+// previous context's resources. Pure pin toggles are no-ops — apply has no
+// targets to refresh.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	// onPins is nil: a pure pin toggle is a no-op — apply has no targets to
-	// refresh (it consumes the saved plan file, ADR-0019).
+	// refresh (it consumes the saved plan file).
 	return e.ReactToContext(ev, nil, func() {
 		e.planFile = ""
 		e.confirmed = false
@@ -284,7 +284,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.stack.Reset()
 		e.counts = msg.Counts
 		e.applied = msg.Applied
-		// Drop our reference; cleanup is owned by the plan plugin (ADR-0020).
+		// Drop our reference; cleanup is owned by the plan plugin.
 		e.planFile = ""
 		e.status = sdk.StatusDone
 		if msg.Err != nil {

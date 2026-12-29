@@ -10,8 +10,7 @@ package sdk
 // operation. Captured Context values are safe to share across goroutines
 // because they are never mutated after construction.
 //
-// See ADR-0018 (atomic context replacement) and ADR-0019 (unidirectional data
-// flow) for rationale.
+// See docs/decisions/context-replaced-whole.md for the reasons.
 type Context struct {
 	// Chdir is the relative member path (e.g., "modules/vpc").
 	Chdir Chdir
@@ -53,7 +52,7 @@ func (c *Context) PlanOptions() PlanOptions {
 // ApplyOptions builds an ApplyOptions from the Context's extra arguments. Its
 // settings reach terraform through Service.
 // Apply receives the plan file separately from the plan plugin — it is not
-// a Context concern (ADR-0019). Targets do not appear here: apply runs
+// a Context concern. Targets do not appear here: apply runs
 // `terraform apply <planfile>` and any targeting was already baked into
 // the plan that produced the file.
 func (c *Context) ApplyOptions() ApplyOptions {

@@ -22,7 +22,7 @@ type Config struct {
 	ExtraArgs     []string
 	// Pins are the root -target addresses the TUI session starts with pinned.
 	Pins []string
-	// CommandFlags hold for the Context the session starts in (ADR-0019).
+	// CommandFlags hold for the Context the session starts in.
 	CommandFlags CommandFlags
 	// Recording is set when -macro or -record is given.
 	Recording bool

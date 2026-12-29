@@ -1,4 +1,4 @@
-# Scenario: Target flag recorded in plan command (ADR-0019)
+# Scenario: Target flag recorded in plan command
 #
 # Verifies that when targets are configured (via pinning a resource),
 # the **plan** command emitted to stdout includes the -target= flag,

@@ -374,7 +374,7 @@ func (n *treeNode) leaves(acc []Item) []Item {
 
 // PinStateOf reports how much of a row is pinned, given the caller's pin
 // predicate. The tree holds no pin state of its own — Context owns Pins
-// (ADR-0018) and hands them in per render — so a row can never disagree with
+// and hands them in per render — so a row can never disagree with
 // the pin set the way a cached copy could go stale.
 //
 // A leaf row is None or Full. A branch row is Full only when every descendant

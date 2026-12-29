@@ -37,7 +37,7 @@
 //
 //   - EventBus: typed pub/sub (ContextChangedHandler, PlanCompletedHandler, etc.)
 //   - Context: immutable per-chdir/workspace snapshot (Pins, VarFiles, Service, …)
-//     replaced atomically by the app on chdir/workspace/pin changes (ADR-0018)
+//     replaced atomically by the app on chdir/workspace/pin changes
 //
 // # Status Lifecycle
 //

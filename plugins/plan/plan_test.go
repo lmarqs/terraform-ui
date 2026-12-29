@@ -3228,7 +3228,7 @@ func TestExitCode_WhenPlanFailedInJSONMode_ShouldReturnOne(t *testing.T) {
 }
 
 // A saved plan holds variable values in plaintext, so the temp plan file a run
-// wrote must not outlive the program (ADR-0020).
+// wrote must not outlive the program.
 func TestShutdown_GivenATempPlanFile_ShouldRemoveItFromDisk(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	svc := &sdktest.MockService{}

@@ -10,7 +10,7 @@ type Input struct {
 	AutoApprove bool
 	// Targets are passed to terraform's `-target=` flag on a one-shot apply
 	// (no plan file). Ignored when a staged plan file is present, per
-	// terraform's own constraint (ADR-0019).
+	// terraform's own constraint.
 	Targets []string
 	// JSON signals the caller wants JSON-shaped stdout. Apply has no stdout
 	// content today; the field exists for symmetry with other plugins.

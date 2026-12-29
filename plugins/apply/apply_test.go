@@ -748,7 +748,7 @@ func TestHandleContextChanged_WhenChdirChanges_ShouldClearPlanFileAndReset(t *te
 		t.Error("HandleContextChanged returned non-nil cmd")
 	}
 	if p.planFile != "" {
-		t.Errorf("planFile = %q, want empty after chdir change (the leak bug ADR-0018 fixes)", p.planFile)
+		t.Errorf("planFile = %q, want empty after chdir change", p.planFile)
 	}
 	if p.confirmed {
 		t.Error("confirmed should be reset to false on chdir change")
@@ -840,7 +840,7 @@ func TestActivate_WhenPlanFileStaged_ShouldEnterConfirming(t *testing.T) {
 	}
 }
 
-// Plan owns all planning (ADR-0019): with no reviewed plan file staged there is
+// Plan owns all planning: with no reviewed plan file staged there is
 // nothing to confirm, so apply neither plans nor asks — `y` would otherwise run
 // an unreviewed one-shot apply.
 func TestActivate_WhenNoAutoApproveAndNoPlanFile_ShouldStayIdleWithoutPlanning(t *testing.T) {
@@ -863,7 +863,7 @@ func TestActivate_WhenNoAutoApproveAndNoPlanFile_ShouldStayIdleWithoutPlanning(t
 
 // TestApplyPlan_WhenPlanHandedOver_ShouldStageThePlanAndActivate covers the
 // plan plugin's handoff: staging the plan file and activating apply is one step
-// (ADR-0019: data flows Plan → Apply).
+// (data flows Plan → Apply).
 func TestApplyPlan_WhenPlanHandedOver_ShouldStageThePlanAndActivate(t *testing.T) {
 	tests := []struct {
 		name         string

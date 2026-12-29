@@ -357,7 +357,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sdk.ContextSwitchRequestMsg:
 		// Single chokepoint: chdir/workspace plugins emit this when the user
 		// picks a member or workspace. The App rebuilds Context (atomic
-		// replacement, ADR-0018) and dispatches ContextChangedEvent on the
+		// replacement) and dispatches ContextChangedEvent on the
 		// bus for plugins to react to.
 		//
 		// Busy-guard: ADR-0016 forbids reentrant terraform calls; switching
@@ -981,8 +981,8 @@ func (a *App) clearPins() tea.Cmd {
 // app's config + the supplied place/workspace. It populates ALL six
 // terraform-affecting exec fields (var-files, vars, parallelism, lock,
 // lock-timeout, extra-args) from config.Resolve — NOT just var-files/vars.
-// The command line's flags end here: they belong to the Context the session started
-// in (ADR-0019).
+// The command line's flags end here: they belong to the Context the session
+// started in.
 // Pins are intentionally NOT carried over: a chdir or workspace switch ends
 // the current plan/re-plan cycle, so the new snapshot starts with no targeting
 // selection (Pins defaults to nil). The caller adds startupPins for the startup

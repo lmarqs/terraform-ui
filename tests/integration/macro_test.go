@@ -215,7 +215,7 @@ func TestMacro(t *testing.T) {
 			wantCmd:  "apply ",
 		},
 		{
-			// ADR-0019: targets belong on plan, never on apply. Scoping a
+			// Targets belong on plan, never on apply. Scoping a
 			// targeted apply means generating a targeted plan file first; the
 			// apply command itself only references the resulting plan file.
 			name:     "targeted plan records plan command with targets",

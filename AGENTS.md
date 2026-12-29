@@ -76,7 +76,8 @@ a check fails again after a fix, a command is refused, or a decision is left ope
 
 - "Context" is only the umbrella of Project + Chdir + Workspace; code says "chdir" for the member directory, never
   "scope" (`CONTEXT.md`), and `ContextChangedEvent` covers chdir, workspace and pin changes (`pkg/sdk/events.go`).
-- Terraform ignores `-target` on a saved plan file and applies the whole plan: targets go on plan, never on apply (ADR-0019).
+- Terraform ignores `-target` on a saved plan file and applies the whole plan: after a review, targets
+  go on plan, never on apply ([why](docs/decisions/apply-runs-the-reviewed-plan.md)).
 - CI runs `mise run test:coverage` at a 100% threshold: an untested branch outside `cmd/` and
   `internal/terraform/exec` turns it red.
 

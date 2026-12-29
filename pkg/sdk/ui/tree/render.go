@@ -15,7 +15,7 @@ type RenderOpts struct {
 	// If set, overrides PinIndicator.
 	PinIndicators *PinIndicators
 	// Pinned reports whether a resource address is pinned. Supplied per render
-	// from the caller's Context, which owns Pins (ADR-0018). If nil, no row is
+	// from the caller's Context, which owns Pins. If nil, no row is
 	// pinned.
 	Pinned func(address string) bool
 }

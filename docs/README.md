@@ -87,21 +87,6 @@ reviewing deliveries, recovering a failed release, and maintaining the docs site
 contributor follows it as a procedure and it is not a rule of the code. A good page lets a contributor do the task
 without asking.
 
-## Where a fact goes: targets with a saved plan
-
-Terraform ignores `-target` when it applies a saved plan file: it applies the whole plan and exits 0. tfui's
-pipeline passes a plan file to apply, so targets have to be baked into the plan. That one subject lands on four
-pages:
-
-- Why the pipeline puts targets on plan and never on apply, and the target-leak bug that settled it:
-  [ADR-0019](adr/0019-unidirectional-data-flow.md), a decision.
-- What happens when you press `a` with resources pinned (Plan replans with `-target` and shows that plan; `a` there hands
-  its file to Apply, which confirms and applies it): [Plan](plugins/plan.md), a feature.
-- That `tfui apply -target=X` opens a targeted plan for review before applying it, and only `-auto-approve` plans and
-  applies in one shot: [the CLI reference](reference/cli-reference.md), an interface.
-- That a view asks its question once, from the plugin that runs the action:
-  [View contract](development/view-contract.md), a standard.
-
 ## Front matter
 
 `description` says what the page is, in one sentence opening with a verb that names its kind, such as "Records why"

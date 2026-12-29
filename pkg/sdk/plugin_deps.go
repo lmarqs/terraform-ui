@@ -15,7 +15,7 @@ import (
 // parallelism, …) it lives on Context — read it via Context() at the top of
 // every terraform-affecting operation. PluginDeps fields are stable for the
 // life of the plugin; Context is replaced atomically by the App on
-// chdir/workspace/pin changes (ADR-0018).
+// chdir/workspace/pin changes.
 type PluginDeps struct {
 	// Logger is the structured logger for debug output. Plugins should use
 	// this instead of the global slog to enable testability.

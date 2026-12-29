@@ -14,7 +14,7 @@ type testItem struct{ addr string }
 func (t testItem) Address() string { return t.addr }
 
 // pinnedSet builds the pin predicate a caller hands to the tree per render.
-// Context owns Pins (ADR-0018); the tree keeps none of its own.
+// Context owns Pins; the tree keeps none of its own.
 func pinnedSet(addresses ...string) func(string) bool {
 	set := make(map[string]bool, len(addresses))
 	for _, a := range addresses {

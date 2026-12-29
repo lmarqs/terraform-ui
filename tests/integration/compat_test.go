@@ -104,7 +104,7 @@ func TestCompat_VarFileInCommand(t *testing.T) {
 // TestCompat_TargetedPlanEmitsTargetFlag verifies the TUI flow: pinning a
 // resource and triggering plan produces a plan command with -target= flag,
 // and the subsequent apply consumes only the saved plan file (no -target=
-// flag on apply — ADR-0019 governs this pipeline path).
+// flag on apply).
 func TestCompat_TargetedPlanEmitsTargetFlag(t *testing.T) {
 	projectRoot := findProjectRoot()
 	planFixture := filepath.Join(projectRoot, "tests", "fixtures", "plan.json")
@@ -128,17 +128,17 @@ func TestCompat_TargetedPlanEmitsTargetFlag(t *testing.T) {
 	if !strings.Contains(stdout, recorded(t, "", "apply")) {
 		t.Errorf("expected %q in stdout, got: %q", recorded(t, "", "apply"), stdout)
 	}
-	// ADR-0019 (TUI flow): apply consumes only the plan file, no -target.
+	// TUI flow: apply consumes only the plan file, no -target.
 	for _, line := range strings.Split(stdout, "\n") {
 		if strings.Contains(line, recorded(t, "", "apply")) && strings.Contains(line, "-target=") {
-			t.Errorf("TUI flow: apply must not contain -target= (ADR-0019); got: %q", line)
+			t.Errorf("TUI flow: apply must not contain -target=; got: %q", line)
 		}
 	}
 }
 
 // TestCompat_StandaloneApplyWithTarget verifies the standalone CLI path:
 // `tfui apply --target=X` emits `terraform apply -target=X` (auto-plan mode).
-// This is independent from the TUI pipeline flow governed by ADR-0019.
+// This is independent from the TUI pipeline flow.
 func TestCompat_StandaloneApplyWithTarget(t *testing.T) {
 	projectRoot := findProjectRoot()
 	stateFixture := filepath.Join(projectRoot, "tests", "fixtures", "state.json")

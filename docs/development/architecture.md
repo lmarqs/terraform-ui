@@ -52,12 +52,12 @@ assertion. One that a command can start is a use case with two ports
 
 `Init` receives `sdk.PluginDeps`, which does not change while tfui runs. Everything that shapes a terraform command is in
 `sdk.Context` instead: directory, workspace, pins, settings and a `Service` bound to them. The app replaces the Context
-whole on every change ([ADR-0018](../adr/0018-atomic-context-replacement.md)), so a plugin reads it at the start of each
+whole on every change ([why](../decisions/context-replaced-whole.md)), so a plugin reads it at the start of each
 operation, keeps no copy, and reacts through `ContextChangedHandler`.
 
 Pins are the user's selection; targets are terraform's `-target` flags. Only `Context.PlanOptions()` turns one into the
 other. Apply gets no targets, because terraform ignores `-target` on a saved plan and applies all of it
-([ADR-0019](../adr/0019-unidirectional-data-flow.md)). Pins are always resource addresses: pinning a module row pins every
+([why](../decisions/apply-runs-the-reviewed-plan.md)). Pins are always resource addresses: pinning a module row pins every
 resource under it.
 
 ### Event Bus
@@ -142,7 +142,7 @@ overrides of the workspace. The `terraform`, `member` and `plugin` blocks take e
 
 `internal/config/place.go` alone turns a path from a flag or `tfui.hcl` into a directory; nothing else joins paths to it. A
 switch of directory or workspace drops the pins and the command line's lock flags
-([ADR-0019](../adr/0019-unidirectional-data-flow.md)).
+([why](../decisions/context-replaced-whole.md)).
 
 ## Macro Engine (`internal/macro/`)
 

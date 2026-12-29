@@ -99,7 +99,7 @@ Running `terraform plan` again from Plan, with the pins as `-target`, or without
 _Avoid_: next plan, targeted apply
 
 **Current plan**:
-The reviewed plan while an apply request may still run it. It ends when the state or configuration changes, when the **Context** or a **Pin** changes, when a newer **Plan** completes, or when terraform applied it, whatever the result. Leaving Apply's confirmation does not end it. A plan that is no longer current is stale: Plan can still show it, and `a` on it is a **Replan**.
+The reviewed plan while an apply request may still run it. It ends when the state or configuration changes, when the **Context** or a **Pin** in Plan changes, when a newer **Plan** completes, or when terraform applied it, whatever the result. Leaving Apply's confirmation does not end it. A plan that is no longer current is stale: Plan can still show it, and `a` on it is a **Replan**.
 _Avoid_: valid plan, latest plan, fresh plan
 
 **Pin**:
@@ -156,7 +156,7 @@ Context ──→ Plan ──→ Apply
 - **Apply consumes the plan file**. It confirms and executes — never re-plans, never reads targets, never accesses shared options. Apply's sole input is the artifact Plan produced.
 - **Invalidation flows upstream**: a state-mutating operation (state rm, taint) signals "plan is stale" — it never modifies the parent's state directly.
 
-Architectural enforcement: see ADR-0019 (unidirectional data flow).
+Why: [Apply runs the plan the user reviewed](docs/decisions/apply-runs-the-reviewed-plan.md).
 
 ## Example dialogue
 

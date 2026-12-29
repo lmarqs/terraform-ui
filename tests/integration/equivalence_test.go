@@ -28,7 +28,7 @@ func TestEquivalence_Apply_CLI(t *testing.T) {
 func TestEquivalence_Apply_Targeted(t *testing.T) {
 	dir := copyFixture(t, "apply-targeted")
 
-	// Standalone CLI path (ADR-0019): `tfui apply --target=X` invokes
+	// Standalone CLI path: `tfui apply --target=X` invokes
 	// terraform's plan-and-apply-in-one-shot mode. No intermediate plan
 	// artifact persists across process boundaries — `-target` is passed to
 	// apply directly.
@@ -91,7 +91,7 @@ func TestEquivalence_Apply_CIvsJSON(t *testing.T) {
 }
 
 func TestEquivalence_Apply_Targeted_CIvsJSON(t *testing.T) {
-	// Standalone CLI path (ADR-0019): targets passed directly to apply, no
+	// Standalone CLI path: targets passed directly to apply, no
 	// intermediate plan artifact. Both -ci and -json paths must produce the
 	// same state.
 	dirA := copyFixture(t, "apply-targeted")
