@@ -7,8 +7,8 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
-// The functions below build the commands that change the state or the workspace, for
-// running and for recording. They leave the binary and the directory to the caller.
+// The functions below build the commands that need the same arguments for running and for
+// recording. They leave the binary and the directory to the caller.
 
 func ImportCommand(settings sdk.TerraformSettings, address, id string) sdk.Command {
 	return newCommand("import", settings, nil, address, id)
@@ -53,6 +53,18 @@ func workspaceName(name string) []string {
 
 func ForceUnlockCommand(settings sdk.TerraformSettings, lockID string, opts sdk.ForceUnlockOptions) sdk.Command {
 	return newCommand("force-unlock", settings, forceFlag(opts.Force), lockID)
+}
+
+// OutputCommand is the command of terraform output for names.
+func OutputCommand(settings sdk.TerraformSettings, names []string, opts sdk.OutputOptions) sdk.Command {
+	var flags []string
+	if opts.JSON {
+		flags = append(flags, "-json")
+	}
+	if opts.Raw {
+		flags = append(flags, "-raw")
+	}
+	return newCommand("output", settings, flags, names...)
 }
 
 func forceFlag(force bool) []string {

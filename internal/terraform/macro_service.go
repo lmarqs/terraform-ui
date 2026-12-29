@@ -182,6 +182,12 @@ func (r *MacroService) OutputJSON(_ context.Context) ([]byte, error) {
 	return []byte("{}"), nil
 }
 
+// OutputNamed records `terraform output` with names. There is no value to return.
+func (r *MacroService) OutputNamed(_ context.Context, names []string, opts sdk.OutputOptions) ([]byte, error) {
+	r.record(OutputCommand(r.settings, names, opts))
+	return nil, nil
+}
+
 func (r *MacroService) Init(_ context.Context, opts sdk.InitOptions) error {
 	r.record(newCommand("init", r.settings, BuildInitFlags(opts)))
 	return nil

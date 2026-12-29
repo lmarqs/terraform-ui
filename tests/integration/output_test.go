@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"bytes"
 	"os/exec"
 	"strings"
 	"testing"
@@ -47,5 +48,44 @@ func TestOutput_JSON_MatchesTerraformByteForByte(t *testing.T) {
 
 	if stdout != string(want) {
 		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+}
+
+func TestOutput_GivenANameOrRaw_ShouldAnswerAsTerraform(t *testing.T) {
+	dir := copyFixture(t, "outputs")
+	for _, args := range [][]string{
+		{"note"},
+		{"-raw", "note"},
+		{"-json", "note"},
+		{"-raw", "big"},
+		{"ids"},
+		{"secret"},
+		{"-json", "secret"},
+		{"nope"},
+		{"-raw", "nope"},
+		{"note", "big"},
+		{"-raw"},
+		{"-raw", "ids"},
+		{"-raw", "-json", "note"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var want, wantErr bytes.Buffer
+			terraform := exec.Command("terraform", append([]string{"output", "-no-color"}, args...)...)
+			terraform.Dir, terraform.Stdout, terraform.Stderr = dir, &want, &wantErr
+			_ = terraform.Run()
+			wantCode := terraform.ProcessState.ExitCode()
+
+			stdout, stderr, err := runTfui(append([]string{"output", "-project", dir}, args...)...)
+
+			if stdout != want.String() {
+				t.Errorf("stdout = %q, want %q", stdout, want.String())
+			}
+			if wantCode == 0 && err != nil || wantCode != 0 && !isExitCode(err, wantCode) {
+				t.Errorf("tfui ended with %v, want exit %d", err, wantCode)
+			}
+			if wantCode != 0 && !strings.Contains(stderr, wantErr.String()) {
+				t.Errorf("stderr = %q, want it to hold %q", stderr, wantErr.String())
+			}
+		})
 	}
 }

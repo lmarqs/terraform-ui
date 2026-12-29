@@ -305,6 +305,9 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 	if data, err := m.OutputJSON(ctx); data != nil || err != nil {
 		t.Errorf("OutputJSON() = (%v, %v), want (nil, nil)", data, err)
 	}
+	if data, err := m.OutputNamed(ctx, nil, sdk.OutputOptions{}); data != nil || err != nil {
+		t.Errorf("OutputNamed() = (%v, %v), want (nil, nil)", data, err)
+	}
 	if data, err := m.VersionJSON(ctx); data != nil || err != nil {
 		t.Errorf("VersionJSON() = (%v, %v), want (nil, nil)", data, err)
 	}
@@ -323,6 +326,9 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 		OutputJSONFn: func(_ context.Context) ([]byte, error) {
 			return []byte(`{"output":true}`), wantErr
 		},
+		OutputNamedFn: func(_ context.Context, names []string, _ sdk.OutputOptions) ([]byte, error) {
+			return []byte(names[0]), wantErr
+		},
 		VersionJSONFn: func(_ context.Context) ([]byte, error) {
 			return []byte(`{"version":true}`), wantErr
 		},
@@ -337,6 +343,9 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 	}
 	if data, err := m.OutputJSON(ctx); string(data) != `{"output":true}` || err != wantErr {
 		t.Errorf("OutputJSON() = (%s, %v), want bytes+wantErr", data, err)
+	}
+	if data, err := m.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{}); string(data) != "url" || err != wantErr {
+		t.Errorf("OutputNamed() = (%s, %v), want bytes+wantErr", data, err)
 	}
 	if data, err := m.VersionJSON(ctx); string(data) != `{"version":true}` || err != wantErr {
 		t.Errorf("VersionJSON() = (%s, %v), want bytes+wantErr", data, err)

@@ -68,8 +68,12 @@ var serviceCalls = map[string]serviceCall{
 		_, err := s.Show(ctx, sdk.InstanceKey{Address: "a.b"}, "")
 		return err
 	}, nil},
-	"Output":       {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
-	"OutputJSON":   {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
+	"Output":     {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err }, nil},
+	"OutputJSON": {"output", func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err }, nil},
+	"OutputNamed": {"output", func(ctx context.Context, s sdk.Service) error {
+		_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+		return err
+	}, nil},
 	"Validate":     {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err }, nil},
 	"ValidateJSON": {"validate", func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err }, nil},
 	"Version":      {"version", func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err }, nil},
@@ -296,6 +300,7 @@ var reads = map[string]string{
 	"Show":          "show -json -no-color",
 	"Output":        "output -json -no-color",
 	"OutputJSON":    "output -json -no-color",
+	"OutputNamed":   "output -no-color -raw url",
 	"Validate":      "validate -json -no-color",
 	"ValidateJSON":  "validate -json -no-color",
 	"Version":       "version -json -no-color",

@@ -113,6 +113,10 @@ type Service interface {
 	// terraform produced. The schema is terraform's, not tfui's.
 	OutputJSON(ctx context.Context) ([]byte, error)
 
+	// OutputNamed runs terraform output with names, of which terraform takes one, and
+	// returns what terraform printed. The value of a sensitive output is in it.
+	OutputNamed(ctx context.Context, names []string, opts OutputOptions) ([]byte, error)
+
 	// Init runs terraform init in the working directory.
 	Init(ctx context.Context, opts InitOptions) error
 

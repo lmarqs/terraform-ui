@@ -14,7 +14,7 @@ import (
 )
 
 // directService is the service of a command that runs terraform itself instead of
-// activating a plugin through Session (force-unlock, workspace).
+// activating a plugin through Session (force-unlock, workspace, output NAME).
 type directService struct {
 	sdk.Service
 	session  *Session
