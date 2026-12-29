@@ -356,7 +356,7 @@ order you type them. `tfui <command> -help` lists them. Any other flag is an err
 [`tfui state VERB`](#tfui-state).
 
 Everything after `--` goes to terraform as typed, so you can also use a flag of a newer terraform that tfui does not know.
-`tfui apply` gives it to its `terraform plan`, or with `-auto-approve` to `terraform apply`.
+`tfui apply` gives it to its `terraform plan`, or with `-auto-approve` or a plan file to `terraform apply`.
 
 ### Pre-seeded data (`-plan`, `-state`)
 

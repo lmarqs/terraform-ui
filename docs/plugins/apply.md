@@ -111,7 +111,7 @@ Apply (running) ──→ Apply (success)
 # Review the plan, then confirm the apply
 tfui apply -project ./infra
 
-# Skip review and confirmation (required for non-interactive apply)
+# Skip review and confirmation (a non-interactive apply needs this or a plan file)
 tfui apply -project ./infra -auto-approve
 
 # Headless: no animation. As with terraform without a TTY, leaving out
