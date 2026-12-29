@@ -1737,7 +1737,7 @@ func TestReset_GivenStalePlanFile_ShouldRemoveItFromDisk(t *testing.T) {
 
 	p.reset()
 
-	if !p.planFile.IsZero() {
+	if p.planFile.Path() != "" {
 		t.Errorf("after reset planFile = %q, want zero", p.planFile.Path())
 	}
 	if _, err := os.Stat(planPath); !os.IsNotExist(err) {

@@ -180,32 +180,6 @@ func TestHintSet_WhenNoOptsProvided_ShouldUseDefaults(t *testing.T) {
 	}
 }
 
-func TestHintSet_Has_WhenSubsetPresent_ShouldReturnTrue(t *testing.T) {
-	tests := []struct {
-		name   string
-		h      HintSet
-		other  HintSet
-		expect bool
-	}{
-		{"ShouldReturnTrueForSingleBitPresent", HintSetInspect | HintSetQuit, HintSetInspect, true},
-		{"ShouldReturnTrueForMultipleBitsPresent", HintSetInspect | HintSetQuit | HintSetFilter, HintSetInspect | HintSetQuit, true},
-		{"ShouldReturnTrueForSameSet", HintSetInspect | HintSetQuit, HintSetInspect | HintSetQuit, true},
-		{"ShouldReturnTrueForZeroSubset", HintSetInspect, HintSet(0), true},
-		{"ShouldReturnFalseForMissingBit", HintSetInspect | HintSetQuit, HintSetFilter, false},
-		{"ShouldReturnFalseForPartialSubset", HintSetInspect | HintSetQuit, HintSetInspect | HintSetFilter, false},
-		{"ShouldReturnFalseForZeroHasNonZero", HintSet(0), HintSetInspect, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := tt.h.Has(tt.other)
-			if got != tt.expect {
-				t.Errorf("HintSet(%d).Has(%d) = %v, want %v", tt.h, tt.other, got, tt.expect)
-			}
-		})
-	}
-}
-
 func TestHintSet_WhenAllBitsSet_ShouldProduceAllHints(t *testing.T) {
 	all := HintSetInspect |
 		HintSetSelect | HintSetConfirm | HintSetFilter | HintSetPin |

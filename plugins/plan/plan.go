@@ -70,7 +70,6 @@ type Plugin struct {
 	rows          sdk.AssessmentRows
 	assessedRisk  sdk.RiskLevel
 	assessing     bool
-	riskHint      string
 	requestRisk   func(*sdk.PlanSummary) (sdk.AssessmentID, tea.Cmd)
 	planCurrent   func(run sdk.AssessmentID) bool
 	pending       sdk.AssessmentID
@@ -922,7 +921,7 @@ func (e *Plugin) Stderr() []byte {
 		out = []byte(sdk.ErroredPlanNotice + "\n")
 	}
 	if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && !e.input.JSON && diagnostic != "" {
-		out = append(out, "risk unavailable: "+sdk.DiagnosticError{Code: diagnostic, Hint: e.riskHint}.Error()+"\n"...)
+		out = append(out, "risk unavailable: "+string(diagnostic)+"\n"...)
 	}
 	return out
 }

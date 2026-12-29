@@ -306,47 +306,6 @@ func TestContentPanel_GutterMarginIsOneSpace(t *testing.T) {
 	}
 }
 
-func TestContentPanel_HandleKeyLeft(t *testing.T) {
-	panel := ui.NewContentPanel()
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	if panel.HScroll() != 10 {
-		t.Fatalf("expected hscroll=10 after right, got %d", panel.HScroll())
-	}
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-	if panel.HScroll() != 0 {
-		t.Errorf("expected hscroll=0 after left, got %d", panel.HScroll())
-	}
-}
-
-func TestContentPanel_HandleKeyLeftClampsToZero(t *testing.T) {
-	panel := ui.NewContentPanel()
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyLeft})
-	if panel.HScroll() != 0 {
-		t.Errorf("hscroll should not go negative, got %d", panel.HScroll())
-	}
-}
-
-func TestContentPanel_HandleKeyWrapToggle(t *testing.T) {
-	panel := ui.NewContentPanel()
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW})
-	if !panel.WrapMode() {
-		t.Error("ctrl+w should enable wrap mode")
-	}
-	if panel.HScroll() != 0 {
-		t.Error("wrap toggle should reset hscroll")
-	}
-}
-
-func TestContentPanel_RightIgnoredInWrapMode(t *testing.T) {
-	panel := ui.NewContentPanel()
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wrap on
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
-	if panel.HScroll() != 0 {
-		t.Error("right key should be ignored in wrap mode")
-	}
-}
-
 func TestContentWidth(t *testing.T) {
 	if got := ui.ContentWidth(80, true); got != 78 {
 		t.Errorf("with gutter: expected 78, got %d", got)
@@ -361,18 +320,6 @@ func TestContentPanel_HandleKey_GivenUnrecognizedKey_ShouldReturnFalse(t *testin
 	consumed := panel.HandleKey(tea.KeyMsg{Type: tea.KeyUp})
 	if consumed {
 		t.Error("unrecognized key should not be consumed")
-	}
-}
-
-func TestContentPanel_ResetScroll_ShouldSetHScrollToZero(t *testing.T) {
-	panel := ui.NewContentPanel()
-	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight}) // hscroll = 10
-	if panel.HScroll() != 10 {
-		t.Fatalf("precondition: expected hscroll=10, got %d", panel.HScroll())
-	}
-	panel.ResetScroll()
-	if panel.HScroll() != 0 {
-		t.Errorf("ResetScroll should set hscroll to 0, got %d", panel.HScroll())
 	}
 }
 
@@ -1235,15 +1182,19 @@ func TestContentPanel_RenderWindow_WhenSteppingThroughATallItem_ShouldSelectItsF
 
 func TestContentPanel_ResetItemScroll_ShouldKeepThePan(t *testing.T) {
 	panel := ui.NewContentPanel()
-	params := ui.RenderWindowParams{Rows: rowsNamed(8), Width: 10, Height: 2, CursorEnd: 8}
+	rows := rowsNamed(8)
+	for i, name := range rows {
+		rows[i] = "0123456789" + name + "0123456789"
+	}
+	params := ui.RenderWindowParams{Rows: rows, Width: 10, Height: 2, CursorEnd: 8}
 	panel.HandleKey(tea.KeyMsg{Type: tea.KeyRight})
 	panel.RenderWindow(params)
 	panel.Move(ui.MovePageDown, 0, 1, []ui.Block{{Start: 0, End: 8}})
 
 	panel.ResetItemScroll()
 
-	if output, _ := panel.RenderWindow(params); !strings.HasPrefix(output, "r00") || panel.HScroll() != 10 {
-		t.Errorf("window = %q, pan = %d, want the first row and the pan kept", output, panel.HScroll())
+	if output, _ := panel.RenderWindow(params); !strings.HasPrefix(output, "r00") {
+		t.Errorf("window = %q, want the first row, still panned by ten columns", output)
 	}
 }
 

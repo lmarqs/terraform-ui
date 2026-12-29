@@ -18,20 +18,6 @@ var knownValueFlags = map[string]bool{
 	"get":            true,
 }
 
-// knownBoolFlags carry their value in the flag itself (-lock=false), so
-// normalization must not consume the following argument for them.
-var knownBoolFlags = map[string]bool{
-	"json":             true,
-	"lock":             true,
-	"destroy":          true,
-	"refresh-only":     true,
-	"compact-warnings": true,
-	"upgrade":          true,
-	"reconfigure":      true,
-	"force-copy":       true,
-	"backend":          true,
-}
-
 func normalizeArgs(args []string) []string {
 	if len(args) == 0 {
 		return args
@@ -53,11 +39,6 @@ func normalizeArgs(args []string) []string {
 		}
 
 		name, hasEquals := extractFlagName(arg[1:])
-
-		if knownBoolFlags[name] {
-			out = append(out, "-"+arg)
-			continue
-		}
 
 		if knownValueFlags[name] {
 			out = append(out, "-"+arg)

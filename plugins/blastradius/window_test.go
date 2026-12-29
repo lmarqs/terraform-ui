@@ -38,6 +38,12 @@ func numberedModules(n int) []ModuleImpact {
 	return modules
 }
 
+func longModule() []ModuleImpact {
+	modules := numberedModules(1)
+	modules[0].Group.Module = "module." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
+	return modules
+}
+
 func doneWith(t *testing.T, modules []ModuleImpact) *Plugin {
 	t.Helper()
 	p := New(&sdktest.MockService{}).(*Plugin)
@@ -89,10 +95,7 @@ func TestView_GivenExpandedLastModule_ShouldShowItsChangesBelowIt(t *testing.T) 
 }
 
 func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
-	long := "module." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
-	modules := numberedModules(1)
-	modules[0].Group.Module = long
-	p := doneWith(t, modules)
+	p := doneWith(t, longModule())
 	start := ansi.Strip(p.View(50, 12))
 	if strings.Contains(strings.ReplaceAll(start, "\n", ""), "tailmarker") {
 		t.Fatalf("unwrapped view should clip the long row:\n%s", start)
@@ -110,10 +113,7 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
-	long := "module." + strings.Repeat("deeply_nested_", 6) + "tailmarker"
-	modules := numberedModules(1)
-	modules[0].Group.Module = long
-	p := doneWith(t, modules)
+	p := doneWith(t, longModule())
 	start := ansi.Strip(p.View(50, 12))
 
 	p.Update(keyRight)
@@ -140,11 +140,16 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 			p := doneWith(t, tc.modules)
 			p.status = tc.status
 
-			p.Update(keyWrap)
 			p.Update(keyRight)
+			p.Update(keyWrap)
 
-			if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+			untouched := doneWith(t, tc.modules)
+			for _, listed := range []*Plugin{p, untouched} {
+				listed.status, listed.modules, listed.total = sdk.StatusDone, longModule(), 1
+			}
+			want := ansi.Strip(untouched.View(50, 12))
+			if got := ansi.Strip(p.View(50, 12)); got != want {
+				t.Fatalf("the keys pressed on the empty list moved the next one:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
@@ -197,31 +202,25 @@ func TestHandleRiskAssessed_GivenNewAssessment_ShouldStartTheWindowAtTheTop(t *t
 	}
 }
 
-func TestSetAssessment_GivenPannedList_ShouldPanBackToTheStart(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		start func(p *Plugin)
-	}{
-		{"new assessment", func(p *Plugin) {
-			p.status = sdk.StatusLoading
-			p.HandleRiskAssessed(classifiedEvent(p.summary, sdk.RiskLow, "ok"))
-		}},
-		{"plan invalidated", func(p *Plugin) { p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{}) }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, numberedModules(3))
-			p.summary = &sdk.PlanSummary{}
-			p.Update(keyRight)
-			if p.panel.HScroll() == 0 {
-				t.Fatal("right should pan the list")
-			}
+func TestHandleRiskAssessed_GivenPannedList_ShouldPanBackToTheStart(t *testing.T) {
+	module := longModule()[0].Group.Module
+	summary := &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: module + ".aws_subnet.a", Module: module}, Action: sdk.ActionCreate}}}
+	p := doneWith(t, nil)
+	assess := func() {
+		p.status = sdk.StatusLoading
+		p.HandleRiskAssessed(classifiedEvent(summary, sdk.RiskLow, "ok"))
+	}
+	assess()
+	start := ansi.Strip(p.View(50, 12))
+	p.Update(keyRight)
+	if panned := ansi.Strip(p.View(50, 12)); panned == start {
+		t.Fatalf("right should pan the list:\n%s", panned)
+	}
 
-			tc.start(p)
+	assess()
 
-			if got := p.panel.HScroll(); got != 0 {
-				t.Fatalf("hscroll = %d, want 0", got)
-			}
-		})
+	if got := ansi.Strip(p.View(50, 12)); got != start {
+		t.Fatalf("a new assessment should start at the left edge:\n%s\nwant:\n%s", got, start)
 	}
 }
 

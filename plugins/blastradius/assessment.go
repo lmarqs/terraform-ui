@@ -81,7 +81,6 @@ func (e *Plugin) HandleRiskAssessed(ev sdk.RiskAssessedEvent) tea.Cmd {
 	}
 	e.summary = ev.Summary
 	e.setAssessment(&ev.Assessment)
-	e.hint = ev.Hint
 	e.analyzeAssessment()
 	return nil
 }
@@ -94,14 +93,14 @@ func hostFailure(ev sdk.RiskAssessedEvent) string {
 	case ev.Err != nil:
 		return prefix + ": " + ev.Err.Error()
 	case ev.Assessment.ErrorCode != "":
-		return prefix + ": " + sdk.DiagnosticError{Code: ev.Assessment.ErrorCode, Hint: ev.Hint}.Error()
+		return prefix + ": " + string(ev.Assessment.ErrorCode)
 	}
 	return prefix
 }
 
 // setAssessment keeps rows indexing the assessment's rows.
 func (e *Plugin) setAssessment(assessment *sdk.PolicyAssessment) {
-	e.assessment, e.rows, e.hint = assessment, nil, ""
+	e.assessment, e.rows = assessment, nil
 	e.resetView()
 	if assessment != nil {
 		e.rows = assessment.Rows()

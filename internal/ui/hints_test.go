@@ -19,7 +19,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
 	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuioutput "github.com/lmarqs/terraform-ui/plugins/output"
 	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
@@ -724,9 +723,7 @@ func TestApp_GivenAnActionRunning_ShouldHintOnlyWorkingKeys(t *testing.T) {
 		"import": func(p plugin.Plugin) tea.Cmd {
 			return p.(*tfuiimport.Plugin).Activate(tfuiimport.Input{Addr: web, ID: "i-1", AutoConfirm: true})
 		},
-		"forceunlock": func(p plugin.Plugin) tea.Cmd {
-			return p.(*tfuiforceunlock.Plugin).Activate(tfuiforceunlock.Input{LockID: "lock-1", Force: true})
-		},
+		"forceunlock": startUnlock,
 	} {
 		for _, standalone := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/standalone=%t", id, standalone), func(t *testing.T) {

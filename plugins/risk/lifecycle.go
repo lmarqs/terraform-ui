@@ -128,7 +128,7 @@ func (e *Plugin) acceptAssessment(ev sdk.RiskAssessedEvent) {
 	e.assessment = &assessment
 	e.analyze(ev.Summary, assessment.Rows())
 	if !assessment.Usable() {
-		diagnostic := unavailable(failureDiagnostic(assessment, ev.Hint))
+		diagnostic := unavailable(failureDiagnostic(assessment))
 		if e.planErrored() {
 			diagnostic = sdk.ErroredPlanNotice + "\n" + diagnostic
 		}

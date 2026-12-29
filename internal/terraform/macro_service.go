@@ -35,12 +35,6 @@ type MacroService struct {
 	settings sdk.TerraformSettings
 	cache    *ServiceCache
 	store    *commandStore
-	applyErr error
-}
-
-// SetApplyError configures an error to be returned by Apply.
-func (r *MacroService) SetApplyError(err error) {
-	r.applyErr = err
 }
 
 // NewMacroService creates a MacroService that records commands and reads from
@@ -112,7 +106,7 @@ func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 		args = []string{opts.PlanFile}
 	}
 	r.record("apply", args, buildApplyFlags(opts))
-	return r.applyErr
+	return nil
 }
 
 func (r *MacroService) StateList(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {

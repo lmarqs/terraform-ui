@@ -13,8 +13,7 @@ func Resolve(root *RootConfig, child *ChildConfig, workspace string) *ResolvedCo
 	r.lock = root.Defaults.Lock
 	r.lockTimeout = root.Defaults.LockTimeout
 	r.varFiles = append(r.varFiles, root.Defaults.VarFiles...)
-	r.vars = copyVars(root.Defaults.Vars)
-	r.plugins = copyPlugins(root.Defaults.Plugins)
+	r.plugins = root.Defaults.Plugins
 	r.riskPolicy = root.Defaults.RiskPolicy
 
 	if child == nil {
@@ -23,7 +22,6 @@ func Resolve(root *RootConfig, child *ChildConfig, workspace string) *ResolvedCo
 
 	r.varFiles = append(r.varFiles, child.VarFiles...)
 	mergeVars(r, child.Vars)
-	mergePlugins(r, child.Plugins)
 	overrideRiskPolicy(r, child.RiskPolicy)
 
 	if workspace == "" {
@@ -37,7 +35,6 @@ func Resolve(root *RootConfig, child *ChildConfig, workspace string) *ResolvedCo
 
 	r.varFiles = append(r.varFiles, ws.VarFiles...)
 	mergeVars(r, ws.Vars)
-	mergePlugins(r, ws.Plugins)
 	if ws.LockTimeout != "" {
 		r.lockTimeout = ws.LockTimeout
 	}
@@ -68,17 +65,6 @@ func overrideRiskPolicy(r *ResolvedConfig, selector *PolicySelector) {
 	}
 }
 
-func copyVars(src map[string]string) map[string]string {
-	if len(src) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(src))
-	for k, v := range src {
-		out[k] = v
-	}
-	return out
-}
-
 func mergeVars(r *ResolvedConfig, vars map[string]string) {
 	if len(vars) == 0 {
 		return
@@ -89,58 +75,4 @@ func mergeVars(r *ResolvedConfig, vars map[string]string) {
 	for k, v := range vars {
 		r.vars[k] = v
 	}
-}
-
-func copyPlugins(src map[string]PluginSettings) map[string]PluginSettings {
-	if len(src) == 0 {
-		return nil
-	}
-	out := make(map[string]PluginSettings, len(src))
-	for k, v := range src {
-		out[k] = PluginSettings{
-			Enabled: v.Enabled,
-			Options: copyOptions(v.Options),
-			Source:  v.Source,
-		}
-	}
-	return out
-}
-
-func mergePlugins(r *ResolvedConfig, plugins map[string]PluginSettings) {
-	if len(plugins) == 0 {
-		return
-	}
-	if r.plugins == nil {
-		r.plugins = make(map[string]PluginSettings)
-	}
-	for name, ps := range plugins {
-		existing, ok := r.plugins[name]
-		if !ok {
-			r.plugins[name] = PluginSettings{
-				Enabled: ps.Enabled,
-				Options: copyOptions(ps.Options),
-				Source:  ps.Source,
-			}
-			continue
-		}
-		existing.Enabled = ps.Enabled
-		if existing.Options == nil {
-			existing.Options = make(map[string]interface{})
-		}
-		for k, v := range ps.Options {
-			existing.Options[k] = v
-		}
-		r.plugins[name] = existing
-	}
-}
-
-func copyOptions(src map[string]interface{}) map[string]interface{} {
-	if len(src) == 0 {
-		return nil
-	}
-	out := make(map[string]interface{}, len(src))
-	for k, v := range src {
-		out[k] = v
-	}
-	return out
 }

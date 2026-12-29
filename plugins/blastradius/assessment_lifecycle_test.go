@@ -112,8 +112,7 @@ func TestActivate_GivenMissingClassification_ShouldMarkGroupUnavailable(t *testi
 	}
 }
 
-func TestActivate_GivenUnusableAssessment_ShouldShowFailureCodeAndHintOnBanner(t *testing.T) {
-	const hint = "the source changed after the plan; run plan again"
+func TestActivate_GivenUnusableAssessment_ShouldShowFailureCodeOnBanner(t *testing.T) {
 	failedRow := sdk.PolicyAssessment{Status: sdk.AssessmentPartial, Resources: []sdk.PolicyResourceAssessment{
 		{Address: "aws_instance.a", Status: sdk.ResourceUnavailable, ErrorCode: sdk.ErrorResultInvalid},
 	}}
@@ -121,26 +120,22 @@ func TestActivate_GivenUnusableAssessment_ShouldShowFailureCodeAndHintOnBanner(t
 		name       string
 		summary    *sdk.PlanSummary
 		assessment sdk.PolicyAssessment
-		hint       string
 		want       []string
 		notWant    []string
 	}{
-		{"global code with hint", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged}, hint,
-			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)", "hint: " + hint}, nil},
-		{"global code without hint", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged}, "",
-			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)"}, []string{"hint:"}},
-		{"empty plan with global code and hint", &sdk.PlanSummary{}, sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged}, hint,
-			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)", "hint: " + hint}, nil},
-		{"failed row", blastSummary(), failedRow, "",
+		{"global code", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged},
+			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)"}, nil},
+		{"empty plan with global code", &sdk.PlanSummary{}, sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged},
+			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)"}, nil},
+		{"failed row", blastSummary(), failedRow,
 			[]string{"Blast radius unavailable: incomplete risk assessment (result_invalid)"}, nil},
-		{"classified row without a level", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentPartial, Resources: []sdk.PolicyResourceAssessment{{Address: "aws_instance.a", Status: sdk.ResourceClassified}}}, "",
+		{"classified row without a level", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentPartial, Resources: []sdk.PolicyResourceAssessment{{Address: "aws_instance.a", Status: sdk.ResourceClassified}}},
 			[]string{"Blast radius unavailable: incomplete risk assessment  "}, []string{"assessment ("}},
-		{"row missing from the assessment", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentPartial}, "",
+		{"row missing from the assessment", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentPartial},
 			[]string{"Blast radius unavailable: incomplete risk assessment (input_incomplete)"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, h, _ := newBlastHarness(t, tc.summary, tc.assessment)
-			h.AssessmentEvent.Hint = tc.hint
+			p, _, _ := newBlastHarness(t, tc.summary, tc.assessment)
 			runBlastCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: tc.summary}))
 			runBlastCmd(p, p.Activate())
 
@@ -160,21 +155,5 @@ func TestActivate_GivenUnusableAssessment_ShouldShowFailureCodeAndHintOnBanner(t
 				t.Errorf("view has %d lines, want at most the height 10:\n%s", lines, view)
 			}
 		})
-	}
-}
-
-func TestHandleRiskAssessed_GivenRetryAfterFailureWithHint_ShouldDropTheHint(t *testing.T) {
-	summary := blastSummary()
-	p, h, _ := newBlastHarness(t, summary, sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged})
-	h.AssessmentEvent.Hint = "run plan again"
-	runBlastCmd(p, p.HandlePlanCompleted(sdk.PlanCompletedEvent{Summary: summary}))
-	runBlastCmd(p, p.Activate())
-	h.AssessmentEvent = classifiedEvent(summary, sdk.RiskLow, "Fresh classification.")
-
-	_, cmd := p.Update(ctrlR)
-	runBlastCmd(p, cmd)
-
-	if view := ansi.Strip(p.View(120, 10)); strings.Contains(view, "run plan again") || !strings.Contains(view, "Minimal blast radius") {
-		t.Fatalf("view after a successful retry = %q; want the result without the old hint", view)
 	}
 }

@@ -38,6 +38,11 @@ func numberedErrors(n int) []sdk.Diagnostic {
 	return diags
 }
 
+func longError() []sdk.Diagnostic {
+	summary := "an unsupported argument was given " + strings.Repeat("and then some more words ", 4) + "tailmarker"
+	return []sdk.Diagnostic{{Severity: "error", Summary: summary}}
+}
+
 func TestView_GivenMoreRowsThanFit_ShouldKeepTheLastRowVisibleAndDrawTheGutter(t *testing.T) {
 	p := doneWith(t, numberedErrors(30))
 	p.View(60, 14)
@@ -77,8 +82,7 @@ func TestView_GivenExpandedLastRow_ShouldShowItsDetailBelowIt(t *testing.T) {
 }
 
 func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
-	long := "an unsupported argument was given " + strings.Repeat("and then some more words ", 4) + "tailmarker"
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: long}})
+	p := doneWith(t, longError())
 	start := ansi.Strip(p.View(40, 12))
 	if strings.Contains(start, "tailmarker") {
 		t.Fatalf("unwrapped view should clip the long row:\n%s", start)
@@ -96,8 +100,7 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestView_GivenRightAndLeft_ShouldPanTheListAndBack(t *testing.T) {
-	long := "an unsupported argument was given " + strings.Repeat("and then some more words ", 4) + "tailmarker"
-	p := doneWith(t, []sdk.Diagnostic{{Severity: "error", Summary: long}})
+	p := doneWith(t, longError())
 	start := ansi.Strip(p.View(40, 12))
 
 	p.Update(keyRight)
@@ -123,11 +126,13 @@ func TestUpdate_GivenWrapKeysWithNothingListed_ShouldChangeNothing(t *testing.T)
 			p := doneWith(t, tc.diags)
 			p.status = tc.status
 
-			p.Update(keyWrap)
 			p.Update(keyRight)
+			p.Update(keyWrap)
 
-			if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-				t.Fatalf("wrap = %v, hscroll = %d, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+			p.status, p.diagnostics = sdk.StatusDone, longError()
+			want := ansi.Strip(doneWith(t, longError()).View(40, 12))
+			if got := ansi.Strip(p.View(40, 12)); got != want {
+				t.Fatalf("the keys pressed on the empty list moved the next one:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
@@ -178,16 +183,18 @@ func TestUpdate_GivenPannedListAndNewRunOrReset_ShouldPanBackToTheStart(t *testi
 		{"reset", func(p *Plugin) { p.reset() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := doneWith(t, numberedErrors(3))
+			p := doneWith(t, longError())
+			start := ansi.Strip(p.View(40, 12))
 			p.Update(keyRight)
-			if p.panel.HScroll() == 0 {
-				t.Fatal("right should pan the list")
+			if panned := ansi.Strip(p.View(40, 12)); panned == start {
+				t.Fatalf("right should pan the list:\n%s", panned)
 			}
 
 			tc.start(p)
+			p.Update(ValidateResultMsg{Diagnostics: longError()})
 
-			if got := p.panel.HScroll(); got != 0 {
-				t.Fatalf("hscroll = %d, want 0", got)
+			if got := ansi.Strip(p.View(40, 12)); got != start {
+				t.Fatalf("a new run should start at the left edge:\n%s\nwant:\n%s", got, start)
 			}
 		})
 	}

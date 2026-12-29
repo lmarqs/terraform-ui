@@ -222,7 +222,7 @@ func (s *Session) SilentStderr() bool {
 }
 
 // JSONStdout reports whether the caller asked for JSON-shaped stdout. cmd-side
-// per-plugin command builders copy this into each plugin's Input.JSON.
+// per-plugin command builders copy this into Input.JSON.
 func (s *Session) JSONStdout() bool {
 	return s.jsonStdout
 }

@@ -1857,8 +1857,9 @@ func TestApp_Update_WhenReceivingApplyRequestMsg_ShouldActivateApplyPlugin(t *te
 		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "apply")
 	}
 	applyPlugin := updated.nav.Active().(*tfuiapply.Plugin)
-	if applyPlugin.PlanFile() != "/tmp/foo.tfplan" {
-		t.Errorf("apply.PlanFile = %q, want /tmp/foo.tfplan after staging", applyPlugin.PlanFile())
+	firstResult(applyPlugin.Confirm())
+	if len(svc.ApplyCalls) != 1 || svc.ApplyCalls[0].PlanFile != "/tmp/foo.tfplan" {
+		t.Errorf("applied %+v, want /tmp/foo.tfplan", svc.ApplyCalls)
 	}
 }
 
@@ -2909,27 +2910,6 @@ func TestApp_OpenContextOnStartup_WhenNoChdirPlugin_ShouldDoNothing(t *testing.T
 	if cmd != nil {
 		t.Error("should return nil cmd")
 	}
-}
-
-// --- Test for FramePushMsg on stackable plugin ---
-
-func TestApp_Update_WhenFramePushMsgOnStackable_ShouldDelegateToPlugin(t *testing.T) {
-	stack := sdk.NewStack()
-	stack.Push(&mockFrame{id: "root"})
-
-	p := &mockStackablePlugin{
-		mockPlugin: mockPlugin{id: "state", name: "State", viewOutput: "state view"},
-		stack:      stack,
-	}
-
-	app := setupTestApp()
-	app.show(p)
-
-	// FramePushMsg as a non-key, non-event message goes to the active plugin Update
-	newFrame := &mockFrame{id: "detail"}
-	model, _ := app.Update(sdk.FramePushMsg{Frame: newFrame})
-	_ = model.(App)
-	// Plugin's mock Update doesn't push the frame, but the message gets delegated
 }
 
 // --- Tests for handleKey ctrl+h (alternative backspace) in input mode ---
@@ -4186,7 +4166,7 @@ func TestApp_Update_WhenReceivingAutoApplyRequestMsg_ShouldActivateApplyPlugin(t
 	model, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
 	app = model.(App)
 
-	model, _ = app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "/tmp/auto.tfplan", AutoApprove: true})
+	model, cmd := app.Update(tfuiplan.ApplyRequestMsg{PlanFile: "/tmp/auto.tfplan", AutoApprove: true})
 	updated := model.(App)
 
 	if updated.nav.Active() == nil {
@@ -4196,8 +4176,9 @@ func TestApp_Update_WhenReceivingAutoApplyRequestMsg_ShouldActivateApplyPlugin(t
 		t.Errorf("active view = %q, want %q", updated.nav.Active().ID(), "apply")
 	}
 	applyPlugin := updated.nav.Active().(*tfuiapply.Plugin)
-	if applyPlugin.PlanFile() != "/tmp/auto.tfplan" {
-		t.Errorf("apply.PlanFile = %q, want /tmp/auto.tfplan", applyPlugin.PlanFile())
+	firstResult(cmd)
+	if len(svc.ApplyCalls) != 1 || svc.ApplyCalls[0].PlanFile != "/tmp/auto.tfplan" {
+		t.Errorf("applied %+v, want /tmp/auto.tfplan", svc.ApplyCalls)
 	}
 	if applyPlugin.Status() != sdk.StatusLoading {
 		t.Errorf("apply status = %v, want StatusLoading after AutoApprove", applyPlugin.Status())
@@ -4931,12 +4912,12 @@ func TestApp_RebuildContext_GivenRootCfgWithExecFields_ShouldPropagateAllSix(t *
 	rootCfg := &config.RootConfig{
 		Defaults: config.DefaultsConfig{
 			VarFiles:    []string{"common.tfvars"},
-			Vars:        map[string]string{"env": "prod"},
 			Parallelism: 5,
 			Lock:        &lockTrue,
 		},
 	}
 	childCfg := &config.ChildConfig{
+		Vars: map[string]string{"env": "prod"},
 		Workspaces: []config.WorkspaceConfig{
 			{Name: "staging", VarFiles: []string{"staging.tfvars"}, LockTimeout: "30s"},
 		},

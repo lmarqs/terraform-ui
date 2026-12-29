@@ -82,11 +82,11 @@ func sortedRows(a sdk.PolicyAssessment) []sdk.PolicyResourceAssessment {
 	return rows
 }
 
-// failureDiagnostic names why an assessment is unusable: its global code with
-// the host's hint, else its first failed row by address, else its status.
-func failureDiagnostic(a sdk.PolicyAssessment, hint string) string {
+// failureDiagnostic names why an assessment is unusable: its global code,
+// else its first failed row by address, else its status.
+func failureDiagnostic(a sdk.PolicyAssessment) string {
 	if a.ErrorCode != "" {
-		return sdk.DiagnosticError{Code: a.ErrorCode, Hint: hint}.Error()
+		return string(a.ErrorCode)
 	}
 	for _, row := range sortedRows(a) {
 		if row.ErrorCode != "" {

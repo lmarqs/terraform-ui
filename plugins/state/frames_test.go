@@ -1584,7 +1584,7 @@ func TestListFrame_Update_WhenCtrlRAfterInvalidationWhileOpen_ShouldLoadState(t 
 		t.Fatalf("status after PlanInvalidatedEvent = %v, want StatusIdle", p.status)
 	}
 	f := &listFrame{plugin: p}
-	if !slices.Contains(f.Hints(), sdk.HintRefresh) {
+	if !slices.Contains(f.Hints(), sdk.HintSetRefresh.Hints()[0]) {
 		t.Fatalf("Hints() = %v, want ^r refresh", f.Hints())
 	}
 
@@ -2297,14 +2297,14 @@ func TestHints_GivenMutationRunning_ShouldOfferOnlyWorkingKeys(t *testing.T) {
 	hints := p.Stack().Hints()
 	p.Update(keyMsg("/"))
 	hints = append(hints, p.Stack().Hints()...)
-	for _, unwanted := range []sdk.KeyHint{sdk.HintRefresh, sdk.HintInspect} {
+	for _, unwanted := range []sdk.KeyHint{sdk.HintSetRefresh.Hints()[0], sdk.HintSetInspect.Hints()[0]} {
 		if slices.Contains(hints, unwanted) {
 			t.Errorf("hints = %v, want no %v", hints, unwanted)
 		}
 	}
 
 	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-	if hints := p.Stack().Hints(); slices.Contains(hints, sdk.HintRefresh) {
+	if hints := p.Stack().Hints(); slices.Contains(hints, sdk.HintSetRefresh.Hints()[0]) {
 		t.Errorf("hints after an invalidation = %v, want no refresh while the mutation runs", hints)
 	}
 }

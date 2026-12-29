@@ -605,3 +605,21 @@ func TestFilterFrame_GivenAnARN_ShouldKeepEveryCharacter(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterFrame_GivenAccepts_ShouldTakeThoseCharactersOnly(t *testing.T) {
+	digits := FilterOpts{Accepts: func(r rune) bool { return r >= '0' && r <= '9' || r == '=' }}
+	for name, msgs := range map[string][]tea.Msg{
+		"typed":  {keyMsg("a"), keyMsg("1"), keyMsg("="), keyMsg("_"), keyMsg("2")},
+		"pasted": {tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a1=_2"), Paste: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := NewFilterFrame(digits)
+			for _, msg := range msgs {
+				f.Update(msg)
+			}
+			if f.Query != "1=2" {
+				t.Errorf("Query = %q, want %q", f.Query, "1=2")
+			}
+		})
+	}
+}

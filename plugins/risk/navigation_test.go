@@ -93,14 +93,16 @@ func TestView_GivenCtrlW_ShouldWrapLongRowsAndToggleBack(t *testing.T) {
 }
 
 func TestUpdate_GivenCtrlWAndRightWhileLoading_ShouldChangeNothing(t *testing.T) {
-	p, _ := newLifecyclePlugin(t, &sdktest.MockService{})
+	p := longRowPlugin(t)
+	start, loaded := plainView(p), p.outcome.kind
 	p.outcome.kind = outcomeLoading
 
-	p.Update(keyWrap)
 	p.Update(keyRight)
+	p.Update(keyWrap)
 
-	if p.panel.WrapMode() || p.panel.HScroll() != 0 {
-		t.Fatalf("wrap = %v, hscroll = %d while loading, want neither changed", p.panel.WrapMode(), p.panel.HScroll())
+	p.outcome.kind = loaded
+	if got := plainView(p); got != start {
+		t.Fatalf("the keys pressed while loading moved the list:\n%s\nwant:\n%s", got, start)
 	}
 }
 

@@ -12,9 +12,6 @@ type Input struct {
 	// (no plan file). Ignored when a staged plan file is present, per
 	// terraform's own constraint.
 	Targets []string
-	// JSON signals the caller wants JSON-shaped stdout. Apply has no stdout
-	// content today; the field exists for symmetry with other plugins.
-	JSON bool
 	// Plan is the reviewed plan the confirmation describes. nil when no reviewed
 	// plan was handed over.
 	Plan *sdk.PlanSummary

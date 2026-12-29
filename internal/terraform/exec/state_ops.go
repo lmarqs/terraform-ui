@@ -49,9 +49,6 @@ func (s *ExecService) StateRm(ctx context.Context, address string) error {
 	}
 
 	rmOpts := settingOptions[tfexec.StateRmCmdOption](s.settings)
-	if s.statePath != "" {
-		rmOpts = append(rmOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
-	}
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.StateRm(ctx, address, rmOpts...)
 	})
@@ -80,9 +77,6 @@ func (s *ExecService) StateMove(ctx context.Context, source, dest string) error 
 	}
 
 	mvOpts := settingOptions[tfexec.StateMvCmdOption](s.settings)
-	if s.statePath != "" {
-		mvOpts = append(mvOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
-	}
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.StateMv(ctx, source, dest, mvOpts...)
 	})
@@ -111,9 +105,6 @@ func (s *ExecService) Import(ctx context.Context, address, id string) error {
 	}
 
 	importOpts := settingOptions[tfexec.ImportOption](s.settings)
-	if s.statePath != "" {
-		importOpts = append(importOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
-	}
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.Import(ctx, address, id, importOpts...)
 	})
@@ -144,9 +135,6 @@ func (s *ExecService) Taint(ctx context.Context, address string) error {
 	}
 
 	taintOpts := settingOptions[tfexec.TaintOption](s.settings)
-	if s.statePath != "" {
-		taintOpts = append(taintOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
-	}
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.Taint(ctx, address, taintOpts...)
 	})
@@ -176,9 +164,6 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 	}
 
 	untaintOpts := settingOptions[tfexec.UntaintOption](s.settings)
-	if s.statePath != "" {
-		untaintOpts = append(untaintOpts, tfexec.State(s.statePath)) //nolint:staticcheck // required for integration tests with custom state paths
-	}
 	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
 		return tf.Untaint(ctx, address, untaintOpts...)
 	})
