@@ -72,25 +72,20 @@ type Hintable interface {
 	Hints() []KeyHint
 }
 
-// Busy is an optional interface plugins implement to report that Terraform is
-// running for them, which may hold a state lock. The App rejects quitting,
-// navigation and Context changes while any plugin is Busy, so a terraform call
-// is not killed or raced (:q! still quits). A result that is pending without
-// Terraform, such as a policy-only risk assessment, keeps Ready false instead.
-// A view that only waits for a plan it reads, such as Risk, is not Busy
-// (docs/development/views.md, Cancellation).
+// Busy is an optional interface plugins implement to report that a plan, an apply or
+// another change of theirs runs. The App then rejects quitting, other views that can run
+// terraform, and Context changes (:q! still quits). A plugin that only reads, such as a
+// list that loads, is not Busy (docs/development/views.md, Cancellation).
 // The operation decides the answer, not the frame that shows it: it stays true when
 // the user closes that frame or leaves the view, until the operation's own result arrives.
 type Busy interface {
 	Busy() bool
 }
 
-// Cancellable is an optional interface plugins implement to support aborting
-// in-flight terraform operations. The app calls Cancel() when deactivating a
-// plugin or navigating away, which must cancel the context passed to the
-// service so the terraform subprocess is terminated.
-type Cancellable interface {
-	Cancel()
+// RunShower is an optional interface for a plugin whose running log the user can close
+// while the run goes on. ShowRun puts it on top again.
+type RunShower interface {
+	ShowRun()
 }
 
 // Leaver is an optional interface for a plugin that shows something only while the user

@@ -57,8 +57,8 @@ type originRequestMsg struct {
 	request tea.Msg
 }
 
-// UserRequest returns the request that msg carries, or msg itself if it is none. A
-// program's message filter sees the message that carries it.
+// UserRequest returns the request that msg carries, or msg itself if it is none.
+// Only tests that read a view's requests need it.
 func UserRequest(msg tea.Msg) tea.Msg {
 	if m, ok := msg.(originRequestMsg); ok {
 		return m.request

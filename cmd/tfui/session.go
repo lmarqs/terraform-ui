@@ -310,12 +310,9 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 		return err
 	}
 
-	watch := &resultWatch{pending: func() bool {
-		return !activated || resultPending(registry, pluginID, entryID)
-	}}
-
-	runErr := s.runStandalone(app, registry, pluginID, tape, guard, watch)
-	sig, cutShort := guard.Finish(!s.silentStderr && watch.dropped())
+	runErr := s.runStandalone(app, registry, pluginID, tape, guard)
+	dropped := !activated || resultPending(registry, pluginID, entryID) // by the user's quit
+	sig, cutShort := guard.Finish(!s.silentStderr && dropped)
 	if sig == nil { // an interrupt can have caused these errors
 		if err := app.ConfigError(); err != nil {
 			return err
@@ -343,10 +340,9 @@ func (s *Session) RunPluginFrom(_ context.Context, pluginID, entryID string, act
 // runStandalone runs the verb's App headlessly (silent stderr) or under a
 // BubbleTea program on stderr, until the verb finishes or a signal ends it.
 func (s *Session) runStandalone(app ui.App, registry *plugin.Registry, pluginID string,
-	tape []macro.Command, guard *interruptGuard, watch *resultWatch) error {
+	tape []macro.Command, guard *interruptGuard) error {
 	if !s.silentStderr {
-		opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithOutput(s.effects.Stderr), tea.WithoutSignalHandler(),
-			tea.WithFilter(watch.observe)}
+		opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithOutput(s.effects.Stderr), tea.WithoutSignalHandler()}
 		if s.macro.RecordDir != "" {
 			rec := macro.NewRecorder(app, s.macro.RecordDir, 80, 24)
 			_, err := runGuarded(tea.NewProgram(rec, opts...), guard)

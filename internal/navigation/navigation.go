@@ -14,8 +14,7 @@ import (
 
 type Config struct {
 	Registry *plugin.Registry
-	Cancel   func(sdk.Plugin) // cancels what the plugin runs
-	Verb     string           // the standalone verb's plugin ID; empty in the full TUI
+	Verb     string // the standalone verb's plugin ID; empty in the full TUI
 	// IsRequest reports the App's own requests that belong to a view, beside the SDK's.
 	IsRequest func(tea.Msg) bool
 }
@@ -60,7 +59,7 @@ func (n *Navigation) Start(p sdk.Plugin) {
 	n.show(p)
 }
 
-// Step shows p as a workflow step over the active view, which it does not cancel.
+// Step shows p as a workflow step over the active view.
 func (n *Navigation) Step(p sdk.Plugin) {
 	n.below = append(n.below, n.active)
 	n.show(p)
@@ -71,12 +70,11 @@ func (n *Navigation) Open(p sdk.Plugin) Change {
 	entry := Activate
 	if i := slices.Index(n.below, p); i >= 0 {
 		above := append(slices.Clone(n.below[i+1:]), n.active)
-		// Before the views above close: cancelling one can change its result.
 		if n.leavesAsItWas(above[0]) {
 			entry = reopened(p)
 		}
 		for _, view := range above {
-			n.close(view)
+			toRootFrame(view)
 		}
 		n.below = n.below[:i]
 	} else if nav := n.behavior(p); p != n.active || nav != plugin.NavPush {
@@ -87,15 +85,11 @@ func (n *Navigation) Open(p sdk.Plugin) Change {
 	return Change{View: p, Entry: entry}
 }
 
-// The exits share one rule: a view that asks to end is cancelled, while one that the
-// user closes is cancelled only if it is not busy, since terraform then holds a lock.
-
 // Deactivate ends the active view, which asked for it.
 func (n *Navigation) Deactivate() Change {
 	if n.active == nil {
 		return Change{}
 	}
-	n.cfg.Cancel(n.active)
 	if n.active.ID() == n.cfg.Verb {
 		return Change{View: n.active, Quits: true}
 	}
@@ -109,15 +103,11 @@ func (n *Navigation) LastFrameClosed() Change {
 	if _, hasResult := n.active.(sdk.ResultScreen); hasResult && (!ok || !busy.Busy()) {
 		return Change{View: n.active}
 	}
-	n.cancelUnlessBusy()
 	return n.leave()
 }
 
 // GoHome leaves the active view and its return path for Home.
-func (n *Navigation) GoHome() Change {
-	n.cancelUnlessBusy()
-	return n.home()
-}
+func (n *Navigation) GoHome() Change { return n.home() }
 
 // PickerDone goes back from the picker id after its Context switch, which has already
 // reset it. Another pushed view stays on the screen, and is loaded again if the switch
@@ -200,7 +190,7 @@ func (n *Navigation) home() Change {
 }
 
 // leavesAsItWas reports whether the view directly below stays as it was when view
-// ends. Any other view either cancelled the one below or changed what it shows.
+// ends. Any other view can have changed what the one below shows.
 func (n *Navigation) leavesAsItWas(view sdk.Plugin) bool {
 	result, ok := view.(sdk.ResultScreen)
 	return n.behavior(view) == plugin.NavSwitch || ok && result.ResultFailed()
@@ -235,8 +225,7 @@ func reopened(view sdk.Plugin) Entry {
 	return resumed(view)
 }
 
-// leaveFor leaves the active view for one that enters by nav: it cancels the view,
-// unless the new one only covers it, and updates the return path.
+// leaveFor leaves the active view for one that enters by nav, and updates the return path.
 func (n *Navigation) leaveFor(nav plugin.NavBehavior) {
 	overMenuView := nav == plugin.NavSwitch && n.active != nil && n.cfg.Registry.MenuVisible(n.active.ID())
 	if overMenuView && n.behavior(n.active) != plugin.NavSwitch {
@@ -244,43 +233,30 @@ func (n *Navigation) leaveFor(nav plugin.NavBehavior) {
 		return
 	}
 	if nav == plugin.NavPush {
-		if n.active != nil {
-			n.cfg.Cancel(n.active)
-		}
 		n.below = append(n.below, n.active)
 		return
 	}
-	if n.active != nil {
-		n.close(n.active)
-	}
+	toRootFrame(n.active)
 	if !overMenuView { // else one analysis view replaces another over the same view
 		n.dropPath(n.active)
 	}
 }
 
-// dropPath closes the views to return to. except can be among them, and its caller
-// decides whether to cancel it.
+// dropPath closes the views to return to, except one that can be among them.
 func (n *Navigation) dropPath(except sdk.Plugin) {
 	for _, view := range n.below {
-		if view != nil && view != except {
-			n.close(view)
+		if view != except {
+			toRootFrame(view)
 		}
 	}
 	n.below = nil
 }
 
-// close cancels a view and leaves it on its root frame. A covered view may still load,
-// or have details or a confirmation open that its next entry must not find.
-func (n *Navigation) close(view sdk.Plugin) {
-	n.cfg.Cancel(view)
+// toRootFrame closes the details or the question of a view, which its next entry must
+// not find.
+func toRootFrame(view sdk.Plugin) {
 	if s, ok := view.(sdk.Stackable); ok {
 		s.Stack().Clear()
-	}
-}
-
-func (n *Navigation) cancelUnlessBusy() {
-	if b, ok := n.active.(sdk.Busy); !ok || !b.Busy() {
-		n.cfg.Cancel(n.active)
 	}
 }
 

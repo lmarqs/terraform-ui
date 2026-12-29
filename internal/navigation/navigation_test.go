@@ -67,7 +67,6 @@ type fixture struct {
 	reopener                                   *reopenView
 	result                                     *resultView
 	silent                                     *plain
-	cancelled                                  []string
 }
 
 type pinned struct{}
@@ -97,7 +96,6 @@ func newFixture(verb string) *fixture {
 	registry.Build(nil, nil)
 	f.Navigation = navigation.New(navigation.Config{
 		Registry:  registry,
-		Cancel:    func(p sdk.Plugin) { f.cancelled = append(f.cancelled, p.ID()) },
 		Verb:      verb,
 		IsRequest: func(msg tea.Msg) bool { _, ok := msg.(pinned); return ok },
 	})
@@ -132,13 +130,6 @@ func (f *fixture) expect(t *testing.T, active sdk.Plugin, below ...string) {
 	t.Helper()
 	if f.Active() != active || !slices.Equal(f.below(), below) {
 		t.Errorf("active = %s over %v, want %s over %v", id(f.Active()), f.below(), id(active), below)
-	}
-}
-
-func (f *fixture) expectCancelled(t *testing.T, want ...string) {
-	t.Helper()
-	if !slices.Equal(f.cancelled, want) {
-		t.Errorf("cancelled = %v, want %v", f.cancelled, want)
 	}
 }
 
@@ -244,42 +235,12 @@ func TestExit_GivenNothingBelow_WhenTheViewEnds_ShouldEndTheReturnPathAtHome(t *
 	}
 }
 
-func TestExit_GivenABusyOrIdleView_WhenItIsLeft_ShouldCancelABusyOneOnlyIfItAskedToEnd(t *testing.T) {
-	for name, tc := range map[string]struct {
-		exit     func(*fixture)
-		whenIdle []string
-		whenBusy []string
-	}{
-		"deactivate":        {func(f *fixture) { f.Deactivate() }, []string{"picker"}, []string{"picker"}},
-		"last frame closed": {func(f *fixture) { f.LastFrameClosed() }, []string{"picker"}, nil},
-		"go home":           {func(f *fixture) { f.GoHome() }, []string{"picker", "menu"}, []string{"menu"}},
-		"picker done":       {func(f *fixture) { f.PickerDone("picker") }, nil, nil},
-	} {
-		for _, busy := range []bool{false, true} {
-			t.Run(name, func(t *testing.T) {
-				f := newFixture("")
-				f.path(f.menu, f.picker)
-				f.picker.busy = busy
-
-				tc.exit(f)
-
-				want := tc.whenIdle
-				if busy {
-					want = tc.whenBusy
-				}
-				f.expectCancelled(t, want...)
-			})
-		}
-	}
-}
-
 func TestGoHome_GivenCoveredViews_ShouldCloseEachToItsRootFrame(t *testing.T) {
 	f := newFixture("")
 	f.path(nil, f.silent, f.menu, f.analysis)
 
 	f.GoHome()
 
-	f.expectCancelled(t, "analysis", "silent", "menu")
 	if f.menu.stack.Depth() != 1 || f.analysis.stack.Depth() != 2 {
 		t.Errorf("frames of the covered and the left view = %d, %d, want 1, 2", f.menu.stack.Depth(), f.analysis.stack.Depth())
 	}
@@ -292,7 +253,6 @@ func TestGoHome_GivenTheActiveViewInItsOwnPath_ShouldNotCloseIt(t *testing.T) {
 
 	f.GoHome()
 
-	f.expectCancelled(t)
 	if f.menu.stack.Depth() != 2 {
 		t.Errorf("frames = %d, want 2", f.menu.stack.Depth())
 	}
@@ -334,14 +294,14 @@ func TestStandalone_GivenAnExit_ShouldQuitWhenTheVerbEndsOrNothingIsLeft(t *test
 	}
 }
 
-func TestStandalone_GivenTheVerbEnds_ShouldCancelIt(t *testing.T) {
-	f := newFixture("result")
+func TestLastFrameClosed_GivenAResultScreenThatStillWorks_ShouldLeaveIt(t *testing.T) {
+	f := newFixture("")
 	f.path(f.menu, f.result)
 	f.result.busy = true
 
-	f.Deactivate()
+	f.LastFrameClosed()
 
-	f.expectCancelled(t, "result")
+	f.expect(t, f.menu)
 }
 
 func TestLastFrameClosed_GivenAResultScreen_ShouldStayOnIt(t *testing.T) {
@@ -353,7 +313,6 @@ func TestLastFrameClosed_GivenAResultScreen_ShouldStayOnIt(t *testing.T) {
 
 			expectChange(t, f.LastFrameClosed(), navigation.Change{View: f.result})
 			f.expect(t, f.result, "menu")
-			f.expectCancelled(t)
 		}
 	}
 }
@@ -362,7 +321,6 @@ func TestDeactivate_GivenHome_ShouldChangeNothing(t *testing.T) {
 	f := newFixture("")
 
 	expectChange(t, f.Deactivate(), navigation.Change{})
-	f.expectCancelled(t)
 }
 
 func TestPickerDone_GivenThePickerIsNotActive_ShouldLoadOnlyAPushedViewThatWasReset(t *testing.T) {
@@ -436,7 +394,6 @@ func TestPickerRefused_GivenAPickerWithoutAList_ShouldShowTheViewBelowWithoutAct
 			}
 			expectChange(t, got, navigation.Change{View: f.menu, Entry: state.entry})
 			f.expect(t, f.menu, "home")
-			f.expectCancelled(t)
 		})
 	}
 	t.Run("view without a status", func(t *testing.T) {
@@ -479,30 +436,28 @@ func TestPickerRefused_GivenAListOrAnotherView_ShouldStay(t *testing.T) {
 
 			expectChange(t, f.PickerRefused("picker"), navigation.Change{})
 			f.expect(t, view, "menu")
-			f.expectCancelled(t)
 		})
 	}
 }
 
 func TestOpen_GivenEachViewAndBehavior_ShouldLeaveWhatItReplacesAndKeepWhatItCovers(t *testing.T) {
 	for name, tc := range map[string]struct {
-		path      func(*fixture) []sdk.Plugin
-		open      func(*fixture) sdk.Plugin
-		below     []string
-		cancelled []string
+		path  func(*fixture) []sdk.Plugin
+		open  func(*fixture) sdk.Plugin
+		below []string
 	}{
-		"replace from home":                 {func(*fixture) []sdk.Plugin { return []sdk.Plugin{nil} }, func(f *fixture) sdk.Plugin { return f.menu }, nil, nil},
-		"push from home":                    {func(*fixture) []sdk.Plugin { return []sdk.Plugin{nil} }, func(f *fixture) sdk.Plugin { return f.picker }, []string{"home"}, nil},
-		"switch from home":                  {func(*fixture) []sdk.Plugin { return []sdk.Plugin{nil} }, func(f *fixture) sdk.Plugin { return f.analysis }, nil, nil},
-		"replace drops the path":            {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.silent, f.picker} }, func(f *fixture) sdk.Plugin { return f.menu }, nil, []string{"picker", "silent"}},
-		"replace by itself":                 {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu} }, func(f *fixture) sdk.Plugin { return f.menu }, nil, []string{"menu"}},
-		"push keeps the path":               {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.picker} }, func(f *fixture) sdk.Plugin { return f.picker2 }, []string{"menu", "picker"}, []string{"picker"}},
-		"push by itself leaves nothing":     {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.picker} }, func(f *fixture) sdk.Plugin { return f.picker }, []string{"menu"}, nil},
-		"switch covers a menu view":         {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu} }, func(f *fixture) sdk.Plugin { return f.analysis }, []string{"menu"}, nil},
-		"switch covers a pushed menu view":  {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.picker} }, func(f *fixture) sdk.Plugin { return f.analysis }, []string{"menu", "picker"}, nil},
-		"switch replaces a switched view":   {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.analysis} }, func(f *fixture) sdk.Plugin { return f.analysis2 }, []string{"menu"}, []string{"analysis"}},
-		"switch by itself":                  {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.analysis} }, func(f *fixture) sdk.Plugin { return f.analysis }, []string{"menu"}, []string{"analysis"}},
-		"switch from a step drops the path": {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.result} }, func(f *fixture) sdk.Plugin { return f.analysis }, nil, []string{"result", "menu"}},
+		"replace from home":                 {func(*fixture) []sdk.Plugin { return []sdk.Plugin{nil} }, func(f *fixture) sdk.Plugin { return f.menu }, nil},
+		"push from home":                    {func(*fixture) []sdk.Plugin { return []sdk.Plugin{nil} }, func(f *fixture) sdk.Plugin { return f.picker }, []string{"home"}},
+		"switch from home":                  {func(*fixture) []sdk.Plugin { return []sdk.Plugin{nil} }, func(f *fixture) sdk.Plugin { return f.analysis }, nil},
+		"replace drops the path":            {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.silent, f.picker} }, func(f *fixture) sdk.Plugin { return f.menu }, nil},
+		"replace by itself":                 {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu} }, func(f *fixture) sdk.Plugin { return f.menu }, nil},
+		"push keeps the path":               {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.picker} }, func(f *fixture) sdk.Plugin { return f.picker2 }, []string{"menu", "picker"}},
+		"push by itself leaves nothing":     {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.picker} }, func(f *fixture) sdk.Plugin { return f.picker }, []string{"menu"}},
+		"switch covers a menu view":         {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu} }, func(f *fixture) sdk.Plugin { return f.analysis }, []string{"menu"}},
+		"switch covers a pushed menu view":  {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.picker} }, func(f *fixture) sdk.Plugin { return f.analysis }, []string{"menu", "picker"}},
+		"switch replaces a switched view":   {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.analysis} }, func(f *fixture) sdk.Plugin { return f.analysis2 }, []string{"menu"}},
+		"switch by itself":                  {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.analysis} }, func(f *fixture) sdk.Plugin { return f.analysis }, []string{"menu"}},
+		"switch from a step drops the path": {func(f *fixture) []sdk.Plugin { return []sdk.Plugin{f.menu, f.result} }, func(f *fixture) sdk.Plugin { return f.analysis }, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture("")
@@ -512,7 +467,6 @@ func TestOpen_GivenEachViewAndBehavior_ShouldLeaveWhatItReplacesAndKeepWhatItCov
 			expectChange(t, f.Open(target), navigation.Change{View: target, Entry: navigation.Activate})
 
 			f.expect(t, target, tc.below...)
-			f.expectCancelled(t, tc.cancelled...)
 		})
 	}
 }
@@ -540,7 +494,6 @@ func TestOpen_GivenAViewInTheReturnPath_ShouldReturnToItAndCloseTheOnesAbove(t *
 	f.Open(f.menu)
 
 	f.expect(t, f.menu, "home")
-	f.expectCancelled(t, "analysis", "picker")
 	if f.analysis.stack.Depth() != 1 || f.picker.stack.Depth() != 1 || f.menu.stack.Depth() != 2 {
 		t.Errorf("frames = %d, %d, %d, want the views above closed and the one returned to as it was",
 			f.analysis.stack.Depth(), f.picker.stack.Depth(), f.menu.stack.Depth())
@@ -585,26 +538,13 @@ func TestOpen_GivenAReopenerInTheReturnPath_ShouldLetItDecideOnlyIfItStayedAsItW
 	}
 }
 
-// cancelling can turn a failure into something else, as a cancelled load does.
-func TestOpen_GivenCancellingChangesAResult_ShouldDecideOnWhatWasOnTheScreen(t *testing.T) {
-	f := newFixture("")
-	f.result.failed = true
-	registry := plugin.NewRegistry()
-	n := navigation.New(navigation.Config{Registry: registry, Cancel: func(sdk.Plugin) { f.result.failed = false }})
-	n.Start(f.menu)
-	n.Step(f.result)
-
-	expectChange(t, n.Open(f.menu), navigation.Change{View: f.menu, Entry: navigation.Stay})
-}
-
-func TestStep_GivenAView_ShouldCoverItWithoutCancellingIt(t *testing.T) {
+func TestStep_GivenAView_ShouldCoverItAsItIs(t *testing.T) {
 	f := newFixture("")
 	f.path(f.menu)
 
 	f.Step(f.picker)
 
 	f.expect(t, f.picker, "menu")
-	f.expectCancelled(t)
 	if f.menu.stack.Depth() != 2 {
 		t.Errorf("frames = %d, want 2", f.menu.stack.Depth())
 	}
@@ -617,7 +557,6 @@ func TestStart_GivenViewsOpenedBefore_ShouldLeaveNothingUnderneath(t *testing.T)
 	f.Start(f.menu)
 
 	f.expect(t, f.menu)
-	f.expectCancelled(t, "silent")
 	if f.menu.stack.Depth() != 2 {
 		t.Errorf("frames of the started view = %d, want 2", f.menu.stack.Depth())
 	}
@@ -630,14 +569,4 @@ func TestBelow_GivenACallerThatChangesIt_ShouldKeepTheReturnPath(t *testing.T) {
 	f.Below()[0] = f.silent
 
 	f.expect(t, f.picker, "menu")
-}
-
-func TestLastFrameClosed_GivenAResultScreenThatStillWorks_ShouldLeaveIt(t *testing.T) {
-	f := newFixture("")
-	f.path(f.menu, f.result)
-	f.result.busy = true
-
-	f.LastFrameClosed()
-
-	f.expect(t, f.menu)
 }
