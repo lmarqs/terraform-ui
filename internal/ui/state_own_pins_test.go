@@ -226,7 +226,10 @@ func TestStatePins_GivenARowThatIsGone_WhenTheOthersAreDeleted_ShouldPassEveryPi
 }
 
 func TestPins_GivenAnEmptyList_ShouldOfferWhatWorksOnThem(t *testing.T) {
-	for id, empty := range map[string]string{"plan": "No changes to the targeted resources.", "state": "No resources found."} {
+	for id, shown := range map[string][]string{
+		"plan":  {"No changes to the targeted resources.", "a apply A auto-apply ! batch"},
+		"state": {"No resources found.", "! batch"},
+	} {
 		t.Run(id, func(t *testing.T) {
 			planned, listed := changes(web), resources(web)
 			svc := &sdktest.MockService{
@@ -241,12 +244,12 @@ func TestPins_GivenAnEmptyList_ShouldOfferWhatWorksOnThem(t *testing.T) {
 			d.drain(d.press(tea.KeyCtrlR))
 
 			screen := d.screen()
-			for _, want := range []string{empty, "! batch", "^u unpin all"} {
+			for _, want := range append(shown, "^u unpin all") {
 				if !strings.Contains(screen, want) {
 					t.Errorf("screen lacks %q:\n%s", want, screen)
 				}
 			}
-			for _, key := range []string{"e edit", "a apply", "/ filter"} {
+			for _, key := range []string{"e edit", "/ filter"} {
 				if strings.Contains(screen, key) {
 					t.Errorf("screen offers %q, which needs a row:\n%s", key, screen)
 				}

@@ -513,7 +513,7 @@ func (b *Browser[T]) Window(rows []string, blocks []ui.Block, width, height int)
 	b.blocks = blocks
 	pos, _ := b.Position()
 	cursor := ui.Block{Start: pos, End: pos + 1}
-	if blocks != nil {
+	if pos < len(blocks) {
 		cursor = blocks[pos]
 		// RenderWindow scrolls only to the cursor's row: bring back what is above it, the
 		// rest of its block or, for the first stop, the top of the list.

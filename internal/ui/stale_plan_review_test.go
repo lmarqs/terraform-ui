@@ -175,34 +175,53 @@ func TestApp_GivenAShortTerminal_WhenAStalePlanIsReplanned_ShouldKeepTheNotice(t
 	assertStaleReview(t, d, svc)
 }
 
-func TestApp_GivenAStalePlan_WhenTheReplanHasNothingToApply_ShouldShowOnlyItsOutcome(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		err  error
-		want string
-	}{
-		{"no changes", nil, "No changes."},
-		{"failure", errors.New("backend unreachable"), "backend unreachable"},
-	} {
-		for _, key := range []rune{'a', 'A'} {
-			t.Run(tc.name+"/"+string(key), func(t *testing.T) {
-				d, svc := newStalePlanApp(t, "", "invalidation")
-				svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
-					return &sdk.PlanSummary{}, tc.err
-				}
+func TestApp_GivenAStalePlan_WhenTheReplanFails_ShouldShowOnlyTheError(t *testing.T) {
+	for _, key := range []rune{'a', 'A'} {
+		t.Run(string(key), func(t *testing.T) {
+			d, svc := newStalePlanApp(t, "", "invalidation")
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+				return nil, errors.New("backend unreachable")
+			}
 
-				d.drain(d.key(key))
+			d.drain(d.key(key))
 
-				d.expect(t, "plan")
-				screen := d.screen()
-				if !strings.Contains(screen, tc.want) || strings.Contains(screen, stalePlanNotice) || strings.Contains(screen, staleConfirmText) {
-					t.Errorf("want only %q:\n%s", tc.want, screen)
+			d.expect(t, "plan")
+			screen := d.screen()
+			if !strings.Contains(screen, "backend unreachable") || strings.Contains(screen, stalePlanNotice) || strings.Contains(screen, staleConfirmText) {
+				t.Errorf("want only the error:\n%s", screen)
+			}
+			if len(svc.ApplyCalls) != 0 {
+				t.Errorf("applies = %+v, want none", svc.ApplyCalls)
+			}
+		})
+	}
+}
+
+func TestApp_GivenAStalePlan_WhenTheReplanHasNoChanges_ShouldOfferToApplyItLikeAnyOther(t *testing.T) {
+	for key, applies := range map[rune]int{'a': 0, 'A': 1} {
+		t.Run(string(key), func(t *testing.T) {
+			d, svc := newStalePlanApp(t, "", "invalidation")
+			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return &sdk.PlanSummary{}, nil }
+
+			d.drain(d.key(key))
+
+			d.expect(t, "plan")
+			screen := d.screen()
+			for _, want := range []string{noChangesVerdict, stalePlanNotice, "a apply A auto-apply"} {
+				if !strings.Contains(screen, want) {
+					t.Errorf("screen is missing %q:\n%s", want, screen)
 				}
-				if len(svc.ApplyCalls) != 0 {
-					t.Errorf("applies = %+v, want none", svc.ApplyCalls)
-				}
-			})
-		}
+			}
+			if len(svc.ApplyCalls) != 0 {
+				t.Fatalf("applies = %+v, want none", svc.ApplyCalls)
+			}
+
+			d.drain(d.key(key))
+
+			if asks := strings.Contains(d.screen(), staleConfirmText); asks != (key == 'a') || len(svc.ApplyCalls) != applies {
+				t.Errorf("the second %c asks: %t, applies %d times, want %d:\n%s", key, asks, len(svc.ApplyCalls), applies, d.screen())
+			}
+		})
 	}
 }
 
