@@ -154,7 +154,7 @@ Without `-chdir`, a command such as `tfui plan` runs in the project root. In tfu
 
 ## What stops tfui
 
-A setting in `tfui.hcl` that tfui cannot use stops it before it runs terraform. The message names the file and the line:
+A setting in `tfui.hcl` that tfui cannot use stops it before it runs terraform:
 
 ```
 Error: /work/infra/tfui.hcl:5: plugin "risk" has no option "threshhold"
@@ -168,9 +168,6 @@ These stop tfui:
 - a setting or block given twice where only one can count
 - a setting without a value, or with one of the wrong kind, such as text for `parallelism`
 
-Terraform judges the other values, such as a `lock_timeout` that is no duration. An error in `risk_policy` stops only the
-[risk levels](../reference/risk-policy-contract.md#error-codes). `tfui version` stops only when the error can concern the
-binary.
+An error in `risk_policy` stops only the [risk levels](../reference/risk-policy-contract.md#error-codes).
 
-When you switch to a member whose file has an error, tfui shows the error and stays where it was. Correct the file and
-switch again.
+When you switch to a member whose file has an error, tfui shows the error and stays where it was.

@@ -62,19 +62,13 @@ Press `s` on Home. tfui loads the current state.
 | `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state`, but not [while a removal or move runs](../reference/keys.md#leave-a-view-while-it-works) | Any |
 | `q` | Close details; from the list, go Home, or quit a standalone `tfui state`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while a removal or move runs | Any, except an open filter |
 
-When terraform cannot show a resource, the list stays, and one line in it gives the first line of the error until the next key in the list. A terminal too short for both shows the resources without that line.
-
-While a removal or move runs, the first line says what is running and for how long, and:
-
-- The keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
-- Pins cannot change: tfui refuses `Space` and `Ctrl+u`.
-- `Esc` still closes a filter or details but [does not leave the list](../reference/keys.md#leave-a-view-while-it-works).
+While a removal or move runs, the first line says what is running and for how long, and the keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
 
 ### Find a resource by value
 
 Press `/` and type or paste part of a value, such as an ID, an ARN or a tag. From 3 characters on, the filter also searches the text values in each resource's attributes, nested ones included. The characters have to appear next to each other, and upper and lower case are the same. Numbers and booleans are not searched.
 
-The filter takes only [some characters](../reference/keys.md#filter-a-list), so no spaces, `=`, `,` or non-ASCII letters. To find a value that holds one of them, type a part without it.
+The filter takes only [some characters](../reference/keys.md#filter-a-list), so no spaces, `=`, `,` or non-ASCII letters.
 
 Such a row names the first attribute that matches:
 
@@ -83,9 +77,7 @@ Such a row names the first attribute that matches:
 [ ] aws_instance.web[0]  aws_instance (matches tags.env)
 ```
 
-The flat list puts these rows after the ones whose address matches; the tree keeps its order.
-
-A value that terraform marks sensitive is never searched. A filter that is part of one looks the same as a filter without a match.
+A value that terraform marks sensitive is never searched.
 
 ### Deposed objects
 
@@ -96,7 +88,7 @@ When terraform replaces a resource with `create_before_destroy` and cannot destr
 [ ] aws_db_instance.main (deposed 0000000a)  aws_db_instance
 ```
 
-`Enter`, `x` and the filter tell the two apart. The other keys act on the address, as terraform does: `d` and `m` take both objects, `t` and `T` only the current one, and a pin marks both rows.
+`Enter`, `x` and the filter tell the two apart. The other keys act on the address: `d` and `m` take both objects, `t` and `T` only the current one, and a pin marks both rows.
 
 ### Sensitive values
 
@@ -106,9 +98,9 @@ In the detail view, an attribute that terraform marks sensitive, whole or in par
 
 The details are JSON, so a `"` or `\` in a value shows with a backslash before it, and a line break shows as `\n`.
 
-A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk, and when a removal or move starts.
+A revealed value is hidden again when you close the details or another view opens, and when a removal or move starts.
 
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`: from a raw file, the filter also leaves out the rest of an attribute when tfui cannot tell for sure which part of it is sensitive, as in an object whose only keys are `type` and `value`.
+`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`.
 
 ### Delete a resource with its instances
 
@@ -122,7 +114,7 @@ A revealed value is hidden again when you close the details or another view open
 Remove 3 resources from state? (y/n)
 ```
 
-The addresses take the place of the list or the detail view, whole, and the movement keys scroll them. `d` on a row with a key removes only that instance.
+`d` on a row with a key removes only that instance.
 
 ### Batch actions
 
@@ -130,26 +122,15 @@ Pin resources with `Space`, then press `!` to act on all of them. The palette of
 
 **What the pins select.** A pin without its instance key (`aws_instance.web`), as `tfui -target` can set, selects every listed instance. Those rows show as pinned, and `Space` on any of them drops that pin.
 
-**What the question lists.** A delete, taint or untaint question about several resources gives their number and lists each address whole, in place of the view. The movement keys scroll it, and no filter or collapsed module hides an address. They come in the order the action goes through them:
-
-1. the listed resources, in the order of the pins that select them
-2. the pins that match no listed resource, which terraform answers for
-
-**When the pins change**, as when a finished plan unpins a resource it does not change, the palette and any question about the pins close and change nothing. A prompt for a new address or an ID stays open; if the resource is no longer pinned when you submit the last one, the confirmation does not open. A question about the row under the cursor also stays open.
-
 **Moving a pin that matches no listed resource** does nothing and says so, because `state mv` moves every instance of an address without its instance key.
 
 ### How a batch delete runs
 
-- **One call covers a resource and its instances.** After the address of a resource without a key, delete makes no call for its instances: terraform already removed them and would fail to find one again. The question and the result count such an instance when it is listed, and leave out a pin on an unlisted one.
-- **Some pins are left out.** `state rm` removes every instance of an address without its instance key, so delete skips an unlisted pin without one, such as `aws_instance.web`. It keeps one that names a single instance, such as `aws_instance.web[0]`. The question starts with the pins it skips, naming two and counting the rest, and still asks about the other resources.
+- **One call covers a resource and its instances.** After the address of a resource without a key, delete makes no call for its instances: terraform already removed them and would fail to find one again.
+- **Some pins are left out.** `state rm` removes every instance of an address without its instance key, so delete skips an unlisted pin without one, such as `aws_instance.web`. It keeps one that names a single instance, such as `aws_instance.web[0]`. The question starts with the pins it skips and still asks about the other resources.
 - **The first error stops it.** If it had already removed some, the result says how many above the error, as in "1 of 2 removed".
 
 Whenever a delete, from the palette or with `d`, removes something, or a move succeeds, the plan is marked stale: Plan re-plans the next time you open it.
-
-### A terminal too small for the question
-
-A question that [does not fit the terminal](../reference/keys.md#a-terminal-too-small-for-the-question), such as one about an address too long for it, closes and changes nothing. Make the terminal larger and press the key again.
 
 ## Moving between screens
 

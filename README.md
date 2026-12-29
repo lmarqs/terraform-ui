@@ -6,7 +6,7 @@ on each change, apply all of it or only what you pinned, and browse and edit the
 ![tfui home screen, then a plan review with risk badges and an apply confirmation](docs/assets/demo/hero.gif)
 
 tfui runs the `terraform` you have, with your credentials and configuration, and shows what it returns. Opening tfui or
-running a plan changes no infrastructure; an apply does.
+running a plan changes no infrastructure.
 
 ## Install
 

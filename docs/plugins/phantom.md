@@ -28,8 +28,6 @@ Every attribute that the update changes must differ only in null against an abse
 | `["rm", "x"]` | `["x", "rm"]` | No: the order of a list can matter |
 | `"{\"a\":1,\"b\":2}"` | `"{\"b\":2,\"a\":1}"` | No: tfui does not look inside JSON strings |
 
-Creates, deletes and replaces are never phantom.
-
 ## Where the mark shows
 
 - [Plan](plan.md) and [Blast Radius](blastradius.md) show `(phantom)` on the change. Its details in Plan say

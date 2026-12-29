@@ -10,7 +10,7 @@ audience: "New users who know Terraform and have not run tfui yet"
 # Getting started
 
 Install tfui, run `tfui` in a Terraform root module, and press `p`: tfui runs `terraform plan` and shows each
-change as a row with a risk badge. This page takes you there, then shows the same plan run from a script.
+change as a row with a risk badge.
 
 ## Install
 
@@ -47,15 +47,13 @@ tfui
 ```
 
 tfui opens on Home: one row per screen, each with the key that opens it. Press a key, or move with `j`/`k` and press
-`Enter`. On Home, `q` quits tfui. A project with [several root modules](#projects-with-several-root-modules) opens on a
-picker instead, and shows Home once you pick one.
+`Enter`. A project with [several root modules](#projects-with-several-root-modules) opens on a picker instead.
 
 ![tfui home screen, then a plan review]({{ site.baseurl }}/assets/demo/hero.gif)
 
 ## Review a plan
 
-1. Press `p`. tfui runs `terraform plan` and lists the changes. `Ctrl+t` groups them by module, as a tree,
-   and pressing it again returns to the list.
+1. Press `p`. tfui runs `terraform plan` and lists the changes. `Ctrl+t` groups them by module, as a tree.
 2. Each change carries a risk badge: critical, high, medium or low. [Risk analysis](../plugins/risk.md)
    gives the rules.
 3. Move to a change and press `Enter` to read its attribute diff. `Esc` returns to the list.
@@ -76,7 +74,7 @@ tfui plan -project ./infra -ci
 # The plan as JSON (terraform show -json) on stdout
 tfui plan -project ./infra -ci -json | jq .
 
-# Apply without a prompt needs explicit approval, as with terraform
+# Apply without a prompt needs explicit approval
 tfui apply -project ./infra -ci -auto-approve
 ```
 

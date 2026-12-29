@@ -37,7 +37,7 @@ What the user wants decides the main screen.
 The result of an action plugin:
 
 - Success says what was done. Its hints only leave, show the log or lead to the next step, such as `p plan`.
-- Success offers no second run and no `^r`. A user who wants one opens the plugin again.
+- Success offers no second run and no `^r`.
 - An error keeps what the user needs to fix it: Init's `Enter` returns to the filled form, and the others retry with
   `Ctrl+r`.
 
@@ -154,8 +154,8 @@ During a load and after an error the bar has these hints:
 | State, Outputs, Workspaces, Validate, Import | `q` | `^r retry`, `q` |
 | Risk, Phantom, Blast Radius | `Esc back` | `^r retry`, `Esc back` |
 | Taint, Untaint, Force Unlock | `q` | `^r retry`, `Esc back`; Force Unlock also `q` |
-
 - Once `q` has closed the log of a run, the hints are those of the view below: `q` in Plan, the form's in Init.
+
 - `^r` is left out where a retry cannot help: a plan read from stdin, an applied plan file, also one from Plan, an
   invalid risk threshold, a plan with an error that Risk or Blast Radius could still assess.
 - A list that loads again under an open filter hints only `Esc`.
@@ -187,8 +187,7 @@ What a key does decides its form, and its form decides where it shows.
 
 ### Assigned and free keys
 
-Before you use a free key, add it here. The meaning is the short form; [Keys](../reference/keys.md) and each
-[feature page](../features/index.md) say what a key does.
+Before you use a free key, add it here.
 
 | Key | Meaning |
 |-----|---------|
@@ -270,7 +269,7 @@ back to an idle view is an entry too; for Plan it runs `terraform plan`. These l
 | Anything else | Text in `sdk.StyleFaintItalic` with the time from a `ui.Timer`, from the start: `Loading workspaces... 4s`. Console and Version show no time |
 
 When the command ends, its result or error takes the place of the log: Plan shows its list, Apply and Init a result screen.
-`l` opens the log again in Plan and Apply. A log has no actions bar, because there is nothing to act on.
+`l` opens the log again in Plan and Apply. A log has no actions bar.
 
 ### Cancellation
 
@@ -297,8 +296,7 @@ What the user sees is in [Leave a view while it works](../reference/keys.md#leav
 - The error takes the place of the content, in `sdk.StyleError`, after `Error: ` or what failed, such as `Apply failed: `.
   If the failed run still has rows to show, as in Risk and Blast Radius, show both, with the hints of both.
 - Show terraform's own output. Do not sanitize or summarize it.
-- When only a detail fails, keep the list, and show the first line of the error in it. State does so when it cannot
-  inspect a resource.
+- When only a detail fails, keep the list, and show the first line of the error in it.
 - A lock error in Plan or State shows who holds the lock and since when, with `u force-unlock` in the actions bar.
 
 ## Questions
@@ -329,8 +327,7 @@ cancelling another.
 ## Lists and scrolling
 
 In a view that scrolls, the plugin decides which rows exist and where the cursor is, and `ui.ContentPanel`
-(`pkg/sdk/ui/content_panel.go`) formats them: it cuts, wraps, pans, marks the cursor row and draws the gutter. Moving through
-rows depends on what they mean, which differs per plugin; formatting them is the same everywhere.
+(`pkg/sdk/ui/content_panel.go`) formats them: it cuts, wraps, pans, marks the cursor row and draws the gutter.
 
 | To draw | Call | To move |
 |---|---|---|

@@ -12,9 +12,6 @@ audience: "Scripts and agents calling tfui, and contributors changing output"
 **Every `tfui <command>` opens its plugin standalone, with the TUI on stderr, and writes its output to stdout on exit.
 A headless run has no TUI and writes the output as soon as the plugin is done.**
 
-This follows the fzf model: interactive UI on stderr, structured output on stdout, so a user gets full interactivity
-and pipe composability at once.
-
 ## Modes
 
 | Mode | TUI | stdout | Selected by |
@@ -36,19 +33,16 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 
 ### What headless changes
 
-- The macro driver runs the plugin in place of a terminal: no alt-screen, no keyboard input.
-- Output is written when the plugin is ready or reaches a terminal state.
-- The action verbs (`taint`, `untaint`, `import`) skip their confirmation: CLI arguments are declared intent, as in
-  terraform's own prompt-free commands.
-- `tfui apply` requires `-auto-approve`, as `terraform apply` does (see the table below).
+- The action verbs (`taint`, `untaint`, `import`) skip their confirmation.
+- `tfui apply` requires `-auto-approve`.
 - Exit codes are the same as in standalone mode.
 
 ## Rules
 
 1. **stdout = data.** Tree views, JSON, resource lists, summaries. Never TUI rendering.
 2. **stderr = TUI.** Alt-screen rendering in standalone mode, and status messages. Never data.
-3. **`-json` controls format, not mode.** Both standalone and headless runs respect `-json` — it changes what's written to stdout, not whether the TUI appears.
-4. **`-ci` controls mode, not format.** Disables TUI entirely. Output format determined by `-json` flag independently.
+3. **`-json` controls format, not mode.** Both standalone and headless runs respect it.
+4. **`-ci` controls mode, not format.**
 5. **A piped stdout keeps the TUI.** `tfui plan | jq` renders the TUI on stderr and sends the output to `jq` on exit.
 
 ## Full I/O Table
@@ -178,7 +172,7 @@ resolution applies to commands only.
 | `143` | Terminated by SIGTERM | All commands |
 | `129` | Hung up by SIGHUP, as when the terminal closes | All commands |
 
-[`tfui apply` refusing a loaded plan](#pre-seeded-data-on-subcommands) exits 1. So do `tfui plan` and `tfui risk` on a
+`tfui plan` and `tfui risk` exit 1 on a
 [loaded plan that failed](../plugins/plan.md#a-loaded-plan-that-failed), whether or not it has changes.
 
 A flag or argument error that stops the command before its plugin runs exits 1. So does
@@ -194,35 +188,25 @@ Console evaluation: it is killed if it has not stopped 10 seconds after the inte
 behind. tfui then runs plugin cleanup and exits 130 for SIGINT, 143 for SIGTERM or 129 for SIGHUP, whatever the plugin
 would have returned. It writes nothing to stdout after a signal. A second signal, or any signal while tfui waits, ends
 tfui at once: it kills a running Console evaluation, writes a note to stderr, runs plugin cleanup, and exits with the
-code of that signal. A SIGHUP never forces the exit, because closing one terminal sends several, and after another
-signal, or a quit that cut terraform off, it leaves the exit code as it is. The note is `terraform was stopped without
+code of that signal. A SIGHUP never forces the exit, because closing one terminal sends several. The note is `terraform was stopped without
 finishing`, or, for `force-unlock` without `-force`, `tfui state VERB` and, on a system other than Linux, for every command but a Console
-evaluation, `tfui stopped without waiting for terraform, which may still be running`. A signal after terraform has
-finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run, with the code of that signal
-and without the note. tfui keeps the signals until the process exits, so one that arrives after the run returned, even a
-SIGINT the parent process had set to ignore, still sets the exit code. A SIGHUP that the parent process had set to
+evaluation, `tfui stopped without waiting for terraform, which may still be running`. A SIGHUP that the parent process had set to
 ignore, as `nohup` does, stays ignored. On a system where terraform does not run in its own process group (anything but
 Linux), terraform already receives the terminal's Ctrl+C, and tfui does not forward a SIGINT or SIGTERM again, except to
 a Console evaluation, to start its 10 seconds. It does interrupt terraform on a first SIGHUP, which may have been sent
 to tfui alone; when the terminal closed, terraform got the SIGHUP too and has already ended, without releasing its state
 lock ([why terraform gets one interrupt](../decisions/interrupts-reach-terraform-once.md)).
 
-`tfui force-unlock` without `-force` and `tfui state VERB` leave the terminal to terraform, which can ask a question
-there. On every system,
-the terminal's Ctrl+C then reaches terraform too, so tfui does not forward a SIGINT, not even one sent to tfui alone.
+`tfui force-unlock` without `-force` and `tfui state VERB` leave the terminal to terraform. On every system,
+the terminal's Ctrl+C then reaches terraform too, so tfui does not forward a SIGINT.
 It interrupts terraform on a first SIGTERM or SIGHUP.
 
 Quitting the TUI while terraform runs interrupts terraform the same way and writes
 `Waiting for terraform to stop… (Ctrl+C again to force)` to stderr while tfui waits. The run was cut short, so tfui
-treats it as SIGINT: no stdout, the plugin's stderr, exit 130. The same holds when a quit drops
-the result a plugin verb waited for, even if terraform finished while the TUI closed. A quit after tfui took the result
-keeps the run's own output and exit code, and a quit that leaves or declines a confirmation cuts nothing short. Over the
+treats it as SIGINT: no stdout, the plugin's stderr, exit 130. Over the
 running log of `plan`, `apply` or `init`, `Ctrl+C` cancels terraform without quitting, and leaving after terraform has
 ended keeps the cancelled run's own exit code and error. Leaving
-`init`'s form without running init exits 0 and writes nothing. While an editor opened from the TUI holds the terminal,
-tfui ignores SIGINT and SIGTERM, so a Ctrl+C there is the editor's; after a SIGHUP, the run ends once the editor has. A
-macro run starts no terraform process and never waits: the first signal
-stops its tape before the next command, or inside a `sleep` or `wait`.
+`init`'s form without running init exits 0 and writes nothing.
 
 ## Plan tree view
 
@@ -254,8 +238,7 @@ The `Plan:` line is the one terraform prints for the plan:
   and under its change.
 - ` Actions: N to invoke.` ends the line when applying invokes provider actions, which have no line in the list.
 - Moves, forgets and outputs are in no count. A plan with nothing else has the line
-  `Plan: 0 to add, 0 to change, 0 to destroy.`, and so does one with no changes; the list and the exit code tell them
-  apart. Terraform itself prints no `Plan:` line when only outputs change or nothing does.
+  `Plan: 0 to add, 0 to change, 0 to destroy.`, and so does one with no changes. Terraform itself prints no `Plan:` line when only outputs change or nothing does.
 
 `(phantom)` after the address marks an update whose values differ only in null against an absent field:
 [Phantom Changes](../plugins/phantom.md#what-counts-as-phantom) has the rules. It still counts as a change in the summary, the risk
@@ -346,8 +329,7 @@ no-op aws_s3_bucket.logs: not assessed (no_op)
 ### Errors of a risk policy
 
 An error is a line `risk unavailable: <code>`, with ` for <address>` when it concerns one change; if several failed, it
-names the first by address. The [policy contract](risk-policy-contract.md#error-codes) lists the codes. When terraform
-fails, its own error is printed instead.
+names the first by address. The [policy contract](risk-policy-contract.md#error-codes) lists the codes.
 
 ## Pipe Scenarios
 
@@ -358,16 +340,12 @@ fails, its own error is printed instead.
 # On quit, tree view flows to grep via stdout.
 tfui plan | grep "aws_"
 
-# TUI renders on stderr, user reviews plan interactively.
 # On quit, JSON flows to jq via stdout.
 tfui plan -json | jq '.resource_changes[].address'
 
-# TUI renders on stderr for state browsing.
 # On quit, addresses flow to wc.
 tfui state | wc -l
 ```
-
-In pipe scenarios, the TUI blocks the downstream process until the user quits. This is intentional — the user reviews interactively, then the result flows.
 
 ### Headless in scripts
 
@@ -401,15 +379,14 @@ tfui -macro ./deploy.tape -plan ./plan.json
 The fzf model is proven: render UI on stderr (or /dev/tty), emit result on stdout. This means:
 - `tfui plan | jq` works — TUI is interactive while pipe stays clean
 - stdout is always machine-parseable (no ANSI escape sequences mixed in)
-- The TUI is feedback/interaction, stdout is data — clean Unix separation
 
 ### Why block until user quits?
 
-The user reviews the plan interactively (expand/collapse, filter, inspect attributes), then presses `q` to exit. Only then does the output flow to stdout. This is the same UX as `fzf`, `less`, or `git log` with a pager — review, then exit, then the terminal has the result.
+The user reviews the plan interactively (expand/collapse, filter, inspect attributes), then presses `q` to exit. Only then does the output flow to stdout. This is the same UX as `fzf`, `less`, or `git log` with a pager.
 
 ### Why `-ci` instead of auto-detecting stdout pipe?
 
-When stdout is piped (`tfui plan | jq`), we still show the TUI on stderr. The user wants both: interactive review AND piped output. Auto-disabling TUI on pipe would break this.
+When stdout is piped (`tfui plan | jq`), we still show the TUI on stderr. The user wants both: interactive review AND piped output.
 
 `-ci` is the explicit "I don't want any TUI at all" signal; the other triggers are in [Mode resolution](#mode-resolution). Runners that set `CI=true`, such as GitHub Actions, run headless because their stderr is not a TTY.
 
@@ -421,4 +398,4 @@ An AI agent may attach a terminal to the commands it runs, but nobody watches th
 
 ### Why full TUI (`tfui` no args) uses stdout?
 
-The full multi-plugin TUI has no single "result" to emit — it's a dashboard. Rendering on stdout (alt-screen) is standard for full-screen TUI apps. Only standalone mode (single plugin invocation) uses the stderr+stdout split, and `tfui -dry-run`, whose result is the recorded commands for review; they are shell-quoted and carry `-chdir=<dir>`, the directory terraform runs in (the `-chdir` member, else the [`basedir`](cli-reference.md#global-flags), else the project).
+The full multi-plugin TUI has no single "result" to emit — it's a dashboard. Rendering on stdout (alt-screen) is standard for full-screen TUI apps. Only standalone mode (single plugin invocation) uses the stderr+stdout split, and `tfui -dry-run`, whose result is the recorded commands for review.

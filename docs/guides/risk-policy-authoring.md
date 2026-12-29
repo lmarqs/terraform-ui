@@ -67,7 +67,7 @@ terraform plan -out tfplan.out
 terraform show -json tfplan.out | tfui risk -ci -plan -
 ```
 
-The report shows each change with its level and your reason. `risk unavailable: compilation_failed` although the tests
+`risk unavailable: compilation_failed` although the tests
 pass means that the policy uses a function that OPA has and tfui [does not allow](../reference/risk-policy-contract.md#what-rego-can-use).
 
 The [policy contract](../reference/risk-policy-contract.md) lists everything a rule can read and return.

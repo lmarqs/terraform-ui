@@ -45,7 +45,7 @@ its source. "Not documented" means that these do not mention it.
 | Windows | No | Runs on Python 3.10 or newer | Yes | Yes |
 | License | MIT | Apache 2.0 | AGPL 3.0 | MIT |
 
-SayYoungMan/tfui also installs a command named `tfui`. With both installed, the one that comes first on your `PATH` runs.
+SayYoungMan/tfui also installs a command named `tfui`.
 
 To try the tfui of this site, [install it](../guides/getting-started.md) and
 [review a large plan](../guides/review-large-plan.md).

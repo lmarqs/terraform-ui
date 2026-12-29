@@ -30,8 +30,8 @@ Start from State or Plan:
 tfui asks first. After `y`, it runs terraform for one resource after the other and stops at the first error. `Ctrl+r`
 then continues with the resource that failed.
 
-When it is done, `p` opens Plan, which plans again and shows what the next apply does. `Esc` goes back to where you
-started. State marks a tainted resource with `[tainted]`.
+When it is done, `p` opens Plan, which plans again and shows what the next apply does. State marks a tainted
+resource with `[tainted]`.
 
 ## On the command line
 

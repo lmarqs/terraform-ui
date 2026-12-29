@@ -39,11 +39,7 @@ These keys work in every list, details view and log. In a list they move the cur
 | `PgDn` / `PgUp` | Down / up by a page |
 | `Home` / `End` or `g` / `G` | To the first / last row |
 
-- Movement stops at the first and the last row.
-- A page is what the view shows at once, so nothing is skipped between two pages.
 - When the selected item is taller than the view, `↓`, `↑`, `PgDn` and `PgUp` scroll inside it first.
-- `PgUp` enters such an item from below at its last line, and so does `End` on the last item. The other keys enter it at
-  its first line.
 - A log that follows new lines stops when you move up. `End` or `G` makes it follow again.
 
 Some places take fewer of these keys:
@@ -52,7 +48,6 @@ Some places take fewer of these keys:
 |-------|----------------|
 | Open filter | `↑` and `↓`, by one; letters are typed |
 | Question in Plan or State that [lists resources](#which-resources-a-question-is-about) | All of them; they scroll the list |
-| Text prompt | None; letters are typed |
 | Forms and Home | `↑`, `↓`, `j` and `k` |
 | Console | `PgUp` and `PgDn` scroll the output; `↑` and `↓` recall expressions |
 
@@ -72,9 +67,6 @@ Some places take fewer of these keys:
 | `←` / `→` | Scrolls sideways while wrapping is off | Lists and details with long rows |
 | `x` | Reveals the next sensitive value ([Plan](../plugins/plan.md#sensitive-values), [State](../plugins/state.md#sensitive-values)), and hides it after the last | Details in Plan and State |
 | `Ctrl+r` | Loads the view again, or retries after an error; stays in the view | Views that load something |
-
-A key that acts on the selected row does nothing while the list is not on screen, such as during a load or after an error.
-`!` acts on the pins, so it still opens on a failed plan, but not while a plan runs.
 
 ### Pins
 
@@ -100,39 +92,24 @@ In State, 3 characters or more also [find a resource by an attribute value](../p
 - In Plan, a filter that is exactly an action symbol, such as `+` or `-/+`, [keeps the changes of that
   action](../plugins/plan.md#filter-by-action).
 - In Outputs, the filter takes every printable ASCII character except `/`, the space included, and ignores `Enter`.
-- Pasted text goes into the filter once, without the characters it does not take. It never triggers a key.
-- `Backspace` in an empty filter does nothing.
-- `/` does nothing until the list has loaded, or in a plan without changes.
-- The list can load again while you type. The filter keeps its text, unless the load fails: the error then replaces the
-  list and closes the filter.
-
 ## Risk, Phantom Changes and Blast Radius
 
 `R`, `P` and `B` work on Home and in every view that Home lists, except Console, which takes them as text. Elsewhere, as
 in Apply's confirmation, they do nothing. They open over the view and leave it as it is, even while it loads.
 
-- `Esc` returns to that view with its pins, details and form fields, without running terraform again. If the directory
-  or the workspace changed meanwhile, the view loads again.
-- Another of the three keys replaces the open analysis; `Esc` still returns to the first view. The key of the analysis
-  that is open does nothing.
-- `q`, or opening a view that is not below, such as with `C` or `:plan` over State, leaves both views. It stops what the
-  one below was loading and closes its details. A command that names the view below [goes back to it](#go-back).
+- `Esc` returns to that view with its pins, details and form fields, without running terraform again.
+- Another of the three keys replaces the open analysis; `Esc` still returns to the first view.
+- `q`, or opening a view that is not below, such as with `C` or `:plan` over State, leaves both views.
 - `:workspace` and `:chdir` open on top. `Esc`, or `Enter` on a row, returns to the analysis.
-- While terraform runs a plan, an init or a workspace change, the keys are refused and the bottom line says why. A list
-  that is loading does not refuse them, but a plan that the analysis needs waits for that load to end.
-  An analysis that you left with `q` while its own plan runs [opens again](#leave-a-view-while-it-works).
+- While terraform runs a plan, an init or a workspace change, the keys are refused and the bottom line says why.
 
 ## Go back
 
 - `Esc` returns to the view you came from when the current one was opened from it, such as Taint from State, but not
   [while its terraform runs](#leave-a-view-while-it-works).
 - Opening a view that is still open below, by its key or a command, goes back to it and closes the views above it.
-  `Esc` from there leads where it did before.
 - Going back this way to a view that failed, or to a plan that a change of state or configuration made outdated, runs it
   again; Plan also reads the risk policy again. `Esc` does neither. Changed pins do not make a plan outdated: press `Ctrl+r` to plan with them.
-- A key acts on what was on screen when you pressed it. If that view or question closes before tfui gets to the key,
-  the key is dropped.
-
 ## Leave a view while it works
 
 - **What terraform runs for a view goes on** when you go Home with `q`: a plan, an apply, an init, a removal or a move in
@@ -144,24 +121,21 @@ in Apply's confirmation, they do nothing. They open over the view and leave it a
 - **`Esc` neither leaves such a view nor stops its terraform.** It still closes what is open on top, such as a filter,
   details or a question. [`Ctrl+C`](#stop-terraform-with-ctrlc) is the only key that stops terraform.
 - **The view that is working opens again** by its key or its command, and shows its log or its progress. Terraform does
-  not start a second time. tfui refuses this too while a second command runs, so neither is stopped.
+  not start a second time.
 - **A view that only reads stops** when you leave: a load of State, Outputs, Validate or the workspaces, and an
-  evaluation in Console. The next visit loads the list again. `Esc` leaves these views too, except Validate.
+  evaluation in Console. `Esc` leaves these views too, except Validate.
 - **Risk, Phantom Changes and Blast Radius** only read too, so `Esc` leaves and cancels the plan that runs for them. `q`
   lets that plan go on.
-- **After a removal or a move in State** that succeeds, the list loads again, wherever you are.
-
 ## Stop terraform with Ctrl+C
 
 While the log of a plan, an apply or an init is on screen:
 
 1. `Ctrl+C` asks terraform to stop. It finishes what it must and ends by itself.
-2. `Ctrl+C` again asks whether to quit tfui. `y` or `Ctrl+C` quits; `n` or `Esc` returns to the log. If terraform ends
-   first, the question closes.
+2. `Ctrl+C` again asks whether to quit tfui. `y` or `Ctrl+C` quits; `n` or `Esc` returns to the log.
 3. After you quit, tfui waits for terraform. `Ctrl+C` during that wait forces the exit and may leave infrastructure in a
    partial state.
 
-Anywhere else, `Ctrl+C` quits tfui: over a finished log, and also with a prompt or the command line open. A terraform
+Anywhere else, `Ctrl+C` quits tfui. A terraform
 that is still running is asked to stop, and tfui waits for it as in step 3.
 
 ## Answer a question
@@ -175,31 +149,23 @@ A view asks before it applies a plan, changes the state, deletes a workspace or 
 ### Which resources a question is about
 
 - In Plan and State, a question about one resource names it. A question about several gives their number and lists every
-  address in place of the view, in the order tfui goes through them.
+  address in place of the view.
 - Apply's confirmation has [a list of its own](../plugins/apply.md#confirmation): only what is destroyed or replaced, and
   not always every address.
 - A long address in a list continues on the next row, and the row before it ends in `↵`.
-- A character that you could not see, or could take for a space, shows as its code: a tab is `\x{9}`, and a byte that is
-  not text is `\x{byte 85}`. A `\x{` that is in the address itself shows as `\x{5c}x{`. Terraform gets the address
-  unchanged.
+- A character that you could not see, or could take for a space, shows as its code: a tab is `\x{9}`.
 
 ### When a question closes by itself
 
-It then changes nothing.
-
-- A question about the pins closes when the pins change, such as when a finished plan unpins a resource, and the bottom
-  line gives the reason. A question about the selected row stays open.
-- Every question and prompt closes when the directory or the workspace changes.
-- A prompt for text, such as the new address of a move, stays open when the pins change. The question after it closes
-  instead.
+A question about the pins closes, and changes nothing, when the pins change, such as when a finished plan unpins a
+resource. The bottom line gives the reason.
 
 ### A terminal too small for the question
 
 tfui does not take a `y` for one of these questions while you cannot read it whole:
 
 - A question in the bottom line closes, and the line says that the terminal is too small for it. Make the terminal larger and press
-  the key again. This also happens when one address, or one character of it, does not fit. A prompt for text stays open
-  at any size.
+  the key again.
 - The confirmation of an apply, the deletion of a workspace, and the question about quitting over the log of a plan, an
   apply or an init take the whole terminal when they need the room. If that is still too small, tfui asks for a larger
   terminal and ignores `y` until it is; `n` and `Esc` still cancel.
@@ -214,8 +180,6 @@ project, the directory and the workspace.
 - `Esc` goes back as usual, and quits from the view that the command opened, but not from Validate or
   during [a run that `Esc` does not leave](#leave-a-view-while-it-works).
 - `:`, `C`, `R`, `P` and `B` do nothing: there is no Home and no other view to go to.
-- What a view opens as its next step still works: Plan opens Apply, and State opens Taint, Untaint and Import. After
-  one of those three, `p` is not offered, because Plan cannot be opened from there.
-- `Ctrl+r` works as in the full tfui.
-- The view is drawn on stderr, and the terminal is restored when it closes. A command that has a result to print then
+- What a view opens as its next step still works: Plan opens Apply, and State opens Taint, Untaint and Import.
+- The view is drawn on stderr. When it closes, a command that has a result to print
   writes it to stdout, so you can pipe it. The [CLI I/O contract](cli-io-contract.md) says what each command prints.

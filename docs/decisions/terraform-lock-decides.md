@@ -31,7 +31,7 @@ lock the state, and another command that needs the lock fails.
 
 - **Terraform knows what can run together** (rule 1). A refusal by tfui would also block what works, such as listing
   resources during a plan.
-- **Leaving a view is not a request to stop** (rule 3). The user may want to see another.
+- **Leaving a view is not a request to stop** (rule 3).
 
 ## What it costs
 

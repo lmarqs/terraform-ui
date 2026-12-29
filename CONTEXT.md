@@ -19,11 +19,11 @@ A directory declared in `tfui.hcl` via `member "path" {}` blocks. The set of val
 _Avoid_: child, subdirectory, component
 
 **Workspace**:
-A Terraform workspace within a chdir. Standard terraform concept, no redefinition.
+A Terraform workspace within a chdir.
 _Avoid_: environment, stage
 
 **Context**:
-The complete operating environment: Project + Chdir + Workspace + resolved execution parameters (var-files, vars, parallelism, lock settings, scoped service). Represents "where am I operating and with what parameters." Replaced atomically on context switch — never patched field-by-field.
+The complete operating environment: Project + Chdir + Workspace + resolved execution parameters (var-files, vars, parallelism, lock settings, scoped service). Replaced atomically on context switch — never patched field-by-field.
 _Avoid_: session, scope, state (when meaning location), execution context, resolved options
 
 **Return Path**:
@@ -63,11 +63,11 @@ The public contract (`pkg/sdk/`) that plugins depend on. The only allowed import
 _Avoid_: API, library, framework (when referring to the plugin contract)
 
 **Action Mode**:
-The mode a plugin is in while executing-and-reporting: run → result → render → ctrl+r retry → emit success events, with a cancellable context and an elapsed timer. A plugin enters it after gathering input (confirm / form / manual entry) and returns to idle when done; it can gain or shed the mode as it evolves.
+The mode a plugin is in while executing-and-reporting: run → result → render → ctrl+r retry → emit success events, with a cancellable context and an elapsed timer. A plugin enters it after gathering input (confirm / form / manual entry) and returns to idle when done.
 _Avoid_: verb-first (it names a mode, not a plugin class); operation, task, command
 
 **Action Runner**:
-The embeddable capability (`sdk.ActionRunner`) that provides **Action Mode**, configured per operation with an `sdk.ActionSpec` (the operation, its success events, and labels). Plugins compose it to execute-and-report; taint, untaint, import, and forceunlock use it.
+The embeddable capability (`sdk.ActionRunner`) that provides **Action Mode**, configured per operation with an `sdk.ActionSpec` (the operation, its success events, and labels). Taint, untaint, import, and forceunlock use it.
 _Avoid_: operation, task, command (for the runner); verb (for the spec — it is an ActionSpec)
 
 ### UI Zones
@@ -131,15 +131,8 @@ _Avoid_: store, buffer, data layer
 ## Relationships
 
 - A **Project** contains one or more **Members**
-- A **Chdir** is exactly one **Member** selected at runtime
-- A **Workspace** exists within a **Chdir**
-- A **Context** is one **Project** + one **Chdir** + one **Workspace** + their resolved execution parameters; replaced atomically on switch
-- A **Plugin** contains one or more **Frames** (via a stack)
-- A **Pin** in Plan becomes a **Target** on a **Replan**; a **Pin** in State never does
 - A **Pin** is a resource address; it belongs to the current **Context** and ends with it
 - A module row is not a **Pin** target; it resolves to the resource addresses beneath it, and one gesture toggles them as a group
-- Both **ExecService** and **MacroService** read from the same **ServiceCache**
-- The **Actions Bar** lives inside the bordered frame; the **Hint Bar** lives outside it
 - The **Scroll Gutter** spans content rows only (not the actions bar)
 
 ### Data Flow
@@ -152,8 +145,6 @@ Context ──→ Plan ──→ Apply
 
 - **Context** is owned by the app. Plugins are downstream consumers — they read from it, never write to it.
 - **Plugins derive state** from Context (pins, plan file, filtered views). When Context changes, all derived state is invalidated — full reset.
-- **Plan produces a plan file** as its output artifact. If resources are pinned in Plan, it runs a targeted plan (`terraform plan -target=X`). The plan file is only handed to Apply when it matches the user's current intent.
-- **Apply consumes the plan file**. It confirms and executes — never re-plans, never reads targets, never accesses shared options. Apply's sole input is the artifact Plan produced.
 - **Invalidation flows upstream**: a state-mutating operation (state rm, taint) signals "plan is stale" — it never modifies the parent's state directly.
 
 Why: [Apply runs the plan the user reviewed](docs/decisions/apply-runs-the-reviewed-plan.md).
@@ -163,22 +154,10 @@ Why: [Apply runs the plan the user reviewed](docs/decisions/apply-runs-the-revie
 > **Dev:** "When the user switches **Chdir**, does the **Workspace** reset?"
 > **Domain expert:** "Yes — each **Member** has its own workspace state. Switching **Chdir** reloads workspaces for that member. The **Context** changes entirely."
 
-> **Dev:** "If I **Pin** resources in the state view, then navigate to plan, are they pinned there?"
-> **Domain expert:** "No. The pins in State are for the actions of State, such as delete and taint. To choose targets, pin in Plan and **Replan**."
-
-> **Dev:** "What happens to pins when I switch **Chdir**?"
-> **Domain expert:** "Gone. Pins are scoped to the **Context**. New context = fresh start. A pin on `aws_instance.web` in module A means nothing in module B."
-
 > **Dev:** "User pins 3 resources in Plan and presses `a` to apply. Who runs the targeted plan?"
 > **Domain expert:** "**Plan** does. Plan asks the host whether the plan it shows is current. If not, it **Replans** with targets, shows the new plan and applies nothing. Once the user has reviewed the full plan, the next `a` hands that plan file to **Apply**. Apply just confirms and runs."
 
-> **Dev:** "Can Apply ever run `terraform plan` internally?"
-> **Domain expert:** "Only in `tfui apply -auto-approve`, which has no review step — it maps directly to terraform's own plan-and-apply in one run. Everywhere a user reviews the plan, Apply receives that plan file and nothing else, so what runs is what was shown. All planning belongs to Plan."
-
 ## Flagged ambiguities
 
-- "context" — Resolved: **Context** is the complete operating environment (Project+Chdir+Workspace+resolved parameters); `sdk.Context` in code is this concept.
-- "standalone" — Resolved: **Standalone** is one plugin's TUI opened by a verb; running without `tfui.hcl` is **Zero-config**.
-- "CI mode" — Resolved: the behavior is **Headless**; `-ci` is the flag that forces it.
-- "scope" — Use **Chdir**.
+- "context" — Resolved: `sdk.Context` in code is **Context**.
 - "module" — Ambiguous: could mean a Go module, a Terraform module, or a feature. Use **Plugin** for features, **Member** for terraform root modules.
