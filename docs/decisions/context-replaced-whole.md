@@ -22,10 +22,10 @@ settings, and the resources the user marked (pins).
 
 ## Why
 
-- **Nothing leaks into the next directory** (rules 1 and 2). Apply once kept its own list of targets. It outlived a switch,
-  and terraform changed resources in the wrong module.
-- **No command misses a setting** (rule 1). Import and taint once ran without the project's variables, unnoticed, because
-  each command was given the settings separately.
+- **Nothing leaks into the next directory** (rules 1 and 2). If Apply kept its own list of targets, the list would
+  outlive a switch, and terraform would change resources in the wrong module.
+- **No command misses a setting** (rule 1). If each command were given the settings separately, one could run
+  without the project's variables, and nobody would notice.
 
 ## What it costs
 

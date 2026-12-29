@@ -25,15 +25,11 @@ nothing about the session around it.
    there still runs `terraform state rm`, on the project's real state, not the file. A plugin may ask only whether
    the data can be read again: standard input cannot, so Plan offers no refresh.
 
-The code does not follow everywhere yet. For example, Plan refuses to apply a loaded plan
-([#271](https://github.com/lmarqs/terraform-ui/issues/271)), and views refuse to show secrets while tfui records
-([#265](https://github.com/lmarqs/terraform-ui/issues/265)).
-
 ## Why
 
 - **A new way to use tfui changes no plugin.**
-- **An import rule alone is not enough.** Plugins once received the command line as text. They imported nothing forbidden,
-  yet every flag was parsed twice.
+- **An import rule alone is not enough.** A plugin that receives the command line as text imports nothing
+  forbidden, yet every flag is parsed twice.
 
 ## What it costs
 

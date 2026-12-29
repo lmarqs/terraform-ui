@@ -29,13 +29,10 @@ confirmation and runs `terraform apply` with that file.
 | Skips the review: `tfui apply -auto-approve -target=X` | `apply -auto-approve -target=X` |
 | Runs `tfui apply my.tfplan` | `apply my.tfplan` |
 
-Not in the code yet: a given file ([#271](https://github.com/lmarqs/terraform-ui/issues/271)) and separate pins in Plan
-and State ([#273](https://github.com/lmarqs/terraform-ui/issues/273)).
-
 ## Why
 
-- **What runs is what the user read** (rules 1 and 3). Apply once planned again with
-  [targets kept from another directory](context-replaced-whole.md), and terraform changed the wrong resources.
+- **What runs is what the user read** (rules 1 and 3). If Apply planned again, terraform could change
+  resources that the user never saw.
 - **Terraform ignores `-target` with a plan file** (rule 2) and silently applies the whole plan.
 - **A plan file holds variable values as readable text** (rule 4).
 

@@ -103,7 +103,7 @@ The reviewed plan while an apply request may still run it. It ends when the stat
 _Avoid_: valid plan, latest plan, fresh plan
 
 **Pin**:
-A resource the user marks in a list. In Plan, the pins are the targets of the **Replan**, and an apply clears them. In State, the pins are what the `!` actions act on, and never become targets. The two lists share no pins. The code still keeps one list for both ([#273](https://github.com/lmarqs/terraform-ui/issues/273)).
+A resource the user marks in a list. In Plan, the pins are the targets of the **Replan**, and an apply clears them. In State, the pins are what the `!` actions act on, and never become targets. The two lists share no pins.
 _Avoid_: selection, mark
 
 **Target**:

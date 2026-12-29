@@ -26,7 +26,7 @@ risk policy. tfui has a built-in policy, and a project can write its own.
 ## Why
 
 - **The action and the resource type say too little** (rule 1). A new `filename` on an AWS Lambda function can overwrite code
-  that another pipeline deployed. tfui once rated it like a memory change. Which attributes matter differs by project, and
+  that another pipeline deployed. By action and type alone, it looks like a memory change. Which attributes matter differs by project, and
   none should wait for a tfui release.
 - **Rego already has documentation and a test tool** (rules 1 and 2).
 - **Reading one policy shows every rule** (rule 3).

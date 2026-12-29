@@ -27,9 +27,6 @@ lock the state, and another command that needs the lock fails.
 | `plan`, `state rm` | `Error acquiring the state lock` |
 | `plan -lock-timeout=30s` | Waits up to 30 seconds for the lock |
 
-Not in the code yet: today tfui refuses or queues. [#272](https://github.com/lmarqs/terraform-ui/issues/272) first tests
-whether an `init` that downloads providers needs an exception.
-
 ## Why
 
 - **Terraform knows what can run together** (rule 1). A refusal by tfui would also block what works, such as listing

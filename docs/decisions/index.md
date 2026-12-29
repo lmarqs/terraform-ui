@@ -9,8 +9,8 @@ audience: "Contributors and agents about to change a design and checking what wa
 
 # Decisions
 
-A record states one choice that shaped tfui: what we decided, why, what it costs, and what we rejected. It holds also where
-the code does not follow yet, and then it links the issue.
+A record states one choice that shaped tfui: what we decided, why, what it costs, and what we rejected. When the code and a
+record disagree, the code is wrong.
 
 {% assign records = site.pages | where_exp: "p", "p.path contains 'decisions/'" | sort: "title" %}
 {%- for record in records %}{% unless record.path == page.path %}

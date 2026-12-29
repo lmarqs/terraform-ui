@@ -26,8 +26,8 @@ chosen directory, a plugin reads from [the Context](context-replaced-whole.md).
 
 ## Why
 
-- **A result must reach the plugin that asked.** Results once went only to the plugin on the screen. When a user opened
-  another plugin during a plan, the result was lost and Plan stayed loading forever.
+- **A result must reach the plugin that asked.** If results went only to the plugin on the screen, a user who
+  opens another plugin during a plan would lose the result, and Plan would stay loading forever.
 - **Plugins come and go without changing each other.** Plan announces a plan without knowing who uses it.
 - **Ticks sent to every plugin would multiply**, so only the one on screen gets them. Each tick starts the next.
 

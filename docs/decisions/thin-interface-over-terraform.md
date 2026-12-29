@@ -12,8 +12,7 @@ audience: "Anyone, person or agent, about to change or review tfui's code. Knows
 tfui is a terminal interface and command line for terraform. It builds the terraform command, runs it and shows the
 result. Terraform says whether the command is allowed and what it does.
 
-These rules hold for every change to tfui. When the code and a rule disagree, suspect the code first. The code does not
-follow them everywhere yet; [#260](https://github.com/lmarqs/terraform-ui/issues/260) tracks the work.
+These rules hold for every change to tfui. When the code and a rule disagree, the code is wrong.
 
 ## What we decided
 
@@ -36,8 +35,8 @@ Terraform does, also when tfui could have known the answer.
 | Case | What tfui does |
 |---|---|
 | A flag that terraform's command does not have | Reports the error itself. This is the only check on a flag |
-| The value of a flag, or a combination of flags | Passes it to terraform ([#270](https://github.com/lmarqs/terraform-ui/issues/270)) |
-| A plan that terraform cannot apply, such as one in JSON | Passes it to terraform and shows the error ([#271](https://github.com/lmarqs/terraform-ui/issues/271)) |
+| The value of a flag, or a combination of flags | Passes it to terraform |
+| A plan that terraform cannot apply, such as one in JSON | Passes it to terraform and shows the error |
 | A second command while one runs | Runs it. [Terraform's lock decides](terraform-lock-decides.md), and tfui shows the answer |
 | A file of tfui's own that it cannot read, such as its configuration `tfui.hcl` | Reports the error itself: there is no command to run yet |
 | A confirmation | Asks, and after a yes runs the command |
@@ -46,7 +45,7 @@ Terraform does, also when tfui could have known the answer.
 
 Help makes terraform easier to use: before an apply, tfui shows the changes that a filter hides.
 Babysitting stops users from doing what they asked, such as refusing to show a value because the session is being
-recorded ([#265](https://github.com/lmarqs/terraform-ui/issues/265)).
+recorded.
 
 tfui may have contracts of its own, such as an exit code. It differs from terraform only for a clear win.
 
@@ -58,15 +57,14 @@ Ask who needs it, to do what, and what terraform does without it. If the answers
 ## Why
 
 - **Knowledge carries over.** People who know terraform can use tfui at once, and people who learn tfui learn terraform.
-  An early version of tfui had an `init` command that created `tfui.hcl` instead of running `terraform init`; it is now
-  `scaffold`.
+  A `tfui init` that created `tfui.hcl` instead of running `terraform init` would mislead both, so that command is `scaffold`.
 - **Terraform already checks its input.** A second copy of its rules in tfui can be wrong or out of date, and then it
   refuses something that works.
 - **A macro has no result to judge.** Terraform does not run, so tfui could only guess what the commands would do.
 - **People approve what they read.** If tfui changed terraform's answer, they would approve something else.
 - **Every guard has a price.** Someone tests it, documents it and works around it, even if it never helped.
-- **A flag that depends on another is a trap.** We once proposed `-interactive`, which would open a form (a screen to fill
-  in the options) before a command runs. With `-ci`, which turns the screens off, it made no sense.
+- **A flag that depends on another is a trap.** An `-interactive` flag that opens a form (a screen to fill in the
+  options) before a command runs makes no sense beside `-ci`, which turns the screens off.
 
 ## What it costs
 

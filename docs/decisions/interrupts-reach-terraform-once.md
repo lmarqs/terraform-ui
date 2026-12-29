@@ -29,17 +29,14 @@ changing, saves the state and unlocks it. After a second, terraform exits at onc
 | No screens (`-ci`, a CI job), on Linux | Waits, then exits | tfui: the terminal does not reach terraform |
 | No screens, on macOS | Waits, then exits | The terminal |
 
-Not in the code everywhere yet ([#269](https://github.com/lmarqs/terraform-ui/issues/269)): tfui kills some commands, such as
-`terraform console` after 10 seconds.
-
 ## Why
 
-- **A second interrupt loses work** (rules 1 and 4). We interrupted an apply that was creating an object. After one
-  interrupt, the state had the object. After two, it did not, and the next apply would create a second one.
+- **A second interrupt loses work** (rules 1 and 4). Interrupt an apply that is creating an object: after one
+  interrupt, the state has the object. After two, it does not, and the next apply creates a second one.
 - **A kill also leaves the state locked** (rule 2). With a remote state, every plan fails until someone removes
   the lock.
-- **A cancelled plan once looked like a good one** (rules 2 and 5). Terraform was killed, and tfui printed
-  `Plan: 0 to add, 0 to change, 0 to destroy.` and exited 0.
+- **A cancelled plan must not look like a good one** (rules 2 and 5). A script that reads
+  `Plan: 0 to add, 0 to change, 0 to destroy.` and exit code 0 believes that nothing changes.
 
 ## What it costs
 
