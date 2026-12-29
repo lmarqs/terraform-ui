@@ -1022,3 +1022,22 @@ func TestListFrame_GivenAKeyOfTheList_ShouldLeaveItToTheList(t *testing.T) {
 		})
 	}
 }
+
+func TestMutation_GivenTwoThatSucceed_WhenBothEventsArrive_ShouldLoadTheListAfterBoth(t *testing.T) {
+	p, first, _ := newMutatingPlugin(t, "remove", nil)
+	second := mutations["move"](p)
+	recordLoads(p)
+	p.Update(first())
+	p.Update(firstResult(second))
+
+	p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+	load := p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+
+	if load == nil || p.Invalidating() {
+		t.Fatalf("load = %t, Invalidating() = %t; want a load after the last event", load != nil, p.Invalidating())
+	}
+	p.Update(stateListMsgIn(t, load))
+	if p.Status() != sdk.StatusDone || len(p.resources) != 0 {
+		t.Errorf("status = %v with %d resources, want the list after both changes", p.Status(), len(p.resources))
+	}
+}
