@@ -450,13 +450,12 @@ See [Macro Language](macro-language.md) for the DSL reference and the macro [exi
 | `TF_INPUT` | Nothing for `init`, `plan`, `apply` and `import`: tfui passes `-input=false`, so terraform reports a variable without a value as an error |
 | `TF_IN_AUTOMATION` | tfui sets it to `1`, except for `console` and for a `force-unlock` that asks |
 | `TF_APPEND_USER_AGENT` | For `plan` and `apply`, tfui adds `HashiCorp-terraform-exec/<version>` to your value |
-| `CI` | `1` runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution). Any value, `1` or not, turns off the colors |
-| `CLAUDECODE`, `AI_AGENT` | Any value runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution) |
-| `NO_COLOR` | Any value turns off the colors |
+| `CI` | `1` runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution). Any value that is not empty, `1` or not, turns off the colors |
+| `CLAUDECODE`, `AI_AGENT` | Any value that is not empty runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution) |
+| `NO_COLOR` | Any value that is not empty turns off the colors |
 | `CLICOLOR`, `CLICOLOR_FORCE` | `CLICOLOR=0` turns off the colors. `CLICOLOR_FORCE=1` turns them on where `CI`, `CLICOLOR` or the terminal turns them off, but not over `NO_COLOR` |
 | `TERM`, `COLORTERM` | Tell tfui which colors the terminal has |
 | `VISUAL`, `EDITOR` | The editor that `e` opens: `VISUAL`, else `EDITOR`, else `vi` |
-| `TMPDIR` | The directory for tfui's temporary plan file |
 
 ### Terraform's log
 
@@ -497,6 +496,7 @@ others have another form in tfui:
 | `init` | `-migrate-state`, `-force-copy`, `-get`, `-lockfile`, and `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
 | `output` | `-raw`, and the name of one output as argument: `tfui output` prints them all |
 | `import` | `-var`, `-var-file`, `-lock` and `-lock-timeout`, which `tfui.hcl` [can set](../guides/configuration.md#which-commands-get-each-setting) |
+| `workspace` | `select -or-create`, and `new -state`, which copies a state into the new workspace. `tfui workspace new` takes `-state` as [tfui's own flag](#global-flags) and copies nothing |
 
 ## Exit Codes
 
