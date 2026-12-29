@@ -398,11 +398,8 @@ func topLevelKey(name string) string {
 	return ui.VisibleText("    " + sdk.DisplayJSON(name) + ": ")
 }
 
-// Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
-func (e *Plugin) Leave() {
-	e.inspectErr = ""
-	e.detail.Mask()
-}
+// Leave implements sdk.Leaver: the error of an inspect lasts until the next key.
+func (e *Plugin) Leave() { e.inspectErr = "" }
 
 // listOnTop reports whether the list, with or without its filter, is the view on
 // screen instead of a frame that covers it.

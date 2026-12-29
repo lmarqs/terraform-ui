@@ -235,6 +235,21 @@ func TestView_GivenAPinnedOnlyViewWithoutRows_WhenInspectFails_ShouldSayWhy(t *t
 	}
 }
 
+func TestView_GivenAnInspectError_WhenTheViewIsLeft_ShouldNotShowItOnTheWayBack(t *testing.T) {
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
+	p.InspectSelected()
+	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New("not found"), read: p.reads})
+	if view := p.View(80, 10); !strings.Contains(view, "Cannot inspect: not found") {
+		t.Fatalf("setup: view lacks the error:\n%s", view)
+	}
+
+	p.Leave()
+
+	if view := p.View(80, 10); strings.Contains(view, "Cannot inspect") || !strings.Contains(view, "aws_instance.web") {
+		t.Errorf("view =\n%s\nwant the list without the old error", view)
+	}
+}
+
 func TestOutput_GivenAnEmptyList_WhenARemovalFails_ShouldWriteAnEmptyArray(t *testing.T) {
 	svc := &sdktest.MockService{StateRmFn: func(context.Context, ...string) error { return errors.New("locked") }}
 	p := New(svc).(*Plugin)

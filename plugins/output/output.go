@@ -97,10 +97,9 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if !p.HandleContextChangedDefault(ev) {
-		return nil
-	}
-	return p.invalidate()
+	var load tea.Cmd
+	p.ReactToContext(ev, nil, func() { load = p.invalidate() })
+	return load
 }
 
 // HandlePlanInvalidated implements sdk.PlanInvalidatedHandler: a change of the state can

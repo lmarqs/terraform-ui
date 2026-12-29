@@ -96,7 +96,7 @@ type RunShower interface {
 }
 
 // Leaver is an optional interface for a plugin that shows something only while the user
-// looks at it, such as a revealed value. The App calls Leave when another view becomes
+// looks at it, such as an unanswered question. The App calls Leave when another view becomes
 // active, also one that opens on top.
 type Leaver interface {
 	Leave()

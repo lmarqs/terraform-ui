@@ -124,18 +124,6 @@ func TestReveal_WhenTheDetailCloses_ShouldHideTheValue(t *testing.T) {
 	}
 }
 
-func TestReveal_WhenTheViewIsLeft_ShouldHideTheValueAndKeepTheDetail(t *testing.T) {
-	p := newSecretPlugin(t)
-	hidden := detailView(p)
-	p.stack.Update(revealKey)
-
-	p.Leave()
-
-	if view := detailView(p); view != hidden {
-		t.Errorf("view =\n%s\nwant\n%s", view, hidden)
-	}
-}
-
 func TestReveal_GivenALongDetail_ShouldScrollToTheAttribute(t *testing.T) {
 	before := []string{"\"nested\": {\n      \"password\": \"(sensitive)\"\n    }", `"password_hash": "abc"`}
 	for i := range 20 {

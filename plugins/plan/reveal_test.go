@@ -114,18 +114,6 @@ func TestReveal_WhenTheDetailCloses_ShouldHideTheValue(t *testing.T) {
 	}
 }
 
-func TestReveal_WhenTheViewIsLeft_ShouldHideTheValueAndKeepTheDetail(t *testing.T) {
-	p := openDetail(t, secretChange())
-	hidden := detailView(p)
-	pressKey(t, p, revealKey)
-
-	p.Leave()
-
-	if view := detailView(p); view != hidden {
-		t.Errorf("view =\n%s\nwant\n%s", view, hidden)
-	}
-}
-
 func TestReveal_WhenTheRiskArrives_ShouldKeepTheRevealedAttribute(t *testing.T) {
 	change := secretChange()
 	change.Risk = sdk.RiskHigh
@@ -139,14 +127,6 @@ func TestReveal_WhenTheRiskArrives_ShouldKeepTheRevealedAttribute(t *testing.T) 
 	expectValues(t, "assessed", view, false, true)
 	if !strings.Contains(view, "[HIGH]") || hintOf(p, "x") != "hide" {
 		t.Errorf("hint = %q, view =\n%s\nwant x hide and the risk", hintOf(p, "x"), view)
-	}
-
-	p.Leave()
-
-	view = detailView(p)
-	expectValues(t, "left", view, false, false)
-	if !strings.Contains(view, "[HIGH]") {
-		t.Errorf("view =\n%s\nwant the risk kept", view)
 	}
 }
 
