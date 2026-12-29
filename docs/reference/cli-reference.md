@@ -439,13 +439,11 @@ See [Macro Language](macro-language.md) for the DSL reference and the macro [exi
 | Variable | What it does in tfui |
 |----------|----------------------|
 | `TF_VAR_<name>`, `TF_DATA_DIR`, `TF_CLI_CONFIG_FILE`, those of a provider such as `AWS_PROFILE`, and every other one that is not in this table | Works as in terraform: tfui passes it on |
-| `TF_CLI_ARGS_<command>`, such as `TF_CLI_ARGS_plan` | Terraform adds these flags to its command of that name. The flags that tfui always passes win: `-out`, `-lock`, `-lock-timeout`, `-parallelism` and `-refresh` for `plan`; `-lock`, `-parallelism` and `-refresh` for `apply`; `-backend`, `-get` and `-upgrade` for `init` |
+| `TF_CLI_ARGS_<command>`, such as `TF_CLI_ARGS_plan` | Terraform adds these flags to its command of that name. The flags that you give tfui or set in `tfui.hcl` win |
 | `TF_CLI_ARGS` | Terraform adds these flags to every command, also to the `terraform workspace show` that most tfui commands start with. A flag that `workspace show` does not have, such as `-lock=false`, stops them with terraform's error |
-| `TF_WORKSPACE` | Stops every command that could run terraform with an error. Use `terraform workspace select` instead |
 | `TF_LOG`, `TF_LOG_CORE`, `TF_LOG_PROVIDER`, `TF_LOG_PATH` | Write [terraform's log](#terraforms-log) to the file in `TF_LOG_PATH`. With a level and no `TF_LOG_PATH`, tfui warns, and there is no log file |
 | `TF_INPUT` | Nothing for `init`, `plan`, `apply` and `import`: tfui passes `-input=false`, so terraform reports a variable without a value as an error |
 | `TF_IN_AUTOMATION` | tfui sets it to `1`, except for `console`, `state VERB` and a `force-unlock` that asks |
-| `TF_APPEND_USER_AGENT` | For `plan` and `apply`, tfui adds `HashiCorp-terraform-exec/<version>` to your value |
 | `CI` | `1` runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution). Any value that is not empty, `1` or not, turns off the colors |
 | `CLAUDECODE`, `AI_AGENT` | Any value that is not empty runs `tfui <command>` [headless](cli-io-contract.md#mode-resolution) |
 | `NO_COLOR` | Any value that is not empty turns off the colors |
