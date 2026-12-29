@@ -707,8 +707,26 @@ func TestPlugin_WhenStaleReplanReturnsNoChanges_ShouldNotEmitApplyRequest(t *tes
 	if findApplyRequest(cmd) != nil {
 		t.Error("ApplyRequestMsg should not be emitted when replan has zero changes")
 	}
-	if view := p.View(80, 24); !strings.Contains(view, "No changes.") || strings.Contains(view, "Nothing applied yet") {
-		t.Errorf("View should show only the no-changes verdict, got: %q", view)
+	if view := p.View(80, 24); !strings.Contains(view, "No changes.") {
+		t.Errorf("View should show the no-changes verdict, got: %q", view)
+	}
+}
+
+func TestView_GivenNoChanges_ShouldKeepTheNoticeInAShortPane(t *testing.T) {
+	p := newStalePlugin()
+	p.requestApply()
+	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{}})
+
+	for height, want := range map[int][]string{
+		20: {"No changes. Infrastructure is up-to-date.", "Nothing applied yet", "a apply A auto-apply"},
+		2:  {"Nothing applied yet"},
+	} {
+		view := ansi.Strip(p.View(80, height))
+		for _, text := range want {
+			if !strings.Contains(view, text) {
+				t.Errorf("View() of %d rows is missing %q:\n%s", height, text, view)
+			}
+		}
 	}
 }
 

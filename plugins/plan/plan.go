@@ -405,8 +405,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.Log.Debug("plan.complete", "changes", changes)
 			cmds := []tea.Cmd{}
 			planFilePath := e.planFile.Path()
-			assess := e.requestAssessment()
+			var assess tea.Cmd
 			if msg.Summary != nil {
+				assess = e.requestAssessment()
 				e.reviewed = e.pending
 			}
 			if msg.Summary != nil && !e.outdated && !e.repinned {
@@ -435,21 +436,20 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 
 // showPlan ends a successful run with the list of its plan on top.
 func (e *Plugin) showPlan(summary *sdk.PlanSummary) {
+	if summary == nil {
+		summary = &sdk.PlanSummary{}
+	}
 	e.status = sdk.StatusDone
 	e.summary = summary
 	e.assessment = nil
 	e.rows = nil
-	if summary != nil {
-		if summary.AppliedFile != "" {
-			e.planFile.Cleanup()
-			e.planFile = sdk.NewUserPlanFile(summary.AppliedFile)
-		}
-		// A failed plan is incomplete too, but not because of targets.
-		e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
-		e.list.SetItems(summary.Changes, sectionStops(summary))
-	} else {
-		e.list.SetItems(nil, 0)
+	if summary.AppliedFile != "" {
+		e.planFile.Cleanup()
+		e.planFile = sdk.NewUserPlanFile(summary.AppliedFile)
 	}
+	// A failed plan is incomplete too, but not because of targets.
+	e.targeted = !summary.Errored && (summary.Incomplete || e.targeted && !summary.Preseeded)
+	e.list.SetItems(summary.Changes, sectionStops(summary))
 	e.showList()
 }
 
@@ -627,20 +627,6 @@ func (e *Plugin) listActions() []ui.ActionChip {
 }
 
 func (e *Plugin) renderResults(width, height int) string {
-	if e.summary == nil || e.summary.Empty() {
-		content := sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
-		switch {
-		case e.errored():
-			content = renderErroredNotice()
-		case e.targeted:
-			content = sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
-		}
-		if e.assessing || e.assessmentDiagnostic() != "" {
-			content += "\n" + e.renderOverallRisk()
-		}
-		return content + ui.RenderActionsBar(e.list.Actions(), width)
-	}
-
 	filterLine := e.list.FilterLine(width)
 	header := e.paneHeader(filterLine, width, height)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
@@ -663,7 +649,7 @@ func (e *Plugin) renderResults(width, height int) string {
 	rows = appendSectionRows(rows, sections)
 
 	// A short pane drops the risk, then the actions bar, then the summary, to keep the notice.
-	summary, notice := e.summary.SummaryLine()+e.summary.Marks(e.targeted), e.reviewNotice()
+	summary, notice := e.renderSummary(), e.reviewNotice()
 	footer := wrapFooter(width, summary, notice, e.renderOverallRisk())
 	keep := 0
 	if notice != "" {
@@ -671,6 +657,20 @@ func (e *Plugin) renderResults(width, height int) string {
 	}
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width), keep)
 	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows), sections), width, layout.bodyRows))
+}
+
+// renderSummary counts the changes, or says that there are none. The notice of a failed
+// plan stands for the latter: such a plan can lack changes.
+func (e *Plugin) renderSummary() string {
+	switch {
+	case !e.summary.Empty():
+		return e.summary.SummaryLine() + e.summary.Marks(e.targeted)
+	case e.errored():
+		return ""
+	case e.targeted:
+		return sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.")
+	}
+	return sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
 }
 
 // paneHeader is what stays above the list however short the pane is: that the plan
