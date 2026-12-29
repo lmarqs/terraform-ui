@@ -45,7 +45,7 @@ func TestPluginConfig_GivenBlockNobodyReads_ShouldExitBeforeTerraform(t *testing
 			if !isExitCode(err, 1) {
 				t.Errorf("tfui ended with %v, want exit code 1", err)
 			}
-			if want := "Error: " + filepath.Join(project, "tfui.hcl") + ":" + tc.want + "\n\nhint: "; !strings.HasPrefix(stderr, want) {
+			if want := "Error: " + filepath.Join(project, "tfui.hcl") + ":" + tc.want + configHint + "\n"; stderr != want {
 				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
 			if stdout != "" {
@@ -68,7 +68,7 @@ func TestMemberConfig_GivenAFileThatDoesNotLoad_ShouldExitBeforeTerraform(t *tes
 		{
 			name:   "syntax error",
 			member: "var_file \"m.tfvars\" {}\nvar \"region\" {\n",
-			want:   "2: Unclosed configuration block: ",
+			want:   "2: Unclosed configuration block: There is no closing brace for this block before the end of the file. This may be caused by incorrect brace nesting elsewhere in this file.",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -88,7 +88,7 @@ func TestMemberConfig_GivenAFileThatDoesNotLoad_ShouldExitBeforeTerraform(t *tes
 			if !isExitCode(err, 1) {
 				t.Errorf("tfui ended with %v, want exit code 1", err)
 			}
-			if want := "Error: " + filepath.Join(member, "tfui.hcl") + ":" + tc.want; !strings.HasPrefix(stderr, want) {
+			if want := "Error: " + filepath.Join(member, "tfui.hcl") + ":" + tc.want + configHint + "\n"; stderr != want {
 				t.Errorf("stderr = %q, want %q", stderr, want)
 			}
 			if stdout != "" {
@@ -100,6 +100,8 @@ func TestMemberConfig_GivenAFileThatDoesNotLoad_ShouldExitBeforeTerraform(t *tes
 		})
 	}
 }
+
+const configHint = "\n\nhint: see https://lmarqs.github.io/terraform-ui/guides/configuration.html"
 
 // projectWithFakeTerraform writes a project whose terraform only appends its
 // arguments to the file ran. config follows a terraform block of four lines.

@@ -109,10 +109,10 @@ func TestRoot_GivenAMemberFileThatBreaksInTheTUI_ShouldNotChangeTheWorkspace(t *
 			if tc.change == "n" {
 				r.press("n", "New workspace:")
 				r.press("x", "x")
-				r.press("\r", "hint: see")
+				r.press("\r", "Unclosed")
 			} else {
 				r.press("j", "[2/2]")
-				r.press(tc.change, "hint: see")
+				r.press(tc.change, "Unclosed")
 			}
 			if got := append(callsOf(t, s, "workspace select"), callsOf(t, s, "workspace new")...); len(got) != 0 {
 				t.Fatalf("the refused change called %q", got)
@@ -292,7 +292,7 @@ func TestRoot_GivenAProjectRootThatBreaksWhileItIsOpen_ShouldNotSelectAWorkspace
 	}
 
 	r.press("j", "[2/2]")
-	r.press("s", "hint: see")
+	r.press("s", "Unclosed")
 	r.quit()
 
 	if calls := s.calls(t); strings.Contains(calls, "workspace select") {

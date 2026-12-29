@@ -379,8 +379,8 @@ func TestRoot_GivenAChdirThatIsNoMemberDirectory_ShouldSayThatFirst(t *testing.T
 
 func TestRoot_GivenABrokenMemberPickedInTheTUI_ShouldShowTheErrorAndRunNothingThere(t *testing.T) {
 	for _, broken := range []struct{ name, content, shown string }{
-		{"syntax error", unterminatedMember, "hint: see"},
-		{"root-only block", rootOnlyMember, "hint: see"},
+		{"syntax error", unterminatedMember, "Unclosed"},
+		{"root-only block", rootOnlyMember, "Unsupported"},
 	} {
 		t.Run(broken.name, func(t *testing.T) {
 			s := newMemberProject(t, "member \"good\" {}\nmember \"m\" {}\n", map[string]string{"good": "", "m": broken.content})
@@ -472,7 +472,7 @@ func TestRoot_GivenALoneMemberThatBreaksUnderAView_ShouldRunNothingWhenItIsPicke
 			for i, key := range ":chdir" {
 				waitForAfter(t, screen, press(string(key)), ":chdir"[:i+1])
 			}
-			waitForAfter(t, screen, press("\r"), "hint: see")
+			waitForAfter(t, screen, press("\r"), "Unclosed")
 			// Validate runs next and waits for the directory, so a call that the refusal
 			// started is logged before it.
 			waitForAfter(t, screen, press("q"), "Press a key")

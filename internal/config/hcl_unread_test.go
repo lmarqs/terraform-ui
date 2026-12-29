@@ -15,7 +15,7 @@ type fileErrorCase struct {
 	name    string
 	hcl     string
 	line    int
-	message string // the start of it
+	message string
 }
 
 func assertFileErrors(t *testing.T, tests []fileErrorCase, load func(dir string) error) {
@@ -31,9 +31,10 @@ func assertFileErrors(t *testing.T, tests []fileErrorCase, load func(dir string)
 			if !errors.As(err, &fileErr) {
 				t.Fatalf("error = %v (%T), want a *FileError", err, err)
 			}
-			want := fmt.Sprintf("%s:%d: %s", filepath.Join(dir, "tfui.hcl"), tt.line, tt.message)
-			if got := err.Error(); !strings.HasPrefix(got, want) || strings.Count(got, "hint: ") != 1 {
-				t.Errorf("error =\n%s\nwant one hint after\n%s", got, want)
+			path := filepath.Join(dir, "tfui.hcl")
+			want := fmt.Sprintf("%s:%d: %s\n\nhint: see https://lmarqs.github.io/terraform-ui/guides/configuration.html", path, tt.line, strings.ReplaceAll(tt.message, "%FILE%", path))
+			if err.Error() != want {
+				t.Errorf("error =\n%s\nwant\n%s", err, want)
 			}
 		})
 	}
@@ -54,7 +55,8 @@ func empty(name string) string {
 const (
 	noVars    = "Variables not allowed: Variables may not be used here."
 	wrongType = "Unsuitable value type: Unsuitable value: "
-	syntax    = "Argument or block definition required: "
+	nullValue = wrongType + "null value is not allowed"
+	syntax    = "Argument or block definition required: An argument or block definition is required here."
 )
 
 func TestLoadRoot_GivenASettingTfuiCannotUse_ShouldNameFileAndLine(t *testing.T) {
@@ -66,7 +68,7 @@ func TestLoadRoot_GivenASettingTfuiCannotUse_ShouldNameFileAndLine(t *testing.T)
 		{"misspelt block", "terraform {}\ndefualts {}", 2, unexpectedBlock("defualts") + ` Did you mean "defaults"?`},
 		{"a root block written as an argument", "member = [\"a\"]", 1, unexpectedArgument("member")},
 		{"the first of several in source order", "terraform {}\nchdir {}\nlock = true\nbin = \"tofu\"\nplugin \"risk\" {}", 2, unexpectedBlock("chdir")},
-		{"the first across the blocks", "defaults {\n  lock = \"x\"\n}\nterraform {\n  version = 1\n}\nfoo = 1", 2, wrongType},
+		{"the first across the blocks", "defaults {\n  lock = \"x\"\n}\nterraform {\n  version = 1\n}\nfoo = 1", 2, wrongType + "a bool is required"},
 
 		{"only member: plugin", "var_file \"a.tfvars\" {}\nplugin \"risk\" {}", 2, unexpectedBlock("plugin")},
 		{"only member: argument in a workspace", "workspace \"prod\" {\n  color = 1\n}", 2, unexpectedArgument("color")},
@@ -78,24 +80,24 @@ func TestLoadRoot_GivenASettingTfuiCannotUse_ShouldNameFileAndLine(t *testing.T)
 		{"defaults argument", "defaults {\n  lock_timout = \"1s\"\n}", 2, unexpectedArgument("lock_timout") + ` Did you mean "lock_timeout"?`},
 		{"defaults block", "defaults {\n  var \"a\" { value = \"x\" }\n}", 2, unexpectedBlock("var")},
 		{"defaults var_file argument", "defaults {\n  var_file \"a\" {\n    x = 1\n  }\n}", 3, unexpectedArgument("x")},
-		{"argument given twice", "defaults {\n  parallelism = 1\n  parallelism = 2\n}", 3, "Attribute redefined: "},
+		{"argument given twice", "defaults {\n  parallelism = 1\n  parallelism = 2\n}", 3, `Attribute redefined: The argument "parallelism" was already set at %FILE%:2,3-14. Each argument may be set only once.`},
 
 		{"plugin nested block", "defaults {\n  plugin \"risk\" {\n    nested \"x\" {}\n  }\n}", 3, `Unexpected "nested" block: Blocks are not allowed here.`},
 		{"plugin option unquoted", "defaults {\n  plugin \"risk\" {\n    threshold = high\n  }\n}", 3, noVars},
 		{"plugin option template", "defaults {\n  plugin \"risk\" {\n    threshold = \"a-${high}\"\n  }\n}", 3, noVars},
 		{"plugin enabled wrong type", "defaults {\n  plugin \"risk\" {\n    enabled = \"maybe\"\n  }\n}", 3, wrongType + "a bool is required"},
-		{"plugin enabled null", "defaults {\n  plugin \"risk\" {\n    enabled = null\n  }\n}", 3, wrongType},
+		{"plugin enabled null", "defaults {\n  plugin \"risk\" {\n    enabled = null\n  }\n}", 3, nullValue},
 		{"second block of a plugin", "defaults {\n  plugin \"risk\" {}\n  plugin \"plan\" {}\n  plugin \"risk\" {}\n}", 4, `Duplicate block: The block plugin "risk" is already on line 2.`},
 
 		{"lock wrong type", "defaults {\n  lock = \"x\"\n}", 2, wrongType + "a bool is required"},
 		{"lock unquoted", "defaults {\n  lock = yes\n}", 2, noVars},
-		{"lock null", "defaults {\n  lock = null\n}", 2, wrongType},
+		{"lock null", "defaults {\n  lock = null\n}", 2, nullValue},
 		{"parallelism wrong type", "defaults {\n  parallelism = \"many\"\n}", 2, wrongType + "a number is required"},
-		{"parallelism null", "defaults {\n  parallelism = null\n}", 2, wrongType},
-		{"lock_timeout null", "defaults {\n  lock_timeout = null\n}", 2, wrongType},
+		{"parallelism null", "defaults {\n  parallelism = null\n}", 2, nullValue},
+		{"lock_timeout null", "defaults {\n  lock_timeout = null\n}", 2, nullValue},
 		{"lock_timeout empty", "defaults {\n  lock_timeout = \"\"\n}", 2, empty("lock_timeout")},
 		{"bin wrong type", "terraform {\n  bin = [\"tofu\"]\n}", 2, wrongType + "string required, but have tuple"},
-		{"bin null", "terraform {\n  bin = null\n}", 2, wrongType},
+		{"bin null", "terraform {\n  bin = null\n}", 2, nullValue},
 		{"bin empty", "terraform {\n  bin = \"\"\n}", 2, empty("bin")},
 
 		{"syntax", "terraform {\n  bin = \"terraform\"\n  this is {{{{ not valid\n}", 3, syntax},
@@ -110,7 +112,7 @@ func TestLoadMember_GivenASettingTfuiCannotUse_ShouldNameFileAndLine(t *testing.
 		{"lock", "\nlock = true", 2, unexpectedArgument("lock")},
 		{"lock_timeout at the top level", "\nlock_timeout = \"30s\"", 2, unexpectedArgument("lock_timeout")},
 		{"workspace argument", "workspace \"prod\" {\n  lock_timeout = \"30s\"\n  color = 1\n}", 3, unexpectedArgument("color")},
-		{"workspace without a label", "\nworkspace {}", 2, "Missing name for workspace: "},
+		{"workspace without a label", "\nworkspace {}", 2, "Missing name for workspace: All workspace blocks must have 1 labels (name)."},
 
 		{"lock_timeout empty", "workspace \"prod\" {\n  lock_timeout = \"\"\n}", 2, empty("lock_timeout")},
 		{"lock_timeout unquoted", "workspace \"prod\" {\n  lock_timeout = soon\n}", 2, noVars},
@@ -120,9 +122,9 @@ func TestLoadMember_GivenASettingTfuiCannotUse_ShouldNameFileAndLine(t *testing.
 		{"second var of a name", "var \"a\" { value = \"1\" }\nvar \"a\" { value = \"2\" }", 2, `Duplicate block: The block var "a" is already on line 1.`},
 		{"second var of a name in a workspace", "workspace \"p\" {\n  var \"a\" { value = \"1\" }\n  var \"a\" { value = \"2\" }\n}", 3, `Duplicate block: The block var "a" is already on line 2.`},
 
-		{"var without a value", "\nvar \"a\" {}", 2, "Missing required argument: "},
+		{"var without a value", "\nvar \"a\" {}", 2, `Missing required argument: The argument "value" is required, but no definition was found.`},
 		{"var list", "var \"a\" {\n  value = [\"x\"]\n}", 2, wrongType + "string required, but have tuple"},
-		{"var null", "var \"a\" {\n  value = null\n}", 2, wrongType},
+		{"var null", "var \"a\" {\n  value = null\n}", 2, nullValue},
 		{"var unquoted", "var \"a\" {\n  value = east\n}", 2, noVars},
 		{"var argument", "var \"a\" {\n  value = \"x\"\n  extra = 1\n}", 3, unexpectedArgument("extra")},
 		{"var_file argument", "var_file \"a\" {\n  optional = true\n}", 2, unexpectedArgument("optional")},
