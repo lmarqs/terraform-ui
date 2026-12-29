@@ -29,11 +29,11 @@ chosen directory, a plugin reads from the app.
 - **A result must reach the plugin that asked.** Results once went only to the plugin on the screen. When a user opened
   another view during a plan, the result was lost and Plan stayed loading forever.
 - **Plugins come and go without changing each other.** Plan announces a plan without knowing who uses it.
-- **Ticks would multiply.** Each tick starts the next, so several clocks would feed each other without end.
+- **Ticks sent to every plugin would multiply**, so only the one on screen gets them. Each tick starts the next.
 
 ## What it costs
 
-- Every plugin must ignore results that are not its own.
+- Every plugin must ignore the others' results.
 - A new event needs code in several places.
 
 ## What we rejected
