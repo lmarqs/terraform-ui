@@ -34,6 +34,7 @@ type ResourceDetailMsg struct {
 // stateChangedMsg is sent when a removal or a move ends.
 type stateChangedMsg struct {
 	change string // as in Plugin.changes
+	batch  bool   // it ran on the pins, which go when it succeeds
 	err    error
 }
 
@@ -58,6 +59,7 @@ type Plugin struct {
 	status       sdk.Status
 	listed       bool
 	resources    []sdk.Resource
+	pins         *sdk.OwnPins
 	list         *browser.Browser[sdk.Resource]
 	detail       *browser.Detail
 	deposed      string   // the deposed key of the object in detail
@@ -79,15 +81,17 @@ func New(svc sdk.Service) sdk.Plugin {
 		stack:      sdk.NewStack(),
 	}
 	p.Svc = svc
+	p.pins = sdk.NewOwnPins(func() { p.list.PinsChanged() })
 	p.list = browser.New(browser.Options[sdk.Resource]{
 		Plugin:  &p.PluginBase,
+		Pins:    p.pins,
 		Stack:   p.stack,
 		Address: func(r sdk.Resource) string { return r.Address },
 		Row:     p.renderRow,
 		Inspect: p.InspectSelected,
 		Values:  func(r sdk.Resource) []sdk.ResourceValue { return r.Values },
 	})
-	p.detail = browser.NewDetail(&p.PluginBase)
+	p.detail = browser.NewDetail(&p.PluginBase, p.pins)
 	p.stack.Push(&listFrame{plugin: p})
 	return p
 }
@@ -98,6 +102,7 @@ func (e *Plugin) Busy() bool         { return len(e.changes) > 0 || e.tainting }
 func (e *Plugin) Filter() string     { return e.list.Filter() }
 func (e *Plugin) Count() (int, int)  { return len(e.list.Shown()), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
+func (e *Plugin) PinnedCount() int   { return e.pins.Pinned().Count() }
 
 // Filtering reports whether the filter takes the keys.
 func (e *Plugin) Filtering() bool { return e.list.Filtering() }
@@ -135,18 +140,12 @@ func (e *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 	return e.invalidate()
 }
 
-// HandleContextChanged implements sdk.ContextChangedHandler. A pin toggle
-// (same chdir + workspace) must not wipe the loaded list: rows read the new pin
-// set straight from Context on the next render, so only the pinned-only view
-// needs re-filtering. A chdir or workspace switch fully resets — the App has
-// already reset pins on the new Context, so no clear needs to be re-requested
-// here.
+// HandleContextChanged implements sdk.ContextChangedHandler. The pins of the Context
+// change nothing here.
 func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
-	e.ReactToContext(ev, func() {
-		e.list.PinsChanged()
-	}, func() {
-		e.list.LeavePinnedOnly()
+	e.ReactToContext(ev, nil, func() {
+		e.pins.Clear()
 		e.changes, e.tainting = nil, false
 		e.changing.Stop()
 		load = e.invalidate()
@@ -292,6 +291,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.changing.Stop()
 		}
 		if msg.err == nil {
+			if msg.batch {
+				return e, e.pins.Clear()
+			}
 			return e, nil
 		}
 		e.changeFailed = true

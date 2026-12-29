@@ -32,8 +32,8 @@ func TestStatePalette_GivenTargetsTheListDoesNotShow_ShouldAskAtOnce(t *testing.
 	unlisted := []string{"aws_x.gone[0]", "aws_x.gone[1]"}
 	want := slices.Concat(unlisted, listed)
 	for _, key := range "dtT" {
-		p, h := newTrackingPlugin(&sdktest.MockService{}, resources)
-		h.Ctx.Pins = want
+		p, _ := newTrackingPlugin(&sdktest.MockService{}, resources)
+		p.pins.Toggle(want...)
 		p.Update(keyMsg("ctrl+t"))
 		p.list.SetFilter("a[7]")
 

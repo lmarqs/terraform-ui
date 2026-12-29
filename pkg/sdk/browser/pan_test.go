@@ -54,7 +54,7 @@ func TestOpenFilter_GivenPanKeys_ShouldPanTheListOnlyWhileItDoesNotWrap(t *testi
 }
 
 func TestDetailHandleKey_GivenPanKeys_ShouldPanTheTextOnlyWhileItDoesNotWrap(t *testing.T) {
-	d := NewDetail(&sdk.PluginBase{})
+	d := NewDetail(&sdk.PluginBase{}, sdk.NewOwnPins(func() {}))
 
 	assertPans(t, d.panel, d.HandleKey)
 }

@@ -40,7 +40,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "d":
 		r := f.plugin.SelectedResource()
 		if r.Address != "" {
-			return f, f.plugin.requestDelete(r.Address)
+			return f, f.plugin.requestDelete(false, r.Address)
 		}
 	case "e":
 		r := f.plugin.SelectedResource()
@@ -56,7 +56,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	case "m":
 		r := f.plugin.SelectedResource()
 		if r.Address != "" {
-			return f, f.plugin.requestMove(r.Address)
+			return f, f.plugin.requestMove(false, r.Address)
 		}
 	case "t":
 		r := f.plugin.SelectedResource()
@@ -74,8 +74,8 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 			return f, func() tea.Msg { return sdk.ImportRequestMsg{Address: r.Address} }
 		}
 	case "!":
-		if f.plugin.HasPins() {
-			f.plugin.stack.Push(f.plugin.buildActionFrame(f.plugin.PinnedAddresses()))
+		if pins := f.plugin.pins.Pinned(); pins.HasAny() {
+			f.plugin.stack.Push(f.plugin.buildActionFrame(pins))
 		}
 	default:
 		cmd, _ := f.plugin.list.HandleKey(keyMsg)
@@ -131,11 +131,11 @@ func (f *detailFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		f.plugin.detail.Close()
 		return nil, nil
 	case "d":
-		return f, f.plugin.requestDelete(address)
+		return f, f.plugin.requestDelete(false, address)
 	case "e":
 		return f, f.plugin.requestEdit(address)
 	case "m":
-		return f, f.plugin.requestMove(address)
+		return f, f.plugin.requestMove(false, address)
 	case "t":
 		return f, func() tea.Msg { return sdk.TaintRequestMsg{Addresses: []string{address}} }
 	case "T":

@@ -15,6 +15,7 @@ import (
 // sensitive attributes is revealed; the plugin renders the text with that value.
 type Detail struct {
 	plugin    *sdk.PluginBase
+	pins      sdk.PinSet
 	panel     *ui.ContentPanel
 	address   string
 	lines     []string
@@ -25,8 +26,8 @@ type Detail struct {
 }
 
 // NewDetail creates a closed detail view.
-func NewDetail(plugin *sdk.PluginBase) *Detail {
-	return &Detail{plugin: plugin, panel: ui.NewContentPanel()}
+func NewDetail(plugin *sdk.PluginBase, pins sdk.PinSet) *Detail {
+	return &Detail{plugin: plugin, pins: pins, panel: ui.NewContentPanel()}
 }
 
 // Open shows text about address from its top, with no attribute known as sensitive.
@@ -100,7 +101,7 @@ func (d *Detail) HandleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 		d.scroll = 0
 		return nil, d.panel.HandleKey(msg)
 	case " ":
-		return togglePins(d.plugin, d.address), true
+		return togglePins(d.plugin, d.pins, d.address), true
 	}
 	return nil, d.panel.HandleKey(msg)
 }
@@ -110,7 +111,7 @@ func (d *Detail) HandleKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 func (d *Detail) Render(marks string, width, height int) (title, body string) {
 	body, top, last := d.panel.RenderText(d.lines, width, height, d.scroll)
 	d.scroll = top
-	if d.plugin.IsPinned(d.address) {
+	if d.pins.Pinned().Contains(d.address) {
 		marks += " " + sdk.StyleSuccess.Render("[pinned]")
 	}
 	if last > 0 {
@@ -129,6 +130,6 @@ func (d *Detail) Hints() []sdk.KeyHint {
 	return set.Hints(sdk.HintSetOpts{
 		WrapMode:     d.panel.WrapMode(),
 		RevealedLast: last >= 0 && d.revealed == d.sensitive[last],
-		Pinned:       d.plugin.IsPinned(d.address),
+		Pinned:       d.pins.Pinned().Contains(d.address),
 	})
 }

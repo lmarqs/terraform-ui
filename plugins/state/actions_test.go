@@ -54,8 +54,8 @@ func TestStatePalette_GivenPins_ShouldRemoveInOneCommandWhatItConfirms(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &sdktest.MockService{}
-			p, h := newTrackingPlugin(svc, resources)
-			h.Ctx.Pins = tc.pins
+			p, _ := newTrackingPlugin(svc, resources)
+			p.pins.Toggle(tc.pins...)
 			p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 
 			req := p.stack.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})().(sdk.RequestInputMsg)
@@ -93,7 +93,7 @@ func TestRequestDelete_GivenAnAddressWithInstances_ShouldListItAheadOfEach(t *te
 	const web = "aws_x.web"
 	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: web + "[0]"}, {Address: web}, {Address: web + "2[0]"}})
 
-	req := p.requestDelete(web)().(sdk.RequestInputMsg).Request
+	req := p.requestDelete(false, web)().(sdk.RequestInputMsg).Request
 
 	assertQuestion(t, req, "Remove 2 resources from state?", web, web+"[0]")
 }
@@ -106,7 +106,7 @@ func newTestPlugin(resources []sdk.Resource) *Plugin {
 func TestRequestMove_ShouldAskForTheDestinationAndMoveOnlyAfterAYes(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, _ := newTrackingPlugin(svc, nil)
-	request := p.requestMove("aws_instance.web")
+	request := p.requestMove(false, "aws_instance.web")
 
 	if input := request().(sdk.RequestInputMsg).Request; input.Mode != sdk.InputRequestText || input.Prompt != "Move to:" || input.Default != "aws_instance.web" {
 		t.Errorf("request = %+v, want the destination asked with the address as its default", input)
@@ -133,6 +133,25 @@ func TestRequestMove_ShouldAskForTheDestinationAndMoveOnlyAfterAYes(t *testing.T
 func asked(msg tea.Msg) any {
 	if input, ok := msg.(sdk.RequestInputMsg); ok {
 		return input.Request.Prompt
+	}
+	return msg
+}
+
+// withoutOnSuccess checks that a request of the palette has a function to run on success,
+// and returns the request without it, because functions do not compare.
+func withoutOnSuccess(t *testing.T, msg any) any {
+	t.Helper()
+	missing := false
+	switch request := msg.(type) {
+	case sdk.TaintRequestMsg:
+		missing, msg = request.OnSuccess == nil, sdk.TaintRequestMsg{Addresses: request.Addresses}
+	case sdk.UntaintRequestMsg:
+		missing, msg = request.OnSuccess == nil, sdk.UntaintRequestMsg{Addresses: request.Addresses}
+	case sdk.ImportRequestMsg:
+		missing, msg = request.OnSuccess == nil, sdk.ImportRequestMsg{Address: request.Address}
+	}
+	if missing {
+		t.Errorf("%T leaves the pins after a success", msg)
 	}
 	return msg
 }
@@ -225,7 +244,7 @@ func TestPalette_ShouldActOnItsTargets(t *testing.T) {
 
 				var got any
 				if _, cmd := frame.Update(keyMsg(key)); cmd != nil {
-					got = asked(cmd())
+					got = withoutOnSuccess(t, asked(cmd()))
 				}
 
 				if !reflect.DeepEqual(got, want) {

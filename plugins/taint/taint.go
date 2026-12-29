@@ -127,6 +127,7 @@ func (p *Plugin) spec() sdk.ActionSpec {
 		Done:       v.doneLabel,
 		ErrorLabel: v.failed,
 		OfferPlan:  p.input.OfferPlan,
+		OnSuccess:  p.input.OnSuccess,
 	}
 }
 

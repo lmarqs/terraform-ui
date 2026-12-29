@@ -30,6 +30,9 @@ type ActionSpec struct {
 	// that never returns completed addresses with an error may omit them.
 	Operands int
 	Changed  string
+	// OnSuccess runs once Run succeeded, also in a retry. Optional: the view that
+	// asked for the action sets it.
+	OnSuccess func() tea.Cmd
 
 	// The remaining fields drive the runner's default View/Hints. Plugins that
 	// render their own (forceunlock) may leave them zero.
@@ -139,8 +142,11 @@ func (a *ActionRunner) Update(msg tea.Msg) (bool, tea.Cmd) {
 			a.status = StatusError
 			a.errMsg = m.err.Error()
 			a.partial = PartialResult(len(m.done), a.spec.Operands, a.spec.Changed)
-		} else {
-			a.status = StatusDone
+			return true, nil
+		}
+		a.status = StatusDone
+		if a.spec.OnSuccess != nil {
+			return true, a.spec.OnSuccess()
 		}
 		return true, nil
 	}

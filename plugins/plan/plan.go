@@ -87,6 +87,7 @@ func New(svc sdk.Service) sdk.Plugin {
 	p.Svc = svc
 	p.list = browser.New(browser.Options[sdk.PlanChange]{
 		Plugin:   &p.PluginBase,
+		Pins:     p.ContextPins(),
 		Stack:    p.stack,
 		Address:  func(c sdk.PlanChange) string { return c.Resource.Address },
 		Row:      p.renderRow,
@@ -94,7 +95,7 @@ func New(svc sdk.Service) sdk.Plugin {
 		Match:    matchAction,
 		Withheld: p.withheldHints,
 	})
-	p.detail = browser.NewDetail(&p.PluginBase)
+	p.detail = browser.NewDetail(&p.PluginBase, p.ContextPins())
 	p.stack.Push(&listFrame{plugin: p})
 	return p
 }
@@ -104,6 +105,7 @@ func (e *Plugin) Status() sdk.Status { return e.status }
 func (e *Plugin) Busy() bool         { return e.status == sdk.StatusLoading }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
 func (e *Plugin) Filter() string     { return e.list.Filter() }
+func (e *Plugin) PinnedCount() int   { return e.ContextPins().Pinned().Count() }
 
 // Filtering reports whether the filter takes the keys.
 func (e *Plugin) Filtering() bool { return e.list.Filtering() }

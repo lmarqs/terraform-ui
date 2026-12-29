@@ -12,12 +12,12 @@ import (
 )
 
 // change returns the command that runs a state removal or a move, beside those that run
-// already. what says what it does, for the status line.
-func (e *Plugin) change(what string, run func(ctx context.Context) error) tea.Cmd {
+// already. what says what it does, for the status line. batch says that it runs on the pins.
+func (e *Plugin) change(what string, batch bool, run func(ctx context.Context) error) tea.Cmd {
 	e.detail.Mask()
 	e.changes = append(e.changes, what)
 	changed := func() tea.Msg {
-		return stateChangedMsg{change: what, err: run(context.Background())}
+		return stateChangedMsg{change: what, batch: batch, err: run(context.Background())}
 	}
 	if e.changing.Running() {
 		return changed
@@ -26,7 +26,7 @@ func (e *Plugin) change(what string, run func(ctx context.Context) error) tea.Cm
 }
 
 // requestMove asks for the destination of address.
-func (e *Plugin) requestMove(address string) tea.Cmd {
+func (e *Plugin) requestMove(batch bool, address string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	return func() tea.Msg {
@@ -38,7 +38,7 @@ func (e *Plugin) requestMove(address string) tea.Cmd {
 				request := sdk.InputConfirm(
 					fmt.Sprintf("Move %s → %s?", sdk.EscapeOperand(address), sdk.EscapeOperand(dest)),
 					func() tea.Cmd {
-						return e.change(fmt.Sprintf("Moving %s → %s", address, dest), func(ctx context.Context) error {
+						return e.change(fmt.Sprintf("Moving %s → %s", address, dest), batch, func(ctx context.Context) error {
 							err := svc.StateMove(ctx, address, dest)
 							if err != nil {
 								// It quotes the destination, which the user typed.
@@ -68,26 +68,26 @@ func (e *Plugin) buildActionFrame(pins []string) *frames.ActionFrame {
 		{
 			Key:     "d",
 			Label:   "delete",
-			Handler: func() tea.Cmd { return e.requestDelete(pins...) },
+			Handler: func() tea.Cmd { return e.requestDelete(true, pins...) },
 		},
 		{
 			Key:      "m",
 			Label:    "move",
 			Disabled: several,
-			Handler:  func() tea.Cmd { return e.requestMove(pins[0]) },
+			Handler:  func() tea.Cmd { return e.requestMove(true, pins[0]) },
 		},
 		{
 			Key:   "t",
 			Label: "taint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: pins} }
+				return func() tea.Msg { return sdk.TaintRequestMsg{Addresses: pins, OnSuccess: e.pins.Clear} }
 			},
 		},
 		{
 			Key:   "T",
 			Label: "untaint",
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: pins} }
+				return func() tea.Msg { return sdk.UntaintRequestMsg{Addresses: pins, OnSuccess: e.pins.Clear} }
 			},
 		},
 		{
@@ -95,7 +95,7 @@ func (e *Plugin) buildActionFrame(pins []string) *frames.ActionFrame {
 			Label:    "import",
 			Disabled: several,
 			Handler: func() tea.Cmd {
-				return func() tea.Msg { return sdk.ImportRequestMsg{Address: pins[0]} }
+				return func() tea.Msg { return sdk.ImportRequestMsg{Address: pins[0], OnSuccess: e.pins.Clear} }
 			},
 		},
 		{
@@ -108,7 +108,7 @@ func (e *Plugin) buildActionFrame(pins []string) *frames.ActionFrame {
 
 // requestDelete asks to remove the addresses. Terraform also removes every instance of
 // an address without an instance key, so the question names those too.
-func (e *Plugin) requestDelete(addresses ...string) tea.Cmd {
+func (e *Plugin) requestDelete(batch bool, addresses ...string) tea.Cmd {
 	svc := e.Svc
 	log := e.Log
 	removed := slices.Clone(addresses)
@@ -119,7 +119,7 @@ func (e *Plugin) requestDelete(addresses ...string) tea.Cmd {
 		}
 	}
 	request := sdk.BatchRemove.Confirm(removed, func() tea.Cmd {
-		return e.change(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), func(ctx context.Context) error {
+		return e.change(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), batch, func(ctx context.Context) error {
 			if err := svc.StateRm(ctx, addresses...); err != nil {
 				log.Debug("state.rm.error", "addresses", addresses, "error", err.Error())
 				return err

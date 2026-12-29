@@ -113,7 +113,7 @@ func TestHandleContextChanged_WhenPinsExist_ShouldResetState(t *testing.T) {
 	p.Init(h.Deps)
 	p.status = sdk.StatusDone
 	p.resources = []sdk.Resource{{Address: "a"}, {Address: "b"}}
-	h.Ctx.Pins = []string{"a"}
+	p.pins.Toggle("a")
 	p.list.SetItems(p.resources, 0)
 	p.Update(keyMsg("ctrl+p"))
 	if !p.list.PinnedOnly() {
@@ -154,32 +154,18 @@ func TestActivate_WhenSameContextDone_ShouldReturnNil(t *testing.T) {
 	}
 }
 
-func TestTogglePin_ShouldRequestPinToggle(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	h := sdktest.NewDeps(svc)
-	p.Init(h.Deps)
-	p.status = sdk.StatusDone
-	p.resources = []sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}}
-	p.list.SetItems(p.resources, 0)
+func TestSpace_ShouldPinTheRowUnderTheCursor(t *testing.T) {
+	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
 
-	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd == nil {
-		t.Fatal("space returned nil cmd, want non-nil")
-	}
-	cmd()
-	if len(h.PinRequests) != 1 || h.PinRequests[0] != "aws_instance.web" {
-		t.Errorf("PinRequests = %v, want [aws_instance.web]", h.PinRequests)
-	}
-
+	p.Update(tea.KeyMsg{Type: tea.KeySpace})
 	p.Update(keyMsg("down"))
-	_, cmd = p.Update(tea.KeyMsg{Type: tea.KeySpace})
-	if cmd == nil {
-		t.Fatal("second space returned nil cmd")
+	p.Update(tea.KeyMsg{Type: tea.KeySpace})
+
+	if got, want := p.pins.Pinned(), (sdk.Pins{"aws_instance.web", "aws_s3_bucket.data"}); !slices.Equal(got, want) {
+		t.Errorf("pins = %v, want %v", got, want)
 	}
-	cmd()
-	if len(h.PinRequests) != 2 || h.PinRequests[1] != "aws_s3_bucket.data" {
-		t.Errorf("PinRequests = %v, want [aws_instance.web, aws_s3_bucket.data]", h.PinRequests)
+	if len(h.PinRequests) != 0 {
+		t.Errorf("asked the App to pin %v for the plan", h.PinRequests)
 	}
 }
 
@@ -232,13 +218,12 @@ func TestOutput_WhenStateListFailed_ShouldWriteNothing(t *testing.T) {
 }
 
 func TestView_GivenAPinnedOnlyViewWithoutRows_WhenInspectFails_ShouldSayWhy(t *testing.T) {
-	p, h := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
-	h.Ctx.Pins = sdk.Pins{"aws_instance.web"}
+	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "aws_instance.web"}})
+	p.pins.Toggle("aws_instance.web")
 	p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 	p.InspectSelected()
-	before := h.Ctx
-	h.Ctx = before.WithPins(sdk.Pins{"aws_instance.gone"})
-	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: before, Next: h.Ctx, Reason: sdk.ContextPinsChanged})
+	p.pins.Toggle("aws_instance.gone")
+	p.pins.Toggle("aws_instance.web")
 
 	p.Update(ResourceDetailMsg{Address: "aws_instance.web", Err: errors.New("not found"), read: p.reads})
 
@@ -255,7 +240,7 @@ func TestOutput_GivenAnEmptyList_WhenARemovalFails_ShouldWriteAnEmptyArray(t *te
 	p := New(svc).(*Plugin)
 	h := sdktest.NewDeps(svc)
 	p.Init(h.Deps)
-	h.Ctx.Pins = sdk.Pins{"aws_instance.web[0]"}
+	p.pins.Toggle("aws_instance.web[0]")
 	p.Activate(Input{JSON: true})
 	p.Update(StateListMsg{read: p.reads})
 	p.Update(firstResult(pressBatch(p, 'd').(sdk.RequestInputMsg).Request.Callback("y")))
@@ -362,9 +347,8 @@ func TestCursorPosition_WhenNotDoneOrEmpty_ShouldReturnZeros(t *testing.T) {
 	}
 }
 
-// A pin toggle (same chdir + workspace) must NOT wipe the loaded resource list
-// or clear the pins — it should only reflect the new pin set in the tree.
-func TestHandleContextChanged_WhenOnlyPinsChanged_ShouldPreserveListAndSyncTree(t *testing.T) {
+// The pins of the Context are those of Plan.
+func TestHandleContextChanged_WhenOnlyThePinsOfTheContextChanged_ShouldChangeNothing(t *testing.T) {
 	svc := &sdktest.MockService{StateListFn: func(_ context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
 		return []sdk.Resource{{Address: "aws_instance.a"}, {Address: "aws_instance.b"}}, nil
 	}}
@@ -377,12 +361,9 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_ShouldPreserveListAndSyncTree(
 	p.list.SetItems(p.resources, 0)
 	p.Update(keyMsg("ctrl+t"))
 
-	// Same chdir + workspace as Prev; a pin was just toggled on, so the live
-	// snapshot (Next) now carries the new pin set.
-	h.Ctx.WorkingDir = "/proj"
-	h.Ctx.Workspace = "default"
-	h.Ctx.Pins = []string{"aws_instance.a"}
-	prev := &sdk.Context{Service: svc, WorkingDir: "/proj", Workspace: "default"}
+	p.pins.Toggle("aws_instance.a")
+	prev := h.Ctx
+	h.Ctx = prev.WithPins(sdk.Pins{"aws_instance.b"})
 
 	p.HandleContextChanged(sdk.ContextChangedEvent{Prev: prev, Next: h.Ctx, Reason: sdk.ContextPinsChanged})
 
@@ -393,8 +374,8 @@ func TestHandleContextChanged_WhenOnlyPinsChanged_ShouldPreserveListAndSyncTree(
 		t.Errorf("resources = %d, want 2 preserved on pin-only change", len(p.resources))
 	}
 	view := sdktest.StripANSI(p.View(120, 24))
-	if !strings.Contains(view, "[*] aws_instance.a") {
-		t.Errorf("pinned row not marked after a pin-only change; view:\n%s", view)
+	if !strings.Contains(view, "[*] aws_instance.a") || !strings.Contains(view, "[ ] aws_instance.b") {
+		t.Errorf("want only the pin of State marked:\n%s", view)
 	}
 }
 
@@ -607,7 +588,7 @@ func TestFilter_ShouldTakeTheActionKeysAsTextAndIgnoreCase(t *testing.T) {
 func TestRequestDelete_ShouldRemoveOnlyAfterAYes(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "aws_instance.web"}})
-	request := p.requestDelete("aws_instance.web")
+	request := p.requestDelete(false, "aws_instance.web")
 
 	if request().(sdk.RequestInputMsg).Request.Mode != sdk.InputRequestBool || answer(request, "n") != nil || p.Busy() {
 		t.Error("want a yes or no question, and nothing removed on n")

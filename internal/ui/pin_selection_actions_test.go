@@ -15,7 +15,7 @@ import (
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
 
-// stateActionsApp opens State on a session with pins and
+// stateActionsApp opens State with pins, also of rows that have gone since, and
 // records every address that reaches terraform.
 type stateActionsApp struct {
 	app    App
@@ -42,13 +42,10 @@ func (s *stateActionsApp) recordRemoval(_ context.Context, addresses ...string) 
 func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pins ...string) *stateActionsApp {
 	t.Helper()
 	s := &stateActionsApp{}
+	rows := withMissing(listed, pins)
 	svc := &sdktest.MockService{
 		StateListFn: func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
-			resources := make([]sdk.Resource, len(listed))
-			for i, address := range listed {
-				resources[i].Address = address
-			}
-			return resources, nil
+			return resources(rows...), nil
 		},
 		StateRmFn: s.recordRemoval,
 		TaintFn:   s.record,
@@ -61,9 +58,13 @@ func openStateListing(t *testing.T, size tea.WindowSizeMsg, listed []string, pin
 	registry.Build(svc, nil)
 	s.app = NewApp(config.Config{Dir: t.TempDir(), PreloadedData: true}, svc, registry, nil)
 	drainPolicyAppCommand(&s.app, s.app.Init())
-	s.pin(pins...)
 	s.send(size)
 	s.send(sdk.NavigateMsg{PluginID: "state"})
+	s.pin(pins...)
+	if len(rows) > len(listed) {
+		rows = listed
+		s.send(tea.KeyMsg{Type: tea.KeyCtrlR})
+	}
 	return s
 }
 

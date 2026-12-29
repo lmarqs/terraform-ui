@@ -190,7 +190,7 @@ func TestKeyOrder_GivenPinsAndASwitch_WhenItFails_ShouldKeepThePins(t *testing.T
 	svc.WorkspaceSelectFn = func(context.Context, string) error { return errors.New("refused by the backend") }
 	d := newRoutedApp(t, svc, "")
 	d.visit("state")
-	d.pin(web)
+	d.pinPlan(web)
 	d.visit("workspace")
 	d.key('j')
 	running := d.key('s')
@@ -815,7 +815,7 @@ func TestKeyOrder_GivenAPromptOfTheOldContext_WhenTheContextSwitches_ShouldDropI
 func TestKeyOrder_GivenAPinRequested_WhenTheContextSwitchesFirst_ShouldNotPin(t *testing.T) {
 	svc, _ := memberServices()
 	d := newRoutedApp(t, svc, "")
-	d.visit("state")
+	d.visit("plan")
 
 	pin := d.press(tea.KeySpace)
 	d.drain(d.chooseNext())
@@ -830,11 +830,11 @@ func TestKeyOrder_GivenAPinRequested_WhenTheUserGoesHomeFirst_ShouldPin(t *testi
 	for wait, hold := range waits {
 		for name, comeBack := range map[string]func(d *appDriver){
 			"home":          func(*appDriver) {},
-			"home and back": func(d *appDriver) { d.visit("state") },
+			"home and back": func(d *appDriver) { d.visit("plan") },
 		} {
 			t.Run(name+"/"+wait, func(t *testing.T) {
 				d := newRoutedApp(t, listService(), "")
-				d.visit("state")
+				d.visit("plan")
 
 				arrive := hold(d, d.press(tea.KeySpace))
 				d.drain(d.key('q'))
@@ -852,7 +852,7 @@ func TestKeyOrder_GivenAPinRequested_WhenTheUserGoesHomeFirst_ShouldPin(t *testi
 
 func TestKeyOrder_GivenAPinRequested_WhenDetailsOpenFirst_ShouldPin(t *testing.T) {
 	d := newRoutedApp(t, listService(), "")
-	d.visit("state")
+	d.visit("plan")
 
 	pin := d.press(tea.KeySpace)
 	d.openDetails(t, web)

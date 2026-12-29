@@ -28,8 +28,8 @@ func expectPlanFromHomeTargetsWeb(t *testing.T, d *appDriver, svc *sdktest.MockS
 func TestHome_GivenAPin_WhenPlanOpens_ShouldTargetIt(t *testing.T) {
 	for name, goHome := range map[string]func(d *appDriver){
 		"q": func(d *appDriver) {
+			d.pin(web)
 			d.visit("state")
-			d.drain(d.press(tea.KeySpace))
 			d.drain(d.key('q'))
 		},
 		"esc from a view opened from home": func(d *appDriver) {

@@ -616,7 +616,7 @@ func TestMovement_ShouldNeitherRunTerraformNorChangeThePins(t *testing.T) {
 	for _, view := range movementViews {
 		t.Run(view.name, func(t *testing.T) {
 			m := view.open(t, ones(90))
-			m.pin(web)
+			m.pinPlan(web)
 			calls, pins := serviceCalls(m.svc), slices.Clone(m.app.holder.current.Pins)
 			m.tap(movementKeys...)
 			if got := serviceCalls(m.svc); got != calls {

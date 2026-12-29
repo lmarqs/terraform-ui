@@ -1,5 +1,7 @@
 package tfimport
 
+import tea "github.com/charmbracelet/bubbletea"
+
 // Input is the typed DTO carrying parsed CLI flags into the import plugin's
 // lifecycle. cmd/tfui/import_command.go binds positional args directly into
 // Addr / ID and hands the value to Plugin.Activate.
@@ -20,4 +22,6 @@ type Input struct {
 	// OfferPlan makes the Done screen offer `p` to open Plan. The full TUI sets
 	// it; standalone `tfui import` leaves it off because it has no Plan to open.
 	OfferPlan bool
+	// OnSuccess is as in sdk.ActionSpec.
+	OnSuccess func() tea.Cmd
 }

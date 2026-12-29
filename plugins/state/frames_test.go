@@ -294,7 +294,7 @@ func TestView_GivenDetailsClearedFromStack_ShouldDrawList(t *testing.T) {
 func TestView_GivenActionMenuOpen_ShouldDrawMenu(t *testing.T) {
 	p := openDetails(t, `{"id": "i-123"}`)
 	p.Stack().Clear()
-	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+	p.pins.Toggle("aws_instance.web")
 
 	p.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'!'}})
 
@@ -360,7 +360,7 @@ func TestListFrame_RowActions_GivenListNotDrawn_ShouldDoNothing(t *testing.T) {
 		for _, key := range []string{"enter", "i", " ", "d", "e", "m", "t", "T", "n", "u", "!"} {
 			t.Run(name+" "+key, func(t *testing.T) {
 				p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
-				p.GetCtx().Pins = sdk.Pins{"aws_instance.web"} // "!" acts on pins
+				p.pins.Toggle("aws_instance.web") // "!" acts on pins
 				hideList(p)
 				status := p.Status()
 
@@ -449,12 +449,12 @@ func TestUpdate_GivenListLoading_WhenContextSwitched_ShouldDropTheOldList(t *tes
 }
 
 var mutations = map[string]func(p *Plugin) tea.Cmd{
-	"remove": func(p *Plugin) tea.Cmd { return answer(p.requestDelete("aws_instance.web"), "y") },
+	"remove": func(p *Plugin) tea.Cmd { return answer(p.requestDelete(false, "aws_instance.web"), "y") },
 	"batch remove": func(p *Plugin) tea.Cmd {
-		return answer(p.requestDelete("aws_instance.web", "aws_s3_bucket.data"), "y")
+		return answer(p.requestDelete(true, "aws_instance.web", "aws_s3_bucket.data"), "y")
 	},
 	"move": func(p *Plugin) tea.Cmd {
-		return answer(answer(p.requestMove("aws_instance.web"), "aws_instance.new"), "y")
+		return answer(answer(p.requestMove(false, "aws_instance.web"), "aws_instance.new"), "y")
 	},
 }
 
@@ -513,7 +513,7 @@ func TestKeys_GivenMutationRunning_ShouldActAsWithoutOne(t *testing.T) {
 			for _, key := range view.keys {
 				t.Run(name+"/"+viewName+"/"+key, func(t *testing.T) {
 					p, run, ctx := newMutatingPlugin(t, name, nil)
-					p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+					p.pins.Toggle("aws_instance.web")
 					run()
 					view.open(p)
 					pushes := p.Stack().Pushes()
@@ -553,7 +553,7 @@ func TestMutation_GivenAnotherRunning_WhenOneEnds_ShouldKeepTheOther(t *testing.
 
 func TestActions_GivenMutationRunning_ShouldOfferThemAll(t *testing.T) {
 	p, _, _ := newMutatingPlugin(t, "remove", nil)
-	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+	p.pins.Toggle("aws_instance.web")
 
 	if got := len(p.listActions()); got != 5 {
 		t.Errorf("the list offers %d actions, want delete, edit, taint, untaint and batch", got)
@@ -623,7 +623,7 @@ func TestActivate_GivenAFailedMutation_ShouldKeepItsErrorUntilARefresh(t *testin
 func TestCursorPosition_GivenListNotDrawn_ShouldReportNone(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
 	p.Svc = &sdktest.MockService{}
-	p.GetCtx().Pins = sdk.Pins{"aws_instance.web"}
+	p.pins.Toggle("aws_instance.web")
 	p.InspectSelected()
 	late := p.loadDetail(sdk.InstanceKey{Address: "aws_instance.web"})
 	p.Update(tea.KeyMsg{Type: tea.KeyDown})
@@ -650,7 +650,7 @@ func TestPinnedOnly_ShouldListOnlyPinsWhereverItIsDrawn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTestPlugin(resources)
-			p.GetCtx().Pins = sdk.Pins{"aws_s3_bucket.data"}
+			p.pins.Toggle("aws_s3_bucket.data")
 			p.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
 
 			show(p)
