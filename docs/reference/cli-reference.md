@@ -105,6 +105,8 @@ tfui plan -ci                      # No TUI: tree view to stdout immediately
 tfui plan -ci -json                # No TUI: JSON to stdout immediately
 tfui plan -target=aws_instance.web  # Targeted plan
 tfui plan -target=a -target=b        # Repeat the flag per address
+tfui plan -refresh=false            # Plan without refreshing the state first
+tfui plan -replace=aws_instance.web # Plan to replace this resource; repeat the flag per address
 tfui plan -lock=false               # Skip state locking for this run
 tfui plan -lock-timeout=30s         # Retry a held lock for 30s
 tfui plan -var 'region=eu-west-1'   # Set a variable; repeat the flag per variable
@@ -116,7 +118,10 @@ tfui plan -parallelism=5            # At most 5 concurrent operations
 index keys work as typed: `-target='module.a["x y"]'`. There is no
 comma-separated form — a comma is part of an address, not a separator.
 
-Every plan of the session, replans included, keeps `-target` and adds the pins to the targets. `-lock` and
+`-refresh` and `-replace` work as in terraform. `-replace` is repeatable and taken verbatim, like `-target`.
+
+Every plan of the session, replans included, keeps these two flags and `-target`, and adds the pins to the targets. So
+after you apply a plan made with `-replace`, the next plan replaces the resource again. `-lock` and
 `-lock-timeout` override `lock` and `lock_timeout` from `tfui.hcl` for every command of the session that
 [takes a lock setting](../guides/configuration.md#which-commands-get-each-setting): the plans, and an apply, taint or
 untaint you start from them.
@@ -139,7 +144,13 @@ settings override every var-file. When the member and workspace that the run sta
 warns on stderr, before the TUI opens: `warning: var settings in tfui.hcl override -var-file; use -var to override them`.
 
 A Context switch (another member or workspace) ends all these flags. A plan
-[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags and `-parallelism`, as it does `-target`.
+[loaded with `-plan`](#pre-seeded-data--plan--state) ignores the variable flags, `-parallelism`, `-refresh` and
+`-replace`, as it does `-target`.
+
+With `-macro`, `tfui plan` refuses a loaded plan together with `-refresh` or `-replace`. It prints no command and exits 1
+with, for example, `cannot record -replace with -plan: tfui cannot tell whether the loaded plan was made with it`. The
+recorded commands make a new plan and apply it, and neither with the flag nor without it is that sure to be the plan on
+the screen. `-target`, the variable flags and `-parallelism` are recorded.
 
 ### `tfui risk`
 
@@ -181,6 +192,7 @@ tfui apply -parallelism=5           # At most 5 concurrent operations
 [commands that take them](../guides/configuration.md#which-commands-get-each-setting), the plans and the apply alike.
 Omitting them keeps what `tfui.hcl` says. `-var`, `-var-file` and `-parallelism` work as in [`tfui plan`](#tfui-plan),
 with or without `-auto-approve`. All these flags and `-target` last as long as those of `tfui plan` do.
+`tfui apply` has no `-refresh` or `-replace`: run `tfui plan` with them and press `a`.
 
 Standalone `tfui apply` is the TUI's plan → apply flow without the header: it
 runs a plan and opens the plan view with the full diff. `a` applies that saved
@@ -368,8 +380,8 @@ through unchanged.
 These terraform flags take their value as the next argument when it is not joined with `=` (`-target X`):
 `target`, `var`, `var-file`, `replace`, `out`, `parallelism`, `lock-timeout`, `chdir`, `workspace`, `input`,
 `backend-config`, `plugin-dir`, `get`. These carry their value in the flag (`-lock=false`) and never take the next
-argument: `json`, `lock`, `destroy`, `refresh-only`, `compact-warnings`, `upgrade`, `reconfigure`, `force-copy`,
-`backend`.
+argument: `json`, `lock`, `destroy`, `refresh`, `refresh-only`, `compact-warnings`, `upgrade`, `reconfigure`,
+`force-copy`, `backend`.
 
 Everything after `--` is passed through to terraform: under `-macro` or `-dry-run` it is appended to the recorded
 `terraform plan` and `terraform apply` commands. A live run does not forward it and says so on stderr.
