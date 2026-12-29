@@ -160,7 +160,8 @@ resolution applies to commands only.
 | `tfui workspace select name` | — | Status message | 0/1 |
 | `tfui workspace new name` | — | Status message | 0/1 |
 | `tfui workspace delete name` | — | Status message | 0/1 |
-| `tfui force-unlock id` | — | Status/prompt | 0/1 |
+| `tfui force-unlock id` | Terraform's question and result | Terraform's errors | Terraform's |
+| `tfui force-unlock -force id` | — | Status message | 0/1 |
 | `tfui scaffold -yes` | HCL content | Status message | 0/1 |
 
 ## Exit Codes

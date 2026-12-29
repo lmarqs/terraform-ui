@@ -74,10 +74,12 @@ holds the rules a contributor follows when writing a command, each with its reas
 
 ## 6. Imperative commands
 
-Workspace operations and force-unlock run at once, with no TUI, and print a status message to stderr. They are
-one-shot operations: the operation is the entire interaction, so a TUI would add nothing.
+Workspace operations and force-unlock run with no TUI. They are one-shot operations: the operation is the entire
+interaction, so a TUI would add nothing. Workspace operations and `force-unlock -force` print a status message to stderr.
+For `force-unlock` without `-force`, terraform asks and prints for itself: it gets tfui's stdin, stdout and stderr, and
+tfui exits with its code.
 
 ```bash
 tfui workspace select prod     # switches, prints status to stderr
-tfui force-unlock abc123       # unlocks, prints status to stderr
+tfui force-unlock -force abc123  # unlocks, prints status to stderr
 ```

@@ -427,7 +427,7 @@ func (s *ExecService) Version(ctx context.Context) (*sdk.VersionInfo, error) {
 }
 
 // ForceUnlock removes a state lock by ID.
-func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
+func (s *ExecService) ForceUnlock(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
@@ -440,9 +440,17 @@ func (s *ExecService) ForceUnlock(ctx context.Context, lockID string) error {
 		return fmt.Errorf("force-unlocking: %w", err)
 	}
 
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		return tf.ForceUnlock(ctx, lockID)
-	})
+	if opts.Force {
+		err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
+			return tf.ForceUnlock(ctx, lockID)
+		})
+	} else {
+		// terraform-exec always passes -force.
+		cmd := exec.CommandContext(ctx, tf.tf.ExecPath(), "force-unlock", lockID)
+		cmd.Dir = s.workingDir
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		err = cmd.Run()
+	}
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "force-unlock", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("force-unlocking state (ID %s): %w", lockID, err)
