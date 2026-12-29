@@ -1,3 +1,10 @@
+# [2.8.0](https://github.com/lmarqs/terraform-ui/compare/v2.7.3...v2.8.0) (2026-12-29)
+
+
+### Features
+
+* **cli:** pass the flags of plan and apply on to terraform as you type them ([#314](https://github.com/lmarqs/terraform-ui/issues/314)) ([3a7f1f3](https://github.com/lmarqs/terraform-ui/commit/3a7f1f3c168354fe9a129d4b20e6ecee1b43106a))
+
 ## [2.7.3](https://github.com/lmarqs/terraform-ui/compare/v2.7.2...v2.7.3) (2026-12-29)
 
 
