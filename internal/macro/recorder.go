@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -45,6 +46,7 @@ type keyGate interface {
 
 // keyReplayer is a model that knows, after it handled a key, which key does the same in a
 // replay, where every command has ended before the next key. ok is false when none does.
+// For a paste, key holds the text that was taken, which the tape types one key at a time.
 type keyReplayer interface {
 	ReplayKey(pressed tea.KeyMsg) (key tea.KeyMsg, ok bool)
 }
@@ -160,9 +162,16 @@ func (r *Recorder) recordKey(msg tea.KeyMsg) {
 		r.tape = append(r.tape, fmt.Sprintf("sleep %s", roundDuration(elapsed)))
 	}
 
-	key := KeyToString(msg)
-	if key != "" {
-		r.tape = append(r.tape, fmt.Sprintf("key %s", key))
+	if msg.Type == tea.KeyRunes {
+		for _, char := range msg.Runes {
+			key := string(char)
+			if unicode.IsSpace(char) { // the tape separates words at every kind of space
+				key = "space"
+			}
+			r.tape = append(r.tape, "key "+key)
+		}
+	} else if key := KeyToString(msg); key != "" {
+		r.tape = append(r.tape, "key "+key)
 	}
 	r.lastTime = time.Now()
 }

@@ -1,18 +1,16 @@
 package main
 
 import (
-	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
-	"path/filepath"
+	"strings"
 
-	"github.com/lmarqs/terraform-ui/internal/source"
 	"github.com/lmarqs/terraform-ui/internal/terraform"
 )
 
-// PreseedSources holds plan/state pre-seed URIs and owns the cache-seeding
-// logic. Each URI is one of: "" (unused), "-" (stdin), or a file path
-// (relative or absolute, with optional file:// prefix).
+// PreseedSources holds the values of -plan and -state, "" when unused.
 type PreseedSources struct {
 	Plan  string
 	State string
@@ -23,79 +21,52 @@ func (p PreseedSources) Empty() bool {
 	return p.Plan == "" && p.State == ""
 }
 
-// Seed populates the ServiceCache from the configured URIs.
+// Seed loads the plan and the state into cache.
 func (p PreseedSources) Seed(cache *terraform.ServiceCache) error {
-	if p.Plan == "-" && p.State == "-" {
-		return fmt.Errorf("stdin (-) can only be used by one flag per invocation; use a file for the other")
-	}
-
-	cwd, err := os.Getwd()
-	if err != nil {
-		return fmt.Errorf("getting working directory: %w", err)
-	}
-
-	resolver := source.NewResolver(
-		&source.LocalProvider{BaseDir: cwd},
-		&source.StdinProvider{},
-	)
-	ctx := context.Background()
-
 	if p.Plan != "" {
-		if p.Plan == "-" {
-			data, resolveErr := resolver.Resolve(ctx, p.Plan)
-			if resolveErr != nil {
-				return fmt.Errorf("loading plan: %w", resolveErr)
-			}
-			if err := cache.SeedPlan("", data); err != nil {
-				return fmt.Errorf("parsing plan: %w", err)
-			}
-		} else {
-			planFile, resolveErr := resolveToAbsPath(cwd, p.Plan)
-			if resolveErr != nil {
-				return fmt.Errorf("resolving plan path: %w", resolveErr)
-			}
-			if err := cache.SeedPlan(planFile, nil); err != nil {
-				return fmt.Errorf("loading plan: %w", err)
-			}
+		path, stdin, err := fileArgument(p.Plan)
+		if err == nil {
+			err = cache.SeedPlan(path, stdin)
+		}
+		if err != nil {
+			return fmt.Errorf("loading plan: %w", err)
 		}
 	}
-
 	if p.State != "" {
-		if p.State == "-" {
-			data, resolveErr := resolver.Resolve(ctx, p.State)
-			if resolveErr != nil {
-				return fmt.Errorf("loading state: %w", resolveErr)
-			}
-			if err := cache.SeedState("", data); err != nil {
-				return fmt.Errorf("parsing state: %w", err)
-			}
-		} else {
-			stateFile, resolveErr := resolveToAbsPath(cwd, p.State)
-			if resolveErr != nil {
-				return fmt.Errorf("resolving state path: %w", resolveErr)
-			}
-			if err := cache.SeedState(stateFile, nil); err != nil {
-				return fmt.Errorf("loading state: %w", err)
-			}
+		path, stdin, err := fileArgument(p.State)
+		if err == nil {
+			err = cache.SeedState(path, stdin)
+		}
+		if err != nil {
+			return fmt.Errorf("loading state: %w", err)
 		}
 	}
-
 	return nil
 }
 
-func resolveToAbsPath(baseDir, uri string) (string, error) {
-	if filepath.IsAbs(uri) {
-		return uri, nil
+// fileArgument turns the value of -macro, -plan or -state into the path it names, or
+// into the bytes of stdin for "-".
+func fileArgument(value string) (path string, stdin []byte, err error) {
+	if value != "-" {
+		return strings.TrimPrefix(value, "file://"), nil, nil
 	}
-	clean := uri
-	if len(clean) > 2 && clean[:2] == "./" {
-		clean = clean[2:]
+	stdin, err = io.ReadAll(os.Stdin)
+	if err == nil && len(stdin) == 0 {
+		err = errors.New("stdin is empty: no data received (pipe input with | or redirect with <)")
 	}
-	if len(clean) > 7 && clean[:7] == "file://" {
-		clean = clean[7:]
-		if filepath.IsAbs(clean) {
-			return clean, nil
+	return "", stdin, err
+}
+
+// rejectSharedStdin refuses a second "-" among the values of the file flags.
+func rejectSharedStdin(values ...string) error {
+	readers := 0
+	for _, value := range values {
+		if value == "-" {
+			readers++
 		}
 	}
-	return filepath.Abs(filepath.Join(baseDir, clean))
+	if readers > 1 {
+		return errors.New("stdin (-) can only be used by one flag per invocation; use a file for the other")
+	}
+	return nil
 }

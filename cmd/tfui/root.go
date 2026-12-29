@@ -70,6 +70,9 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 			if err := rejectModuleTargets(targets); err != nil {
 				return err
 			}
+			if err := rejectSharedStdin(macroSpec.TapeURI, sources.Plan, sources.State); err != nil {
+				return err
+			}
 			cfg.Pins = targets
 			cfg.PreloadedData = !sources.Empty()
 			session.cfg = cfg
@@ -91,9 +94,9 @@ func buildRoot() (*cobra.Command, *Session, *[]string) {
 	rootCmd.PersistentFlags().StringVar(&cfg.Dir, "project", ".", "Project root directory (where tfui.hcl lives)")
 	rootCmd.PersistentFlags().StringVar(&cfg.Terraform.Bin, "terraform-bin", "", "Path to terraform/tofu binary")
 	rootCmd.PersistentFlags().StringArrayVar(&configOverrides, "config", nil, "Override config values (key=value, e.g. --config terraform.bin=tofu)")
-	rootCmd.PersistentFlags().StringVar(&sources.Plan, "plan", "", "Pre-seed plan data from file (./path, /path, file://) or - for stdin")
-	rootCmd.PersistentFlags().StringVar(&sources.State, "state", "", "Pre-seed state data from file (./path, /path, file://) or - for stdin")
-	rootCmd.PersistentFlags().StringVar(&macroSpec.TapeURI, "macro", "", "Run a macro tape file (headless TUI recording)")
+	rootCmd.PersistentFlags().StringVar(&sources.Plan, "plan", "", "Pre-seed plan data from a file, or from stdin with -")
+	rootCmd.PersistentFlags().StringVar(&sources.State, "state", "", "Pre-seed state data from a file, or from stdin with -")
+	rootCmd.PersistentFlags().StringVar(&macroSpec.TapeURI, "macro", "", "Run a macro tape (headless TUI recording) from a file, or from stdin with -")
 	rootCmd.PersistentFlags().StringVar(&macroSpec.RecordDir, "record", "", "Record session frames and tape to directory")
 	rootCmd.PersistentFlags().StringVar(&cfg.Chdir, "chdir", "", "Directory that terraform runs in, absolute or relative to the project; it must hold .tf or .tofu files")
 	rootCmd.PersistentFlags().BoolVar(&ciMode, "ci", false, "Suppress TUI (CI-friendly output)")

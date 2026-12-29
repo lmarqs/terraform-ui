@@ -403,25 +403,36 @@ func TestFrame_GivenConfirmFrame_NKey_ShouldCancelDelete(t *testing.T) {
 	}
 }
 
-func TestFrame_NKey_ShouldAskForANameAndCreateOnlyAValidOne(t *testing.T) {
+func TestFrame_NKey_ShouldAskForANameAndCreateItAsTyped(t *testing.T) {
+	for _, name := range []string{"feature-x", "has space", "a/b", "-help"} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{}
+			p := listed(t, svc, "default", 0)
+			request := p.stack.Update(press('n'))().(sdk.RequestInputMsg).Request
+			if request.Prompt != "New workspace:" {
+				t.Errorf("prompt = %q, want %q", request.Prompt, "New workspace:")
+			}
+
+			cmd := request.Callback(name)
+
+			if cmd == nil || p.status != sdk.StatusLoading || p.loadingMsg != "Creating "+name+"..." {
+				t.Fatalf("command = %t, status = %v, loadingMsg = %q; want the creation running", cmd != nil, p.status, p.loadingMsg)
+			}
+			if got := cmd().(tea.BatchMsg)[0]().(WorkspaceCreateMsg); got.Name != name || got.Err != nil {
+				t.Errorf("message = %+v, want %s", got, name)
+			}
+			if !slices.Equal(svc.WorkspaceNewCalls, []string{name}) {
+				t.Errorf("created %q, want %q", svc.WorkspaceNewCalls, name)
+			}
+		})
+	}
+}
+
+func TestFrame_NKey_GivenAnEmptyAnswer_ShouldCancel(t *testing.T) {
 	p := listed(t, &sdktest.MockService{}, "default", 0)
-
 	request := p.stack.Update(press('n'))().(sdk.RequestInputMsg).Request
-
-	if request.Prompt != "New workspace:" {
-		t.Errorf("prompt = %q, want %q", request.Prompt, "New workspace:")
-	}
-	for _, name := range []string{"", "has space"} {
-		if cmd := request.Callback(name); cmd != nil || p.status != sdk.StatusDone {
-			t.Errorf("name %q: command = %t, status = %v; want nothing", name, cmd != nil, p.status)
-		}
-	}
-	cmd := request.Callback("feature-x")
-	if p.status != sdk.StatusLoading || p.loadingMsg != "Creating feature-x..." {
-		t.Errorf("status = %v, loadingMsg = %q; want the creation running", p.status, p.loadingMsg)
-	}
-	if got := cmd().(tea.BatchMsg)[0]().(WorkspaceCreateMsg); got.Name != "feature-x" || got.Err != nil {
-		t.Errorf("message = %+v, want feature-x", got)
+	if cmd := request.Callback(""); cmd != nil || p.status != sdk.StatusDone {
+		t.Errorf("command = %t, status = %v; want nothing", cmd != nil, p.status)
 	}
 }
 
@@ -519,30 +530,6 @@ func TestView_GivenUnknownStatus_ShouldReturnEmpty(t *testing.T) {
 	view := p.View(80, 24)
 	if view != "" {
 		t.Errorf("unknown status should return empty, got %q", view)
-	}
-}
-
-func TestIsValidWorkspaceName(t *testing.T) {
-	tests := []struct {
-		name  string
-		valid bool
-	}{
-		{"default", true},
-		{"my-workspace", true},
-		{"my_workspace", true},
-		{"my.workspace", true},
-		{"MyWorkspace123", true},
-		{"", false},
-		{"has space", false},
-		{"has/slash", false},
-		{"has@at", false},
-		{"has:colon", false},
-		{"has!bang", false},
-	}
-	for _, tt := range tests {
-		if got := isValidWorkspaceName(tt.name); got != tt.valid {
-			t.Errorf("isValidWorkspaceName(%q) = %v, want %v", tt.name, got, tt.valid)
-		}
 	}
 }
 

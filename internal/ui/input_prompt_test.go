@@ -325,3 +325,27 @@ func TestInputPrompt_GivenAQuestionOfSeveralLines_ShouldStartARowAtEach(t *testi
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
+
+func TestInputPrompt_GivenText_ShouldSubmitItAsTyped(t *testing.T) {
+	backspace := keyPress("backspace")
+	for name, tc := range map[string]struct {
+		keys []tea.KeyMsg
+		want string
+	}{
+		"letters beyond ASCII":        {[]tea.KeyMsg{keyPress("a"), keyPress("é"), keyPress(" "), keyPress("界")}, "aé 界"},
+		"pasted":                      {[]tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune("has space\r\n"), Paste: true}}, "has space"},
+		"pasted text that is a key":   {[]tea.KeyMsg{{Type: tea.KeyRunes, Runes: []rune("esc")}}, "esc"},
+		"backspace takes a character": {[]tea.KeyMsg{keyPress("a"), keyPress("é"), backspace}, "a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, answers := openPrompt(sdk.InputRequestText, "")
+			for _, key := range tc.keys {
+				p.update(key)
+			}
+
+			cmd := p.update(keyPress("enter"))
+
+			assertSubmitted(t, cmd, *answers, tc.want)
+		})
+	}
+}

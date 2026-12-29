@@ -90,6 +90,11 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 		"terraform workspace delete -force old": func(s *MacroService) error {
 			return s.WorkspaceDelete(ctx, "old", sdk.WorkspaceDeleteOptions{Force: true})
 		},
+		"terraform workspace select -- -help": func(s *MacroService) error { return s.WorkspaceSelect(ctx, "-help") },
+		"terraform workspace new -- -help":    func(s *MacroService) error { return s.WorkspaceNew(ctx, "-help") },
+		"terraform workspace delete -force -- -help": func(s *MacroService) error {
+			return s.WorkspaceDelete(ctx, "-help", sdk.WorkspaceDeleteOptions{Force: true})
+		},
 		"terraform state rm aws_instance.web":     func(s *MacroService) error { return s.StateRm(ctx, "aws_instance.web") },
 		"terraform state mv old new":              func(s *MacroService) error { return s.StateMove(ctx, "old", "new") },
 		"terraform import aws_instance.web i-123": func(s *MacroService) error { return s.Import(ctx, "aws_instance.web", "i-123") },

@@ -131,6 +131,9 @@ func (f *FilterFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 	}
 }
 
+// Accepts reports whether the query takes r from pasted text.
+func (f *FilterFrame) Accepts(r rune) bool { return f.accepts(r) }
+
 // IsTextInput reports whether msg is text rather than a keypress: a paste, or several runes that arrived as one event.
 func IsTextInput(msg tea.KeyMsg) bool {
 	return msg.Type == tea.KeyRunes && !msg.Alt && (msg.Paste || len(msg.Runes) > 1)
@@ -141,7 +144,7 @@ func IsTextInput(msg tea.KeyMsg) bool {
 func (f *FilterFrame) appendText(runes []rune) {
 	var kept []rune
 	for _, r := range runes {
-		if f.accepts(r) {
+		if f.Accepts(r) {
 			kept = append(kept, r)
 		}
 	}

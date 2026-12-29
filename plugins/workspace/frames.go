@@ -48,7 +48,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, func() tea.Msg {
 			return sdk.RequestInputMsg{
 				Request: sdk.InputText("New workspace:", "", func(name string) tea.Cmd {
-					if name == "" || !isValidWorkspaceName(name) {
+					if name == "" {
 						return nil
 					}
 					return p.startCreate(name)

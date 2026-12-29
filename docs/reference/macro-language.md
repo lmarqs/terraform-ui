@@ -63,7 +63,10 @@ recording/
 
 Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
 
-The tape leaves out these keys, pressed while terraform runs:
+The tape holds text that you paste into a prompt or a filter as one `key` for each character. It leaves out a paste
+anywhere else, which does nothing in the session either.
+
+The tape also leaves out these keys, pressed while terraform runs:
 
 - A key that tfui refuses at once, such as, on Home, `q` or the key of another view. The `Enter` of a refused `:` command
   is written as `key esc`, which closes the command line.

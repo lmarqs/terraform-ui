@@ -681,6 +681,10 @@ func (a App) AcceptsKey(msg tea.KeyMsg) bool {
 // false if none does. A replay ends each command before the next key: nothing is busy, so
 // nothing is refused, and the log of a running command is gone.
 func (a App) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
+	if frames.IsTextInput(pressed) {
+		pressed.Runes = a.takenText(pressed.Runes)
+		return pressed, len(pressed.Runes) > 0
+	}
 	last := a.lastKey
 	switch {
 	case a.quitting:
@@ -692,6 +696,24 @@ func (a App) ReplayKey(pressed tea.KeyMsg) (tea.KeyMsg, bool) {
 	}
 	onlyLog := last.running == a.nav.Active() && !a.commandMode && (last.overLog || showsLog(last.running))
 	return pressed, !onlyLog
+}
+
+// takenText returns the part of pasted that the open text prompt or filter took. Nothing
+// else takes a paste, and as single keys it would act on the view.
+func (a App) takenText(pasted []rune) []rune {
+	accepts := func(rune) bool { return false }
+	if a.input.isOpen() {
+		accepts = a.input.accepts
+	} else if filter, ok := topFrame(a.nav.Active()).(*frames.FilterFrame); ok {
+		accepts = filter.Accepts
+	}
+	var taken []rune
+	for _, r := range pasted {
+		if accepts(r) {
+			taken = append(taken, r)
+		}
+	}
+	return taken
 }
 
 func (a App) traceKey() keyTrace {
