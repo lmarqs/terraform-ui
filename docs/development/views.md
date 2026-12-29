@@ -84,8 +84,8 @@ list, such as details or a palette, and the border then leaves the position out.
 `tfui <command>`, such as `tfui plan`, [shows one view](../reference/keys.md#a-view-started-as-a-command), without a border,
 Home or command bar.
 
-- The App refuses a `sdk.NavigateMsg` unless the target is a `NavPush` plugin, so a view offers no key that leads to
-  another one. After a taint, untaint or import there is no `p plan`.
+- A view still opens its next step, such as Apply from Plan or Taint from State. The App refuses a `sdk.NavigateMsg` to a
+  plugin that is not `NavPush`, so offer no key for one: after a taint, untaint or import there is no `p plan`.
 - `Ctrl+r` reloads in place and never opens another view.
 - `sdk.DeactivateMsg`, or `Esc` on the last frame, quits when there is no view to return to.
 
@@ -132,10 +132,11 @@ Workspaces.
 
 ### Hint bar
 
-- `Hints()` of the top frame fills it when the plugin has a frame stack (`sdk.Stackable`), else `Hints()` of the plugin
-  (`sdk.Hintable`). Build it from `sdk.HintSet`, so a key reads the same everywhere, and add a `sdk.KeyHint` only for a key
-  that the set lacks.
+- `Hints()` of the top frame (`sdk.Stackable`) fills it, or `Hints()` of the plugin (`sdk.Hintable`) when there is no
+  frame or the frame returns `nil`. Build it from `sdk.HintSet`, so a key reads the same everywhere, and add a
+  `sdk.KeyHint` only for a key that the set lacks.
 - **It offers only keys that work now**: no `Enter` without a row, no `x` without a sensitive value, no `^p` without a pin.
+  With pins, `^p` takes the place of `Space` in a list, so that `q` fits in 80 columns.
   `internal/ui/hints_test.go` presses every hinted key in each state of Plan, State and Outputs, and checks what it does.
 - A list, details or a log does not hint the movement keys; the gutter teaches them. A form hints `↑↓ navigate`, and
   Console `↑↓ history` and `PgUp/PgDn scroll`, because the arrows do something else there.
@@ -155,8 +156,8 @@ During a load and after an error the bar has these hints:
 | Taint, Untaint, Force Unlock | `q` | `^r retry`, `Esc back`; Force Unlock also `q` |
 
 - Once `q` has closed the log of a run, the hints are those of the view below: `q` in Plan, the form's in Init.
-- `^r` is left out where a retry cannot help: a plan read from stdin, a saved plan file that was applied, an invalid risk
-  threshold.
+- `^r` is left out where a retry cannot help: a plan read from stdin, an applied plan file, also one from Plan, an
+  invalid risk threshold, a plan with an error that Risk or Blast Radius could still assess.
 - A list that loads again under an open filter hints only `Esc`.
 
 ### Text in the content
@@ -174,7 +175,7 @@ What a key does decides its form, and its form decides where it shows.
 | Terraform actions | Letter; uppercase for the inverse or automatic variant | Cursor row; for `a` and `A`, the whole plan | Actions bar |
 | Batch | `!` | Pins | Actions bar |
 | Views, from Home | Lowercase letter | Home only | Home's list |
-| Views, from anywhere | Uppercase letter | `C` everywhere; `R`, `P`, `B` on Home and the views it lists | Home's list |
+| Views, from anywhere | Uppercase letter | `C` everywhere; `R`, `P`, `B` on Home and the views it lists. Text while the user types | Home's list |
 | Interface controls | `Ctrl` and a letter | How the view shows, and reload | Hint bar |
 | Navigation and modes | Punctuation and named keys | Where the user is | Hint bar |
 | Leave | `q`, `Esc` | Everywhere | Hint bar |
@@ -198,7 +199,7 @@ Before you use a free key, add it here. The meaning is the short form; [Keys](..
 | `d` | Delete: State, Workspaces |
 | `e` | Edit in `$EDITOR`: State, Plan |
 | `g` / `G` | Aliases of `Home` / `End` |
-| `i` | Home: Init. In a list: alias of `Enter` |
+| `i` | Home: Init. Plan, State, Validate, Phantom Changes, Blast Radius: alias of `Enter` |
 | `j` / `k` | Aliases of `↓` / `↑` |
 | `l` | Log of the run: Plan, Apply |
 | `m` | Move: State |
@@ -254,12 +255,11 @@ nobody asked for costs resources, can fail unseen and shows data of unknown age.
 | `sdk.StatusError` | The operation failed | [The error](#errors) |
 
 Opening an idle view loads it, and `Ctrl+r` loads a finished or failed one again. When an event drops the data, such as a
-plan invalidation or a workspace switch, the view goes idle and the next entry loads it. In three cases no entry follows,
-so the view loads on its own:
+plan invalidation, a workspace switch or, in Outputs, a pin change, the view goes idle and the next entry loads it. `Esc`
+back to an idle view is an entry too; for Plan it runs `terraform plan`. These load again without an entry:
 
-- **Its filter is open**, in State and Outputs: the user is in the list already.
-- **It removed or moved something in the state**, and that succeeded: State loads the list, even if the user left.
-- **`Esc` uncovers it**, idle, from under an analysis view. For Plan that runs `terraform plan`.
+- State and Outputs with the filter open, and an open analysis view after a plan invalidation.
+- State after its own removal or move, even if the user left, unless it shows the error of that change.
 
 ### Loading
 
@@ -280,7 +280,7 @@ cancelling a read only discards its result. Console is the exception: a killed e
 | The view | `Esc` on the view itself |
 |----------|--------------------------|
 | Runs an operation of its own, so it reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint, import, force-unlock, a workspace change | Nothing: it neither leaves nor stops the run |
-| Waits for something it reads: the lists of State, Outputs and Workspaces, Validate, a Console evaluation, and the request of Risk, Phantom or Blast Radius | Leaves, and cancels the request |
+| Waits for something it reads: the lists of State, Outputs and Workspaces, a Console evaluation, and the request of Risk, Phantom or Blast Radius | Leaves, and cancels the request |
 
 - `App.escIgnored` applies the first row, so a plugin does not check for it. Risk, Phantom and Blast Radius are `Busy` while
   the host plans for them; the App tells them apart because they take a finished plan (`sdk.PlanCompletedHandler`).
@@ -294,6 +294,7 @@ What the user sees is in [Leave a view while it works](../reference/keys.md#leav
 ### Errors
 
 - The error takes the place of the content, in `sdk.StyleError`, after `Error: ` or what failed, such as `Apply failed: `.
+  If the failed run still has rows to show, as in Risk and Blast Radius, show both, with the hints of both.
 - Show terraform's own output. Do not sanitize or summarize it.
 - When only a detail fails, keep the list or the details, and show the first line of the error in them. State does so when
   it cannot inspect a resource or reveal a value.
