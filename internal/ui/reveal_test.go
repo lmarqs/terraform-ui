@@ -8,11 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/lmarqs/terraform-ui/internal/config"
-	"github.com/lmarqs/terraform-ui/internal/plugin"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
-	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
-	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 )
 
 const secretValue = `"new"`
@@ -225,21 +221,5 @@ func TestReveal_WhenAKeyKeepsTheViewOpen_ShouldKeepTheValue(t *testing.T) {
 
 	if !strings.Contains(d.screen(), secretValue) {
 		t.Errorf("screen =\n%s\nwant the value kept", d.screen())
-	}
-}
-
-func TestApp_GivenARecording_ShouldTellThePlugins(t *testing.T) {
-	for _, recording := range []bool{false, true} {
-		svc := &sdktest.MockService{}
-		registry := plugin.NewRegistry()
-		registry.RegisterFactory("plan", tfuiplan.New, plugin.PluginMeta{})
-		registry.Build(svc, nil)
-
-		NewApp(config.Config{Dir: t.TempDir(), Recording: recording}, svc, registry, nil).Init()
-
-		p, _ := registry.ByID("plan")
-		if got := p.(*tfuiplan.Plugin).Recording; got != recording {
-			t.Errorf("Recording = %t, want %t", got, recording)
-		}
 	}
 }

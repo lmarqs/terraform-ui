@@ -85,9 +85,9 @@ completed in the replay.
 Before you reuse the tape of such a session, replay it without a pipe to `sh` and check the commands that it prints
 ([Command Output](#command-output-stdout)).
 
-A recording holds what you type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a
-session where you typed a secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and the
-`:` command line.
+A recording holds what the screen showed, including a sensitive value that you revealed with `x`. It also holds what you
+type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a session where you typed a
+secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and the `:` command line.
 tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
 It creates missing directories with mode 0700; an existing directory keeps its mode.
 

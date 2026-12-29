@@ -557,16 +557,12 @@ func sensitiveKeys(diffs []sdk.AttributeDiff) []string {
 	return keys
 }
 
-func (e *Plugin) revealNext() tea.Cmd {
-	moved, refused := e.detail.HandleReveal()
-	if !moved {
-		return refused
-	}
+func (e *Plugin) revealNext() {
+	name := e.detail.RevealNext()
 	e.renderOpenDetail()
-	if name := e.detail.Revealed(); name != "" {
+	if name != "" {
 		e.detail.ScrollToPrefix("  " + sdk.Printable(name) + " (sensitive)")
 	}
-	return nil
 }
 
 // Leave implements sdk.Leaver: a revealed value does not outlast the look at it.

@@ -77,21 +77,6 @@ func (d *Detail) RevealNext() string {
 // Mask hides the revealed value.
 func (d *Detail) Mask() { d.revealed, d.lines = "", d.masked }
 
-// HandleReveal handles the key that reveals. When moved is true, the plugin sets the text
-// for Revealed. refused, if any, tells the user why nothing did.
-func (d *Detail) HandleReveal() (moved bool, refused tea.Cmd) {
-	switch {
-	case len(d.sensitive) == 0:
-		return false, nil
-	case d.plugin.Recording:
-		return false, func() tea.Msg {
-			return sdk.ActionRefusedMsg{Reason: "Values stay hidden while tfui records"}
-		}
-	}
-	d.RevealNext()
-	return true, nil
-}
-
 // ScrollToPrefix puts the first line that starts with prefix on top, or as near to it as
 // the end of the text allows.
 func (d *Detail) ScrollToPrefix(prefix string) {
@@ -139,7 +124,7 @@ func (d *Detail) Render(marks string, width, height int) (title, body string) {
 func (d *Detail) Hints(withheld sdk.HintSet) []sdk.KeyHint {
 	set := sdk.HintSetWrap | sdk.HintSetPin | sdk.HintSetBack
 	last := len(d.sensitive) - 1
-	if last >= 0 && !d.plugin.Recording {
+	if last >= 0 {
 		set |= sdk.HintSetReveal
 	}
 	return (set &^ withheld).Hints(sdk.HintSetOpts{

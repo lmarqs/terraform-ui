@@ -88,8 +88,6 @@ An attribute that terraform marks sensitive shows as `(sensitive)`. In the detai
 
 A revealed value is hidden again when you close the details or another view opens, also one on top such as Risk.
 
-While tfui records, with `-record` or `-macro`, values stay hidden, because the frames go to disk. `x` then only says `Values stay hidden while tfui records`.
-
 ### What `a` and `A` do
 
 Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one. They apply only a plan you can see, so the first press does something else when:

@@ -187,28 +187,6 @@ func TestReveal_GivenALongerNameBeforeTheAttribute_ShouldScrollToTheAttribute(t 
 	}
 }
 
-func TestReveal_GivenARecording_ShouldRefuse(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p, h := New(svc).(*Plugin), sdktest.NewDeps(svc)
-	h.Deps.Recording = true
-	p.Init(h.Deps)
-	p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Changes: []sdk.PlanChange{secretChange()}}})
-	pressKey(t, p, enterKey)
-
-	cmd := pressKey(t, p, revealKey)
-
-	if cmd == nil {
-		t.Fatal("x gives no reason")
-	}
-	if got, want := cmd(), (sdk.ActionRefusedMsg{Reason: "Values stay hidden while tfui records"}); got != want {
-		t.Errorf("message = %#v, want %#v", got, want)
-	}
-	expectValues(t, "refused", detailView(p), false, false)
-	if hint := hintOf(p, "x"); hint != "" {
-		t.Errorf("hints x %s, which is refused", hint)
-	}
-}
-
 func TestReveal_GivenNothingSensitive_ShouldOfferNoKey(t *testing.T) {
 	change := secretChange()
 	change.AttributeDiffs = slices.DeleteFunc(change.AttributeDiffs, func(d sdk.AttributeDiff) bool { return d.Sensitive })

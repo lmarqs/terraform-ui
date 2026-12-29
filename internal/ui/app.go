@@ -249,7 +249,6 @@ func (a App) Init() tea.Cmd {
 		ClearPins: func() tea.Cmd {
 			return func() tea.Msg { return sdk.PinClearRequestMsg{} }
 		},
-		Recording: a.cfg.Recording,
 	}
 
 	for _, p := range a.registry.All() {

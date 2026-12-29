@@ -528,12 +528,8 @@ func (e *Plugin) detailKey() sdk.InstanceKey {
 
 // revealNext hides the revealed attribute and reads the value of the next one.
 func (e *Plugin) revealNext() tea.Cmd {
-	moved, refused := e.detail.HandleReveal()
-	if !moved {
-		return refused
-	}
 	e.stopReveal()
-	name := e.detail.Revealed()
+	name := e.detail.RevealNext()
 	if name == "" {
 		return nil
 	}
