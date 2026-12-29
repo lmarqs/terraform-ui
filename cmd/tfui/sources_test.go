@@ -1,11 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/lmarqs/terraform-ui/internal/terraform"
+	"github.com/spf13/cobra"
 )
 
 func TestPreseedSources_Empty_WhenBothBlank_ShouldReturnTrue(t *testing.T) {
@@ -29,93 +32,90 @@ func TestPreseedSources_Empty_WhenStateSet_ShouldReturnFalse(t *testing.T) {
 	}
 }
 
-func TestPreseedSources_Seed_WhenBothStdin_ShouldReturnError(t *testing.T) {
-	s := PreseedSources{Plan: "-", State: "-"}
-	cache := terraform.NewServiceCache()
-	err := s.Seed(cache)
-	if err == nil {
-		t.Fatal("expected error for dual stdin")
-	}
-	if got := err.Error(); got != "stdin (-) can only be used by one flag per invocation; use a file for the other" {
-		t.Errorf("unexpected error: %s", got)
+// fileFlags reads the value of each flag that takes a file.
+var fileFlags = map[string]func(value string) error{
+	"-macro": func(value string) error {
+		_, err := MacroSpec{TapeURI: value}.LoadTape()
+		return err
+	},
+	"-plan":  func(value string) error { return PreseedSources{Plan: value}.Seed(terraform.NewServiceCache()) },
+	"-state": func(value string) error { return PreseedSources{State: value}.Seed(terraform.NewServiceCache()) },
+}
+
+func TestFileFlags_ShouldReadTheSameValues(t *testing.T) {
+	content := map[string]string{"-macro": "key p\n", "-plan": minimalPlanJSON, "-state": minimalStateJSON}
+	for flag, read := range fileFlags {
+		t.Run(flag, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			file := filepath.Join(dir, "input")
+			if err := os.WriteFile(file, []byte(content[flag]), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, value := range []string{"input", "./input", file, "file://" + file, "file://input", "-"} {
+				stdinFrom(t, file)
+				if err := read(value); err != nil {
+					t.Errorf("%s %s: %v", flag, value, err)
+				}
+			}
+		})
 	}
 }
 
-func TestPreseedSources_Seed_WhenPlanFile_ShouldSeedCache(t *testing.T) {
-	dir := t.TempDir()
-	planFile := filepath.Join(dir, "plan.json")
-	if err := os.WriteFile(planFile, []byte(minimalPlanJSON), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	s := PreseedSources{Plan: planFile}
-	cache := terraform.NewServiceCache()
-	if err := s.Seed(cache); err != nil {
-		t.Fatalf("Seed error: %v", err)
-	}
-}
-
-func TestPreseedSources_Seed_WhenStateFile_ShouldSeedCache(t *testing.T) {
-	dir := t.TempDir()
-	stateFile := filepath.Join(dir, "state.json")
-	if err := os.WriteFile(stateFile, []byte(minimalStateJSON), 0644); err != nil {
-		t.Fatal(err)
-	}
-
-	s := PreseedSources{State: stateFile}
-	cache := terraform.NewServiceCache()
-	if err := s.Seed(cache); err != nil {
-		t.Fatalf("Seed error: %v", err)
+func TestFileFlags_GivenNoSuchFile_ShouldGiveTheErrorOfTheSystemWithThePath(t *testing.T) {
+	for flag, read := range fileFlags {
+		for _, value := range []string{"missing", "https://example.com/file"} {
+			t.Run(flag+" "+value, func(t *testing.T) {
+				t.Chdir(t.TempDir())
+				want := "open " + value + ": no such file or directory"
+				if err := read(value); err == nil || !strings.HasSuffix(err.Error(), want) {
+					t.Errorf("error = %v, want %q", err, want)
+				}
+			})
+		}
 	}
 }
 
-func TestPreseedSources_Seed_WhenPlanFileMissing_ShouldReturnError(t *testing.T) {
-	s := PreseedSources{Plan: "/nonexistent/plan.json"}
-	cache := terraform.NewServiceCache()
-	err := s.Seed(cache)
-	if err == nil {
-		t.Fatal("expected error for missing plan file")
+func TestFileFlags_GivenNothingToRead_ShouldFail(t *testing.T) {
+	for flag, read := range fileFlags {
+		for value, want := range map[string]string{"-": "stdin is empty", "file://": "no such file or directory"} {
+			t.Run(flag+" "+value, func(t *testing.T) {
+				stdinFrom(t, os.DevNull)
+				if err := read(value); err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want %q", err, want)
+				}
+			})
+		}
 	}
 }
 
-func TestResolveToAbsPath_WhenAbsolute_ShouldReturnUnchanged(t *testing.T) {
-	got, err := resolveToAbsPath("/base", "/abs/path")
+func TestRoot_GivenTwoFlagsThatReadStdin_ShouldRefuse(t *testing.T) {
+	for _, args := range [][]string{
+		{"-plan", "-", "-state", "-"},
+		{"-macro", "-", "-plan", "-"},
+		{"-macro", "-", "-state", "-"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			root, session, _ := buildRoot()
+			session.effects = Effects{Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+			root.RunE = func(*cobra.Command, []string) error { return nil }
+			root.SetArgs(normalizeArgs(append([]string{"-project", t.TempDir()}, args...)))
+			want := "stdin (-) can only be used by one flag per invocation; use a file for the other"
+			if err := root.Execute(); err == nil || err.Error() != want {
+				t.Errorf("Execute() error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func stdinFrom(t *testing.T, path string) {
+	t.Helper()
+	file, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "/abs/path" {
-		t.Errorf("got %q, want /abs/path", got)
-	}
-}
-
-func TestResolveToAbsPath_WhenRelative_ShouldJoinWithBase(t *testing.T) {
-	got, err := resolveToAbsPath("/base", "./rel/path")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "/base/rel/path" {
-		t.Errorf("got %q, want /base/rel/path", got)
-	}
-}
-
-func TestResolveToAbsPath_WhenFileSchemeAbsolute_ShouldReturnPath(t *testing.T) {
-	got, err := resolveToAbsPath("/base", "file:///abs/path")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "/abs/path" {
-		t.Errorf("got %q, want /abs/path", got)
-	}
-}
-
-func TestResolveToAbsPath_WhenFileSchemeRelative_ShouldJoinWithBase(t *testing.T) {
-	got, err := resolveToAbsPath("/base", "file://rel/path")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "/base/rel/path" {
-		t.Errorf("got %q, want /base/rel/path", got)
-	}
+	t.Cleanup(func() { _ = file.Close() })
+	replaceStdin(t, file)
 }
 
 const minimalPlanJSON = `{

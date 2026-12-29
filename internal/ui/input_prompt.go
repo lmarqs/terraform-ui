@@ -2,6 +2,8 @@ package ui
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -69,19 +71,24 @@ func (p *inputPrompt) update(msg tea.KeyMsg) tea.Cmd {
 			}
 		}
 	default:
+		if msg.Type == tea.KeyRunes && !msg.Alt {
+			for _, r := range msg.Runes {
+				if !unicode.IsControl(r) { // a pasted line ends with a line break
+					p.answer += string(r)
+				}
+			}
+			return nil
+		}
 		switch msg.String() {
 		case "esc":
 			p.close()
 		case "enter":
 			return p.submit(p.answer)
 		case "backspace", "ctrl+h":
-			if len(p.answer) > 0 {
-				p.answer = p.answer[:len(p.answer)-1]
-			}
-		default:
-			if len(msg.String()) == 1 && msg.String() >= " " {
-				p.answer += msg.String()
-			}
+			_, size := utf8.DecodeLastRuneInString(p.answer)
+			p.answer = p.answer[:len(p.answer)-size]
+		case " ":
+			p.answer += " "
 		}
 	}
 	return nil

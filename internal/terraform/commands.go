@@ -2,6 +2,7 @@ package terraform
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
@@ -30,15 +31,24 @@ func StateMoveCommand(settings sdk.TerraformSettings, source, dest string) sdk.C
 }
 
 func WorkspaceSelectCommand(settings sdk.TerraformSettings, name string) sdk.Command {
-	return newCommand("workspace select", settings, nil, name)
+	return newCommand("workspace select", settings, nil, workspaceName(name)...)
 }
 
 func WorkspaceNewCommand(settings sdk.TerraformSettings, name string) sdk.Command {
-	return newCommand("workspace new", settings, nil, name)
+	return newCommand("workspace new", settings, nil, workspaceName(name)...)
 }
 
 func WorkspaceDeleteCommand(settings sdk.TerraformSettings, name string, opts sdk.WorkspaceDeleteOptions) sdk.Command {
-	return newCommand("workspace delete", settings, forceFlag(opts.Force), name)
+	return newCommand("workspace delete", settings, forceFlag(opts.Force), workspaceName(name)...)
+}
+
+// workspaceName returns the arguments that make terraform read name as a name, also when
+// it starts with "-".
+func workspaceName(name string) []string {
+	if strings.HasPrefix(name, "-") {
+		return []string{"--", name}
+	}
+	return []string{name}
 }
 
 func ForceUnlockCommand(settings sdk.TerraformSettings, lockID string, opts sdk.ForceUnlockOptions) sdk.Command {

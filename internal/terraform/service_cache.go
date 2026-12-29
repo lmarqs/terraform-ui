@@ -39,71 +39,59 @@ func NewServiceCache() *ServiceCache {
 	return &ServiceCache{}
 }
 
-// SeedPlan seeds the cache from a file path OR raw bytes (stdin).
-// If filePath != "", reads the file and sets sourceFile.
-// If data != nil, uses data and sets sourceStdin.
-// File takes precedence if both are provided.
-func (c *ServiceCache) SeedPlan(filePath string, data []byte) error {
+// SeedPlan seeds the cache from the bytes of stdin, or from the file at filePath when
+// stdin is nil.
+func (c *ServiceCache) SeedPlan(filePath string, stdin []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if filePath != "" {
-		plan, raw, err := readPlanFile(filePath)
+	if stdin != nil {
+		plan, err := loadPreseededPlan(stdin)
 		if err != nil {
 			return err
 		}
 		c.plan = plan
-		c.planSource = cacheSource{kind: sourceFile, filePath: filePath, data: raw}
+		c.planSource = cacheSource{kind: sourceStdin, data: stdin}
 		return nil
 	}
 
-	if data != nil {
-		plan, err := loadPreseededPlan(data)
-		if err != nil {
-			return err
-		}
-		c.plan = plan
-		c.planSource = cacheSource{kind: sourceStdin, data: data}
-		return nil
+	plan, raw, err := readPlanFile(filePath)
+	if err != nil {
+		return err
 	}
-
+	c.plan = plan
+	c.planSource = cacheSource{kind: sourceFile, filePath: filePath, data: raw}
 	return nil
 }
 
-// SeedState seeds the cache from a file path OR raw bytes (stdin).
-// If filePath != "", reads the file and sets sourceFile.
-// If data != nil, uses data and sets sourceStdin.
-// File takes precedence if both are provided.
-func (c *ServiceCache) SeedState(filePath string, data []byte) error {
+// SeedState seeds the cache from the bytes of stdin, or from the file at filePath when
+// stdin is nil.
+func (c *ServiceCache) SeedState(filePath string, stdin []byte) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if filePath != "" {
-		raw, err := os.ReadFile(filePath)
-		if err != nil {
-			return fmt.Errorf("reading state file: %w", err)
-		}
-		resources, state, err := LoadState(raw)
+	if stdin != nil {
+		resources, state, err := LoadState(stdin)
 		if err != nil {
 			return err
 		}
 		c.resources = resources
 		c.state = state
-		c.stateSource = cacheSource{kind: sourceFile, filePath: filePath}
+		c.stateSource = cacheSource{kind: sourceStdin, data: stdin}
 		return nil
 	}
 
-	if data != nil {
-		resources, state, err := LoadState(data)
-		if err != nil {
-			return err
-		}
-		c.resources = resources
-		c.state = state
-		c.stateSource = cacheSource{kind: sourceStdin, data: data}
-		return nil
+	raw, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("reading state file: %w", err)
 	}
-
+	resources, state, err := LoadState(raw)
+	if err != nil {
+		return err
+	}
+	c.resources = resources
+	c.state = state
+	c.stateSource = cacheSource{kind: sourceFile, filePath: filePath}
 	return nil
 }
 

@@ -1,12 +1,10 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 
 	"github.com/lmarqs/terraform-ui/internal/macro"
-	"github.com/lmarqs/terraform-ui/internal/source"
 )
 
 // MacroSpec holds macro tape and recording configuration. Active() reports
@@ -22,21 +20,16 @@ func (m MacroSpec) Active() bool {
 	return m.TapeURI != ""
 }
 
-// LoadTape resolves and parses the macro tape file. Returns nil commands
+// LoadTape reads and parses the macro tape file. Returns nil commands
 // (not an error) when no tape is configured.
 func (m MacroSpec) LoadTape() ([]macro.Command, error) {
 	if m.TapeURI == "" {
 		return nil, nil
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, fmt.Errorf("getting working directory: %w", err)
+	path, tapeData, err := fileArgument(m.TapeURI)
+	if err == nil && tapeData == nil {
+		tapeData, err = os.ReadFile(path)
 	}
-	resolver := source.NewResolver(
-		&source.LocalProvider{BaseDir: cwd},
-		&source.StdinProvider{},
-	)
-	tapeData, err := resolver.Resolve(context.Background(), m.TapeURI)
 	if err != nil {
 		return nil, fmt.Errorf("loading macro tape: %w", err)
 	}

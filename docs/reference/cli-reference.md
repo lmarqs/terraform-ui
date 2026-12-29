@@ -367,9 +367,9 @@ Every command accepts these flags:
 | `-config` | | Override a setting (repeatable, `key=value`): `terraform.bin`, or `basedir`, the directory terraform runs in when `-chdir` is not given |
 | `-ci` | `false` | Run [headless](cli-io-contract.md#mode-resolution): no TUI, output as soon as the plugin is done |
 | `-json` | `false` | JSON on stdout, for `plan`, `state`, `validate`, `output`, `version` and `risk` |
-| `-plan` | | Pre-seed plan data from a file or stdin |
-| `-state` | | Pre-seed state data from a file or stdin |
-| `-macro` | | Run a tape file (headless TUI recording) |
+| `-plan` | | Pre-seed plan data from a [file or stdin](#file-arguments) |
+| `-state` | | Pre-seed state data from a [file or stdin](#file-arguments) |
+| `-macro` | | Run a tape (headless TUI recording) from a [file or stdin](#file-arguments) |
 | `-record` | | Capture session frames to a directory |
 
 `-ci` is one of the headless triggers; the others are in [Mode resolution](cli-io-contract.md#mode-resolution).
@@ -424,18 +424,16 @@ tfui -plan ./plan.json -macro ./review.tape    # macro over a pre-seeded plan
 
 A file is re-read when a mutation invalidates the data, and `^r` in Plan re-reads the `-plan` file (a read or parse error shows in place); stdin is read once, so with `-plan -` Plan shows no `^r`.
 
-### URI Resolution Rules
+### File arguments
 
-| Input | Resolved as |
-|-------|-------------|
-| `-` | stdin |
-| `/absolute/path` | absolute local path |
-| `./relative/path` | relative to CWD |
-| `../parent/path` | relative to CWD |
-| `file:///path` | local path (scheme stripped) |
-| `bare-name` | `-plan`, `-state`: relative to CWD; `-macro`: **ERROR** — suggests `./bare-name` |
+`-macro`, `-plan` and `-state` each take one of these:
 
-Constraint: only one flag can use `-` (stdin) per invocation.
+| Value | What tfui reads |
+|-------|-----------------|
+| `deploy.tape`, `../plans/plan.json` | The file, relative to the directory you call tfui from, also with `-chdir` or `-project` |
+| `/tmp/plan.json` | The file at that absolute path |
+| `file:///tmp/plan.json` | The file at the path after `file://` |
+| `-` | stdin, for one of the three flags at a time |
 
 ### Macros (`-macro`, `-record`)
 

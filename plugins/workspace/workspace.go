@@ -475,21 +475,6 @@ func (e *Plugin) renderWorkspaces(width, height int) string {
 	return b.String() + "\n" + count + "  " + currentInfo + ui.RenderActionsBar(actions, width)
 }
 
-func isValidWorkspaceName(name string) bool {
-	if len(name) == 0 {
-		return false
-	}
-	for _, c := range name {
-		isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-		isDigit := c >= '0' && c <= '9'
-		isPunct := c == '.' || c == '_' || c == '-'
-		if !isAlpha && !isDigit && !isPunct {
-			return false
-		}
-	}
-	return true
-}
-
 func (e *Plugin) renderWorkspaceRow(ws string, idx int) string {
 	indicator := "  "
 	name := sdk.StyleFaint.Render(ws)

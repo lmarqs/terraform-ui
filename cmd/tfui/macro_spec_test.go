@@ -81,11 +81,3 @@ func TestMacroSpec_LoadTape_WhenInvalidSyntax_ShouldReturnRunError(t *testing.T)
 		t.Fatal("expected error for invalid tape syntax")
 	}
 }
-
-func TestMacroSpec_LoadTape_WhenFileMissing_ShouldReturnError(t *testing.T) {
-	m := MacroSpec{TapeURI: "/nonexistent/tape.txt"}
-	_, err := m.LoadTape()
-	if err == nil {
-		t.Fatal("expected error for missing tape file")
-	}
-}

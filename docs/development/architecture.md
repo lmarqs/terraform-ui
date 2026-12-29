@@ -142,7 +142,7 @@ the rest on.
 `-no-color`, and `-input=false` for `import`.
 
 Both services read through `ServiceCache`, which `-plan` and `-state` fill at startup
-([why](../decisions/plugins-as-use-cases.md)). `internal/source` turns the value of those flags into bytes.
+([why](../decisions/plugins-as-use-cases.md)).
 
 A new `Service` method is implemented on both and on `sdktest.MockService`, and gets a row in
 `internal/terraform/exec/service_settings_test.go` that says which settings its command has a flag for.
