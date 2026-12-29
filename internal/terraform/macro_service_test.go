@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -32,6 +33,9 @@ func TestMacroService_ReadsFromCache(t *testing.T) {
 	}
 	if got, err := svc.StateList(ctx); err != nil || len(got) != 1 || got[0].Address != "r1" {
 		t.Errorf("StateList() = %v, %v, want r1", got, err)
+	}
+	if got, err := svc.Show(ctx, sdk.InstanceKey{Address: "r1"}, ""); err != nil || got.Text != "{}" {
+		t.Errorf("Show() without the values = %q, %v, want {}", got.Text, err)
 	}
 }
 
@@ -70,12 +74,10 @@ func TestMacroService_GivenAnEmptyCache_ShouldAnswerReadsWithoutRecordingThem(t 
 }
 
 func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T) {
-	cache := NewServiceCache()
-	cache.SetState([]sdk.Resource{{Address: "before"}}, nil)
 	ctx := context.Background()
 	placeholder := func(data []byte, err error) error {
-		if string(data) != "{}" {
-			t.Errorf("JSON = %q, want {}", data)
+		if err == nil && string(data) != "{}" {
+			return fmt.Errorf("JSON = %q, want {}", data)
 		}
 		return err
 	}
@@ -101,6 +103,8 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 		"terraform version -json":                 func(s *MacroService) error { return placeholder(s.VersionJSON(ctx)) },
 	} {
 		t.Run(want, func(t *testing.T) {
+			cache := NewServiceCache()
+			cache.SetState([]sdk.Resource{{Address: "before"}}, nil)
 			svc := NewMacroService("terraform", cache, "")
 
 			if err := run(svc); err != nil {

@@ -8,6 +8,27 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
+func TestSettingFlags_ShouldHoldTheSettingsTheCommandHasAFlagFor(t *testing.T) {
+	variables := []string{"-var-file=b.tfvars", "-var-file=a.tfvars", "-var", "a=1", "-var", "b=2", "-var", "c=3"}
+	lock := []string{"-lock=false", "-lock-timeout=9s"}
+	for command, want := range map[string][]string{
+		"plan":    slices.Concat(variables, []string{"-parallelism=5"}, lock),
+		"import":  slices.Concat(variables, lock),
+		"console": variables,
+		"taint":   lock,
+		"output":  nil,
+	} {
+		t.Run(command, func(t *testing.T) {
+			if got := SettingFlags(command, allSettings); !slices.Equal(got, want) {
+				t.Errorf("SettingFlags() = %q, want %q", got, want)
+			}
+			if got := SettingFlags(command, sdk.TerraformSettings{}); got != nil {
+				t.Errorf("SettingFlags() of no settings = %q, want nil", got)
+			}
+		})
+	}
+}
+
 func TestSettingFlags_GivenALockThatIsEnabled_ShouldSaySo(t *testing.T) {
 	got := SettingFlags("taint", sdk.TerraformSettings{Lock: sdk.LockEnabled})
 
