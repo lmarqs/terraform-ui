@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -127,21 +128,17 @@ func (s *ExecService) fetchState(ctx context.Context) ([]sdk.Resource, *tfjson.S
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	tf, err := s.newTerraform()
+	data, err := s.runJSON(ctx, "show", "-json", "-no-color")
 	if err != nil {
 		return nil, nil, err
 	}
-	var state *tfjson.State
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		var err error
-		state, err = tf.Show(ctx)
-		return err
-	})
-	if err != nil {
+	state := &tfjson.State{}
+	state.UseJSONNumber(true)
+	if err := json.Unmarshal(data, state); err != nil {
 		return nil, nil, fmt.Errorf("reading terraform state: %w", err)
 	}
 	resources := []sdk.Resource{}
-	if state != nil && state.Values != nil {
+	if state.Values != nil {
 		resources = terraform.ParseStateResources(state.Values.RootModule)
 	}
 	s.cache.SetState(resources, state)
@@ -181,7 +178,7 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 		planFilePath = filepath.Join(s.workingDir, planFileName)
 	}
 
-	tf.streamTo(opts.Writer)
+	tf.output = sharedWriter(opts.Writer)
 	planOpts := buildTfexecPlanOptions(opts, s.settings, planFilePath)
 
 	err = tf.run(ctx, func(ctx context.Context, executor *tfexec.Terraform) error {
@@ -198,7 +195,7 @@ func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Plan
 		return nil, fmt.Errorf("running terraform plan: %w", err)
 	}
 
-	data, err := s.runRawJSON(ctx, "show", "-json", planFilePath)
+	data, err := s.runJSON(ctx, "show", "-json", "-no-color", planFilePath)
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "plan", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return nil, fmt.Errorf("reading plan file: %w", err)
@@ -232,7 +229,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 		return fmt.Errorf("applying: %w", err)
 	}
 
-	tf.streamTo(opts.Writer)
+	tf.output = sharedWriter(opts.Writer)
 
 	var applyOpts []tfexec.ApplyOption
 	if opts.PlanFile != "" {
@@ -244,7 +241,7 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	settings := s.settings
 	hasVariables := len(settings.Vars) > 0 || len(settings.VarFiles) > 0
 	if opts.PlanFile != "" && hasVariables {
-		refused, err := tf.knownToRefuseVariablesWithPlan(ctx)
+		refused, err := s.knownToRefuseVariablesWithPlan(ctx)
 		if err != nil {
 			logging.Logger().Debug("terraform.result", "cmd", "apply", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 			return fmt.Errorf("running terraform apply: %w", err)
@@ -269,43 +266,31 @@ func (s *ExecService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 
 // Validate runs terraform validate.
 func (s *ExecService) Validate(ctx context.Context) ([]sdk.Diagnostic, error) {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	logging.Logger().Debug("terraform.exec", "cmd", "validate", "dir", s.workingDir)
 	start := time.Now()
 
-	tf, err := s.newTerraform()
-	if err != nil {
-		return nil, fmt.Errorf("validating: %w", err)
-	}
-
-	var validateOutput *tfjson.ValidateOutput
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		var err error
-		validateOutput, err = tf.Validate(ctx)
-		return err
-	})
+	data, err := s.ValidateJSON(ctx)
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "validate", "error", err.Error(), "duration", time.Since(start).String())
-		return nil, fmt.Errorf("running terraform validate: %w", err)
+		return nil, err
+	}
+	var output tfjson.ValidateOutput
+	if err := json.Unmarshal(data, &output); err != nil {
+		return nil, fmt.Errorf("reading terraform validate: %w", err)
 	}
 
 	result := make([]sdk.Diagnostic, 0)
-	if validateOutput != nil {
-		for _, d := range validateOutput.Diagnostics {
-			diag := sdk.Diagnostic{
-				Severity: sdk.DiagnosticSeverity(d.Severity),
-				Summary:  d.Summary,
-				Detail:   d.Detail,
-			}
-			if d.Range != nil {
-				diag.File = d.Range.Filename
-				diag.Line = d.Range.Start.Line
-			}
-			result = append(result, diag)
+	for _, d := range output.Diagnostics {
+		diag := sdk.Diagnostic{
+			Severity: sdk.DiagnosticSeverity(d.Severity),
+			Summary:  d.Summary,
+			Detail:   d.Detail,
 		}
+		if d.Range != nil {
+			diag.File = d.Range.Filename
+			diag.Line = d.Range.Start.Line
+		}
+		result = append(result, diag)
 	}
 
 	logging.Logger().Debug("terraform.result", "cmd", "validate", "diagnostics", len(result), "duration", time.Since(start).String())
@@ -314,43 +299,33 @@ func (s *ExecService) Validate(ctx context.Context) ([]sdk.Diagnostic, error) {
 
 // Output returns all terraform outputs.
 func (s *ExecService) Output(ctx context.Context) (map[string]sdk.OutputValue, error) {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
 	logging.Logger().Debug("terraform.exec", "cmd", "output", "dir", s.workingDir)
 	start := time.Now()
 
-	tf, err := s.newTerraform()
-	if err != nil {
-		return nil, fmt.Errorf("getting output: %w", err)
-	}
-
-	var outputs map[string]tfexec.OutputMeta
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		var err error
-		outputs, err = tf.Output(ctx)
-		return err
-	})
+	data, err := s.OutputJSON(ctx)
 	if err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "output", "error", err.Error(), "duration", time.Since(start).String())
-		return nil, fmt.Errorf("getting outputs: %w", err)
+		return nil, err
+	}
+	var outputs map[string]struct {
+		Sensitive bool
+		Type      json.RawMessage
+		Value     any
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	// float64 would round large numbers and print them with exponents.
+	dec.UseNumber()
+	if err := dec.Decode(&outputs); err != nil {
+		return nil, fmt.Errorf("reading terraform output: %w", err)
 	}
 
 	result := make(map[string]sdk.OutputValue)
-	for name, meta := range outputs {
-		var value interface{}
-		if len(meta.Value) > 0 {
-			dec := json.NewDecoder(bytes.NewReader(meta.Value))
-			// float64 would round large numbers and print them with exponents.
-			dec.UseNumber()
-			_ = dec.Decode(&value)
-		}
+	for name, output := range outputs {
 		result[name] = sdk.OutputValue{
 			Name:      name,
-			Value:     value,
-			Type:      string(meta.Type),
-			Sensitive: meta.Sensitive,
+			Value:     output.Value,
+			Type:      string(output.Type),
+			Sensitive: output.Sensitive,
 		}
 	}
 
@@ -367,13 +342,6 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 	logging.Logger().Debug("terraform.exec", "cmd", "init", "dir", s.workingDir)
 	start := time.Now()
 
-	tf, err := s.newTerraform()
-	if err != nil {
-		return fmt.Errorf("initializing: %w", err)
-	}
-
-	tf.streamTo(opts.Writer)
-
 	// terraform-exec refuses the lock options of init, which terraform and OpenTofu accept.
 	args := slices.Concat(
 		// The defaults are explicit so that opts win over TF_CLI_ARGS_init.
@@ -381,8 +349,7 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 		terraform.BuildInitFlags(opts),
 		terraform.SettingFlags("init", s.settings),
 	)
-	err = tf.runArgs(ctx, args...)
-	if err != nil {
+	if _, err := s.runArgs(ctx, opts.Writer, args...); err != nil {
 		logging.Logger().Debug("terraform.result", "cmd", "init", "error", failureWithoutOutput(err), "duration", time.Since(start).String())
 		return fmt.Errorf("running terraform init: %w", err)
 	}
@@ -394,34 +361,15 @@ func (s *ExecService) Init(ctx context.Context, opts sdk.InitOptions) error {
 
 // Version returns the terraform binary version and provider selections.
 func (s *ExecService) Version(ctx context.Context) (*sdk.VersionInfo, error) {
-	ctx, done := s.runs.Track(ctx)
-	defer done()
-	s.dirLock.Acquire(s.workingDir)
-	defer s.dirLock.Release(s.workingDir)
-	tf, err := s.newTerraform()
+	data, err := s.VersionJSON(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("getting version: %w", err)
+		return nil, err
 	}
-
-	info := &sdk.VersionInfo{}
-	err = tf.run(ctx, func(ctx context.Context, tf *tfexec.Terraform) error {
-		terraformVersion, providers, err := tf.Version(ctx, false)
-		if err != nil {
-			return err
-		}
-		info.TerraformVersion = terraformVersion.String()
-		if len(providers) > 0 {
-			info.Providers = make(map[string]string, len(providers))
-		}
-		for name, version := range providers {
-			info.Providers[name] = version.String()
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("getting version: %w", err)
+	var output tfjson.VersionOutput
+	if err := json.Unmarshal(data, &output); err != nil {
+		return nil, fmt.Errorf("reading terraform version: %w", err)
 	}
-	return info, nil
+	return &sdk.VersionInfo{TerraformVersion: output.Version, Providers: output.ProviderSelections}, nil
 }
 
 // ForceUnlock removes a state lock by ID.
@@ -487,7 +435,7 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 	// Console takes the state lock, which a kill can leave behind, so it is
 	// interrupted first. Piped console ignores the interrupt and stops only when
 	// the evaluation ends, which may be never; it writes no state, so unlike
-	// newTerraform's commands it is killed after WaitDelay.
+	// the other commands it is killed after WaitDelay.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = ConsoleGrace
 	setOwnProcessGroup(cmd)
@@ -506,30 +454,6 @@ func (s *ExecService) Console(ctx context.Context, expression string) (string, e
 
 	logging.Logger().Debug("terraform.result", "cmd", "console", "duration", time.Since(start).String())
 	return stdout.String(), nil
-}
-
-// runRawJSON invokes the terraform binary directly to capture raw `-json` byte
-// output. tfexec's typed wrappers parse responses; we want the bytes verbatim.
-// A cancel kills terraform at once instead of interrupting it: these commands
-// only read, and take no state lock. When terraform fails, its stdout comes with the error.
-// Callers must pass a context from Runs.Track.
-func (s *ExecService) runRawJSON(ctx context.Context, args ...string) ([]byte, error) {
-	binary, err := s.binary()
-	if err != nil {
-		return nil, fmt.Errorf("terraform %s: %w", args[0], err)
-	}
-	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Dir = s.workingDir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		return stdout.Bytes(), fmt.Errorf("terraform %s: %w\n%s", args[0], err, stderr.String())
-	}
-	if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
-		return nil, fmt.Errorf("terraform %s printed no JSON", args[0])
-	}
-	return stdout.Bytes(), nil
 }
 
 func buildTfexecPlanOptions(opts sdk.PlanOptions, settings sdk.TerraformSettings, planFilePath string) []tfexec.PlanOption {
@@ -589,7 +513,7 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 		return nil, nil, fmt.Errorf("running terraform plan: %w", err)
 	}
 
-	data, err := s.runRawJSON(ctx, "show", "-json", planFilePath)
+	data, err := s.runJSON(ctx, "show", "-json", "-no-color", planFilePath)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -602,14 +526,16 @@ func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.
 }
 
 // ValidateJSON runs `terraform validate -json` and returns the raw bytes. Terraform exits 1
-// for an invalid configuration too: when it printed JSON, that is its answer and no error.
+// for an invalid configuration too: with JSON, and not cancelled, that is its answer and no error.
 func (s *ExecService) ValidateJSON(ctx context.Context) ([]byte, error) {
 	ctx, done := s.runs.Track(ctx)
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	data, err := s.runRawJSON(ctx, "validate", "-json")
-	if err != nil && !json.Valid(data) {
+	data, err := s.runJSON(ctx, "validate", "-json", "-no-color")
+	var exit *exec.ExitError
+	invalidConfiguration := errors.As(err, &exit) && exit.ExitCode() == 1 && !errors.Is(err, context.Canceled) && json.Valid(data)
+	if err != nil && !invalidConfiguration {
 		return nil, err
 	}
 	return data, nil
@@ -621,7 +547,7 @@ func (s *ExecService) OutputJSON(ctx context.Context) ([]byte, error) {
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	return s.runRawJSON(ctx, "output", "-json")
+	return s.runJSON(ctx, "output", "-json", "-no-color")
 }
 
 // VersionJSON runs `terraform version -json` and returns the raw bytes.
@@ -630,5 +556,5 @@ func (s *ExecService) VersionJSON(ctx context.Context) ([]byte, error) {
 	defer done()
 	s.dirLock.Acquire(s.workingDir)
 	defer s.dirLock.Release(s.workingDir)
-	return s.runRawJSON(ctx, "version", "-json")
+	return s.runJSON(ctx, "version", "-json", "-no-color")
 }

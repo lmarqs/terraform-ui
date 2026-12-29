@@ -42,13 +42,13 @@ func TestExecService_GivenTerraformFails_WhenCancelled_ShouldKeepItsErrorText(t 
 			blocked string
 			want    string
 		}{
-			"plan":                         {terraformCLICalls["plan"], "plan", "running terraform plan: " + failure},
-			"plan json":                    {terraformCLICalls["plan json"], "plan", "running terraform plan: " + failure},
+			"plan":                         {callsThatWait["plan"], "plan", "running terraform plan: " + failure},
+			"plan json":                    {callsThatWait["plan json"], "plan", "running terraform plan: " + failure},
 			"plan after a version check":   {planReplacing, "plan", "running terraform plan: " + failure},
 			"plan during a version check":  {planReplacing, "version", "running terraform plan: " + failure},
-			"apply":                        {terraformCLICalls["apply"], "apply", "running terraform apply: " + failure},
+			"apply":                        {callsThatWait["apply"], "apply", "running terraform apply: " + failure},
 			"apply during a version probe": {applySavedPlanWithVariables, "version", "running terraform apply: " + failure},
-			"init":                         {terraformCLICalls["init"], "init", "running terraform init: " + failure},
+			"init":                         {callsThatWait["init"], "init", "running terraform init: " + failure},
 		} {
 			t.Run(name+" "+logName, func(t *testing.T) {
 				setOnlyLogVariables(t, vars)
@@ -72,7 +72,7 @@ func TestExecService_GivenTerraformSucceeds_WhenCancelled_ShouldReportOnlyTheCan
 		t.Run(command, func(t *testing.T) {
 			svc, dir := newConsoleService(t, interruptibleTerraform(command, `echo "Warning: stopping" >&2; exit 0`))
 
-			err := cancelOnceStarted(t, svc, dir, terraformCLICalls[command])
+			err := cancelOnceStarted(t, svc, dir, callsThatWait[command])
 
 			if !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want a cancellation", err)
