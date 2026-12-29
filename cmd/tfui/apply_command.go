@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -10,23 +11,27 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// buildApplyCommand wires `tfui apply`. With --auto-approve it activates the
-// apply plugin. Without it, the run enters through the plan plugin, which hands the
+// buildApplyCommand wires `tfui apply`. With a plan file or --auto-approve it activates the
+// apply plugin. Without them, the run enters through the plan plugin, which hands the
 // saved plan over to apply.
 func buildApplyCommand(s *Session) *cobra.Command {
 	c := &cobra.Command{
-		Use:   "apply",
-		Short: "Review a plan and apply it, or plan and apply at once with -auto-approve",
-		Args:  cobra.NoArgs,
+		Use:   "apply [plan file]",
+		Short: "Review a plan and apply it, or apply at once a plan file or with -auto-approve",
+		Args:  cobra.MaximumNArgs(1),
 	}
 	typed := bindTerraformFlags(c, "apply")
-	c.RunE = func(cmd *cobra.Command, _ []string) error {
+	c.RunE = func(cmd *cobra.Command, args []string) error {
 		s.cfg.CommandFlags = *typed
 		approved := turnedOn(*typed, "auto-approve")
-		if err := requireApplyConfirmable(s, approved); err != nil {
+		file := strings.Join(args, "")
+		if file == "" && approved && !s.recordsCommands() {
+			file = s.sources.Plan
+		}
+		if err := requireApplyConfirmable(s, approved || file != ""); err != nil {
 			return err
 		}
-		if file := s.sources.Plan; approved && file != "" && !s.recordsCommands() {
+		if file != "" {
 			s.cfg.CommandFlags, s.cfg.ExtraArgs = nil, append(*typed, s.cfg.ExtraArgs...)
 			return s.RunPlugin(cmd.Context(), "apply", func(p sdk.Plugin) tea.Cmd {
 				a := p.(*apply.Plugin)
@@ -51,8 +56,8 @@ func buildApplyCommand(s *Session) *cobra.Command {
 // errors out ("Apply not allowed for non-interactive use") when there is no
 // terminal to approve from. Here the plan comes first, and nobody could answer the
 // question after it.
-func requireApplyConfirmable(s *Session, autoApprove bool) error {
-	if autoApprove || s.macro.Active() || !s.SilentStderr() {
+func requireApplyConfirmable(s *Session, asksNothing bool) error {
+	if asksNothing || s.macro.Active() || !s.SilentStderr() {
 		return nil
 	}
 	return fmt.Errorf("apply not allowed for non-interactive use\n\nThe apply command requires interactive approval of the plan. To run apply in an automated environment, use the -auto-approve flag")

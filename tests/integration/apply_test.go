@@ -234,3 +234,24 @@ func TestApply_GivenPlanJSONAndAutoApprove_ShouldShowTheErrorOfTerraformAndWrite
 	}
 	assertFileNotExists(t, filepath.Join(dir, "terraform.tfstate"))
 }
+
+func TestApply_GivenAPlanFile_ShouldApplyExactlyThatPlanAndKeepTheFile(t *testing.T) {
+	dir := copyFixture(t, "apply-create")
+	if _, code := terraformIn(t, dir, "plan", "-input=false", "-out=saved.tfplan"); code != 0 {
+		t.Fatalf("terraform plan = %d, want 0", code)
+	}
+
+	_, stderr, err := runTfui("apply", "-project", dir, "-ci", "saved.tfplan")
+
+	if err != nil || !strings.Contains(stderr, "Apply complete. Resources: ") {
+		t.Errorf("err = %v, stderr = %q, want the apply of the file", err, stderr)
+	}
+	assertFileExists(t, filepath.Join(dir, "terraform.tfstate"))
+	assertFileExists(t, filepath.Join(dir, "saved.tfplan"))
+
+	_, stderr, err = runTfui("apply", "-project", dir, "-ci", "saved.tfplan")
+
+	if !isExitCode(err, 1) || !strings.Contains(stderr, "Saved plan is stale") {
+		t.Errorf("second apply: err = %v, stderr = %q, want the error of terraform", err, stderr)
+	}
+}
