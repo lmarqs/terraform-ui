@@ -35,7 +35,7 @@ its source. "Not documented" means that these do not mention it.
 | Risk level per change | [Yes, with custom policies](../plugins/risk.md) | Not documented | Not documented | Not documented |
 | Marks updates that differ only in [null against absent fields](../plugins/phantom.md) | Yes | Not documented | Not documented | Not documented |
 | Apply | [Full, or only pinned resources](../plugins/apply.md#targeting) | Full, or targeted plans from selected resources | Full, or `-target` on the command line | Full, or only selected resources |
-| Destroy plan | No | Yes | Yes | Destroys selected resources, without a saved plan |
+| Destroy plan | [Yes](../plugins/plan.md#destroy-and-refresh-only-plans) | Yes | Yes | Destroys selected resources, without a saved plan |
 | Workspaces | [List, switch, create, delete](../plugins/workspace.md) | Switch | Passed through to terraform | Planned |
 | Reveal sensitive values | [Yes](../plugins/state.md#sensitive-values) | Yes | Yes | Not documented |
 | Plan history | No | Not documented | Yes | Planned |

@@ -164,7 +164,7 @@ resolution applies to commands only.
 |------|---------|-------|
 | `0` | Success / no changes | All commands |
 | `1` | Error / validation failure | All commands |
-| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports, output changes and action invocations count | `plan` command only |
+| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports, output changes, action invocations and what a refresh-only plan records count | `plan` command only |
 | `3` | The highest level reaches the [threshold](../plugins/risk.md#fail-a-pipeline-on-a-level); the [report](#risk-report) is on stdout | `risk` command only |
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |
@@ -227,6 +227,7 @@ The `Plan:` line is the one terraform prints for the plan:
 - A replace counts as one to add and one to destroy.
 - `N to import` comes first, only when the plan imports something. An import that also changes the resource counts there
   and under its change.
+- A [refresh-only plan](../plugins/plan.md#destroy-and-refresh-only-plans) has `Plan: N changed outside terraform`.
 - ` Actions: N to invoke.` ends the line when applying invokes provider actions, which have no line in the list.
 - Moves, forgets and outputs are in no count. A plan with nothing else has the line
   `Plan: 0 to add, 0 to change, 0 to destroy.`, and so does one with no changes. Terraform itself prints no `Plan:` line when only outputs change or nothing does.
