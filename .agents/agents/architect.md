@@ -19,7 +19,7 @@ You design implementation plans for terraform-ui features and return a design do
 - `docs/development/architecture.md`: Context, event bus, plugin interface and optional interfaces, ports, routing, action mode. `docs/development/testing.md`: test harness.
 - `docs/decisions/index.md`: decisions the design must honor. Read every decision record whose title touches the feature.
 - `CONTEXT.md`: domain terms the design must use.
-- `docs/reference/tui-ux.md`: data and action plugins, key layers, assigned and free keys. `docs/development/view-contract.md`: loading, errors, questions, pickers, scrolling.
+- `docs/development/views.md`: data and action plugins, pickers, key layers, assigned and free keys, loading, errors, questions, scrolling.
 - `docs/reference/cli-io-contract.md`: when the feature has a CLI surface.
 - `cmd/tfui/registry.go`: registered plugins, keybindings, `NavBehavior`.
 

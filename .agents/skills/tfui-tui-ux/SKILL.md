@@ -9,12 +9,12 @@ Read `docs/decisions/thin-interface-over-terraform.md` first, then the row your 
 
 | Change | Read |
 |--------|------|
-| Layout, tree, scroll gutter, colors | `docs/reference/tui-ux.md`: Layout, Visual patterns, Colors |
-| A new view | `docs/reference/tui-ux.md`: Data and action plugins |
-| A key | `docs/reference/tui-ux.md`: Key layers, Assigned and free keys |
-| A hint or an actions bar | `docs/reference/tui-ux.md`: Where a hint goes |
+| Layout, tree, scroll gutter, colors | `docs/development/views.md`: Layout |
+| A new view | `docs/development/views.md`: What a view returns |
+| A key | `docs/development/views.md`: Key layers, Assigned and free keys |
+| A hint or an actions bar | `docs/development/views.md`: Hints and keys |
 | Pins, filters, what a key does for the user | `docs/reference/keys.md` |
-| Loading, streaming, cancelling, errors | `docs/development/view-contract.md`: State lifecycle, Loading, Errors |
-| A question before an action | `docs/development/view-contract.md`: Questions |
-| Scrolling, render speed | `docs/development/view-contract.md`: Scrollable content, Performance |
+| Loading, streaming, cancelling, errors | `docs/development/views.md`: Loading and errors |
+| A question before an action | `docs/development/views.md`: Questions |
+| Scrolling, render speed | `docs/development/views.md`: Lists and scrolling, Speed |
 | Moving between views | `docs/development/architecture.md`: Navigation |
