@@ -204,7 +204,6 @@ still work.
 | `configuration_invalid` | `risk_policy` is not a string, is only spaces, is a URL or is set twice; a `tfui.hcl` can no longer be read; or `-risk-threshold` has an unknown value |
 | `source_unreadable` | The file or directory does not exist or cannot be read |
 | `source_invalid` | The directory has no policy file, the file has the wrong name, or a file is empty |
-| `source_changed` | A policy file or the setting changed while tfui assessed the plan. Run it again |
 | `input_incomplete` | The plan lacks something a policy must get, or terraform deferred changes |
 | `input_invalid` | The plan holds something tfui does not understand |
 | `compilation_failed` | The policy has a Rego error or uses [a function it cannot](#what-rego-can-use) |

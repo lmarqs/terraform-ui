@@ -47,18 +47,7 @@ Destroys or replaces:
 - The counts, the marks such as `[targeted]` and `[destroy]`, and the risk are those of the Plan view.
 - The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`.
 - The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends.
-- `Destroys or replaces:` lists at most 10 addresses, then `… and N more`. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
-
-### Confirmation on a short terminal
-
-The confirmation cannot scroll, so on a short terminal it leaves out, in this order:
-
-1. the blank row
-2. the list of addresses, which becomes its number, as in `Destroys or replaces: 2`
-3. the counts row, with its marks
-4. the number
-
-The question, the risk and `[y]es / [n]o` always stay. Where even they do not fit, Apply [asks for a larger terminal](../reference/keys.md#a-terminal-too-small-for-the-question) and ignores `y`.
+- `Destroys or replaces:` lists every address. `↑` and `↓` scroll what stands between the question and `[y]es / [n]o` when it does not fit. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
 
 ### Result
 

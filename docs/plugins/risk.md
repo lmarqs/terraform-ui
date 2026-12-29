@@ -68,7 +68,6 @@ and press `R` again to see the new levels.
 | `No eligible mutations` | The plan has nothing that gets a level |
 | `Risk unavailable: 1 of 3 eligible mutations failed` | The policy gave a change no valid level. It is listed first, and the plan has no level |
 | `risk unavailable:` and a code | The policy or the plan has an error. [What each code means](../reference/risk-policy-contract.md#error-codes) |
-| `Plan failed` | You loaded a plan that failed, so changes may be missing. Those it has keep their level, but the plan has none |
 
 ## Fail a pipeline on a level
 
@@ -77,8 +76,9 @@ terraform plan -out tfplan.out
 terraform show -json tfplan.out | tfui risk -ci -plan - -risk-threshold high
 ```
 
-tfui prints the report, and exits 3 when the highest level is `high` or above. An error, such as a broken policy, a
-change without a level or a plan that failed, exits 1 with no report, whatever the threshold.
+tfui prints the report, and exits 3 when the highest level is `high` or above. An error, such as a broken policy or a
+change without a level, exits 1 with no report, whatever the threshold. A
+[plan that failed](plan.md#a-loaded-plan-that-failed) exits 1 too, with the report of the changes it has.
 
 `-json` prints the report as JSON; the [I/O contract](../reference/cli-io-contract.md#risk-report) has its fields and
 every exit code. Without `-plan`, `tfui risk` runs `terraform plan` itself.

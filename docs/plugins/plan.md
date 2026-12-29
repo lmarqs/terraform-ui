@@ -126,9 +126,7 @@ When terraform hits an error while it plans, such as a failed precondition, it c
 Plan failed: terraform hit an error, so changes may be missing.
 ```
 
-Each change keeps its risk badge, but the plan gets no overall risk, because a missing change could be riskier.
-
-On the command line, `tfui plan` writes the tree view without its `Risk:` line, or the `-json` document as for any loaded plan, writes the line above to stderr and exits `1`.
+Everything else is as for any loaded plan. On the command line, `tfui plan` and `tfui risk` also write the line to stderr, and exit `1`.
 
 ### Targeted plans
 
@@ -211,8 +209,6 @@ Any other text is a fuzzy match on the resource address. The action filter combi
 The list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
 
 While Plan asks you to review a new plan, the order after the list is the risk, the actions bar, the summary and last the `Nothing applied yet` line, from its start where it wraps. The filter line and the row under the cursor stay.
-
-On a [loaded plan that failed](#a-loaded-plan-that-failed), the `Plan failed` line stands above the list and outlasts every other row. Where the whole line would leave the list no row, it is cut to one row.
 
 ## Moving between screens
 

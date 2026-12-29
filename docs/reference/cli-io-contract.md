@@ -97,7 +97,7 @@ status channel.
 ### Headless failures
 
 Every plugin command reports operational failure with empty stdout and exit 1. The exception is a
-[loaded plan that failed](#pre-seeded-data-on-subcommands): Plan still writes it to stdout. Terraform failures pass through
+[loaded plan that failed](#pre-seeded-data-on-subcommands): Plan and Risk still write their output. Terraform failures pass through
 the Terraform error on stderr. An error of a risk policy has [a code](#errors-of-a-risk-policy).
 
 | Command | stdout | stderr | Exit |
@@ -109,7 +109,6 @@ the Terraform error on stderr. An error of a risk policy has [a code](#errors-of
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci`, with or without `-json` (a broken policy, a change without a level) | — | [`risk unavailable: <code>`](#errors-of-a-risk-policy) | 1 |
-| `tfui risk -ci -plan file`, with or without `-json`, the plan had failed | — | `Plan failed: terraform hit an error, so changes may be missing.`, then the policy's error if there is one | 1 |
 
 ### Full TUI mode (`tfui` no command)
 
@@ -139,7 +138,7 @@ resolution applies to commands only.
 | `tfui state -state file` | Addresses (from pre-seeded data) | TUI (alt-screen) | 0 |
 | `tfui state -ci -state file` | Addresses (from pre-seeded data) | — | 0 |
 | `tfui plan -plan file` | Tree view (from pre-seeded data) | TUI (alt-screen) | 0/2 |
-| `tfui plan -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | Tree view without the `Risk:` line, or JSON as for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one | 1 |
+| `tfui plan -plan file` or `tfui risk -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | As for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one | 1 |
 
 ### Imperative commands (direct execution, no TUI)
 
