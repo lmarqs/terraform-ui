@@ -972,11 +972,14 @@ func (a *App) follow(c navigation.Change) tea.Cmd {
 	}
 	switch c.Entry {
 	case navigation.Activate:
+		if isLoading(c.View) {
+			return restartClock
+		}
 		return a.activate(c.View)
 	case navigation.Reopen:
 		return c.View.(sdk.Reopener).Reopen()
 	case navigation.Tick:
-		return func() tea.Msg { return sdkui.TimerTickMsg{} }
+		return restartClock
 	}
 	return nil
 }
@@ -1389,3 +1392,12 @@ func isBusy(p sdk.Plugin) bool {
 	b, ok := p.(sdk.Busy)
 	return ok && b.Busy()
 }
+
+func isLoading(p sdk.Plugin) bool {
+	s, ok := p.(sdk.Statusable)
+	return ok && s.Status() == sdk.StatusLoading
+}
+
+// restartClock starts the clock of a view that shows its work again: the last tick went
+// to another view.
+func restartClock() tea.Msg { return sdkui.TimerTickMsg{} }

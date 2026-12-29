@@ -31,7 +31,7 @@ var exits = map[string]func(d *appDriver){
 }
 
 // leaveAndReturn leaves a view while request runs and opens it again. The request
-// has its result before the user leaves (queued) or sees the cancellation, and the
+// has its result before the user leaves (queued) or after, and the
 // App gets it while the user is away or once the view is open again (late).
 func leaveAndReturn(t *testing.T, test func(t *testing.T, leave func(d *appDriver, id string, request tea.Cmd) (entry tea.Cmd))) {
 	for name, exit := range exits {
@@ -62,31 +62,23 @@ func leaveAndReturn(t *testing.T, test func(t *testing.T, leave func(d *appDrive
 	}
 }
 
-func TestApp_GivenAnInspectionLoads_WhenTheUserLeavesAndReturns_ShouldShowTheList(t *testing.T) {
+func TestApp_GivenAnInspectionLoads_WhenTheUserLeavesAndReturns_ShouldShowTheDetails(t *testing.T) {
 	leaveAndReturn(t, func(t *testing.T, leave func(*appDriver, string, tea.Cmd) tea.Cmd) {
 		d, p := newListApp(t, stateView, false)
 		p.(*tfuistate.Plugin).Svc = &sdktest.MockService{ShowFn: func(ctx context.Context, _ sdk.InstanceKey) (sdk.ResourceDetail, error) {
-			return sdk.ResourceDetail{Text: "abandoned details"}, ctx.Err()
+			return sdk.ResourceDetail{Text: "its details"}, ctx.Err()
 		}}
 		d.key('j')
 
 		leave(d, "state", d.press(tea.KeyEnter))
 
-		view := ansi.Strip(p.View(120, 24))
-		if strings.Contains(view, "abandoned details") || !strings.Contains(view, "aws_instance.web") || !strings.Contains(view, "aws_s3_bucket.data") {
-			t.Errorf("view = %q, want the list", view)
-		}
-		d.key('k')
-		if cmd := d.key('d'); cmd != nil {
-			d.follow(cmd)
-		}
-		if prompt := shownPrompt(&d.app.input); !strings.Contains(prompt, "aws_instance.web") {
-			t.Errorf("d prompts %q, want the row under the cursor", prompt)
+		if view := ansi.Strip(p.View(120, 24)); !strings.Contains(view, "aws_s3_bucket.data") || !strings.Contains(view, "its details") {
+			t.Errorf("view = %q, want the details", view)
 		}
 	})
 }
 
-func TestApp_GivenTheListLoads_WhenTheUserLeavesAndReturns_ShouldLoadItAgain(t *testing.T) {
+func TestApp_GivenTheListLoads_WhenTheUserLeavesAndReturns_ShouldShowItAndLoadOnce(t *testing.T) {
 	for _, v := range []viewCase{stateView, outputView} {
 		t.Run(v.id, func(t *testing.T) {
 			leaveAndReturn(t, func(t *testing.T, leave func(*appDriver, string, tea.Cmd) tea.Cmd) {
@@ -113,16 +105,30 @@ func TestApp_GivenTheListLoads_WhenTheUserLeavesAndReturns_ShouldLoadItAgain(t *
 					p.Svc = svc
 				}
 
-				entry := leave(d, v.id, d.press(tea.KeyCtrlR))
-				if entry == nil {
-					t.Fatalf("opening the view again loads nothing: %q", p.View(120, 24))
-				}
-				d.follow(entry)
+				leave(d, v.id, d.press(tea.KeyCtrlR))
 
-				if view := ansi.Strip(p.View(120, 24)); !strings.Contains(view, "second") || strings.Contains(view, "first") {
-					t.Errorf("view = %q, want the list the second entry loaded", view)
+				if view := ansi.Strip(p.View(120, 24)); !strings.Contains(view, "first") || len(names) != 1 {
+					t.Errorf("view = %q after %d loads, want the first and only one", view, 2-len(names))
 				}
 			})
 		})
+	}
+}
+
+func TestApp_GivenVersionLoads_WhenTheUserLeavesAndReturns_ShouldAskTerraformOnce(t *testing.T) {
+	svc, asked := listService(), 0
+	svc.VersionFn = func(context.Context) (*sdk.VersionInfo, error) {
+		asked++
+		return &sdk.VersionInfo{TerraformVersion: "1.13.5"}, nil
+	}
+	d := newRoutedApp(t, svc, "")
+	version := d.open("version")
+	d.key('q')
+
+	d.drain(d.open("version"))
+	d.drain(version)
+
+	if screen := d.screen(); asked != 1 || !strings.Contains(screen, "1.13.5") {
+		t.Errorf("terraform ran %d times, screen =\n%s\nwant once and its version", asked, screen)
 	}
 }

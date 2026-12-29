@@ -157,6 +157,15 @@ var terraformRuns = []terraformRun{
 
 func TestReopen_GivenAViewThatRunsTerraform_WhenOpenedFromHome_ShouldShowItsProgress(t *testing.T) {
 	for _, tc := range append(slices.Clone(terraformRuns), []terraformRun{
+		{"state", "s", func(svc *sdktest.MockService, h *heldCall) {
+			svc.StateListFn = func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) { return nil, h.run(ctx) }
+		}, func(d *appDriver) tea.Cmd { return d.key('s') }, "Loading terraform state..."},
+		{"output", "o", func(svc *sdktest.MockService, h *heldCall) {
+			svc.OutputFn = func(ctx context.Context) (map[string]sdk.OutputValue, error) { return nil, h.run(ctx) }
+		}, func(d *appDriver) tea.Cmd { return d.key('o') }, "Loading terraform outputs..."},
+		{"validate", "v", func(svc *sdktest.MockService, h *heldCall) {
+			svc.ValidateFn = func(ctx context.Context) ([]sdk.Diagnostic, error) { return nil, h.run(ctx) }
+		}, func(d *appDriver) tea.Cmd { return d.key('v') }, "Running terraform validate..."},
 		{"risk", "R", holdPlan, func(d *appDriver) tea.Cmd { return d.key('R') }, "Loading risk assessment..."},
 		{"phantom", "P", holdPlan, func(d *appDriver) tea.Cmd { return d.key('P') }, "Loading plan..."},
 		{"blastradius", "B", holdPlan, func(d *appDriver) tea.Cmd { return d.key('B') }, "Loading risk assessment..."},
@@ -191,7 +200,7 @@ func TestReopen_GivenAViewThatRunsTerraform_WhenOpenedFromHome_ShouldShowItsProg
 				t.Error("reopening cancelled the run")
 			}
 			close(call.release)
-			for isBusy(view) {
+			for isBusy(view) || isLoading(view) {
 				d.waitFor(t, "end of the run", func(tea.Msg) bool { return true })
 			}
 			if again := len(call.started); again != 0 {

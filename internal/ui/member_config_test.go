@@ -338,31 +338,6 @@ func TestContextSwitch_GivenARefusedLoneMemberOverALoadedView_ShouldShowItAsItWa
 	}
 }
 
-func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatStillLoaded_ShouldGoHomeWithoutTerraform(t *testing.T) {
-	m, breakFile := newLoneMemberApp(t, true)
-	m.send(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
-	load := m.start(sdk.NavigateMsg{PluginID: "state"})
-	calls := m.terraformCalls()
-	breakFile()
-
-	m.send(sdk.NavigateMsg{PluginID: "chdir"})
-
-	if got := m.terraformCalls(); got != calls {
-		t.Errorf("the refused switch made %d terraform calls", got-calls)
-	}
-	if got := activeID(m.app); got != "home" {
-		t.Errorf("on %s, want Home: the picker cancelled the load", got)
-	}
-	if got := m.app.holder.current; got.Chdir != "lone" || !got.Pins.Contains("aws_instance.web") {
-		t.Errorf("Context = %+v, want the member with its pin", got)
-	}
-	assertFitsShowing(t, m, m.memberError(t, "lone"))
-	drainPolicyAppCommand(&m.app, load)
-	if got := activeID(m.app); got != "home" {
-		t.Errorf("the late load opened %s", got)
-	}
-}
-
 // openPlanHoldingAssessment opens Plan and delivers all but its risk assessment, which
 // it returns.
 func (m *memberApp) openPlanHoldingAssessment(t *testing.T) (assessed tea.Msg) {
@@ -613,5 +588,30 @@ func TestView_GivenAnErrorOfManyRows_ShouldKeepTheScreenWithinTheTerminal(t *tes
 				assertFitsShowing(t, m, message)
 			})
 		}
+	}
+}
+
+func TestContextSwitch_GivenARefusedLoneMemberOverAViewThatLoads_ShouldGoBackToItWithoutTerraform(t *testing.T) {
+	m, breakFile := newLoneMemberApp(t, true)
+	m.send(sdk.PinToggleRequestMsg{Addresses: []string{"aws_instance.web"}})
+	load := m.start(sdk.NavigateMsg{PluginID: "state"})
+	calls := m.terraformCalls()
+	breakFile()
+
+	m.send(sdk.NavigateMsg{PluginID: "chdir"})
+
+	if got := m.terraformCalls(); got != calls {
+		t.Errorf("the refused switch made %d terraform calls", got-calls)
+	}
+	if got := activeID(m.app); got != "state" {
+		t.Errorf("on %s, want State, which still loads", got)
+	}
+	if got := m.app.holder.current; got.Chdir != "lone" || !got.Pins.Contains("aws_instance.web") {
+		t.Errorf("Context = %+v, want the member with its pin", got)
+	}
+	assertFitsShowing(t, m, m.memberError(t, "lone"))
+	drainPolicyAppCommand(&m.app, load)
+	if state, _ := m.app.registry.ByID("state"); !state.Ready() {
+		t.Error("the load did not reach State")
 	}
 }

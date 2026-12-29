@@ -292,25 +292,6 @@ func TestUpdate_WhenUnknownMsg_ShouldReturnSelfAndNil(t *testing.T) {
 	}
 }
 
-func TestPlugin_WhenCancelCalledWithNilCancelFn_ShouldNotPanic(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{})
-	p.cancelFn = nil
-	p.Cancel()
-}
-
-func TestPlugin_WhenCancelCalledWithActiveCancelFn_ShouldCallItAndClear(t *testing.T) {
-	p, _ := newTestPlugin(&sdktest.MockService{})
-	called := false
-	p.cancelFn = func() { called = true }
-	p.Cancel()
-	if !called {
-		t.Error("Cancel() should call cancelFn")
-	}
-	if p.cancelFn != nil {
-		t.Error("Cancel() should set cancelFn to nil")
-	}
-}
-
 func TestPlugin_WhenOutputJSON_ShouldPassthroughVerbatim(t *testing.T) {
 	want := []byte(`{"terraform_version":"1.5.0","platform":"linux_amd64"}`)
 	p, _ := newTestPlugin(&sdktest.MockService{})

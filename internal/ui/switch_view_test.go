@@ -30,6 +30,7 @@ import (
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 	tfuivalidate "github.com/lmarqs/terraform-ui/plugins/validate"
+	tfuiversion "github.com/lmarqs/terraform-ui/plugins/version"
 	tfuiworkspace "github.com/lmarqs/terraform-ui/plugins/workspace"
 )
 
@@ -64,6 +65,7 @@ func newRoutedApp(t *testing.T, svc *sdktest.MockService, standalone string) *ap
 		{"untaint", tfuitaint.NewUntaint, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"import", tfuiimport.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 		{"forceunlock", tfuiforceunlock.New, plugin.PluginMeta{Nav: plugin.NavPush}},
+		{"version", tfuiversion.New, plugin.PluginMeta{Nav: plugin.NavPush}},
 	} {
 		registry.RegisterFactory(r.id, r.factory, r.meta)
 	}
@@ -313,56 +315,6 @@ var leaveCovered = map[string]func(d *appDriver){
 	"q":         func(d *appDriver) { d.key('q') },
 	"C":         func(d *appDriver) { d.key('C') },
 	":validate": func(d *appDriver) { d.open("validate") },
-}
-
-func TestSwitchView_GivenStateLoadingUnderRisk_WhenTheUserLeavesRisk_ShouldDropTheLoad(t *testing.T) {
-	for exit, leave := range leaveCovered {
-		for _, load := range []string{"list", "details"} {
-			for _, queued := range []bool{false, true} {
-				for _, late := range []bool{false, true} {
-					t.Run(fmt.Sprintf("%s/%s/queued=%t/late=%t", exit, load, queued, late), func(t *testing.T) {
-						svc := listService()
-						d := newRoutedApp(t, svc, "")
-						d.visit("plan") // Risk reuses this plan, so it holds no lock
-						request := d.open("state")
-						if load == "details" {
-							d.drain(request)
-							request = d.press(tea.KeyEnter)
-						} else {
-							svc.StateListFn = func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
-								return resources("aws_instance.abandoned"), ctx.Err()
-							}
-						}
-						d.key('R')
-						d.expect(t, "risk")
-
-						var result tea.Msg
-						if queued {
-							result = firstResult(request)
-						}
-						leave(d)
-						if !queued {
-							result = firstResult(request)
-						}
-						svc.StateListFn = listService().StateListFn
-						if !late {
-							d.send(result)
-						}
-						entry := d.open("state")
-						if late {
-							d.send(result)
-						}
-						d.drain(entry)
-
-						d.expect(t, "state")
-						if screen := d.screen(); !strings.Contains(screen, "aws_s3_bucket.data") {
-							t.Errorf("screen =\n%s\nwant the list this entry shows", screen)
-						}
-					})
-				}
-			}
-		}
-	}
 }
 
 func TestSwitchView_GivenTheWorkspacePickerWorks_WhenRiskIsOpened_ShouldRefuseAndSwitchTheContext(t *testing.T) {
@@ -1338,5 +1290,56 @@ func TestSwitchView_GivenAWorkspaceSwitchRunning_WhenTheUserLeftTheList_ShouldFo
 				t.Errorf("screen =\n%s\nwant the list on staging", screen)
 			}
 		})
+	}
+}
+
+func TestSwitchView_GivenStateLoadingUnderRisk_WhenTheUserLeavesRisk_ShouldShowWhatItLoaded(t *testing.T) {
+	for exit, leave := range leaveCovered {
+		for _, load := range []string{"list", "details"} {
+			for _, queued := range []bool{false, true} {
+				for _, late := range []bool{false, true} {
+					t.Run(fmt.Sprintf("%s/%s/queued=%t/late=%t", exit, load, queued, late), func(t *testing.T) {
+						svc := listService()
+						d := newRoutedApp(t, svc, "")
+						d.visit("plan") // Risk reuses this plan, so it holds no lock
+						request := d.open("state")
+						svc.StateListFn = func(ctx context.Context, _ ...sdk.StateListOption) ([]sdk.Resource, error) {
+							return resources("aws_instance.loaded"), ctx.Err()
+						}
+						if load == "details" {
+							d.drain(request)
+							request = d.press(tea.KeyEnter)
+						}
+						d.key('R')
+						d.expect(t, "risk")
+
+						var result tea.Msg
+						if queued {
+							result = firstResult(request)
+						}
+						leave(d)
+						if !queued {
+							result = firstResult(request)
+						}
+						svc.StateListFn = func(context.Context, ...sdk.StateListOption) ([]sdk.Resource, error) {
+							return nil, errors.New("terraform ran a second time")
+						}
+						if !late {
+							d.send(result)
+						}
+						entry := d.open("state")
+						if late {
+							d.send(result)
+						}
+						d.drain(entry)
+
+						d.expect(t, "state")
+						if screen := d.screen(); !strings.Contains(screen, "aws_instance.loaded") {
+							t.Errorf("screen =\n%s\nwant what the first entry loaded", screen)
+						}
+					})
+				}
+			}
+		}
 	}
 }

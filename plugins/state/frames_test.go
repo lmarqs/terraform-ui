@@ -756,32 +756,6 @@ func TestEsc_GivenASubViewWhileAMutationRuns_ShouldCloseOnlyTheSubView(t *testin
 	}
 }
 
-func TestCancel_GivenWorkRunning_ShouldDropOnlyALoad(t *testing.T) {
-	tests := []struct {
-		name  string
-		start func(p *Plugin)
-		want  sdk.Status
-	}{
-		{"details loading", func(p *Plugin) { p.InspectSelected() }, sdk.StatusDone},
-		{"list loading", func(p *Plugin) { p.Refresh() }, sdk.StatusIdle},
-		{"subcommand running", func(p *Plugin) {
-			p.Activate(Input{Subcommand: "taint", Targets: []string{"aws_instance.web"}})
-		}, sdk.StatusLoading},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}})
-			tt.start(p)
-
-			p.Cancel()
-
-			if p.Status() != tt.want {
-				t.Errorf("status = %v, want %v", p.Status(), tt.want)
-			}
-		})
-	}
-}
-
 func TestCtrlP_GivenNothingPinned_ShouldKeepTheCursor(t *testing.T) {
 	p := newTestPlugin([]sdk.Resource{{Address: "aws_instance.web"}, {Address: "aws_s3_bucket.data"}})
 	p.Update(keyMsg("down"))

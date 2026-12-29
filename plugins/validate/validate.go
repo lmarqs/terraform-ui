@@ -22,7 +22,7 @@ type ValidateResultMsg struct {
 // Plugin implements the terraform validate feature.
 type Plugin struct {
 	sdk.PluginBase
-	// reads counts what supersedes a run's result: a reset, a cancel or a newer run.
+	// reads counts what supersedes a run's result: a reset or a newer run.
 	// A result numbered before the last one changes nothing on screen.
 	reads       uint64
 	expander    *ui.ExpandSet
@@ -36,7 +36,6 @@ type Plugin struct {
 	selected    int
 	input       Input
 	jsonBytes   []byte // captured raw bytes from svc.ValidateJSON when input.JSON
-	cancelFn    context.CancelFunc
 }
 
 // New creates a new validate plugin.
@@ -92,11 +91,7 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
-	if !p.HandleContextChangedDefault(ev) {
-		return nil
-	}
-	p.reset()
-	return nil
+	return p.ReactToContext(ev, nil, p.reset)
 }
 
 // reset clears all plugin state to initial values.
@@ -131,29 +126,8 @@ func (p *Plugin) Refresh() tea.Cmd {
 	return tea.Batch(p.runValidate(), p.timer.Start())
 }
 
-// Cancel aborts any in-flight terraform operation. The user left the view, so it
-// also drops the result of a run, which may have arrived already, and the next
-// entry validates again.
-func (p *Plugin) Cancel() {
-	p.cancelInflight()
-	if p.status == sdk.StatusLoading {
-		p.reads++
-		p.timer.Stop()
-		p.status = sdk.StatusIdle
-	}
-}
-
-func (p *Plugin) cancelInflight() {
-	if p.cancelFn != nil {
-		p.cancelFn()
-		p.cancelFn = nil
-	}
-}
-
 func (p *Plugin) runValidate() tea.Cmd {
-	p.cancelInflight()
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancelFn = cancel
+	ctx := context.Background()
 	svc := p.Svc
 	p.reads++
 	read := p.reads

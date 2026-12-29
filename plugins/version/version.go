@@ -32,7 +32,6 @@ type Plugin struct {
 	version   string
 	input     Input
 	jsonBytes []byte
-	cancelFn  context.CancelFunc
 }
 
 // New creates a new version plugin.
@@ -61,21 +60,11 @@ func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	return nil
 }
 
-// Cancel aborts any in-flight terraform operation.
-func (p *Plugin) Cancel() {
-	if p.cancelFn != nil {
-		p.cancelFn()
-		p.cancelFn = nil
-	}
-}
-
 // Activate stores the typed input and returns the initial command.
 func (p *Plugin) Activate(input Input) tea.Cmd {
 	p.input = input
 	p.jsonBytes = nil
-	p.Cancel()
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancelFn = cancel
+	ctx := context.Background()
 	p.status = sdk.StatusLoading
 	svc := p.Svc
 	if input.JSON {

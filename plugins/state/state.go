@@ -66,8 +66,7 @@ type Plugin struct {
 	errMsg       string
 	partial      string // the line above errMsg when a batch failed midway
 	inspectErr   string
-	invalidating int                // the plan invalidations of State's own changes that are on the way
-	cancelFn     context.CancelFunc // of the latest load
+	invalidating int // the plan invalidations of State's own changes that are on the way
 	lockInfo     *sdk.StateLock
 	input        Input
 }
@@ -243,56 +242,22 @@ func (e *Plugin) Refresh() tea.Cmd {
 	return tea.Batch(e.loadState(sdk.SkipCache()), e.timer.Start())
 }
 
-// Cancel aborts a load. The user left the view, so it also drops the result, which may
-// have arrived already: the next entry shows the list the load left, or loads one.
-func (e *Plugin) Cancel() {
-	e.cancelLoad()
-	e.inspectErr = ""
-	if e.status != sdk.StatusLoading || e.tainting {
-		return
-	}
-	e.reads++
-	e.timer.Stop()
-	e.errMsg = ""
-	e.status = sdk.StatusIdle
-	if len(e.resources) > 0 {
-		e.status = sdk.StatusDone
-	}
-}
-
-func (e *Plugin) cancelLoad() {
-	if e.cancelFn != nil {
-		e.cancelFn()
-		e.cancelFn = nil
-	}
-}
-
-// loadContext returns the context of a new load, which takes the place of the one that runs.
-func (e *Plugin) loadContext() context.Context {
-	e.cancelLoad()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
-	return ctx
-}
-
 func (e *Plugin) loadState(opts ...sdk.StateListOption) tea.Cmd {
-	ctx := e.loadContext()
 	svc := e.Svc
 	e.reads++
 	read := e.reads
 	return func() tea.Msg {
-		resources, err := svc.StateList(ctx, opts...)
+		resources, err := svc.StateList(context.Background(), opts...)
 		return StateListMsg{Resources: resources, Err: err, read: read}
 	}
 }
 
 func (e *Plugin) loadDetail(key sdk.InstanceKey) tea.Cmd {
-	ctx := e.loadContext()
 	svc := e.Svc
 	e.reads++
 	read := e.reads
 	return func() tea.Msg {
-		detail, err := svc.Show(ctx, key)
+		detail, err := svc.Show(context.Background(), key)
 		return ResourceDetailMsg{
 			Address: key.Address, Deposed: key.Deposed, Err: err, read: read,
 			Detail: detail.Text, Sensitive: detail.Sensitive, Reveal: detail.Reveal,
@@ -442,6 +407,7 @@ func topLevelKey(name string) string {
 
 // Leave implements sdk.Leaver: a revealed value does not outlast the look at it.
 func (e *Plugin) Leave() {
+	e.inspectErr = ""
 	e.detail.Mask()
 }
 
