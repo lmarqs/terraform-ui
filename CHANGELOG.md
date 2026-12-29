@@ -1,3 +1,10 @@
+# [2.3.0](https://github.com/lmarqs/terraform-ui/compare/v2.2.0...v2.3.0) (2026-12-29)
+
+
+### Features
+
+* **cli:** set -var and -parallelism on plan and apply ([#257](https://github.com/lmarqs/terraform-ui/issues/257)) ([34652f2](https://github.com/lmarqs/terraform-ui/commit/34652f2e98fbcbedf5be05d5dc9481c37573966e)), closes [#27](https://github.com/lmarqs/terraform-ui/issues/27)
+
 # [2.2.0](https://github.com/lmarqs/terraform-ui/compare/v2.1.0...v2.2.0) (2026-12-29)
 
 
