@@ -147,8 +147,8 @@ func (r *MacroService) WorkspaceDelete(_ context.Context, name string) error {
 	return nil
 }
 
-func (r *MacroService) StateRm(_ context.Context, address string) error {
-	r.record(StateRmCommand(r.settings, address))
+func (r *MacroService) StateRm(_ context.Context, addresses ...string) error {
+	r.record(StateRmCommand(r.settings, addresses...))
 	return nil
 }
 

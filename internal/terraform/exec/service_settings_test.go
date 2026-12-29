@@ -54,7 +54,7 @@ var serviceCalls = map[string]serviceCall{
 	"Init":      {"init", func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) }, lockFlags},
 	"Taint":     {"taint", func(ctx context.Context, s sdk.Service) error { return s.Taint(ctx, "a.b") }, lockFlags},
 	"Untaint":   {"untaint", func(ctx context.Context, s sdk.Service) error { return s.Untaint(ctx, "a.b") }, lockFlags},
-	"StateRm":   {"state rm", func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b") }, lockFlags},
+	"StateRm":   {"state rm", func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b", "a.c") }, lockFlags},
 	"StateMove": {"state mv", func(ctx context.Context, s sdk.Service) error { return s.StateMove(ctx, "a.b", "a.c") }, lockFlags},
 	"WorkspaceNew": {"workspace new", func(ctx context.Context, s sdk.Service) error {
 		return s.WorkspaceNew(ctx, "dev")
@@ -361,7 +361,7 @@ var changes = map[string]string{
 	"Import":          "import -no-color -input=false SETTINGS a.b id",
 	"Taint":           "taint -no-color SETTINGS a.b",
 	"Untaint":         "untaint -no-color SETTINGS a.b",
-	"StateRm":         "state rm -no-color SETTINGS a.b",
+	"StateRm":         "state rm -no-color SETTINGS a.b a.c",
 	"StateMove":       "state mv -no-color SETTINGS a.b a.c",
 	"WorkspaceSelect": "workspace select -no-color dev",
 	"WorkspaceNew":    "workspace new -no-color SETTINGS dev",
@@ -549,7 +549,7 @@ func TestExecService_WhenAChangeFails_ShouldReportTheErrorsOfTerraform(t *testin
 		"Import":          `importing "a.b" with id "id": `,
 		"Taint":           `tainting "a.b": `,
 		"Untaint":         `untainting "a.b": `,
-		"StateRm":         `removing "a.b" from state: `,
+		"StateRm":         `removing 2 resources from state: `,
 		"StateMove":       `moving "a.b" to "a.c": `,
 		"WorkspaceSelect": `selecting workspace "dev": `,
 		"ForceUnlock":     `force-unlocking state (ID id): `,

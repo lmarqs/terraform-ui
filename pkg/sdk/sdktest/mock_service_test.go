@@ -175,7 +175,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 		WorkspaceSelectFn: func(_ context.Context, _ string) error { return e },
 		WorkspaceNewFn:    func(_ context.Context, _ string) error { return e },
 		WorkspaceDeleteFn: func(_ context.Context, _ string) error { return e },
-		StateRmFn:         func(_ context.Context, _ string) error { return e },
+		StateRmFn:         func(_ context.Context, _ ...string) error { return e },
 		StateMoveFn:       func(_ context.Context, _, _ string) error { return e },
 		ImportFn:          func(_ context.Context, _, _ string) error { return e },
 		UntaintFn:         func(_ context.Context, _ string) error { return e },

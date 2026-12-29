@@ -116,7 +116,7 @@ var terraformRuns = []terraformRun{
 		svc.ApplyFn = func(ctx context.Context, _ sdk.ApplyOptions) error { return h.run(ctx) }
 	}, func(d *appDriver) tea.Cmd { d.visit("plan"); d.drain(d.key('a')); return d.key('y') }, "│terraform apply..."},
 	{"state", "s", func(svc *sdktest.MockService, h *heldCall) {
-		svc.StateRmFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
+		svc.StateRmFn = func(ctx context.Context, _ ...string) error { return h.run(ctx) }
 	}, fromState('d'), "Removing " + web},
 	{"workspace", ":workspace", func(svc *sdktest.MockService, h *heldCall) {
 		svc.WorkspaceDeleteFn = func(ctx context.Context, _ string) error { return h.run(ctx) }
@@ -235,7 +235,7 @@ func TestReopen_GivenARunThatFailedWhileTheUserWasAway_WhenOpened_ShouldShowTheE
 
 func TestReopen_GivenAFailedRemoval_WhenOpenedAgainAndAgain_ShouldShowTheErrorUntilARefresh(t *testing.T) {
 	svc := listService()
-	svc.StateRmFn = func(context.Context, string) error { return errors.New("quota exceeded") }
+	svc.StateRmFn = func(context.Context, ...string) error { return errors.New("quota exceeded") }
 	d := newRoutedApp(t, svc, "")
 	removal := fromState('d')(d)
 	d.leaveForHome()
@@ -645,7 +645,7 @@ func TestLock_GivenARemovalThatMetIt_WhenTheOtherRunEnds_ShouldKeepTheErrorButOf
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := listService()
-			svc.StateRmFn = func(context.Context, string) error { return errors.New(lockError) }
+			svc.StateRmFn = func(context.Context, ...string) error { return errors.New(lockError) }
 			d := newRoutedApp(t, svc, "")
 			run := end(d)
 			d.drain(fromState('d')(d))
@@ -694,7 +694,7 @@ func TestLock_GivenAPlanThatMetIt_WhenTheChangeEnds_ShouldPlanAgain(t *testing.T
 
 func TestLock_GivenARemovalThatMetIt_WhenTheUserUnlocks_ShouldListTheStateAgain(t *testing.T) {
 	svc := listService()
-	svc.StateRmFn = func(context.Context, string) error { return errors.New(lockError) }
+	svc.StateRmFn = func(context.Context, ...string) error { return errors.New(lockError) }
 	d := newRoutedApp(t, svc, "")
 	d.drain(fromState('d')(d))
 

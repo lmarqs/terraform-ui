@@ -534,7 +534,9 @@ func (s *session) service(dir string) *sdktest.MockService {
 				Text: "id = 1", Sensitive: []string{"password", "token"}, Reveal: func(string) string { return revealedMarker },
 			}, s.terraform(ctx, "show", dir, key.Address)
 		},
-		StateRmFn:   func(ctx context.Context, address string) error { return s.terraform(ctx, "rm", dir, address) },
+		StateRmFn: func(ctx context.Context, addresses ...string) error {
+			return s.terraform(ctx, "rm", dir, strings.Join(addresses, " "))
+		},
 		StateMoveFn: func(ctx context.Context, source, _ string) error { return s.terraform(ctx, "mv", dir, source) },
 		TaintFn:     func(ctx context.Context, address string) error { return s.terraform(ctx, "taint", dir, address) },
 		UntaintFn:   func(ctx context.Context, address string) error { return s.terraform(ctx, "untaint", dir, address) },
