@@ -58,7 +58,7 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 | `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again; with `-plan -` there is no `^r` | Plan finished or failed |
 | `u` | Force-unlock | Locked error |
 | `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
-| `Esc` | Close details or a finished log; from the list, go Home, or quit a standalone `tfui plan`; does nothing [while terraform plans](../reference/keys.md#leave-a-view-while-it-works) | List, detail & finished log |
+| `Esc` | Close details or the log; from the list, go Home, or quit a standalone `tfui plan`, but not while the plan runs. [A running plan goes on](../reference/keys.md#leave-a-view-while-it-works) | Always |
 | `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the plan runs | Always |
 
 ### Attribute diffs

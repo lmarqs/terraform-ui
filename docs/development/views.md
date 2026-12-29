@@ -272,17 +272,11 @@ When the command ends, its result or error takes the place of the log: Plan show
 
 ### Cancellation
 
-What `Esc` does while a view works depends on the work. A cancelled operation can stop halfway or leave a lock, while
-cancelling a read only discards its result. Console is the exception: a killed evaluation
-[can leave a lock](../plugins/console.md).
+Leaving a view does not stop its terraform, and the plugin does nothing for that. Console is the exception: `Esc` stops
+[an evaluation](../plugins/console.md).
 
-| The view | `Esc` on the view itself |
-|----------|--------------------------|
-| Runs an operation of its own, so it reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint, import, force-unlock, a workspace change | Nothing: it neither leaves nor stops the run |
-| Waits for something it reads: the lists of State, Outputs and Workspaces, a Console evaluation, and the request of Risk, Phantom or Blast Radius | Leaves, and cancels the request |
-
-- The App applies the first row, so a plugin does not check for it.
-- A view that is left during a read drops a result that still arrives. A view that an analysis view covers is not left.
+- A plugin that runs an operation of its own reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint,
+  import, force-unlock, a workspace change. The App then does not quit on `q`.
 - Terraform gets [one interrupt](../decisions/interrupts-reach-terraform-once.md), whatever the user presses. `StreamFrame`
   handles `Ctrl+C`, and its `Quits` tells the App which keys quit.
 

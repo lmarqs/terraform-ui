@@ -59,10 +59,10 @@ Press `s` on Home. tfui loads the current state.
 | `!` | Batch action palette | List (when pins > 0) |
 | `Ctrl+r` | Reload state | List, except while loading |
 | `u` | Force-unlock | Error (locked) |
-| `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state`, but not [while a removal or move runs](../reference/keys.md#leave-a-view-while-it-works) | Any |
+| `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state`, but not while a removal or move runs. [A removal or move goes on](../reference/keys.md#leave-a-view-while-it-works) | Any |
 | `q` | Close details; from the list, go Home, or quit a standalone `tfui state`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while a removal or move runs | Any, except an open filter |
 
-While a removal or move runs, the first line says what is running and for how long, and the keys that start another terraform command do nothing: `Enter` on a resource, `Ctrl+r`, `d`, `m`, `t`, `T`, `n` and `!`.
+While a removal or move runs, the first line says what is running and for how long.
 
 ### Find a resource by value
 
