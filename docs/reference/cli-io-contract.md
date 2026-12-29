@@ -95,7 +95,7 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui taint addr -ci` | — | "✓ Tainted addr" | 0 |
 | `tfui untaint addr -ci` | — | "✓ Untainted addr" | 0 |
 | `tfui import addr id -ci` | — | "✓ Imported id as addr" | 0 |
-| <code>tfui state rm&#124;mv&#124;taint&#124;untaint ... -ci</code> | — | — | 0 |
+| <code>tfui state taint&#124;untaint ... -ci</code> | — | — | 0 |
 
 Apply writes nothing on stdout: the exit code is the machine signal, and the outcome summary goes to stderr, the
 status channel.
@@ -113,7 +113,7 @@ the Terraform error on stderr. An error of a risk policy has [a code](#errors-of
 | `tfui output -ci`, with or without `-json` (terraform fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve` (fails) | — | terraform error | 1 |
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
-| <code>tfui state rm&#124;taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
+| <code>tfui state taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci`, with or without `-json` (a broken policy, a change without a level) | — | [`risk unavailable: <code>`](#errors-of-a-risk-policy) | 1 |
 | `tfui risk -ci -plan file`, with or without `-json`, the plan had failed | — | `Plan failed: terraform hit an error, so changes may be missing.`, then the policy's error if there is one | 1 |
@@ -161,6 +161,7 @@ resolution applies to commands only.
 | `tfui workspace new name` | — | Status message | 0/1 |
 | `tfui workspace delete name` | — | Status message | 0/1 |
 | `tfui output name`, with or without `-raw` or `-json` | What `terraform output` prints | Terraform's errors | Terraform's |
+| `tfui state VERB ...`, for a verb other than `taint` and `untaint` | What `terraform state VERB ...` prints | The same | Terraform's |
 | `tfui force-unlock id` | Terraform's question and result | Terraform's errors | Terraform's |
 | `tfui force-unlock -force id` | — | Status message | 0/1 |
 | `tfui scaffold -yes` | HCL content | Status message | 0/1 |
@@ -195,7 +196,7 @@ would have returned. It writes nothing to stdout after a signal. A second signal
 tfui at once: it kills a running Console evaluation, writes a note to stderr, runs plugin cleanup, and exits with the
 code of that signal. A SIGHUP never forces the exit, because closing one terminal sends several, and after another
 signal, or a quit that cut terraform off, it leaves the exit code as it is. The note is `terraform was stopped without
-finishing`, or, for `force-unlock` without `-force` and, on a system other than Linux, for every command but a Console
+finishing`, or, for `force-unlock` without `-force`, `tfui state VERB` and, on a system other than Linux, for every command but a Console
 evaluation, `tfui stopped without waiting for terraform, which may still be running`. A signal after terraform has
 finished, while tfui writes output or runs plugin cleanup, ends tfui once cleanup has run, with the code of that signal
 and without the note. tfui keeps the signals until the process exits, so one that arrives after the run returned, even a
@@ -206,7 +207,8 @@ a Console evaluation, to start its 10 seconds. It does interrupt terraform on a 
 to tfui alone; when the terminal closed, terraform got the SIGHUP too and has already ended, without releasing its state
 lock ([why terraform gets one interrupt](../decisions/interrupts-reach-terraform-once.md)).
 
-`tfui force-unlock` without `-force` leaves the terminal to terraform, which asks its question there. On every system,
+`tfui force-unlock` without `-force` and `tfui state VERB` leave the terminal to terraform, which can ask a question
+there. On every system,
 the terminal's Ctrl+C then reaches terraform too, so tfui does not forward a SIGINT, not even one sent to tfui alone.
 It interrupts terraform on a first SIGTERM or SIGHUP.
 

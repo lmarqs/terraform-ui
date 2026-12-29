@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sync"
 
 	"github.com/hashicorp/terraform-exec/tfexec"
+	"github.com/lmarqs/terraform-ui/pkg/sdk"
 )
 
 // CheckEnv returns an error when the environment holds a variable that tfui cannot
@@ -181,6 +183,20 @@ func (s *ExecService) runArgs(ctx context.Context, w io.Writer, args ...string) 
 	default:
 		return nil, ctx.Err()
 	}
+}
+
+// runOnTerminal runs command with the stdin, stdout, stderr and process group of tfui, as
+// if the user had started terraform.
+func (s *ExecService) runOnTerminal(ctx context.Context, command sdk.Command) error {
+	binary, err := s.binary()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, binary, slices.Concat([]string{command.Verb}, command.Flags, command.Args)...)
+	cmd.Dir = s.workingDir
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
 }
 
 // runJSON is runArgs for a command that prints JSON. A blank answer is an error.

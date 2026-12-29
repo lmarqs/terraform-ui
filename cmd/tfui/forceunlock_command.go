@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/spf13/cobra"
@@ -29,12 +27,7 @@ func buildForceUnlockCommand(session *Session) *cobra.Command {
 			}
 			svc.terraformHasTerminal = !force
 			return svc.run("force-unlock", func(ctx context.Context) error {
-				err := svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: force})
-				var exit *exec.ExitError
-				if !force && errors.As(err, &exit) {
-					return &exitError{exit.ExitCode()}
-				}
-				return err
+				return svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: force})
 			}, func() error {
 				if !force && svc.recorder == nil {
 					return nil // terraform has said so

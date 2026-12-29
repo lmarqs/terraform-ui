@@ -53,6 +53,7 @@ func TestSettingFlags_ShouldMatchTheHelpOfTerraform(t *testing.T) {
 	}
 	for _, command := range []string{
 		"plan", "apply", "import", "console", "init", "taint", "untaint", "state rm", "state mv",
+		"state push", "state replace-provider", "state list", "state show", "state pull", "state identities",
 		"workspace new", "workspace delete", "workspace show", "workspace list", "workspace select",
 		"show", "output", "validate", "version", "force-unlock",
 	} {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -130,6 +131,56 @@ func TestState_Rm_InvalidAddress_Errors(t *testing.T) {
 	_, _, err := runTfui("state", "rm", "nonexistent.resource", "-project", dir)
 	if err == nil {
 		t.Error("expected error for state rm of nonexistent address, got nil")
+	}
+}
+
+func TestState_GivenAVerb_ShouldAnswerAsTerraformDoes(t *testing.T) {
+	for _, args := range [][]string{
+		{"list"}, {"list", "-id=x", "local_file.one"}, {"show", "local_file.one"}, {"pull"}, {"identities", "-json"},
+		{"rm", "local_file.one", "nonexistent.resource"}, {"rm", "-dry-run", "local_file.one", "local_file.two"}, {"rm"}, {"bogus"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir, other := copyFixture(t, "state-ops"), copyFixture(t, "state-ops")
+			var stdout, stderr strings.Builder
+			terraform := exec.Command("terraform", append([]string{"state"}, args...)...)
+			terraform.Dir, terraform.Stdout, terraform.Stderr = other, &stdout, &stderr
+			_ = terraform.Run()
+
+			gotStdout, gotStderr, err := runTfui(append([]string{"-project", dir, "state"}, args...)...)
+
+			if code := terraform.ProcessState.ExitCode(); code == 0 && err != nil || code != 0 && !isExitCode(err, code) {
+				t.Errorf("error = %v, want exit code %d", err, code)
+			}
+			if gotStdout != stdout.String() || gotStderr != stderr.String() {
+				t.Errorf("stdout %q stderr %q, want %q and %q", gotStdout, gotStderr, stdout.String(), stderr.String())
+			}
+			assertStateEquals(t, dir, stateList(t, other))
+		})
+	}
+}
+
+func TestState_GivenAStateFileBehindTheVerb_ShouldChangeTheFileAlone(t *testing.T) {
+	for _, flag := range [][]string{{"-state=old.tfstate"}, {"-state", "old.tfstate"}} {
+		t.Run(strings.Join(flag, " "), func(t *testing.T) {
+			dir := copyFixture(t, "state-ops")
+			document, err := os.ReadFile(filepath.Join(dir, "terraform.tfstate"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "old.tfstate"), document, 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			_, stderr, err := runTfui(slices.Concat([]string{"state", "rm"}, flag, []string{"local_file.one", "-project", dir})...)
+
+			if err != nil {
+				t.Fatalf("state rm failed: %v\nstderr: %s", err, stderr)
+			}
+			if left, code := terraformIn(t, dir, "state", "list", "-state=old.tfstate"); code != 0 || left != "local_file.two\n" {
+				t.Errorf("the file holds %q, exit %d, want local_file.two alone", left, code)
+			}
+			assertStateEquals(t, dir, []string{"local_file.one", "local_file.two"})
+		})
 	}
 }
 

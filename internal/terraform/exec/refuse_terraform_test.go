@@ -24,8 +24,8 @@ func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 		"output":        func(ctx context.Context, s sdk.Service) error { _, err := s.Output(ctx); return err },
 		"output json":   func(ctx context.Context, s sdk.Service) error { _, err := s.OutputJSON(ctx); return err },
 		"version":       func(ctx context.Context, s sdk.Service) error { _, err := s.Version(ctx); return err },
-		"output named": func(ctx context.Context, s sdk.Service) error {
-			_, err := s.OutputNamed(ctx, []string{"url"}, sdk.OutputOptions{Raw: true})
+		"passthrough": func(ctx context.Context, s sdk.Service) error {
+			_, err := s.Passthrough(ctx, []string{"output"}, []string{"-raw", "url"}, false)
 			return err
 		},
 		"version json": func(ctx context.Context, s sdk.Service) error { _, err := s.VersionJSON(ctx); return err },

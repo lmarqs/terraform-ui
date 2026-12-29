@@ -55,16 +55,12 @@ func ForceUnlockCommand(settings sdk.TerraformSettings, lockID string, opts sdk.
 	return newCommand("force-unlock", settings, forceFlag(opts.Force), lockID)
 }
 
-// OutputCommand is the command of terraform output for names.
-func OutputCommand(settings sdk.TerraformSettings, names []string, opts sdk.OutputOptions) sdk.Command {
-	var flags []string
-	if opts.JSON {
-		flags = append(flags, "-json")
-	}
-	if opts.Raw {
-		flags = append(flags, "-raw")
-	}
-	return newCommand("output", settings, flags, names...)
+// PassthroughCommand puts the settings that command has a flag for ahead of args, in which
+// the same flag then wins. The user can have typed the second word of command, so it is an
+// argument, which a recording quotes.
+func PassthroughCommand(settings sdk.TerraformSettings, command, args []string) sdk.Command {
+	flags := SettingFlags(strings.Join(command, " "), settings)
+	return sdk.Command{Verb: command[0], Args: slices.Concat(command[1:], flags, args)}
 }
 
 func forceFlag(force bool) []string {

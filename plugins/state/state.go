@@ -44,9 +44,9 @@ type StateMovedMsg struct {
 	read   uint64 // numbers the mutation, as in StateListMsg
 }
 
-// cliRmDoneMsg signals that a CLI-driven `state rm` finished. Err is set on
+// cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
 // the first failure encountered while iterating targets.
-type cliRmDoneMsg struct {
+type cliTaintDoneMsg struct {
 	Err     error
 	partial string
 }
@@ -208,12 +208,6 @@ func (e *Plugin) reset() {
 func (e *Plugin) Activate(input Input) tea.Cmd {
 	e.input = input
 	switch input.Subcommand {
-	case "":
-		// fall through to interactive browser
-	case "rm":
-		return e.runCLIPerTarget("rm", "removed", input.Targets, func(ctx context.Context, addr string) error {
-			return e.Svc.StateRm(ctx, addr)
-		})
 	case "taint":
 		return e.runCLIPerTarget("taint", "tainted", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.Taint(ctx, addr)
@@ -222,12 +216,6 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		return e.runCLIPerTarget("untaint", "untainted", input.Targets, func(ctx context.Context, addr string) error {
 			return e.Svc.Untaint(ctx, addr)
 		})
-	case "mv":
-		return e.runCLIMv(input.Targets)
-	default:
-		e.status = sdk.StatusError
-		e.errMsg = fmt.Sprintf("unknown state subcommand: %s", input.Subcommand)
-		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
 	if e.mutating {
 		// A load would cancel the mutation, whose end loads the list anyway.
@@ -247,13 +235,13 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 }
 
 // runCLIPerTarget runs op for each address in addresses. The first error
-// short-circuits the loop and is reported through cliRmDoneMsg, with how many
+// short-circuits the loop and is reported through cliTaintDoneMsg, with how many
 // addresses were changed before it.
 func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op func(context.Context, string) error) tea.Cmd {
 	if len(addresses) == 0 {
 		e.status = sdk.StatusError
 		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
-		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
+		return func() tea.Msg { return cliTaintDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
 	}
 	e.cancelInflight()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -265,36 +253,11 @@ func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op fu
 		for i, addr := range addresses {
 			if err := op(ctx, addr); err != nil {
 				log.Debug("state."+name+".error", "address", addr, "error", err.Error())
-				return cliRmDoneMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), changed)}
+				return cliTaintDoneMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), changed)}
 			}
 			log.Debug("state."+name+".success", "address", addr)
 		}
-		return cliRmDoneMsg{}
-	}
-}
-
-// runCLIMv runs `terraform state mv <source> <dest>` from the CLI.
-func (e *Plugin) runCLIMv(args []string) tea.Cmd {
-	if len(args) != 2 {
-		e.status = sdk.StatusError
-		e.errMsg = "state mv requires source and destination addresses"
-		return func() tea.Msg { return cliRmDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
-	}
-	e.cancelInflight()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.cancelFn = cancel
-	e.mutating = true
-	e.status = sdk.StatusLoading
-	svc := e.Svc
-	log := e.Log
-	source, dest := args[0], args[1]
-	return func() tea.Msg {
-		if err := svc.StateMove(ctx, source, dest); err != nil {
-			log.Debug("state.mv.error", "source", source)
-			return cliRmDoneMsg{Err: err}
-		}
-		log.Debug("state.mv.success", "source", source)
-		return cliRmDoneMsg{}
+		return cliTaintDoneMsg{}
 	}
 }
 
@@ -435,7 +398,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.Log.Debug("state.deleted", "address", msg.Address)
 		return e, tea.Batch(e.Refresh(), e.invalidatePlan())
 
-	case cliRmDoneMsg:
+	case cliTaintDoneMsg:
 		e.mutating = false
 		e.timer.Stop()
 		if msg.Err != nil {

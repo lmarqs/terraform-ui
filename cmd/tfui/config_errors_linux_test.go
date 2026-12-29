@@ -152,7 +152,8 @@ func runRoot(t *testing.T, s seededApply, terminal bool, args ...string) (code i
 	t.Helper()
 	root, session, _ := buildRoot()
 	addVerbs(root, session)
-	root.SetArgs(append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	args, _ = commandLine(root, append([]string{"--project", s.dir, "--terraform-bin", s.bin}, args...))
+	root.SetArgs(args)
 	var out, errOut bytes.Buffer
 	session.effects = Effects{Stdout: &out, Stderr: &errOut}
 	var controller *os.File

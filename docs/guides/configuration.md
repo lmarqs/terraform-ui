@@ -129,7 +129,7 @@ root defaults → member top level → matching workspace block → command-line
 |---|---|
 | `var_file`, `var` | `plan`, `apply`, `import`, `console` |
 | `parallelism` | `plan`, `apply` |
-| `lock`, `lock_timeout` | `plan`, `apply`, `import`, `init`, `taint`, `untaint`, `state rm`, `state mv`, `workspace new`, `workspace delete` |
+| `lock`, `lock_timeout` | `plan`, `apply`, `import`, `init`, `taint`, `untaint`, `state rm`, `state mv`, `state push`, `state replace-provider`, `workspace new`, `workspace delete` |
 
 ## The terraform binary
 

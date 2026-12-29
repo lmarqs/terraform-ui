@@ -20,18 +20,23 @@ const (
 // settingsOf says which settings a terraform command has a flag for. A command that is
 // not listed has none.
 var settingsOf = map[string]settingSet{
-	"plan":             variables | parallelism | locking,
-	"apply":            variables | parallelism | locking,
-	"import":           variables | locking,
-	"console":          variables,
-	"init":             locking,
-	"taint":            locking,
-	"untaint":          locking,
-	"state rm":         locking,
-	"state mv":         locking,
-	"workspace new":    locking,
-	"workspace delete": locking,
+	"plan":                   variables | parallelism | locking,
+	"apply":                  variables | parallelism | locking,
+	"import":                 variables | locking,
+	"console":                variables,
+	"init":                   locking,
+	"taint":                  locking,
+	"untaint":                locking,
+	"state rm":               locking,
+	"state mv":               locking,
+	"state push":             locking,
+	"state replace-provider": locking,
+	"workspace new":          locking,
+	"workspace delete":       locking,
 }
+
+// TakesSettings reports whether command, such as "state rm", has a flag for a setting.
+func TakesSettings(command string) bool { return settingsOf[command] != 0 }
 
 // SettingFlags returns the flags that give command, such as "state rm", the settings it
 // has a flag for.
