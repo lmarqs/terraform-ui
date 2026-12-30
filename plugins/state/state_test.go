@@ -405,31 +405,6 @@ func TestHandleContextChanged_WhenNextNil_ShouldBeNoOp(t *testing.T) {
 	}
 }
 
-func TestActivate_WhenASubcommandFailsMidway_ShouldReportHowManyItChanged(t *testing.T) {
-	for subcommand, changed := range map[string]string{"taint": "tainted", "untaint": "untainted"} {
-		t.Run(subcommand, func(t *testing.T) {
-			refuse := func(_ context.Context, address string) error {
-				if address == "b" {
-					return errors.New("refused")
-				}
-				return nil
-			}
-			svc := &sdktest.MockService{TaintFn: refuse, UntaintFn: refuse}
-			p := New(svc).(*Plugin)
-			p.Init(sdktest.NewDeps(svc).Deps)
-
-			p.Update(p.Activate(Input{Subcommand: subcommand, Targets: []string{"a", "b", "c"}})())
-
-			if got, want := string(p.Stderr()), "1 of 3 "+changed+"\nrefused\n"; got != want {
-				t.Errorf("Stderr() = %q, want %q", got, want)
-			}
-			if p.ExitCode() != 1 {
-				t.Errorf("ExitCode() = %d, want 1", p.ExitCode())
-			}
-		})
-	}
-}
-
 func TestDelete_WhenItFails_ShouldKeepTheErrorThroughThePlanInvalidationOfAnother(t *testing.T) {
 	p, _ := newTrackingPlugin(&sdktest.MockService{}, []sdk.Resource{{Address: "a"}, {Address: "b"}})
 
@@ -693,6 +668,9 @@ func TestStdout_ShouldWriteTheList(t *testing.T) {
 			if string(data) != tc.want {
 				t.Errorf("Stdout() = %q, want %q", data, tc.want)
 			}
+			if p.ExitCode() != 0 || p.Stderr() != nil {
+				t.Errorf("ExitCode() = %d, Stderr() = %q, want success", p.ExitCode(), p.Stderr())
+			}
 		})
 	}
 }
@@ -715,38 +693,6 @@ func TestUpdate_WhenAListFailsOnALock_ShouldAnnounceItAndLeadToForceUnlock(t *te
 	}
 	if msg, ok := unlock().(sdk.NavigateMsg); !ok || msg.PluginID != "forceunlock" {
 		t.Errorf("u sends %+v, want to open forceunlock", msg)
-	}
-}
-
-func TestActivate_WhenASubcommandSucceeds_ShouldRunItForEveryTarget(t *testing.T) {
-	for subcommand, calls := range map[string]func(*sdktest.MockService) []string{
-		"taint":   func(svc *sdktest.MockService) []string { return svc.TaintCalls },
-		"untaint": func(svc *sdktest.MockService) []string { return svc.UntaintCalls },
-	} {
-		t.Run(subcommand, func(t *testing.T) {
-			svc := &sdktest.MockService{}
-			p := New(svc).(*Plugin)
-			p.Init(sdktest.NewDeps(svc).Deps)
-
-			deliver(p, p.Activate(Input{Subcommand: subcommand, Targets: []string{"a.one", "a.two"}}))
-
-			if got := calls(svc); !slices.Equal(got, []string{"a.one", "a.two"}) {
-				t.Errorf("calls = %q, want both targets", got)
-			}
-			if p.Status() != sdk.StatusDone || p.Busy() || p.ExitCode() != 0 || p.Stderr() != nil {
-				t.Errorf("status = %v, Busy() = %t, ExitCode() = %d, Stderr() = %q; want success", p.Status(), p.Busy(), p.ExitCode(), p.Stderr())
-			}
-		})
-	}
-}
-
-func TestActivate_GivenNoAddress_ShouldSayWhy(t *testing.T) {
-	p := newTestPlugin(nil)
-
-	deliver(p, p.Activate(Input{Subcommand: "taint"}))
-
-	if got, want := string(p.Stderr()), "state taint requires at least one address\n"; got != want || p.ExitCode() != 1 {
-		t.Errorf("Stderr() = %q, ExitCode() = %d; want %q and 1", got, p.ExitCode(), want)
 	}
 }
 
@@ -916,40 +862,6 @@ func TestInspectSelected_WhenServiceSucceeds_ShouldReturnDetailMsg(t *testing.T)
 	}
 	if detail.Address != "aws_instance.web" {
 		t.Errorf("detail.Address = %q, want %q", detail.Address, "aws_instance.web")
-	}
-}
-
-func TestUpdate_WhenCliTaintDoneMsg_Error_ShouldRecordError(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-	p.tainting = true
-
-	updated, _ := p.Update(cliTaintDoneMsg{Err: errors.New("boom")})
-	got := updated.(*Plugin)
-	if got.status != sdk.StatusError {
-		t.Errorf("status = %v, want StatusError", got.status)
-	}
-	if got.errMsg != "boom" {
-		t.Errorf("errMsg = %q, want %q", got.errMsg, "boom")
-	}
-}
-
-func TestUpdate_WhenCliTaintDoneMsg_Success_ShouldMarkDone(t *testing.T) {
-	svc := &sdktest.MockService{}
-	p := New(svc).(*Plugin)
-	p.Init(sdktest.NewDeps(svc).Deps)
-	p.status = sdk.StatusLoading
-	p.tainting = true
-
-	updated, _ := p.Update(cliTaintDoneMsg{})
-	got := updated.(*Plugin)
-	if got.status != sdk.StatusDone {
-		t.Errorf("status = %v, want StatusDone", got.status)
-	}
-	if got.Busy() {
-		t.Error("Busy should be cleared on taint done")
 	}
 }
 

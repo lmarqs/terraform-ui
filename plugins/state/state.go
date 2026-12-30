@@ -42,13 +42,6 @@ type stateChangedMsg struct {
 // Changed implements sdk.ChangeResult.
 func (m stateChangedMsg) Changed() bool { return m.err == nil }
 
-// cliTaintDoneMsg signals that `tfui state taint` or `untaint` finished. Err is set on
-// the first failure encountered while iterating targets.
-type cliTaintDoneMsg struct {
-	Err     error
-	partial string
-}
-
 // Plugin implements the state browser feature.
 type Plugin struct {
 	sdk.PluginBase
@@ -67,10 +60,8 @@ type Plugin struct {
 	changes      []string // what each running removal or move does
 	changing     ui.Timer // runs while there are changes
 	answer       string   // of terraform to the last removal, until the next change or reload
-	tainting     bool     // a cliTaintDoneMsg is on the way
 	errMsg       string
-	changeFailed bool   // errMsg is of a change, which no load may cover before the user has read it
-	partial      string // the line above errMsg when a batch failed midway
+	changeFailed bool // errMsg is of a change, which no load may cover before the user has read it
 	inspectErr   string
 	lockInfo     *sdk.StateLock
 	input        Input
@@ -100,7 +91,7 @@ func New(svc sdk.Service) sdk.Plugin {
 
 func (e *Plugin) Ready() bool        { return e.status == sdk.StatusDone }
 func (e *Plugin) Status() sdk.Status { return e.status }
-func (e *Plugin) Busy() bool         { return len(e.changes) > 0 || e.tainting }
+func (e *Plugin) Busy() bool         { return len(e.changes) > 0 }
 func (e *Plugin) Filter() string     { return e.list.Filter() }
 func (e *Plugin) Count() (int, int)  { return len(e.list.Shown()), len(e.resources) }
 func (e *Plugin) Stack() *sdk.Stack  { return e.stack }
@@ -148,7 +139,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
 	e.ReactToContext(ev, nil, func() {
 		e.pins.Clear()
-		e.changes, e.answer, e.tainting = nil, "", false
+		e.changes, e.answer = nil, ""
 		e.changing.Stop()
 		load = e.invalidate()
 	})
@@ -174,7 +165,6 @@ func (e *Plugin) reset() {
 	e.listed = false
 	e.resources = nil
 	e.errMsg = ""
-	e.partial = ""
 	e.changeFailed = false
 	e.inspectErr = ""
 	e.detail.Close()
@@ -187,16 +177,6 @@ func (e *Plugin) reset() {
 // Activate stores the typed input and returns the initial command.
 func (e *Plugin) Activate(input Input) tea.Cmd {
 	e.input = input
-	switch input.Subcommand {
-	case "taint":
-		return e.runCLIPerTarget("taint", "tainted", input.Targets, func(ctx context.Context, addr string) error {
-			return e.Svc.Taint(ctx, addr)
-		})
-	case "untaint":
-		return e.runCLIPerTarget("untaint", "untainted", input.Targets, func(ctx context.Context, addr string) error {
-			return e.Svc.Untaint(ctx, addr)
-		})
-	}
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError && !e.changeFailed {
 		e.status = sdk.StatusLoading
 		return tea.Batch(e.loadState(), e.timer.Start())
@@ -205,31 +185,6 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		return e.timer.Tick()
 	}
 	return nil
-}
-
-// runCLIPerTarget runs op for each address in addresses. The first error
-// short-circuits the loop and is reported through cliTaintDoneMsg, with how many
-// addresses were changed before it.
-func (e *Plugin) runCLIPerTarget(name, changed string, addresses []string, op func(context.Context, string) error) tea.Cmd {
-	if len(addresses) == 0 {
-		e.status = sdk.StatusError
-		e.errMsg = fmt.Sprintf("state %s requires at least one address", name)
-		return func() tea.Msg { return cliTaintDoneMsg{Err: fmt.Errorf("%s", e.errMsg)} }
-	}
-	ctx := context.Background()
-	e.tainting = true
-	e.status = sdk.StatusLoading
-	log := e.Log
-	return func() tea.Msg {
-		for i, addr := range addresses {
-			if err := op(ctx, addr); err != nil {
-				log.Debug("state."+name+".error", "address", addr, "error", err.Error())
-				return cliTaintDoneMsg{Err: err, partial: sdk.PartialResult(i, len(addresses), changed)}
-			}
-			log.Debug("state."+name+".success", "address", addr)
-		}
-		return cliTaintDoneMsg{}
-	}
 }
 
 // Refresh reloads the state.
@@ -303,17 +258,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		}
 		e.changeFailed = true
 		return e, e.fail(msg.err)
-
-	case cliTaintDoneMsg:
-		e.tainting = false
-		if msg.Err != nil {
-			e.status = sdk.StatusError
-			e.errMsg = msg.Err.Error()
-			e.partial = msg.partial
-			return e, nil
-		}
-		e.status = sdk.StatusDone
-		return e, nil
 
 	case ResourceDetailMsg:
 		if msg.read != e.reads {
@@ -446,9 +390,9 @@ func (e *Plugin) renderBody(width, height int) string {
 	case sdk.StatusError:
 		if e.lockInfo != nil {
 			actions := []ui.ActionChip{{Key: "u", Label: "force-unlock"}}
-			return e.partial + sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
+			return sdk.FormatLockInfo(e.lockInfo) + ui.RenderActionsBar(actions, width)
 		}
-		return e.partial + sdk.StyleError.Render("Error: "+e.errMsg)
+		return sdk.StyleError.Render("Error: " + e.errMsg)
 
 	case sdk.StatusDone:
 		return ui.ClipHeight(e.renderResources(width, height), height)
@@ -576,16 +520,15 @@ func (e *Plugin) Stdout() ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-// Stderr returns the post-quit stderr message: the captured error from a
-// CLI-driven state subcommand, or nil when the run succeeded.
+// Stderr returns the post-quit stderr message: the error on screen, or nil without one.
 func (e *Plugin) Stderr() []byte {
 	if e.status == sdk.StatusError && e.errMsg != "" {
-		return []byte(e.partial + e.errMsg + "\n")
+		return []byte(e.errMsg + "\n")
 	}
 	return nil
 }
 
-// ExitCode returns 1 when a CLI-driven state subcommand failed, 0 otherwise.
+// ExitCode returns 1 when the last load or change failed, 0 otherwise.
 func (e *Plugin) ExitCode() int {
 	if e.status == sdk.StatusError {
 		return 1

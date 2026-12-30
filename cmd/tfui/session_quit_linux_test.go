@@ -202,7 +202,6 @@ func TestStandalone_WhenAQuitDropsTerraformsResult_ShouldWriteNoStdoutAndExit130
 		{"output with esc", standaloneRun{command: buildOutputCommand, blocked: "output", quit: keyPress{key: keyEsc}}},
 		{"state", standaloneRun{command: buildStateCommand, blocked: "show", quit: ctrlC}},
 		{"state with esc", standaloneRun{command: buildStateCommand, blocked: "show", quit: keyPress{key: keyEsc}}},
-		{"state taint", standaloneRun{command: buildStateCommand, args: []string{"taint", addr}, blocked: "taint", quit: ctrlC}},
 		{"version", standaloneRun{command: buildVersionCommand, blocked: "version", quit: ctrlC}},
 		{"risk", standaloneRun{command: buildRiskCommand, blocked: "plan", quit: ctrlC}},
 		{"risk with esc", standaloneRun{command: buildRiskCommand, blocked: "plan", quit: keyPress{key: keyEsc}}},

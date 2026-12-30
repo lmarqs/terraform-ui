@@ -45,9 +45,9 @@ func splitStateVerb(root *cobra.Command, args []string) (own, verb []string, com
 			switch {
 			case len(verb) > 0:
 				verb = append(verb, arg)
-			case inState && arg != "taint" && arg != "untaint":
+			case inState:
 				verb = []string{arg}
-			case !inState && arg == "state":
+			case arg == "state":
 				inState = true
 			default:
 				return nil, nil, true

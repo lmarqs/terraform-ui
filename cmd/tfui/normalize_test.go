@@ -63,7 +63,7 @@ func TestCommandLine_ShouldLeaveWhatFollowsAStateVerbToTerraform(t *testing.T) {
 		"state -ci":                                               {"state --ci", ""},
 		"state -foo rm a":                                         {"state --foo rm a", ""},
 		"state -- rm":                                             {"state", "rm"},
-		"state taint a -ci":                                       {"state taint a --ci", ""},
+		"state taint -state f a -ci":                              {"state --ci -- taint -state f a", ""},
 		"-dry-run state rm a":                                     {"--dry-run state rm a", ""},
 		"output -raw state rm":                                    {"output --raw state rm", ""},
 		"plan -ci -- -compact-warnings":                           {"plan --ci", "-compact-warnings"},

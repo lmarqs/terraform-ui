@@ -34,18 +34,24 @@ func openFile(t *testing.T, content string) *os.File {
 	return file
 }
 
-func TestState_GivenAVerb_ShouldGiveTerraformTheArgumentsInOneCall(t *testing.T) {
+func TestState_GivenAVerb_ShouldGiveTerraformTheArguments(t *testing.T) {
 	for args, want := range map[string]string{
-		"state list":                              "state list\n",
-		"state list -id=x a.b":                    "state list -id=x a.b\n",
-		"state rm a[0] a":                         "workspace show -no-color\nstate rm a[0] a\n",
-		"state rm -dry-run a -lock=false":         "workspace show -no-color\nstate rm -dry-run a -lock=false\n",
-		"state push -lock-timeout 5s -force -":    "workspace show -no-color\nstate push -lock-timeout 5s -force -\n",
-		"state rm -- -ci":                         "workspace show -no-color\nstate rm -- -ci\n",
-		"state rm -json a -ci":                    "workspace show -no-color\nstate rm a\n",
-		"-ci state -json identities --id=x a -ci": "state identities -json --id=x a\n",
-		"state bogus -help":                       "state bogus -help\n",
-		"state mv":                                "workspace show -no-color\nstate mv\n",
+		"state list":                                    "state list\n",
+		"state list -id=x a.b":                          "state list -id=x a.b\n",
+		"state rm a[0] a":                               "workspace show -no-color\nstate rm a[0] a\n",
+		"state rm -dry-run a -lock=false":               "workspace show -no-color\nstate rm -dry-run a -lock=false\n",
+		"state push -lock-timeout 5s -force -":          "workspace show -no-color\nstate push -lock-timeout 5s -force -\n",
+		"state rm -- -ci":                               "workspace show -no-color\nstate rm -- -ci\n",
+		"state rm -json a -ci":                          "workspace show -no-color\nstate rm a\n",
+		"-ci state -json identities --id=x a -ci":       "state identities -json --id=x a\n",
+		"state bogus -help":                             "state bogus -help\n",
+		"state mv":                                      "workspace show -no-color\nstate mv\n",
+		"state taint a[0] b":                            "workspace show -no-color\ntaint a[0]\ntaint b\n",
+		"state untaint a -state f b -allow-missing -ci": "workspace show -no-color\nuntaint -state f -allow-missing a\nuntaint -state f -allow-missing b\n",
+		"state taint -state=f a -- -new x":              "workspace show -no-color\ntaint -state=f -new x a\n",
+		"state taint -bogus a":                          "workspace show -no-color\ntaint -bogus a\n",
+		"state untaint -allow-missing":                  "workspace show -no-color\nuntaint -allow-missing\n",
+		"state taint":                                   "workspace show -no-color\ntaint\n",
 	} {
 		t.Run(args, func(t *testing.T) {
 			s := newSeededApply(t, sessionPlanJSON)
@@ -86,6 +92,20 @@ func TestState_GivenAVerb_ShouldLeaveTheTerminalAndTheExitCodeToTerraform(t *tes
 	}
 }
 
+func TestState_GivenATaintThatFails_ShouldStopThereWithTheExitCodeOfTerraform(t *testing.T) {
+	s := newSeededApply(t, sessionPlanJSON)
+	scriptTerraform(t, s, "echo \"answer to $2\"\n[ \"$2\" != b ] || exit 3")
+
+	code, message, stdout, _ := runRoot(t, s, false, "state", "taint", "a", "b", "c")
+
+	if code != 3 || message != "" || stdout != "answer to a\nanswer to b\n" {
+		t.Errorf("exit %d stderr %q stdout %q, want terraform's exit 3 and its answers to a and b alone", code, message, stdout)
+	}
+	if got, want := s.calls(t), "workspace show -no-color\ntaint a\ntaint b\n"; got != want {
+		t.Errorf("terraform ran %q, want %q", got, want)
+	}
+}
+
 func TestState_GivenAFlagOfTfuiWithoutItsValue_ShouldStopBeforeTerraform(t *testing.T) {
 	for args, flag := range map[string]string{
 		"state rm a.b -record":           "--record",
@@ -117,6 +137,7 @@ func TestState_GivenAVerbAndLockSettings_ShouldPutThemBeforeTheFlagsOfTheUser(t 
 		"state mv a b":               "state mv -lock=false -lock-timeout=7s a b",
 		"state push x.tfstate":       "state push -lock=false -lock-timeout=7s x.tfstate",
 		"state replace-provider a b": "state replace-provider -lock=false -lock-timeout=7s a b",
+		"state untaint -lock=true a": "untaint -lock=false -lock-timeout=7s -lock=true a",
 		"state list":                 "state list",
 	} {
 		t.Run(args, func(t *testing.T) {

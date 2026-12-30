@@ -21,7 +21,10 @@ var macroCommands = map[string][]struct {
 	"tfui risk":  {{args: "risk"}},
 	"tfui apply": {{args: "apply"}, {args: "apply --auto-approve"}},
 	"tfui state": {
-		{args: "state"}, {args: "state taint terraform_data.a"}, {args: "state untaint terraform_data.a"},
+		{args: "state"},
+		{"state taint terraform_data.a terraform_data.b", "terraform -chdir=<dir> taint -lock=false -lock-timeout=7s terraform_data.a\n" +
+			"terraform -chdir=<dir> taint -lock=false -lock-timeout=7s terraform_data.b\n"},
+		{"state untaint terraform_data.a", "terraform -chdir=<dir> untaint -lock=false -lock-timeout=7s terraform_data.a\n"},
 		{"state rm terraform_data.a terraform_data.b", "terraform -chdir=<dir> state rm -lock=false -lock-timeout=7s terraform_data.a terraform_data.b\n"},
 		{"state rm terraform_data.a --json", "[\n  \"terraform -chdir=<dir> state rm -lock=false -lock-timeout=7s terraform_data.a\"\n]\n\n"},
 		{"state show terraform_data.a", "terraform -chdir=<dir> state show terraform_data.a\n"},
