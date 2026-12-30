@@ -33,7 +33,6 @@ func TestPolicyConstants_GivenEachTypedConstant_ShouldKeepTheWireString(t *testi
 		{"ErrorConfigurationInvalid", string(sdk.ErrorConfigurationInvalid), "configuration_invalid"},
 		{"ErrorSourceUnreadable", string(sdk.ErrorSourceUnreadable), "source_unreadable"},
 		{"ErrorSourceInvalid", string(sdk.ErrorSourceInvalid), "source_invalid"},
-		{"ErrorSourceChanged", string(sdk.ErrorSourceChanged), "source_changed"},
 		{"ErrorInputIncomplete", string(sdk.ErrorInputIncomplete), "input_incomplete"},
 		{"ErrorInputInvalid", string(sdk.ErrorInputInvalid), "input_invalid"},
 		{"ErrorCompilationFailed", string(sdk.ErrorCompilationFailed), "compilation_failed"},
@@ -88,7 +87,7 @@ func TestErrorCode_GivenWrappedCode_ShouldBeRecoverableWithoutParsingText(t *tes
 	if !errors.As(err, &code) || code != sdk.ErrorSourceInvalid {
 		t.Fatalf("errors.As code=%q, want %q", code, sdk.ErrorSourceInvalid)
 	}
-	if !errors.Is(err, sdk.ErrorSourceInvalid) || errors.Is(err, sdk.ErrorSourceChanged) {
+	if !errors.Is(err, sdk.ErrorSourceInvalid) || errors.Is(err, sdk.ErrorSourceUnreadable) {
 		t.Fatalf("errors.Is must match only the carried code: %v", err)
 	}
 	if got := sdk.ErrorSourceInvalid.Error(); got != "source_invalid" {

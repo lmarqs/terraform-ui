@@ -111,10 +111,10 @@ func TestActivate_GivenUnusableAssessment_ShouldShowFailureCodeOnBanner(t *testi
 		want       []string
 		notWant    []string
 	}{
-		{"global code", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged},
-			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)"}, nil},
-		{"empty plan with global code", &sdk.PlanSummary{}, sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceChanged},
-			[]string{"Blast radius unavailable: incomplete risk assessment (source_changed)"}, nil},
+		{"global code", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceInvalid},
+			[]string{"Blast radius unavailable: incomplete risk assessment (source_invalid)"}, nil},
+		{"empty plan with global code", &sdk.PlanSummary{}, sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceInvalid},
+			[]string{"Blast radius unavailable: incomplete risk assessment (source_invalid)"}, nil},
 		{"failed row", blastSummary(), failedRow,
 			[]string{"Blast radius unavailable: incomplete risk assessment (result_invalid)"}, nil},
 		{"classified row without a level", blastSummary(), sdk.PolicyAssessment{Status: sdk.AssessmentPartial, Resources: []sdk.PolicyResourceAssessment{{Address: "aws_instance.a", Status: sdk.ResourceClassified}}},

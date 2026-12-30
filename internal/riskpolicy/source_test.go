@@ -286,66 +286,6 @@ func TestLoadSource_GivenExcludedFileEdits_ShouldKeepSourceIdentity(t *testing.T
 	}
 }
 
-func TestLoadSource_WhenSelectedFilesChangeDuringCapture_ShouldRejectMixedSnapshot(t *testing.T) {
-	tests := []struct {
-		name   string
-		change func(*testing.T, string)
-	}{
-		{"edit", func(t *testing.T, dir string) {
-			writePolicyModule(t, filepath.Join(dir, "main.rego"), "package changed\n")
-		}},
-		{"add", func(t *testing.T, dir string) {
-			writePolicyModule(t, filepath.Join(dir, "added.rego"), "package added\n")
-		}},
-		{"remove", func(t *testing.T, dir string) {
-			if err := os.Remove(filepath.Join(dir, "main.rego")); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"delete directory", func(t *testing.T, dir string) {
-			if err := os.RemoveAll(dir); err != nil {
-				t.Fatal(err)
-			}
-		}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			writePolicyModule(t, filepath.Join(dir, "main.rego"), "package original\n")
-			reads := 0
-			reader := sourceReader{stat: os.Stat, readFile: os.ReadFile, readDir: func(path string) ([]os.DirEntry, error) {
-				reads++
-				if reads == 2 {
-					tt.change(t, dir)
-				}
-				return os.ReadDir(path)
-			}}
-			_, err := reader.load(config.RiskPolicySelection{Path: dir}, nil)
-			if err == nil || err.Error() != "source_changed" {
-				t.Fatalf("concurrent %s returned %v, want source_changed", tt.name, err)
-			}
-		})
-	}
-}
-
-func TestLoadSource_WhenSelectedFileChangesBetweenReads_ShouldRejectSnapshot(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "main.rego")
-	writePolicyModule(t, path, "package original\n")
-	reads := 0
-	reader := sourceReader{stat: os.Stat, readDir: os.ReadDir, readFile: func(path string) ([]byte, error) {
-		reads++
-		if reads == 2 {
-			writePolicyModule(t, path, "package changed\n")
-		}
-		return os.ReadFile(path)
-	}}
-	_, err := reader.load(config.RiskPolicySelection{Path: path}, nil)
-	if err == nil || err.Error() != "source_changed" {
-		t.Fatalf("file edit returned %v, want source_changed", err)
-	}
-}
-
 func TestLoadSource_GivenFilesystemFailure_ShouldReturnFixedUnavailableDiagnostic(t *testing.T) {
 	tests := []struct {
 		name      string

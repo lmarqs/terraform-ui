@@ -42,7 +42,6 @@ const (
 	ErrorConfigurationInvalid ErrorCode = "configuration_invalid"
 	ErrorSourceUnreadable     ErrorCode = "source_unreadable"
 	ErrorSourceInvalid        ErrorCode = "source_invalid"
-	ErrorSourceChanged        ErrorCode = "source_changed"
 	ErrorInputIncomplete      ErrorCode = "input_incomplete"
 	ErrorInputInvalid         ErrorCode = "input_invalid"
 	ErrorCompilationFailed    ErrorCode = "compilation_failed"

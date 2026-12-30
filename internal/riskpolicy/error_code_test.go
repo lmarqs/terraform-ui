@@ -2,7 +2,6 @@ package riskpolicy
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -30,20 +29,6 @@ func TestLoadSource_GivenFailure_ShouldCarryErrorCodeWithoutParsingText(t *testi
 			_, err := LoadSource(config.RiskPolicySelection{}, nil)
 			return err
 		}, sdk.ErrorSourceInvalid},
-		{"edit between reads", func(t *testing.T, dir string) error {
-			path := filepath.Join(dir, "main.rego")
-			writePolicyModule(t, path, "package original\n")
-			reads := 0
-			reader := sourceReader{stat: os.Stat, readDir: os.ReadDir, readFile: func(p string) ([]byte, error) {
-				reads++
-				if reads == 2 {
-					writePolicyModule(t, p, "package changed\n")
-				}
-				return os.ReadFile(p)
-			}}
-			_, err := reader.load(config.RiskPolicySelection{Path: path}, nil)
-			return err
-		}, sdk.ErrorSourceChanged},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

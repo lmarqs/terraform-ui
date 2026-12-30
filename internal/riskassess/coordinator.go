@@ -1,6 +1,6 @@
 // Package riskassess runs the host's risk assessment and plan requests: it loads
 // and compiles the selected policy, plans when the requester holds no summary or
-// asks only for a plan, evaluates, caches and re-verifies the source.
+// asks only for a plan, evaluates and caches.
 package riskassess
 
 import (
@@ -314,25 +314,12 @@ func (c *Coordinator) loadPolicy(current *sdk.Context) (config.RiskPolicySelecti
 	return selection, snapshot, ""
 }
 
-// evaluate publishes a result only when the source it was computed from is still the one selected.
 func (c *Coordinator) evaluate(ctx context.Context, current *sdk.Context, summary *sdk.PlanSummary, selection config.RiskPolicySelection, policy riskpolicy.Policy) sdk.PolicyAssessment {
-	snapshot := policy.Snapshot()
-	key := c.key(current, summary, selection, snapshot.Digest())
+	key := c.key(current, summary, selection, policy.Snapshot().Digest())
 	if result, ok := c.cached(ctx, key); ok {
 		return result
 	}
 	result := c.assess(ctx, policy, evidenceOf(summary))
-	if ctx.Err() != nil {
-		return result
-	}
-	next, err := config.ResolveRiskPolicy(c.cfg.Dir, current.WorkingDir, current.Workspace.String())
-	if err != nil {
-		return unavailable(sdk.ErrorSourceChanged)
-	}
-	verified, err := riskpolicy.LoadSource(next, riskpolicy.BuiltinModules())
-	if err != nil || next != selection || verified.Digest() != snapshot.Digest() {
-		return unavailable(sdk.ErrorSourceChanged)
-	}
 	// Only a usable assessment is cached: a retry after a partial or unavailable one must evaluate again.
 	if result.Usable() {
 		c.cache.mu.Lock()

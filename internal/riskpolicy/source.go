@@ -44,8 +44,8 @@ func LoadSource(selection config.RiskPolicySelection, builtin []Module) (Snapsho
 	return (sourceReader{os.Stat, os.ReadFile, os.ReadDir}).load(selection, builtin)
 }
 
-// Separate filesystem operations permit deterministic checks of observed edits and
-// read failures without relying on scheduler timing or changing global functions.
+// Separate filesystem operations permit deterministic checks of read failures without
+// changing global functions.
 type sourceReader struct {
 	stat     func(string) (os.FileInfo, error)
 	readFile func(string) ([]byte, error)
@@ -63,10 +63,6 @@ func (r sourceReader) load(selection config.RiskPolicySelection, builtin []Modul
 		modules, err = r.readSource(selection.Path)
 		if err != nil {
 			return Snapshot{}, err
-		}
-		verified, err := r.readSource(selection.Path)
-		if err != nil || !slices.Equal(modules, verified) {
-			return Snapshot{}, sdk.ErrorSourceChanged
 		}
 	}
 	slices.SortFunc(modules, func(a, b Module) int { return strings.Compare(a.Name, b.Name) })
