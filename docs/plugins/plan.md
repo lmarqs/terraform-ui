@@ -22,7 +22,7 @@ Review a `terraform plan` as a list, or as a tree with `Ctrl+t`, with a risk bad
 |---|---|---|
 | See what will change | Press `p` | `tfui plan -ci` |
 | Get plan as JSON | — | `tfui plan -json` |
-| Plan specific resources | Press `p`, pin resources, press `Ctrl+r` | `tfui plan -target X` |
+| Plan specific resources | Press `p`, pin resources, press `Ctrl+r` | `tfui plan -target X -target Y` |
 | Plan to replace a resource | — | `tfui plan -replace X` |
 | Plan to destroy | — | `tfui plan -destroy` |
 | See what changed outside terraform | — | `tfui plan -refresh-only` |
@@ -34,89 +34,64 @@ Press `p` on Home. `terraform plan` starts at once against the current context.
 
 ### Keys
 
+Plan has the [keys that several views share](../reference/keys.md#keys-several-views-share), such as `Space` to pin and `/` to filter. These are its own:
+
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Move by one | List, detail & log |
-| `PgUp` / `PgDn` | Move by a page | List, detail & log |
-| `g` / `G` / `Home` / `End` | Jump to the first/last row | List, detail & log |
-| `Enter` / `i` | Expand/collapse a module, or inspect a change's attribute diffs | List |
-| `Enter` | Run the plan | "Ready to plan." |
-| `/` | Filter by address (fuzzy), or by action when the text is only an action symbol | List |
-| `Space` | Pin/unpin selected resource | List & detail |
-| `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
-| `Ctrl+u` | Clear all pins | List |
-| `Ctrl+t` | Toggle tree/flat view | List |
-| `[` / `]` | Collapse/expand all (tree) | Tree mode |
-| `←` / `→` | Horizontal pan | List & detail |
-| `Ctrl+w` | Toggle line wrap | List & detail |
 | `a` | Apply, after a confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
 | `A` | Apply at once, with no confirmation ([what `a` and `A` do](#what-a-and-a-do)) | List |
-| `t` | Taint → opens Taint | List |
-| `T` | Untaint → opens Untaint | List |
+| `t` / `T` | Open [Taint or Untaint](taint.md) | List |
 | `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List & detail |
-| `!` | Batch action palette (taint, untaint, apply, auto-apply) | List (when pins > 0) |
-| `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a change with sensitive attributes |
+| `!` | Taint, untaint, apply or auto-apply, for all pinned resources | List (when pins > 0) |
 | `l` | Show the terraform log | After a plan ran |
-| `Ctrl+r` | Re-run plan (refresh). With `-plan <file>` it reads the file again; with `-plan -` there is no `^r` | Plan finished or failed |
-| `u` | Force-unlock | Locked error |
-| `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running log |
-| `Esc` | Close details or the log; from the list, go Home, or quit a standalone `tfui plan`, but not while the plan runs. [A running plan goes on](../reference/keys.md#leave-a-view-while-it-works) | Always |
-| `q` | Close details or the log, where a running plan goes on; from the list, go Home, or quit a standalone `tfui plan`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the plan runs | Always |
+| `Ctrl+r` | Plan again | Plan finished or failed |
+| `Enter` | Run the plan | "Ready to plan." |
+| `u` | [Force-unlock](forceunlock.md) | Locked error |
+
+A plan goes on when you [leave the view](../reference/keys.md#leave-a-view-while-it-works). `Ctrl+C` over its log [stops it](../reference/keys.md#stop-terraform-with-ctrlc).
 
 ### Attribute diffs
 
-The details of a change show each attribute with its old value after `-` and its new value after `+`. A string of several lines shows its changed lines instead, with two unchanged lines around them:
-
-```text
-  user_data:
-      … 3 unchanged lines
-      systemctl enable app
-      systemctl start app
-    - echo "v1" > /etc/version
-    + echo "v2" > /etc/version
-```
-
-- **JSON in a string**, such as a policy, is indented first, so the diff shows the keys that changed.
-- **Characters that do not print** show escaped, such as `\x1b`.
-
-The [Risk](risk.md) details show the same diffs, where sensitive values always stay hidden.
+The details of a change show each attribute with its old value after `-` and its new value after `+`. A string of several lines shows only its changed lines, with two unchanged lines around them. JSON in a string, such as a policy, is indented first, so the diff shows the keys that changed.
 
 ### Sensitive values
 
-An attribute that terraform marks sensitive shows as `(sensitive)`. In the details, `x` reveals the first one and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it.
-
-A revealed value is hidden again when you close the details.
+An attribute that terraform marks sensitive shows as `(sensitive)`. In the details, `x` reveals the first one. Each further press hides that one and reveals the next; after the last, `x` hides it. Closing the details hides it too.
 
 ### What `a` and `A` do
 
-Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one. They apply only a plan you can see, so the first press does something else when:
+Both apply the whole saved plan: `a` opens [Apply's confirmation](apply.md#confirmation), and `A` applies without one. They apply only a plan you can see, so the first press applies nothing when:
 
-- **Changes are hidden** by a filter, the pinned-only view or a collapsed group. The first press shows every change and applies nothing; press again to go on.
-- **The plan is stale.** The first press [plans again](#applying-a-stale-plan) and applies nothing; press again on the new plan.
+- **Changes are hidden** by a filter, the pinned-only view or a collapsed group. The press shows every change.
+- **The plan is stale.** The press plans again.
 
-If the plan goes stale after `a` or `A` but before Apply starts, Apply does not start and Plan shows the stale plan.
-
-### Applying a stale plan
+Review what the list now shows, then press `a` or `A` again.
 
 A plan is stale after:
 
 - you change the pins, also while the plan runs
-- something invalidates it, such as an apply, even a failed or cancelled one
+- the state or the configuration changes, such as by an apply, even a failed or cancelled one
 - a replan fails or is cancelled
 
-An invalidated plan shows no risk until Plan runs again; a pin change keeps a risk already shown.
+If the plan goes stale after your press but before the apply starts, nothing is applied.
 
-On a stale plan, `a` and `A` plan again, and the list shows the result with this line under its summary:
+### Targeted plans
 
-```text
-Nothing applied yet: review this plan, then press a or A again.
-```
+Pin resources with `Space`, then replan with `Ctrl+r` or `a`: terraform plans only them and what they depend on. The [pins](../reference/keys.md#pins) stay after the replan, which also keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
+
+A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead.
+
+### Destroy and refresh-only plans
+
+You review and apply the plans of `tfui plan -destroy` and `tfui plan -refresh-only` like any other, and every replan of the session keeps the flag. The mark `[destroy]` or `[refresh-only]` follows the summary.
+
+A refresh-only plan lists what changed outside terraform, and `-` marks an object that no longer exists. Applying it records these changes in the state and touches no object, so its rows have no risk.
 
 ### A plan loaded with `-plan`
 
-A plan loaded with `-plan` is JSON, for review only. `a` and `A` give the file to terraform, which answers `Failed to load "plan.json" as a plan file` and changes nothing.
+A plan loaded with [`-plan`](../reference/cli-reference.md#pre-seeded-data--plan--state) is for review only: `a` and `A` end in terraform's error and change nothing. To apply, run `tfui` without `-plan`, or give terraform's own plan file to [`tfui apply`](../reference/cli-reference.md#tfui-apply).
 
-To apply, run `tfui` without `-plan`, or give terraform's own plan file to [`tfui apply`](../reference/cli-reference.md#tfui-apply). In a session that has a loaded plan, picking a directory in the Chdir screen also makes terraform plan there, and that plan can be applied.
+The JSON does not name the kind of the plan, so a loaded destroy plan has no `[destroy]`. A loaded plan shows `[targeted]` only when its JSON has `"complete": false`, as that of a plan made with `-target` does.
 
 ### A loaded plan that failed
 
@@ -126,50 +101,9 @@ When terraform hits an error while it plans, such as a failed precondition, it c
 Plan failed: terraform hit an error, so changes may be missing.
 ```
 
-A plan that failed before it had a change shows only this line. Everything else is as for any loaded plan. On the command line, `tfui plan` and `tfui risk` also write the line to stderr, and exit `1`.
-
-### Targeted plans
-
-Pin resources with `Space`, then replan with `Ctrl+r` or `a`: terraform plans only them. Pins stay until an apply or until you
-remove them, also those of resources that the replan does not change.
-
-A replan keeps [the command's flags](../reference/cli-reference.md#tfui-plan).
-
-A plan that ran with targets (pins or `-target`) and has changes shows `[targeted]` after its summary. With nothing to change it says "No changes to the targeted resources. Other resources may have changes." instead.
-
-A plan loaded with `-plan` ignores those targets, but the plan command that a macro or `tfui -dry-run` records has them. The loaded plan shows `[targeted]` or the targeted message only when its JSON has `"complete": false`, as a plan made with `-target` does, and no `"errored": true`: a [plan that failed](#a-loaded-plan-that-failed) is incomplete too.
-
-Terraform also plans the dependencies of a target, and `a` and `A` apply the whole plan.
-
-### Destroy and refresh-only plans
-
-`tfui plan -destroy` and `tfui plan -refresh-only` run terraform's plans of that kind. You review and apply them like any other,
-and every replan of the session keeps the flag.
-
-- **A destroy plan** shows `[destroy]` after its summary. The plan lists every resource it destroys.
-- **A refresh-only plan** shows `[refresh-only]`. It lists what changed outside terraform, and `-` marks an object that no longer
-  exists. Applying it records these changes in the state and touches no object, so its rows have no risk. Its summary counts
-  them:
-
-```text
-~ aws_security_group.web
-- aws_instance.old
-
-Plan: 2 changed outside terraform [refresh-only]
-```
-
-Without changes, either says `No changes.` with its mark.
-
-The JSON of a plan does not name its kind. So a destroy plan loaded with `-plan` has no `[destroy]`, and tfui takes a loaded plan
-for a refresh-only one when it has changes made outside terraform and no resource to change.
-
-### Batch taint and untaint
-
-The `!` palette asks about every pinned resource at once. The [rules for questions](../reference/keys.md#answer-a-question) say what it lists.
-
 ### Forgets, moves, imports and outputs
 
-`a` and `A` apply the whole saved plan, so the list also shows what it does besides creating, updating, deleting and replacing resources:
+The list also shows what the plan does besides creating, updating, deleting and replacing resources:
 
 | Marker | Change | The row says |
 |--------|--------|--------------|
@@ -177,104 +111,37 @@ The `!` palette asks about every pinned resource at once. The [rules for questio
 | `~.` | Move to another address | `(moved from <address>)` |
 | `+.` | Import into the state | `(imported from <id>)` |
 
-The summary counts as Terraform does: a replacement is one to add and one to destroy, and an update that also imports is in both the `to change` and the `to import` count. After Terraform's counts come those of moves, forgets, outputs and actions.
+A resource that moves or imports and also changes has the marker of that change. Its row still names the old address or the import ID.
 
-A change that also moves or imports keeps its own action and marker; its row and details still name the old address or the import ID. The `to move` count has only moves with no other change to the resource.
+Outputs that change follow the resources, by name and without their value. Last come the provider actions that applying invokes, after `Actions to invoke:`. A filter or the pinned-only view never leaves these rows out. You cannot pin, taint, edit or inspect them.
 
-Outputs and provider actions follow the resource rows:
-
-- **Outputs that change** come after `Changes to Outputs:`, each as the marker of its action and its name, with no value.
-- **Provider actions that applying invokes** come last, after `Actions to invoke:`, each as its address and, in parentheses, the event and resource that invoke it, as in `action.local_command.hello (AfterCreate of terraform_data.a)`. No row shows a value of the action's configuration.
-
-The cursor reaches these rows, but they cannot be pinned, tainted, untainted, edited or inspected. A filter or the pinned-only view never leaves one out.
+The summary has [terraform's counts](../reference/cli-io-contract.md#plan-tree-view), then those of moves, forgets, outputs and actions.
 
 ### Filter by action
 
-When the whole filter text is one of these symbols, the list keeps only the changes of that action:
-
-| Type | Keeps |
-|------|-------|
-| `+` | creates |
-| `~` | updates |
-| `-` | deletes |
-| `-/+` | replacements, both delete-then-create and create-then-delete |
-| `.` | forgets |
-| `~.` | moves |
-| `+.` | imports |
-
-Any other text is a fuzzy match on the resource address. The action filter combines with `Ctrl+p` (pinned only) and with tree view.
-
-### In a short terminal
-
-The list gives up its rows first, down to the cursor's row, then the summary its end; the actions bar stays.
-
-While Plan asks you to review a new plan, the order after the list is the risk, the actions bar, the summary and last the `Nothing applied yet` line, from its start where it wraps. The filter line and the row under the cursor stay.
-
-## Moving between screens
-
-```text
-Home ──p──→ Plan (loading) ──→ Plan (results)
-                                  │
-                                  ├── Enter → expand diffs
-                                  ├── Space → pin for the replan
-                                  ├── a → Apply (the reviewed plan file)
-                                  ├── a, plan stale → Plan (new results) ──a──→ Apply
-                                  └── q → Home
-```
+When the whole filter text is one of these symbols, the list keeps only the changes of that action: `+` creates, `~` updates, `-` deletes, `-/+` replacements, `.` forgets, `~.` moves, `+.` imports. Any other text is a fuzzy match on the resource address.
 
 ## On the command line
 
 ```bash
 # Opens Plan
-tfui plan -project ./infra
+tfui plan
 
-# Headless: tree-view text output
-tfui plan -project ./infra -ci
+# Headless: one line for each change, terraform's counts and the highest risk
+tfui plan -ci
 
 # JSON: terraform's own plan document
-tfui plan -project ./infra -json
+tfui plan -json
 
-# Targeted: plan only specific resources
-tfui plan -project ./infra -target aws_instance.web -target aws_s3_bucket.old
-
-# Replace: plan to replace one resource
-tfui plan -project ./infra -replace aws_instance.web
-
-# With chdir
-tfui plan -project ./infra -chdir modules/networking
+# Only these two resources
+tfui plan -target aws_instance.web -target aws_s3_bucket.old
 ```
 
-### Output Examples
+The [CLI reference](../reference/cli-reference.md#tfui-plan) has the flags, and the [I/O contract](../reference/cli-io-contract.md#plan-tree-view) the text output. Plan exits `2` when the plan has changes; see [exit codes](../reference/cli-io-contract.md#exit-codes).
 
-**Headless:**
-
-```text
-+ aws_instance.web
-~ aws_security_group.main
-~ aws_iam_role.app (phantom)
-- aws_s3_bucket.old
--/+ aws_db_instance.primary
-~. aws_sqs_queue.jobs
-~ output.url
-
-Plan: 2 to add, 2 to change, 2 to destroy.
-Risk: critical
-```
-
-`(phantom)` after an address marks an update whose values differ only in [null against an absent field](phantom.md#what-counts-as-phantom). A script that reads the addresses must [strip that mark](phantom.md#on-the-command-line).
-
-The `Plan:` line has [Terraform's own counts](../reference/cli-io-contract.md#plan-tree-view). The `Risk:` line shows the highest risk among the changes and is left out when no change carries risk.
-
-**`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged, **sensitive values included**. Risk and phantom analysis are not in it.
-
-In the TUI, `tfui plan -json` works as `tfui plan` does, and prints the document when you quit.
-
-When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
-
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes). A [loaded plan that failed](#a-loaded-plan-that-failed) exits `1`. Otherwise Plan exits `2` when the plan has changes.
+**`-json` prints sensitive values.** Its output is terraform's own `terraform show -json` document, unchanged, without risk and phantom marks.
 
 ## Related
 
-- [Apply](apply.md) — execute the planned changes
 - [Risk Analysis](risk.md) — risk breakdown by severity
 - [Blast Radius](blastradius.md) — module-grouped impact view
