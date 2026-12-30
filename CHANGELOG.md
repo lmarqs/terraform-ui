@@ -1,3 +1,13 @@
+# [3.0.0](https://github.com/lmarqs/terraform-ui/compare/v2.13.4...v3.0.0) (2026-12-30)
+
+
+* feat(plan)!: exit 0 when there are changes, as terraform plan does ([5206e99](https://github.com/lmarqs/terraform-ui/commit/5206e99c8a2d3be78c796c38db01528f922858ea)), closes [#278](https://github.com/lmarqs/terraform-ui/issues/278)
+
+
+### BREAKING CHANGES
+
+* `tfui plan` exits 0 when the plan has changes, where it exited 2. Add `-detailed-exitcode` to get the old exit codes: 0 without changes, 1 on an error and 2 with changes.
+
 ## [2.13.4](https://github.com/lmarqs/terraform-ui/compare/v2.13.3...v2.13.4) (2026-12-30)
 
 
