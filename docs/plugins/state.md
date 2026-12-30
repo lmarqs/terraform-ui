@@ -23,11 +23,11 @@ Browse the state as a filterable tree, read any resource's attributes, and remov
 | List resources | Press `s` | `tfui state list` |
 | Inspect resource | `s` → navigate → `Enter` | `tfui state show ADDR` |
 | Remove from state | `s` → navigate → `d` → `y` | `tfui state rm ADDR` |
+| Remove several at once | `s` → pin them with `Space` → `!` → `d` → `y` | `tfui state rm ADDR1 ADDR2 ADDR3` |
 | Rename in state | `s` → navigate → `m` → type the new address → `Enter` → `y` | `tfui state mv ADDR NEW_ADDR` |
 | Taint resource | `s` → navigate → `t` → `y` | `tfui state taint ADDR` |
 | Untaint resource | `s` → navigate → `T` → `y` | `tfui state untaint ADDR` |
 | Import resource | `s` → navigate → `n` → `Enter` → type ID → `Enter` → `y` | `tfui import ADDR ID` |
-| Batch delete | `s` → pin multiple → `!` → `d` → `y` | `tfui state rm ADDR1 ADDR2` |
 
 ## In tfui
 
@@ -35,152 +35,78 @@ Press `s` on Home. tfui loads the current state.
 
 ### Keys
 
+State has the [keys that several views share](../reference/keys.md#keys-several-views-share), such as `Space` to pin and `/` to filter. These are its own:
+
 | Key | Action | When |
 |-----|--------|------|
-| `j` / `k` / `↑` / `↓` | Move by one | List & detail |
-| `PgUp` / `PgDn` | Move by a page | List & detail |
-| `g` / `G` / `Home` / `End` | Jump to the first/last row | List & detail |
-| `Enter` / `i` | Inspect resource detail | List |
-| `/` | Filter by address (fuzzy) or by an [attribute value](#find-a-resource-by-value) | List |
-| `Space` | Pin/unpin resource | List & detail |
-| `Ctrl+t` | Toggle tree/flat mode | List |
-| `Ctrl+p` | Toggle pinned-only view, which ends with the last pin | List (when pins > 0) |
-| `Ctrl+u` | Clear all pins | List |
-| `[` / `]` | Collapse/expand all (tree) | Tree mode |
-| `←` / `→` | Horizontal pan | List & detail |
-| `Ctrl+w` | Toggle line wrap | List & detail |
-| `d` | Delete from state | List (cursor item) & detail |
-| `m` | Move (rename address) | List (cursor item) & detail |
-| `t` | Taint → opens Taint | List (cursor item) & detail |
-| `T` | Untaint → opens Untaint | List (cursor item) & detail |
-| `n` | Import → opens Import | List (cursor item) & detail |
-| `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List (cursor item) & detail |
-| `x` | Reveal the next [sensitive value](#sensitive-values), or hide the last one | Detail of a resource with sensitive attributes |
-| `!` | Batch action palette | List (when pins > 0) |
-| `Ctrl+r` | Reload state | List, except while loading |
-| `u` | Force-unlock | Error (locked) |
-| `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state`, but not while a removal or move runs. [A removal or move goes on](../reference/keys.md#leave-a-view-while-it-works) | Any |
-| `q` | Close details; from the list, go Home, or quit a standalone `tfui state`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while a removal or move runs | Any, except an open filter |
+| `d` | Delete from state | List & detail |
+| `m` | Move (rename address) | List & detail |
+| `t` / `T` | Open [Taint or Untaint](taint.md) | List & detail |
+| `n` | Open [Import](import.md) | List & detail |
+| `e` | Edit in [your editor](../reference/cli-reference.md#environment-variables) | List & detail |
+| `!` | [Batch actions](#batch-actions) | List (when pins > 0) |
+| `u` | [Force-unlock](forceunlock.md) | Locked error |
 
-While a removal or move runs, the first line says what is running and for how long. After a removal it shows the last line of
-terraform's answer, such as `Successfully removed 2 resource instance(s).`
+A removal or move goes on when you [leave the view](../reference/keys.md#leave-a-view-while-it-works). When it succeeds, Plan plans again the next time you open it.
 
 ### Find a resource by value
 
-Press `/` and type or paste part of a value, such as an ID, an ARN or a tag. From 3 characters on, the filter also searches the text values in each resource's attributes, nested ones included. The characters have to appear next to each other, and upper and lower case are the same. Numbers and booleans are not searched.
+Press `/` and type or paste part of a value, such as an ID, an ARN or a tag. From 3 characters on, the filter also searches the text values in each resource's attributes, nested ones included. The characters have to appear next to each other, and upper and lower case are the same. Numbers and booleans are not searched, and neither is a value that terraform marks sensitive.
 
 The filter takes only [some characters](../reference/keys.md#filter-a-list), so no spaces, `=`, `,` or non-ASCII letters.
 
 Such a row names the first attribute that matches:
 
 ```text
-[ ] aws_vpc.main  aws_vpc (matches id)
 [ ] aws_instance.web[0]  aws_instance (matches tags.env)
 ```
 
-A value that terraform marks sensitive is never searched.
-
 ### Deposed objects
 
-When terraform replaces a resource with `create_before_destroy` and cannot destroy the old object, both stay in the state at one address. The row and the details of the old one show its key:
+When terraform replaces a resource with `create_before_destroy` and cannot destroy the old object, both stay in the state at one address. The row of the old one shows its key, such as `aws_db_instance.main (deposed 0000000a)`.
 
-```text
-[ ] aws_db_instance.main  aws_db_instance
-[ ] aws_db_instance.main (deposed 0000000a)  aws_db_instance
-```
-
-`Enter`, `x` and the filter tell the two apart. The other keys act on the address: `d` and `m` take both objects, `t` and `T` only the current one, and a pin marks both rows.
+Actions work on the address: `d` and `m` take both objects, `t` and `T` only the current one, and a pin marks both rows.
 
 ### Sensitive values
 
-In the detail view, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
+In the details, an attribute that terraform marks sensitive, whole or in part, shows as `(sensitive)`. `x` reveals the first one, whole. Each further press hides that one and reveals the next; after the last, `x` hides it. Closing the details hides it too, and so does the start of a removal or move.
 
-`x` reveals the first of these attributes, whole, and scrolls to it. Each further press hides that one and reveals the next; after the last, `x` hides it.
+A value that terraform does not mark still shows, such as the `output` of a `terraform_data` whose `input` is sensitive.
 
-The details are JSON, so a `"` or `\` in a value shows with a backslash before it, and a line break shows as `\n`.
-
-A revealed value is hidden again when you close the details, and when a removal or move starts.
-
-`-state` also opens a raw state file, the output of `terraform state pull`. When the terraform version that wrote it did not record there the attributes that the provider marks sensitive, tfui cannot hide them, and the filter searches them. Prefer the output of `terraform show -json`.
+`-state` also opens a raw state file, the output of `terraform state pull`. Such a file can lack the marks of attributes that the provider makes sensitive. tfui then shows them, and the filter searches them. Prefer the output of `terraform show -json`.
 
 ### Delete a resource with its instances
 
-`terraform state rm aws_instance.web` also removes every instance of that resource, such as `aws_instance.web[0]`. When the list holds both, `d` on the row without a key asks about all of them:
-
-```text
-  aws_instance.web
-  aws_instance.web[0]
-  aws_instance.web[1]
-
-Remove 3 resources from state? (y/n)
-```
-
-`d` on a row with a key removes only that instance.
+`d` on `aws_instance.web` also removes every instance of it, such as `aws_instance.web[0]`, as `terraform state rm` does. The question lists them all. `d` on a row with a key removes only that instance.
 
 ### Batch actions
 
-Pin resources with `Space`, then press `!` to act on all of them. The palette offers delete, taint, untaint and edit; move and import work on one resource, so they are off when the pins select several. The pins go when the action succeeds; edit keeps them. They are [not targets for Plan](../reference/keys.md#pins).
-
-A batch delete is one `terraform state rm` with every pinned address.
-
-Whenever a delete, from the palette or with `d`, removes something, or a move succeeds, the plan is marked stale: Plan re-plans the next time you open it.
-
-## Moving between screens
-
-```text
-Home ──s──→ State (list)
-               │
-               ├── Enter → Detail (inspect) ──Esc──→ back to list
-               ├── / → Filter (type to search) ──Esc──→ back to list
-               ├── d → Confirm delete ──y──→ deleted, refresh
-               ├── m → Enter new address ──Enter──→ Confirm move ──y──→ moved, refresh
-               ├── t → Confirm taint ──y──→ tainted, refresh
-               ├── Space → toggle pin
-               ├── ! → Batch palette → act on the pinned resources
-               └── q → Home
-```
+Pin resources with `Space`, then press `!` to act on all of them: delete, taint, untaint or edit. Move and import work on one resource, so they are off when the pins select several. The pins go when the action succeeds; edit keeps them.
 
 ## On the command line
 
 Type `tfui state` where you would type `terraform state`: the verb, its arguments and flags, the output and the exit code
 are terraform's, and no screen opens. **`show` and `pull` print sensitive values**, which the view hides.
 
-```bash
-tfui state show aws_instance.web                  # the attributes of one resource
-tfui state pull > backup.tfstate                  # the whole state
-tfui state push -force backup.tfstate             # overwrites the state
-tfui state replace-provider hashicorp/aws acme/aws  # terraform asks first
-```
-
-The [CLI reference](../reference/cli-reference.md#tfui-state) says which flags tfui keeps for itself. `tfui state`
-without a verb opens the view, and `tfui state -ci -json` prints the address and type of each resource as JSON.
+`tfui state` without a verb opens the view, or with `-ci` prints the addresses. The
+[CLI reference](../reference/cli-reference.md#tfui-state) has the flags, and
+[how to browse a state file](../reference/cli-reference.md#pre-seeded-data--plan--state) instead of the live state.
 
 ### State Mutations
 
-**The commands below run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
+**These commands run at once, without asking.** For a question first, use the view, or [`tfui taint` and `tfui untaint`](taint.md#on-the-command-line).
 
 ```bash
-# Remove resource from state (does NOT destroy infrastructure)
-tfui state rm aws_instance.old -project ./infra
-
-# Move/rename resource address in state
-tfui state mv aws_instance.web aws_instance.main -project ./infra
-
-# Mark resource for recreation on next apply
-tfui state taint aws_instance.web -project ./infra
-
-# Remove taint mark
-tfui state untaint aws_instance.web -project ./infra
+tfui state rm aws_instance.old aws_instance.older    # does NOT destroy infrastructure
+tfui state mv aws_instance.web aws_instance.main
+tfui state taint aws_instance.web                    # the next apply replaces it
+tfui state untaint aws_instance.web
+tfui state push -force backup.tfstate                # overwrites the state
 ```
 
-To import a resource, use [`tfui import`](import.md). To browse a state file instead of the live state, pass
-`-state`; the [CLI reference](../reference/cli-reference.md) describes it.
-
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
+`tfui state replace-provider` is the exception: terraform asks first.
 
 ## Related
 
 - [Configuration](../guides/configuration.md#which-commands-get-each-setting) — the lock settings that removals, moves and taints use
-- [Workspaces](workspace.md) — switch workspace before browsing state
-- [Context](context.md) — switch project chdir
-- [Plan](plan.md) — see what would change after state mutations
+- [Context](context.md) — switch directory or workspace before browsing state
