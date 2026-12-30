@@ -126,7 +126,7 @@ When terraform hits an error while it plans, such as a failed precondition, it c
 Plan failed: terraform hit an error, so changes may be missing.
 ```
 
-Everything else is as for any loaded plan. On the command line, `tfui plan` and `tfui risk` also write the line to stderr, and exit `1`.
+A plan that failed before it had a change shows only this line. Everything else is as for any loaded plan. On the command line, `tfui plan` and `tfui risk` also write the line to stderr, and exit `1`.
 
 ### Targeted plans
 

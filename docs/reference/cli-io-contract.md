@@ -138,7 +138,7 @@ resolution applies to commands only.
 | `tfui state -state file` | Addresses (from pre-seeded data) | TUI (alt-screen) | 0 |
 | `tfui state -ci -state file` | Addresses (from pre-seeded data) | — | 0 |
 | `tfui plan -plan file` | Tree view (from pre-seeded data) | TUI (alt-screen) | 0/2 |
-| `tfui plan -plan file` or `tfui risk -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | As for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one | 1 |
+| `tfui plan -plan file` or `tfui risk -plan file`, with or without `-ci` or `-json`, [the plan had failed](../plugins/plan.md#a-loaded-plan-that-failed) | As for any loaded plan | `Plan failed: terraform hit an error, so changes may be missing.`, after the TUI if there is one, then the line of a risk threshold that is met. A [broken policy](#errors-of-a-risk-policy) gives only its own error | 1 |
 
 ### Imperative commands (direct execution, no TUI)
 
