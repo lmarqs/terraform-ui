@@ -105,8 +105,8 @@ user saw when they pressed it, or is dropped.
 
 ### Action Mode
 
-Taint, untaint, import and force-unlock run one operation and report it. The SDK owns the run, its timer, retry,
-result and success events; the plugin supplies the operation and its labels.
+Taint, untaint, import and force-unlock run one operation and report it. Like every plugin that runs terraform, each owns
+its run, timer, result and retry ([why](../decisions/plugins-as-use-cases.md)).
 
 ### Overlays, Input and Frames
 

@@ -26,7 +26,7 @@ You design implementation plans for terraform-ui features and return a design do
 ## Steps
 
 1. **Frame the need**: what the user does, in which plugin or command, and what they observe when it works.
-2. **Pick the archetype and reference plugin**: data plugin (browse & act) or action plugin (`sdk.ActionRunner`); read the closest existing plugin end to end.
+2. **Pick the archetype and reference plugin**: data plugin (browse & act) or action plugin (such as Import); read the closest existing plugin end to end.
 3. **Check collisions**: the proposed plugin ID, keybinding, message and event names, and `plugin "<id>" {}` config keys are unused.
 4. **Trace the flow**: input (key, `:command`, CLI flag → `Input`), service calls, messages, events emitted and handled, output ports, exit code.
 5. **Question every change**: does this block or second-guess terraform, or add something nobody asked for? Take out what does, and say so in the design.
