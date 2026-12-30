@@ -6,14 +6,24 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// Plugin implements the standalone import verb. Its input prelude is a
-// two-step form (address, then ID) or a direct confirm; the run/result/render
-// lifecycle is delegated to the embedded ActionRunner.
+// importResultMsg is sent when the import ends.
+type importResultMsg struct {
+	err error
+}
+
+// Changed implements sdk.ChangeResult.
+func (m importResultMsg) Changed() bool { return m.err == nil }
+
+// Plugin implements the standalone import verb. It asks for the address and the ID in
+// a two-step form, or only for confirmation when it has both.
 type Plugin struct {
 	sdk.PluginBase
-	sdk.ActionRunner
+	status  sdk.Status
+	timer   ui.Timer
+	errMsg  string
 	input   Input
 	address string
 	id      string
@@ -26,11 +36,16 @@ func New(svc sdk.Service) sdk.Plugin {
 	return p
 }
 
+func (p *Plugin) Busy() bool  { return p.status == sdk.StatusLoading }
+func (p *Plugin) Ready() bool { return p.status == sdk.StatusDone }
+
+// Status reports the lifecycle status, so a headless run ends on an error too.
+func (p *Plugin) Status() sdk.Status { return p.status }
+
 func (p *Plugin) Configure(_ map[string]interface{}) error { return nil }
 
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
-	p.InitRunner(p.Log)
 	return nil
 }
 
@@ -43,11 +58,10 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	p.input = input
 	p.address = input.Addr
 	p.id = input.ID
-	p.Reset()
+	p.reset()
 	if input.Addr != "" && input.ID != "" {
 		if input.AutoConfirm {
-			p.Arm(p.spec())
-			return p.Start()
+			return p.start()
 		}
 		return p.confirmImport()
 	}
@@ -84,70 +98,126 @@ func (p *Plugin) requestID(address string) tea.Cmd {
 }
 
 func (p *Plugin) confirmImport() tea.Cmd {
-	p.Arm(p.spec())
-	address, id := p.address, p.id
 	request := sdk.InputConfirm(
-		fmt.Sprintf("Import %s as %s?", sdk.Printable(id), sdk.Printable(address)),
-		func() tea.Cmd { return p.Start() },
+		fmt.Sprintf("Import %s as %s?", sdk.Printable(p.id), sdk.Printable(p.address)),
+		p.start,
 	)
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
-func (p *Plugin) spec() sdk.ActionSpec {
+func (p *Plugin) start() tea.Cmd {
+	p.status = sdk.StatusLoading
 	address, id := p.address, p.id
-	svc := p.Svc
-	return sdk.ActionSpec{
-		Name: "import",
-		Run: func(ctx context.Context) ([]string, error) {
-			if err := svc.Import(ctx, address, id); err != nil {
-				return nil, err
+	svc, log := p.Svc, p.Log
+	return tea.Batch(
+		func() tea.Msg {
+			err := svc.Import(context.Background(), address, id)
+			if err != nil {
+				log.Debug("import.error") // the text can quote the ID the user typed
+			} else {
+				log.Debug("import.success")
 			}
-			return []string{address}, nil
+			return importResultMsg{err: err}
 		},
-		Running:    func() string { return "Importing " + address },
-		Done:       func([]string) string { return fmt.Sprintf("✓ Imported %s as %s", id, address) },
-		ErrorLabel: "Import failed",
-		OfferPlan:  p.input.OfferPlan,
-		OnSuccess:  p.input.OnSuccess,
-	}
+		p.timer.Start(),
+	)
+}
+
+func (p *Plugin) reset() {
+	p.status = sdk.StatusIdle
+	p.timer.Stop()
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
-	if handled, cmd := p.ActionRunner.Update(msg); handled {
-		return p, cmd
-	}
-	if key, ok := msg.(tea.KeyMsg); ok {
-		return p, p.StandardKeys(key)
+	switch msg := msg.(type) {
+	case ui.TimerTickMsg:
+		return p, p.timer.Tick()
+	case importResultMsg:
+		p.timer.Stop()
+		if msg.err != nil {
+			p.status = sdk.StatusError
+			p.errMsg = msg.err.Error()
+			return p, nil
+		}
+		p.status = sdk.StatusDone
+		if p.input.OnSuccess != nil {
+			return p, p.input.OnSuccess()
+		}
+	case tea.KeyMsg:
+		return p, p.handleKey(msg)
 	}
 	return p, nil
 }
 
-func (p *Plugin) View(_, _ int) string {
-	if p.Status() == sdk.StatusIdle {
-		return sdk.StyleFaintItalic.Render("Import resource into terraform state...")
+func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
+	switch msg.String() {
+	case "esc":
+		return func() tea.Msg { return sdk.DeactivateMsg{} }
+	case "p":
+		if p.status == sdk.StatusDone && p.input.OfferPlan {
+			return func() tea.Msg { return sdk.NavigateMsg{PluginID: "plan"} }
+		}
+	case "ctrl+r":
+		if p.status == sdk.StatusError {
+			return p.start()
+		}
 	}
-	return p.ActionRunner.View()
+	return nil
 }
 
-// Hints uses q-to-quit (standalone verb) rather than the runner's esc-to-back.
-func (p *Plugin) Hints() []sdk.KeyHint {
-	switch p.Status() {
+func (p *Plugin) View(_, _ int) string {
+	switch p.status {
+	case sdk.StatusLoading:
+		return sdk.StyleFaintItalic.Render(fmt.Sprintf("Importing %s... %s", p.address, p.timer.FormatElapsed()))
 	case sdk.StatusDone:
-		if !p.input.OfferPlan {
-			return (sdk.HintSetQuit).Hints()
+		return sdk.StyleSuccess.Render(p.imported()) +
+			"\n" + sdk.StyleFaint.Render("Duration: "+p.timer.FormatElapsed())
+	case sdk.StatusError:
+		return sdk.StyleError.Render("✗ Import failed: " + p.errMsg)
+	}
+	return sdk.StyleFaintItalic.Render("Import resource into terraform state...")
+}
+
+func (p *Plugin) imported() string {
+	return fmt.Sprintf("✓ Imported %s as %s", p.id, p.address)
+}
+
+// Hints offers q, not Esc: import is a standalone verb.
+func (p *Plugin) Hints() []sdk.KeyHint {
+	switch p.status {
+	case sdk.StatusDone:
+		if p.input.OfferPlan {
+			return []sdk.KeyHint{{Key: "p", Description: "plan"}, sdk.HintCancel}
 		}
-		return []sdk.KeyHint{{Key: "p", Description: "plan"}, sdk.HintCancel}
 	case sdk.StatusError:
 		return (sdk.HintSetRetry | sdk.HintSetQuit).Hints()
-	default:
-		return (sdk.HintSetQuit).Hints()
 	}
+	return sdk.HintSetQuit.Hints()
 }
 
-// HandleContextChanged resets the runner and clears targets on a context switch.
+// Stderr reports the outcome: what was imported, or the terraform error.
+func (p *Plugin) Stderr() []byte {
+	switch p.status {
+	case sdk.StatusDone:
+		return []byte(p.imported() + "\n")
+	case sdk.StatusError:
+		return []byte(p.errMsg + "\n")
+	}
+	return nil
+}
+
+// ExitCode returns 1 when the import failed, 0 otherwise.
+func (p *Plugin) ExitCode() int {
+	if p.status == sdk.StatusError {
+		return 1
+	}
+	return 0
+}
+
+// HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return p.ReactToContext(ev, nil, func() {
-		p.Reset()
+		p.reset()
 		p.address = ""
 		p.id = ""
 	})

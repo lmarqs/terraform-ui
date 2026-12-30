@@ -3,6 +3,8 @@ package forceunlock
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -39,7 +41,7 @@ func requireUnlocks(t *testing.T, p *Plugin, svc *sdktest.MockService, cmd tea.C
 }
 
 // driveToTerminal starts the unlock of lockID, then feeds the work result
-// back so the runner reaches Done/Error. Returns the emitted event cmd.
+// back so the plugin reaches Done/Error. Returns the emitted event cmd.
 func driveToTerminal(t *testing.T, p *Plugin, lockID string) tea.Cmd {
 	t.Helper()
 	cmd := p.start(lockID)
@@ -73,13 +75,20 @@ func TestPlugin_Lifecycle(t *testing.T) {
 	}
 }
 
-// TestPlugin_OptionalInterfaces pins the normalization: forceunlock now
-// implements sdk.Busy (promoted from ActionRunner), so an in-flight unlock is
-// guarded by requireIdle like the other action verbs.
+// The App and the commands find these by interface, so a missing one fails silently.
 func TestPlugin_OptionalInterfaces(t *testing.T) {
 	p := New(&sdktest.MockService{})
 	if _, ok := p.(sdk.Busy); !ok {
-		t.Error("forceunlock must implement sdk.Busy (normalized via ActionRunner)")
+		t.Error("forceunlock must implement sdk.Busy")
+	}
+	if _, ok := p.(sdk.Statusable); !ok {
+		t.Error("forceunlock must implement sdk.Statusable")
+	}
+	if _, ok := p.(sdk.StderrEmitter); !ok {
+		t.Error("forceunlock must implement sdk.StderrEmitter")
+	}
+	if _, ok := p.(sdk.ExitCoder); !ok {
+		t.Error("forceunlock must implement sdk.ExitCoder")
 	}
 }
 
@@ -179,38 +188,6 @@ func TestManualEntry(t *testing.T) {
 	})
 }
 
-func TestSpecAndRun(t *testing.T) {
-	t.Run("metadata wires force-unlock semantics", func(t *testing.T) {
-		p, _ := newTestPlugin(&sdktest.MockService{})
-		spec := p.spec("lock-1")
-		if spec.Name != "forceunlock" {
-			t.Errorf("Name = %q", spec.Name)
-		}
-	})
-
-	t.Run("Run unlocks the given lock id", func(t *testing.T) {
-		svc := &sdktest.MockService{}
-		p, _ := newTestPlugin(svc)
-		done, err := p.spec("lock-99").Run(context.Background())
-		if err != nil || len(done) != 1 || done[0] != "lock-99" {
-			t.Errorf("Run() = %v, %v", done, err)
-		}
-		if len(svc.ForceUnlockCalls) != 1 || svc.ForceUnlockCalls[0] != "lock-99" {
-			t.Errorf("ForceUnlockCalls = %v, want [lock-99]", svc.ForceUnlockCalls)
-		}
-	})
-
-	t.Run("Run surfaces unlock errors", func(t *testing.T) {
-		svc := &sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
-			return errors.New("denied")
-		}}
-		p, _ := newTestPlugin(svc)
-		if _, err := p.spec("lock-1").Run(context.Background()); err == nil {
-			t.Error("Run() should surface the unlock error")
-		}
-	})
-}
-
 func TestDriveToDone_ClearsLockAndEmitsEvents(t *testing.T) {
 	svc := &sdktest.MockService{}
 	p, _ := newTestPlugin(svc)
@@ -226,6 +203,9 @@ func TestDriveToDone_ClearsLockAndEmitsEvents(t *testing.T) {
 	if len(svc.ForceUnlockCalls) != 1 || svc.ForceUnlockCalls[0] != "lock-123" {
 		t.Errorf("ForceUnlockCalls = %v", svc.ForceUnlockCalls)
 	}
+	if stderr := p.Stderr(); stderr != nil || p.ExitCode() != 0 {
+		t.Errorf("Stderr() = %q, ExitCode() = %d; want nothing and 0", stderr, p.ExitCode())
+	}
 }
 
 func TestDriveToError_SetsMessage(t *testing.T) {
@@ -238,8 +218,11 @@ func TestDriveToError_SetsMessage(t *testing.T) {
 	if p.Status() != sdk.StatusError {
 		t.Errorf("status = %v, want Error", p.Status())
 	}
-	if p.ErrMessage() == "" {
-		t.Error("ErrMessage should be set on failure")
+	if view := p.View(80, 24); !strings.Contains(view, "Error: denied") {
+		t.Errorf("View() = %q, want the error", view)
+	}
+	if got := string(p.Stderr()); got != "denied\n" || p.ExitCode() != 1 {
+		t.Errorf("Stderr() = %q, ExitCode() = %d; want the error and 1", got, p.ExitCode())
 	}
 	if eventCmd != nil {
 		t.Error("failure should not emit events")
@@ -433,4 +416,52 @@ func TestHints_GivenARunningUnlock_ShouldOfferOnlyQ(t *testing.T) {
 	if hints := p.Hints(); !p.Busy() || len(hints) != 1 || hints[0].Key != "q" {
 		t.Errorf("Busy() = %t, hints = %v; want only q", p.Busy(), hints)
 	}
+}
+
+// The error can quote the lock ID, which the user typed.
+func TestUnlock_WhenItFails_ShouldLogItWithoutTheErrorText(t *testing.T) {
+	var log strings.Builder
+	h := sdktest.NewDeps(&sdktest.MockService{ForceUnlockFn: func(context.Context, string, sdk.ForceUnlockOptions) error {
+		return errors.New("no such id: s3cr3t")
+	}})
+	h.Deps.Logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	p := New(h.Deps.Service).(*Plugin)
+	p.Init(h.Deps)
+
+	driveToTerminal(t, p, "s3cr3t")
+
+	if !strings.Contains(log.String(), "forceunlock.error") || strings.Contains(log.String(), "s3cr3t") {
+		t.Errorf("log = %q, want the failure without its text", log.String())
+	}
+}
+
+func TestUnlockResultMsg_ShouldBeAChangeOnlyOnSuccess(t *testing.T) {
+	var end sdk.ChangeResult = unlockResultMsg{}
+	if !end.Changed() {
+		t.Error("a success is no change")
+	}
+	if end = (unlockResultMsg{err: errors.New("refused")}); end.Changed() {
+		t.Error("a failure is a change")
+	}
+}
+
+func TestTimer_ShouldStopWithTheRunAndOnASwitch(t *testing.T) {
+	svc := &sdktest.MockService{}
+
+	t.Run("the run ends", func(t *testing.T) {
+		p, _ := newTestPlugin(svc)
+		driveToTerminal(t, p, "lock-1")
+		if p.timer.Running() {
+			t.Error("the timer still runs")
+		}
+	})
+
+	t.Run("the directory or workspace changes", func(t *testing.T) {
+		p, _ := newTestPlugin(svc)
+		p.start("lock-1")
+		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
+		if p.timer.Running() || p.Status() != sdk.StatusIdle {
+			t.Errorf("timer runs = %t, status = %v; want a plugin at rest", p.timer.Running(), p.Status())
+		}
+	})
 }

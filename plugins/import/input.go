@@ -22,6 +22,7 @@ type Input struct {
 	// OfferPlan makes the Done screen offer `p` to open Plan. The full TUI sets
 	// it; standalone `tfui import` leaves it off because it has no Plan to open.
 	OfferPlan bool
-	// OnSuccess is as in sdk.ActionSpec.
+	// OnSuccess runs once the import succeeded, also in a retry. Optional: the view that
+	// asked for the import sets it.
 	OnSuccess func() tea.Cmd
 }

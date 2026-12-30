@@ -3,6 +3,8 @@ package tfimport
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,17 +21,24 @@ func newTestPlugin(svc sdk.Service) (*Plugin, *sdktest.PluginDepsHarness) {
 	return p, h
 }
 
-// driveToTerminal arms the spec, runs the work synchronously, and feeds the
-// result back so the runner reaches Done/Error. Returns the event cmd.
+// driveToTerminal runs the import synchronously and feeds the result back so the
+// plugin reaches Done/Error. Returns the follow-up.
 func driveToTerminal(t *testing.T, p *Plugin) tea.Cmd {
 	t.Helper()
-	p.Arm(p.spec())
-	batch, ok := p.Start()().(tea.BatchMsg)
-	if !ok {
-		t.Fatal("Start() should return a batch")
+	return finish(t, p, p.start())
+}
+
+func finish(t *testing.T, p *Plugin, start tea.Cmd) tea.Cmd {
+	t.Helper()
+	msg := start()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		msg = batch[0]() // batch[0] is the work cmd → importResultMsg
 	}
-	_, event := p.Update(batch[0]()) // batch[0] is the work cmd → actionResultMsg
-	return event
+	if _, ok := msg.(importResultMsg); !ok {
+		t.Fatalf("start returned %T, want the result", msg)
+	}
+	_, followUp := p.Update(msg)
+	return followUp
 }
 
 func TestPlugin_Lifecycle(t *testing.T) {
@@ -59,7 +68,16 @@ func TestPlugin_Lifecycle(t *testing.T) {
 func TestPlugin_OptionalInterfaces(t *testing.T) {
 	p := New(&sdktest.MockService{})
 	if _, ok := p.(sdk.Busy); !ok {
-		t.Error("import must implement sdk.Busy (promoted from ActionRunner)")
+		t.Error("import must implement sdk.Busy")
+	}
+	if _, ok := p.(sdk.Statusable); !ok {
+		t.Error("import must implement sdk.Statusable")
+	}
+	if _, ok := p.(sdk.StderrEmitter); !ok {
+		t.Error("import must implement sdk.StderrEmitter")
+	}
+	if _, ok := p.(sdk.ExitCoder); !ok {
+		t.Error("import must implement sdk.ExitCoder")
 	}
 	if _, ok := p.(sdk.StdoutEmitter); ok {
 		t.Error("import must not implement sdk.StdoutEmitter (no stdout content)")
@@ -123,7 +141,7 @@ func TestPlugin_Activate(t *testing.T) {
 
 // runHeadless walks the cmd chain returned by Activate, failing on any
 // sdk.RequestInputMsg (form or confirm) and feeding every other message back
-// through Update until the runner reaches a terminal status.
+// through Update until the plugin reaches a terminal status.
 func runHeadless(t *testing.T, p *Plugin, cmd tea.Cmd) {
 	t.Helper()
 	queue := []tea.Cmd{cmd}
@@ -239,56 +257,95 @@ func TestPlugin_Form(t *testing.T) {
 	})
 }
 
-func TestPlugin_Spec(t *testing.T) {
-	t.Run("Input.OfferPlan offers the plan shortcut on success", func(t *testing.T) {
+func TestPlugin_Start_ShouldImportTheAddressWithTheID(t *testing.T) {
+	svc := &sdktest.MockService{}
+	p, _ := newTestPlugin(svc)
+	p.address, p.id = "aws_instance.web", "i-1234"
+
+	driveToTerminal(t, p)
+
+	if len(svc.ImportCalls) != 1 || svc.ImportCalls[0][0] != "aws_instance.web" || svc.ImportCalls[0][1] != "i-1234" {
+		t.Errorf("ImportCalls = %v, want one call with addr+id", svc.ImportCalls)
+	}
+}
+
+func TestPlugin_Keys(t *testing.T) {
+	keyP := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}}
+
+	t.Run("p opens Plan from the result when Input.OfferPlan is set", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.input = Input{OfferPlan: true}
-		if !p.spec().OfferPlan {
-			t.Error("spec.OfferPlan = false, want true when Input.OfferPlan is set")
+		p.input.OfferPlan = true
+		driveToTerminal(t, p)
+		_, cmd := p.Update(keyP)
+		if cmd == nil {
+			t.Fatal("p should return a cmd")
+		}
+		if nav, ok := cmd().(sdk.NavigateMsg); !ok || nav.PluginID != "plan" {
+			t.Errorf("p → %#v, want NavigateMsg{plan}", cmd())
 		}
 	})
 
-	t.Run("metadata wires terraform import semantics", func(t *testing.T) {
+	t.Run("p does nothing when Input.OfferPlan is off", func(t *testing.T) {
 		p, _ := newTestPlugin(&sdktest.MockService{})
-		p.address, p.id = "aws_instance.web", "i-1"
-		spec := p.spec()
-		if spec.Name != "import" || spec.ErrorLabel != "Import failed" || spec.OfferPlan {
-			t.Errorf("spec metadata = %+v, want no plan shortcut unless Input.OfferPlan is set", spec)
-		}
-		if spec.Running() != "Importing aws_instance.web" {
-			t.Errorf("Running() = %q", spec.Running())
-		}
-		if got := spec.Done(nil); got != "✓ Imported i-1 as aws_instance.web" {
-			t.Errorf("Done() = %q", got)
+		driveToTerminal(t, p)
+		if _, cmd := p.Update(keyP); cmd != nil {
+			t.Error("p should be ignored")
 		}
 	})
 
-	t.Run("Run imports address with ID", func(t *testing.T) {
-		svc := &sdktest.MockService{}
-		p, _ := newTestPlugin(svc)
-		p.address, p.id = "aws_instance.web", "i-1234"
-		done, err := p.spec().Run(context.Background())
-		if err != nil {
-			t.Fatalf("Run() error = %v", err)
-		}
-		if len(done) != 1 || done[0] != "aws_instance.web" {
-			t.Errorf("done = %v, want [aws_instance.web]", done)
-		}
-		if len(svc.ImportCalls) != 1 || svc.ImportCalls[0][0] != "aws_instance.web" || svc.ImportCalls[0][1] != "i-1234" {
-			t.Errorf("ImportCalls = %v, want one call with addr+id", svc.ImportCalls)
+	t.Run("p and ctrl+r do nothing during the import", func(t *testing.T) {
+		p, _ := newTestPlugin(&sdktest.MockService{})
+		p.input.OfferPlan = true
+		p.start()
+		for _, key := range []tea.KeyMsg{keyP, {Type: tea.KeyCtrlR}} {
+			if _, cmd := p.Update(key); cmd != nil {
+				t.Errorf("%s should be ignored", key)
+			}
 		}
 	})
+}
 
-	t.Run("Run surfaces import errors", func(t *testing.T) {
-		svc := &sdktest.MockService{ImportFn: func(context.Context, string, string) error {
-			return errors.New("already managed")
-		}}
-		p, _ := newTestPlugin(svc)
-		p.address, p.id = "a", "b"
-		if _, err := p.spec().Run(context.Background()); err == nil {
-			t.Error("Run() should surface the import error")
-		}
-	})
+func TestPlugin_WhenARetrySucceeds_ShouldRunOnSuccessOnlyThen(t *testing.T) {
+	refusal := errors.New("refused")
+	svc := &sdktest.MockService{ImportFn: func(context.Context, string, string) error { return refusal }}
+	p, _ := newTestPlugin(svc)
+	type succeeded struct{}
+	followUp := func() tea.Cmd { return func() tea.Msg { return succeeded{} } }
+
+	start := p.Activate(Input{Addr: "a", ID: "b", AutoConfirm: true, OnSuccess: followUp})
+	if cmd := finish(t, p, start); cmd != nil {
+		t.Errorf("a failure returned %#v, want nothing", cmd())
+	}
+	refusal = nil
+	_, retry := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	if !p.Busy() {
+		t.Fatal("ctrl+r after a failure should import again")
+	}
+	cmd := finish(t, p, retry)
+
+	if cmd == nil || cmd() != (succeeded{}) {
+		t.Error("the retry succeeded without the command of OnSuccess")
+	}
+	if len(svc.ImportCalls) != 2 || svc.ImportCalls[1] != svc.ImportCalls[0] {
+		t.Errorf("ImportCalls = %v, want the same import twice", svc.ImportCalls)
+	}
+}
+
+// The error can quote the ID, which the user typed.
+func TestPlugin_WhenTheImportFails_ShouldLogItWithoutTheErrorText(t *testing.T) {
+	var log strings.Builder
+	h := sdktest.NewDeps(&sdktest.MockService{ImportFn: func(context.Context, string, string) error {
+		return errors.New("no such id: s3cr3t")
+	}})
+	h.Deps.Logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	p := New(h.Deps.Service).(*Plugin)
+	p.Init(h.Deps)
+
+	driveToTerminal(t, p)
+
+	if !strings.Contains(log.String(), "import.error") || strings.Contains(log.String(), "s3cr3t") {
+		t.Errorf("log = %q, want the failure without its text", log.String())
+	}
 }
 
 func TestPlugin_DriveToDone_EmitsEvents(t *testing.T) {
@@ -316,8 +373,8 @@ func TestPlugin_DriveToError_SetsMessage(t *testing.T) {
 	if p.Status() != sdk.StatusError {
 		t.Errorf("status = %v, want Error", p.Status())
 	}
-	if p.ErrMessage() == "" {
-		t.Error("ErrMessage should be set on failure")
+	if view := p.View(80, 24); !strings.Contains(view, "✗ Import failed: boom") {
+		t.Errorf("View() = %q, want the error", view)
 	}
 	if eventCmd != nil {
 		t.Error("failure should not emit events")
@@ -331,9 +388,14 @@ func TestPlugin_Update(t *testing.T) {
 		t.Error("idle timer tick should be handled with no cmd")
 	}
 
+	sdktest.LandTick(t, p.start())
+	if _, cmd := p.Update(ui.TimerTickMsg{}); cmd == nil {
+		t.Error("a timer tick during the import should return the next one")
+	}
+
 	_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	if cmd == nil {
-		t.Fatal("esc should route to StandardKeys and return a cmd")
+		t.Fatal("esc should return a cmd")
 	}
 	if _, ok := cmd().(sdk.DeactivateMsg); !ok {
 		t.Errorf("esc cmd = %T, want DeactivateMsg", cmd())
@@ -352,13 +414,25 @@ func TestPlugin_View(t *testing.T) {
 		}
 	})
 
-	t.Run("done delegates to the runner", func(t *testing.T) {
+	t.Run("a running import names the address", func(t *testing.T) {
+		p, _ := newTestPlugin(&sdktest.MockService{})
+		p.address, p.id = "aws_instance.web", "i-1"
+		p.start()
+		if got := p.View(80, 24); !strings.Contains(got, "Importing aws_instance.web... 0s") {
+			t.Errorf("running view = %q", got)
+		}
+		if got := p.Stderr(); got != nil {
+			t.Errorf("Stderr() = %q, want nothing before the end", got)
+		}
+	})
+
+	t.Run("done says what was imported and how long it took", func(t *testing.T) {
 		svc := &sdktest.MockService{}
 		p, _ := newTestPlugin(svc)
 		p.address, p.id = "aws_instance.web", "i-1"
 		driveToTerminal(t, p)
-		if !strings.Contains(p.View(80, 24), "Imported") {
-			t.Errorf("done view = %q, want imported message", p.View(80, 24))
+		if got := p.View(80, 24); !strings.Contains(got, "✓ Imported i-1 as aws_instance.web") || !strings.Contains(got, "Duration: 0s") {
+			t.Errorf("done view = %q, want imported message and duration", got)
 		}
 	})
 }
@@ -369,6 +443,14 @@ func TestPlugin_Hints(t *testing.T) {
 		hints := p.Hints()
 		if len(hints) == 0 || hints[len(hints)-1].Description != "quit" {
 			t.Errorf("idle hints = %+v, want quit", hints)
+		}
+	})
+
+	t.Run("a running import offers only quit", func(t *testing.T) {
+		p, _ := newTestPlugin(&sdktest.MockService{})
+		p.start()
+		if hints := p.Hints(); !p.Busy() || !slices.Equal(hints, []sdk.KeyHint{sdk.HintQuit}) {
+			t.Errorf("Busy() = %t, hints = %v; want only q", p.Busy(), hints)
 		}
 	})
 
@@ -439,6 +521,37 @@ func TestPlugin_HandleContextChanged(t *testing.T) {
 		}
 		if p.address != "keep" {
 			t.Errorf("address mutated on no-op: %q", p.address)
+		}
+	})
+}
+
+func TestImportResultMsg_ShouldBeAChangeOnlyOnSuccess(t *testing.T) {
+	var end sdk.ChangeResult = importResultMsg{}
+	if !end.Changed() {
+		t.Error("a success is no change")
+	}
+	if end = (importResultMsg{err: errors.New("refused")}); end.Changed() {
+		t.Error("a failure is a change")
+	}
+}
+
+func TestTimer_ShouldStopWithTheRunAndOnASwitch(t *testing.T) {
+	svc := &sdktest.MockService{}
+
+	t.Run("the run ends", func(t *testing.T) {
+		p, _ := newTestPlugin(svc)
+		driveToTerminal(t, p)
+		if p.timer.Running() {
+			t.Error("the timer still runs")
+		}
+	})
+
+	t.Run("the directory or workspace changes", func(t *testing.T) {
+		p, _ := newTestPlugin(svc)
+		p.start()
+		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
+		if p.timer.Running() || p.Status() != sdk.StatusIdle {
+			t.Errorf("timer runs = %t, status = %v; want a plugin at rest", p.timer.Running(), p.Status())
 		}
 	})
 }

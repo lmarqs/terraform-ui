@@ -6,14 +6,23 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
-// Plugin implements the standalone force-unlock feature. Its prelude is bespoke
-// (lock-aware idle view, manual-entry fallback, danger confirm); the
-// run/result lifecycle is delegated to the embedded ActionRunner.
+// unlockResultMsg is sent when the unlock ends.
+type unlockResultMsg struct {
+	err error
+}
+
+// Changed implements sdk.ChangeResult.
+func (m unlockResultMsg) Changed() bool { return m.err == nil }
+
+// Plugin implements the standalone force-unlock feature.
 type Plugin struct {
 	sdk.PluginBase
-	sdk.ActionRunner
+	status   sdk.Status
+	timer    ui.Timer
+	errMsg   string
 	lockID   string
 	lockInfo *sdk.StateLock
 }
@@ -25,11 +34,16 @@ func New(svc sdk.Service) sdk.Plugin {
 	return p
 }
 
+func (p *Plugin) Busy() bool  { return p.status == sdk.StatusLoading }
+func (p *Plugin) Ready() bool { return p.status == sdk.StatusDone }
+
+// Status reports the lifecycle status, so a headless run ends on an error too.
+func (p *Plugin) Status() sdk.Status { return p.status }
+
 func (p *Plugin) Configure(_ map[string]interface{}) error { return nil }
 
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
-	p.InitRunner(p.Log)
 	return nil
 }
 
@@ -39,7 +53,7 @@ func (p *Plugin) Activate(input Input) tea.Cmd {
 	if p.Busy() {
 		return nil
 	}
-	p.Reset()
+	p.reset()
 	if input.LockID != "" {
 		return p.confirmUnlock(input.LockID)
 	}
@@ -84,32 +98,43 @@ func (p *Plugin) confirmUnlock(lockID string) tea.Cmd {
 	}
 }
 
-// start arms the runner with the unlock spec for lockID and begins execution.
 func (p *Plugin) start(lockID string) tea.Cmd {
 	p.lockID = lockID
-	p.Arm(p.spec(lockID))
-	return p.Start()
+	p.status = sdk.StatusLoading
+	svc, log := p.Svc, p.Log
+	return tea.Batch(
+		func() tea.Msg {
+			err := svc.ForceUnlock(context.Background(), lockID, sdk.ForceUnlockOptions{Force: true})
+			if err != nil {
+				log.Debug("forceunlock.error") // the text can quote the lock ID the user typed
+			} else {
+				log.Debug("forceunlock.success")
+			}
+			return unlockResultMsg{err: err}
+		},
+		p.timer.Start(),
+	)
 }
 
-func (p *Plugin) spec(lockID string) sdk.ActionSpec {
-	svc := p.Svc
-	return sdk.ActionSpec{
-		Name: "forceunlock",
-		Run: func(ctx context.Context) ([]string, error) {
-			if err := svc.ForceUnlock(ctx, lockID, sdk.ForceUnlockOptions{Force: true}); err != nil {
-				return nil, err
-			}
-			return []string{lockID}, nil
-		},
-	}
+func (p *Plugin) reset() {
+	p.status = sdk.StatusIdle
+	p.timer.Stop()
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
-	if handled, cmd := p.ActionRunner.Update(msg); handled {
-		return p, cmd
-	}
-	if key, ok := msg.(tea.KeyMsg); ok {
-		return p, p.handleKey(key)
+	switch msg := msg.(type) {
+	case ui.TimerTickMsg:
+		return p, p.timer.Tick()
+	case unlockResultMsg:
+		p.timer.Stop()
+		if msg.err != nil {
+			p.status = sdk.StatusError
+			p.errMsg = msg.err.Error()
+		} else {
+			p.status = sdk.StatusDone
+		}
+	case tea.KeyMsg:
+		return p, p.handleKey(msg)
 	}
 	return p, nil
 }
@@ -119,7 +144,7 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 	case "q", "esc":
 		return func() tea.Msg { return sdk.DeactivateMsg{} }
 	case "ctrl+r":
-		if p.Status() == sdk.StatusError {
+		if p.status == sdk.StatusError {
 			return p.Activate(Input{})
 		}
 	}
@@ -127,13 +152,13 @@ func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 }
 
 func (p *Plugin) View(_, _ int) string {
-	switch p.Status() {
+	switch p.status {
 	case sdk.StatusLoading:
-		return sdk.StyleFaintItalic.Render(fmt.Sprintf("Force-unlocking %s... %s", p.lockID, p.Elapsed()))
+		return sdk.StyleFaintItalic.Render(fmt.Sprintf("Force-unlocking %s... %s", p.lockID, p.timer.FormatElapsed()))
 	case sdk.StatusDone:
 		return sdk.StyleSuccess.Render(fmt.Sprintf("Lock %s released successfully", p.lockID))
 	case sdk.StatusError:
-		return sdk.StyleError.Render("Error: " + p.ErrMessage())
+		return sdk.StyleError.Render("Error: " + p.errMsg)
 	}
 	// Idle: show the detected lock (if any) or the no-lock placeholder.
 	if p.lockInfo != nil {
@@ -143,13 +168,30 @@ func (p *Plugin) View(_, _ int) string {
 }
 
 func (p *Plugin) Hints() []sdk.KeyHint {
-	switch p.Status() {
+	switch p.status {
 	case sdk.StatusLoading:
+		// Not nil, which would draw the status bar's generic hints, with their Esc.
 		return sdk.HintSetQuit.Hints()
 	case sdk.StatusError:
 		return (sdk.HintSetRetry | sdk.HintSetBack | sdk.HintSetQuit).Hints()
 	}
 	return (sdk.HintSetBack | sdk.HintSetQuit).Hints()
+}
+
+// Stderr returns the terraform error after a failed unlock.
+func (p *Plugin) Stderr() []byte {
+	if p.status != sdk.StatusError {
+		return nil
+	}
+	return []byte(p.errMsg + "\n")
+}
+
+// ExitCode returns 1 when the unlock failed, 0 otherwise.
+func (p *Plugin) ExitCode() int {
+	if p.status == sdk.StatusError {
+		return 1
+	}
+	return 0
 }
 
 // HandleLockDetected implements sdk.LockDetectedHandler.
@@ -167,7 +209,7 @@ func (p *Plugin) HandleLockCleared(_ sdk.LockClearedEvent) tea.Cmd {
 // HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return p.ReactToContext(ev, nil, func() {
-		p.Reset()
+		p.reset()
 		p.lockInfo = nil
 		p.lockID = ""
 	})
