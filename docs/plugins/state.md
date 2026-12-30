@@ -62,7 +62,8 @@ Press `s` on Home. tfui loads the current state.
 | `Esc` | Close the filter or details; from the list, go Home, or quit a standalone `tfui state`, but not while a removal or move runs. [A removal or move goes on](../reference/keys.md#leave-a-view-while-it-works) | Any |
 | `q` | Close details; from the list, go Home, or quit a standalone `tfui state`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while a removal or move runs | Any, except an open filter |
 
-While a removal or move runs, the first line says what is running and for how long.
+While a removal or move runs, the first line says what is running and for how long. After a removal it shows the last line of
+terraform's answer, such as `Successfully removed 2 resource instance(s).`
 
 ### Find a resource by value
 
