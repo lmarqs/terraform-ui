@@ -107,7 +107,7 @@ func TestApply_CreateFixture_SilentMode(t *testing.T) {
 	dir := copyFixture(t, "apply-create")
 
 	_, stderr, err := runTfui("plan", "-project", dir, "-ci")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan failed: %v\nstderr: %s", err, stderr)
 	}
 
@@ -146,7 +146,7 @@ func TestApply_CreateFixture_AgentMode(t *testing.T) {
 	dir := copyFixture(t, "apply-create")
 
 	_, _, err := runTfui("plan", "-project", dir, "-ci")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan failed: %v", err)
 	}
 
@@ -168,7 +168,7 @@ func TestApply_Targeted_OnlyAppliesTarget(t *testing.T) {
 	dir := copyFixture(t, "apply-targeted")
 
 	_, stderr, err := runTfui("plan", "-project", dir, "-ci", "-target", "local_file.alpha")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("targeted plan failed: %v\nstderr: %s", err, stderr)
 	}
 

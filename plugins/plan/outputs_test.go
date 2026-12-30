@@ -295,7 +295,7 @@ func TestPlugin_Cursor_GivenOutputsAndInvocations_ShouldReachEveryRowAndActOnNon
 	}
 }
 
-func TestPlugin_GivenOnlyInvocations_ShouldOfferApplyAndExitTwo(t *testing.T) {
+func TestPlugin_GivenOnlyInvocations_ShouldOfferApplyAndCountAsChanges(t *testing.T) {
 	p := newSectionsPlugin(nil, nil, invocations(1)...)
 
 	assertCursor(t, p, "start", 1, 1, "")
@@ -305,6 +305,7 @@ func TestPlugin_GivenOnlyInvocations_ShouldOfferApplyAndExitTwo(t *testing.T) {
 			t.Errorf("View() is missing %q:\n%s", want, view)
 		}
 	}
+	p.input.DetailedExitCode = true
 	if code := p.ExitCode(); code != 2 {
 		t.Errorf("ExitCode() = %d, want 2", code)
 	}

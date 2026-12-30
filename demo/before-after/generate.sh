@@ -30,9 +30,7 @@ terraform show -json tfplan >"$WORK/plan.json"
 "$TFUI" --plan "$WORK/plan.json" --state ./terraform.tfstate --macro ./before-after.tape >/dev/null
 mv human.txt "$WORK/human.txt"
 
-status=0
-"$TFUI" plan --ci --terraform-bin "$HERE/terraform-offline" >"$WORK/agent.txt" || status=$?
-[ "$status" -eq 2 ] || { echo "tfui plan --ci exited $status, expected 2 (changes present)" >&2; exit 1; }
+"$TFUI" plan --ci --terraform-bin "$HERE/terraform-offline" >"$WORK/agent.txt"
 
 python3 -I "$HERE/render.py" "$WORK" "$ROOT/docs"
 echo "Wrote docs/_includes/before-after/ and docs/_data/before_after.yml"

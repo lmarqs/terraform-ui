@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -35,11 +34,10 @@ func TestRunPlugin_WhenItWritesStdout_ShouldHaveRemovedThePlanFile(t *testing.T)
 	for _, tc := range []struct {
 		name, id string
 		activate func(sdk.Plugin) tea.Cmd
-		wantCode int
 	}{
-		{"plan", "plan", func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{}) }, 2},
-		{"plan -json", "plan", func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{JSON: true}) }, 2},
-		{"risk", "risk", func(p sdk.Plugin) tea.Cmd { return p.(*tfuirisk.Plugin).Activate(tfuirisk.Input{}) }, 0},
+		{"plan", "plan", func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{}) }},
+		{"plan -json", "plan", func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{JSON: true}) }},
+		{"risk", "risk", func(p sdk.Plugin) tea.Cmd { return p.(*tfuirisk.Plugin).Activate(tfuirisk.Input{}) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, temp := t.TempDir(), t.TempDir()
@@ -69,19 +67,15 @@ esac
 
 			err := session.RunPlugin(context.Background(), tc.id, tc.activate)
 
-			code := 0
-			var exit *exitError
-			if errors.As(err, &exit) {
-				code = exit.code
-			} else if err != nil {
+			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "planned")); err != nil {
 				t.Fatalf("terraform wrote no plan file: %v", err)
 			}
-			if !stdout.written || len(stdout.left) != 0 || code != tc.wantCode {
-				t.Errorf("wrote stdout = %v with %v in the temp folder, exit code %d; want true, nothing and %d",
-					stdout.written, stdout.left, code, tc.wantCode)
+			if !stdout.written || len(stdout.left) != 0 {
+				t.Errorf("wrote stdout = %v with %v in the temp folder; want true and nothing",
+					stdout.written, stdout.left)
 			}
 		})
 	}

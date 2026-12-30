@@ -18,8 +18,8 @@ func TestActivate_GivenPolicySourceFailure_ShouldKeepReviewAndReportUnavailable(
 	summary := &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "aws_db_instance.database"}, Action: sdk.ActionDelete, Risk: sdk.RiskCritical}}}
 	p, _, _ := newAssessedPlugin(t, summary, sourceInvalid())
 	drainAssessmentPlan(t, p, p.Activate(Input{}), nil)
-	if p.Status() != sdk.StatusDone || p.ExitCode() != 2 {
-		t.Fatalf("Plan status = %v, exit = %d; want Done and 2", p.Status(), p.ExitCode())
+	if p.Status() != sdk.StatusDone || p.ExitCode() != 0 {
+		t.Fatalf("Plan status = %v, exit = %d; want Done and 0", p.Status(), p.ExitCode())
 	}
 	stdout, err := p.Stdout()
 	if err != nil {

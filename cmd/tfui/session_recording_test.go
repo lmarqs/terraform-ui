@@ -60,7 +60,7 @@ func TestRecording_ShouldHoldASensitiveValueOnlyAfterX(t *testing.T) {
 				silentStderr: true,
 			}
 
-			if err := tc.run(session); err != nil && !isPlanWithChanges(err) {
+			if err := tc.run(session); err != nil {
 				t.Fatalf("run: %v", err)
 			}
 
@@ -81,10 +81,4 @@ func TestRecording_ShouldHoldASensitiveValueOnlyAfterX(t *testing.T) {
 			}
 		})
 	}
-}
-
-// isPlanWithChanges reports whether err is only Plan's exit code for a plan with changes.
-func isPlanWithChanges(err error) bool {
-	code, ok := err.(*exitError)
-	return ok && code.code == 2
 }

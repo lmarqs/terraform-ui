@@ -155,7 +155,7 @@ func TestDirectory_GivenHowItIsNamed_ShouldRunTerraformThereWithItsSettings(t *t
 		t.Run(name+"/ci", func(t *testing.T) {
 			s := project.create(t)
 			code, message, _, _ := runRoot(t, s, false, args(s, "plan", "--ci")...)
-			if code != 2 { // terraform's code for a plan with changes
+			if code != 0 {
 				t.Errorf("exit %d, %s", code, message)
 			}
 			assertPlans(t, s, project.plan(r.want, "default"))
@@ -166,7 +166,7 @@ func TestDirectory_GivenHowItIsNamed_ShouldRunTerraformThereWithItsSettings(t *t
 			tui := startTUI(t, s, args(s, "plan")...)
 			waitFor(t, tui.screen, "auto-apply")
 			tui.send(keyCtrlC)
-			_ = waitForExit(t, tui.done, tui.controller, tui.screen) // plan reports its changes in the exit code
+			_ = waitForExit(t, tui.done, tui.controller, tui.screen)
 			assertPlans(t, s, project.plan(r.want, "default"))
 		})
 

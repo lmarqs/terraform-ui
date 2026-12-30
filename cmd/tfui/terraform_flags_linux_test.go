@@ -196,9 +196,46 @@ func TestRootTarget_GivenAModule_ShouldReachThePlan(t *testing.T) {
 	assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile+" -target=module.net")
 }
 
+func TestPlanCommand_GivenDetailedExitcode_ShouldKeepItFromTerraform(t *testing.T) {
+	for _, tc := range []struct {
+		flags string
+		code  int
+	}{
+		{"", 0},
+		{"-detailed-exitcode", 2},
+		{"-detailed-exitcode=true", 2},
+		{"-detailed-exitcode=false", 0},
+		{"-detailed-exitcode -plan plan.json", 2},
+		{"-plan plan.json", 0},
+	} {
+		t.Run(tc.flags, func(t *testing.T) {
+			s := newTypedFlagsProject(t)
+			args := strings.Fields(strings.ReplaceAll(tc.flags, "plan.json", s.plan))
+
+			code, message, _, _ := runRoot(t, s, false, slices.Concat([]string{"plan", "-ci", "-chdir", "m"}, args)...)
+
+			if code != tc.code || message != "" {
+				t.Errorf("exit %d message %q, want %d and none", code, message, tc.code)
+			}
+			if !strings.Contains(tc.flags, "-plan") {
+				assertRan(t, s, "plan", "plan -no-color -input=false "+fileText+" "+tempPlanFile)
+			}
+		})
+	}
+	t.Run("recorded", func(t *testing.T) {
+		s := newTypedFlagsProject(t)
+
+		code, message, stdout, _ := runRoot(t, s, false, "plan", "-detailed-exitcode", "-chdir", "m", "-macro", writeTempTape(t, "wait ready\n"))
+
+		if code != 0 || !strings.Contains(stdout, " plan ") || strings.Contains(stdout, "exitcode") {
+			t.Errorf("exit %d message %q, recorded %q; want the plan without the flag", code, message, stdout)
+		}
+	})
+}
+
 func TestCommands_GivenAFlagThatTfuiDoesNotHave_ShouldReportItWithoutTerraform(t *testing.T) {
 	for _, args := range []string{
-		"plan -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
+		"apply -detailed-exitcode", "risk -detailed-exitcode", "plan -no-color", "plan -input=false", "plan -auto-approve",
 		"init -no-color", "init -input=false", "import -input=false a.b id", "validate -no-color", "output -no-color",
 		"workspace select -lock=false qa", "taint -force a.b",
 		"apply -auto-approve -out=x",

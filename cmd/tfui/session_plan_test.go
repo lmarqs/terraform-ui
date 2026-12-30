@@ -58,8 +58,7 @@ func TestRunPlugin_GivenSeededPlan_ShouldAnalyzeWithoutTerraformInInitialContext
 					}
 					return risk.Activate(tfuirisk.Input{})
 				})
-				var exitErr *exitError
-				if err != nil && (id != "plan" || !errors.As(err, &exitErr) || exitErr.code != 2) {
+				if err != nil {
 					t.Fatalf("seeded %s RunPlugin error = %v; stderr = %s", id, err, stderr.String())
 				}
 
@@ -122,8 +121,7 @@ esac
 	var stdout, stderr bytes.Buffer
 	session := &Session{cfg: config.Config{Dir: dir, Terraform: config.TerraformConfig{Bin: binary}}, silentStderr: true, effects: Effects{Stdout: &stdout, Stderr: &stderr}}
 	err := session.RunPlugin(context.Background(), "plan", func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{JSON: true}) })
-	var exitErr *exitError
-	if err != nil && (!errors.As(err, &exitErr) || exitErr.code != 2) {
+	if err != nil {
 		t.Fatalf("RunPlugin error = %v; stderr = %s", err, stderr.String())
 	}
 	if got := stdout.String(); got != source {
@@ -172,9 +170,8 @@ func TestRunPlugin_GivenPolicySourceFailure_ShouldPreserveSeededPlanReview(t *te
 				plan = p.(*tfuiplan.Plugin)
 				return plan.Activate(tfuiplan.Input{})
 			})
-			var exitErr *exitError
-			if !errors.As(err, &exitErr) || exitErr.code != 2 {
-				t.Fatalf("Plan exit = %v, want unchanged plan-with-changes exit 2; stderr = %q", err, stderr.String())
+			if err != nil {
+				t.Fatalf("Plan exit = %v, want success; stderr = %q", err, stderr.String())
 			}
 			if plan.Status() != sdk.StatusDone || !strings.Contains(stdout.String(), "aws_lambda_function.worker") {
 				t.Fatalf("Plan review lost: status = %v, stdout = %q", plan.Status(), stdout.String())
@@ -288,9 +285,8 @@ func TestRunPlugin_GivenPolicyThatLoadsButClassifiesInvalidly_ShouldReportTheAss
 		return plan.Activate(tfuiplan.Input{})
 	})
 	stdout, stderr := session.effects.Stdout.(*bytes.Buffer), session.effects.Stderr.(*bytes.Buffer)
-	var exitErr *exitError
-	if !errors.As(err, &exitErr) || exitErr.code != 2 || !strings.Contains(stdout.String(), "aws_lambda_function.worker") {
-		t.Fatalf("Plan exit = %v, stdout = %q; want plan review with exit 2", err, stdout.String())
+	if err != nil || !strings.Contains(stdout.String(), "aws_lambda_function.worker") {
+		t.Fatalf("Plan exit = %v, stdout = %q; want plan review with exit 0", err, stdout.String())
 	}
 	if got, want := stderr.String(), "risk unavailable: "+string(sdk.ErrorResultInvalid)+"\n"; got != want {
 		t.Fatalf("stderr = %q, want the host assessment's error code %q", got, want)
@@ -322,8 +318,8 @@ func TestPlanCommand_GivenInvalidRootRiskPolicy_ShouldStartAndReviewPlanWithUnav
 			session.effects = Effects{Stdout: &stdout, Stderr: &stderr}
 			root.SetArgs([]string{"plan", "--project", dir, "--ci", "--plan", filepath.Join(dir, "plan.json"), "--terraform-bin", filepath.Join(dir, "nonexistent-terraform")})
 			code, message := exitStatus(root.Execute())
-			if code != 2 || message != "" {
-				t.Fatalf("tfui plan exit %d message %q stderr %q, want startup and plan-with-changes exit 2", code, message, stderr.String())
+			if code != 0 || message != "" {
+				t.Fatalf("tfui plan exit %d message %q stderr %q, want startup and exit 0", code, message, stderr.String())
 			}
 			if !strings.Contains(stdout.String(), "aws_lambda_function.worker") {
 				t.Fatalf("Plan review lost: stdout %q", stdout.String())

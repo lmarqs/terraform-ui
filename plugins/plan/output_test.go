@@ -208,6 +208,7 @@ func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			text := New(&sdktest.MockService{}).(*Plugin)
 			text.summary = tt.summary
+			text.input.DetailedExitCode = true
 			if code := text.ExitCode(); code != 2 {
 				t.Errorf("ExitCode() = %d, want 2", code)
 			}

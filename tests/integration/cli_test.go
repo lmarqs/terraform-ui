@@ -79,7 +79,7 @@ func TestCLI_PlanJSONValid(t *testing.T) {
 	dir := copyFixture(t, "create")
 
 	stdout, _, err := runTfui("plan", "-project", dir, "-json")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 
@@ -101,7 +101,7 @@ func TestCLI_PlanCIModeOutputsTreeView(t *testing.T) {
 	dir := copyFixture(t, "create")
 
 	stdout, _, err := runTfui("plan", "-project", dir, "-ci")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 

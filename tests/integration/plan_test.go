@@ -56,7 +56,7 @@ func runPlanAgent(t *testing.T, fixture string) terraformPlan {
 	dir := copyFixture(t, fixture)
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-json")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan -json failed for fixture %q: %v\nstderr: %s", fixture, err, stderr)
 	}
 
@@ -72,7 +72,7 @@ func runPlanSilent(t *testing.T, fixture string) string {
 	dir := copyFixture(t, fixture)
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan -ci failed for fixture %q: %v\nstderr: %s", fixture, err, stderr)
 	}
 	return stdout
@@ -316,7 +316,7 @@ func TestPlan_Targeted_SilentMode_OnlyPlansTarget(t *testing.T) {
 	dir := copyFixture(t, "apply-targeted")
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-target", "local_file.alpha")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("targeted plan failed: %v\nstderr: %s", err, stderr)
 	}
 
@@ -352,7 +352,7 @@ func TestPlan_TargetWithQuotedIndexKey_ShouldReachTerraformVerbatim(t *testing.T
 			dir := copyFixture(t, "targeted-indexed")
 
 			stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-target", tt.target)
-			if err != nil && !isExitCode(err, 2) {
+			if err != nil {
 				t.Fatalf("targeted plan failed: %v\nstderr: %s", err, stderr)
 			}
 
@@ -373,7 +373,7 @@ func TestPlan_Targeted_AgentMode_OnlyPlansTarget(t *testing.T) {
 	dir := copyFixture(t, "apply-targeted")
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-json", "-target", "local_file.alpha")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("targeted plan -json failed: %v\nstderr: %s", err, stderr)
 	}
 
@@ -395,7 +395,7 @@ func TestPlan_MultipleTargets_PlansEachTarget(t *testing.T) {
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci",
 		"-target", "local_file.alpha", "-target", "local_file.gamma")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("multi-target plan failed: %v\nstderr: %s", err, stderr)
 	}
 
@@ -415,10 +415,10 @@ func TestPlan_MultipleTargets_PlansEachTarget(t *testing.T) {
 
 // -- Exit code tests --
 
-func TestPlan_AgentMode_WithChanges_ShouldExitTwo(t *testing.T) {
+func TestPlan_AgentMode_WithChangesAndDetailedExitcode_ShouldExitTwo(t *testing.T) {
 	dir := copyFixture(t, "create")
 
-	_, stderr, err := runTfui("plan", "-project", dir, "-json")
+	_, stderr, err := runTfui("plan", "-project", dir, "-json", "-detailed-exitcode")
 	if !isExitCode(err, 2) {
 		t.Fatalf("expected exit code 2 for a plan with changes in JSON mode, got err=%v\nstderr: %q", err, stderr)
 	}
@@ -439,7 +439,7 @@ func TestPlan_AgentMode_JSONStructure(t *testing.T) {
 	dir := copyFixture(t, "create")
 
 	stdout, _, err := runTfui("plan", "-project", dir, "-json")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan failed: %v", err)
 	}
 

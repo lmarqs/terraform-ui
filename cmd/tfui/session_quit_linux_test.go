@@ -258,7 +258,7 @@ func TestStandalone_WhenAQuitDropsNoResult_ShouldKeepTheRunsOwnOutputAndExitCode
 			quit: keyPress{"terraform failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
 		{name: "a failed output -json", run: standaloneRun{command: buildOutputCommand, json: true,
 			quit: keyPress{"terraform failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},
-		{name: "a plan with changes", run: standaloneRun{command: buildPlanCommand,
+		{name: "a plan with changes", run: standaloneRun{command: buildPlanCommand, args: []string{"--detailed-exitcode"},
 			quit: keyPress{addr, "q"}}, wantCode: 2, wantStdout: addr},
 		{name: "a failed apply", run: standaloneRun{command: buildApplyCommand, args: []string{"--auto-approve"},
 			quit: keyPress{"Apply failed", "q"}}, wantCode: 1, wantStderr: "terraform failed"},

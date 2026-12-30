@@ -5,7 +5,6 @@ package integration
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,9 +15,7 @@ func TestPipeline_Plan(t *testing.T) {
 
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-json")
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
-			t.Fatalf("plan -json failed: %v\nstderr: %s", err, stderr)
-		}
+		t.Fatalf("plan -json failed: %v\nstderr: %s", err, stderr)
 	}
 
 	var result map[string]interface{}
@@ -64,9 +61,7 @@ func TestPipeline_PlanTreeView(t *testing.T) {
 
 	stdout, _, err := runTfui("plan", "-project", dir, "-ci")
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
-			t.Fatalf("plan -ci failed: %v", err)
-		}
+		t.Fatalf("plan -ci failed: %v", err)
 	}
 
 	if !strings.Contains(stdout, "Plan:") {

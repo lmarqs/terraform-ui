@@ -18,9 +18,9 @@ func TestPlanCommand_GivenJSONAndSeededPlan_ShouldPrintTheGivenBytesAndRunNoTerr
 		stdin bool
 		code  int
 	}{
-		{name: "file with changes", plan: " \n" + sessionPlanJSON + "\t\n", code: 2},
+		{name: "file with changes", plan: " \n" + sessionPlanJSON + "\t\n"},
 		{name: "file without changes", plan: `{"format_version":"1.2","resource_changes":[]}`},
-		{name: "stdin with changes", plan: " \n" + sessionPlanJSON + "\t\n", stdin: true, code: 2},
+		{name: "stdin with changes", plan: " \n" + sessionPlanJSON + "\t\n", stdin: true},
 		{name: "stdin without changes", plan: `{"format_version":"1.2","resource_changes":[]}`, stdin: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

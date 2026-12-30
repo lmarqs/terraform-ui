@@ -18,6 +18,8 @@ import (
 type Input struct {
 	// JSON makes Stdout return terraform's own document of the plan.
 	JSON bool
+	// DetailedExitCode makes ExitCode return 2 for a plan with changes.
+	DetailedExitCode bool
 }
 
 // PlanResultMsg is sent when the plan operation completes.
@@ -209,6 +211,7 @@ func (e *Plugin) reset() {
 // Reopen re-enter Plan with the zero Input, which keeps the session's.
 func (e *Plugin) Activate(input Input) tea.Cmd {
 	e.input.JSON = e.input.JSON || input.JSON
+	e.input.DetailedExitCode = e.input.DetailedExitCode || input.DetailedExitCode
 	if e.status == sdk.StatusIdle || e.status == sdk.StatusError || e.holdsStalePlan() {
 		// Re-entering after an error is a retry: a plan file that failed to
 		// read must not give way to the plan cached before it.
@@ -773,12 +776,12 @@ func (e *Plugin) Stderr() []byte {
 }
 
 // ExitCode returns 1 when the plan run failed or the loaded plan had, 2 when the
-// plan has changes, 0 when clean.
+// plan has changes and the input asks for DetailedExitCode, 0 otherwise.
 func (e *Plugin) ExitCode() int {
 	if e.status == sdk.StatusError || e.errored() {
 		return 1
 	}
-	if e.summary != nil && !e.summary.Empty() {
+	if e.input.DetailedExitCode && e.summary != nil && !e.summary.Empty() {
 		return 2
 	}
 	return 0

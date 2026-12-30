@@ -11,7 +11,7 @@ func TestEquivalence_Apply_CLI(t *testing.T) {
 	dir := copyFixture(t, "apply-create")
 
 	_, stderr, err := runTfui("plan", "-project", dir, "-ci")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan failed: %v\nstderr: %s", err, stderr)
 	}
 
@@ -66,7 +66,7 @@ func TestEquivalence_Apply_CIvsJSON(t *testing.T) {
 	// Path A: -ci (tree output, no spinner)
 	dirA := copyFixture(t, "apply-create")
 	_, stderr, err := runTfui("plan", "-project", dirA, "-ci")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan (ci) failed: %v\nstderr: %s", err, stderr)
 	}
 	_, stderr, err = runTfui("apply", "-project", dirA, "-ci", "-auto-approve")
@@ -77,7 +77,7 @@ func TestEquivalence_Apply_CIvsJSON(t *testing.T) {
 	// Path B: -json (NDJSON, terraform-compatible)
 	dirB := copyFixture(t, "apply-create")
 	_, stderr, err = runTfui("plan", "-project", dirB, "-json")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan (json) failed: %v\nstderr: %s", err, stderr)
 	}
 	_, stderr, err = runTfui("apply", "-project", dirB, "-json", "-auto-approve")

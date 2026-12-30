@@ -107,7 +107,7 @@ func TestActivate_GivenAssessmentFailure_ShouldKeepReviewAndPlanArtifact(t *test
 			p, svc, _ := newAssessedPlugin(t, summary, tc.assessment)
 			var completed []sdk.PlanCompletedEvent
 			drainAssessmentPlan(t, p, p.Activate(Input{}), &completed)
-			if p.Status() != sdk.StatusDone || p.ExitCode() != 2 {
+			if p.Status() != sdk.StatusDone || p.ExitCode() != 0 {
 				t.Fatalf("status=%v exit=%d; policy failure must preserve successful Plan review", p.Status(), p.ExitCode())
 			}
 			view := p.View(120, 40)

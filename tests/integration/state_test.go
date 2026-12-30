@@ -233,7 +233,7 @@ func TestState_GivenASensitiveInput_ShouldNotShowIt(t *testing.T) {
 func runPlanAgentInDir(t *testing.T, dir string) terraformPlan {
 	t.Helper()
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-json")
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan -json failed: %v\nstderr: %s", err, stderr)
 	}
 

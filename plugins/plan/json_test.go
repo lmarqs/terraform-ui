@@ -115,7 +115,7 @@ func TestOutputPort_GivenALoadedPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *
 		{"-json with changes", erroredSummary(jsonAddress), true, nil, jsonDocument, notice, 1},
 		{"-json without changes", erroredSummary(), true, nil, jsonDocument, notice, 1},
 		{"risk unavailable", erroredSummary(jsonAddress), false, unassessed, tree, notice + "risk unavailable: " + string(sdk.ErrorEvaluationFailed) + "\n", 1},
-		{"targeted", targeted, false, nil, tree, "", 2},
+		{"targeted", targeted, false, nil, tree, "", 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.summary.JSON = []byte(jsonDocument)
@@ -130,6 +130,9 @@ func TestOutputPort_GivenALoadedPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *
 			}
 			if got := p.ExitCode(); got != tt.code {
 				t.Errorf("ExitCode() = %d, want %d", got, tt.code)
+			}
+			if p.input.DetailedExitCode = true; tt.code == 1 && p.ExitCode() != 1 {
+				t.Errorf("ExitCode() with -detailed-exitcode = %d, want 1", p.ExitCode())
 			}
 		})
 	}

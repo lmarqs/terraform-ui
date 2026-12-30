@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -52,8 +53,15 @@ func TestPlanEffects_ExitCodeFollowsTerraform(t *testing.T) {
 		name    string
 		applied string
 		written string
-		want    int
+		deleted string // a file that goes missing after the apply
+		args    []string
+		want    int // with -detailed-exitcode
 	}{
+		{
+			name:    "create",
+			written: kept,
+			want:    2,
+		},
 		{
 			name:    "forget",
 			applied: `resource "terraform_data" "gone" {}`,
@@ -105,29 +113,60 @@ import {
 			written: kept,
 			want:    0,
 		},
+		{
+			name: "refresh-only with drift",
+			applied: `resource "local_file" "web" {
+  filename = "${path.module}/web.txt"
+  content  = "plum"
+}
+`,
+			written: `resource "local_file" "web" {
+  filename = "${path.module}/web.txt"
+  content  = "plum"
+}
+`,
+			deleted: "web.txt",
+			args:    []string{"-refresh-only"},
+			want:    2,
+		},
+		{
+			name:    "refresh-only without drift",
+			applied: kept,
+			written: kept,
+			args:    []string{"-refresh-only"},
+			want:    0,
+		},
+		{
+			name:    "failed",
+			applied: kept,
+			written: `resource "terraform_data" "web" {
+  input = var.missing
+}
+`,
+			want: 1,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := changedDir(t, tt.applied, tt.written)
 
-			if _, code := terraformIn(t, dir, "plan", "-input=false", "-detailed-exitcode"); code != tt.want {
+			if tt.deleted != "" {
+				if err := os.Remove(filepath.Join(dir, tt.deleted)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, code := terraformIn(t, dir, slices.Concat([]string{"plan", "-input=false", "-detailed-exitcode"}, tt.args)...); code != tt.want {
 				t.Fatalf("terraform plan -detailed-exitcode = %d, want %d", code, tt.want)
 			}
-			for _, args := range [][]string{
-				{"plan", "-project", dir, "-ci"},
-				{"plan", "-project", dir, "-ci", "-json"},
-			} {
-				_, stderr, err := runTfui(args...)
-				code := 0
-				if err != nil {
-					ee, ok := err.(*exec.ExitError)
-					if !ok {
-						t.Fatalf("tfui %v: %v", args, err)
+			for _, flags := range [][]string{nil, {"-detailed-exitcode"}, {"-detailed-exitcode=true"}, {"-detailed-exitcode=false"}} {
+				flags = slices.Concat(tt.args, flags)
+				_, want := terraformIn(t, dir, slices.Concat([]string{"plan", "-input=false"}, flags)...)
+				for _, output := range [][]string{{"-ci"}, {"-ci", "-json"}} {
+					args := slices.Concat([]string{"plan", "-project", dir}, output, flags)
+					_, stderr, err := runTfui(args...)
+					if want == 0 && err != nil || want != 0 && !isExitCode(err, want) {
+						t.Errorf("tfui %v ended with %v, want terraform's exit code %d\nstderr: %s", args, err, want, stderr)
 					}
-					code = ee.ExitCode()
-				}
-				if code != tt.want {
-					t.Errorf("tfui %v exit code = %d, want %d\nstderr: %s", args, code, tt.want, stderr)
 				}
 			}
 		})
@@ -231,17 +270,16 @@ func TestPlan_GivenAFileDeletedOutsideTerraform_ShouldListItOnlyWithRefreshOnly(
 		name string
 		args []string
 		want string
-		code int
 	}{
-		{"run", []string{"-refresh-only"}, drift, 2},
-		{"loaded", []string{"-plan", loaded}, drift, 2},
-		{"normal", []string{"-target=local_file.independent"}, none, 0},
+		{"run", []string{"-refresh-only"}, drift},
+		{"loaded", []string{"-plan", loaded}, drift},
+		{"normal", []string{"-target=local_file.independent"}, none},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci"}, tc.args...)...)
 
-			if stdout != tc.want || tc.code == 0 && err != nil || tc.code != 0 && !isExitCode(err, tc.code) {
-				t.Errorf("ended with %v and stdout %q, want exit %d and %q\nstderr: %s", err, stdout, tc.code, tc.want, stderr)
+			if stdout != tc.want || err != nil {
+				t.Errorf("ended with %v and stdout %q, want exit 0 and %q\nstderr: %s", err, stdout, tc.want, stderr)
 			}
 		})
 	}
@@ -277,8 +315,8 @@ func TestPlan_GivenADeletedFileAndARemovedOutput_ShouldCallOnlyTheRunWithTheFlag
 		t.Run(tc.name, func(t *testing.T) {
 			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci"}, tc.args...)...)
 
-			if stdout != tc.want || !isExitCode(err, 2) {
-				t.Errorf("ended with %v and stdout %q, want exit 2 and %q\nstderr: %s", err, stdout, tc.want, stderr)
+			if stdout != tc.want || err != nil {
+				t.Errorf("ended with %v and stdout %q, want exit 0 and %q\nstderr: %s", err, stdout, tc.want, stderr)
 			}
 		})
 	}

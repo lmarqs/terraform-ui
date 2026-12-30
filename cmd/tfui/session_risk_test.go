@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,9 +39,8 @@ func TestSession_GivenSeededRepositoryFixtures_ShouldShareExactSelectedPolicyCla
 				plan = p.(*tfuiplan.Plugin)
 				return plan.Activate(tfuiplan.Input{})
 			})
-			var exitErr *exitError
-			if !errors.As(err, &exitErr) || exitErr.code != 2 {
-				t.Fatalf("seeded Plan exit = %v, want changes exit 2", err)
+			if err != nil {
+				t.Fatalf("seeded Plan failed: %v", err)
 			}
 			planAssessment := plan.Assessment()
 			var risk *tfuirisk.Plugin

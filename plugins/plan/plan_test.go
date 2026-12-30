@@ -1220,15 +1220,20 @@ func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T)
 		name    string
 		summary *sdk.PlanSummary
 		err     error
+		input   Input
 		code    int
 		stderr  string
 	}{
-		{"changes", jsonSummary(), nil, 2, ""},
-		{"no changes", &sdk.PlanSummary{}, nil, 0, ""},
-		{"failed", nil, errors.New("plan failed"), 1, "plan failed\n"},
+		{"changes", jsonSummary(), nil, Input{}, 0, ""},
+		{"no changes", &sdk.PlanSummary{}, nil, Input{}, 0, ""},
+		{"failed", nil, errors.New("plan failed"), Input{}, 1, "plan failed\n"},
+		{"changes, detailed", jsonSummary(), nil, Input{DetailedExitCode: true}, 2, ""},
+		{"no changes, detailed", &sdk.PlanSummary{}, nil, Input{DetailedExitCode: true}, 0, ""},
+		{"failed, detailed", nil, errors.New("plan failed"), Input{DetailedExitCode: true}, 1, "plan failed\n"},
 	} {
 		for _, json := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s json=%t", tc.name, json), func(t *testing.T) {
+				tc.input.JSON = json
 				p := newTestPlugin(&sdktest.MockService{
 					PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return tc.summary, tc.err },
 				})
@@ -1237,7 +1242,7 @@ func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T)
 				}
 				assertStdout(t, p, "")
 
-				drainActivate(t, p, Input{JSON: json})
+				drainActivate(t, p, tc.input)
 
 				if code := p.ExitCode(); code != tc.code {
 					t.Errorf("ExitCode() = %d, want %d", code, tc.code)
@@ -1247,6 +1252,16 @@ func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T)
 				}
 			})
 		}
+	}
+}
+
+func TestExitCode_WhenPlanIsEnteredAgainWithoutTheFlag_ShouldStayDetailed(t *testing.T) {
+	p := drainActivate(t, newTestPlugin(jsonService(jsonSummary())), Input{DetailedExitCode: true})
+
+	p.Activate(Input{})
+
+	if code := p.ExitCode(); code != 2 {
+		t.Errorf("ExitCode() = %d, want 2", code)
 	}
 }
 

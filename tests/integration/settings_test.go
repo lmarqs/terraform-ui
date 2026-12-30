@@ -128,7 +128,7 @@ func TestPlan_GivenVariableFlags_ShouldReachTerraform(t *testing.T) {
 	stdout, stderr, err := runTfui("plan", "-project", dir, "-ci", "-json",
 		"-var-file", "x.tfvars", "-var", "size=large", "-var", "expr=a=b", "-var", `list=["a"]`, "-parallelism", "2")
 
-	if err != nil && !isExitCode(err, 2) {
+	if err != nil {
 		t.Fatalf("plan failed: %v\nstdout: %q\nstderr: %q", err, stdout, stderr)
 	}
 	var plan struct {
@@ -296,8 +296,8 @@ func TestPlan_GivenOutAfterTheDashes_ShouldShowThePlanInThatFile(t *testing.T) {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			stdout, stderr, err := runTfui(append([]string{"plan", "-project", dir, "-ci", "-json", "-var=a=newer"}, args...)...)
 
-			if !isExitCode(err, 2) || !strings.Contains(stdout, `"newer"`) || strings.Contains(stdout, `"older"`) {
-				t.Errorf("ended with %v, want exit 2 and the plan in new\nstdout: %s\nstderr: %s", err, stdout, stderr)
+			if err != nil || !strings.Contains(stdout, `"newer"`) || strings.Contains(stdout, `"older"`) {
+				t.Errorf("ended with %v, want the plan in new\nstdout: %s\nstderr: %s", err, stdout, stderr)
 			}
 			if shown, _ := terraformIn(t, dir, "show", "-json", "new"); !strings.Contains(shown, `"newer"`) {
 				t.Errorf("new does not hold the plan: %s", shown)
@@ -311,8 +311,8 @@ func TestPlan_GivenOut_ShouldLeaveAPlanThatTerraformApplies(t *testing.T) {
 
 	_, stderr, err := runTfui("plan", "-project", dir, "-ci", "-var=a=planned", "-out=x.tfplan")
 
-	if !isExitCode(err, 2) {
-		t.Fatalf("plan ended with %v, want exit 2\n%s", err, stderr)
+	if err != nil {
+		t.Fatalf("plan ended with %v\n%s", err, stderr)
 	}
 	if _, code := terraformIn(t, dir, "apply", "-input=false", "x.tfplan"); code != 0 {
 		t.Fatalf("terraform apply of the plan file ended with %d", code)

@@ -19,8 +19,8 @@ func TestPlan_ClaudeCodeEnv_RunsHeadlessWithCorrectOutput(t *testing.T) {
 		[]string{"CLAUDECODE=1"},
 		"plan", "-project", dir,
 	)
-	if !isExitCode(err, 2) {
-		t.Fatalf("expected exit code 2 (changes), got err=%v\nstderr: %q", err, stderr)
+	if err != nil {
+		t.Fatalf("plan failed: %v\nstderr: %q", err, stderr)
 	}
 	if !strings.Contains(stdout, "2 to add") {
 		t.Errorf("expected plan summary on stdout, got: %q", stdout)

@@ -74,7 +74,7 @@ func TestPlanCommand_GivenALoadedPlanAndModeFlags_WhenNothingIsRecorded_ShouldIg
 
 	stdout, _, err := recordPlan(t, live, loadedPlanFixture(t), "", "--refresh=false", "--replace=a.b")
 
-	if code, message := exitStatus(err); code != 2 || !strings.Contains(stdout, "\nPlan: ") {
+	if code, message := exitStatus(err); code != 0 || !strings.Contains(stdout, "\nPlan: ") {
 		t.Errorf("exit %d with %q, want the loaded plan:\n%s", code, message, stdout)
 	}
 }
