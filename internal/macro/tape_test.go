@@ -82,6 +82,22 @@ func TestParseTape_WhenValidInput_ShouldReturnCommands(t *testing.T) {
 			},
 		},
 		{
+			"no-break space",
+			"key \u00a0\nwait view a\u00a0b",
+			[]Command{
+				{Type: CmdKey, Args: []string{"\u00a0"}, Line: 1},
+				{Type: CmdWaitView, Args: []string{"a\u00a0b"}, Line: 2},
+			},
+		},
+		{
+			"tabs and the line ends of Windows",
+			"\tkey\tp\r\n\r\nwait ready\r\n",
+			[]Command{
+				{Type: CmdKey, Args: []string{"p"}, Line: 1},
+				{Type: CmdWaitReady, Line: 3},
+			},
+		},
+		{
 			"whitespace trimmed",
 			"  key p  \n  wait ready  ",
 			[]Command{

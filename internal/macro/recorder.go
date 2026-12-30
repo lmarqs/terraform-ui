@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
@@ -155,7 +154,7 @@ func (r *Recorder) recordKey(msg tea.KeyMsg) {
 	if msg.Type == tea.KeyRunes {
 		for _, char := range msg.Runes {
 			key := string(char)
-			if unicode.IsSpace(char) { // the tape separates words at every kind of space
+			if char == ' ' { // the tape separates words at it
 				key = "space"
 			}
 			r.tape = append(r.tape, "key "+key)

@@ -595,7 +595,7 @@ func TestRecorder_GivenCharacters_ShouldRecordAKeyForEach(t *testing.T) {
 	rec := NewRecorder(recorderTestModel{content: "x"}, dir, 80, 24)
 
 	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a"), Paste: true})
-	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("0/ é"), Paste: true})
+	rec.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("0/ é\u00a0"), Paste: true})
 
 	if err := rec.Finalize(); err != nil {
 		t.Fatal(err)
@@ -604,7 +604,7 @@ func TestRecorder_GivenCharacters_ShouldRecordAKeyForEach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "key a\nkey 0\nkey /\nkey space\nkey é\n"; string(data) != want {
+	if want := "key a\nkey 0\nkey /\nkey space\nkey é\nkey \u00a0\n"; string(data) != want {
 		t.Errorf("tape = %q, want %q", data, want)
 	}
 }

@@ -43,7 +43,7 @@ func ParseTape(data []byte) ([]Command, error) {
 	commands := make([]Command, 0, len(lines))
 
 	for i, line := range lines {
-		line = strings.TrimSpace(line)
+		line = strings.Trim(line, " \t\r")
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -59,7 +59,8 @@ func ParseTape(data []byte) ([]Command, error) {
 }
 
 func parseLine(line string, lineNum int) (Command, error) {
-	parts := strings.Fields(line)
+	// A no-break space is a key, so it separates nothing.
+	parts := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
 	if len(parts) == 0 {
 		return Command{}, fmt.Errorf("empty command")
 	}

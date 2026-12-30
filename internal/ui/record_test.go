@@ -112,7 +112,7 @@ func TestRecord_GivenAPaste_ShouldReplayTheTextThatWasTaken(t *testing.T) {
 		},
 		"a workspace name with spaces": {
 			before: "w n", paste: "my\u00a0new ws\r\n", after: "enter",
-			tape: "w n m y space n e w space w s enter", created: []string{"my\u00a0new ws"},
+			tape: "w n m y \u00a0 n e w space w s enter", created: []string{"my\u00a0new ws"},
 		},
 		"a filter, where a typed space pins":    {before: "s /", paste: "w [b\n", tape: "s / w b", view: "/ wb█"},
 		"Home, where each letter would act":     {paste: "pay", after: "s", tape: "s", view: "aws_instance.web"},
@@ -144,7 +144,7 @@ func TestRecord_GivenAPaste_ShouldReplayTheTextThatWasTaken(t *testing.T) {
 					t.Errorf("%s: view = %s\nwant %q", session, view, tc.view)
 				}
 			}
-			if live, replayed := live.svc.WorkspaceNewCalls, replayed.svc.WorkspaceNewCalls; !slices.Equal(live, tc.created) || len(replayed) != len(live) {
+			if live, replayed := live.svc.WorkspaceNewCalls, replayed.svc.WorkspaceNewCalls; !slices.Equal(live, tc.created) || !slices.Equal(replayed, live) {
 				t.Errorf("created %q live and %q in the replay, want %q", live, replayed, tc.created)
 			}
 			if len(live.svc.ApplyCalls)+len(replayed.svc.ApplyCalls)+len(live.svc.StateRmCalls)+len(replayed.svc.StateRmCalls) != 0 {
