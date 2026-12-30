@@ -51,7 +51,10 @@ type Plugin struct {
 	// would apply everything unreviewed.
 	appliedPlanFile bool
 	stack           *sdk.Stack
-	lastStream      *frames.StreamFrame
+	// panel and offset scroll what the confirmation shows under its question.
+	panel      *ui.ContentPanel
+	offset     int
+	lastStream *frames.StreamFrame
 	// counts is terraform's own post-apply tally, read off the output stream.
 	// nil until terraform reports one — an unreported tally is unknown, which is
 	// not the same answer as zeros.
@@ -67,7 +70,10 @@ func New(svc sdk.Service) sdk.Plugin {
 	p := &Plugin{
 		PluginBase: sdk.NewPluginBase("apply", "Apply", "Apply terraform changes to infrastructure"),
 		stack:      sdk.NewStack(),
+		panel:      ui.NewContentPanel(),
 	}
+	p.panel.MarkWraps = true
+	p.panel.HandleKey(tea.KeyMsg{Type: tea.KeyCtrlW}) // wraps the rows
 	p.Svc = svc
 	return p
 }
@@ -175,6 +181,7 @@ func (e *Plugin) RequestApply() tea.Cmd {
 	e.lastStream = nil
 	e.confirmed = false
 	e.errMsg = ""
+	e.offset = 0
 	e.status = StatusConfirming
 	return nil
 }
@@ -312,6 +319,7 @@ func (e *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
 			e.Abort()
 			return func() tea.Msg { return sdk.DeactivateMsg{} }
 		}
+		e.offset = e.panel.ScrollText(ui.MoveFor(msg), e.offset, len(e.confirmationRows()))
 	case sdk.StatusDone:
 		switch msg.String() {
 		case "esc":
@@ -358,7 +366,7 @@ func (e *Plugin) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("Applying changes... " + e.timer.FormatElapsed())
 
 	case sdk.StatusDone:
-		success := strings.Join(wrapRows(width, sdk.StyleSuccess.Render(e.completion())), "\n")
+		success := strings.Join(ui.WrapStyled(sdk.StyleSuccess.Render(e.completion()), width), "\n")
 		duration := sdk.StyleFaint.Render("Duration: " + e.timer.FormatElapsed())
 		return success + "\n" + duration
 
@@ -370,55 +378,34 @@ func (e *Plugin) View(width, height int) string {
 	}
 }
 
-// renderConfirmation takes more rows than height where the question, the risk and the
-// answer keys do, so that the App can tell that they do not fit.
+// renderConfirmation scrolls what stands between the question and its answer keys. Where
+// that gets no row, or a character is wider than one, it draws past the pane, so that the
+// App can tell that the question does not fit.
 func (e *Plugin) renderConfirmation(width, height int) string {
-	header := sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?")
-	prompt := sdk.StyleKey.Render("[y]es") + " / " + sdk.StyleFaint.Render("[n]o")
-	if e.input.Plan == nil {
-		detail := sdk.StyleFaint.Render("This will modify your infrastructure.")
-		return strings.Join(wrapRows(width, header, detail, "", prompt), "\n")
+	question := ui.WrapStyled(sdk.StyleRiskHigh.Render("Are you sure you want to apply these changes?"), width)
+	answers := ui.WrapStyled(sdk.StyleKey.Render("[y]es")+" / "+sdk.StyleFaint.Render("[n]o"), width)
+	rows := e.confirmationRows()
+	if room := height - len(question) - len(answers); room > 0 && e.panel.TextFits(rows, width, room) {
+		var shown string
+		shown, e.offset, _ = e.panel.RenderText(rows, width, room, e.offset)
+		rows = []string{shown}
 	}
-
-	summary := e.input.Plan.SummaryLine() + e.input.Plan.Marks(e.input.Targeted)
-	return strings.Join(slices.Concat(
-		wrapRows(width, header),
-		e.confirmationDetails(summary, width, height-len(wrapRows(width, header, prompt))),
-		wrapRows(width, prompt),
-	), "\n")
+	return strings.Join(slices.Concat(question, rows, answers), "\n")
 }
 
-// confirmationDetails returns what stands between the question and its answer keys.
-// The confirmation cannot scroll, so it takes the fullest layout that fits in room.
-// The counts, which Plan showed, go before the risk.
-func (e *Plugin) confirmationDetails(summary string, width, room int) []string {
-	var risk []string
+// confirmationRows ends in a blank row.
+func (e *Plugin) confirmationRows() []string {
+	if e.input.Plan == nil {
+		return []string{sdk.StyleFaint.Render("This will modify your infrastructure."), ""}
+	}
+	rows := []string{e.input.Plan.SummaryLine() + e.input.Plan.Marks(e.input.Targeted)}
 	if e.input.Risk != "" {
-		risk = wrapRows(width, e.input.Risk)
+		rows = append(rows, e.input.Risk)
 	}
-	var list, number []string
 	if destroyed := destroyedInstances(e.input.Plan); len(destroyed) > 0 {
-		number = wrapRows(width, fmt.Sprintf("%s %d", destroyedHeading, len(destroyed)))
-		whole := false
-		if list, whole = destroyedList(destroyed, width); !whole {
-			list = number
-		}
+		rows = append(append(rows, "Destroys or replaces:"), destroyed...)
 	}
-	about := append(wrapRows(width, summary), risk...)
-	blank := []string{""}
-
-	for _, layout := range [][][]string{
-		{about, list, blank},
-		{about, list},
-		{about, number, blank},
-		{about, number},
-		{risk, number},
-	} {
-		if rows := slices.Concat(layout...); len(rows) <= room {
-			return rows
-		}
-	}
-	return risk
+	return append(rows, "")
 }
 
 // destroyedInstances labels the instances plan deletes or replaces. A deposed
@@ -428,7 +415,7 @@ func destroyedInstances(plan *sdk.PlanSummary) []string {
 	for _, change := range plan.Mutations() {
 		switch change.Action {
 		case sdk.ActionDelete, sdk.ActionDeleteThenCreate, sdk.ActionCreateThenDelete:
-			label := sdk.Printable(change.Resource.Address)
+			label := "  " + sdk.Printable(change.Resource.Address)
 			if change.Resource.Deposed != "" {
 				label += " (deposed " + change.Resource.Deposed + ")"
 			}

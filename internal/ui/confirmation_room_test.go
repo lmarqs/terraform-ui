@@ -60,12 +60,12 @@ var viewQuestions = []struct {
 	rows int
 	done func(s *stateActionsApp) bool
 }{
-	{"apply with a risk", func(t *testing.T, standalone bool) *stateActionsApp {
+	{"apply of a reviewed plan", func(t *testing.T, standalone bool) *stateActionsApp {
 		return openApplyConfirmation(t, standalone, riskyPlan)
-	}, []string{"Are you sure you want to apply these changes?", "Overall risk: HIGH", "[y]es / [n]o"}, 3, applyRuns},
+	}, []string{"Are you sure you want to apply these changes?", "Plan: 1 to destroy", "[y]es / [n]o"}, 3, applyRuns},
 	{"apply without a reviewed plan", func(t *testing.T, standalone bool) *stateActionsApp {
 		return openApplyConfirmation(t, standalone, tfuiapply.Input{})
-	}, []string{"Are you sure you want to apply these changes?", "This will modify your infrastructure.", "[y]es / [n]o"}, 4, applyRuns},
+	}, []string{"Are you sure you want to apply these changes?", "This will modify your infrastructure.", "[y]es / [n]o"}, 3, applyRuns},
 	{"delete a workspace", func(t *testing.T, standalone bool) *stateActionsApp {
 		s := newAskingView(t, standalone, "workspace", tfuiworkspace.New, &sdktest.MockService{})
 		stack := s.app.ActivePlugin().(sdk.Stackable).Stack()

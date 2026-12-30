@@ -810,7 +810,7 @@ func plainActionSymbol(action sdk.Action) string {
 // new request on that plan applies it. Plan owns all planning
 // (CONTEXT.md). On a current plan the request only shows the changes the list hides,
 // if any: apply runs all of them, and its confirmation lists only those it destroys
-// or replaces, at most 10.
+// or replaces.
 func (e *Plugin) requestApply() tea.Cmd {
 	return e.applyOrReplan(false)
 }

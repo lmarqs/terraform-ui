@@ -176,13 +176,15 @@ func TestViewQuestion_GivenACharacterWiderThanTheRow_ShouldTakeNoYes(t *testing.
 	})
 }
 
-func TestApplyConfirmation_GivenADestroyedAddressThatDoesNotDrawWhole_ShouldNumberIt(t *testing.T) {
+func TestApplyConfirmation_GivenADestroyedAddressThatDoesNotDrawWhole_ShouldTakeNoYes(t *testing.T) {
 	plan := func(address string) tfuiapply.Input {
 		return tfuiapply.Input{Risk: "Overall risk: HIGH", Plan: &sdk.PlanSummary{ToDelete: 1, Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete}}}}
 	}
 	forEachLayout(t, func(t *testing.T, standalone bool) {
-		if screen := openApplyConfirmation(t, standalone, plan(wideKey)).screen(); strings.Contains(screen, "terraform_data.web") || !strings.Contains(screen, "Destroys or replaces: 1") {
-			t.Errorf("want the number in place of the address:\n%s", screen)
+		s := openApplyConfirmation(t, standalone, plan(wideKey))
+		s.start(keyPress("y"))
+		if applyRuns(s) || !strings.Contains(s.screen(), tooSmallScreen) {
+			t.Errorf("want no apply and %q:\n%s", tooSmallScreen, s.screen())
 		}
 		if screen := openApplyConfirmation(t, standalone, plan("terraform_data.web[\"a\u200bb\"]")).screen(); !strings.Contains(screen, `terraform_data.web["a\u200bb"]`) {
 			t.Errorf("want the address escaped:\n%s", screen)

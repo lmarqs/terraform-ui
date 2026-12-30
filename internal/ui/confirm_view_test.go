@@ -305,55 +305,27 @@ func TestApplyConfirmation_GivenAnAssessedPlan_ShouldShowWhatPlansListShowed(t *
 	})
 }
 
-// The confirmation cannot scroll, so it lists every destroyed address or gives
-// their number.
-func TestApplyConfirmation_GivenAShortTerminal_ShouldListOrNumberWhatItDestroys(t *testing.T) {
-	const database, cache = "aws_db_instance.database", "aws_elasticache_cluster.cache"
-	nested := `module.region["` + strings.Repeat("eu-central-1/", 6) + `"].module.cluster["` + strings.Repeat("blue/", 14) + `"].aws_instance.web[0]`
-	ten := confirmAddresses(10, "r")
-	for _, tc := range []struct {
-		name      string
-		destroyed []string
-		height    int
-		want      []string
-		hidden    []string
-	}{
-		{"one in 12 rows", []string{database}, 12, []string{"Destroys or replaces:", database}, []string{"replaces: 1"}},
-		{"two in 12 rows", []string{database, cache}, 12, []string{"Destroys or replaces: 2"}, []string{database, cache}},
-		{"two in 11 rows", []string{database, cache}, 11, []string{"Destroys or replaces: 2"}, []string{database, cache}},
-		{"two in 10 rows", []string{database, cache}, 10, []string{"Destroys or replaces: 2"}, []string{database, cache}},
-		{"one of three rows in 12 rows", []string{nested}, 12, []string{"Destroys or replaces: 1"}, []string{"eu-central-1"}},
-		{"ten in 24 rows", ten, 24, append([]string{"Destroys or replaces:"}, ten...), []string{"replaces: 10", " more"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			d, assessed := newConfirmApp(t, false)
-			deliver(&d.app, assessed)
-			request := requested(d.app, firstResult(d.key('a'))).(tfuiplan.ApplyRequestMsg)
-			request.Plan = &sdk.PlanSummary{ToDelete: len(tc.destroyed)}
-			for _, address := range tc.destroyed {
-				request.Plan.Changes = append(request.Plan.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete})
-			}
-			d.send(tea.WindowSizeMsg{Width: 80, Height: tc.height})
-
-			d.send(request)
-
-			// A long address takes several rows of the frame.
-			var shown string
-			for _, row := range strings.Split(terminal(d.app), "\n") {
-				shown += strings.Trim(row, " │")
-			}
-			for _, text := range append(tc.want, "Are you sure you want to apply these changes?", "Overall risk: ", "[y]es / [n]o") {
-				if !strings.Contains(shown, text) {
-					t.Errorf("the terminal should show %q:\n%s", text, terminal(d.app))
-				}
-			}
-			for _, text := range tc.hidden {
-				if strings.Contains(shown, text) {
-					t.Errorf("the terminal should not show %q:\n%s", text, terminal(d.app))
-				}
-			}
-		})
+func TestApplyConfirmation_GivenMoreDestroyedThanRows_ShouldScrollToTheLastAndStillTakeAYes(t *testing.T) {
+	addresses := confirmAddresses(30, "r")
+	plan := &sdk.PlanSummary{ToDelete: len(addresses)}
+	for _, address := range addresses {
+		plan.Changes = append(plan.Changes, sdk.PlanChange{Resource: sdk.Resource{Address: address}, Action: sdk.ActionDelete})
 	}
+	forEachLayout(t, func(t *testing.T, standalone bool) {
+		s := openApplyConfirmation(t, standalone, tfuiapply.Input{Risk: "Overall risk: HIGH", Plan: plan})
+		s.resize(80, 16)
+		assertDrawn(t, s.app, "Are you sure you want to apply these changes?", "Plan: 30 to destroy", "Overall risk: HIGH", addresses[0], "[y]es / [n]o")
+
+		for range len(addresses) {
+			s.send(tea.KeyMsg{Type: tea.KeyDown})
+		}
+
+		assertDrawn(t, s.app, "Are you sure you want to apply these changes?", addresses[len(addresses)-1], "[y]es / [n]o")
+		s.start(keyPress("y"))
+		if !applyRuns(s) {
+			t.Errorf("y does nothing over\n%s", s.screen())
+		}
+	})
 }
 
 // These changes are none of add, change, destroy or replace, so the confirmation has
