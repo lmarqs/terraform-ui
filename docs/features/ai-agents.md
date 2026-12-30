@@ -60,7 +60,7 @@ To read or review, use `tfui` instead of `terraform`:
 When a command fails, it exits 1 and terraform's error is on stderr.
 ```
 
-The [I/O contract](../reference/cli-io-contract.md#headless-mode) has the output and exit codes of every command.
+The [I/O contract](../reference/cli-io-contract.md#full-io-table) has the output and exit codes of every command.
 
 ## Commands that change something
 
