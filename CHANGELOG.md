@@ -1,3 +1,13 @@
+## [2.13.4](https://github.com/lmarqs/terraform-ui/compare/v2.13.3...v2.13.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* **apply:** list every address that an apply destroys or replaces ([4b038ed](https://github.com/lmarqs/terraform-ui/commit/4b038ed814e60fddfee5645aaa2d87304b738490))
+* **plan,risk:** show a loaded plan that failed as any plan, under the line that says so ([4eb2a4d](https://github.com/lmarqs/terraform-ui/commit/4eb2a4d5174582f116d44e8c0ee0267065241ca5))
+* **plan:** claim nothing about the changes that a failed plan does not have ([7e94556](https://github.com/lmarqs/terraform-ui/commit/7e94556a63583f115caf4d17d15cc7ba90c8cee4))
+* **risk:** assess a plan with the policy as it was read ([7cf178a](https://github.com/lmarqs/terraform-ui/commit/7cf178a56c7f0e9fd7ecd22feb8908387e87bd3d))
+
 ## [2.13.3](https://github.com/lmarqs/terraform-ui/compare/v2.13.2...v2.13.3) (2026-12-30)
 
 
