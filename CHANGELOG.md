@@ -1,3 +1,10 @@
+## [2.13.2](https://github.com/lmarqs/terraform-ui/compare/v2.13.1...v2.13.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **state:** answer and exit after tfui state taint and untaint ([8c3a1cd](https://github.com/lmarqs/terraform-ui/commit/8c3a1cd0717ca3eaeefd336eb30a553c01fa9d89)), closes [#358](https://github.com/lmarqs/terraform-ui/issues/358)
+
 ## [2.13.1](https://github.com/lmarqs/terraform-ui/compare/v2.13.0...v2.13.1) (2026-12-30)
 
 
