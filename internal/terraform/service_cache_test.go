@@ -60,13 +60,13 @@ func TestNewServiceCache_WhenCreated_ShouldReturnEmptyCache(t *testing.T) {
 		t.Fatal("NewServiceCache() returned nil")
 	}
 
-	t.Run("ShouldReturnNilForGetPlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
+	t.Run("ShouldReturnNoSeededPlan", func(t *testing.T) {
+		plan, ok, _ := c.SeededPlan(false)
 		if ok {
-			t.Error("GetPlan() ok = true, want false")
+			t.Error("SeededPlan(false) ok = true, want false")
 		}
 		if plan != nil {
-			t.Errorf("GetPlan() = %v, want nil", plan)
+			t.Errorf("SeededPlan(false) = %v, want nil", plan)
 		}
 	})
 
@@ -105,12 +105,12 @@ func TestServiceCache_WhenSeedPlanFromFile_ShouldCachePlan(t *testing.T) {
 	}
 
 	t.Run("ShouldReturnCachedPlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
+		plan, ok, _ := c.SeededPlan(false)
 		if !ok {
-			t.Fatal("GetPlan() ok = false, want true")
+			t.Fatal("SeededPlan(false) ok = false, want true")
 		}
 		if plan == nil {
-			t.Fatal("GetPlan() returned nil plan")
+			t.Fatal("SeededPlan(false) returned nil plan")
 		}
 		if plan.ToCreate != 1 {
 			t.Errorf("plan.ToCreate = %d, want 1", plan.ToCreate)
@@ -135,12 +135,12 @@ func TestServiceCache_WhenSeedPlanFromBytes_ShouldCachePlan(t *testing.T) {
 	}
 
 	t.Run("ShouldReturnCachedPlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
+		plan, ok, _ := c.SeededPlan(false)
 		if !ok {
-			t.Fatal("GetPlan() ok = false, want true")
+			t.Fatal("SeededPlan(false) ok = false, want true")
 		}
 		if plan == nil {
-			t.Fatal("GetPlan() returned nil plan")
+			t.Fatal("SeededPlan(false) returned nil plan")
 		}
 		if plan.ToCreate != 1 {
 			t.Errorf("plan.ToCreate = %d, want 1", plan.ToCreate)
@@ -161,12 +161,12 @@ func TestServiceCache_WhenSeedPlanWithInvalidJSON_ShouldReturnError(t *testing.T
 		t.Error("SeedPlan() with invalid JSON: want error")
 	}
 
-	plan, ok := c.GetPlan()
+	plan, ok, _ := c.SeededPlan(false)
 	if ok {
-		t.Error("GetPlan() after failed seed: ok = true, want false")
+		t.Error("SeededPlan(false) after failed seed: ok = true, want false")
 	}
 	if plan != nil {
-		t.Errorf("GetPlan() after failed seed = %v, want nil", plan)
+		t.Errorf("SeededPlan(false) after failed seed = %v, want nil", plan)
 	}
 }
 
@@ -369,12 +369,12 @@ func TestServiceCache_WhenInvalidateAll_ShouldPreserveStdinSourcedData(t *testin
 	c.InvalidateAll()
 
 	t.Run("ShouldPreserveStdinPlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
+		plan, ok, _ := c.SeededPlan(false)
 		if !ok {
-			t.Fatal("GetPlan() ok = false, want true (stdin data preserved)")
+			t.Fatal("SeededPlan(false) ok = false, want true (stdin data preserved)")
 		}
 		if plan == nil {
-			t.Fatal("GetPlan() = nil, want non-nil")
+			t.Fatal("SeededPlan(false) = nil, want non-nil")
 		}
 		if plan.ToCreate != 1 {
 			t.Errorf("plan.ToCreate = %d, want 1", plan.ToCreate)
@@ -484,9 +484,9 @@ func TestServiceCache_WhenInvalidateAll_ShouldReReadFileSourcedData(t *testing.T
 	c.InvalidateAll()
 
 	t.Run("ShouldReReadPlanFromFile", func(t *testing.T) {
-		plan, ok := c.GetPlan()
+		plan, ok, _ := c.SeededPlan(false)
 		if !ok {
-			t.Fatal("GetPlan() ok = false after re-read")
+			t.Fatal("SeededPlan(false) ok = false after re-read")
 		}
 		if plan.ToCreate != 2 {
 			t.Errorf("plan.ToCreate = %d, want 2 (re-read from updated file)", plan.ToCreate)
@@ -524,9 +524,9 @@ func TestServiceCache_WhenInvalidateState_ShouldOnlyAffectState(t *testing.T) {
 	})
 
 	t.Run("ShouldPreservePlan", func(t *testing.T) {
-		plan, ok := c.GetPlan()
+		plan, ok, _ := c.SeededPlan(false)
 		if !ok {
-			t.Fatal("GetPlan() ok = false, want true (plan should be preserved)")
+			t.Fatal("SeededPlan(false) ok = false, want true (plan should be preserved)")
 		}
 		if plan.ToCreate != 5 {
 			t.Errorf("plan.ToCreate = %d, want 5", plan.ToCreate)
@@ -628,7 +628,7 @@ func TestServiceCache_WhenConcurrentAccess_ShouldNotPanic(t *testing.T) {
 	for i := 0; i < goroutines; i++ {
 		go func() {
 			defer wg.Done()
-			c.GetPlan()
+			c.SeededPlan(false)
 		}()
 		go func() {
 			defer wg.Done()
@@ -688,7 +688,7 @@ func TestServiceCache_WhenConcurrentInvalidateAndGet_ShouldNotPanic(t *testing.T
 		}()
 		go func() {
 			defer wg.Done()
-			c.GetPlan()
+			c.SeededPlan(false)
 		}()
 		go func() {
 			defer wg.Done()
@@ -711,8 +711,8 @@ func TestServiceCache_WhenInvalidateAllWithDeletedFile_ShouldClearData(t *testin
 		t.Fatal(err)
 	}
 
-	plan, ok := c.GetPlan()
-	if !ok || plan == nil {
+	plan, ok, err := c.SeededPlan(false)
+	if err != nil || !ok || plan == nil {
 		t.Fatal("plan should be cached before file removal")
 	}
 
@@ -722,12 +722,12 @@ func TestServiceCache_WhenInvalidateAllWithDeletedFile_ShouldClearData(t *testin
 
 	c.InvalidateAll()
 
-	plan, ok = c.GetPlan()
-	if ok {
-		t.Error("GetPlan() ok = true after invalidation with deleted file, want false")
+	plan, ok, err = c.SeededPlan(false)
+	if !ok || err == nil {
+		t.Errorf("SeededPlan(false) ok = %v, error = %v after invalidation with deleted file, want the read error", ok, err)
 	}
 	if plan != nil {
-		t.Errorf("GetPlan() = %v, want nil after invalidation with deleted file", plan)
+		t.Errorf("SeededPlan(false) = %v, want nil after invalidation with deleted file", plan)
 	}
 }
 
@@ -771,8 +771,8 @@ func TestServiceCache_WhenInvalidatePlanWithCorruptedFile_ShouldClearData(t *tes
 		t.Fatal(err)
 	}
 
-	plan, ok := c.GetPlan()
-	if !ok || plan == nil {
+	plan, ok, err := c.SeededPlan(false)
+	if err != nil || !ok || plan == nil {
 		t.Fatal("plan should be cached before corruption")
 	}
 
@@ -782,12 +782,12 @@ func TestServiceCache_WhenInvalidatePlanWithCorruptedFile_ShouldClearData(t *tes
 
 	c.InvalidateAll()
 
-	plan, ok = c.GetPlan()
-	if ok {
-		t.Error("GetPlan() ok = true after invalidation with corrupted file, want false")
+	plan, ok, err = c.SeededPlan(false)
+	if !ok || err == nil {
+		t.Errorf("SeededPlan(false) ok = %v, error = %v after invalidation with corrupted file, want the read error", ok, err)
 	}
 	if plan != nil {
-		t.Errorf("GetPlan() = %v, want nil", plan)
+		t.Errorf("SeededPlan(false) = %v, want nil", plan)
 	}
 }
 
@@ -795,12 +795,12 @@ func TestServiceCache_WhenInvalidatePlanWithSourceNone_ShouldDoNothing(t *testin
 	c := NewServiceCache()
 	c.InvalidateAll()
 
-	plan, ok := c.GetPlan()
+	plan, ok, _ := c.SeededPlan(false)
 	if ok {
-		t.Error("GetPlan() ok = true, want false")
+		t.Error("SeededPlan(false) ok = true, want false")
 	}
 	if plan != nil {
-		t.Errorf("GetPlan() = %v, want nil", plan)
+		t.Errorf("SeededPlan(false) = %v, want nil", plan)
 	}
 }
 
@@ -812,12 +812,12 @@ func TestServiceCache_WhenInvalidatePlanWithSourceStdin_ShouldPreserveData(t *te
 
 	c.InvalidateAll()
 
-	plan, ok := c.GetPlan()
+	plan, ok, _ := c.SeededPlan(false)
 	if !ok {
-		t.Fatal("GetPlan() ok = false, want true (stdin is immutable)")
+		t.Fatal("SeededPlan(false) ok = false, want true (stdin is immutable)")
 	}
 	if plan == nil {
-		t.Fatal("GetPlan() = nil, want non-nil")
+		t.Fatal("SeededPlan(false) = nil, want non-nil")
 	}
 }
 
@@ -898,7 +898,7 @@ func TestServiceCache_SeededPlanReread(t *testing.T) {
 				t.Errorf("SeededPlan(true) returned %d changes, want %d", len(plan.Changes), tc.wantChanges)
 			}
 			if tc.wantOK {
-				cached, _ := c.GetPlan()
+				cached, _, _ := c.SeededPlan(false)
 				if len(cached.Changes) != tc.wantChanges {
 					t.Errorf("cache holds %d changes after SeededPlan(true), want %d", len(cached.Changes), tc.wantChanges)
 				}
@@ -933,9 +933,6 @@ func TestServiceCache_SeededPlanReread_WhenFileFails_ShouldDropThePlanAndRestore
 			if !ok || plan != nil {
 				t.Fatalf("SeededPlan(true) = %v, ok %v; want a nil plan with ok true, so the caller shows the error and runs no terraform", plan, ok)
 			}
-			if cached, ok := c.GetPlan(); ok || cached != nil {
-				t.Errorf("GetPlan() = %v, %v after the failed re-read; want no plan", cached, ok)
-			}
 			if again, ok, err := c.SeededPlan(true); !ok || again != nil || err == nil {
 				t.Errorf("second SeededPlan(true) of the same broken file = %v, ok %v, err %v; want the error again, ok true", again, ok, err)
 			}
@@ -956,8 +953,8 @@ func TestServiceCache_SeededPlanReread_WhenFileFails_ShouldDropThePlanAndRestore
 			if err != nil || !ok || restored == nil || len(restored.Changes) != 3 {
 				t.Fatalf("SeededPlan(true) after the fix = %v, ok %v, err %v; want the 3 changes of the rewritten file", restored, ok, err)
 			}
-			if cached, ok := c.GetPlan(); !ok || len(cached.Changes) != 3 {
-				t.Errorf("GetPlan() after the fix = %v, %v; want the restored plan", cached, ok)
+			if cached, ok, _ := c.SeededPlan(false); !ok || len(cached.Changes) != 3 {
+				t.Errorf("SeededPlan(false) after the fix = %v, %v; want the restored plan", cached, ok)
 			}
 		})
 	}
@@ -1045,8 +1042,8 @@ func TestServiceCache_SeededPlanReread_WhenSourceIsNotAFile_ShouldKeepThePlan(t 
 					t.Fatalf("SeededPlan(true) = %v, ok %v, err %v; want the 1 cached change", plan, ok, err)
 				}
 			}
-			if cached, ok := c.GetPlan(); !ok || len(cached.Changes) != 1 {
-				t.Errorf("GetPlan() = %v, %v; want the cached plan", cached, ok)
+			if cached, ok, _ := c.SeededPlan(false); !ok || len(cached.Changes) != 1 {
+				t.Errorf("SeededPlan(false) = %v, %v; want the cached plan", cached, ok)
 			}
 		})
 	}

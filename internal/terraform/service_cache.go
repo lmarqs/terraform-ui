@@ -99,16 +99,6 @@ func readStateFile(path string) ([]sdk.Resource, *tfjson.State, error) {
 	return LoadState(raw)
 }
 
-// GetPlan returns the cached plan or (nil, false) if not available.
-func (c *ServiceCache) GetPlan() (*sdk.PlanSummary, bool) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.planSource.kind == sourceNone {
-		return nil, false
-	}
-	return c.plan, c.plan != nil
-}
-
 // SeededPlan returns the plan seeded from a file or stdin, with ok false when
 // there is none. A file is read again when reread is set; stdin cannot be.
 // A read or parse error comes back with ok true and no plan: the cached plan is

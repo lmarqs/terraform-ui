@@ -31,7 +31,7 @@ func TestPlan_WhenCacheHoldsSeededPlan_ShouldReturnItWithoutTerraform(t *testing
 	if err := cache.SeedPlan(planFixturePath(t), nil); err != nil {
 		t.Fatalf("seeding plan: %v", err)
 	}
-	seeded, ok := cache.GetPlan()
+	seeded, ok, _ := cache.SeededPlan(false)
 	if !ok || len(seeded.Changes) == 0 {
 		t.Fatalf("fixture plan not cached: ok=%v", ok)
 	}

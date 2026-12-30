@@ -44,7 +44,7 @@ var fileFlags = map[string]func(value string) (string, error){
 	"-plan": func(value string) (string, error) {
 		cache := terraform.NewServiceCache()
 		err := PreseedSources{Plan: value}.Seed(cache)
-		if plan, ok := cache.GetPlan(); ok && len(plan.Changes) == 1 {
+		if plan, ok, _ := cache.SeededPlan(false); ok && len(plan.Changes) == 1 {
 			return plan.Changes[0].Resource.Address, err
 		}
 		return "", err

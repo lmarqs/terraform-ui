@@ -1129,7 +1129,7 @@ func erroredSummary(addresses ...string) *sdk.PlanSummary {
 	return summary
 }
 
-func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAboveTheListAndNeverCallItTargeted(t *testing.T) {
+func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAboveTheListAndNeverCallItTargetedOrUpToDate(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		summary *sdk.PlanSummary
@@ -1161,12 +1161,26 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAboveTheListAndNeverCallItTa
 			if rows := strings.Count(view, "\n") + 1; rows > tc.height {
 				t.Errorf("view takes %d rows of %d:\n%s", rows, tc.height, view)
 			}
-			for _, unwanted := range []string{"[targeted]", "targeted resources"} {
+			for _, unwanted := range []string{"[targeted]", "No changes", "up-to-date"} {
 				if strings.Contains(view, unwanted) {
 					t.Errorf("view says %q:\n%s", unwanted, view)
 				}
 			}
 		})
+	}
+}
+
+func TestView_GivenALoadedPlanThatFailedInANarrowPaneOfTwoRows_ShouldShowThatItFailedAndTheSelectedChange(t *testing.T) {
+	p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+	defer p.Shutdown()
+	p.Activate(Input{})
+	p.Update(PlanResultMsg{Summary: erroredSummary("aws_s3_bucket.a", "aws_s3_bucket.b")})
+	pressKeys(p, "j")
+
+	rows := strings.Split(ansi.Strip(p.View(40, 2)), "\n")
+
+	if len(rows) != 2 || !strings.HasPrefix(rows[0], "Plan failed: ") || ansi.StringWidth(rows[0]) > 40 || !strings.Contains(rows[1], "aws_s3_bucket.b") {
+		t.Errorf("rows = %q, want the start of the notice in 40 cells and the selected change", rows)
 	}
 }
 

@@ -535,12 +535,11 @@ func (e *Plugin) View(width, height int) string {
 		return sdk.StyleError.Render("Error: " + e.errMsg)
 
 	case sdk.StatusDone:
-		var notice []string
 		if e.errored() {
-			notice = wrapFooter(width, sdk.StyleError.Render(sdk.ErroredPlanNotice))
+			notice := ui.FitLine(sdk.StyleError.Render(sdk.ErroredPlanNotice), "", "", width)
+			return ui.ClipHeight(notice+"\n"+e.renderResults(width, height-1), height)
 		}
-		results := e.renderResults(width, height-len(notice))
-		return ui.ClipHeight(strings.Join(append(notice, results), "\n"), height)
+		return ui.ClipHeight(e.renderResults(width, height), height)
 
 	default:
 		return ""
@@ -601,12 +600,15 @@ func (e *Plugin) renderResults(width, height int) string {
 	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows), sections), width, layout.bodyRows))
 }
 
-// renderSummary counts the changes, or says that there are none.
+// renderSummary counts the changes, or says that there are none, which a failed plan
+// cannot tell.
 func (e *Plugin) renderSummary() string {
 	kind := e.summary.Marks(false)
 	switch {
 	case !e.summary.Empty():
 		return e.summary.SummaryLine() + e.summary.Marks(e.targeted)
+	case e.errored():
+		return ""
 	case e.targeted:
 		return sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.") + kind
 	case kind != "":
@@ -730,7 +732,7 @@ func (e *Plugin) Stdout() ([]byte, error) {
 		return nil, nil
 	case e.input.JSON:
 		return e.summary.JSON, nil
-	case e.status == sdk.StatusError:
+	case e.status == sdk.StatusError, e.errored() && e.summary.Empty():
 		return nil, nil
 	}
 
