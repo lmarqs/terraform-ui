@@ -22,15 +22,14 @@ Apply the plan you reviewed, after a confirmation that says what changes, how ri
 |---|---|---|
 | Apply all changes | `p` → `a` → `y` | `tfui apply` → `a` → `y` |
 | Apply specific resources | `p` → pin X → `a` → review → `a` → `y` | `tfui apply -target X` → `a` → `y` |
-| Apply a saved plan | — | `tfui apply prod.tfplan` |
+| Apply a saved plan, without a question | — | `tfui apply prod.tfplan` |
 | Apply without review or confirmation | `p` → `A` | `tfui apply -auto-approve` |
-| Check apply result | Success/error screen | Exit code + stderr outcome |
 
 ## In tfui
 
 Press `a` in Plan after reviewing the changes. Opened from Home, Apply shows the last apply of the session, or asks you to plan first when there was none.
 
-Apply runs every change in the plan and shows terraform's log with the elapsed time. To apply only some resources, see [Targeting](#targeting).
+Apply runs every change in the plan and shows terraform's log. To apply only some resources, see [Targeting](#targeting).
 
 ### Confirmation
 
@@ -45,31 +44,21 @@ Destroys or replaces:
 ```
 
 - The counts, the marks such as `[targeted]` and `[destroy]`, and the risk are those of the Plan view.
-- The counts include forgets, moves, imports, output changes and action invocations, as in `Plan: 1 to forget, 1 output to change`.
 - The risk line reads `Risk not assessed yet` when you ask to apply before the assessment ends.
-- `Destroys or replaces:` lists every address. `↑` and `↓` scroll what stands between the question and `[y]es / [n]o` when it does not fit. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
-
-### Result
-
-A successful apply shows `Apply complete. Resources: …` with terraform's counts, or only `Apply complete.` when terraform printed none, and the duration.
-
-After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan marked stale without running terraform, and `a` or `A` there makes a new plan to review; a standalone `tfui apply` quits on `Esc`. A failed `tfui apply -auto-approve` can be retried with `Ctrl+r`.
+- `Destroys or replaces:` lists every address; `↑` and `↓` scroll it. A deposed object shows its key, as in `aws_instance.web (deposed abcd1234)`: the live object at that address stays.
 
 ### Keys
 
 | Key | Action | When |
 |-----|--------|------|
-| `y` / `Y` | Confirm and apply | Confirming |
-| `n` / `N` / `Esc` | Cancel and return to Plan | Confirming |
-| `Ctrl+C` | Cancel terraform; press it again to be asked whether to quit | Running |
+| `y` / `n` | [Apply, or return to Plan](../reference/keys.md#answer-a-question) | Confirming |
+| `Ctrl+C` | [Stop terraform](../reference/keys.md#stop-terraform-with-ctrlc) | Running |
 | `l` | Show the terraform log | Done, Error |
-| `j` / `k` / `↑` / `↓` | Move by one | Log |
-| `PgUp` / `PgDn` | Move by a page | Log |
-| `g` / `G` / `Home` / `End` | Jump to the first/last row | Log |
-| `Esc` | Return to the result | Finished log |
 | `Ctrl+r` | Retry | Error, after `tfui apply -auto-approve` |
-| `Esc` | Back to Plan; quits a standalone `tfui apply`, but not while the apply runs. [A running apply goes on](../reference/keys.md#leave-a-view-while-it-works) | Always |
-| `q` | Back to Home, where a running apply goes on; quits a standalone `tfui apply`, which tfui [refuses](../reference/keys.md#a-view-started-as-a-command) while the apply runs | Always |
+
+The apply goes on when you [leave the view](../reference/keys.md#leave-a-view-while-it-works).
+
+After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan, now [stale](plan.md#what-a-and-a-do): `a` or `A` there makes a new plan to review.
 
 ## Targeting
 
@@ -81,61 +70,34 @@ After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan mark
 - `tfui apply -auto-approve -target X` plans and applies in one run.
 - To apply what an earlier plan showed, save it: `tfui plan -target X -out=x.tfplan`, then `tfui apply x.tfplan`. `tfui apply` alone plans every pending change.
 
-## Moving between screens
-
-```text
-Plan ──a──→ Apply (confirming)
-               ├── y ──→ Apply (running)
-               └── n/Esc ──→ Plan
-Plan ──A──→ Apply (running)
-Plan ──a or A, plan stale──→ Plan (new plan, nothing applied)
-
-Apply (running) ──→ Apply (success)
-                └─→ Apply (error) ──Esc──→ Plan (same plan, stale)
-```
-
 ## On the command line
 
 ```bash
 # Review the plan, then confirm the apply
-tfui apply -project ./infra
+tfui apply
 
-# Skip review and confirmation (a non-interactive apply needs this or a plan file)
-tfui apply -project ./infra -auto-approve
-
-# Headless: no animation. As with terraform without a TTY, leaving out
-# both -auto-approve and a plan file fails with "apply not allowed for non-interactive use" (exit 1).
-tfui apply -project ./infra -ci -auto-approve
-
-# Apply only specific resources
-tfui apply -project ./infra -target aws_instance.web
-
-# With chdir
-tfui apply -project ./infra -chdir modules/networking
+# Headless: needs -auto-approve or a plan file
+tfui apply -ci -auto-approve
 ```
+
+The [CLI reference](../reference/cli-reference.md#tfui-apply) has the flags.
 
 ### Output Examples
 
-Apply writes nothing to stdout. The outcome goes to stderr, and the exit code is the signal. A successful run prints the same sentence as the success screen:
+Apply writes nothing to stdout. The outcome goes to stderr, and the [exit code](../reference/cli-io-contract.md#exit-codes) is the signal. The counts are terraform's, and are left out when terraform printed none:
 
 ```text
 Apply complete. Resources: 1 added, 0 changed, 0 destroyed.
 ```
 
-When terraform invoked any provider actions, their count follows:
+When terraform invoked any provider actions, ` Actions: 4 invoked.` follows.
 
-```text
-Apply complete. Resources: 1 added, 0 changed, 0 destroyed. Actions: 4 invoked.
-```
-
-Terraform prints no counts for a failed run, so the outcome reports the resources that did finish, without a count of actions:
+After a failed run, the outcome counts the resources that did finish, without the actions:
 
 ```text
 Error: creating local_file: ...
 Applied before the failure: 1 added, 0 changed, 0 destroyed.
 ```
-
-Exit codes: see [CLI I/O contract](../reference/cli-io-contract.md#exit-codes).
 
 ## Related
 
