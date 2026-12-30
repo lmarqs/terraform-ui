@@ -391,6 +391,28 @@ Lock Info:
 	}
 }
 
+func TestApp_GivenThePaletteOfPlanDuringAnApply_WhenTheApplyEnds_ShouldShowTheList(t *testing.T) {
+	d, _ := newFailingApplyApp(t, nil, []string{bucket})
+	d.drain(d.key('a'))
+	apply := d.key('y')
+	d.drain(d.press(tea.KeyEsc))
+	d.key('!')
+	if screen := d.screen(); !strings.Contains(screen, "Esc cancel") {
+		t.Fatalf("setup: want the palette:\n%s", screen)
+	}
+
+	d.drain(apply)
+
+	d.expect(t, "plan")
+	if screen := d.screen(); strings.Contains(screen, "Esc cancel") || !strings.Contains(screen, web) {
+		t.Errorf("want the list:\n%s", screen)
+	}
+	d.drain(d.key('t'))
+	if screen := d.screen(); !strings.Contains(screen, web) || strings.Contains(screen, bucket) {
+		t.Errorf("t asks about another resource than the selected one:\n%s", screen)
+	}
+}
+
 // Keys can reach the App right after the result of an apply, before any command the
 // result returns has run. The plan file and the pins are used by then.
 func TestApp_GivenAnApplyResult_WhenKeysComeBeforeWhatItCauses_ShouldPlanAgainWithoutTheUsedPins(t *testing.T) {

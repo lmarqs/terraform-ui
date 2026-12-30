@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/browser"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 	"github.com/muesli/termenv"
@@ -311,6 +312,18 @@ func TestPinsChanged_GivenFullView_ShouldKeepTheCursor(t *testing.T) {
 
 	assertEqual(t, "position", h.at(), "2/4")
 	assertEqual(t, "first row", h.Rows()[0], "[*] disk.n00 1G")
+}
+
+func TestPinsChanged_GivenAnOpenPalette_ShouldCloseItWithTheLastPin(t *testing.T) {
+	h := newHost(numbered(2), 0)
+	h.pin("disk.n00", "disk.n01")
+	h.stack.Push(frames.NewActionFrame("2 pinned resources", nil))
+
+	h.pin("disk.n00")
+	assertEqual(t, "frames with a pin", h.stack.Depth(), 1)
+
+	h.pin()
+	assertEqual(t, "frames without a pin", h.stack.Depth(), 0)
 }
 
 func TestCtrlP_GivenPins_ShouldToggleThePinnedOnlyViewUnderTheFilter(t *testing.T) {

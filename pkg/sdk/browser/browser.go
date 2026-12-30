@@ -19,7 +19,7 @@ import (
 type Options[T any] struct {
 	Plugin   *sdk.PluginBase                   // its log; its ID prefixes the log messages
 	Pins     sdk.PinSet                        // the plugin calls PinsChanged after each change of them
-	Stack    *sdk.Stack                        // where the filter opens
+	Stack    *sdk.Stack                        // where the filter and the plugin's palette open
 	Address  func(T) string                    // the resource address of an item
 	Row      func(item T, label string) string // an item after its pin marker; label is its address, or the last part of it in the tree
 	Inspect  func() tea.Cmd                    // runs on Enter, except on a module row
@@ -123,9 +123,12 @@ func (b *Browser[T]) TreeMode() bool { return b.treeMode }
 // Reveal follows.
 func (b *Browser[T]) LeavePinnedOnly() { b.pinnedOnly = false }
 
-// PinsChanged updates the pinned-only view, which ends with the last pin. Any other view
-// reads the pins when it draws.
+// PinsChanged updates the pinned-only view and the palette of the pinned resources, which
+// both end with the last pin. Any other view reads the pins when it draws.
 func (b *Browser[T]) PinsChanged() {
+	if _, open := b.Stack.Peek().(*frames.ActionFrame); open && !b.Pins.Pinned().HasAny() {
+		b.Stack.Pop()
+	}
 	if b.pinnedOnly {
 		b.setPinnedOnly(b.Pins.Pinned().HasAny())
 	}
