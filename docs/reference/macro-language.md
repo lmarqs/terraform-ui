@@ -9,216 +9,102 @@ audience: "Contributors writing macro tapes or tests"
 
 # Macro Language
 
-A tape is a text file of one command per line (`key`, `wait`, `assert`, `screenshot`, `resize`, `sleep`, `emit`). `tfui -macro ./file.tape` replays it headlessly against pre-loaded or empty data and prints the terraform commands the session would run. Tapes verify a view after a change, assert rendered content in CI, and capture screenshots for demos.
+A tape is a text file with one command per line, such as `key p`. `tfui -macro ./file.tape` plays it without a terminal and prints the terraform commands that the session would run. It never runs terraform. Tapes test a view, or make a screenshot or a demo.
 
 ## Invocation
 
-No TTY is required.
-
 ```bash
-# Run tape against a plan file
-tfui -plan ./plan.json -macro ./scripts/verify-plan.tape
+# Play a tape over a plan, a state, or both
+tfui -plan ./plan.json -state ./state.json -macro ./check.tape
 
-# Run tape against state
-tfui -state ./state.json -macro ./scripts/check-state.tape
+# The plan from stdin
+terraform show -json tfplan.out | tfui -plan - -macro ./check.tape
 
-# Both plan and state
-tfui -plan ./plan.json -state ./state.json -macro ./scripts/full-check.tape
-
-# Without pre-loaded data (for project-level flows like chdir selection)
-tfui -project ./my-infra -macro ./scripts/test-chdir.tape
-
-# Tape from stdin (one line, no trailing newline, semicolons between commands)
+# The tape from stdin: one line without a newline at its end, with semicolons between commands
 printf 'wait ready; key p; assert view aws_instance' | tfui -plan ./plan.json -macro -
-
-# CI pipeline
-terraform show -json tfplan.out | tfui -plan - -macro ./tests/verify-plan.tape
 ```
 
-Without `-plan` and `-state`, reads return empty data and, in a project with several members, the app starts at the chdir picker.
+What a view reads comes from `-plan` and `-state`. Without them the views are empty and, in a project with several members, the app starts at the chdir picker. Console evaluates nothing.
 
 ## Recording (`-record`)
 
-The `-record <dir>` flag captures rendered frames during macro playback (or interactive use). It is orthogonal to `-macro`:
+`-record <dir>` saves what the screen shows, of an interactive session or of a tape:
 
 ```bash
-# Record macro playback as frames (for GIF generation)
+# Record a session, which runs terraform as usual
+tfui -record ./my-session/
+
+# Replay its keys without running terraform, over a plan and a state from files
+tfui -plan ./plan.json -state ./state.json -macro ./my-session/recording.tape
+
+# Save the frames of a tape, such as for a GIF
 tfui -plan ./plan.json -macro ./demo.tape -record ./recording/
-
-# Record an interactive session (generates tape + frames)
-tfui -plan ./plan.json -record ./my-session/
 ```
 
-Output directory structure:
-```
-recording/
-├── manifest.json       # Frame timing + terminal dimensions
-├── recording.tape      # Reconstructed tape (interactive mode only)
-├── session.log         # Debug log (JSON lines)
-├── frame_0001.txt      # Rendered frames: at the start and after each macro command,
-│                       # or at each update of an interactive session
-├── frame_0002.txt
-└── ...
-```
+The directory then holds:
 
-Replay the generated `recording.tape` with `tfui -macro ./recording/recording.tape`.
+| File | Content |
+|---|---|
+| `recording.tape` | The keys you pressed, in an interactive session only |
+| `frame_0001.txt`, … | The screen at the start and after each command of a tape, or at each update of an interactive session |
+| `manifest.json` | When each frame came, and the size of the terminal |
+| `session.log` | The debug log, as JSON lines |
 
-The tape holds the keys you pressed, in order, also those that did nothing. Of a paste, it holds the text that a prompt or
-filter took. It never holds `Ctrl+u`, `Ctrl+p`, `Ctrl+h` or `Delete`, which the tape language has no name for.
+[`demo/`](https://github.com/lmarqs/terraform-ui/blob/main/demo/README.md) makes GIFs from the frames.
 
-**A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A
-replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view.
-For example, run Init, go Home, open Init again while it runs, and press `Enter` on its result: the replay opens a new
-form, and `Enter` adds a second `terraform init` to the printed commands. A command that you cancelled counts as
-completed in the replay.
+The tape leaves out `Ctrl+u`, `Ctrl+p`, `Ctrl+h` and `Delete`, which the tape language has no name for. Of a paste, it holds the text that a prompt or filter took.
 
-Before you reuse the tape of such a session, replay it without a pipe to `sh` and check the commands that it prints
-([Command Output](#command-output-stdout)).
+**Do not share a recording of a session where you typed or revealed a secret.** The frames show it, and `recording.tape` lists the keys. `session.log` leaves out the keys of any text input. Only you can read the frames, `manifest.json` and `recording.tape` (0600).
 
-A recording holds what the screen showed, including a sensitive value that you revealed with `x`. It also holds what you
-type: the frames show it, and `recording.tape` lists the keys. Do not share a recording of a session where you typed a
-secret. `session.log` leaves out the keys of any text input: Console, prompts, filters and the `:` command line.
-tfui makes the frames, `manifest.json` and `recording.tape` readable only by you (0600), also when it overwrites them.
-It creates missing directories with mode 0700; an existing directory keeps its mode.
-
-Frames can be stitched into GIFs using `demo/stitch.sh` (converts to asciicast, renders via `agg` or `vhs`).
+**A replay can differ from the session when you pressed keys while terraform ran, up to running a command again.** A replay ends each command before the next key, so a key in the tape acts on the result instead of on the running view, and a command that you cancelled counts as completed. Before you reuse such a tape, replay it without a pipe to `sh` and check the commands that it prints.
 
 ## Command Output (stdout)
 
-Every terraform operation triggered during macro playback, plan runs included, is recorded and printed to stdout after the macro completes. This enables piping macros into a shell:
+After the tape ends, stdout gets every terraform command that it recorded, plan runs included, each with [`-chdir=<dir>`](cli-reference.md#tfui-no-command). Pipe them to a shell to run them:
 
 ```bash
-# Generate and execute terraform commands via macro
-tfui -plan ./plan.json -state ./state.json -macro ./apply.tape | sh
-
-# Use tofu instead of terraform
-tfui -plan ./plan.json -state ./state.json -macro ./apply.tape -terraform-bin tofu | sh
-
-# Preview what would run
 tfui -plan ./plan.json -state ./state.json -macro ./taint.tape
-# stdout:
 # terraform -chdir=/work/project taint aws_instance.web
+
+tfui -plan ./plan.json -state ./state.json -macro ./taint.tape | sh
 ```
 
-Every recorded command carries `-chdir=<dir>`, [the directory terraform runs in](cli-reference.md#tfui-no-command).
+Before you do, for `-macro` and for `-dry-run`:
 
-## Safety
-
-Macro mode never runs the terraform binary.
-
-A recorded apply is of the plan that the recorded `terraform plan` makes, not of the one loaded with `-plan`.
-
-What a view reads (the plan, the list of resources, their details) comes from the `-plan`/`-state` data; without it the view is empty, and the workspace reads as `default`. So the commands that `-macro` and `-dry-run` record carry the settings that `tfui.hcl` gives `default`, whichever workspace is selected, and terraform runs them in the selected one when you pipe them to `sh`.
-
-They also carry the values of `-var` and of the `var` blocks in `tfui.hcl`, so the printed commands, and a file you save them to, hold them in plain text. Terraform also writes its command line to its own log when `TF_LOG` is set. Set a secret in the environment as `TF_VAR_<name>` instead. Terraform before 1.10 and OpenTofu before 1.11 refuse variables with a saved plan: there, remove `-var` and `-var-file` from the recorded `apply` of a plan file.
+- **A recorded apply is of the plan that the recorded `terraform plan` makes**, not of the one loaded with `-plan`.
+- **The commands hold the values of `-var` and of the `var` blocks in `tfui.hcl` in plain text.** Set a secret in the environment as `TF_VAR_<name>` [instead](cli-reference.md#tfui-plan).
+- **The workspace reads as `default`.** The commands carry the settings that `tfui.hcl` gives `default`, but terraform runs them in the workspace that is selected.
+- **Terraform before 1.10 and OpenTofu before 1.11 refuse variables with a saved plan.** There, remove `-var` and `-var-file` from the recorded `apply` of a plan file.
 
 ## Tape Format
 
-One command per line. Empty lines and lines starting with `#` are ignored.
+One command per line. Empty lines and lines starting with `#` are ignored. A comment takes a whole line: text after a command is read as its arguments.
 
 ```tape
-# This is a comment
-
+# Plan shows the instance
 key p
 wait ready
 assert view aws_instance
-screenshot /tmp/plan-view.txt
-```
-
-A comment takes a whole line: text after a command is read as its arguments.
-
-A tape given on stdin as a single line, with no trailing newline, may separate commands with semicolons:
-
-```bash
-printf 'key p; wait ready; assert view aws_instance' | tfui -plan ./plan.json -macro -
 ```
 
 ## Commands
 
-### `key <key>`
+| Command | What it does |
+|---|---|
+| `key <key>` | Presses a key |
+| `wait ready` | Waits until the view is not empty and shows no `Loading` |
+| `wait view <text>` | Waits until the view contains the text |
+| `assert view <text>` | Fails the macro if the view does not contain the text now |
+| `screenshot <path>` | Writes the view to a file that only you can read (0600), with ANSI escape codes on a color terminal and as plain text otherwise |
+| `resize <width> <height>` | Changes the size of the terminal, which is 80x24 at the start |
+| `sleep <duration>` | Pauses, such as `500ms`, `2s` or `1m30s`. Meant for demos: a test waits for a view |
+| `emit <event>` | Sends an app event: `stale` (plan invalidated), `refreshed` (state refreshed), `lock <who>` (state lock found) or `lock-clear` (lock gone) |
 
-Send a key event to the TUI.
+- A `key` is any single printable character, or `enter`, `esc`, `tab`, `backspace`, `up`, `down`, `left`, `right`, `pgup`, `pgdown`, `home`, `end`, `space`, `ctrl+c`, `ctrl+r`, `ctrl+w`, `ctrl+t` or `ctrl+s`.
+- Each `wait` gives up after 5 seconds.
+- The text of `wait` and `assert` is the rest of the line, with runs of spaces as one: `wait view 1 to add` matches "Plan: 1 to add".
 
-```tape
-key p
-key enter
-key space
-key ctrl+t
-key /
-```
-
-**Supported special keys:** `enter`, `esc`, `tab`, `backspace`, `up`, `down`, `left`, `right`, `pgup`, `pgdown`, `home`, `end`, `space`, `ctrl+c`, `ctrl+r`, `ctrl+w`, `ctrl+t`, `ctrl+s`
-
-**Single characters:** any single printable character (`a`–`z`, `0`–`9`, punctuation)
-
-### `wait ready`
-
-Block until the rendered view is non-empty and contains no `Loading`. Times out after 5 seconds, like every `wait`.
-
-```tape
-key p
-wait ready
-```
-
-### `wait view <substring>`
-
-Block until the rendered view contains the specified substring.
-
-```tape
-key p
-wait view to add
-```
-
-The substring is everything after `view `, with runs of spaces collapsed to one: `wait view 1 to add` matches "Plan: 1 to add".
-
-### `assert view <substring>`
-
-Immediately check that the rendered view contains the substring. Fails the macro if not found.
-
-```tape
-key p
-wait ready
-assert view aws_instance
-```
-
-### `screenshot <path>`
-
-Write the current rendered view to a file, styling included as the terminal's color profile renders it: raw ANSI escape codes on a color terminal, plain text otherwise. The file is readable only by you (0600), also when it already existed.
-
-```tape
-screenshot /tmp/plan-output.txt
-screenshot ./golden/state-view.txt
-```
-
-### `resize <width> <height>`
-
-Change the terminal dimensions for rendering.
-
-```tape
-resize 120 40
-```
-
-The default size is 80x24.
-
-### `sleep <duration>`
-
-Pause execution. Use sparingly — primarily for demos and recordings.
-
-```tape
-sleep 500ms
-sleep 2s
-```
-
-Accepts Go duration format: `100ms`, `1s`, `1m30s`.
-
-### `emit <event>`
-
-Inject an app event, as if it came from the event bus: `stale` (plan invalidated), `refreshed` (state refreshed), `lock <who>` (state lock detected) or `lock-clear` (lock cleared).
-
-```tape
-emit lock deploy-bot
-emit lock-clear
-```
+There are no loops, conditions or variables. For those, write a Go test with the `Driver` of `internal/macro`.
 
 ## Exit Codes
 
@@ -229,25 +115,7 @@ emit lock-clear
 | 2 | Syntax error in tape |
 | 3 | Timeout waiting for condition |
 
-## Examples
-
-### Apply all planned changes
-
-```tape
-wait ready
-key p
-wait view aws_instance.web
-key a
-wait view Are you sure
-key y
-```
-
-```bash
-# Outputs: terraform plan -out=<tmp>.tfplan, then terraform apply <tmp>.tfplan
-tfui -plan ./plan.json -state ./state.json -macro ./apply.tape | sh
-```
-
-### Apply targeted (pinned resource)
+## Example: apply one resource
 
 ```tape
 wait ready
@@ -261,85 +129,10 @@ wait view Are you sure
 key y
 ```
 
-```bash
-# Outputs: the plan run on entry, terraform plan -out=<tmp>.tfplan -target=aws_instance.web,
-# then terraform apply <tmp>.tfplan (targets go on plan, never on apply)
-tfui -plan ./plan.json -state ./state.json -macro ./apply-targeted.tape | sh
+This prints the plan of the start, the plan with the pinned resource, and the apply of that second plan:
+
+```text
+terraform -chdir=/work/project plan -out=<tmp>/1.tfplan
+terraform -chdir=/work/project plan -out=<tmp>/2.tfplan -target=aws_instance.web
+terraform -chdir=/work/project apply <tmp>/2.tfplan
 ```
-
-### Taint a resource
-
-```tape
-wait ready
-key s
-wait view aws_instance.web
-key t
-wait view Taint
-key y
-```
-
-```bash
-# Outputs: terraform taint aws_instance.web
-```
-
-### Delete from state
-
-```tape
-wait ready
-key s
-wait view aws_instance.web
-key d
-wait view Remove
-key y
-```
-
-```bash
-# Outputs: terraform state rm aws_instance.web
-```
-
-### CI visual regression
-
-```bash
-#!/bin/bash
-terraform show -json tfplan.out > plan.json
-tfui -plan ./plan.json -macro ./tests/macros/verify-plan.tape
-```
-
-### CI apply via macro
-
-```bash
-#!/bin/bash
-terraform show -json tfplan.out > plan.json
-terraform state pull > state.json
-tfui -plan ./plan.json -state ./state.json -macro ./deploy.tape | sh
-```
-
-## Programmatic Driver (Go API)
-
-For Go test files, use the driver directly instead of tape:
-
-```go
-import "github.com/lmarqs/terraform-ui/internal/macro"
-
-func TestPlanView(t *testing.T) {
-    app := newApp(t) // any tea.Model, typically a ui.App over a test service
-    d := macro.NewDriver(app, 80, 24)
-    d.Init()
-
-    d.SendKey("p")
-    err := d.WaitUntil(func(v string) bool {
-        return strings.Contains(v, "create")
-    }, 5*time.Second)
-    if err != nil {
-        t.Fatal(err)
-    }
-
-    if !d.ViewContains("aws_instance") {
-        t.Error("expected aws_instance in view")
-    }
-}
-```
-
-## Limitations
-
-- No loops, conditionals, or variables (use Go tests for complex logic)
