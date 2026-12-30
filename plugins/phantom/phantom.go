@@ -19,7 +19,6 @@ type Plugin struct {
 	expanded map[int]bool
 	total    int
 	real     int
-	errored  bool // the plan failed, so the counts cover only part of its changes
 	panel    *ui.ContentPanel
 	offset   int
 	blocks   []ui.Block // the rows of each item, as last drawn
@@ -83,7 +82,6 @@ func (e *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 
 // Analyze processes a plan summary and identifies phantom changes.
 func (e *Plugin) Analyze(summary *sdk.PlanSummary) {
-	e.errored = summary != nil && summary.Errored
 	if summary == nil || len(summary.Changes) == 0 {
 		e.status = sdk.StatusDone
 		e.phantoms = nil
@@ -183,14 +181,7 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) renderPhantoms(width, height int) string {
-	notice := ""
-	if e.errored {
-		notice = ansi.Truncate(sdk.StyleError.Render(sdk.ErroredPlanNotice), max(0, width), "") + "\n"
-	}
 	if len(e.phantoms) == 0 {
-		if e.errored {
-			return notice + sdk.StyleFaint.Render(fmt.Sprintf("No phantom changes among the %d planned.", e.total))
-		}
 		noPhantoms := sdk.StyleSuccess.Render("No phantom changes detected.")
 		summary := sdk.StyleFaint.Render(fmt.Sprintf("All %d changes are real modifications.", e.total))
 		return noPhantoms + "\n" + summary
@@ -209,12 +200,12 @@ func (e *Plugin) renderPhantoms(width, height int) string {
 	cursor := e.blocks[e.selected]
 
 	// The header takes its rows, unless the cursor's phantom is taller than what is left:
-	// it gets them, so its last line shows. That the plan failed stays.
-	header := notice + e.renderBanner(width)
+	// it gets them, so its last line shows.
+	header := e.renderBanner(width)
 	listHeight := height - strings.Count(header, "\n")
 	usualHeight := listHeight
 	if cursor.End-cursor.Start > listHeight {
-		listHeight, header = height-strings.Count(notice, "\n"), notice
+		listHeight, header = height, ""
 	}
 	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset, PageHeight: max(1, usualHeight)})
 	e.offset = offset

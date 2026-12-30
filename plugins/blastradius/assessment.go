@@ -118,9 +118,7 @@ func (e *Plugin) analyzeAssessment() {
 				impact.Unavailable = true
 			}
 		}
-		if e.planErrored() {
-			impact.Unscored = true
-		} else if !impact.Unavailable {
+		if !impact.Unavailable {
 			impact.Score = calculateImpact(group)
 		}
 		e.modules = append(e.modules, impact)

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/browser"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/frames"
@@ -536,7 +535,12 @@ func (e *Plugin) View(width, height int) string {
 		return sdk.StyleError.Render("Error: " + e.errMsg)
 
 	case sdk.StatusDone:
-		return ui.ClipHeight(e.renderResults(width, height), height)
+		var notice []string
+		if e.errored() {
+			notice = wrapFooter(width, sdk.StyleError.Render(sdk.ErroredPlanNotice))
+		}
+		results := e.renderResults(width, height-len(notice))
+		return ui.ClipHeight(strings.Join(append(notice, results), "\n"), height)
 
 	default:
 		return ""
@@ -569,13 +573,9 @@ func (e *Plugin) listActions() []ui.ActionChip {
 
 func (e *Plugin) renderResults(width, height int) string {
 	filterLine := e.list.FilterLine(width)
-	header := e.paneHeader(filterLine, width, height)
 	noMatches := len(e.list.Shown()) == 0 && len(e.summary.Changes) > 0
 	if noMatches && sectionStops(e.summary) == 0 {
 		noChanges := sdk.StyleFaintItalic.Render("No matching changes.") + e.summary.Marks(e.targeted)
-		if e.errored() {
-			return layoutPane(height, header, wrapFooter(width, e.renderOverallRisk()), barRows(e.list.Actions(), width), 0).render(noChanges)
-		}
 		if e.assessing || e.assessmentDiagnostic() != "" {
 			noChanges += "\n" + e.renderOverallRisk()
 		}
@@ -596,43 +596,23 @@ func (e *Plugin) renderResults(width, height int) string {
 	if notice != "" {
 		keep = len(wrapFooter(width, summary, notice))
 	}
+	header := wrapFooter(width, strings.TrimRight(filterLine, "\n"))
 	layout := layoutPane(height, header, footer, barRows(e.listActions(), width), keep)
 	return layout.render(e.list.Window(rows, e.itemBlocks(len(rows), sections), width, layout.bodyRows))
 }
 
-// renderSummary counts the changes, or says that there are none. The notice of a failed
-// plan stands for the latter: such a plan can lack changes.
+// renderSummary counts the changes, or says that there are none.
 func (e *Plugin) renderSummary() string {
 	kind := e.summary.Marks(false)
 	switch {
 	case !e.summary.Empty():
 		return e.summary.SummaryLine() + e.summary.Marks(e.targeted)
-	case e.errored():
-		return ""
 	case e.targeted:
 		return sdk.StyleSuccess.Render("No changes to the targeted resources. Other resources may have changes.") + kind
 	case kind != "":
 		return sdk.StyleSuccess.Render("No changes.") + kind
 	}
 	return sdk.StyleSuccess.Render("No changes. Infrastructure is up-to-date.")
-}
-
-// paneHeader is what stays above the list however short the pane is: that the plan
-// failed, and the filter. The notice takes one row where the whole of it would leave
-// the list none.
-func (e *Plugin) paneHeader(filterLine string, width, height int) []string {
-	var filter []string
-	if filterLine != "" {
-		filter = []string{strings.TrimRight(filterLine, "\n")}
-	}
-	if !e.errored() {
-		return filter
-	}
-	notice := wrapFooter(width, renderErroredNotice())
-	if len(notice)+len(filter) >= height {
-		notice = []string{ansi.Truncate(renderErroredNotice(), width, "…")}
-	}
-	return append(notice, filter...)
 }
 
 // errored reports whether the finished run shows a plan that failed. Only a loaded
@@ -674,8 +654,6 @@ func (e *Plugin) reviewNotice() string {
 	}
 	return sdk.StyleUpdate.Render("Nothing applied yet: review this plan, then press a or A again.")
 }
-
-func renderErroredNotice() string { return sdk.StyleError.Render(sdk.ErroredPlanNotice) }
 
 func renderNotAssessed() string { return sdk.StyleFaintItalic.Render("Risk not assessed yet") }
 

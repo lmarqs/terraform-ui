@@ -204,7 +204,7 @@ func (e *Plugin) View(width, height int) string {
 		return sdk.StyleFaintItalic.Render("Loading risk assessment... " + e.timer.FormatElapsed())
 	case outcomeDone:
 		return e.renderAnalysis(width, height)
-	case outcomePlanErrored, outcomeUnusable:
+	case outcomeUnusable:
 		if len(e.items) > 0 {
 			return e.renderAnalysis(width, height)
 		}
@@ -248,9 +248,6 @@ func (e *Plugin) renderAnalysis(width, height int) string {
 }
 
 func (e *Plugin) renderOverallBanner() string {
-	if e.planErrored() {
-		return sdk.StyleError.Render(sdk.ErroredPlanNotice)
-	}
 	if e.assessment.Status == sdk.AssessmentPartial || e.assessment.Status == sdk.AssessmentUnavailable {
 		counts := countRows(e.assessment)
 		message := fmt.Sprintf("Risk unavailable: %d of %d eligible mutations failed", counts.unavailable, counts.unavailable+counts.classified)

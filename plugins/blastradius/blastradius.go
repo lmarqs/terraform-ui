@@ -42,7 +42,6 @@ type ModuleImpact struct {
 	Score       ImpactScore
 	Unavailable bool
 	NotAssessed bool
-	Unscored    bool // the plan failed, so the module may have more changes
 }
 
 // Plugin implements the blast radius visualization feature.
@@ -197,16 +196,9 @@ func (e *Plugin) View(width, height int) string {
 }
 
 func (e *Plugin) renderBlastRadius(width, height int) string {
-	notice := ""
-	if e.planErrored() {
-		notice = ansi.Truncate(sdk.StyleError.Render(sdk.ErroredPlanNotice), max(0, width), "") + "\n"
-	}
 	if len(e.modules) == 0 {
 		if !e.assessment.Usable() {
-			return notice + sdk.StyleError.Render(e.unavailableBanner())
-		}
-		if notice != "" {
-			return strings.TrimSuffix(notice, "\n")
+			return sdk.StyleError.Render(e.unavailableBanner())
 		}
 		return sdk.StyleSuccess.Render("No changes. Blast radius is zero.")
 	}
@@ -224,13 +216,12 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	cursor := e.blocks[e.selected]
 
 	// The summary and the blank line under it take their rows, unless the cursor's module
-	// is taller than what is left: it gets them, so its last line shows. That the plan
-	// failed stays.
-	header := notice + ansi.Truncate(e.renderOverallSummary(), max(0, width), "") + "\n\n"
+	// is taller than what is left: it gets them, so its last line shows.
+	header := ansi.Truncate(e.renderOverallSummary(), max(0, width), "") + "\n\n"
 	listHeight := height - strings.Count(header, "\n")
 	usualHeight := listHeight
 	if cursor.End-cursor.Start > listHeight {
-		listHeight, header = height-strings.Count(notice, "\n"), notice
+		listHeight, header = height, ""
 	}
 	content, offset := e.panel.RenderWindow(ui.RenderWindowParams{Rows: rows, Width: width, Height: max(1, listHeight), Cursor: cursor.Start, CursorEnd: cursor.End, ScrollOffset: e.offset, PageHeight: max(1, usualHeight)})
 	e.offset = offset
@@ -238,10 +229,6 @@ func (e *Plugin) renderBlastRadius(width, height int) string {
 	lines := strings.Split(header+content, "\n")
 	return strings.Join(lines[:min(max(0, height), len(lines))], "\n")
 }
-
-// planErrored reports a plan that holds only part of its changes, so nothing here
-// is a complete result.
-func (e *Plugin) planErrored() bool { return e.summary != nil && e.summary.Errored }
 
 // unavailableBanner names the code that made the assessment unusable.
 func (e *Plugin) unavailableBanner() string {
@@ -282,9 +269,6 @@ func (e *Plugin) renderOverallSummary() string {
 
 	summary := fmt.Sprintf("%d module(s) affected, %d total change(s)", moduleCount, e.total)
 
-	if e.planErrored() {
-		return sdk.StyleFaint.Render(summary)
-	}
 	switch maxImpact {
 	case ImpactCritical:
 		return sdk.StyleRiskCritical.Render("CRITICAL BLAST RADIUS") + "  " + sdk.StyleFaint.Render(summary)
@@ -305,7 +289,7 @@ func (e *Plugin) renderModuleRow(mi ModuleImpact, idx int) string {
 
 	module := mi.Group.Module
 	impactBadge := renderImpactBadge(mi.Score)
-	if mi.Unavailable || mi.Unscored {
+	if mi.Unavailable {
 		impactBadge = sdk.StyleError.Render("[unavailable]")
 	}
 	if mi.NotAssessed {
@@ -414,8 +398,7 @@ func calculateImpact(group sdk.ModuleGroup) ImpactScore {
 
 func sortByImpact(modules []ModuleImpact) {
 	sort.Slice(modules, func(i, j int) bool {
-		scored := !modules[i].Unscored && !modules[j].Unscored
-		if scored && modules[i].Unavailable != modules[j].Unavailable {
+		if modules[i].Unavailable != modules[j].Unavailable {
 			return modules[i].Unavailable
 		}
 		if modules[i].Score != modules[j].Score {

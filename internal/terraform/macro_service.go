@@ -70,19 +70,9 @@ func (r *MacroService) record(command sdk.Command) {
 // PlanSnapshot reports whether the seeded plan is an immutable stdin snapshot.
 func (r *MacroService) PlanSnapshot() bool { return r.cache.PlanSnapshot() }
 
-// SeededPlan returns the plan loaded with -plan, or nil.
-func (r *MacroService) SeededPlan() *sdk.PlanSummary {
-	plan, _ := r.cache.GetPlan()
-	return plan
-}
-
-func (r *MacroService) planCommand(opts sdk.PlanOptions) sdk.Command {
-	opts.PlanFile = recordedPlanFile(opts.PlanFile)
-	return PlanCommand(r.settings, opts)
-}
-
 func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
-	r.record(r.planCommand(opts))
+	opts.PlanFile = recordedPlanFile(opts.PlanFile)
+	r.record(PlanCommand(r.settings, opts))
 	plan, ok, err := r.cache.SeededPlan(opts.Reread)
 	if err != nil || !ok {
 		return &sdk.PlanSummary{}, err

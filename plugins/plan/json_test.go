@@ -111,7 +111,7 @@ func TestOutputPort_GivenALoadedPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *
 		code       int
 	}{
 		{"with changes", erroredSummary(jsonAddress), false, nil, tree, notice, 1},
-		{"classified", erroredSummary("aws_db_instance.main"), false, &high, "+ aws_db_instance.main\n\nPlan: 1 to add, 0 to change, 0 to destroy.\n", notice, 1},
+		{"classified", erroredSummary("aws_db_instance.main"), false, &high, "+ aws_db_instance.main\n\nPlan: 1 to add, 0 to change, 0 to destroy.\nRisk: high\n", notice, 1},
 		{"without changes", erroredSummary(), false, nil, empty, notice, 1},
 		{"-json with changes", erroredSummary(jsonAddress), true, nil, jsonDocument, notice, 1},
 		{"-json without changes", erroredSummary(), true, nil, jsonDocument, notice, 1},

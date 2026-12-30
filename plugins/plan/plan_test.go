@@ -1129,7 +1129,7 @@ func erroredSummary(addresses ...string) *sdk.PlanSummary {
 	return summary
 }
 
-func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpToDate(t *testing.T) {
+func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAboveTheListAndNeverCallItTargeted(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		summary *sdk.PlanSummary
@@ -1143,7 +1143,7 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpTo
 		{"one change", erroredSummary("aws_s3_bucket.a"), nil, "", 40, "aws_s3_bucket.a"},
 		{"one change, -target", erroredSummary("aws_s3_bucket.a"), typedTarget, "", 40, "aws_s3_bucket.a"},
 		{"filter hides the change", erroredSummary("aws_s3_bucket.a"), nil, "nomatch", 40, "No matching changes."},
-		{"short pane", erroredSummary("aws_s3_bucket.a", "aws_s3_bucket.b"), nil, "", 3, ""},
+		{"short pane", erroredSummary("aws_s3_bucket.a", "aws_s3_bucket.b"), nil, "", 3, "aws_s3_bucket.a"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, h := newTestPluginWithHarness(&sdktest.MockService{})
@@ -1155,12 +1155,13 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpTo
 
 			view := ansi.Strip(p.View(120, tc.height))
 
-			for _, want := range []string{failedPlanNotice, tc.shown} {
-				if !strings.Contains(view, want) {
-					t.Errorf("view lacks %q:\n%s", want, view)
-				}
+			if !strings.HasPrefix(view, failedPlanNotice+"\n") || !strings.Contains(view, tc.shown) {
+				t.Errorf("view should start with %q and show %q:\n%s", failedPlanNotice, tc.shown, view)
 			}
-			for _, unwanted := range []string{"[targeted]", "targeted resources", "up-to-date"} {
+			if rows := strings.Count(view, "\n") + 1; rows > tc.height {
+				t.Errorf("view takes %d rows of %d:\n%s", rows, tc.height, view)
+			}
+			for _, unwanted := range []string{"[targeted]", "targeted resources"} {
 				if strings.Contains(view, unwanted) {
 					t.Errorf("view says %q:\n%s", unwanted, view)
 				}
@@ -1169,76 +1170,21 @@ func TestView_GivenALoadedPlanThatFailed_ShouldSaySoAndNeverCallItTargetedOrUpTo
 	}
 }
 
-func TestView_GivenALoadedPlanThatFailed_ShouldKeepTheRowBadgesWithoutAnOverallRisk(t *testing.T) {
-	for _, tc := range []struct {
-		filter, want string
-	}{
-		{"", "aws_db_instance.main [HIGH]"},
-		{"nomatch", "No matching changes."},
-	} {
-		t.Run("filter "+tc.filter, func(t *testing.T) {
-			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
-			defer p.Shutdown()
-			p.Activate(Input{})
-			p.Update(PlanResultMsg{Summary: erroredSummary("aws_db_instance.main")})
-			assessment := classifiedAt(sdk.RiskHigh)
-			p.assessing = false
-			p.setAssessment(&assessment)
-			p.list.SetFilter(tc.filter)
+func TestView_GivenALoadedPlanThatFailed_ShouldShowItsRiskAsForAnyPlan(t *testing.T) {
+	p, _ := newTestPluginWithHarness(&sdktest.MockService{})
+	defer p.Shutdown()
+	p.Activate(Input{})
+	p.Update(PlanResultMsg{Summary: erroredSummary("aws_db_instance.main")})
+	assessment := classifiedAt(sdk.RiskHigh)
+	p.assessing = false
+	p.setAssessment(&assessment)
 
-			view := ansi.Strip(p.View(120, 40))
+	view := ansi.Strip(p.View(120, 40))
 
-			if !strings.Contains(view, tc.want) {
-				t.Errorf("view lacks %q:\n%s", tc.want, view)
-			}
-			if strings.Contains(view, "Overall risk") {
-				t.Errorf("view rates the whole plan:\n%s", view)
-			}
-		})
-	}
-}
-
-func TestView_GivenAFailedPlanInAShortPane_ShouldKeepThatItFailed(t *testing.T) {
-	const (
-		failed = "Plan failed: "
-		none   = "No matching changes."
-	)
-	for _, tc := range []struct {
-		name          string
-		width, height int
-		filter        string
-		want          []string
-	}{
-		{"filter matching nothing", 80, 3, "xyz", []string{failed, "ᗊ: xyz", none}},
-		{"narrow, filter matching nothing", 40, 3, "xyz", []string{failed, "ᗊ: xyz", none}},
-		{"filter matching", 80, 3, "terraform", []string{failed, "ᗊ: terraform", "terraform_data.a"}},
-		{"narrow, filter matching", 40, 3, "terraform", []string{failed, "ᗊ: terraform", "terraform_data.a"}},
-		{"narrow with room for the whole notice", 40, 4, "terraform", []string{failed, "changes may be missing.", "ᗊ: terraform", "terraform_data.a"}},
-		{"2 rows, filter matching nothing", 40, 2, "xyz", []string{failed, "ᗊ: xyz"}},
-		{"2 rows, no filter", 40, 2, "", []string{failed, "terraform_data.a"}},
-		{"1 row, filter matching nothing", 80, 1, "xyz", []string{failed}},
-		{"1 row, filter matching", 80, 1, "terraform", []string{failed}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			p, _ := newTestPluginWithHarness(&sdktest.MockService{})
-			defer p.Shutdown()
-			p.Activate(Input{})
-			p.Update(PlanResultMsg{Summary: &sdk.PlanSummary{Preseeded: true, Incomplete: true, Errored: true, ToCreate: 1,
-				Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "terraform_data.a"}, Action: sdk.ActionCreate}}}})
-			p.list.SetFilter(tc.filter)
-
-			view := ansi.Strip(p.View(tc.width, tc.height))
-			rows := strings.Split(view, "\n")
-
-			if len(rows) != len(tc.want) {
-				t.Fatalf("drew %d rows, want %d:\n%s", len(rows), len(tc.want), view)
-			}
-			for i, want := range tc.want {
-				if !strings.Contains(rows[i], want) || ansi.StringWidth(rows[i]) > tc.width {
-					t.Errorf("row %d = %q, want %q within %d cells", i+1, rows[i], want, tc.width)
-				}
-			}
-		})
+	for _, want := range []string{"aws_db_instance.main [HIGH]", "Overall risk: HIGH"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("view lacks %q:\n%s", want, view)
+		}
 	}
 }
 

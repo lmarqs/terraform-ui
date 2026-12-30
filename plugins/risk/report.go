@@ -251,23 +251,30 @@ func instanceLabel(address, deposed string) string {
 }
 
 func (e *Plugin) Stderr() []byte {
+	var out []byte
+	if e.planErrored() {
+		out = []byte(sdk.ErroredPlanNotice + "\n")
+	}
 	if e.thresholdMet() {
-		return fmt.Appendf(nil, "risk threshold met: %s >= %s\n", e.assessment.OverallLevel.String(), thresholdName(e.threshold))
+		return fmt.Appendf(out, "risk threshold met: %s >= %s\n", e.assessment.OverallLevel.String(), thresholdName(e.threshold))
 	}
-	if e.outcome.diagnostic == "" {
-		return nil
+	if e.outcome.diagnostic != "" {
+		out = append(out, e.outcome.diagnostic+"\n"...)
 	}
-	return []byte(e.outcome.diagnostic + "\n")
+	return out
+}
+
+// planErrored reports an assessed plan that failed, so it holds only part of its changes.
+func (e *Plugin) planErrored() bool {
+	return e.assessment != nil && e.summary != nil && e.summary.Errored
 }
 
 func (e *Plugin) ExitCode() int {
-	switch e.outcome.kind {
-	case outcomeInvalidThreshold, outcomePlanFailed, outcomePlanErrored, outcomeUnusable:
+	switch {
+	case e.planErrored(), e.Status() == sdk.StatusError:
 		return 1
-	case outcomeDone:
-		if e.thresholdMet() {
-			return 3
-		}
+	case e.thresholdMet():
+		return 3
 	}
 	return 0
 }

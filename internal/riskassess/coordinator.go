@@ -229,7 +229,6 @@ func (c *Coordinator) run(ctx, issued context.Context, current *sdk.Context, sum
 	event := sdk.RiskAssessedEvent{Summary: summary}
 	selection, snapshot, failure := c.loadPolicy(current)
 	if failure != "" {
-		event.Summary = suppliedOrSeeded(summary, current)
 		event.Assessment = unavailable(failure)
 		return event
 	}
@@ -242,7 +241,6 @@ func (c *Coordinator) run(ctx, issued context.Context, current *sdk.Context, sum
 	policy := c.compile(ctx, snapshot)
 	if summary == nil {
 		if !policy.Compiled() {
-			event.Summary = suppliedOrSeeded(summary, current)
 			event.Assessment = c.assess(ctx, policy, sdk.PolicyEvidence{})
 			return event
 		}
@@ -253,21 +251,6 @@ func (c *Coordinator) run(ctx, issued context.Context, current *sdk.Context, sum
 	}
 	event.Assessment = c.evaluate(ctx, current, event.Summary, selection, policy)
 	return event
-}
-
-// seededPlanner is a Service that may hold a plan loaded with -plan. SeededPlan returns
-// it, or nil, and never starts terraform.
-type seededPlanner interface {
-	SeededPlan() *sdk.PlanSummary
-}
-
-// suppliedOrSeeded is the plan a policy failure is reported with: a loaded plan may
-// have failed itself, which its reader must learn too.
-func suppliedOrSeeded(summary *sdk.PlanSummary, current *sdk.Context) *sdk.PlanSummary {
-	if service, ok := current.Service.(seededPlanner); ok && summary == nil {
-		return service.SeededPlan()
-	}
-	return summary
 }
 
 // hostPlan returns the plan of current for the request of ctx.
