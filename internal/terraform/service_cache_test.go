@@ -151,9 +151,6 @@ func TestServiceCache_WhenSeedPlanFromBytes_ShouldCachePlan(t *testing.T) {
 		if c.planSource.kind != sourceStdin {
 			t.Errorf("planSource.kind = %v, want sourceStdin", c.planSource.kind)
 		}
-		if c.planSource.data == nil {
-			t.Error("planSource.data = nil, want non-nil")
-		}
 	})
 }
 
@@ -260,9 +257,6 @@ func TestServiceCache_WhenSeedStateFromBytes_ShouldCacheState(t *testing.T) {
 	t.Run("ShouldSetSourceStdin", func(t *testing.T) {
 		if c.stateSource.kind != sourceStdin {
 			t.Errorf("stateSource.kind = %v, want sourceStdin", c.stateSource.kind)
-		}
-		if c.stateSource.data == nil {
-			t.Error("stateSource.data = nil, want non-nil")
 		}
 	})
 }
@@ -1133,7 +1127,7 @@ func TestServiceCache_Preseeded_ShouldMarkOnlyAPlanLoadedWithThePlanFlag(t *test
 	}
 }
 
-func TestServiceCache_SeededPlanJSON(t *testing.T) {
+func TestServiceCache_SeededPlan_ShouldCarryTheBytesOfItsSource(t *testing.T) {
 	first, second := planJSONOf("null_resource.a"), planJSONOf("null_resource.a", "null_resource.b")
 	tests := []struct {
 		name    string
@@ -1162,14 +1156,14 @@ func TestServiceCache_SeededPlanJSON(t *testing.T) {
 			c := NewServiceCache()
 			tc.seed(t, c)
 
-			plan, got, ok, err := c.SeededPlanJSON(tc.reread)
+			plan, ok, err := c.SeededPlan(tc.reread)
 
-			if ok != tc.wantOK || (err != nil) != tc.wantErr || !bytes.Equal(got, tc.want) {
-				t.Errorf("SeededPlanJSON(%v) = %q, %v, %v; want %q, %v, error %v", tc.reread, got, ok, err, tc.want, tc.wantOK, tc.wantErr)
+			if ok != tc.wantOK || (err != nil) != tc.wantErr {
+				t.Errorf("SeededPlan(%v) = %v, %v; want %v, error %v", tc.reread, ok, err, tc.wantOK, tc.wantErr)
 			}
 			if tc.want == nil {
 				if plan != nil {
-					t.Errorf("SeededPlanJSON(%v) plan = %+v, want none", tc.reread, plan)
+					t.Errorf("SeededPlan(%v) plan = %+v, want none", tc.reread, plan)
 				}
 				return
 			}
@@ -1177,8 +1171,8 @@ func TestServiceCache_SeededPlanJSON(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(plan, parsed) {
-				t.Errorf("SeededPlanJSON(%v) plan = %+v, want the plan of its bytes %+v", tc.reread, plan, parsed)
+			if !bytes.Equal(plan.JSON, tc.want) || !reflect.DeepEqual(plan, parsed) {
+				t.Errorf("SeededPlan(%v) plan = %+v, want the plan of its bytes %+v", tc.reread, plan, parsed)
 			}
 		})
 	}

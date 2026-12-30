@@ -211,13 +211,6 @@ func TestPlugin_GivenOneEffectAlone_ShouldExitTwo(t *testing.T) {
 			if code := text.ExitCode(); code != 2 {
 				t.Errorf("ExitCode() = %d, want 2", code)
 			}
-
-			doc := newTestPlugin(&sdktest.MockService{})
-			doc.Activate(Input{JSON: true})
-			doc.Update(planJSONMsg{Summary: tt.summary})
-			if code := doc.ExitCode(); code != 2 {
-				t.Errorf("-json ExitCode() = %d, want 2", code)
-			}
 		})
 	}
 }

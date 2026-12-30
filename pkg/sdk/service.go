@@ -47,17 +47,9 @@ func (c stateListConfig) ShouldSkipCache() bool {
 type Service interface {
 	// Plan runs terraform plan with the given options and returns
 	// the parsed plan summary including changes, risk levels, and phantom detection.
+	// When terraform's document cannot be parsed, the summary holds only its JSON and
+	// comes with the error.
 	Plan(ctx context.Context, opts PlanOptions) (*PlanSummary, error)
-
-	// PlanJSON runs terraform plan once and returns the raw bytes of
-	// `terraform show -json` for it, with the summary parsed from those bytes. The
-	// schema of the bytes is terraform's, not tfui's. A plan given with -plan is
-	// returned as it was read, without a terraform run.
-	//
-	// When terraform's bytes cannot be parsed, they come back with a nil summary and
-	// the error. When terraform fails, or the file given with -plan cannot be read or
-	// parsed, only the error comes back.
-	PlanJSON(ctx context.Context, opts PlanOptions) (*PlanSummary, []byte, error)
 
 	// Apply runs terraform apply with the given options.
 	Apply(ctx context.Context, opts ApplyOptions) error

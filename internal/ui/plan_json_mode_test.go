@@ -15,8 +15,10 @@ import (
 func newJSONPlanApp(t *testing.T) (*appDriver, *sdktest.MockService, *tfuiplan.Plugin) {
 	t.Helper()
 	svc := listService()
-	svc.PlanJSONFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-		return changes(web, "aws_s3_bucket.data"), []byte(nthPlan(len(svc.PlanJSONCalls))), nil
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		summary := changes(web, "aws_s3_bucket.data")
+		summary.JSON = []byte(nthPlan(len(svc.PlanCalls)))
+		return summary, nil
 	}
 	d := newRoutedApp(t, svc, "plan")
 	d.app.standalone.Activate = func(p sdk.Plugin) tea.Cmd {
@@ -35,17 +37,11 @@ func assertJSONPlan(t *testing.T, d *appDriver, svc *sdktest.MockService, plan *
 	if out, err := plan.Stdout(); err != nil || string(out) != nthPlan(runs) {
 		t.Errorf("Stdout() = %q, %v; want the bytes of plan %d %q", out, err, runs, nthPlan(runs))
 	}
-	if len(svc.PlanJSONCalls) != runs || len(svc.PlanCalls) != 0 {
-		t.Errorf("PlanJSON ran %d times and Plan %d, want %d and 0", len(svc.PlanJSONCalls), len(svc.PlanCalls), runs)
-	}
-	if plan.Assessment() != nil || !plan.Ready() || strings.Contains(d.screen(), "risk") {
-		t.Errorf("the plan was assessed, want no assessment:\n%s", d.screen())
+	if len(svc.PlanCalls) != runs {
+		t.Errorf("Plan ran %d times, want %d", len(svc.PlanCalls), runs)
 	}
 	d.drain(d.key('a'))
-	const refusal = "Nothing applied: plan -json only prints the plan"
-	if screen := d.screen(); !strings.Contains(screen, refusal) || len(svc.PlanCalls) != 0 {
-		t.Errorf("a does not show %q:\n%s", refusal, screen)
-	}
+	d.expect(t, "apply")
 }
 
 func TestPlanJSON_GivenTheTaintQuestionIsCancelled_ShouldKeepThePlanInJSONMode(t *testing.T) {

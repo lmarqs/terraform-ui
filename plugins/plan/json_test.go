@@ -3,11 +3,8 @@ package plan
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
@@ -23,20 +20,20 @@ func assertStdout(t *testing.T, p *Plugin, want string) {
 func TestStdout_GivenAPrintedJSONPlan_WhenRefreshRunsAndFails_ShouldBeEmpty(t *testing.T) {
 	const first = `{"format_version":"1.2","resource_changes":[]}`
 	var fail bool
-	svc := &sdktest.MockService{PlanJSONFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
+	svc := &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
 		if fail {
-			return nil, nil, errors.New("reading plan file: gone")
+			return nil, errors.New("reading plan file: gone")
 		}
-		return &sdk.PlanSummary{}, []byte(first), nil
+		return &sdk.PlanSummary{JSON: []byte(first)}, nil
 	}}
 	p := drainActivate(t, newTestPlugin(svc), Input{JSON: true})
 	assertStdout(t, p, first)
 
 	fail = true
-	failed := jsonMsgFrom(t, p.Refresh())
+	replan := p.Refresh()
 	assertStdout(t, p, "")
 
-	p.Update(failed)
+	drainAssessmentPlan(t, p, replan, nil)
 	assertStdout(t, p, "")
 	if got := p.ExitCode(); got != 1 {
 		t.Errorf("ExitCode() after the failed run = %d, want 1", got)
@@ -46,144 +43,53 @@ func TestStdout_GivenAPrintedJSONPlan_WhenRefreshRunsAndFails_ShouldBeEmpty(t *t
 const (
 	jsonDocument = " {\"format_version\":\"1.2\"}\n"
 	jsonAddress  = "aws_instance.web"
-	jsonRefusal  = "Nothing applied: plan -json only prints the plan"
 )
 
 func jsonSummary() *sdk.PlanSummary {
-	return &sdk.PlanSummary{ToCreate: 1, Changes: []sdk.PlanChange{
+	return &sdk.PlanSummary{JSON: []byte(jsonDocument), ToCreate: 1, Changes: []sdk.PlanChange{
 		{Resource: sdk.Resource{Address: jsonAddress}, Action: sdk.ActionCreate},
 	}}
 }
 
 func jsonService(summary *sdk.PlanSummary) *sdktest.MockService {
-	return &sdktest.MockService{PlanJSONFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-		return summary, []byte(jsonDocument), nil
+	return &sdktest.MockService{PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return summary, nil
 	}}
 }
 
-func TestActivate_GivenJSON_ShouldShowThePlanAndPrintItsBytes(t *testing.T) {
-	tests := []struct {
-		name           string
-		summary        *sdk.PlanSummary
-		shown, missing string
-		code           int
-	}{
-		{"with changes", jsonSummary(), jsonAddress, "No changes.", 2},
-		{"clean", &sdk.PlanSummary{}, "No changes.", jsonAddress, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			svc := jsonService(tt.summary)
-			p := drainActivate(t, newTestPlugin(svc), Input{JSON: true})
-
-			view := ansi.Strip(p.View(100, 30))
-			if !strings.Contains(view, tt.shown) || strings.Contains(view, tt.missing) {
-				t.Errorf("View() lacks %q or has %q:\n%s", tt.shown, tt.missing, view)
-			}
-			assertStdout(t, p, jsonDocument)
-			if got := p.ExitCode(); got != tt.code {
-				t.Errorf("ExitCode() = %d, want %d", got, tt.code)
-			}
-			if len(svc.PlanJSONCalls) != 1 || len(svc.PlanCalls) != 0 {
-				t.Errorf("PlanJSON ran %d times and Plan %d, want 1 and 0", len(svc.PlanJSONCalls), len(svc.PlanCalls))
-			}
-		})
-	}
-}
-
-func TestActivate_GivenJSONAndTargets_ShouldLabelOnlyAPlanMadeForThem(t *testing.T) {
-	loaded := jsonSummary()
-	loaded.Preseeded = true
-	for name, tt := range map[string]struct {
-		summary *sdk.PlanSummary
-		want    bool
-	}{
-		"made by the run":   {jsonSummary(), true},
-		"loaded with -plan": {loaded, false},
-	} {
+func TestActivate_GivenJSON_ShouldChangeOnlyWhatStdoutGets(t *testing.T) {
+	clean := &sdk.PlanSummary{JSON: []byte(jsonDocument)}
+	for name, summary := range map[string]*sdk.PlanSummary{"with changes": jsonSummary(), "clean": clean, "failed": erroredSummary(jsonAddress)} {
 		t.Run(name, func(t *testing.T) {
-			p, h := newTestPluginWithHarness(jsonService(tt.summary))
-			h.Ctx.Typed = sdk.TypedFlags{"-target=" + jsonAddress}
-			drainActivate(t, p, Input{JSON: true})
-
-			view := ansi.Strip(p.View(100, 30))
-			if !strings.Contains(view, jsonAddress) || strings.Contains(view, "[targeted]") != tt.want {
-				t.Errorf("View() shows [targeted] = %t, want the change and %t:\n%s", !tt.want, tt.want, view)
-			}
-		})
-	}
-}
-
-func TestUpdate_GivenAJSONPlan_ShouldRequestNoAssessmentAndSendNoEvent(t *testing.T) {
-	p, h := newTestPluginWithHarness(jsonService(jsonSummary()))
-
-	if _, cmd := p.Update(jsonMsgFrom(t, p.Activate(Input{JSON: true}))); cmd != nil {
-		t.Errorf("the result returned %T, want nothing", cmd())
-	}
-	if cmd := p.Reopen(); cmd != nil {
-		t.Errorf("Reopen() returned %T, want nothing", cmd())
-	}
-	if len(h.AssessmentRequests) != 0 || !p.Ready() {
-		t.Errorf("assessment requests = %d, Ready() = %t; want 0 and true", len(h.AssessmentRequests), p.Ready())
-	}
-}
-
-func TestApplyRequest_GivenAJSONPlan_ShouldSayWhyAndStartNothing(t *testing.T) {
-	svc := jsonService(jsonSummary())
-	p, h := newTestPluginWithHarness(svc)
-	drainActivate(t, p, Input{JSON: true})
-	h.Ctx.Pins = sdk.Pins{jsonAddress}
-
-	for _, key := range []string{"a", "A"} {
-		cmd := pressKeys(p, key)
-		if cmd == nil {
-			t.Fatalf("%q did nothing, want %q", key, jsonRefusal)
-		}
-		if got := cmd(); got != (sdk.ActionRefusedMsg{Reason: jsonRefusal}) {
-			t.Errorf("%q returned %T %+v, want the refusal %q", key, got, got, jsonRefusal)
-		}
-	}
-	if p.Busy() || len(svc.PlanJSONCalls) != 1 || len(svc.PlanCalls) != 0 {
-		t.Errorf("an apply request started a plan")
-	}
-	bar := ansi.Strip(p.View(100, 20))
-	pressKeys(p, "!")
-	palette := ansi.Strip(p.View(100, 20))
-	if !strings.Contains(palette, "untaint") || strings.Contains(bar+palette, "apply") {
-		t.Errorf("the actions bar or the palette offers an apply:\n%s\n%s", bar, palette)
-	}
-}
-
-func TestPlugin_GivenAJSONPlan_WhenEnteredAgainWithTheDefaultInput_ShouldPlanAgainOnlyAfterAnInvalidation(t *testing.T) {
-	const first, second = `{"run":1}`, `{"run":2}`
-	enter := map[string]func(p *Plugin) tea.Cmd{
-		"Activate": func(p *Plugin) tea.Cmd { return p.Activate(Input{}) },
-		"Reopen":   (*Plugin).Reopen,
-	}
-	for name, enter := range enter {
-		t.Run(name, func(t *testing.T) {
-			svc := &sdktest.MockService{}
-			svc.PlanJSONFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-				if len(svc.PlanJSONCalls) == 1 {
-					return jsonSummary(), []byte(first), nil
+			summary.JSON = []byte(jsonDocument)
+			run := func(input Input) *Plugin {
+				p, h := newTestPluginWithHarness(jsonService(summary))
+				h.AssessmentEvent = sdk.RiskAssessedEvent{Assessment: classifiedAt(sdk.RiskHigh)}
+				drainAssessmentPlan(t, p, p.Activate(input), nil)
+				if len(h.AssessmentRequests) != 1 || !p.Ready() {
+					t.Fatalf("assessments = %d, Ready() = %t; want 1 and true", len(h.AssessmentRequests), p.Ready())
 				}
-				return jsonSummary(), []byte(second), nil
+				return p
 			}
-			p := drainActivate(t, newTestPlugin(svc), Input{JSON: true})
 
-			if cmd := enter(p); cmd != nil || len(svc.PlanJSONCalls) != 1 {
-				t.Fatalf("without an invalidation: cmd = %t, PlanJSON calls = %d; want none and 1", cmd != nil, len(svc.PlanJSONCalls))
+			text, json := run(Input{}), run(Input{JSON: true})
+
+			assertStdout(t, json, jsonDocument)
+			if got, want := json.View(100, 30), text.View(100, 30); got != want {
+				t.Errorf("View() =\n%s\nwant that of the plan without -json:\n%s", got, want)
 			}
-			assertStdout(t, p, first)
-
-			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
-			p.Update(jsonMsgFrom(t, enter(p)))
-
-			assertStdout(t, p, second)
-			if len(svc.PlanJSONCalls) != 2 || len(svc.PlanCalls) != 0 {
-				t.Fatalf("PlanJSON ran %d times and Plan %d, want 2 and 0", len(svc.PlanJSONCalls), len(svc.PlanCalls))
+			if string(json.Stderr()) != string(text.Stderr()) || json.ExitCode() != text.ExitCode() {
+				t.Errorf("Stderr() = %q and exit %d, want %q and %d", json.Stderr(), json.ExitCode(), text.Stderr(), text.ExitCode())
 			}
 		})
+	}
+}
+
+func TestApplyRequest_GivenAJSONPlan_ShouldApplyIt(t *testing.T) {
+	for key, autoApprove := range map[string]bool{"a": false, "A": true} {
+		p := drainActivate(t, newTestPlugin(jsonService(jsonSummary())), Input{JSON: true})
+
+		assertAppliesSavedPlan(t, p, pressKeys(p, key), autoApprove)
 	}
 }
 
@@ -213,9 +119,8 @@ func TestOutputPort_GivenALoadedPlanThatFailed_ShouldExitOneAndSaySoOnStderr(t *
 		{"targeted", targeted, false, nil, tree, "", 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := jsonService(tt.summary)
-			svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return tt.summary, nil }
-			p := newTestPlugin(svc)
+			tt.summary.JSON = []byte(jsonDocument)
+			p := newTestPlugin(jsonService(tt.summary))
 			t.Cleanup(p.Shutdown)
 			drainActivate(t, p, Input{JSON: tt.json})
 			p.setAssessment(tt.assessment)

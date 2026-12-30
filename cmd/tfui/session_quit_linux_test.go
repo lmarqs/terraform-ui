@@ -205,7 +205,7 @@ func TestStandalone_WhenAQuitDropsTerraformsResult_ShouldWriteNoStdoutAndExit130
 		{"version", standaloneRun{command: buildVersionCommand, blocked: "version", quit: ctrlC}},
 		{"risk", standaloneRun{command: buildRiskCommand, blocked: "plan", quit: ctrlC}},
 		{"risk with esc", standaloneRun{command: buildRiskCommand, blocked: "plan", quit: keyPress{key: keyEsc}}},
-		{"plan -json", standaloneRun{command: buildPlanCommand, json: true, blocked: "plan", quit: ctrlC}},
+		{"plan -json", standaloneRun{overLog: true, command: buildPlanCommand, json: true, blocked: "plan", quit: ctrlC}},
 		{"apply -auto-approve", standaloneRun{overLog: true, command: buildApplyCommand, args: []string{"--auto-approve"}, blocked: "apply", quit: ctrlC}},
 		{"apply while it plans", standaloneRun{overLog: true, command: buildApplyCommand, blocked: "plan", quit: ctrlC}},
 		{"apply after the review", standaloneRun{overLog: true, command: buildApplyCommand, blocked: "apply",

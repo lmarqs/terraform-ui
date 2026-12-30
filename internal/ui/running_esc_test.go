@@ -13,7 +13,6 @@ import (
 	tfuiforceunlock "github.com/lmarqs/terraform-ui/plugins/forceunlock"
 	tfuiimport "github.com/lmarqs/terraform-ui/plugins/import"
 	tfuiinit "github.com/lmarqs/terraform-ui/plugins/init"
-	tfuiplan "github.com/lmarqs/terraform-ui/plugins/plan"
 	tfuistate "github.com/lmarqs/terraform-ui/plugins/state"
 	tfuitaint "github.com/lmarqs/terraform-ui/plugins/taint"
 )
@@ -116,11 +115,6 @@ func escRuns() map[string]escRun {
 			d.drain(verbStarts["plan"](d))
 			return d.press(tea.KeyCtrlR)
 		}},
-		"standalone plan -json": {id: "plan", verb: "plan", hold: func(svc *sdktest.MockService, h *heldCall) {
-			svc.PlanJSONFn = func(ctx context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-				return changes(web), nil, h.run(ctx)
-			}
-		}, start: startVerb(func(p sdk.Plugin) tea.Cmd { return p.(*tfuiplan.Plugin).Activate(tfuiplan.Input{JSON: true}) })},
 	}
 	for _, run := range terraformRuns {
 		runs[run.id+" "+run.key] = escRun{id: run.id, hold: run.hold, start: run.start}
@@ -130,8 +124,7 @@ func escRuns() map[string]escRun {
 	}
 	closed := map[string]escRun{}
 	for name, run := range runs {
-		// plan -json draws no log.
-		if name != "standalone plan -json" && (run.id == "plan" || run.id == "init") {
+		if run.id == "plan" || run.id == "init" {
 			run.logClosed = true
 			closed[name+", log closed"] = run
 		}

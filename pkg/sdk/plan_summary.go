@@ -25,6 +25,8 @@ type ActionInvocation struct {
 // along with aggregate counts by action type, which follow terraform's: a replacement
 // is one create and one delete, and an import that also changes something counts in both.
 type PlanSummary struct {
+	// JSON is terraform's document that the plan was parsed from, byte for byte.
+	JSON           []byte
 	PolicyEvidence *PolicyEvidence
 	Changes        []PlanChange
 	ToCreate       int

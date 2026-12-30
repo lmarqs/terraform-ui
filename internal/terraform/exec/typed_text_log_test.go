@@ -110,10 +110,6 @@ func TestExecService_GivenDebugLogging_WhenAJSONCommandWarns_ShouldNotLogTheWarn
 			_, err := s.Plan(ctx, sdk.PlanOptions{})
 			return nil, err
 		},
-		"plan json": func(ctx context.Context, s *ExecService) ([]byte, error) {
-			_, data, err := s.PlanJSON(ctx, sdk.PlanOptions{})
-			return data, err
-		},
 		"validate": func(ctx context.Context, s *ExecService) ([]byte, error) { return s.ValidateJSON(ctx) },
 		"output":   func(ctx context.Context, s *ExecService) ([]byte, error) { return s.OutputJSON(ctx) },
 		"version":  func(ctx context.Context, s *ExecService) ([]byte, error) { return s.VersionJSON(ctx) },

@@ -20,11 +20,7 @@ import (
 
 // callsThatWait are the operations that wait for terraform after a cancel.
 var callsThatWait = map[string]func(context.Context, *ExecService) error{
-	"plan": func(ctx context.Context, s *ExecService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
-	"plan json": func(ctx context.Context, s *ExecService) error {
-		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
-		return err
-	},
+	"plan":          func(ctx context.Context, s *ExecService) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
 	"apply":         func(ctx context.Context, s *ExecService) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
 	"state":         func(ctx context.Context, s *ExecService) error { _, err := s.StateList(ctx); return err },
 	"validate":      func(ctx context.Context, s *ExecService) error { _, err := s.Validate(ctx); return err },

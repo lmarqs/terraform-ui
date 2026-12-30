@@ -30,7 +30,6 @@ type MockService struct {
 	InitFn            func(ctx context.Context, opts sdk.InitOptions) error
 	ForceUnlockFn     func(ctx context.Context, lockID string, opts sdk.ForceUnlockOptions) error
 	VersionFn         func(ctx context.Context) (*sdk.VersionInfo, error)
-	PlanJSONFn        func(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error)
 	ValidateJSONFn    func(ctx context.Context) ([]byte, error)
 	OutputJSONFn      func(ctx context.Context) ([]byte, error)
 	PassthroughFn     func(ctx context.Context, command, args []string, onTerminal bool) ([]byte, error)
@@ -58,7 +57,6 @@ type MockService struct {
 	InitCalls            []sdk.InitOptions
 	ForceUnlockCalls     []string
 	VersionCalls         int
-	PlanJSONCalls        []sdk.PlanOptions
 	ValidateJSONCalls    int
 	OutputJSONCalls      int
 	VersionJSONCalls     int
@@ -227,14 +225,6 @@ func (m *MockService) Version(ctx context.Context) (*sdk.VersionInfo, error) {
 		return m.VersionFn(ctx)
 	}
 	return nil, nil
-}
-
-func (m *MockService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	m.PlanJSONCalls = append(m.PlanJSONCalls, opts)
-	if m.PlanJSONFn != nil {
-		return m.PlanJSONFn(ctx, opts)
-	}
-	return &sdk.PlanSummary{}, nil, nil
 }
 
 func (m *MockService) ValidateJSON(ctx context.Context) ([]byte, error) {

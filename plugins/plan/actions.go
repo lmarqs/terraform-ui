@@ -48,7 +48,7 @@ func (e *Plugin) buildActionFrame(pins []string) *frames.ActionFrame {
 	}
 
 	var actions []frames.Action
-	if e.status == sdk.StatusDone && !e.input.JSON {
+	if e.status == sdk.StatusDone {
 		title += "\n" + e.applyScope()
 		actions = append(actions,
 			frames.Action{Key: "a", Label: "apply", Handler: e.requestApply},

@@ -200,7 +200,7 @@ func writePlanFile(t *testing.T, path string, addresses ...string) {
 	}
 }
 
-func TestPlanJSON_WhenCacheHoldsSeededPlan_ShouldReturnTheGivenBytesWithoutTerraform(t *testing.T) {
+func TestPlan_WhenCacheHoldsSeededPlan_ShouldReturnTheGivenBytesWithoutTerraform(t *testing.T) {
 	given := []byte(" \n{\"format_version\":\"1.0\",\"resource_changes\":[]}\t\n")
 	tests := []struct {
 		name string
@@ -223,92 +223,12 @@ func TestPlanJSON_WhenCacheHoldsSeededPlan_ShouldReturnTheGivenBytesWithoutTerra
 			}
 			svc := NewExecService(t.TempDir(), "/nonexistent/terraform", cache)
 
-			summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+			summary, err := svc.Plan(context.Background(), sdk.PlanOptions{})
 
-			if err != nil || !bytes.Equal(got, given) {
-				t.Errorf("PlanJSON() = %q, %v; want the given bytes %q", got, err, given)
-			}
-			if summary == nil || !summary.Preseeded || !summary.Empty() {
-				t.Errorf("PlanJSON() summary = %+v, want the given plan, preseeded and without changes", summary)
+			if err != nil || !bytes.Equal(summary.JSON, given) || !summary.Preseeded || !summary.Empty() {
+				t.Errorf("Plan() = %+v, %v; want the given plan, preseeded and without changes, with the bytes %q", summary, err, given)
 			}
 		})
-	}
-}
-
-func TestPlanJSON_WhenSeededPlanFileChanged_ShouldFollowPlan(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "plan.json")
-	writePlanFile(t, path, "null_resource.a")
-	first := readFile(t, path)
-	cache := terraform.NewServiceCache()
-	if err := cache.SeedPlan(path, nil); err != nil {
-		t.Fatal(err)
-	}
-	svc := NewExecService(t.TempDir(), "/nonexistent/terraform", cache)
-	writePlanFile(t, path, "null_resource.a", "null_resource.b")
-	second := readFile(t, path)
-
-	summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
-	if err != nil || !bytes.Equal(got, first) || len(summary.Changes) != 1 {
-		t.Fatalf("PlanJSON() = %+v, %q, %v; want the plan read at startup", summary, got, err)
-	}
-
-	summary, got, err = svc.PlanJSON(context.Background(), sdk.PlanOptions{Reread: true})
-	if err != nil || !bytes.Equal(got, second) || len(summary.Changes) != 2 {
-		t.Fatalf("PlanJSON(Reread) = %+v, %q, %v; want the new plan", summary, got, err)
-	}
-	plan, err := svc.Plan(context.Background(), sdk.PlanOptions{})
-	if err != nil || len(plan.Changes) != 2 {
-		t.Fatalf("Plan() after PlanJSON(Reread) = %v, %v; want the 2 new changes", plan, err)
-	}
-}
-
-func TestPlanJSON_WhenRereadFails_ShouldReturnTheErrorUntilTheFileIsFixed(t *testing.T) {
-	tests := []struct {
-		name   string
-		break_ func(path string) error
-		want   string
-	}{
-		{"FileRemoved", os.Remove, "reading plan file"},
-		{"FileInvalid", func(path string) error { return os.WriteFile(path, []byte("not json"), 0o644) }, "parsing plan JSON"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "plan.json")
-			writePlanFile(t, path, "null_resource.a")
-			cache := terraform.NewServiceCache()
-			if err := cache.SeedPlan(path, nil); err != nil {
-				t.Fatal(err)
-			}
-			svc := NewExecService(t.TempDir(), "/nonexistent/terraform", cache)
-			if err := tc.break_(path); err != nil {
-				t.Fatal(err)
-			}
-
-			for _, reread := range []bool{true, false} {
-				summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{Reread: reread})
-
-				if summary != nil || got != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("PlanJSON(Reread=%v) = %+v, %q, %v; want no plan and %q", reread, summary, got, err, tc.want)
-				}
-			}
-
-			writePlanFile(t, path, "null_resource.a", "null_resource.b")
-			_, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
-
-			if err != nil || !bytes.Equal(got, readFile(t, path)) {
-				t.Fatalf("PlanJSON() after the fix = %q, %v; want the fixed file's bytes", got, err)
-			}
-		})
-	}
-}
-
-func TestPlanJSON_WhenCacheHoldsNoPlan_ShouldRunTerraform(t *testing.T) {
-	svc := NewExecService(t.TempDir(), "/nonexistent/terraform", terraform.NewServiceCache())
-
-	_, _, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
-
-	if err == nil || !strings.Contains(err.Error(), "/nonexistent/terraform") {
-		t.Fatalf("PlanJSON() error = %v, want the missing terraform binary to surface", err)
 	}
 }
 
@@ -329,16 +249,16 @@ esac`)
 	return svc, dir
 }
 
-func TestPlanJSON_GivenALiveRun_ShouldPlanOnceAndReturnTheSummaryOfTheBytes(t *testing.T) {
+func TestPlan_GivenALiveRun_ShouldPlanOnceAndReturnTheSummaryOfTheBytes(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "plan.json")
 	writePlanFile(t, source, "null_resource.a", "null_resource.b")
 	document := " " + string(readFile(t, source)) + "\n"
 	svc, dir := showingTerraform(t, document)
 
-	summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+	summary, err := svc.Plan(context.Background(), sdk.PlanOptions{})
 
-	if err != nil || string(got) != document {
-		t.Fatalf("PlanJSON() = %q, %v; want terraform's bytes %q", got, err, document)
+	if err != nil || string(summary.JSON) != document {
+		t.Fatalf("Plan() = %+v, %v; want terraform's bytes %q", summary, err, document)
 	}
 	want, err := terraform.LoadPlan([]byte(document))
 	if err != nil {
@@ -391,14 +311,14 @@ func TestPlan_GivenTheFlagOfAKind_ShouldMarkOnlyAPlanThatRanWithIt(t *testing.T)
 	}
 }
 
-func TestPlanJSON_GivenAFormatThatCannotBeRead_ShouldReturnTheBytesWithTheError(t *testing.T) {
+func TestPlan_GivenAFormatThatCannotBeRead_ShouldReturnTheBytesWithTheError(t *testing.T) {
 	const document = `{"format_version":"2.0","resource_changes":[]}`
 	svc, _ := showingTerraform(t, document)
 
-	summary, got, err := svc.PlanJSON(context.Background(), sdk.PlanOptions{})
+	summary, err := svc.Plan(context.Background(), sdk.PlanOptions{})
 
-	if summary != nil || string(got) != document || err == nil || !strings.HasPrefix(err.Error(), "reading plan file: parsing plan JSON") {
-		t.Errorf("PlanJSON() = %+v, %q, %v; want no summary, the bytes and the parse error", summary, got, err)
+	if want := (&sdk.PlanSummary{JSON: []byte(document)}); !reflect.DeepEqual(summary, want) || err == nil || !strings.HasPrefix(err.Error(), "reading plan file: parsing plan JSON") {
+		t.Errorf("Plan() = %+v, %v; want only the bytes and the parse error", summary, err)
 	}
 }
 

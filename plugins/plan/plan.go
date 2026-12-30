@@ -17,8 +17,7 @@ import (
 // flags. It holds for every plan of the session. The flags that go to terraform are in
 // the Context's settings.
 type Input struct {
-	// JSON, when true, returns the raw bytes from `terraform show -json
-	// <planfile>` via Stdout. The TUI shows the same plan and does not apply it.
+	// JSON makes Stdout return terraform's own document of the plan.
 	JSON bool
 }
 
@@ -28,16 +27,6 @@ type PlanResultMsg struct {
 	Err     error
 	// run identifies the plan run, so a late result of a run that a reset ended is
 	// dropped.
-	run context.Context
-}
-
-// planJSONMsg carries the raw bytes captured from terraform show -json and the
-// summary parsed from them. Bytes that cannot be parsed come with an Err.
-type planJSONMsg struct {
-	Summary *sdk.PlanSummary
-	Data    []byte
-	Err     error
-	// run identifies the plan run, as PlanResultMsg.run does.
 	run context.Context
 }
 
@@ -60,7 +49,7 @@ type Plugin struct {
 	planCurrent   func(run sdk.AssessmentID) bool
 	pending       sdk.AssessmentID
 	lockInfo      *sdk.StateLock
-	outdated      bool                // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state; Reopen reads it, and Activate in JSON mode
+	outdated      bool                // a PlanInvalidatedEvent came, so the shown changes describe an older configuration or state
 	run           context.Context     // the plan run whose result the plugin awaits
 	lastStream    *frames.StreamFrame // retained for L key re-display after success
 	streamCh      <-chan string       // stored so callers can batch WaitForLine separately
@@ -71,7 +60,6 @@ type Plugin struct {
 	reviewed      sdk.AssessmentID    // identifies planFile's plan to the App, as PlanCompletedEvent.Request; zero until a run finishes with a summary
 	replanned     bool                // the latest run answers an apply request, and no request followed; only reviewNotice reads it
 	input         Input               // typed input from cmd/tfui or app.go's typed dispatch
-	jsonBytes     []byte              // captured raw bytes from svc.PlanJSON when input.JSON
 }
 
 // New creates a new plan plugin.
@@ -206,7 +194,6 @@ func (e *Plugin) reset() {
 	e.status = sdk.StatusIdle
 	e.outdated = false
 	e.summary = nil
-	e.jsonBytes = nil
 	e.errMsg = ""
 	e.lockInfo = nil
 	e.lastStream = nil
@@ -230,9 +217,6 @@ func (e *Plugin) Activate(input Input) tea.Cmd {
 		e.status = sdk.StatusLoading
 		e.Log.Debug("plan.start", "json", e.input.JSON)
 		planCmd := e.runPlan(reread)
-		if e.input.JSON {
-			return tea.Batch(planCmd, e.timer.Start())
-		}
 		return tea.Batch(planCmd, frames.WaitForLine(e.streamCh), e.timer.Start())
 	}
 	if e.status == sdk.StatusDone {
@@ -263,10 +247,9 @@ func (e *Plugin) showList() {
 	e.stack.Push(&listFrame{plugin: e})
 }
 
-// ShowRun puts the log of the running plan on top, where the user may have closed it. A
-// -json plan has none.
+// ShowRun puts the log of the running plan on top, where the user may have closed it.
 func (e *Plugin) ShowRun() {
-	if e.input.JSON || e.stack.Peek() == e.lastStream {
+	if e.stack.Peek() == e.lastStream {
 		return
 	}
 	e.stack.Clear()
@@ -275,7 +258,6 @@ func (e *Plugin) ShowRun() {
 
 func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	e.reviewed = 0
-	e.jsonBytes = nil
 	e.lockInfo = nil
 	e.outdated, e.repinned, e.replanned = false, false, false
 	ctx, cancel := context.WithCancel(context.Background())
@@ -290,18 +272,6 @@ func (e *Plugin) runPlan(reread bool) tea.Cmd {
 	fileErr := e.allocPlanFile(opts.PlanFile)
 	opts.PlanFile = e.planFile.Path()
 	opts.Reread = reread
-
-	if e.input.JSON {
-		e.showList()
-		return func() tea.Msg {
-			defer cancel()
-			if fileErr != nil {
-				return planJSONMsg{Err: fileErr, run: ctx}
-			}
-			summary, data, err := svc.PlanJSON(ctx, opts)
-			return planJSONMsg{Summary: summary, Data: data, Err: err, run: ctx}
-		}
-	}
 
 	lw, ch := frames.NewLineWriter()
 	sf := frames.NewStreamFrame("terraform plan", ch, cancel).WithElapsed(e.timer.FormatElapsed)
@@ -361,25 +331,6 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 	case ui.TimerTickMsg:
 		return e, e.timer.Tick()
 
-	case planJSONMsg:
-		if msg.run != nil && msg.run != e.run {
-			return e, nil
-		}
-		e.timer.Stop()
-		// Terraform's document reaches stdout also when it cannot be parsed.
-		e.jsonBytes = msg.Data
-		if msg.Err != nil {
-			e.status = sdk.StatusError
-			e.errMsg = msg.Err.Error()
-			e.lockInfo = sdk.ParseLockError(e.errMsg)
-			e.Log.Debug("plan.error", "error", msg.Err.Error(), "json", true)
-			e.showList()
-			return e, nil
-		}
-		e.showPlan(msg.Summary)
-		e.Log.Debug("plan.complete", "bytes", len(msg.Data), "json", true)
-		return e, nil
-
 	case PlanResultMsg:
 		if msg.run != nil && msg.run != e.run {
 			return e, nil
@@ -387,6 +338,7 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 		e.timer.Stop()
 		if msg.Err != nil {
 			e.status = sdk.StatusError
+			e.summary = msg.Summary
 			e.errMsg = msg.Err.Error()
 			e.lockInfo = sdk.ParseLockError(e.errMsg)
 			e.Log.Debug("plan.error", "error", msg.Err.Error())
@@ -608,12 +560,10 @@ func (e *Plugin) listActions() []ui.ActionChip {
 			ui.ActionChip{Key: "T", Label: "untaint"},
 		)
 	}
-	if !e.input.JSON {
-		chips = append(chips,
-			ui.ActionChip{Key: "a", Label: "apply"},
-			ui.ActionChip{Key: "A", Label: "auto-apply"},
-		)
-	}
+	chips = append(chips,
+		ui.ActionChip{Key: "a", Label: "apply"},
+		ui.ActionChip{Key: "A", Label: "auto-apply"},
+	)
 	return e.list.Actions(chips...)
 }
 
@@ -793,15 +743,16 @@ func (e *Plugin) applyRequest(planFile string, autoApprove bool) ApplyRequestMsg
 
 // Stdout produces stdout content for standalone/CI mode.
 //
-// JSON mode is a passthrough: returns the raw `terraform show -json`
-// bytes captured during the plan run. The schema is terraform's, not
-// tfui's. Human-readable mode renders a brief tree summary derived
-// from the parsed PlanSummary.
+// JSON mode is a passthrough: returns the bytes of `terraform show -json`, also of a
+// plan that tfui could not read. The schema is terraform's, not tfui's. Human-readable
+// mode renders a brief tree summary derived from the parsed PlanSummary.
 func (e *Plugin) Stdout() ([]byte, error) {
-	if e.input.JSON {
-		return e.jsonBytes, nil
-	}
-	if e.summary == nil {
+	switch {
+	case e.summary == nil:
+		return nil, nil
+	case e.input.JSON:
+		return e.summary.JSON, nil
+	case e.status == sdk.StatusError:
 		return nil, nil
 	}
 
@@ -835,7 +786,7 @@ func (e *Plugin) Stderr() []byte {
 	if e.errored() {
 		out = []byte(sdk.ErroredPlanNotice + "\n")
 	}
-	if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && !e.input.JSON && diagnostic != "" {
+	if diagnostic := e.assessmentDiagnostic(); e.status == sdk.StatusDone && diagnostic != "" {
 		out = append(out, "risk unavailable: "+string(diagnostic)+"\n"...)
 	}
 	return out
@@ -897,21 +848,15 @@ func (e *Plugin) canApplySavedPlan() bool {
 }
 
 // holdsStalePlan reports whether the user reviews a plan that entering Plan
-// replaces. It is false while a run replaces that plan. In JSON mode the App does
-// not know the plan, so only an invalidation makes it stale.
+// replaces. It is false while a run replaces that plan.
 func (e *Plugin) holdsStalePlan() bool {
 	if e.status != sdk.StatusDone {
 		return false
 	}
-	return e.outdated || !e.input.JSON && e.reviewed != 0 && !e.canApplySavedPlan()
+	return e.outdated || e.reviewed != 0 && !e.canApplySavedPlan()
 }
 
 func (e *Plugin) applyOrReplan(autoApprove bool) tea.Cmd {
-	if e.input.JSON {
-		return func() tea.Msg {
-			return sdk.ActionRefusedMsg{Reason: "Nothing applied: plan -json only prints the plan"}
-		}
-	}
 	if e.canApplySavedPlan() {
 		if e.listHidesChanges() {
 			e.Log.Debug("plan.apply.show_hidden")

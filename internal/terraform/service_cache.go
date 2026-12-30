@@ -21,7 +21,6 @@ const (
 type cacheSource struct {
 	kind     sourceKind
 	filePath string
-	data     []byte
 }
 
 // ServiceCache is a typed, thread-safe cache for terraform service data.
@@ -52,16 +51,16 @@ func (c *ServiceCache) SeedPlan(filePath string, stdin []byte) error {
 			return err
 		}
 		c.plan = plan
-		c.planSource = cacheSource{kind: sourceStdin, data: stdin}
+		c.planSource = cacheSource{kind: sourceStdin}
 		return nil
 	}
 
-	plan, raw, err := readPlanFile(filePath)
+	plan, err := readPlanFile(filePath)
 	if err != nil {
 		return err
 	}
 	c.plan = plan
-	c.planSource = cacheSource{kind: sourceFile, filePath: filePath, data: raw}
+	c.planSource = cacheSource{kind: sourceFile, filePath: filePath}
 	return nil
 }
 
@@ -78,7 +77,7 @@ func (c *ServiceCache) SeedState(filePath string, stdin []byte) error {
 		}
 		c.resources = resources
 		c.state = state
-		c.stateSource = cacheSource{kind: sourceStdin, data: stdin}
+		c.stateSource = cacheSource{kind: sourceStdin}
 		return nil
 	}
 
@@ -117,39 +116,27 @@ func (c *ServiceCache) GetPlan() (*sdk.PlanSummary, bool) {
 // source without a plan is read again even when reread is not set, so a -plan
 // session never falls through to running terraform plan.
 func (c *ServiceCache) SeededPlan(reread bool) (*sdk.PlanSummary, bool, error) {
-	plan, _, ok, err := c.SeededPlanJSON(reread)
-	return plan, ok, err
-}
-
-// SeededPlanJSON is SeededPlan with the bytes the plan was parsed from. They are
-// the cache's own: the caller must not change them.
-func (c *ServiceCache) SeededPlanJSON(reread bool) (*sdk.PlanSummary, []byte, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var err error
 	if c.planSource.kind == sourceFile && (reread || c.plan == nil) {
 		err = c.rereadPlanFile()
 	}
-	return c.plan, c.planSource.data, c.planSource.kind != sourceNone, err
+	return c.plan, c.planSource.kind != sourceNone, err
 }
 
-// rereadPlanFile replaces the plan and its bytes together; a failure drops both.
-func (c *ServiceCache) rereadPlanFile() error {
-	plan, data, err := readPlanFile(c.planSource.filePath)
-	c.plan, c.planSource.data = plan, data
+// rereadPlanFile replaces the plan; a failure drops it.
+func (c *ServiceCache) rereadPlanFile() (err error) {
+	c.plan, err = readPlanFile(c.planSource.filePath)
 	return err
 }
 
-func readPlanFile(path string) (*sdk.PlanSummary, []byte, error) {
+func readPlanFile(path string) (*sdk.PlanSummary, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading plan file: %w", err)
+		return nil, fmt.Errorf("reading plan file: %w", err)
 	}
-	plan, err := loadPreseededPlan(path, raw)
-	if err != nil {
-		return nil, nil, err
-	}
-	return plan, raw, nil
+	return loadPreseededPlan(path, raw)
 }
 
 func loadPreseededPlan(source string, data []byte) (*sdk.PlanSummary, error) {

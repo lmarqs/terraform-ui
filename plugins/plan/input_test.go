@@ -12,20 +12,6 @@ import (
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 )
 
-func TestActivate_GivenAJSONPlan_WhenTheContextSwitches_ShouldStillPlanInJSON(t *testing.T) {
-	svc := jsonService(jsonSummary())
-	p, h := newTestPluginWithHarness(svc)
-	drainActivate(t, p, Input{JSON: true})
-
-	h.Ctx = &sdk.Context{WorkingDir: "/project/next"}
-	p.HandleContextChanged(sdk.ContextChangedEvent{Next: h.Ctx, Reason: sdk.ContextSwitched})
-	drainActivate(t, p, Input{})
-
-	if len(svc.PlanJSONCalls) != 2 || len(svc.PlanCalls) != 0 {
-		t.Errorf("PlanJSON ran %d times and Plan %d, want 2 and 0", len(svc.PlanJSONCalls), len(svc.PlanCalls))
-	}
-}
-
 // Apply gets the path as typed, and only terraform writes the file.
 func TestRunPlan_GivenATypedPlanFile_ShouldPlanToItEachTimeAndNeverDeleteIt(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "mine.tfplan")

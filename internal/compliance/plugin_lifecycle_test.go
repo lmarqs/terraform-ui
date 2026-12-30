@@ -269,11 +269,8 @@ func (s *nopService) Console(_ context.Context, _ string) (string, error) {
 	return "", nil
 }
 func (s *nopService) Version(_ context.Context) (*sdk.VersionInfo, error) { return nil, nil }
-func (s *nopService) PlanJSON(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	return nil, nil, nil
-}
-func (s *nopService) ValidateJSON(_ context.Context) ([]byte, error) { return nil, nil }
-func (s *nopService) OutputJSON(_ context.Context) ([]byte, error)   { return nil, nil }
+func (s *nopService) ValidateJSON(_ context.Context) ([]byte, error)      { return nil, nil }
+func (s *nopService) OutputJSON(_ context.Context) ([]byte, error)        { return nil, nil }
 func (s *nopService) Passthrough(context.Context, []string, []string, bool) ([]byte, error) {
 	return nil, nil
 }

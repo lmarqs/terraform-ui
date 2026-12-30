@@ -54,20 +54,3 @@ func TestActivate_GivenTerraformFailureAndPolicyFailure_ShouldPreserveTerraformE
 		t.Fatalf("failed plan requested %d assessments; a nil summary makes the host plan again", len(harness.AssessmentRequests))
 	}
 }
-
-func TestActivate_GivenPlanJSONAndPolicyFailure_ShouldSkipPolicyAndPreserveBytes(t *testing.T) {
-	raw := []byte(" {\"resource_changes\": []}\n")
-	svc := &sdktest.MockService{PlanJSONFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-		return &sdk.PlanSummary{}, raw, nil
-	}}
-	harness := sdktest.NewDeps(svc)
-	harness.AssessmentEvent = sdk.RiskAssessedEvent{Assessment: sdk.PolicyAssessment{Status: sdk.AssessmentUnavailable, ErrorCode: sdk.ErrorSourceUnreadable}}
-	p := New(svc).(*Plugin)
-	p.Init(harness.Deps)
-	defer p.Shutdown()
-	drainAssessmentPlan(t, p, p.Activate(Input{JSON: true}), nil)
-	output, err := p.Stdout()
-	if err != nil || string(output) != string(raw) || len(p.Stderr()) != 0 || len(harness.AssessmentRequests) != 0 {
-		t.Fatalf("JSON pass-through changed: stdout = %q, err = %v, stderr = %q, assessment requests = %d", output, err, p.Stderr(), len(harness.AssessmentRequests))
-	}
-}

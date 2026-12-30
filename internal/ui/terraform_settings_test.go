@@ -48,11 +48,6 @@ func (s *boundService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.Pla
 	return s.MockService.Plan(ctx, opts)
 }
 
-func (s *boundService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	s.log.add("plan -json", s.settings)
-	return s.MockService.PlanJSON(ctx, opts)
-}
-
 func (s *boundService) Apply(ctx context.Context, opts sdk.ApplyOptions) error {
 	s.log.add("apply", s.settings)
 	return s.MockService.Apply(ctx, opts)
@@ -197,7 +192,7 @@ func TestTypedFlags_ShouldReachEveryPlanAndApplyOfTheirSession(t *testing.T) {
 		"json plan, entered again": {
 			planVerb(tfuiplan.Input{JSON: true}),
 			func(m *memberApp) { invalidate(m); m.enterPlan(tfuiplan.Input{}) },
-			[]string{"plan -json", "plan -json"},
+			[]string{"plan", "plan"},
 		},
 		"one-shot apply": {
 			&StandaloneConfig{PluginID: "apply", Activate: func(p sdk.Plugin) tea.Cmd {
@@ -251,8 +246,8 @@ func TestTypedFlags_GivenAContextSwitch_WhenPlanIsReentered_ShouldPlanWithoutThe
 				m.send(request)
 				m.enterPlan(tfuiplan.Input{})
 
-				if !slices.Equal(log.verbs, []string{verb, verb}) {
-					t.Fatalf("terraform ran %q, want %q twice", log.verbs, verb)
+				if !slices.Equal(log.verbs, []string{"plan", "plan"}) {
+					t.Fatalf("terraform ran %q, want 2 plans", log.verbs)
 				}
 				first, second := log.settings[0], log.settings[1]
 				if !slices.Equal(first.Typed, sessionLock) {

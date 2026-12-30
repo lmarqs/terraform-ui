@@ -129,27 +129,12 @@ func (s *ExecService) fetchState(ctx context.Context) ([]sdk.Resource, *tfjson.S
 }
 
 // Plan runs terraform plan and returns the parsed changes.
-func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, error) {
+func (s *ExecService) Plan(ctx context.Context, opts sdk.PlanOptions) (summary *sdk.PlanSummary, err error) {
 	// A plan seeded with -plan is the session's plan, as seeded
 	// state is in loadState.
 	if plan, ok, err := s.cache.SeededPlan(opts.Reread); ok {
 		return plan, err
 	}
-	summary, _, err := s.plan(ctx, opts)
-	return summary, err
-}
-
-// PlanJSON returns the plan seeded with -plan and its bytes. Without one it runs
-// terraform plan, then `terraform show -json <planfile>`, and returns the raw
-// bytes terraform produced with the plan parsed from them.
-func (s *ExecService) PlanJSON(ctx context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	if summary, data, ok, err := s.cache.SeededPlanJSON(opts.Reread); ok {
-		return summary, data, err
-	}
-	return s.plan(ctx, opts)
-}
-
-func (s *ExecService) plan(ctx context.Context, opts sdk.PlanOptions) (summary *sdk.PlanSummary, data []byte, err error) {
 	if opts.PlanFile == "" {
 		opts.PlanFile = filepath.Join(s.workingDir, planFileName)
 	}
@@ -158,16 +143,17 @@ func (s *ExecService) plan(ctx context.Context, opts sdk.PlanOptions) (summary *
 		if err != nil && !hasChanges(err) {
 			return fmt.Errorf("running terraform plan: %w", err)
 		}
-		if data, err = s.runJSON(ctx, "show", "-json", "-no-color", opts.PlanFile); err != nil {
-			data = nil
+		data, err := s.runJSON(ctx, "show", "-json", "-no-color", opts.PlanFile)
+		if err != nil {
 			return fmt.Errorf("reading plan file: %w", err)
 		}
 		if summary, err = terraform.LoadPlanOfRun(data, slices.Concat(s.settings.Typed, opts.ExtraArgs)); err != nil {
+			summary = &sdk.PlanSummary{JSON: data}
 			return fmt.Errorf("reading plan file: %w", err)
 		}
 		return nil
 	})
-	return summary, data, err
+	return summary, err
 }
 
 // hasChanges reports whether err is the exit status 2 of a plan that worked, which

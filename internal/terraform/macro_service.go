@@ -92,16 +92,6 @@ func (r *MacroService) Plan(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanS
 	return &recorded, nil
 }
 
-// PlanJSON records `terraform plan ... -json` with the request's options.
-// MacroService never executes terraform; an empty plan with placeholder JSON bytes
-// is returned.
-func (r *MacroService) PlanJSON(_ context.Context, opts sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-	command := r.planCommand(opts)
-	command.Flags = append(command.Flags, "-json")
-	r.record(command)
-	return &sdk.PlanSummary{}, []byte("{}"), nil
-}
-
 func (r *MacroService) Apply(_ context.Context, opts sdk.ApplyOptions) error {
 	opts.PlanFile = recordedPlanFile(opts.PlanFile)
 	r.record(ApplyCommand(r.settings, opts))

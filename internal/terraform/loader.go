@@ -55,7 +55,7 @@ func loadPlan(data []byte, isRefreshOnly func(doc map[string]any) bool) (*PlanSu
 	}
 
 	summary := ParsePlan(plan)
-	summary.PolicyEvidence = evidence
+	summary.JSON, summary.PolicyEvidence = data, evidence
 	// tfjson.Plan has no field for it.
 	summary.Errored, _ = doc["errored"].(bool)
 	if refreshOnly {

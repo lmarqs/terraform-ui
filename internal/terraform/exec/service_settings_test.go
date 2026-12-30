@@ -44,10 +44,6 @@ var serviceCalls = map[string]serviceCall{
 		_, err := s.Plan(ctx, sdk.PlanOptions{})
 		return err
 	}, allFlags},
-	"PlanJSON": {"plan", func(ctx context.Context, s sdk.Service) error {
-		_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
-		return err
-	}, allFlags},
 	"Apply":     {"apply", func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) }, allFlags},
 	"Import":    {"import", func(ctx context.Context, s sdk.Service) error { return s.Import(ctx, "a.b", "id") }, slices.Concat(lockFlags, variableFlags)},
 	"Console":   {"console", func(ctx context.Context, s sdk.Service) error { _, err := s.Console(ctx, "1"); return err }, variableFlags},
@@ -269,9 +265,6 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 	plan := func(opts sdk.PlanOptions) func(sdk.Service) error {
 		return func(s sdk.Service) error { _, err := s.Plan(context.Background(), opts); return err }
 	}
-	planJSON := func(opts sdk.PlanOptions) func(sdk.Service) error {
-		return func(s sdk.Service) error { _, _, err := s.PlanJSON(context.Background(), opts); return err }
-	}
 	apply := func(opts sdk.ApplyOptions) func(sdk.Service) error {
 		return func(s sdk.Service) error { return s.Apply(context.Background(), opts) }
 	}
@@ -289,10 +282,8 @@ func TestExecService_WhenItPlansAppliesOrInits_ShouldPassOnlyWhatWasChosen(t *te
 		run      func(sdk.Service) error
 		want     string
 	}{
-		"plan":                       {run: plan(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
-		"plan json":                  {run: planJSON(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
-		"plan with typed flags":      {typed, plan(options), "plan -no-color -input=false -lock=true -out=p -target=p.in " + typedText + " -new x"},
-		"plan json with typed flags": {typed, planJSON(options), "plan -no-color -input=false -lock=true -out=p -target=p.in " + typedText + " -new x"},
+		"plan":                  {run: plan(sdk.PlanOptions{PlanFile: "p"}), want: "plan -no-color -input=false -out=p"},
+		"plan with typed flags": {typed, plan(options), "plan -no-color -input=false -lock=true -out=p -target=p.in " + typedText + " -new x"},
 		"plan with a typed file": {
 			sdk.TerraformSettings{Typed: sdk.TypedFlags{"-out=mine", "-lock"}}, plan(sdk.PlanOptions{PlanFile: "mine"}), "plan -no-color -input=false -out=mine -lock",
 		},
@@ -430,7 +421,7 @@ func TestExecServiceImport_GivenADashQuotesAndSpaces_ShouldPassThemAsTheyAre(t *
 }
 
 func TestExecService_WhenCancelled_ShouldInterruptTerraformOnceAndWaitForIt(t *testing.T) {
-	commands := map[string]string{"Init": "init", "Plan": "plan", "PlanJSON": "plan", "Apply": "apply"}
+	commands := map[string]string{"Init": "init", "Plan": "plan", "Apply": "apply"}
 	for method, args := range changes {
 		commands[method], _, _ = strings.Cut(args, " ")
 	}
@@ -472,7 +463,7 @@ func TestExecService_ShouldGiveEveryCommandTheUsersVariablesWithoutALog(t *testi
 		t.Setenv(name, value)
 	}
 	const want = "TF_APPEND_USER_AGENT=mine\nTF_IN_AUTOMATION=1\nTF_LOG=\nTF_LOG_CORE=\nTF_LOG_PATH=\nTF_LOG_PROVIDER=\nTF_VAR_region=eu\n"
-	methods := slices.AppendSeq(slices.AppendSeq([]string{"Plan", "PlanJSON", "Apply", "Init"}, maps.Keys(changes)), maps.Keys(reads))
+	methods := slices.AppendSeq(slices.AppendSeq([]string{"Plan", "Apply", "Init"}, maps.Keys(changes)), maps.Keys(reads))
 	for _, method := range methods {
 		t.Run(method, func(t *testing.T) {
 			svc, dir := newConsoleService(t, `env | grep -E '^TF_(IN_AUTOMATION|VAR_region|LOG|APPEND_USER_AGENT)' | LC_ALL=C sort > environment

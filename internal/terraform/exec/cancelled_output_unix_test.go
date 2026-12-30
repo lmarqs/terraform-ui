@@ -36,7 +36,6 @@ func TestExecService_GivenTerraformFails_WhenCancelled_ShouldKeepItsErrorText(t 
 		want    string
 	}{
 		"plan":                         {callsThatWait["plan"], "plan", "running terraform plan: " + failure},
-		"plan json":                    {callsThatWait["plan json"], "plan", "running terraform plan: " + failure},
 		"apply":                        {callsThatWait["apply"], "apply", "running terraform apply: " + failure},
 		"apply during a version probe": {applySavedPlanWithVariables, "version", "running terraform apply: " + failure},
 		"init":                         {callsThatWait["init"], "init", "running terraform init: " + failure},

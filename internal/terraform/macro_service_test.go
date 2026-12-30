@@ -340,37 +340,6 @@ func TestShowResourceJSON_WhenResourceFound_ShouldReturnJSON(t *testing.T) {
 	}
 }
 
-func TestMacroService_PlanJSON_RecordsCommand(t *testing.T) {
-	svc := NewMacroService("terraform", nil, "")
-	ctx := context.Background()
-
-	summary, data, err := svc.PlanJSON(ctx, sdk.PlanOptions{Targets: []string{"aws_instance.web"}})
-	if err != nil {
-		t.Fatalf("PlanJSON() error = %v", err)
-	}
-	if string(data) != "{}" {
-		t.Errorf("PlanJSON() = %q, want %q (placeholder)", data, "{}")
-	}
-	if summary == nil || !summary.Empty() {
-		t.Errorf("PlanJSON() summary = %+v, want an empty plan", summary)
-	}
-
-	cmds := svc.Commands()
-	if len(cmds) != 1 {
-		t.Fatalf("expected 1 command, got %d", len(cmds))
-	}
-	if cmds[0].Verb != "plan" {
-		t.Errorf("verb = %q, want plan", cmds[0].Verb)
-	}
-	got := cmds[0].String()
-	if !strings.Contains(got, "-json") {
-		t.Errorf("PlanJSON command missing -json: %q", got)
-	}
-	if !strings.Contains(got, "-target=aws_instance.web") {
-		t.Errorf("PlanJSON command missing target: %q", got)
-	}
-}
-
 func TestMacroService_PlanReread_ShouldServeTheRewrittenPlanFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plan.json")
 	if err := os.WriteFile(path, planJSONOf("null_resource.a"), 0o644); err != nil {

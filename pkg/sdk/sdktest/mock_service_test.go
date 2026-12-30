@@ -296,9 +296,6 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 	m := &MockService{}
 	ctx := context.Background()
 
-	if summary, data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); summary == nil || !summary.Empty() || data != nil || err != nil {
-		t.Errorf("PlanJSON() = (%v, %v, %v), want an empty summary and no bytes", summary, data, err)
-	}
 	if data, err := m.ValidateJSON(ctx); data != nil || err != nil {
 		t.Errorf("ValidateJSON() = (%v, %v), want (nil, nil)", data, err)
 	}
@@ -315,11 +312,7 @@ func TestMockService_JSONVariants_WhenNoFnSet_ShouldReturnEmptyBytes(t *testing.
 
 func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 	wantErr := errors.New("boom")
-	wantSummary := &sdk.PlanSummary{ToCreate: 1}
 	m := &MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return wantSummary, []byte(`{"plan":true}`), wantErr
-		},
 		ValidateJSONFn: func(_ context.Context) ([]byte, error) {
 			return []byte(`{"validate":true}`), wantErr
 		},
@@ -335,9 +328,6 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if summary, data, err := m.PlanJSON(ctx, sdk.PlanOptions{}); summary != wantSummary || string(data) != `{"plan":true}` || err != wantErr {
-		t.Errorf("PlanJSON() = (%v, %s, %v), want summary+bytes+wantErr", summary, data, err)
-	}
 	if data, err := m.ValidateJSON(ctx); string(data) != `{"validate":true}` || err != wantErr {
 		t.Errorf("ValidateJSON() = (%s, %v), want bytes+wantErr", data, err)
 	}
@@ -355,12 +345,6 @@ func TestMockService_JSONVariants_WhenFnSet_ShouldDelegate(t *testing.T) {
 func TestMockService_JSONVariants_ShouldTrackCalls(t *testing.T) {
 	m := &MockService{}
 	ctx := context.Background()
-
-	m.PlanJSON(ctx, sdk.PlanOptions{Targets: []string{"a"}})
-	m.PlanJSON(ctx, sdk.PlanOptions{Targets: []string{"b"}})
-	if len(m.PlanJSONCalls) != 2 {
-		t.Errorf("PlanJSONCalls = %d, want 2", len(m.PlanJSONCalls))
-	}
 
 	m.ValidateJSON(ctx)
 	m.ValidateJSON(ctx)

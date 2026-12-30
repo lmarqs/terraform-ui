@@ -13,11 +13,7 @@ import (
 
 func TestRefuseTerraform_ShouldStartNoCommand(t *testing.T) {
 	for name, call := range map[string]func(context.Context, sdk.Service) error{
-		"plan": func(ctx context.Context, s sdk.Service) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
-		"plan json": func(ctx context.Context, s sdk.Service) error {
-			_, _, err := s.PlanJSON(ctx, sdk.PlanOptions{})
-			return err
-		},
+		"plan":          func(ctx context.Context, s sdk.Service) error { _, err := s.Plan(ctx, sdk.PlanOptions{}); return err },
 		"apply":         func(ctx context.Context, s sdk.Service) error { return s.Apply(ctx, sdk.ApplyOptions{}) },
 		"validate":      func(ctx context.Context, s sdk.Service) error { _, err := s.Validate(ctx); return err },
 		"validate json": func(ctx context.Context, s sdk.Service) error { _, err := s.ValidateJSON(ctx); return err },

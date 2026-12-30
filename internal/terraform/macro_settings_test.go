@@ -31,14 +31,12 @@ func TestMacroService_WithSettings_ShouldRecordThemOnThePlansAndTheApplyOfTheCop
 
 	bound := svc.WithSettings(allSettings)
 	_, _ = bound.Plan(ctx, sdk.PlanOptions{})
-	_, _, _ = bound.PlanJSON(ctx, sdk.PlanOptions{})
 	_ = bound.Apply(ctx, sdk.ApplyOptions{})
 	_, _ = svc.Plan(ctx, sdk.PlanOptions{})
 	_, _ = bound.WithSettings(sdk.TerraformSettings{Parallelism: "2"}).Plan(ctx, sdk.PlanOptions{})
 
 	want := []string{
 		"terraform plan" + flags,
-		"terraform plan" + flags + " -json",
 		"terraform apply" + flags,
 		"terraform plan",
 		"terraform plan -parallelism=2",

@@ -299,7 +299,11 @@ func (c *Coordinator) plan(ctx context.Context, current *sdk.Context) (*sdk.Plan
 	}()
 	opts := current.PlanOptions()
 	opts.PlanFile = file.Path()
-	return current.Service.Plan(ctx, opts)
+	summary, err := current.Service.Plan(ctx, opts)
+	if err != nil {
+		return nil, err // drops the summary of a plan that could not be read
+	}
+	return summary, nil
 }
 
 func unavailable(code sdk.ErrorCode) sdk.PolicyAssessment {

@@ -21,14 +21,13 @@ func TestMacroService_GivenAPlanFile_ShouldRecordAPathThatOutlivesTfui(t *testin
 		t.Run(name, func(t *testing.T) {
 			svc := NewMacroService("", nil, "")
 			_, _ = svc.Plan(context.Background(), sdk.PlanOptions{PlanFile: tc.file})
-			_, _, _ = svc.PlanJSON(context.Background(), sdk.PlanOptions{PlanFile: tc.file})
 			_ = svc.Apply(context.Background(), sdk.ApplyOptions{PlanFile: tc.file})
 
 			var got []string
 			for _, command := range svc.Commands() {
 				got = append(got, command.String())
 			}
-			want := []string{"terraform plan -out=" + tc.want, "terraform plan -out=" + tc.want + " -json", "terraform apply " + tc.want}
+			want := []string{"terraform plan -out=" + tc.want, "terraform apply " + tc.want}
 			if !slices.Equal(got, want) {
 				t.Errorf("recorded %q, want %q", got, want)
 			}

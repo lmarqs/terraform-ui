@@ -8,9 +8,6 @@ import (
 // requestAssessment hides the current classification until the host assesses
 // the reviewed plan again; Ready covers the wait so headless output waits too.
 func (e *Plugin) requestAssessment() tea.Cmd {
-	if e.input.JSON {
-		return nil
-	}
 	e.assessing = true
 	e.setAssessment(nil)
 	var cmd tea.Cmd

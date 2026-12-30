@@ -44,7 +44,7 @@ func TestPlanCommand_GivenModeFlags_ShouldRecordThemInAMacro(t *testing.T) {
 				}
 				_, flags, found := strings.Cut(strings.ReplaceAll(stdout, "'", ""), ".tfplan")
 				if flags, _, _ = strings.Cut(flags, "\n"); format != "" {
-					flags = strings.TrimSuffix(strings.TrimRight(flags, `",`), " -json")
+					flags = strings.TrimRight(flags, `",`)
 				}
 				if !found || flags != tc.want {
 					t.Errorf("recorded %q, want the flags %q after the plan file", stdout, tc.want)

@@ -475,92 +475,6 @@ func TestPlugin_WhenActivatedWhileLoading_ShouldReturnNil(t *testing.T) {
 	}
 }
 
-// jsonMsgFrom runs cmd and returns the planJSONMsg it (or a batched sub-cmd)
-// produces, without delivering it to the plugin.
-func jsonMsgFrom(t *testing.T, cmd tea.Cmd) planJSONMsg {
-	t.Helper()
-	if cmd == nil {
-		t.Fatal("cmd = nil, want a plan --json cmd")
-	}
-	msg := cmd()
-	if jm, ok := msg.(planJSONMsg); ok {
-		return jm
-	}
-	batch, ok := msg.(tea.BatchMsg)
-	if !ok {
-		t.Fatalf("cmd returned %T, want planJSONMsg or tea.BatchMsg", msg)
-	}
-	for _, sub := range batch {
-		if sub == nil {
-			continue
-		}
-		if jm, ok := sub().(planJSONMsg); ok {
-			return jm
-		}
-	}
-	t.Fatal("batch carried no planJSONMsg")
-	return planJSONMsg{}
-}
-
-func TestUpdate_GivenAResetJSONRun_WhenItsResultArrivesLate_ShouldIgnoreIt(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return &sdk.PlanSummary{}, []byte(`{"format_version":"1.2","resource_changes":[]}`), nil
-		},
-	}
-	p := newTestPlugin(svc)
-	stale := jsonMsgFrom(t, p.Activate(Input{JSON: true}))
-
-	p.reset()
-	wantStatus, wantJSON, wantErr := p.status, p.jsonBytes, p.errMsg
-
-	p.Update(stale)
-
-	if p.status != wantStatus {
-		t.Errorf("status = %v, want %v (late result of a run that a reset ended must be ignored)", p.status, wantStatus)
-	}
-	if string(p.jsonBytes) != string(wantJSON) {
-		t.Errorf("jsonBytes = %q, want %q (late result of a run that a reset ended must be ignored)", p.jsonBytes, wantJSON)
-	}
-	if p.errMsg != wantErr {
-		t.Errorf("errMsg = %q, want %q (late result of a run that a reset ended must be ignored)", p.errMsg, wantErr)
-	}
-}
-
-// TestUpdate_GivenReplacedJSONRun_WhenBothResultsArrive_ShouldApplyOnlyTheCurrentRun
-// verifies that once Refresh() starts a new run, the old run's planJSONMsg is
-// ignored and the new run's is applied.
-func TestUpdate_GivenReplacedJSONRun_WhenBothResultsArrive_ShouldApplyOnlyTheCurrentRun(t *testing.T) {
-	calls := 0
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			calls++
-			return &sdk.PlanSummary{}, []byte(fmt.Sprintf(`{"format_version":"1.2","resource_changes":[],"run":%d}`, calls)), nil
-		},
-	}
-	p := newTestPlugin(svc)
-	old := jsonMsgFrom(t, p.Activate(Input{JSON: true}))
-	current := jsonMsgFrom(t, p.Refresh())
-
-	p.Update(old)
-
-	if p.status != sdk.StatusLoading {
-		t.Errorf("status = %v after the old run's result, want StatusLoading (old run must be ignored)", p.status)
-	}
-	if p.jsonBytes != nil {
-		t.Errorf("jsonBytes = %q after the old run's result, want nil (old run must be ignored)", p.jsonBytes)
-	}
-
-	p.Update(current)
-
-	if p.status != sdk.StatusDone {
-		t.Errorf("status = %v after the new run's result, want StatusDone", p.status)
-	}
-	if string(p.jsonBytes) != string(current.Data) {
-		t.Errorf("jsonBytes = %q, want the new run's %q", p.jsonBytes, current.Data)
-	}
-}
-
 // --- CLI --target scoping ---
 
 func assertTargets(t *testing.T, got, want []string) {
@@ -578,8 +492,8 @@ func assertTargets(t *testing.T, got, want []string) {
 func TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean(t *testing.T) {
 	raw := []byte("not a plan document")
 	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return nil, raw, errors.New("reading plan file: parsing plan JSON: invalid character")
+		PlanFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, error) {
+			return &sdk.PlanSummary{JSON: raw}, errors.New("reading plan file: parsing plan JSON: invalid character")
 		},
 	}
 	p := newTestPlugin(svc)
@@ -602,23 +516,7 @@ func TestUpdate_WhenJSONIsUnreadable_ShouldFailRatherThanReportClean(t *testing.
 	if string(data) != string(raw) {
 		t.Errorf("Stdout() = %q, want terraform's bytes passed through verbatim", data)
 	}
-}
-
-func TestReset_GivenAJSONPlanWithChanges_ShouldExitZero(t *testing.T) {
-	svc := &sdktest.MockService{
-		PlanJSONFn: func(_ context.Context, _ sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-			return &sdk.PlanSummary{Changes: []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}},
-				[]byte(`{"resource_changes":[{"address":"a","change":{"actions":["create"]}}]}`), nil
-		},
-	}
-	p := newTestPlugin(svc)
-	p = drainActivate(t, p, Input{JSON: true})
-
-	p.reset()
-
-	if got := p.ExitCode(); got != 0 {
-		t.Errorf("ExitCode() after reset = %d, want 0", got)
-	}
+	assertStdout(t, drainActivate(t, newTestPlugin(svc), Input{}), "")
 }
 
 func TestPlugin_WhenViewErrorWithLockInfo_ShouldShowLockDetails(t *testing.T) {
@@ -1058,9 +956,6 @@ func drainActivate(t *testing.T, p *Plugin, input Input) *Plugin {
 		case PlanResultMsg:
 			res, _ := updated.Update(m)
 			updated = res.(*Plugin)
-		case planJSONMsg:
-			res, _ := updated.Update(m)
-			updated = res.(*Plugin)
 		}
 	}
 	return updated
@@ -1106,7 +1001,6 @@ func TestPlugin_WhenRunSettles_ShouldKeepASingleListFrame(t *testing.T) {
 	changes := []sdk.PlanChange{{Resource: sdk.Resource{Address: "a"}, Action: sdk.ActionCreate}}
 	tests := []struct {
 		name string
-		json bool
 		step func(p *Plugin)
 	}{
 		{
@@ -1117,34 +1011,12 @@ func TestPlugin_WhenRunSettles_ShouldKeepASingleListFrame(t *testing.T) {
 			name: "plan failed",
 			step: func(p *Plugin) { p.Update(PlanResultMsg{Err: errors.New("boom")}) },
 		},
-		{
-			name: "json run started",
-			json: true,
-			step: func(*Plugin) {},
-		},
-		{
-			name: "json completed",
-			json: true,
-			step: func(p *Plugin) {
-				p.Update(planJSONMsg{Summary: &sdk.PlanSummary{}, Data: []byte(`{"resource_changes":[]}`)})
-			},
-		},
-		{
-			name: "json failed",
-			json: true,
-			step: func(p *Plugin) { p.Update(planJSONMsg{Err: errors.New("boom")}) },
-		},
-		{
-			name: "json unreadable",
-			json: true,
-			step: func(p *Plugin) { p.Update(planJSONMsg{Data: []byte("not json"), Err: errors.New("not a plan")}) },
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newTestPlugin(&sdktest.MockService{})
-			p.Activate(Input{JSON: tt.json})
+			p.Activate(Input{})
 			tt.step(p)
 
 			if got := p.Stack().Depth(); got != 1 {
@@ -1399,9 +1271,6 @@ func TestOutputPort_GivenTheResultOfARun_ShouldExitAsTerraformDoes(t *testing.T)
 			t.Run(fmt.Sprintf("%s json=%t", tc.name, json), func(t *testing.T) {
 				p := newTestPlugin(&sdktest.MockService{
 					PlanFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return tc.summary, tc.err },
-					PlanJSONFn: func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, []byte, error) {
-						return tc.summary, nil, tc.err
-					},
 				})
 				if code := p.ExitCode(); code != 0 {
 					t.Errorf("ExitCode() before the run = %d, want 0", code)

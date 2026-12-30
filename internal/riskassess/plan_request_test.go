@@ -63,13 +63,15 @@ func TestRequestPlan_GivenBrokenPolicy_ShouldPlanThePinsAndPublishTheSummary(t *
 func TestRequestPlan_GivenPlanFailure_ShouldPublishTerraformsError(t *testing.T) {
 	failure := errors.New("terraform plan: no configuration files")
 	svc := &sdktest.MockService{}
-	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) { return nil, failure }
+	svc.PlanFn = func(context.Context, sdk.PlanOptions) (*sdk.PlanSummary, error) {
+		return &sdk.PlanSummary{JSON: []byte("{")}, failure // the document of a plan that could not be read
+	}
 	h := newHarness(t, t.TempDir(), svc)
 
 	_, cmd := h.coord.RequestPlan(requester, h.current)
 
 	if ev := cmd().(PlanResult).Event; ev.Summary != nil || !errors.Is(ev.Err, failure) {
-		t.Fatalf("event = %+v, want terraform's error as is", ev)
+		t.Fatalf("event = %+v, want no summary and terraform's error as is", ev)
 	}
 }
 
