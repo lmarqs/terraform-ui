@@ -271,7 +271,7 @@ The `Plan:` line has [Terraform's own counts](../reference/cli-io-contract.md#pl
 
 **`-json`:** the output is terraform's own `terraform show -json` document, passed through unchanged, **sensitive values included**. Risk and phantom analysis are not in it.
 
-In the TUI, `tfui plan -json` lists the same changes as `tfui plan`, without a risk assessment, and prints the document when you quit. It applies nothing: `a` and `A` say `Nothing applied: plan -json only prints the plan`.
+In the TUI, `tfui plan -json` works as `tfui plan` does, and prints the document when you quit.
 
 When tfui cannot read the document of a plan that terraform made, it still prints the document, reports the error on stderr and exits `1`.
 

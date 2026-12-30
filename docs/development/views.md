@@ -302,7 +302,7 @@ What the user sees is in [Leave a view while it works](../reference/keys.md#leav
   words a question about several resources and lists them, and a `frames.ConfirmFrame` draws the question in the view.
 - A view that draws its own question implements `IsConfirming() bool`, and a frame around one that can ask, such as a
   `StreamFrame`, forwards it. The App then ignores `y` until the terminal shows the question whole.
-- Show each operand with `sdk.EscapeOperand`, and give terraform the operand itself.
+- Show each operand with `sdk.Printable`, and give terraform the operand itself.
 
 ### Accepted limits on fast input
 
