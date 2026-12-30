@@ -60,6 +60,8 @@ The apply goes on when you [leave the view](../reference/keys.md#leave-a-view-wh
 
 After a failed or cancelled apply of a reviewed plan, `Esc` shows that plan, now [stale](plan.md#what-a-and-a-do): `a` or `A` there makes a new plan to review.
 
+In a standalone `tfui apply`, `n` and this `Esc` [end the command](../reference/cli-reference.md#tfui-apply) instead.
+
 ## Targeting
 
 **In tfui:** pin resources with `Space` in Plan. Press `a`, and Plan makes a new plan with the pins as terraform targets and applies nothing yet. Press `a` again to open its confirmation, or `A` to apply it without one.

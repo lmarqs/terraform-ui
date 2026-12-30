@@ -90,7 +90,8 @@ are terraform's, and no screen opens. **`show` and `pull` print sensitive values
 
 `tfui state` without a verb opens the view, or with `-ci` prints the addresses. The
 [CLI reference](../reference/cli-reference.md#tfui-state) has the flags, and
-[how to browse a state file](../reference/cli-reference.md#pre-seeded-data--plan--state) instead of the live state.
+[how to browse a state file](../reference/cli-reference.md#pre-seeded-data--plan--state). **Changes you make there still go
+to the live state.**
 
 ### State Mutations
 

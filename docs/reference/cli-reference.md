@@ -60,7 +60,7 @@ Run terraform plan and [review it](../plugins/plan.md).
 tfui plan                           # TUI: review the plan, tree view to stdout on exit
 tfui plan -ci                       # No TUI: tree view to stdout
 tfui plan -json                     # JSON instead of the tree view, with or without -ci
-tfui plan -target=a -target=b       # Plan only these addresses
+tfui plan -target=aws_instance.web -target=aws_s3_bucket.logs  # Plan only these addresses
 tfui plan -replace=aws_instance.web # Plan to replace this resource
 tfui plan -destroy                  # Plan to destroy
 tfui plan -refresh-only             # Plan only what changed outside terraform
@@ -294,6 +294,8 @@ Everything after `--` goes to terraform as typed, so you can also use a flag of 
 
 `-plan` takes plan JSON, the output of `terraform show -json <planfile>`, not the plan file itself. `-state` takes the
 output of `terraform show -json` or `terraform state pull`.
+
+**tfui only reads the file. What you do in the view, such as deleting a resource, changes the project's live state.**
 
 ```bash
 tfui state -state ./state.json                 # browse a loaded state

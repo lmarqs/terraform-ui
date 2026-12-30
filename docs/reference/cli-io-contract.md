@@ -3,7 +3,7 @@ layout: default
 title: "tfui CLI Output: stdout, stderr and Headless Mode"
 seo:
   description: "How tfui splits its output: the interactive TUI on stderr, structured output on stdout on exit, and -ci or CI=1 for headless runs that compose in pipes."
-description: "Specifies what tfui reads from stdin and writes to stdout and stderr in each mode, with exit codes."
+description: "Specifies what tfui writes to stdout and stderr in each mode, with exit codes."
 audience: "Scripts and agents calling tfui, and contributors changing output"
 ---
 
@@ -47,7 +47,7 @@ a TTY.
 1. **stdout = data.** Never TUI rendering.
 2. **stderr = TUI and status messages.** Never data.
 3. **`-json` controls the format, and `-ci` the mode.** They work together or alone.
-4. **A piped stdout keeps the TUI.** `tfui plan | jq` renders the TUI on stderr and sends the output to `jq` on exit.
+4. **A piped stdout keeps the TUI.** `tfui plan -json | jq` renders the TUI on stderr and sends the output to `jq` on exit.
 
 ## Full I/O Table
 
@@ -74,7 +74,8 @@ A command that fails exits 1, headless or not, with empty stdout and terraform's
 - **`tfui plan -json`**, when tfui cannot read the document of a plan that terraform made, still prints the document.
 - **`tfui plan` and `tfui risk` on a [loaded plan that failed](../plugins/plan.md#a-loaded-plan-that-failed)** still write
   their output. On stderr stands `Plan failed: terraform hit an error, so changes may be missing.`, then the line of a
-  threshold that is met.
+  threshold that is met. When `tfui risk` cannot load or compile the policy, it writes only [that
+  error](#errors-of-a-risk-policy).
 - **`tfui validate`** that finds errors in the configuration prints them on stdout, and exits 1.
 - **`tfui state`** still prints the resources when a removal or move in the view failed.
 - **`tfui apply`** also says what was [applied before the failure](../plugins/apply.md#output-examples).
@@ -253,16 +254,17 @@ no-op aws_s3_bucket.logs: not assessed (no_op)
 
 ### Errors of a risk policy
 
-An error is a line `risk unavailable: <code>` on stderr, with ` for <address>` when it concerns one change; if several
-failed, it names the first by address. The [policy contract](risk-policy-contract.md#error-codes) lists the codes.
+An error is a line `risk unavailable: <code>` on stderr. The [policy contract](risk-policy-contract.md#error-codes) lists the codes.
 
-`tfui risk` then writes only this line and exits 1. `tfui plan` writes the line too, but keeps its output and its exit code.
+`tfui risk` then writes no report and exits 1. When the error concerns one change, its line ends in ` for <address>`; if
+several failed, it names the first by address. `tfui plan` writes the line without an address, and keeps its output and its
+exit code.
 
 ## Decisions and Tradeoffs
 
 ### Why TUI on stderr?
 
-As in fzf, the UI on stderr leaves stdout to the result. So `tfui plan | jq` works, and no ANSI escape sequence gets into
+As in fzf, the UI on stderr leaves stdout to the result. So `tfui plan -json | jq` works, and no ANSI escape sequence gets into
 the pipe. The full TUI has no result to print, so it uses stdout, except with `-dry-run`.
 
 ### Why `-ci` instead of auto-detecting stdout pipe?

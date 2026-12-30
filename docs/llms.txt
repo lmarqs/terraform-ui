@@ -15,7 +15,7 @@
 - OpenTofu and Terragrunt run in place of `terraform` with `-terraform-bin` or `tfui.hcl`.
 - It is one Go binary for Linux and macOS, on amd64 and arm64, under the MIT license. There is no Windows build.
 - It hides sensitive values, except in the output of `plan -json` and `output -json`. In the details of a plan change or a state resource, `x` reveals one at a time.
-- It has no destroy-plan action and keeps no plan history.
+- It makes a destroy plan with `tfui plan -destroy`, not from a key in the TUI. It keeps no plan history.
 - `SayYoungMan/tfui` is a separate project that also installs a command named `tfui`. These docs describe
   `lmarqs/terraform-ui`.
 

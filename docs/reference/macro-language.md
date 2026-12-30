@@ -52,7 +52,7 @@ The directory then holds:
 
 [`demo/`](https://github.com/lmarqs/terraform-ui/blob/main/demo/README.md) makes GIFs from the frames.
 
-The tape leaves out `Ctrl+u`, `Ctrl+p`, `Ctrl+h` and `Delete`, which the tape language has no name for. Of a paste, it holds the text that a prompt or filter took.
+The recorder leaves `Ctrl+u`, `Ctrl+p`, `Ctrl+h` and `Delete` out of the tape. Of a paste, the tape holds the text that a prompt or filter took.
 
 **Do not share a recording of a session where you typed or revealed a secret.** The frames show it, and `recording.tape` lists the keys. `session.log` leaves out the keys of any text input. Only you can read the frames, `manifest.json` and `recording.tape` (0600).
 
@@ -100,7 +100,7 @@ assert view aws_instance
 | `sleep <duration>` | Pauses, such as `500ms`, `2s` or `1m30s`. Meant for demos: a test waits for a view |
 | `emit <event>` | Sends an app event: `stale` (plan invalidated), `refreshed` (state refreshed), `lock <who>` (state lock found) or `lock-clear` (lock gone) |
 
-- A `key` is any single printable character, or `enter`, `esc`, `tab`, `backspace`, `up`, `down`, `left`, `right`, `pgup`, `pgdown`, `home`, `end`, `space`, `ctrl+c`, `ctrl+r`, `ctrl+w`, `ctrl+t` or `ctrl+s`.
+- A `key` is any single printable character, or `enter`, `esc`, `tab`, `backspace`, `up`, `down`, `left`, `right`, `pgup`, `pgdown`, `home`, `end`, `space`, `ctrl+c`, `ctrl+p`, `ctrl+r`, `ctrl+s`, `ctrl+t`, `ctrl+u` or `ctrl+w`.
 - Each `wait` gives up after 5 seconds.
 - The text of `wait` and `assert` is the rest of the line, with runs of spaces as one: `wait view 1 to add` matches "Plan: 1 to add".
 
