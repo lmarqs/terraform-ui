@@ -27,15 +27,19 @@ func (f TypedFlags) Values(name string) []string {
 	return values
 }
 
-// TurnedOn reports whether the switch name is typed and on. It also is with a value that is
-// no boolean, for terraform to reject.
+// TurnedOn reports whether the switch name is typed and on, as terraform reads it: the last
+// one wins, and without a value it is on. It also is with a value that is no boolean, for
+// terraform to reject.
 func (f TypedFlags) TurnedOn(name string) bool {
-	values := f.Values(name)
-	if len(values) == 0 {
-		return false
+	on := false
+	for _, flag := range f {
+		typed, value, _ := strings.Cut(flag, "=")
+		if typed == "-"+name || typed == "--"+name {
+			parsed, err := strconv.ParseBool(value)
+			on = parsed || err != nil
+		}
 	}
-	on, err := strconv.ParseBool(values[len(values)-1])
-	return on || err != nil
+	return on
 }
 
 // Split returns the flags, and apart the arguments that follow a "--".

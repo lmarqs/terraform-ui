@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,7 +162,7 @@ func (s *ExecService) plan(ctx context.Context, opts sdk.PlanOptions) (summary *
 			data = nil
 			return fmt.Errorf("reading plan file: %w", err)
 		}
-		if summary, err = terraform.LoadPlanOfRun(data, s.settings.Typed); err != nil {
+		if summary, err = terraform.LoadPlanOfRun(data, slices.Concat(s.settings.Typed, opts.ExtraArgs)); err != nil {
 			return fmt.Errorf("reading plan file: %w", err)
 		}
 		return nil

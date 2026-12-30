@@ -22,8 +22,9 @@ func LoadPlan(data []byte) (*PlanSummary, error) {
 	return loadPlan(data, looksRefreshOnly)
 }
 
-// LoadPlanOfRun is LoadPlan for a plan that terraform made with the typed flags. They say
-// what kind it is, because terraform writes the same JSON for some plans of two kinds.
+// LoadPlanOfRun is LoadPlan for a plan that terraform made with the typed flags, those
+// after -- included. They say what kind it is, because terraform writes the same JSON for
+// some plans of two kinds.
 func LoadPlanOfRun(data []byte, typed sdk.TypedFlags) (*PlanSummary, error) {
 	summary, err := loadPlan(data, func(map[string]any) bool { return typed.TurnedOn("refresh-only") })
 	if err != nil {

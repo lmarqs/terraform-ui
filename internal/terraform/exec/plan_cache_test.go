@@ -368,14 +368,18 @@ func TestPlan_GivenTheFlagOfAKind_ShouldMarkOnlyAPlanThatRanWithIt(t *testing.T)
 	for name, tc := range map[string]struct {
 		svc   *ExecService
 		typed sdk.TypedFlags
+		after []string
 		want  string
 	}{
-		"destroy":                           {live, sdk.TypedFlags{"-destroy=true"}, " [destroy]"},
-		"refresh-only":                      {live, sdk.TypedFlags{"-refresh-only=true"}, " [refresh-only]"},
-		"loaded in a session with -destroy": {loaded, sdk.TypedFlags{"-destroy=true"}, ""},
+		"destroy":                           {live, sdk.TypedFlags{"-destroy=true"}, nil, " [destroy]"},
+		"refresh-only":                      {live, sdk.TypedFlags{"-refresh-only=true"}, nil, " [refresh-only]"},
+		"destroy behind --":                 {live, nil, []string{"-destroy"}, " [destroy]"},
+		"refresh-only behind --":            {live, nil, []string{"-refresh-only", "-lock=false"}, " [refresh-only]"},
+		"turned off behind --":              {live, sdk.TypedFlags{"-refresh-only=true"}, []string{"-refresh-only=false"}, ""},
+		"loaded in a session with -destroy": {loaded, sdk.TypedFlags{"-destroy=true"}, []string{"-destroy"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			summary, err := tc.svc.WithSettings(sdk.TerraformSettings{Typed: tc.typed}).Plan(context.Background(), sdk.PlanOptions{})
+			summary, err := tc.svc.WithSettings(sdk.TerraformSettings{Typed: tc.typed}).Plan(context.Background(), sdk.PlanOptions{ExtraArgs: tc.after})
 
 			if err != nil {
 				t.Fatal(err)

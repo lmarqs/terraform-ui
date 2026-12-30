@@ -23,6 +23,23 @@ func TestTypedFlags_TurnedOn_ShouldLeaveAValueThatIsNoBooleanToTerraform(t *test
 	}
 }
 
+func TestTypedFlags_TurnedOn_ShouldReadASwitchWithoutAValueAsOn(t *testing.T) {
+	for _, tc := range []struct {
+		typed TypedFlags
+		want  bool
+	}{
+		{TypedFlags{"-destroy"}, true},
+		{TypedFlags{"--destroy"}, true},
+		{TypedFlags{"-destroy", "-lock=false"}, true},
+		{TypedFlags{"-destroy=false", "-destroy"}, true},
+		{TypedFlags{"-destroy", "-destroy=false"}, false},
+	} {
+		if got := tc.typed.TurnedOn("destroy"); got != tc.want {
+			t.Errorf("%q.TurnedOn() = %t, want %t", tc.typed, got, tc.want)
+		}
+	}
+}
+
 func TestTypedFlags_ShouldFindFlagsByTheirWholeName(t *testing.T) {
 	typed := TypedFlags{"-var=a=1", "-var-file=f", "-lock", "-var=b="}
 
