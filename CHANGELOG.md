@@ -1,3 +1,27 @@
+# [2.13.0](https://github.com/lmarqs/terraform-ui/compare/v2.12.3...v2.13.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **cli:** make tfui -target a target of every plan of the session, also a module ([#339](https://github.com/lmarqs/terraform-ui/issues/339)) ([4b78d1f](https://github.com/lmarqs/terraform-ui/commit/4b78d1f7f66efa6604fbbe1d4bb9364593022a6e))
+* **console:** record no command for Console in a macro or dry run ([#356](https://github.com/lmarqs/terraform-ui/issues/356)) ([fcaff45](https://github.com/lmarqs/terraform-ui/commit/fcaff4565cdfcae71eb0bb2a46172a3ec1f42f10))
+* **macro:** record every key you press in the tape of a session ([#355](https://github.com/lmarqs/terraform-ui/issues/355)) ([7e50610](https://github.com/lmarqs/terraform-ui/commit/7e506107fb10dbc8f8e390045b4ee1825664f7c6))
+* **plan,apply:** give the plan loaded with -plan to terraform, which says why it cannot apply it ([#347](https://github.com/lmarqs/terraform-ui/issues/347)) ([b4ed63a](https://github.com/lmarqs/terraform-ui/commit/b4ed63a500792cd71d34a33821c292ca02ae99ba))
+* **plan,state:** keep a revealed value until you close the details ([#343](https://github.com/lmarqs/terraform-ui/issues/343)) ([df2eb67](https://github.com/lmarqs/terraform-ui/commit/df2eb67592b0227564a4029db71fffa699024cb7))
+* **plan,state:** show what works on your pins when the list is empty ([#345](https://github.com/lmarqs/terraform-ui/issues/345)) ([42310a0](https://github.com/lmarqs/terraform-ui/commit/42310a0a61caab9cb3ca260e1dc673242bae7770))
+* **plan:** keep your pins when a plan finishes ([#340](https://github.com/lmarqs/terraform-ui/issues/340)) ([c189143](https://github.com/lmarqs/terraform-ui/commit/c189143d2cbea5be1fe2eb9ea9eb503dced4d7f2))
+* **plan:** show the actions and the replan notice when a plan has no changes ([#352](https://github.com/lmarqs/terraform-ui/issues/352)) ([5ef7f3f](https://github.com/lmarqs/terraform-ui/commit/5ef7f3f6fab623adeb46e1aeb913376d323f2dfc))
+* **plan:** tell a refresh-only plan by the flag it ran with ([#353](https://github.com/lmarqs/terraform-ui/issues/353)) ([fbb39e6](https://github.com/lmarqs/terraform-ui/commit/fbb39e6047ef202dfb94680dec6305c1d680bf55))
+* **state:** keep the pins of State apart from the targets of Plan ([#342](https://github.com/lmarqs/terraform-ui/issues/342)) ([a8f47bc](https://github.com/lmarqs/terraform-ui/commit/a8f47bcfba9aea565fc2913a6d652e4fa10e3f6b))
+* **state:** remove all pinned resources with one terraform state rm ([#341](https://github.com/lmarqs/terraform-ui/issues/341)) ([3acb2e8](https://github.com/lmarqs/terraform-ui/commit/3acb2e8d53a23c65c3d6f1c8de7bd263b420a2f6))
+
+
+### Features
+
+* **apply:** apply a saved plan with tfui apply FILE ([#348](https://github.com/lmarqs/terraform-ui/issues/348)) ([c452f0f](https://github.com/lmarqs/terraform-ui/commit/c452f0f6844c9df9e371555d16a07b806ab91238))
+* **plan,apply:** plan and apply a destroy with -destroy ([#350](https://github.com/lmarqs/terraform-ui/issues/350)) ([fd52913](https://github.com/lmarqs/terraform-ui/commit/fd52913b09b68c7bb05e1086b8df5dbbfe9355a4))
+* **plan,apply:** show what changed outside terraform with -refresh-only ([#351](https://github.com/lmarqs/terraform-ui/issues/351)) ([c4bd271](https://github.com/lmarqs/terraform-ui/commit/c4bd27179fbf635e4c44fb797917e12bda940299))
+
 ## [2.12.3](https://github.com/lmarqs/terraform-ui/compare/v2.12.2...v2.12.3) (2026-12-29)
 
 
