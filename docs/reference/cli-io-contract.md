@@ -33,7 +33,7 @@ Agent environment variables match on non-empty, because an agent can attach a te
 `1` exactly; `CI=true` does not match. Runners that set it, such as GitHub Actions, run headless because their stderr is not
 a TTY.
 
-`tfui` with no command always opens the full TUI and needs a terminal, also with `-ci`.
+`tfui` with no command opens the full TUI and needs a terminal, also with `-ci`. Only `-macro` runs it without one.
 
 ### What headless changes
 
@@ -75,6 +75,8 @@ A command that fails exits 1, headless or not, with empty stdout and terraform's
 - **`tfui plan` and `tfui risk` on a [loaded plan that failed](../plugins/plan.md#a-loaded-plan-that-failed)** still write
   their output. On stderr stands `Plan failed: terraform hit an error, so changes may be missing.`, then the line of a
   threshold that is met.
+- **`tfui validate`** that finds errors in the configuration prints them on stdout, and exits 1.
+- **`tfui state`** still prints the resources when a removal or move in the view failed.
 - **`tfui apply`** also says what was [applied before the failure](../plugins/apply.md#output-examples).
 - **`tfui taint` and `tfui untaint`** of several addresses first say "1 of 2 tainted" when some were changed.
 - **`tfui risk`** with a broken policy has [its own error](#errors-of-a-risk-policy).
