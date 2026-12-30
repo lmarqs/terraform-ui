@@ -36,8 +36,8 @@ What the user wants decides the main screen.
 
 The result of an action plugin:
 
-- Success says what was done. Its hints only leave, show the log or lead to the next step, such as `p plan`.
-- Success offers no second run and no `^r`.
+- Success says what was done. Its hints only leave, show the log or lead to the next step, such as `p plan`. It offers no
+  second run and no `^r`.
 - An error keeps what the user needs to fix it: Init's `Enter` returns to the filled form, and the others retry with
   `Ctrl+r`.
 
@@ -84,7 +84,7 @@ list, such as details or a palette, and the border then leaves the position out.
 `tfui <command>`, such as `tfui plan`, [shows one view](../reference/keys.md#a-view-started-as-a-command), without a border,
 Home or command bar.
 
-- A view still opens its next step, such as Apply from Plan or Taint from State. The App refuses a `sdk.NavigateMsg` to a
+- A view still opens its next step, such as Apply from Plan. The App refuses a `sdk.NavigateMsg` to a
   plugin that is not `NavPush`, so offer no key for one: after a taint, untaint or import there is no `p plan`.
 - `Ctrl+r` reloads in place and never opens another view.
 - `sdk.DeactivateMsg`, or `Esc` on the last frame, quits when there is no view to return to.
@@ -126,9 +126,8 @@ Workspaces.
 - It does not follow the cursor, except where a key would do nothing: Plan leaves out `e`, `t` and `T` on a row that is
   [not a resource](../plugins/plan.md#forgets-moves-imports-and-outputs), and Workspaces leaves out `d` on the current and
   the `default` workspace.
-- `!` appears only with pins.
+- `!` appears only with pins, and not in details.
 - An open filter hides the bar, because it takes those keys as text.
-- Details show the actions for that one resource, without `!`.
 
 ### Hint bar
 
@@ -149,11 +148,10 @@ During a load and after an error the bar has these hints:
 
 | View | Loading | Error |
 |------|---------|-------|
-| Plan, Apply, Init | The log's: `^c cancel`, then `^c quit`, and `Esc back` once terraform is done | Plan: `^r retry`, `q`. Apply: `^r retry`, `Esc cancel`, `l log`. Init: `Enter back`, `Esc back` |
+| Plan, Apply, Init | The log's: `^c cancel`, then `^c quit`, and `Esc back` once terraform is done. Once `q` has closed the log, those of the view below | Plan: `^r retry`, `q`. Apply: `^r retry`, `Esc cancel`, `l log`. Init: `Enter back`, `Esc back` |
 | State, Outputs, Workspaces, Validate, Import | `q` | `^r retry`, `q` |
 | Risk, Phantom, Blast Radius | `Esc back` | `^r retry`, `Esc back` |
 | Taint, Untaint, Force Unlock | `q` | `^r retry`, `Esc back`; Force Unlock also `q` |
-- Once `q` has closed the log of a run, the hints are those of the view below: `q` in Plan, the form's in Init.
 
 - `^r` is left out where a retry cannot help: a plan read from stdin, an applied plan file, also one from Plan, an
   invalid risk threshold, a plan with an error that Risk or Blast Radius could still assess.
@@ -167,28 +165,26 @@ and Plan's notice to review a new plan name keys.
 
 ### Key layers
 
-What a key does decides its form, and its form decides where it shows.
+What a key does decides its form.
 
-| Layer | Keys | Acts on | Shown in |
-|-------|------|---------|----------|
-| Terraform actions | Letter; uppercase for the inverse or automatic variant | Cursor row; for `a` and `A`, the whole plan | Actions bar |
-| Batch | `!` | Pins | Actions bar |
-| Views, from Home | Lowercase letter | Home only | Home's list |
-| Views, from anywhere | Uppercase letter | `C` everywhere; `R`, `P`, `B` on Home and the views it lists. Text while the user types | Home's list |
-| Interface controls | `Ctrl` and a letter | How the view shows, and reload | Hint bar |
-| Navigation and modes | Punctuation and named keys | Where the user is | Hint bar |
-| Leave | `q`, `Esc` | Everywhere | Hint bar |
+| Layer | Keys | Acts on |
+|-------|------|---------|
+| Terraform actions | Letter; uppercase for the inverse or automatic variant | Cursor row, also when there are pins; for `a` and `A`, the whole plan |
+| Batch | `!` | Pins. The extra key tells the user that the action reaches several resources |
+| Views, from Home | Lowercase letter | Home only |
+| Views, from anywhere | Uppercase letter | `C` everywhere; `R`, `P`, `B` on Home and the views it lists. Text while the user types |
+| Interface controls | `Ctrl` and a letter | How the view shows, and reload |
+| Navigation and modes | Punctuation and named keys | Where the user is |
+| Leave | `q`, `Esc` | Everywhere |
 
-- In a list, `Space` pins and `Enter` opens what the cursor is on. In a form, `Space` changes the field and `Enter` submits
-  or opens a picker. Give neither key another meaning.
-- A letter acts on the row under the cursor, also when there are pins; only `!` acts on the pins. The extra key tells the
-  user that the action reaches several resources, and each letter always means the same.
+In a list, `Space` pins and `Enter` opens what the cursor is on. In a form, `Space` changes the field and `Enter` submits
+or opens a picker. Give neither key another meaning.
 
 ### Assigned and free keys
 
 Before you use a free key, add it here.
 
-| Key | Meaning |
+| Letter | Meaning |
 |-----|---------|
 | `a` | Plan: apply. Home: Apply |
 | `A` | Plan: apply without confirmation |
@@ -215,24 +211,11 @@ Before you use a free key, add it here.
 | `w` | Home: Workspaces |
 | `x` | Reveal a sensitive value: the details of Plan and State |
 | `y` / `Y` | Yes: question |
-| `~` | Home: Console |
-| `:` | Command bar |
-| `/` | Filter |
-| `!` | Batch palette |
-| `[` / `]` | Collapse / expand all |
-| `Space`, `Enter`, `Esc` | Pin, open, back |
-| `Tab` | Command bar: complete the name |
-| `←` / `→` | Pan |
-| `↑` / `↓`, `PgUp` / `PgDn`, `Home` / `End` | Move |
-| `Ctrl+C` | Quit, or stop terraform |
-| `Ctrl+h` | Backspace |
-| `Ctrl+p` | Pinned rows only |
-| `Ctrl+r` | Refresh, retry |
-| `Ctrl+s` | Write the view's name to the debug log; not hinted |
-| `Ctrl+t` | Tree or flat |
-| `Ctrl+u` | Unpin all. Console: clear the input |
-| `Ctrl+w` | Wrap |
 | **Free** | `b`, `c`, `f`, `h`, `r`, `z`; every uppercase letter not listed |
+
+[Keys](../reference/keys.md) lists the other assigned keys: punctuation, named keys, and `Ctrl` with `c`, `p`, `r`, `s`, `t`,
+`u` and `w`. Besides those, `~` opens Console from Home, `Tab` completes the name in the command bar, `Ctrl+h` is Backspace,
+and `Ctrl+u` clears the input of Console.
 
 ## Loading and errors
 
@@ -252,9 +235,9 @@ nobody asked for costs resources, can fail unseen and shows data of unknown age.
 | `sdk.StatusDone` | Data is available | The content |
 | `sdk.StatusError` | The operation failed | [The error](#errors) |
 
-Opening an idle view loads it, and `Ctrl+r` loads a finished or failed one again. When an event drops the data, such as a
-plan invalidation or a workspace switch, the view goes idle and the next entry loads it. `Esc`
-back to an idle view is an entry too; for Plan it runs `terraform plan`. These load again without an entry:
+Opening an idle view loads it, and so does `Esc` back to it; for Plan that runs `terraform plan`. `Ctrl+r` loads a finished
+or failed view again. When an event drops the data, such as a plan invalidation or a workspace switch, the view goes idle.
+These load again without an entry:
 
 - The view on the screen, except Plan, when a change, an apply or an unlock drops its data. State first shows the error of a
   change that failed.
@@ -268,21 +251,18 @@ back to an idle view is an entry too; for Plan it runs `terraform plan`. These l
 | `plan`, `apply`, `init` | The log, in a `frames.StreamFrame` |
 | Anything else | Text in `sdk.StyleFaintItalic` with the time from a `ui.Timer`, from the start: `Loading workspaces... 4s`. Console and Version show no time |
 
-When the command ends, its result or error takes the place of the log: Plan shows its list, Apply and Init a result screen.
-`l` opens the log again in Plan and Apply. A log has no actions bar.
+When the command ends, its result or error takes the place of the log. `l` opens the log again in Plan and Apply. A log has
+no actions bar.
 
 ### Cancellation
 
-Leaving a view does not stop its terraform, and the plugin does nothing for that. Console is the exception: `Esc` stops
-[an evaluation](../plugins/console.md).
+Leaving a view [does not stop its terraform](../reference/keys.md#leave-a-view-while-it-works), and the plugin does nothing
+for that. Console is the exception: `Esc` stops [an evaluation](../plugins/console.md).
 
 - A plugin that runs an operation of its own reports `sdk.Busy`: plan, apply, init, a state removal or move, taint, untaint,
   import, force-unlock, a workspace change. The App then does not quit on `q`.
 - Terraform gets [one interrupt](../decisions/interrupts-reach-terraform-once.md), whatever the user presses. `StreamFrame`
-  handles `Ctrl+C`, and its `Quits` tells the App which keys quit.
-
-What the user sees is in [Leave a view while it works](../reference/keys.md#leave-a-view-while-it-works) and
-[Stop terraform with Ctrl+C](../reference/keys.md#stop-terraform-with-ctrlc).
+  handles [`Ctrl+C`](../reference/keys.md#stop-terraform-with-ctrlc), and its `Quits` tells the App which keys quit.
 
 ### Errors
 
@@ -301,7 +281,8 @@ What the user sees is in [Leave a view while it works](../reference/keys.md#leav
 - Ask from the plugin that runs the action, and only once. `sdk.InputConfirm` asks in the bottom line, `sdk.BatchAction`
   words a question about several resources and lists them, and a `frames.ConfirmFrame` draws the question in the view.
 - A view that draws its own question implements `IsConfirming() bool`, and a frame around one that can ask, such as a
-  `StreamFrame`, forwards it. The App then ignores `y` until the terminal shows the question whole.
+  `StreamFrame`, forwards it. The App then ignores `y` until the terminal shows the question whole. A question in the bottom
+  line that does not fit closes instead.
 - Show each operand with `sdk.Printable`, and give terraform the operand itself.
 
 ### Accepted limits on fast input
@@ -327,9 +308,8 @@ formats them: it cuts, wraps, pans, marks the cursor row and draws the gutter.
 | Text without a cursor, such as details and logs | `RenderText` | `ScrollText` |
 | Rows that the plugin windowed itself, as Console does because it wraps its own history | `Render` | |
 
-Ask the panel where a key leads, because only the panel knows how many lines a wrapped row takes.
-
-- Get the movement from `ui.MoveFor`, so that the view lists no movement keys itself.
+- Get the movement from `ui.MoveFor`, and ask the panel where it leads: only the panel knows how many lines a wrapped row
+  takes. When the row under the cursor is taller than the view, the panel scrolls inside it first.
 - Call `ResetItemScroll` when the list is rebuilt, since another item can take the cursor's place.
 - Collapsing, filtering, pins and the cursor stay in the plugin. The pan, the wrap toggle and the scroll inside a tall row
   stay in the panel; do not copy them.
@@ -340,7 +320,6 @@ Ask the panel where a key leads, because only the panel knows how many lines a w
 - Take the list's height from `ui.HeightBudget`. Subtract the lines above the list, such as the filter, from the total
   yourself.
 - Cut a line above the list with `ui.FitLine`. A longer one wraps and pushes rows out.
-
 ## Speed
 
 - A row's cost must not depend on the rows around it, since a list builds every row each frame. Check a change with
