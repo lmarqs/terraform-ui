@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/sdktest"
 	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
@@ -441,6 +442,47 @@ func TestDelete_WhenItFails_ShouldKeepTheErrorThroughThePlanInvalidationOfAnothe
 
 	if view := p.View(80, 20); !strings.Contains(view, "Error: refused") {
 		t.Errorf("view after the invalidation = %q, want the error", view)
+	}
+}
+
+func TestDelete_WhenItSucceeds_ShouldShowTheAnswerUntilTheNextChangeOrReload(t *testing.T) {
+	const answer = "Successfully removed 1 resource instance(s)."
+	firstLine := func(p *Plugin) string {
+		line, _, _ := strings.Cut(ansi.Strip(p.View(80, 20)), "\n")
+		return line
+	}
+	for name, tc := range map[string]struct {
+		end  func(p *Plugin)
+		want string
+	}{
+		"list loaded again": {func(*Plugin) {}, answer},
+		"move that ends":    {func(p *Plugin) { p.Update(stateChangedMsg{}) }, answer},
+		"pins changed": {func(p *Plugin) {
+			p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}, Reason: sdk.ContextPinsChanged})
+		}, answer},
+		"next change starts": {func(p *Plugin) { p.change("Moving a → c", false, nil) }, "Moving a → c... 0s"},
+		"next change fails": {func(p *Plugin) {
+			p.change("Moving a → c", false, nil)
+			p.Update(stateChangedMsg{change: "Moving a → c", err: errors.New("refused")})
+		}, "Error: refused"},
+		"ctrl+r":            {func(p *Plugin) { p.Update(keyMsg("ctrl+r")) }, "Loading terraform state... 0s"},
+		"directory changed": {func(p *Plugin) { p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{}}) }, "Loading state..."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &sdktest.MockService{StateRmAnswer: answer}
+			p, _ := newTrackingPlugin(svc, []sdk.Resource{{Address: "a"}, {Address: "b"}})
+			_, ask := p.Update(keyMsg("d"))
+			p.Update(firstResult(ask().(sdk.RequestInputMsg).Request.Callback("y")))
+			p.HandlePlanInvalidated(sdk.PlanInvalidatedEvent{})
+			p.Activate(Input{})
+			p.Update(StateListMsg{Resources: []sdk.Resource{{Address: "b"}}, read: p.reads})
+
+			tc.end(p)
+
+			if got := firstLine(p); got != tc.want {
+				t.Errorf("first line = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

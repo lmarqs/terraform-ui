@@ -150,9 +150,9 @@ func (r *MacroService) WorkspaceDelete(_ context.Context, name string) error {
 	return nil
 }
 
-func (r *MacroService) StateRm(_ context.Context, addresses ...string) error {
+func (r *MacroService) StateRm(_ context.Context, addresses ...string) (string, error) {
 	r.record(StateRmCommand(r.settings, addresses...))
-	return nil
+	return "", nil
 }
 
 func (r *MacroService) StateMove(_ context.Context, src, dst string) error {

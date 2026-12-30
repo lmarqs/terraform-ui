@@ -57,7 +57,7 @@ func TestExecService_GivenAStateReadThatAChangeOvertakes_WhenListedAgain_ShouldN
 	awaitFile(t, filepath.Join(dir, "showing"))
 
 	writeIn(t, dir, "state", oneInState)
-	if err := svc.StateRm(context.Background(), "x.y"); err != nil {
+	if _, err := svc.StateRm(context.Background(), "x.y"); err != nil {
 		t.Fatal(err)
 	}
 	writeIn(t, dir, "release", "")

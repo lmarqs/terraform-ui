@@ -35,6 +35,7 @@ type ResourceDetailMsg struct {
 type stateChangedMsg struct {
 	change string // as in Plugin.changes
 	batch  bool   // it ran on the pins, which go when it succeeds
+	answer string // of terraform to a removal
 	err    error
 }
 
@@ -65,6 +66,7 @@ type Plugin struct {
 	deposed      string   // the deposed key of the object in detail
 	changes      []string // what each running removal or move does
 	changing     ui.Timer // runs while there are changes
+	answer       string   // of terraform to the last removal, until the next change or reload
 	tainting     bool     // a cliTaintDoneMsg is on the way
 	errMsg       string
 	changeFailed bool   // errMsg is of a change, which no load may cover before the user has read it
@@ -146,7 +148,7 @@ func (e *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	var load tea.Cmd
 	e.ReactToContext(ev, nil, func() {
 		e.pins.Clear()
-		e.changes, e.tainting = nil, false
+		e.changes, e.answer, e.tainting = nil, "", false
 		e.changing.Stop()
 		load = e.invalidate()
 	})
@@ -291,6 +293,9 @@ func (e *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
 			e.changing.Stop()
 		}
 		if msg.err == nil {
+			if msg.answer != "" {
+				e.answer = msg.answer
+			}
 			if msg.batch {
 				return e, e.pins.Clear()
 			}
@@ -409,13 +414,16 @@ func (e *Plugin) listOnTop() bool {
 }
 
 // View renders the state browser plugin, below a line that says what the running
-// changes do.
+// changes do, or what terraform answered to the last removal.
 func (e *Plugin) View(width, height int) string {
-	if len(e.changes) == 0 {
+	line, elapsed := e.answer, ""
+	if len(e.changes) > 0 {
+		line, elapsed = strings.Join(e.changes, ", "), "... "+e.changing.FormatElapsed()
+	}
+	if line == "" {
 		return e.renderBody(width, height)
 	}
-	elapsed := "... " + e.changing.FormatElapsed()
-	status := sdk.StyleFaintItalic.Render(ansi.Truncate(strings.Join(e.changes, ", "), max(0, width-len(elapsed)), "…") + elapsed)
+	status := sdk.StyleFaintItalic.Render(ansi.Truncate(line, max(0, width-len(elapsed)), "…") + elapsed)
 	return status + "\n\n" + e.renderBody(width, height-2)
 }
 

@@ -17,7 +17,7 @@ func TestExecService_WhenDebugLogging_ShouldNeverLogWhatTheUserTyped(t *testing.
 	for name, call := range map[string]func(context.Context, *ExecService) error{
 		"import":   func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a."+typed, typed) },
 		"state mv": func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", typed) },
-		"state rm": func(ctx context.Context, s *ExecService) error { return s.StateRm(ctx, "a."+typed) },
+		"state rm": func(ctx context.Context, s *ExecService) error { return errorOf(s.StateRm(ctx, "a."+typed)) },
 		"taint":    func(ctx context.Context, s *ExecService) error { return s.Taint(ctx, "a."+typed) },
 		"untaint":  func(ctx context.Context, s *ExecService) error { return s.Untaint(ctx, "a."+typed) },
 		"workspace select": func(ctx context.Context, s *ExecService) error {

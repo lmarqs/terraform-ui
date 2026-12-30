@@ -13,11 +13,13 @@ import (
 
 // change returns the command that runs a state removal or a move, beside those that run
 // already. what says what it does, for the status line. batch says that it runs on the pins.
-func (e *Plugin) change(what string, batch bool, run func(ctx context.Context) error) tea.Cmd {
+func (e *Plugin) change(what string, batch bool, run func(ctx context.Context) (answer string, err error)) tea.Cmd {
 	e.detail.Mask()
+	e.answer = ""
 	e.changes = append(e.changes, what)
 	changed := func() tea.Msg {
-		return stateChangedMsg{change: what, batch: batch, err: run(context.Background())}
+		answer, err := run(context.Background())
+		return stateChangedMsg{change: what, batch: batch, answer: answer, err: err}
 	}
 	if e.changing.Running() {
 		return changed
@@ -38,15 +40,15 @@ func (e *Plugin) requestMove(batch bool, address string) tea.Cmd {
 				request := sdk.InputConfirm(
 					fmt.Sprintf("Move %s → %s?", sdk.EscapeOperand(address), sdk.EscapeOperand(dest)),
 					func() tea.Cmd {
-						return e.change(fmt.Sprintf("Moving %s → %s", address, dest), batch, func(ctx context.Context) error {
+						return e.change(fmt.Sprintf("Moving %s → %s", address, dest), batch, func(ctx context.Context) (string, error) {
 							err := svc.StateMove(ctx, address, dest)
 							if err != nil {
 								// It quotes the destination, which the user typed.
 								log.Debug("state.move.error", "source", address)
-								return err
+								return "", err
 							}
 							log.Debug("state.move.success", "source", address)
-							return nil
+							return "", nil
 						})
 					},
 				)
@@ -119,13 +121,14 @@ func (e *Plugin) requestDelete(batch bool, addresses ...string) tea.Cmd {
 		}
 	}
 	request := sdk.BatchRemove.Confirm(removed, func() tea.Cmd {
-		return e.change(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), batch, func(ctx context.Context) error {
-			if err := svc.StateRm(ctx, addresses...); err != nil {
+		return e.change(fmt.Sprintf("Removing %s from state", sdk.NameOrCount(addresses)), batch, func(ctx context.Context) (string, error) {
+			answer, err := svc.StateRm(ctx, addresses...)
+			if err != nil {
 				log.Debug("state.rm.error", "addresses", addresses, "error", err.Error())
-				return err
+				return "", err
 			}
 			log.Debug("state.rm.success", "addresses", addresses)
-			return nil
+			return answer, nil
 		})
 	})
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }

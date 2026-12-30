@@ -41,7 +41,7 @@ var callsThatWait = map[string]func(context.Context, *ExecService) error{
 	"force-unlock": func(ctx context.Context, s *ExecService) error {
 		return s.ForceUnlock(ctx, "id", sdk.ForceUnlockOptions{Force: true})
 	},
-	"state rm":         func(ctx context.Context, s *ExecService) error { return s.StateRm(ctx, "a.b") },
+	"state rm":         func(ctx context.Context, s *ExecService) error { return errorOf(s.StateRm(ctx, "a.b")) },
 	"state mv":         func(ctx context.Context, s *ExecService) error { return s.StateMove(ctx, "a.b", "a.c") },
 	"import":           func(ctx context.Context, s *ExecService) error { return s.Import(ctx, "a.b", "id") },
 	"taint":            func(ctx context.Context, s *ExecService) error { return s.Taint(ctx, "a.b") },

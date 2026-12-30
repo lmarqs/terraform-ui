@@ -56,8 +56,8 @@ func TestMockService_WhenNoFnSet_ShouldReturnDefaults(t *testing.T) {
 		t.Errorf("WorkspaceDelete() = %v, want nil", err)
 	}
 
-	if err := m.StateRm(ctx, "addr"); err != nil {
-		t.Errorf("StateRm() = %v, want nil", err)
+	if answer, err := m.StateRm(ctx, "addr"); answer != "" || err != nil {
+		t.Errorf("StateRm() = %q, %v, want nothing", answer, err)
 	}
 
 	if err := m.StateMove(ctx, "a", "b"); err != nil {
@@ -212,7 +212,7 @@ func TestMockService_WhenAllFnsSet_ShouldDelegateEveryMethod(t *testing.T) {
 	if err := m.WorkspaceDelete(ctx, "x"); err != e {
 		t.Errorf("WorkspaceDelete() = %v, want %v", err, e)
 	}
-	if err := m.StateRm(ctx, "a"); err != e {
+	if _, err := m.StateRm(ctx, "a"); err != e {
 		t.Errorf("StateRm() = %v, want %v", err, e)
 	}
 	if err := m.StateMove(ctx, "a", "b"); err != e {

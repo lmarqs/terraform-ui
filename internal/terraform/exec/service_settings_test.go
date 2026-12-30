@@ -54,7 +54,7 @@ var serviceCalls = map[string]serviceCall{
 	"Init":      {"init", func(ctx context.Context, s sdk.Service) error { return s.Init(ctx, sdk.InitOptions{}) }, lockFlags},
 	"Taint":     {"taint", func(ctx context.Context, s sdk.Service) error { return s.Taint(ctx, "a.b") }, lockFlags},
 	"Untaint":   {"untaint", func(ctx context.Context, s sdk.Service) error { return s.Untaint(ctx, "a.b") }, lockFlags},
-	"StateRm":   {"state rm", func(ctx context.Context, s sdk.Service) error { return s.StateRm(ctx, "a.b", "a.c") }, lockFlags},
+	"StateRm":   {"state rm", func(ctx context.Context, s sdk.Service) error { return errorOf(s.StateRm(ctx, "a.b", "a.c")) }, lockFlags},
 	"StateMove": {"state mv", func(ctx context.Context, s sdk.Service) error { return s.StateMove(ctx, "a.b", "a.c") }, lockFlags},
 	"WorkspaceNew": {"workspace new", func(ctx context.Context, s sdk.Service) error {
 		return s.WorkspaceNew(ctx, "dev")

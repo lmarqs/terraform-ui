@@ -83,9 +83,9 @@ type Service interface {
 	// WorkspaceDelete deletes the specified terraform workspace.
 	WorkspaceDelete(ctx context.Context, name string) error
 
-	// StateRm removes the addresses from terraform state in one command. When it fails, it
-	// removed none of them.
-	StateRm(ctx context.Context, addresses ...string) error
+	// StateRm removes the addresses from terraform state in one command and returns the last
+	// line of terraform's answer. When it fails, it removed none of them.
+	StateRm(ctx context.Context, addresses ...string) (string, error)
 
 	// StateMove moves a resource from one address to another in state.
 	StateMove(ctx context.Context, source, dest string) error

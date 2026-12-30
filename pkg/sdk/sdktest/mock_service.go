@@ -20,6 +20,7 @@ type MockService struct {
 	WorkspaceNewFn    func(ctx context.Context, name string) error
 	WorkspaceDeleteFn func(ctx context.Context, name string) error
 	StateRmFn         func(ctx context.Context, addresses ...string) error
+	StateRmAnswer     string
 	StateMoveFn       func(ctx context.Context, source, dest string) error
 	ImportFn          func(ctx context.Context, address, id string) error
 	TaintFn           func(ctx context.Context, address string) error
@@ -140,12 +141,12 @@ func (m *MockService) WorkspaceDelete(ctx context.Context, name string) error {
 	return nil
 }
 
-func (m *MockService) StateRm(ctx context.Context, addresses ...string) error {
+func (m *MockService) StateRm(ctx context.Context, addresses ...string) (string, error) {
 	m.StateRmCalls = append(m.StateRmCalls, addresses)
 	if m.StateRmFn != nil {
-		return m.StateRmFn(ctx, addresses...)
+		return m.StateRmAnswer, m.StateRmFn(ctx, addresses...)
 	}
-	return nil
+	return m.StateRmAnswer, nil
 }
 
 func (m *MockService) StateMove(ctx context.Context, source, dest string) error {

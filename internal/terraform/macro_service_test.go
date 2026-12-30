@@ -100,6 +100,9 @@ func TestMacroService_GivenAnEmptyCache_ShouldAnswerReadsWithoutRecordingThem(t 
 	}
 }
 
+// errorOf drops the answer of a call.
+func errorOf(_ string, err error) error { return err }
+
 func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T) {
 	ctx := context.Background()
 	placeholder := func(data []byte, err error) error {
@@ -117,8 +120,8 @@ func TestMacroService_ShouldRecordOperationsAndLeaveTheStateAsItWas(t *testing.T
 		"terraform workspace select -- -help":     func(s *MacroService) error { return s.WorkspaceSelect(ctx, "-help") },
 		"terraform workspace new -- -help":        func(s *MacroService) error { return s.WorkspaceNew(ctx, "-help") },
 		"terraform workspace delete -- -help":     func(s *MacroService) error { return s.WorkspaceDelete(ctx, "-help") },
-		"terraform state rm aws_instance.web":     func(s *MacroService) error { return s.StateRm(ctx, "aws_instance.web") },
-		"terraform state rm a.b a.c":              func(s *MacroService) error { return s.StateRm(ctx, "a.b", "a.c") },
+		"terraform state rm aws_instance.web":     func(s *MacroService) error { return errorOf(s.StateRm(ctx, "aws_instance.web")) },
+		"terraform state rm a.b a.c":              func(s *MacroService) error { return errorOf(s.StateRm(ctx, "a.b", "a.c")) },
 		"terraform state mv old new":              func(s *MacroService) error { return s.StateMove(ctx, "old", "new") },
 		"terraform import aws_instance.web i-123": func(s *MacroService) error { return s.Import(ctx, "aws_instance.web", "i-123") },
 		"terraform taint aws_instance.web":        func(s *MacroService) error { return s.Taint(ctx, "aws_instance.web") },

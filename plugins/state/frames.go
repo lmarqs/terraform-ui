@@ -30,6 +30,7 @@ func (f *listFrame) Update(msg tea.Msg) (sdk.Frame, tea.Cmd) {
 		return f, func() tea.Msg { return sdk.DeactivateMsg{} }
 	case "ctrl+r":
 		if f.plugin.status != sdk.StatusLoading {
+			f.plugin.answer = ""
 			return f, f.plugin.Refresh()
 		}
 	case "u":

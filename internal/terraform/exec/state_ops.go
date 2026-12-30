@@ -35,11 +35,13 @@ func (s *ExecService) Show(ctx context.Context, key sdk.InstanceKey) (sdk.Resour
 }
 
 // StateRm removes the addresses from state in one command.
-func (s *ExecService) StateRm(ctx context.Context, addresses ...string) error {
-	if err := s.change(ctx, terraform.StateRmCommand(s.settings, addresses...)); err != nil {
-		return fmt.Errorf("removing %s from state: %w", sdk.NameOrCount(addresses), err)
+func (s *ExecService) StateRm(ctx context.Context, addresses ...string) (string, error) {
+	answer, err := s.changeAnswer(ctx, terraform.StateRmCommand(s.settings, addresses...))
+	if err != nil {
+		return "", fmt.Errorf("removing %s from state: %w", sdk.NameOrCount(addresses), err)
 	}
-	return nil
+	lines := strings.Split(strings.TrimSpace(string(answer)), "\n")
+	return lines[len(lines)-1], nil
 }
 
 // StateMove moves a resource in state.
@@ -78,11 +80,18 @@ func (s *ExecService) Untaint(ctx context.Context, address string) error {
 // change runs a command that changes the state or the workspace, with runFlags ahead of
 // its own flags.
 func (s *ExecService) change(ctx context.Context, command sdk.Command, runFlags ...string) error {
+	_, err := s.changeAnswer(ctx, command, runFlags...)
+	return err
+}
+
+// changeAnswer is change for a command whose answer the user reads.
+func (s *ExecService) changeAnswer(ctx context.Context, command sdk.Command, runFlags ...string) (answer []byte, err error) {
 	defer s.cache.InvalidateState() // a command that fails can have changed the state too
-	return s.logged(ctx, command.Verb, func(ctx context.Context) error {
-		_, err := s.runArgs(ctx, nil, arguments(command, runFlags...)...)
+	err = s.logged(ctx, command.Verb, func(ctx context.Context) (err error) {
+		answer, err = s.runArgs(ctx, nil, arguments(command, runFlags...)...)
 		return err
 	})
+	return answer, err
 }
 
 // arguments returns those of command for a run whose output tfui reads.

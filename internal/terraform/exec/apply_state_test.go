@@ -21,6 +21,9 @@ func writeIn(t *testing.T, dir, name, content string) {
 	}
 }
 
+// errorOf drops the answer of a call.
+func errorOf(_ string, err error) error { return err }
+
 func listed(t *testing.T, svc *ExecService) int {
 	t.Helper()
 	resources, err := svc.StateList(context.Background())
@@ -55,11 +58,21 @@ func TestExecServiceStateRm_GivenAListedState_WhenTheRemovalFails_ShouldListTheS
 	writeIn(t, dir, "left", oneInState)
 	before := listed(t, svc)
 
-	if svc.StateRm(context.Background(), "a.c") == nil {
+	if _, err := svc.StateRm(context.Background(), "a.c"); err == nil {
 		t.Fatal("setup: the removal did not fail")
 	}
 
 	if after := listed(t, svc); before != 0 || after != 1 {
 		t.Errorf("listed %d resources before the removal and %d after it, want 0 and 1", before, after)
+	}
+}
+
+func TestExecServiceStateRm_ShouldReturnTheLastLineOfTerraformsAnswer(t *testing.T) {
+	svc, _ := newConsoleService(t, `echo "Removed a.b"; echo "Successfully removed 1 resource instance(s)."`)
+
+	answer, err := svc.StateRm(context.Background(), "a.b", "a.c")
+
+	if want := "Successfully removed 1 resource instance(s)."; err != nil || answer != want {
+		t.Errorf("StateRm() = %q, %v, want %q", answer, err, want)
 	}
 }
