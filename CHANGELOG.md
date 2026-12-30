@@ -1,3 +1,13 @@
+## [2.13.1](https://github.com/lmarqs/terraform-ui/compare/v2.13.0...v2.13.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **macro:** keep a pasted no-break space in the tape of a session ([c213e85](https://github.com/lmarqs/terraform-ui/commit/c213e85c8ca58a0e340c167476b0763ce5822ab9))
+* **plan:** close the actions of pinned resources when an apply removes the pins ([c18565b](https://github.com/lmarqs/terraform-ui/commit/c18565bb1c59e49b4c32a83d4d22c5aa63d37624))
+* **plan:** recognize -destroy and -refresh-only behind -- ([7679a0f](https://github.com/lmarqs/terraform-ui/commit/7679a0fee500c1c105529c96b4cc733be1c611ad))
+* **state:** show what terraform answers to a removal ([8eafc96](https://github.com/lmarqs/terraform-ui/commit/8eafc96f8a62cd5416a2c9e75886ecd25b53a0e8))
+
 # [2.13.0](https://github.com/lmarqs/terraform-ui/compare/v2.12.3...v2.13.0) (2026-12-30)
 
 
