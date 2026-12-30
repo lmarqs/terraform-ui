@@ -78,8 +78,8 @@ tfui plan -project ./infra -ci -json | jq .
 tfui apply -project ./infra -ci -auto-approve
 ```
 
-`tfui plan` exits `2` when the plan has changes, `0` when it has none and `1` on error, so a CI gate can branch on
-the exit code. The [CLI I/O contract](../reference/cli-io-contract.md) lists what each command writes and when.
+`tfui plan` exits `0` when the plan succeeds and `1` on error. For a CI gate that branches on changes, add
+`-detailed-exitcode`: the exit code is then `2` when the plan has changes. The [CLI I/O contract](../reference/cli-io-contract.md) lists what each command writes and when.
 
 ## Projects with several root modules
 

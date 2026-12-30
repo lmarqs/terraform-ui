@@ -137,7 +137,7 @@ tfui plan -json
 tfui plan -target aws_instance.web -target aws_s3_bucket.old
 ```
 
-The [CLI reference](../reference/cli-reference.md#tfui-plan) has the flags, and the [I/O contract](../reference/cli-io-contract.md#plan-tree-view) the text output. Plan exits `2` when the plan has changes; see [exit codes](../reference/cli-io-contract.md#exit-codes).
+The [CLI reference](../reference/cli-reference.md#tfui-plan) has the flags, and the [I/O contract](../reference/cli-io-contract.md#plan-tree-view) the text output. With `-detailed-exitcode`, Plan exits `2` when the plan has changes; see [exit codes](../reference/cli-io-contract.md#exit-codes).
 
 **`-json` prints sensitive values.** Its output is terraform's own `terraform show -json` document, unchanged, without risk and phantom marks.
 

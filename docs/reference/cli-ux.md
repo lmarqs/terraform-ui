@@ -35,8 +35,8 @@ code standalone and headless. The modes, channels and exit codes a caller relies
   owns would change meaning for terraform users ([why](../decisions/thin-interface-over-terraform.md)).
 ## 3. Exit codes
 
-- **Exit 2 comes only from the plan plugin's `ExitCode()`.** Scripts read 2 as "plan has changes", as with terraform's
-  `-detailed-exitcode`; a second source would make it ambiguous.
+- **Exit 2 comes only from the plan plugin's `ExitCode()`**, and only with terraform's `-detailed-exitcode`. Scripts read 2
+  as "plan has changes"; a second source would make it ambiguous.
 - **Exit 3 comes only from `tfui risk`.** It means the assessment completed and met the explicitly selected risk
   threshold; it is a result, not a failure, and never replaces exit 2 ([contract](cli-io-contract.md#exit-codes)).
 - **Every other failure exits 1.**

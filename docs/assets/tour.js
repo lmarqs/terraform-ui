@@ -368,7 +368,7 @@
     { say: "<kbd>--ci</kbd> Your agent gets " + agent.length + " lines, the risk, and exit code 2: changes present.", ms: 6400,
       play: async function (id) {
         state.frame = "shell"; state.out = [""]; render();
-        var cmd = "tfui plan";
+        var cmd = "tfui plan -detailed-exitcode";
         for (var i = 0; i <= cmd.length; i++) { state.out[0] = ' <span class="prompt">$</span> ' + cmd.slice(0, i); render(); await wait(70, id); }
         await wait(400, id);
         for (var j = 0; j < agent.length; j++) { state.out.push(" " + agent[j].replace(/<span class="row"[^>]*>|<\/span>$/g, "")); render(); await wait(90, id); }

@@ -224,13 +224,13 @@ Overall risk: <b class="crit">CRITICAL</b></pre>
           stdout.</p></li>
         <li class="step"><h3>Never claims success on failure</h3><p>Terraform's error goes to stderr, stdout stays empty,
           and the exit code is 1.</p></li>
-        <li class="step"><h3>Exits with meaning</h3><p><code>0</code> no changes, <code>2</code> changes present,
-          <code>1</code> error. The agent branches without reading a byte.</p></li>
+        <li class="step"><h3>Exits with meaning</h3><p>Terraform's own codes: with <code>-detailed-exitcode</code>, <code>0</code> is no
+          changes, <code>2</code> changes, <code>1</code> an error. The agent branches without reading a byte.</p></li>
       </ol>
       <div>
         <div class="terminal">
           <div class="shot-bar"><span></span><span></span><span></span><b>agent session</b></div>
-<pre><span class="prompt">$</span> tfui plan
+<pre><span class="prompt">$</span> tfui plan -detailed-exitcode
 {% include before-after/agent.html %}
 <span class="prompt">$</span> echo $?
 2</pre>

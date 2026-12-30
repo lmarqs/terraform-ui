@@ -71,6 +71,7 @@ tfui plan -var 'region=eu-west-1'   # Set a variable
 tfui plan -var-file=prod.tfvars     # Read variables from a file
 tfui plan -parallelism=5            # At most 5 concurrent operations
 tfui plan -out=prod.tfplan          # Save the plan in this file, which tfui does not delete
+tfui plan -detailed-exitcode        # Exit 2 when the plan has changes, 0 when it has none
 ```
 
 Repeat `-target`, `-replace`, `-var` and `-var-file` for more than one. A comma in `-target` or `-replace` is part of the
@@ -376,4 +377,3 @@ workspace as tfui.
 | Command | Flags of terraform that tfui does not have |
 |---------|--------------------------------------------|
 | Every command but `state VERB` | `-no-color` and `-input`. Leave them out: headless output has no colors, and terraform does not ask for values. `-json`, `-config` and, in commands that [load data](#pre-seeded-data--plan--state), `-state` are [tfui's own flags](#global-flags) |
-| `plan` | `-detailed-exitcode`, whose [exit codes](cli-io-contract.md#exit-codes) `tfui plan` always has |

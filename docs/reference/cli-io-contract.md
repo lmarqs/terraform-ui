@@ -53,7 +53,7 @@ a TTY.
 
 | Command | stdout | stdout with `-json` | stderr | Exit |
 |---------|--------|---------------------|--------|------|
-| `tfui plan` | [Tree view](#plan-tree-view) | Plan JSON | — | 0/1/2 |
+| `tfui plan` | [Tree view](#plan-tree-view) | Plan JSON | — | 0/1, or 0/1/2 with `-detailed-exitcode` |
 | `tfui apply`, `tfui apply FILE` | — | — | "Apply complete. Resources: …" | 0/1 |
 | `tfui state` | Addresses (one/line) | Array with the `address` and `type` of each resource, and `"tainted": true` on a tainted one | — | 0/1 |
 | `tfui validate` | Diagnostics text | Diagnostics JSON | — | 0/1 |
@@ -99,9 +99,9 @@ A command that fails exits 1, headless or not, with empty stdout and terraform's
 
 | Code | Meaning | Scope |
 |------|---------|-------|
-| `0` | Success / no changes | All commands |
+| `0` | Success | All commands |
 | `1` | Error / validation failure | All commands |
-| `2` | Plan has changes, as terraform's `-detailed-exitcode`; forgets, moves, imports, output changes, action invocations and what a refresh-only plan records count | `plan` command only |
+| `2` | The plan has changes; forgets, moves, imports, output changes, action invocations and what a refresh-only plan records count | `plan -detailed-exitcode` only, as in terraform |
 | `3` | The highest level reaches the [threshold](../plugins/risk.md#fail-a-pipeline-on-a-level); the [report](#risk-report) is on stdout | `risk` command only |
 | `130` | Interrupted by SIGINT | All commands |
 | `143` | Terminated by SIGTERM | All commands |

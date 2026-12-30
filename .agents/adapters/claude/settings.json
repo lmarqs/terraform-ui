@@ -28,7 +28,7 @@
           {
             "type": "agent",
             "if": "Edit(cmd/tfui/**)|Write(cmd/tfui/**)",
-            "prompt": "A CLI file was just edited. Check: (1) Data output goes to stdout, progress/status to stderr? (2) No stderr writes in JSON mode paths? (3) Exit codes correct (0=success, 1=error, 2=changes present for plan only)? (4) Error messages lowercase (Go convention)? (5) No 'Press X to Y' patterns? Only report ISSUES. If all good, say nothing.",
+            "prompt": "A CLI file was just edited. Check: (1) Data output goes to stdout, progress/status to stderr? (2) No stderr writes in JSON mode paths? (3) Exit codes correct (0=success, 1=error, 2=changes present, only for plan with -detailed-exitcode)? (4) Error messages lowercase (Go convention)? (5) No 'Press X to Y' patterns? Only report ISSUES. If all good, say nothing.",
             "timeout": 15,
             "statusMessage": "CLI quick-check..."
           },

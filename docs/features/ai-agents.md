@@ -47,7 +47,7 @@ Add this to the `CLAUDE.md` or `AGENTS.md` of your project:
 To read or review, use `tfui` instead of `terraform`:
 
 - `tfui plan`: one line per changed resource or output, terraform's counts and the risk level. `+` create, `~` update,
-  `-` delete, `-/+` replace, `.` forget, `~.` move, `+.` import. Exits 2 when there are changes. `(phantom)` marks an
+  `-` delete, `-/+` replace, `.` forget, `~.` move, `+.` import. With `-detailed-exitcode` it exits 2 when there are changes. `(phantom)` marks an
   update that differs only in null against absent fields.
 - `tfui plan -refresh-only`: what changed outside terraform, in the same form.
 - `tfui plan -destroy`: what a destroy would remove.
