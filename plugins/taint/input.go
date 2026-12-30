@@ -19,6 +19,7 @@ type Input struct {
 	// OfferPlan makes the Done screen offer `p` to open Plan. Only the full TUI sets
 	// it: Plan cannot be opened from the Done screen of a standalone session.
 	OfferPlan bool
-	// OnSuccess is as in sdk.ActionSpec.
+	// OnSuccess runs once every address succeeded, also in a retry. Optional: the view
+	// that asked for the action sets it.
 	OnSuccess func() tea.Cmd
 }

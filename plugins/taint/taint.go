@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/lmarqs/terraform-ui/pkg/sdk"
+	"github.com/lmarqs/terraform-ui/pkg/sdk/ui"
 )
 
 // verb is what differs between taint and untaint.
@@ -38,15 +39,26 @@ var untaint = verb{
 	call:        sdk.Service.Untaint,
 }
 
-// Plugin implements the standalone taint and untaint verbs. The confirm prelude
-// is its own; the run/result/render lifecycle is delegated to the embedded
-// ActionRunner.
+// taintResultMsg is sent when a taint or an untaint ends.
+type taintResultMsg struct {
+	verb string // the id of the verb that ran: the App sends both plugins the message
+	done []string
+	err  error
+}
+
+// Changed implements sdk.ChangeResult: a batch that fails midway changed something, too.
+func (m taintResultMsg) Changed() bool { return m.err == nil || len(m.done) > 0 }
+
+// Plugin implements the standalone taint and untaint verbs.
 type Plugin struct {
 	sdk.PluginBase
-	sdk.ActionRunner
 	verb      verb
+	status    sdk.Status
+	timer     ui.Timer
+	errMsg    string
 	input     Input
 	addresses []string
+	done      []string // the first of addresses, which terraform has changed
 	// question numbers the confirmation in force: the App may still hold the
 	// prompt of an earlier one, whose answer must run nothing.
 	question int
@@ -64,30 +76,34 @@ func newPlugin(v verb, svc sdk.Service) *Plugin {
 	return p
 }
 
+func (p *Plugin) Busy() bool  { return p.status == sdk.StatusLoading }
+func (p *Plugin) Ready() bool { return p.status == sdk.StatusDone }
+
+// Status reports the lifecycle status, so a headless run ends on an error too.
+func (p *Plugin) Status() sdk.Status { return p.status }
+
 func (p *Plugin) Configure(_ map[string]interface{}) error { return nil }
 
 func (p *Plugin) Init(deps *sdk.PluginDeps) tea.Cmd {
 	p.InitBase(deps)
-	p.InitRunner(p.Log)
 	return nil
 }
 
-// Activate stores the typed input, arms the runner with the verb's spec, and
-// requests confirmation. Returns immediately if already running or if there is
-// nothing to act on.
+// Activate stores the typed input and requests confirmation. Returns immediately if
+// already running or if there is nothing to act on.
 func (p *Plugin) Activate(input Input) tea.Cmd {
 	if p.Busy() {
 		return nil
 	}
 	p.question++
-	p.input = input
-	p.addresses = input.Addrs
-	if len(p.addresses) == 0 {
+	if len(input.Addrs) == 0 {
 		return func() tea.Msg { return sdk.DeactivateMsg{} }
 	}
-	p.Arm(p.spec())
+	p.reset()
+	p.input = input
+	p.addresses = input.Addrs
 	if input.AutoConfirm {
-		return p.Start()
+		return p.start()
 	}
 	return p.confirm()
 }
@@ -98,64 +114,147 @@ func (p *Plugin) confirm() tea.Cmd {
 		if asked != p.question {
 			return nil
 		}
-		return p.Start()
+		return p.start()
 	})
 	return func() tea.Msg { return sdk.RequestInputMsg{Request: request} }
 }
 
-func (p *Plugin) spec() sdk.ActionSpec {
-	addrs := p.addresses
-	svc := p.Svc
-	v := p.verb
-	// Terraform refuses to untaint an instance that is not tainted.
-	var done []string
-	return sdk.ActionSpec{
-		Name: v.id,
-		Run: func(ctx context.Context) ([]string, error) {
-			for _, addr := range addrs[len(done):] {
-				if err := v.call(svc, ctx, addr); err != nil {
-					return done, fmt.Errorf("%s: %w", addr, err)
+// start runs the verb on the addresses that are not done: terraform refuses to untaint
+// an instance that is not tainted, so a retry goes on after them.
+func (p *Plugin) start() tea.Cmd {
+	p.status = sdk.StatusLoading
+	v, addresses, done := p.verb, p.addresses, p.done
+	svc, log := p.Svc, p.Log
+	return tea.Batch(
+		func() tea.Msg {
+			for _, address := range addresses[len(done):] {
+				if err := v.call(svc, context.Background(), address); err != nil {
+					log.Debug(v.id + ".error") // the text can quote what the user typed
+					return taintResultMsg{verb: v.id, done: done, err: fmt.Errorf("%s: %w", address, err)}
 				}
-				done = append(done, addr)
+				done = append(done, address)
 			}
-			return done, nil
+			log.Debug(v.id+".success", "count", len(done))
+			return taintResultMsg{verb: v.id, done: done}
 		},
-		Operands:   len(addrs),
-		Changed:    v.action.Changed,
-		Idle:       "Waiting for confirmation...",
-		Running:    func() string { return v.running + " " + sdk.NameOrCount(addrs) },
-		Done:       v.doneLabel,
-		ErrorLabel: v.failed,
-		OfferPlan:  p.input.OfferPlan,
-		OnSuccess:  p.input.OnSuccess,
-	}
+		p.timer.Start(),
+	)
 }
 
-func (v verb) doneLabel(done []string) string {
-	if len(done) == 1 {
-		return "✓ " + v.done + " " + done[0]
-	}
-	return fmt.Sprintf("✓ %s %d resources", v.done, len(done))
+func (p *Plugin) reset() {
+	p.status = sdk.StatusIdle
+	p.done = nil
+	p.timer.Stop()
 }
 
 func (p *Plugin) Update(msg tea.Msg) (sdk.Plugin, tea.Cmd) {
-	if handled, cmd := p.ActionRunner.Update(msg); handled {
-		return p, cmd
-	}
-	if key, ok := msg.(tea.KeyMsg); ok {
-		return p, p.StandardKeys(key)
+	switch msg := msg.(type) {
+	case ui.TimerTickMsg:
+		return p, p.timer.Tick()
+	case taintResultMsg:
+		if msg.verb != p.verb.id {
+			return p, nil
+		}
+		p.timer.Stop()
+		p.done = msg.done
+		if msg.err != nil {
+			p.status = sdk.StatusError
+			p.errMsg = msg.err.Error()
+			return p, nil
+		}
+		p.status = sdk.StatusDone
+		if p.input.OnSuccess != nil {
+			return p, p.input.OnSuccess()
+		}
+	case tea.KeyMsg:
+		return p, p.handleKey(msg)
 	}
 	return p, nil
 }
 
-func (p *Plugin) View(_, _ int) string { return p.ActionRunner.View() }
+func (p *Plugin) handleKey(msg tea.KeyMsg) tea.Cmd {
+	switch msg.String() {
+	case "esc":
+		return func() tea.Msg { return sdk.DeactivateMsg{} }
+	case "p":
+		if p.status == sdk.StatusDone && p.input.OfferPlan {
+			return func() tea.Msg { return sdk.NavigateMsg{PluginID: "plan"} }
+		}
+	case "ctrl+r":
+		if p.status == sdk.StatusError {
+			return p.start()
+		}
+	}
+	return nil
+}
 
-// HandleContextChanged resets the runner and clears targets on a chdir or
-// workspace switch.
+func (p *Plugin) View(_, _ int) string {
+	switch p.status {
+	case sdk.StatusLoading:
+		return p.progress() + sdk.StyleFaintItalic.Render(
+			fmt.Sprintf("%s %s... %s", p.verb.running, sdk.NameOrCount(p.addresses), p.timer.FormatElapsed()))
+	case sdk.StatusDone:
+		return sdk.StyleSuccess.Render(p.finished()) +
+			"\n" + sdk.StyleFaint.Render("Duration: "+p.timer.FormatElapsed())
+	case sdk.StatusError:
+		return p.progress() + sdk.StyleError.Render("✗ "+p.verb.failed+": "+p.errMsg)
+	}
+	return sdk.StyleFaintItalic.Render("Waiting for confirmation...")
+}
+
+// progress is the line above the error of a batch that stopped midway, and above its
+// retry. It is empty when the batch changed nothing.
+func (p *Plugin) progress() string {
+	if len(p.done) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d of %d %s\n", len(p.done), len(p.addresses), p.verb.action.Changed)
+}
+
+func (p *Plugin) finished() string {
+	return "✓ " + p.verb.done + " " + sdk.NameOrCount(p.done)
+}
+
+func (p *Plugin) Hints() []sdk.KeyHint {
+	switch p.status {
+	case sdk.StatusLoading:
+		// Not nil, which would draw the status bar's generic hints, with their Esc.
+		return sdk.HintSetQuit.Hints()
+	case sdk.StatusDone:
+		if p.input.OfferPlan {
+			return []sdk.KeyHint{{Key: "p", Description: "plan"}, sdk.HintCancel}
+		}
+	case sdk.StatusError:
+		return (sdk.HintSetRetry | sdk.HintSetBack).Hints()
+	}
+	return sdk.HintSetBack.Hints()
+}
+
+// Stderr reports the outcome: what was changed, or the terraform error after the count
+// of a batch that stopped midway.
+func (p *Plugin) Stderr() []byte {
+	switch p.status {
+	case sdk.StatusDone:
+		return []byte(p.finished() + "\n")
+	case sdk.StatusError:
+		return []byte(p.progress() + p.errMsg + "\n")
+	}
+	return nil
+}
+
+// ExitCode returns 1 when the run failed, 0 otherwise.
+func (p *Plugin) ExitCode() int {
+	if p.status == sdk.StatusError {
+		return 1
+	}
+	return 0
+}
+
+// HandleContextChanged implements sdk.ContextChangedHandler.
 func (p *Plugin) HandleContextChanged(ev sdk.ContextChangedEvent) tea.Cmd {
 	return p.ReactToContext(ev, nil, func() {
 		p.question++
-		p.Reset()
+		p.reset()
 		p.addresses = nil
 	})
 }

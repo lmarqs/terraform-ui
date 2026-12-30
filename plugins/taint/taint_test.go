@@ -3,6 +3,7 @@ package taint
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -101,11 +102,21 @@ func TestPlugin_Lifecycle(t *testing.T) {
 	})
 }
 
-func TestPlugin_ImplementsBusy(t *testing.T) {
+// The App and the commands find these by interface, so a missing one fails silently.
+func TestPlugin_OptionalInterfaces(t *testing.T) {
 	forEachVerb(t, func(t *testing.T, v verbCase) {
 		p := v.newPlugin(&sdktest.MockService{})
 		if _, ok := p.(sdk.Busy); !ok {
-			t.Errorf("%s must implement sdk.Busy (promoted from ActionRunner)", v.id)
+			t.Errorf("%s must implement sdk.Busy", v.id)
+		}
+		if _, ok := p.(sdk.Statusable); !ok {
+			t.Errorf("%s must implement sdk.Statusable", v.id)
+		}
+		if _, ok := p.(sdk.StderrEmitter); !ok {
+			t.Errorf("%s must implement sdk.StderrEmitter", v.id)
+		}
+		if _, ok := p.(sdk.ExitCoder); !ok {
+			t.Errorf("%s must implement sdk.ExitCoder", v.id)
 		}
 	})
 }
@@ -171,7 +182,7 @@ func TestPlugin_Activate(t *testing.T) {
 
 // runHeadless walks the cmd chain returned by Activate, failing on any
 // sdk.RequestInputMsg and feeding every other message back through Update
-// until the runner reaches a terminal status.
+// until the plugin reaches a terminal status.
 func runHeadless(t *testing.T, p *Plugin, cmd tea.Cmd) {
 	t.Helper()
 	queue := []tea.Cmd{cmd}
@@ -252,7 +263,7 @@ func TestPlugin_Confirm(t *testing.T) {
 				t.Error("accepting confirmation should return a start cmd")
 			}
 			if !p.Busy() {
-				t.Error("accepting confirmation should put the runner in Loading")
+				t.Error("accepting confirmation should put the plugin in Loading")
 			}
 		})
 
@@ -274,88 +285,174 @@ func TestPlugin_Confirm(t *testing.T) {
 	})
 }
 
-func TestPlugin_Spec(t *testing.T) {
+func TestPlugin_Run_ShouldCallTheVerbOnEveryAddressInOrder(t *testing.T) {
 	forEachVerb(t, func(t *testing.T, v verbCase) {
-		t.Run("metadata wires the terraform verb", func(t *testing.T) {
-			p, _ := v.newTestPlugin(&sdktest.MockService{})
-			p.addresses = []string{"a"}
-			spec := p.spec()
-			if spec.Name != v.id {
-				t.Errorf("Name = %q, want %q", spec.Name, v.id)
-			}
-			if spec.OfferPlan {
-				t.Error("no plan shortcut should be offered unless Input.OfferPlan is set")
-			}
-			if spec.ErrorLabel != v.errorLabel {
-				t.Errorf("ErrorLabel = %q", spec.ErrorLabel)
-			}
-		})
+		var calls []string
+		p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "", 0, &calls))
 
-		t.Run("Input.OfferPlan offers the plan shortcut on success", func(t *testing.T) {
-			p, _ := v.newTestPlugin(&sdktest.MockService{})
-			p.input = Input{OfferPlan: true}
-			if !p.spec().OfferPlan {
-				t.Error("spec.OfferPlan = false, want true when Input.OfferPlan is set")
-			}
-		})
+		runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b"}, AutoConfirm: true}))
 
-		t.Run("Run calls the verb on every address in order", func(t *testing.T) {
-			var calls []string
-			svc := v.serviceFor(t, func(_ context.Context, addr string) error {
-				calls = append(calls, addr)
-				return nil
-			})
-			p, _ := v.newTestPlugin(svc)
-			p.addresses = []string{"a", "b"}
-			done, err := p.spec().Run(context.Background())
-			if err != nil {
-				t.Fatalf("Run() error = %v", err)
-			}
-			if strings.Join(done, ",") != "a,b" || strings.Join(calls, ",") != "a,b" {
-				t.Errorf("done=%v calls=%v, want both [a b]", done, calls)
-			}
-		})
+		if strings.Join(calls, ",") != "a,b" || p.Status() != sdk.StatusDone {
+			t.Errorf("calls = %v, status = %v; want [a b] and Done", calls, p.Status())
+		}
+	})
+}
 
-		t.Run("Run stops at the first failure, reporting prior successes", func(t *testing.T) {
-			n := 0
-			svc := v.serviceFor(t, func(_ context.Context, addr string) error {
-				n++
-				if n >= 2 {
-					return errors.New("denied")
+func TestPlugin_Run_GivenAFailureMidway_ShouldStopAndCountWhatIsDone(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		var calls []string
+		p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
+
+		runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b", "c"}, AutoConfirm: true}))
+
+		if strings.Join(calls, ",") != "a,b" {
+			t.Errorf("calls = %v, want [a b]", calls)
+		}
+		partial := "1 of 3 " + strings.ToLower(v.name) + "ed\n"
+		if got := p.View(80, 24); !strings.HasPrefix(got, partial) || !strings.Contains(got, "✗ "+v.errorLabel+": b: lock held") {
+			t.Errorf("View() = %q, want the count above the error", got)
+		}
+		if hints := p.Hints(); !slices.Equal(hints, (sdk.HintSetRetry | sdk.HintSetBack).Hints()) {
+			t.Errorf("hints = %v, want retry and Esc back", hints)
+		}
+		if got, want := string(p.Stderr()), partial+"b: lock held\n"; got != want || p.ExitCode() != 1 {
+			t.Errorf("Stderr() = %q, ExitCode() = %d; want %q and 1", got, p.ExitCode(), want)
+		}
+
+		p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+		if got := p.View(80, 24); !strings.HasPrefix(got, partial+v.runningMany+"... ") {
+			t.Errorf("View() during the retry = %q, want the count above the running phrase", got)
+		}
+	})
+}
+
+func TestTaintResultMsg_ShouldBeAChangeOnceAnAddressIsDone(t *testing.T) {
+	refusal := errors.New("refused")
+	for name, tc := range map[string]struct {
+		end  sdk.ChangeResult
+		want bool
+	}{
+		"success":         {taintResultMsg{done: []string{"a"}}, true},
+		"failure midway":  {taintResultMsg{done: []string{"a"}, err: refusal}, true},
+		"nothing changed": {taintResultMsg{err: refusal}, false},
+	} {
+		if got := tc.end.Changed(); got != tc.want {
+			t.Errorf("%s: Changed() = %t, want %t", name, got, tc.want)
+		}
+	}
+}
+
+func TestPlugin_View_ShouldNameOneAddressAndCountSeveral(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		for _, tc := range []struct {
+			addrs         []string
+			running, done string
+		}{
+			{[]string{"aws_instance.web"}, v.running, v.doneOne},
+			{[]string{"a", "b", "c"}, v.runningMany, v.doneMany},
+		} {
+			p, _ := v.newTestPlugin(v.serviceFor(t, nil))
+			start := p.Activate(Input{Addrs: tc.addrs, AutoConfirm: true})
+			if got := p.View(80, 24); !strings.Contains(got, tc.running+"... 0s") {
+				t.Errorf("running view = %q, want %q", got, tc.running)
+			}
+			if got := p.Stderr(); got != nil {
+				t.Errorf("Stderr() = %q, want nothing before the end", got)
+			}
+			runHeadless(t, p, start)
+			if got := p.View(80, 24); !strings.Contains(got, tc.done+"\n") || !strings.Contains(got, "Duration: 0s") {
+				t.Errorf("done view = %q, want %q and the duration", got, tc.done)
+			}
+		}
+	})
+}
+
+func TestPlugin_Keys(t *testing.T) {
+	keyP := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}}
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		for _, offered := range []bool{true, false} {
+			p, _ := v.newTestPlugin(v.serviceFor(t, nil))
+			start := p.Activate(Input{Addrs: []string{"a"}, AutoConfirm: true, OfferPlan: offered})
+			for _, key := range []tea.KeyMsg{keyP, {Type: tea.KeyCtrlR}} {
+				if _, cmd := p.Update(key); cmd != nil {
+					t.Errorf("%s during the run should be ignored", key)
 				}
-				return nil
-			})
-			p, _ := v.newTestPlugin(svc)
-			p.addresses = []string{"a", "b", "c"}
-			done, err := p.spec().Run(context.Background())
-			if err == nil || !strings.Contains(err.Error(), "b") {
-				t.Errorf("err = %v, want failure mentioning 'b'", err)
 			}
-			if len(done) != 1 || done[0] != "a" {
-				t.Errorf("done = %v, want [a] (succeeded before failure)", done)
-			}
-		})
+			runHeadless(t, p, start)
 
-		t.Run("labels reflect single vs multiple addresses", func(t *testing.T) {
-			p, _ := v.newTestPlugin(&sdktest.MockService{})
-			p.addresses = []string{"aws_instance.web"}
-			if got := p.spec().Running(); got != v.running {
-				t.Errorf("Running() = %q", got)
+			_, cmd := p.Update(keyP)
+			hints := p.Hints()
+			if !offered {
+				if cmd != nil || !slices.Equal(hints, []sdk.KeyHint{sdk.HintBack}) {
+					t.Errorf("without OfferPlan: p returned a command = %t, hints = %v; want only Esc back", cmd != nil, hints)
+				}
+				continue
 			}
-			if got := p.spec().Done([]string{"aws_instance.web"}); got != v.doneOne {
-				t.Errorf("Done(single) = %q", got)
+			if cmd == nil || cmd() != (sdk.NavigateMsg{PluginID: "plan"}) {
+				t.Error("p should open Plan")
 			}
-			p.addresses = []string{"a", "b", "c"}
-			if got := p.spec().Running(); got != v.runningMany {
-				t.Errorf("Running(multi) = %q", got)
+			if !slices.Equal(hints, []sdk.KeyHint{{Key: "p", Description: "plan"}, sdk.HintCancel}) {
+				t.Errorf("hints = %v, want p and Esc cancel", hints)
 			}
-			if got := p.spec().Done([]string{"a", "b", "c"}); got != v.doneMany {
-				t.Errorf("Done(multi) = %q", got)
-			}
-			if p.spec().Idle == "" {
-				t.Error("Idle text should be set")
-			}
-		})
+		}
+	})
+}
+
+// The App sends every plugin the end of every run.
+func TestPlugin_GivenARun_WhenTheOtherVerbEnds_ShouldStayBusy(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		p, _ := v.newTestPlugin(v.serviceFor(t, nil))
+		p.Activate(Input{Addrs: []string{"a"}, AutoConfirm: true, OnSuccess: func() tea.Cmd {
+			t.Error("the other verb's end ran the follow-up")
+			return nil
+		}})
+		other := map[string]string{"taint": "untaint", "untaint": "taint"}[v.id]
+
+		p.Update(taintResultMsg{verb: other, done: []string{"b"}})
+
+		if !p.Busy() || p.done != nil {
+			t.Errorf("Busy() = %t, done = %v; want the end of %s ignored", p.Busy(), p.done, other)
+		}
+	})
+}
+
+// The error can quote the address, which the user typed.
+func TestPlugin_WhenTheRunFails_ShouldLogItWithoutTheErrorText(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		var log strings.Builder
+		h := sdktest.NewDeps(v.serviceFor(t, func(context.Context, string) error { return errors.New("no such key: s3cr3t") }))
+		h.Deps.Logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+		p := v.newPlugin(h.Deps.Service).(*Plugin)
+		p.Init(h.Deps)
+
+		runHeadless(t, p, p.Activate(Input{Addrs: []string{"a"}, AutoConfirm: true}))
+
+		if !strings.Contains(log.String(), "msg="+v.id+".error") || strings.Contains(log.String(), "s3cr3t") {
+			t.Errorf("log = %q, want the failure without its text", log.String())
+		}
+	})
+}
+
+func TestTimer_ShouldTickDuringTheRunAndStopWithItOrOnASwitch(t *testing.T) {
+	forEachVerb(t, func(t *testing.T, v verbCase) {
+		svc := v.serviceFor(t, nil)
+		p, _ := v.newTestPlugin(svc)
+		start := p.Activate(Input{Addrs: []string{"a"}, AutoConfirm: true})
+		sdktest.LandTick(t, start)
+		if _, cmd := p.Update(ui.TimerTickMsg{}); cmd == nil {
+			t.Error("a tick during the run should return the next one")
+		}
+
+		p.Update(taintResultMsg{verb: v.id, done: []string{"a"}})
+		if p.timer.Running() {
+			t.Error("the timer still runs after the end")
+		}
+
+		p.Activate(Input{Addrs: []string{"a"}, AutoConfirm: true})
+		p.HandleContextChanged(sdk.ContextChangedEvent{Next: &sdk.Context{Service: svc}})
+		if p.timer.Running() || p.Status() != sdk.StatusIdle {
+			t.Errorf("after a switch: timer runs = %t, status = %v; want a plugin at rest", p.timer.Running(), p.Status())
+		}
 	})
 }
 
@@ -363,12 +460,12 @@ func TestPlugin_Update(t *testing.T) {
 	forEachVerb(t, func(t *testing.T, v verbCase) {
 		p, _ := v.newTestPlugin(&sdktest.MockService{})
 
-		// Async messages are consumed by the runner (timer tick while idle → nil).
+		// A timer tick while idle starts nothing.
 		if _, cmd := p.Update(ui.TimerTickMsg{}); cmd != nil {
 			t.Error("idle timer tick should be handled with no cmd")
 		}
 
-		// Keys route to the runner's standard key handling (esc in idle deactivates).
+		// Esc in idle deactivates.
 		_, cmd := p.Update(tea.KeyMsg{Type: tea.KeyEsc})
 		if cmd == nil {
 			t.Fatal("esc should return a cmd")
@@ -384,12 +481,12 @@ func TestPlugin_Update(t *testing.T) {
 	})
 }
 
-func TestPlugin_View_DelegatesToRunner(t *testing.T) {
+func TestPlugin_View_GivenAnOpenQuestion_ShouldSayThatItWaits(t *testing.T) {
 	forEachVerb(t, func(t *testing.T, v verbCase) {
 		p, _ := v.newTestPlugin(&sdktest.MockService{})
-		p.Activate(Input{Addrs: []string{"a"}}) // arms → Idle view
+		p.Activate(Input{Addrs: []string{"a"}}) // Idle view
 		if !strings.Contains(p.View(80, 24), "Waiting for confirmation") {
-			t.Errorf("View() = %q, want the armed idle text", p.View(80, 24))
+			t.Errorf("View() = %q, want the idle text", p.View(80, 24))
 		}
 	})
 }
@@ -555,6 +652,48 @@ func TestPlugin_Retry_GivenAPartialFailure_ShouldContinueWithTheFailedAddress(t 
 			}
 			if got := p.View(80, 24); !strings.Contains(got, v.doneMany) {
 				t.Errorf("View() = %q, want %q", got, v.doneMany)
+			}
+		})
+
+		t.Run("the follow-up runs only after the whole batch", func(t *testing.T) {
+			var calls []string
+			followUps := 0
+			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
+			type followed struct{}
+			finish := func(start tea.Cmd) tea.Cmd {
+				msg := start()
+				if batch, ok := msg.(tea.BatchMsg); ok {
+					msg = batch[0]()
+				}
+				_, cmd := p.Update(msg)
+				return cmd
+			}
+			cmd := finish(p.Activate(Input{Addrs: []string{"a", "b"}, AutoConfirm: true, OnSuccess: func() tea.Cmd {
+				followUps++
+				return func() tea.Msg { return followed{} }
+			}}))
+			if cmd != nil || followUps != 0 {
+				t.Errorf("after the failure: command = %t, %d follow-ups; want neither", cmd != nil, followUps)
+			}
+
+			_, retry := p.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+			cmd = finish(retry)
+
+			if followUps != 1 || cmd == nil || cmd() != (followed{}) {
+				t.Errorf("after the retry: %d follow-ups, want one and its command", followUps)
+			}
+		})
+
+		t.Run("asking for no address leaves the retry as it was", func(t *testing.T) {
+			var calls []string
+			p, _ := v.newTestPlugin(v.recordingServiceFailingOn(t, "b", 1, &calls))
+			runHeadless(t, p, p.Activate(Input{Addrs: []string{"a", "b"}, AutoConfirm: true}))
+
+			p.Activate(Input{})
+
+			pressRetryAndFinish(t, p)
+			if got := strings.Join(calls, ","); got != "a,b,b" {
+				t.Errorf("calls = %s, want a,b,b", got)
 			}
 		})
 

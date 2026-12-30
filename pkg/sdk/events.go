@@ -52,14 +52,14 @@ type EditRequestMsg struct {
 // registered and how to push it onto the nav stack.
 type TaintRequestMsg struct {
 	Addresses []string
-	OnSuccess func() tea.Cmd // as in ActionSpec
+	OnSuccess func() tea.Cmd // runs once every address succeeded, also in a retry
 }
 
 // UntaintRequestMsg asks the App to activate the untaint plugin against a set
 // of addresses.
 type UntaintRequestMsg struct {
 	Addresses []string
-	OnSuccess func() tea.Cmd // as in ActionSpec
+	OnSuccess func() tea.Cmd // runs once every address succeeded, also in a retry
 }
 
 // ActionRefusedMsg asks the App to say why an action did not start. The message
@@ -72,7 +72,7 @@ type ActionRefusedMsg struct {
 // pre-filled.
 type ImportRequestMsg struct {
 	Address   string
-	OnSuccess func() tea.Cmd // as in ActionSpec
+	OnSuccess func() tea.Cmd // runs once the import succeeded, also in a retry
 }
 
 // ContextChangeReason records why the app replaced the Context, so plugins
