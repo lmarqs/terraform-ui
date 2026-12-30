@@ -90,7 +90,6 @@ Agent environment variables match on non-empty. `CI` matches `1` exactly; `CI=tr
 | `tfui taint addr -ci` | — | "✓ Tainted addr" | 0 |
 | `tfui untaint addr -ci` | — | "✓ Untainted addr" | 0 |
 | `tfui import addr id -ci` | — | "✓ Imported id as addr" | 0 |
-| <code>tfui state taint&#124;untaint ... -ci</code> | — | — | 0 |
 
 Apply writes nothing on stdout: the exit code is the machine signal, and the outcome summary goes to stderr, the
 status channel.
@@ -108,7 +107,6 @@ the Terraform error on stderr. An error of a risk policy has [a code](#errors-of
 | `tfui output -ci`, with or without `-json` (terraform fails) | — | terraform error | 1 |
 | `tfui apply -ci -auto-approve`, `tfui apply -ci FILE` (fails, or terraform cannot apply the file) | — | terraform error | 1 |
 | `tfui taint/untaint/import ... -ci` (fails) | — | terraform error; for several addresses, after a line such as "1 of 2 tainted" when some were changed | 1 |
-| <code>tfui state taint&#124;untaint ... -ci</code> (fails) | — | the same | 1 |
 | `tfui init -ci` (fails) | — | terraform error | 1 |
 | `tfui risk -ci`, with or without `-json` (a broken policy, a change without a level) | — | [`risk unavailable: <code>`](#errors-of-a-risk-policy) | 1 |
 | `tfui risk -ci -plan file`, with or without `-json`, the plan had failed | — | `Plan failed: terraform hit an error, so changes may be missing.`, then the policy's error if there is one | 1 |
@@ -153,7 +151,7 @@ resolution applies to commands only.
 | `tfui workspace new name` | — | Status message | 0/1 |
 | `tfui workspace delete name` | — | Status message | 0/1 |
 | `tfui output name`, with or without `-raw` or `-json` | What `terraform output` prints | Terraform's errors | Terraform's |
-| `tfui state VERB ...`, for a verb other than `taint` and `untaint` | What `terraform state VERB ...` prints | The same | Terraform's |
+| `tfui state VERB ...` | What terraform prints | The same | Terraform's |
 | `tfui force-unlock id` | Terraform's question and result | Terraform's errors | Terraform's |
 | `tfui force-unlock -force id` | — | Status message | 0/1 |
 | `tfui scaffold -yes` | HCL content | Status message | 0/1 |

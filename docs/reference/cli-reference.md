@@ -185,12 +185,12 @@ reads your terminal or pipe; the exit code is terraform's. **`show` and `pull` p
 
 - **Flags:** the [global flags](#global-flags) of tfui work before and behind the verb, except `-state`. Behind the verb it
   is terraform's flag: `tfui state rm -state=old.tfstate a.b` changes that file, not the project's state.
-- **Locking:** `rm`, `mv`, `push` and `replace-provider` lock as
+- **Locking:** `rm`, `mv`, `push`, `replace-provider`, `taint` and `untaint` lock as
   [`tfui.hcl` says](../guides/configuration.md#which-commands-get-each-setting), unless you pass `-lock` or
   `-lock-timeout`.
 
-`taint` and `untaint` are verbs of tfui only. They run at once, without asking, and in a terminal leave a view open until
-you press `q`.
+`taint` and `untaint` are verbs of tfui only. They run `terraform taint` or `terraform untaint` once for each address, in
+order, and stop at the first that fails, with its exit code.
 
 ### `tfui taint`, `tfui untaint`
 
