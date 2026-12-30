@@ -1,3 +1,11 @@
+## [2.13.3](https://github.com/lmarqs/terraform-ui/compare/v2.13.2...v2.13.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **phantom,risk:** show characters that do not print in one way in every view ([02c3180](https://github.com/lmarqs/terraform-ui/commit/02c3180f92627c3890ca4c7648831af69942ba56))
+* **plan:** review, assess and apply a plan with -json as without it ([2e38473](https://github.com/lmarqs/terraform-ui/commit/2e38473fd563a214f7d40aceaa336b0e3248a753))
+
 ## [2.13.2](https://github.com/lmarqs/terraform-ui/compare/v2.13.1...v2.13.2) (2026-12-30)
 
 
