@@ -24,21 +24,28 @@ nothing about the session around it.
 4. **It does not know where its data came from.** `-plan` and `-state` load a file instead of asking terraform. A delete
    there still runs `terraform state rm`, on the project's real state, not the file. A plugin may ask only whether
    the data can be read again: standard input cannot, so Plan offers no refresh.
+5. **It runs its own terraform work.** It starts the command, shows its progress and result, and offers the retry. Plugins
+   repeat the few lines that this takes. A rule that holds for several plugins, such as what clears the pins, lives
+   once, in the SDK or the app.
 
 ## Why
 
 - **A new way to use tfui changes no plugin.**
 - **An import rule alone is not enough.** A plugin that receives the command line as text imports nothing
   forbidden, yet every flag is parsed twice.
+- **A change to one plugin breaks no other.** Two plugins that look alike today change for different reasons.
 
 ## What it costs
 
 - What a plugin needs must be added to the SDK.
 - Each question needs an option to skip it, or a run with no screen waits until its time limit.
 - The linter checks only imports; reviewers check the rest.
+- A fix to a repeated part may be needed in several plugins.
 
 ## What we rejected
 
 - **A plugin that defines its own command.** It would know one way it is driven.
 - **A read-only mode for a loaded plan or state.** Every plugin would have to check it.
 - **Choosing for each call whether to run or record.** Users could not tell which commands were real.
+- **One runner in the SDK for the work of every plugin.** It needs an option for each way in which they differ, and a
+  change for one can break the others.
